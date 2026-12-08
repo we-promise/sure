@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html><body>
+<html lang="<%= I18n.locale %>" dir="<%= TextDirection.of %>"><body>
   <form id="sso_form" action="/auth/<%= ERB::Util.html_escape(@provider) %>" method="post">
     <input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>">
   </form>

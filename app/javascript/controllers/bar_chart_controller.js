@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import SettledResize from "utils/settled_resize";
+import { CHART_DIRECTION, isolate } from "utils/text_direction";
 
 // Grouped bar chart used by the dashboard "money flow" widget — each month
 // shows an expense bar (red) and an income bar (green) side by side.
@@ -68,6 +69,7 @@ export default class extends Controller {
     const svg = d3
       .select(this.element)
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       .attr("viewBox", [0, 0, width, height]);
@@ -217,11 +219,13 @@ export default class extends Controller {
 
   _formatCurrency(value) {
     try {
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: this.currencyValue,
-        maximumFractionDigits: 0,
-      }).format(value);
+      return isolate(
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: this.currencyValue,
+          maximumFractionDigits: 0,
+        }).format(value),
+      );
     } catch {
       return value;
     }

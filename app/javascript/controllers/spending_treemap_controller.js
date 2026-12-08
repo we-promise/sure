@@ -5,6 +5,7 @@ import {
   CHART_TOOLTIP_VALUE_CLASSES,
   createChartTooltip,
 } from "utils/chart_tooltip";
+import { CHART_DIRECTION } from "utils/text_direction";
 
 // Connects to data-controller="spending-treemap"
 //
@@ -121,6 +122,7 @@ export default class extends Controller {
     const svg = d3
       .select(this.chartTarget)
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       .attr("class", "block");

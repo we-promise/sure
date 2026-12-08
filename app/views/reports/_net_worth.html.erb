@@ -19,7 +19,7 @@
         </p>
         <% if trend.percent.finite? %>
           <p class="text-xs" style="color: <%= trend.color %>">
-            <%= trend.value >= 0 ? "+" : "" %><%= trend.percent_formatted %>
+            <%= trend.percent_formatted(prefix: ("+" if trend.value >= 0)) %>
           </p>
         <% end %>
       <% else %>

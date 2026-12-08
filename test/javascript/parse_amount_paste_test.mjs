@@ -57,6 +57,10 @@ describe("parseAmountPaste", () => {
       assert.equal(parseAmountPaste("$1,234.56"), 1234.56)
     })
 
+    it("parses an amount copied from a right-to-left page", () => {
+      assert.equal(parseAmountPaste("\u2066-₪1,234.56\u2069"), -1234.56)
+    })
+
     it('parses "1,234.56 €" as 1234.56', () => {
       assert.equal(parseAmountPaste("1,234.56 €"), 1234.56)
     })

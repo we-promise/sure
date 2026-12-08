@@ -116,16 +116,17 @@
 
     <%# Period Display %>
     <% if @nav %>
+      <% previous_key, next_key = previous_and_next_arrow_keys %>
       <div class="flex items-center gap-1 mb-4">
         <div class="flex items-center gap-2">
-          <%= render DS::Tooltip.new(text: t("reports.index.shortcut_hint", action: t("reports.index.previous_period"), key: "←")) do |tooltip| %>
+          <%= render DS::Tooltip.new(text: t("reports.index.shortcut_hint", action: t("reports.index.previous_period"), key: flow_arrow(reverse: true))) do |tooltip| %>
             <% tooltip.with_trigger do %>
               <%= render DS::Link.new(
                 variant: "icon",
                 icon: "chevron-left",
                 href: report_view_path(period_type: @period_type, start_date: @nav[:prev_start], end_date: @nav[:prev_end]),
-                aria: { label: t("reports.index.previous_period"), keyshortcuts: "ArrowLeft" },
-                data: { controller: "hotkey", hotkey: "ArrowLeft" },
+                aria: { label: t("reports.index.previous_period"), keyshortcuts: previous_key },
+                data: { controller: "hotkey", hotkey: previous_key },
               ) %>
             <% end %>
           <% end %>
@@ -135,14 +136,14 @@
               <%= icon("chevron-right", color: "current") %>
             </button>
           <% else %>
-            <%= render DS::Tooltip.new(text: t("reports.index.shortcut_hint", action: t("reports.index.next_period"), key: "→")) do |tooltip| %>
+            <%= render DS::Tooltip.new(text: t("reports.index.shortcut_hint", action: t("reports.index.next_period"), key: flow_arrow)) do |tooltip| %>
               <% tooltip.with_trigger do %>
                 <%= render DS::Link.new(
                   variant: "icon",
                   icon: "chevron-right",
                   href: report_view_path(period_type: @period_type, start_date: @nav[:next_start], end_date: @nav[:next_end]),
-                  aria: { label: t("reports.index.next_period"), keyshortcuts: "ArrowRight" },
-                  data: { controller: "hotkey", hotkey: "ArrowRight" },
+                  aria: { label: t("reports.index.next_period"), keyshortcuts: next_key },
+                  data: { controller: "hotkey", hotkey: next_key },
                 ) %>
               <% end %>
             <% end %>

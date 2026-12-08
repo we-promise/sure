@@ -18,8 +18,15 @@ module Money::Formatting
   FAST_FORMAT_KEYS = %i[unit precision delimiter separator format].freeze
   DELIMITER_REGEX = /(\d)(?=(\d\d\d)+(?!\d))/
 
+  # U+2066 LEFT-TO-RIGHT ISOLATE and U+2069 POP DIRECTIONAL ISOLATE
+  LTR_ISOLATE = "\u2066"
+  POP_ISOLATE = "\u2069"
+
+  # `prefix:` is text that belongs to the amount, such as a "+" sign. Passed
+  # here rather than concatenated, it stays with the amount in right-to-left.
   def format(options = {})
     options = options.dup
+    prefix = options.delete(:prefix)
     requested_locale = options.delete(:locale)
     locale = requested_locale || I18n.locale
     indian_grouping = options.delete(:indian_grouping)
@@ -31,7 +38,7 @@ module Money::Formatting
     # come from the requested locale.
     explicit_locale = requested_locale.present? && requested_locale.to_sym != I18n.locale.to_sym
     fast = fast_format(opts) unless explicit_locale
-    return fast if fast
+    return for_text_direction(fast, prefix) if fast
 
     slow_opts = opts.merge(locale: locale)
     # When the caller asked for a different locale, keep money at decimal
@@ -39,7 +46,7 @@ module Money::Formatting
     # digits. The ambient path keeps number_to_currency parity. A caller's
     # own significant-digit option still wins.
     slow_opts[:significant] = false if explicit_locale && !slow_opts.key?(:significant)
-    number_to_currency(amount, slow_opts)
+    for_text_direction(number_to_currency(amount, slow_opts), prefix)
   end
   alias_method :to_s, :format
 
@@ -67,6 +74,12 @@ module Money::Formatting
   end
 
   private
+    # Direction follows the page (I18n.locale), not a `locale:` asked of format.
+    def for_text_direction(formatted, prefix)
+      formatted = "#{prefix}#{formatted}" if prefix.present?
+      Money.bidi_isolate(formatted)
+    end
+
     # number_to_currency resolves its options (several I18n lookups and merges) once per
     # converter on every call. For the options built above this gives the same string;
     # nil leaves the rest (significant digits, stripped zeros, custom keys) to it.
@@ -147,7 +160,7 @@ module Money::Formatting
       case [ currency.iso_code, locale_sym ]
       when [ "EUR", :pt ]
         { delimiter: ".", separator: ",", format: "%u %n" }
-      when [ "EUR", :en ], [ "EUR", :"en-IE" ], [ "EUR", :en_IE ]
+      when [ "EUR", :en ], [ "EUR", :"en-IE" ], [ "EUR", :en_IE ], [ "EUR", :he ]
         { delimiter: ",", separator: "." }
       else
         {}

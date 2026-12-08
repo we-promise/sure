@@ -15,7 +15,7 @@
         <%= account.property.trend.value %>
       </p>
 
-      <p>(<%= account.property.trend.percent %>%)</p>
+      <p>(<%= Money.bidi_isolate("#{account.property.trend.percent}%") %>)</p>
     </div>
   <% end %>
 

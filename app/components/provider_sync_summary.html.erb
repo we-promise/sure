@@ -178,7 +178,7 @@
                 <div class="mt-1 pl-2 border-l-2 border-surface-inset space-y-1">
                   <% duplicate_suggestions_details.each do |detail| %>
                     <p class="text-xs text-warning">
-                      <%= detail["account_name"] %>: <%= detail["pending_name"] %> → <%= detail["posted_name"] %>
+                      <%= detail["account_name"] %>: <bdi><%= detail["pending_name"] %></bdi> <%= helpers.flow_arrow %> <bdi><%= detail["posted_name"] %></bdi>
                     </p>
                   <% end %>
                 </div>

@@ -6,10 +6,15 @@ class ApplicationMailer < ActionMailer::Base
   layout "mailer"
 
   before_action :assign_branding
+  around_action :isolate_money_for_display
 
   helper_method :product_name, :brand_name
 
   private
+    def isolate_money_for_display(&action)
+      Money.with_bidi_isolation(&action)
+    end
+
     def assign_branding
       @product_name = product_name
       @brand_name = brand_name

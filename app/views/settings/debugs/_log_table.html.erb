@@ -34,7 +34,7 @@
               <% disclosure.with_summary_content do %>
                 <span class="text-xs text-secondary"><%= t("settings.debugs.show.table.view_metadata") %></span>
               <% end %>
-              <pre class="whitespace-pre-wrap break-words"><%= JSON.pretty_generate(entry.metadata) %></pre>
+              <pre class="whitespace-pre-wrap break-words" dir="ltr"><%= JSON.pretty_generate(entry.metadata) %></pre>
             <% end %>
           <% else %>
             <%= t("settings.debugs.show.missing_value") %>

@@ -6,6 +6,7 @@ import {
   shift,
 } from "@floating-ui/dom";
 import { Controller } from "@hotwired/stimulus";
+import { logicalPlacement } from "utils/text_direction";
 
 export default class extends Controller {
   static targets = ["tooltip"];
@@ -106,7 +107,7 @@ export default class extends Controller {
   update() {
     const reference = this.element.querySelector("[data-icon]");
     computePosition(reference || this.element, this.tooltipTarget, {
-      placement: this.placementValue,
+      placement: logicalPlacement(this.placementValue),
       // Matches the panel's `fixed` class. An `absolute` panel is clipped by any
       // ancestor with `overflow: hidden` — e.g. the account page header wraps
       // the logo in exactly such a row — and its width is bounded by that

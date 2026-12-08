@@ -183,7 +183,7 @@
           <% end %>
           <% table.with_column(t("reports.trends.savings_rate"), numeric: true) do |trend| %>
             <% savings_rate = trend[:income] > 0 ? ((trend[:net].to_f / trend[:income].to_f) * 100).round(1) : 0 %>
-            <%= tag.span "#{savings_rate}%", class: trend[:net] >= 0 ? "text-success" : "text-destructive" %>
+            <%= tag.span Money.bidi_isolate("#{savings_rate}%"), class: trend[:net] >= 0 ? "text-success" : "text-destructive" %>
           <% end %>
         <% end %>
 

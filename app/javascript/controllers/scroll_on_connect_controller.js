@@ -31,10 +31,11 @@ export default class extends Controller {
                           (activeItemRect.height / 2)
 
 
-    // Smooth scroll to position
+    // Smooth scroll to position. The browser clamps to the scrollable range,
+    // which runs negative horizontally in right-to-left.
     scrollContainer.scrollTo({
       top: Math.max(0, scrollPositionY),
-      left: Math.max(0, scrollPositionX),
+      left: scrollPositionX,
       behavior: 'smooth'
     })
   }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-theme="<%= params.dig(:lookbook, :display, :theme) %>">
+<html lang="<%= I18n.locale %>" dir="<%= TextDirection.of %>" data-theme="<%= params.dig(:lookbook, :display, :theme) %>">
   <head>
     <title>Component Preview</title>
     <%= csrf_meta_tags %>

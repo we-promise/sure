@@ -163,11 +163,7 @@
                       <% if transaction.transfer.present? %>
                         <% counterpart = transaction.transfer_as_outflow.present? ? transaction.transfer.to_account : transaction.transfer.from_account %>
                         <% if counterpart.present? && @accessible_account_ids&.include?(counterpart.id) %>
-                          <% if transaction.transfer_as_outflow.present? %>
-                            <%= entry.account.name %> → <%= counterpart.name %>
-                          <% else %>
-                            <%= entry.account.name %> ← <%= counterpart.name %>
-                          <% end %>
+                          <bdi><%= entry.account.name %></bdi> <%= flow_arrow(reverse: transaction.transfer_as_outflow.blank?) %> <bdi><%= counterpart.name %></bdi>
                         <% else %>
                           <%= entry.account.name %>
                         <% end %>
@@ -268,7 +264,7 @@
                 <% end %>
               <% end %>
               <%= content_tag :p,
-                  transaction.transfer? && view_ctx == "global" ? "+/- #{format_money(entry.amount_money.abs)}" : format_money(-entry.amount_money),
+                  transaction.transfer? && view_ctx == "global" ? format_money(entry.amount_money.abs, prefix: "+/- ") : format_money(-entry.amount_money),
                   class: ["privacy-sensitive shrink-0", "text-green-600": entry.amount.negative?] %>
             </div>
           </div>

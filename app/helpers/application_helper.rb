@@ -1,6 +1,20 @@
 module ApplicationHelper
   include Pagy::Frontend
 
+  # Icons that point along the reading direction, so they mirror in right-to-left.
+  DIRECTIONAL_ICONS = %w[
+    arrow-left arrow-right arrow-up-right chevron-left chevron-right chevrons-left chevrons-right
+    corner-down-right external-link log-in log-out panel-left panel-left-close panel-left-open
+    panel-right panel-right-close panel-right-open redo redo-2 undo undo-2
+  ].freeze
+
+  # A mirrored icon flips before it rotates, so its quarter turns reverse. The
+  # classes are spelled out whole for Tailwind to find them.
+  MIRRORED_QUARTER_TURNS = {
+    "group-open:rotate-90" => "rtl:group-open:-rotate-90",
+    "[details[open]>summary_&]:rotate-90" => "rtl:[details[open]>summary_&]:-rotate-90"
+  }.freeze
+
   # Whether an AI feature (a key in Ai::Routes::MATRIX) can run for the current family and user,
   # so a view shows its AI affordance only then.
   def ai_feature_available?(feature)
@@ -45,7 +59,7 @@ module ApplicationHelper
   def mask_last4(value)
     return nil if value.blank?
 
-    "•••#{value.to_s.last(4)}"
+    Money.bidi_isolate("•••#{value.to_s.last(4)}")
   end
 
   # Locale-aware ordinal label for integers.
@@ -71,14 +85,15 @@ module ApplicationHelper
     sizes = { xs: "w-3 h-3", sm: "w-4 h-4", md: "w-5 h-5", lg: "w-6 h-6", xl: "w-7 h-7", "2xl": "w-8 h-8" }
     colors = { default: "text-secondary", white: "text-inverse", success: "text-success", warning: "text-warning", destructive: "text-destructive", info: "text-info", current: "text-current" }
 
+    resolved_key = normalize_icon_key(key)
+
     icon_classes = class_names(
       "shrink-0",
       sizes[size.to_sym],
       colors[color.to_sym],
-      extra_classes
+      extra_classes,
+      mirroring_classes(resolved_key, extra_classes)
     )
-
-    resolved_key = normalize_icon_key(key)
 
     if custom
       inline_svg_tag("#{resolved_key}.svg", class: icon_classes, **opts)
@@ -92,6 +107,18 @@ module ApplicationHelper
   # The chevron for a DS::Disclosure summary_content slot; it turns as the disclosure opens.
   def disclosure_chevron
     icon "chevron-right", size: "sm", class: "[details[open]>summary_&]:rotate-90 motion-safe:transition-transform motion-safe:duration-150"
+  end
+
+  # A text arrow from the item before it to the item after it, or back with
+  # `reverse:`. Wrap both items in <bdi> so each stays on its own side.
+  def flow_arrow(reverse: false)
+    reverse == TextDirection.rtl? ? "→" : "←"
+  end
+
+  # The arrow keys for [ previous, next ] in the reading direction.
+  def previous_and_next_arrow_keys
+    keys = [ "ArrowLeft", "ArrowRight" ]
+    TextDirection.rtl? ? keys.reverse : keys
   end
 
   # Convert alpha (0-1) to 8-digit hex (00-FF)
@@ -365,6 +392,15 @@ module ApplicationHelper
       return normalized if normalized.blank?
 
       normalized.downcase
+    end
+
+    # The `rtl:` classes are inert in left-to-right, so they are always emitted
+    # and cached fragments stay valid in either direction.
+    def mirroring_classes(key, extra_classes)
+      return unless DIRECTIONAL_ICONS.include?(key)
+
+      requested = extra_classes.to_s.split
+      class_names("rtl:-scale-x-100", MIRRORED_QUARTER_TURNS.values_at(*requested).compact)
     end
 
     # Exclude transfers while preserving the original group currency even when its total is zero.

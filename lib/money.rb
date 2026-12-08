@@ -55,6 +55,30 @@ class Money
       @strict_currency == true
     end
 
+    # Within the block, `format` wraps amounts in Unicode isolates on
+    # right-to-left pages, so the sign and symbol stay put among right-to-left
+    # text. Off by default, so exports, API and AI payloads and stored text
+    # carry no invisible characters; on for HTML responses and emails.
+    def with_bidi_isolation(enabled = true)
+      previous = ActiveSupport::IsolatedExecutionState[:money_bidi_isolation]
+      ActiveSupport::IsolatedExecutionState[:money_bidi_isolation] = enabled
+      yield
+    ensure
+      ActiveSupport::IsolatedExecutionState[:money_bidi_isolation] = previous
+    end
+
+    def bidi_isolation?
+      ActiveSupport::IsolatedExecutionState[:money_bidi_isolation] == true
+    end
+
+    # `text` isolated left to right wherever `format` would isolate an amount,
+    # for other figures that reorder, such as "-4.2%" or "•••1234".
+    def bidi_isolate(text)
+      return text unless bidi_isolation? && TextDirection.rtl?
+
+      "#{Money::Formatting::LTR_ISOLATE}#{text}#{Money::Formatting::POP_ISOLATE}"
+    end
+
     # Once the memory is full it starts over instead of going quiet, so a
     # long-running process still reports new call sites (known ones may be
     # reported once more).

@@ -212,7 +212,7 @@
                       <div class="space-y-1">
                         <dt class="text-secondary text-sm"><%= ex[:key] %></dt>
                         <dd>
-                          <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words"><%= ex[:value] %></pre>
+                          <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words" dir="ltr"><%= ex[:value] %></pre>
                         </dd>
                       </div>
                     <% else %>
@@ -223,7 +223,7 @@
               </div>
             <% end %>
           <% else %>
-            <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words"><%= details[:raw] %></pre>
+            <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words" dir="ltr"><%= details[:raw] %></pre>
           <% end %>
         </div>
       <% end %>

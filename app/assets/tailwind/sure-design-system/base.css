@@ -33,6 +33,15 @@
     @apply text-gray-200;
   }
 
+  /* Tailwind Forms puts a single select's chevron, and the room for it, on the
+     right. Kept in this layer so component and utility classes still win. */
+  select:not([multiple]) {
+    @variant rtl {
+      @apply ps-3 pe-10;
+      background-position: left 0.5rem center;
+    }
+  }
+
   /* We control the sizing through DialogComponent, so reset this value */
   dialog:modal {
     max-width: 100dvw;

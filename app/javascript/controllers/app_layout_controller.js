@@ -43,8 +43,8 @@ export default class extends Controller {
   }
 
   #toggleSidebarWidth(el, isCurrentlyOpen, side) {
-    const expandedClasses = side === "left" ? [...this.expandedSidebarClasses, "border-r"] : [...this.expandedSidebarClasses, "border-l"];
-    const collapsedClasses = side === "left" ? [...this.collapsedSidebarClasses, "border-r-0"] : [...this.collapsedSidebarClasses, "border-l-0"];
+    const expandedClasses = side === "left" ? [...this.expandedSidebarClasses, "border-e"] : [...this.expandedSidebarClasses, "border-s"];
+    const collapsedClasses = side === "left" ? [...this.collapsedSidebarClasses, "border-e-0"] : [...this.collapsedSidebarClasses, "border-s-0"];
 
     markLayoutAnimating(el);
 

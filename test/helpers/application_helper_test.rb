@@ -261,4 +261,53 @@ class ApplicationHelperTest < ActionView::TestCase
   ensure
     singleton_class.send(:remove_method, :lucide_icon) if singleton_class.method_defined?(:lucide_icon)
   end
+
+  test "#icon mirrors only directional icons in right-to-left" do
+    directional, symmetric = capture_icon_classes do
+      icon("chevron-right")
+      icon("check")
+    end
+
+    assert_includes directional, "rtl:-scale-x-100"
+    assert_empty symmetric.grep(/\Artl:/)
+  end
+
+  # CSS flips before it rotates, so a mirrored chevron turns the other way.
+  test "#icon reverses the quarter turn of a mirrored chevron" do
+    disclosure, group, unmirrored = capture_icon_classes do
+      disclosure_chevron
+      icon("chevron-right", class: "group-open:rotate-90")
+      icon("chevron-down", class: "group-open:rotate-180")
+    end
+
+    assert_includes disclosure, "rtl:[details[open]>summary_&]:-rotate-90"
+    assert_includes group, "rtl:group-open:-rotate-90"
+    assert_empty unmirrored.grep(/\Artl:/)
+  end
+
+  test "text arrows and previous and next keys follow the reading direction" do
+    assert_equal "→", flow_arrow
+    assert_equal "←", flow_arrow(reverse: true)
+    assert_equal %w[ArrowLeft ArrowRight], previous_and_next_arrow_keys
+
+    I18n.with_locale(:he) do
+      assert_equal "←", flow_arrow
+      assert_equal "→", flow_arrow(reverse: true)
+      assert_equal %w[ArrowRight ArrowLeft], previous_and_next_arrow_keys
+    end
+  end
+
+  private
+    def capture_icon_classes
+      captured = []
+      singleton_class.send(:define_method, :lucide_icon) do |_key, **opts|
+        captured << CGI.unescapeHTML(opts[:class].to_s).split
+        "<svg></svg>".html_safe
+      end
+
+      yield
+      captured
+    ensure
+      singleton_class.send(:remove_method, :lucide_icon) if singleton_class.method_defined?(:lucide_icon)
+    end
 end

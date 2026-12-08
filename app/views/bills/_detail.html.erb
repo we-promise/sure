@@ -147,7 +147,7 @@
           <div class="flex items-center justify-between px-3 py-2">
             <p class="text-sm text-primary"><%= l(date, format: :long) %></p>
             <p class="text-sm text-secondary privacy-sensitive">
-              ~<%= format_money(Money.new(series.amount.abs, series.currency)) %>
+              <%= format_money(Money.new(series.amount.abs, series.currency), prefix: "~") %>
             </p>
           </div>
         <% end %>

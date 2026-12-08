@@ -6,6 +6,7 @@ import {
   shift,
 } from "@floating-ui/dom";
 import { Controller } from "@hotwired/stimulus";
+import { logicalPlacement } from "utils/text_direction";
 
 /**
  * Positioned panel for mixed content (forms, pickers, account menus).
@@ -160,7 +161,9 @@ export default class extends Controller {
     const useMobileFullwidth = isSmallScreen && this.mobileFullwidthValue;
 
     computePosition(this.buttonTarget, this.contentTarget, {
-      placement: useMobileFullwidth ? "bottom" : this.placementValue,
+      placement: useMobileFullwidth
+        ? "bottom"
+        : logicalPlacement(this.placementValue),
       middleware: [offset(this.offsetValue), flip({ padding: 5 }), shift({ padding: 5 })],
       strategy: "fixed",
     }).then(({ x, y }) => {

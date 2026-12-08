@@ -17,7 +17,7 @@
       <%= t(".scheduled") %>
     </div>
     <div class="ml-auto privacy-sensitive">
-      <%= "#{'+' if account.scheduled_entries_total_money.amount.positive?}#{format_money(account.scheduled_entries_total_money, precision: 0)}" %>
+      <%= format_money(account.scheduled_entries_total_money, precision: 0, prefix: ("+" if account.scheduled_entries_total_money.amount.positive?)) %>
     </div>
   </div>
 

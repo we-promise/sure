@@ -40,7 +40,7 @@
           <%= t(".scheduled") %>
         </div>
         <div class="text-inverse ml-auto privacy-sensitive">
-          <%= tag.p "#{'+' if scheduled.amount.positive?}#{format_money(scheduled, precision: 0)}" %>
+          <%= tag.p format_money(scheduled, precision: 0, prefix: ("+" if scheduled.amount.positive?)) %>
         </div>
       </div>
 

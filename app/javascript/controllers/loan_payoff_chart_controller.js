@@ -5,6 +5,7 @@ import {
   CHART_TOOLTIP_VALUE_CLASSES,
   createChartTooltip,
 } from "utils/chart_tooltip";
+import { CHART_DIRECTION, isolate } from "utils/text_direction";
 
 // The loan balance chart: three series on one axis, and a fourth when the
 // Extra repayments tab has an amount applied.
@@ -172,6 +173,7 @@ export default class extends Controller {
     const svg = d3
       .select(root)
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       .attr("role", "img")
@@ -275,11 +277,10 @@ export default class extends Controller {
       .y1((d) => y(d.balance))
       .curve(d3.curveMonotoneX);
 
-    // The request's locale travels in the payload: the layout hard-codes
-    // lang="en", so the document cannot say. d3's default time ticks print
-    // English month names, so the x-axis formats its own: the same choice of
-    // unit as d3's (a year on 1 January, a month on the 1st, a day otherwise),
-    // in that locale.
+    // The request's locale travels in the payload. d3's default time ticks
+    // print English month names, so the x-axis formats its own: the same
+    // choice of unit as d3's (a year on 1 January, a month on the 1st, a day
+    // otherwise), in that locale.
     const locale = data.locale || undefined;
     const tickYear = new Intl.DateTimeFormat(locale, { year: "numeric" });
     const tickMonth = new Intl.DateTimeFormat(locale, { month: "short" });
@@ -459,9 +460,8 @@ export default class extends Controller {
       if (!b) return a;
       return date - a.date <= b.date - date ? a : b;
     };
-    // The request's locale travels in the payload: the layout hard-codes
-    // lang="en", so the document cannot say. Both the date and the money in
-    // the tooltip follow it.
+    // Both the date and the money in the tooltip follow the request's locale,
+    // which travels in the payload.
     const locale = data.locale || undefined;
     const monthYear = new Intl.DateTimeFormat(locale, {
       month: "short",
@@ -479,7 +479,7 @@ export default class extends Controller {
         return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
       }
     })();
-    const money = (value) => formatter.format(value);
+    const money = (value) => isolate(formatter.format(value));
     // The balance reads in whole units; the principal/interest split keeps the
     // currency's minor units so a small component never rounds to nothing.
     const splitFormatter = (() => {
@@ -495,7 +495,7 @@ export default class extends Controller {
         return formatter;
       }
     })();
-    const splitMoney = (value) => splitFormatter.format(value);
+    const splitMoney = (value) => isolate(splitFormatter.format(value));
 
     const showAt = (date) => {
       const px = x(date);

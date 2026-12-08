@@ -8,13 +8,16 @@ import {
   holdLayoutAnimating,
   markLayoutAnimating,
 } from "utils/layout_animating";
+import { isRtl } from "utils/text_direction";
 
 // Drives the draggable dividers on the left (accounts) and right (assistant)
-// sidebars. The chosen width is stored as a CSS variable on the root layout
-// element and on <html> (consumed via `max-width: var(--left-sidebar-width)`) and persisted
-// per-device in localStorage. Width changes compose with the show/hide toggle
-// owned by app_layout_controller — collapsing wins via `w-0`, reopening
-// restores the last width.
+// sidebars; "left" and "right" name them in left-to-right locales, and they
+// trade screen sides in right-to-left ones. The chosen width is stored as a CSS
+// variable on the root layout element and on <html> (consumed via
+// `max-width: var(--left-sidebar-width)`) and persisted per-device in
+// localStorage. Width changes compose with the show/hide toggle owned by
+// app_layout_controller — collapsing wins via `w-0`, reopening restores the
+// last width.
 //
 // Connects to data-controller="sidebar-resize"
 export default class extends Controller {
@@ -134,11 +137,17 @@ export default class extends Controller {
 
     const { side, sidebar } = this.#drag;
     const rect = sidebar.getBoundingClientRect();
-    // Left handle sits on the sidebar's right edge; right handle on its left.
-    const raw =
-      side === "left" ? event.clientX - rect.left : rect.right - event.clientX;
+    // The handle sits on the sidebar's inner edge.
+    const raw = this.#growsRightward(side)
+      ? event.clientX - rect.left
+      : rect.right - event.clientX;
 
     this.#setWidth(side, this.#clamp(side, raw));
+  }
+
+  // Whether the sidebar sits on the screen's left, its handle on its right.
+  #growsRightward(side) {
+    return (side === "left") !== isRtl();
   }
 
   #endResize() {
@@ -160,10 +169,10 @@ export default class extends Controller {
   }
 
   #keyResize(event, side) {
-    // A left sidebar grows as its right edge moves right; a right sidebar grows
-    // as its left edge moves left. Mirror the arrow direction per side so the
+    // A sidebar on the screen's left grows as its edge moves right; one on the
+    // screen's right as its edge moves left. Mirror the arrow direction so the
     // key matches the visual edge movement.
-    const dir = side === "left" ? 1 : -1;
+    const dir = this.#growsRightward(side) ? 1 : -1;
     const step = this.constructor.KEY_STEP;
     let next;
     if (event.key === "ArrowRight") {

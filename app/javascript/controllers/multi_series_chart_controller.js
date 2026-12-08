@@ -5,6 +5,7 @@ import {
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
+import { CHART_DIRECTION, isolate } from "utils/text_direction";
 
 // One line per selected category for the Reports activity breakdown. The
 // dashboard charts are single-series or fixed two-series, so this controller
@@ -68,6 +69,7 @@ export default class extends Controller {
     const svg = d3
       .select(this.element)
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       .attr("viewBox", [0, 0, width, height]);
@@ -372,11 +374,13 @@ export default class extends Controller {
 
   _formatCurrency(value) {
     try {
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: this.currencyValue,
-        maximumFractionDigits: 2,
-      }).format(value);
+      return isolate(
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: this.currencyValue,
+          maximumFractionDigits: 2,
+        }).format(value),
+      );
     } catch {
       return value;
     }

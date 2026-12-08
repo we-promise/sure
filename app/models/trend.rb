@@ -62,12 +62,15 @@ class Trend
     (change / previous.to_f.abs * 100).round(1)
   end
 
-  def percent_formatted
-    if percent.finite?
+  # `prefix:` is a sign that belongs to the percentage, as in Money#format.
+  def percent_formatted(prefix: nil)
+    formatted = if percent.finite?
       "#{percent.round(1)}%"
     else
       percent > 0 ? "＋∞" : "-∞"
     end
+
+    Money.bidi_isolate("#{prefix}#{formatted}")
   end
 
   def as_json

@@ -11,6 +11,7 @@ import {
   isNavigableCategoryNode,
 } from "utils/transactions_filter_url";
 import SettledResize from "utils/settled_resize";
+import { CHART_DIRECTION, ltrIsolate } from "utils/text_direction";
 
 // Connects to data-controller="sankey-chart"
 export default class extends Controller {
@@ -164,6 +165,7 @@ export default class extends Controller {
 
     const svg = chart
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       .style("opacity", animate ? 0 : 1);
@@ -563,8 +565,10 @@ export default class extends Controller {
           event,
           d.value,
           d.percentage,
+          // Left to right like the diagram, each name keeping its own order.
           this.#tooltipContext(
-            `${this.#esc(d.source.name)} → ${this.#esc(d.target.name)}`,
+            `<bdi>${this.#esc(d.source.name)}</bdi> → <bdi>${this.#esc(d.target.name)}</bdi>`,
+            { ltr: true },
           ),
         );
       })
@@ -662,10 +666,12 @@ export default class extends Controller {
   // Context line shared by node and link tooltips: the (escaped) name(s) of
   // what's hovered. No color swatch — the hover highlight on the diagram
   // itself already says which ribbon the card belongs to.
-  #tooltipContext(label) {
+  #tooltipContext(label, { ltr = false } = {}) {
     // max-w-64 gives truncate a constraint to fire against — an absolute
-    // tooltip otherwise grows to fit and never ellipsizes deep flows.
-    return `<div class="max-w-64 text-xs text-secondary mb-1 truncate">${label}</div>`;
+    // tooltip otherwise grows to fit and never ellipsizes deep flows. `dir`
+    // sits on the truncating element so that the end of a flow is what's cut.
+    const dir = ltr ? ' dir="ltr"' : "";
+    return `<div class="max-w-64 text-xs text-secondary mb-1 truncate rtl:text-right"${dir}>${label}</div>`;
   }
 
   #showTooltip(event, value, percentage, contextHtml = null) {
@@ -718,6 +724,6 @@ export default class extends Controller {
     // Symbols written with letters (Lei, kr, CHF, Bs.) need a space before the
     // number; "$" and "€" stay attached.
     const space = /[\p{L}.]$/u.test(this.currencySymbolValue) ? "\u00a0" : "";
-    return this.currencySymbolValue + space + formatted;
+    return ltrIsolate(this.currencySymbolValue + space + formatted);
   }
 }

@@ -59,7 +59,10 @@ export default class extends Controller {
     const endPause = 1000;
     const duration = startPause + travel + endPause + travel;
     const at = (ms) => ms / duration;
-    const shown = `translateX(-${distance}px)`;
+    // The cut-off end hangs past the right edge, or the left one in
+    // right-to-left.
+    const rtl = getComputedStyle(this.nameTarget).direction === "rtl";
+    const shown = `translateX(${rtl ? distance : -distance}px)`;
 
     // At rest the name is inline, so the ellipsis shows where it is cut; it
     // only becomes a box (which can move, and which no ellipsis can cut)

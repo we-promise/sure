@@ -16,6 +16,8 @@ export default class extends Controller {
     const willExpand = row.hidden;
     row.hidden = !willExpand;
     this.element.setAttribute("aria-expanded", String(willExpand));
+    // The chevron is mirrored in right-to-left, so it turns the other way.
     this.element.classList.toggle("rotate-90", willExpand);
+    this.element.classList.toggle("rtl:-rotate-90", willExpand);
   }
 }

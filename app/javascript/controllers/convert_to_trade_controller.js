@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import parseLocaleFloat from "utils/parse_locale_float"
+import { ltrIsolate } from "utils/text_direction"
 
 export default class extends Controller {
   static targets = ["customWrapper", "customField", "tickerSelect", "qtyField", "priceField", "priceWarning", "priceWarningMessage"]
@@ -90,9 +91,9 @@ export default class extends Controller {
 
   formatMoney(cents) {
     const dollars = cents / 100
-    return new Intl.NumberFormat('en-US', {
+    return ltrIsolate(new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: this.currencyValue || 'USD'
-    }).format(dollars)
+    }).format(dollars))
   }
 }

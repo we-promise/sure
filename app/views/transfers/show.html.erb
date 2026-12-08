@@ -79,7 +79,7 @@
           <% end %>
           <dl class="flex items-center gap-2 justify-between">
             <dt class="text-secondary"><%= t(".transfer_amount") %></dt>
-            <dd class="font-medium text-success privacy-sensitive">+<%= format_money @transfer.inflow_transaction.entry.amount_money * -1 %></dd>
+            <dd class="font-medium text-success privacy-sensitive"><%= format_money(@transfer.inflow_transaction.entry.amount_money * -1, prefix: "+") %></dd>
           </dl>
           <% if @transfer.has_destination_fee? %>
             <dl class="flex items-center gap-2 justify-between">
@@ -88,7 +88,7 @@
             </dl>
             <dl class="flex items-center gap-2 justify-between pt-1 border-t border-alpha-black-50">
               <dt class="text-secondary font-medium"><%= t(".total") %></dt>
-              <dd class="font-medium text-success privacy-sensitive">+<%= format_money (@transfer.inflow_transaction.entry.amount_money * -1) - Money.new(@transfer.derived_destination_fee_amount, @transfer.to_account.currency) %></dd>
+              <dd class="font-medium text-success privacy-sensitive"><%= format_money((@transfer.inflow_transaction.entry.amount_money * -1) - Money.new(@transfer.derived_destination_fee_amount, @transfer.to_account.currency), prefix: "+") %></dd>
             </dl>
           <% end %>
         </div>

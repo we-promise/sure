@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import SettledResize from "utils/settled_resize";
+import { CHART_DIRECTION, isolate } from "utils/text_direction";
 
 // Cumulative spending chart for the dashboard "spending" widget: the selected
 // month's running total (green, ending today while the month is in progress)
@@ -101,6 +102,7 @@ export default class extends Controller {
     const svg = d3
       .select(this.element)
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       .attr("viewBox", [0, 0, width, height]);
@@ -369,10 +371,12 @@ export default class extends Controller {
 
   _formatCurrency(value) {
     try {
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: this.currencyValue,
-      }).format(value);
+      return isolate(
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: this.currencyValue,
+        }).format(value),
+      );
     } catch {
       return value;
     }

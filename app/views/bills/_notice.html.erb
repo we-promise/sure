@@ -16,7 +16,7 @@
               name: notice.series.display_name,
               from: format_money(notice.detail.previous_amount_money),
               to: format_money(notice.detail.new_amount_money),
-              percent: "#{"+" if notice.price_percent.positive?}#{number_to_percentage(notice.price_percent, precision: 0, format: "%n%")}") %>
+              percent: Money.bidi_isolate("#{"+" if notice.price_percent.positive?}#{number_to_percentage(notice.price_percent, precision: 0, format: "%n%")}")) %>
       </span>
     <% end %>
   </p>
