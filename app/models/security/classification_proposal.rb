@@ -69,40 +69,25 @@ class Security::ClassificationProposal < ApplicationRecord
   # only changed columns, so a copy read before another proposal added a
   # sector would see nil over nil and leave that sector in place.
   #
-  # With `open_sources`, the proposal is recorded only while the security's
-  # classification_source is still one of them, re-read under the security's
-  # row lock (taken after the proposal's, as #approve! does), so a provider
-  # answer that lands after the caller read the security is not proposed
-  # over. Returns nil then.
+  # Lock the security before its proposals, in the same order as a security
+  # merge. Check eligibility while holding that lock.
   def self.propose!(security:, family:, open_sources: nil, **attrs)
     attrs.assert_valid_keys(*ANSWER_COLUMNS)
     answer = ANSWER_COLUMNS.index_with(nil).merge(attrs)
-    still_open = lambda do
-      open_sources.nil? ||
-        Security.where(id: security.id).lock.pick(:classification_source).in?(open_sources)
-    end
     attempts = 0
 
     begin
-      existing = find_by(security: security, family: family)
-      if existing
-        refused = false
-        existing.with_lock do
-          if still_open.call
-            existing.update!(answer) if existing.pending?
-          else
-            refused = true
-          end
-        end
-        return refused ? nil : existing
-      end
-
-      # A savepoint, so the unique violation does not poison a caller's
-      # transaction before the retry reads the winner's row.
       transaction(requires_new: true) do
-        next nil unless still_open.call
+        locked_security = Security.lock.find(security.id)
+        next if open_sources && !locked_security.classification_source.in?(open_sources)
 
-        create!(security: security, family: family, **answer)
+        existing = find_by(security: locked_security, family: family)
+        if existing
+          existing.with_lock { existing.update!(answer) if existing.pending? }
+          existing
+        else
+          create!(security: locked_security, family: family, **answer)
+        end
       end
     rescue ActiveRecord::RecordNotUnique
       attempts += 1
@@ -111,48 +96,28 @@ class Security::ClassificationProposal < ApplicationRecord
     end
   end
 
-  # Returns false rather than raising when the security has been answered since
-  # the proposal was made -- by hand, or by a provider classifying it after the
-  # proposal was last written -- or when the security cannot store the answer.
-  # That window is exactly where a user can pick up the drawer and classify it
-  # by hand, and their answer wins.
   def approve!
-    # `pending?` is checked inside THIS row's lock, not against whatever the
-    # in-memory object last read. Checked outside, two requests on one proposal
-    # both pass it, and an approve racing a reject leaves the security
-    # classified "ai" behind a row that says "rejected" -- the state #reject!'s
-    # own comment says it exists to prevent.
-    #
-    # The veto is then re-checked inside the SECURITY's lock for the same
-    # reason: a concurrent manual save committing between check and write would
-    # otherwise be overwritten silently, which is the case the veto exists for.
-    #
-    # Lock order is proposal then security, and nothing takes them the other way
-    # round.
-    approved = false
+    self.class.transaction(requires_new: true) do
+      locked_security = Security.lock.find_by(id: security_id)
+      next false unless locked_security
 
-    with_lock do
-      next unless pending?
+      lock!
+      next false unless pending? && security_id == locked_security.id
 
-      # `with_lock` reloads the row under FOR UPDATE, so the veto reads what
-      # is committed now.
-      security.with_lock do
-        next if security.classification_locked? || security.classification_source == "manual"
-        next if answered_by_provider_since_proposed?
+      self.security = locked_security
+      next false if security.classification_locked? || security.classification_source == "manual"
+      next false if answered_by_provider_since_proposed?
 
-        security.update!(proposed_attributes.merge(source_attributes))
-        update!(status: "approved")
-        approved = true
-      rescue ActiveRecord::RecordInvalid => e
-        # A field the proposal does not touch can make the shared row invalid
-        # (a provider no longer registered). `update!` wrote nothing, so the
-        # approval is refused, the proposal stays pending, and support has a
-        # trail.
-        log_refused_approval(e)
-      end
+      security.update!(proposed_attributes.merge(source_attributes))
+      update!(status: "approved")
+      true
     end
-
-    approved
+  rescue ActiveRecord::RecordNotFound
+    # A security merge can discard a duplicate proposal before approval.
+    false
+  rescue ActiveRecord::RecordInvalid => e
+    log_refused_approval(e)
+    false
   end
 
   # Conditional for the same reason `approve!` is: a stale form from another tab

@@ -477,14 +477,24 @@ class Security::ClassificationProposalTest < ActiveSupport::TestCase
     assert_equal "north_america", @security.reload.region
   end
 
-  test "a provider classification written after the proposal is not approved over" do
-    proposal = propose(asset_class: "equity", asset_sub_class: "stock")
-    @security.update_columns(asset_class: "fixed_income", asset_sub_class: "bond", classification_source: "provider",
-                             classification_fetched_at: 1.minute.from_now)
+  test "a holding metadata refresh that classifies a security supersedes a pending proposal" do
+    Setting.stubs(:brand_fetch_client_id).returns(nil)
+    proposal = propose(asset_class: "fixed_income", asset_sub_class: "bond")
+    provider = capable_provider
+    provider.stubs(:class).returns(Provider::Eodhd)
+    provider.expects(:fetch_security_info).once.returns(provider_success_response(
+      Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "AAPL", name: "Apple", links: nil, logo_url: nil, description: nil,
+        kind: "Common Stock", exchange_operating_mic: "XNAS"
+      )
+    ))
+    @security.stubs(:price_data_provider).returns(provider)
+
+    travel_to(proposal.updated_at + 1.minute) { @security.import_provider_details }
 
     assert_not proposal.approve!
-    assert_equal "fixed_income", @security.reload.asset_class
-    assert proposal.reload.pending?
+    assert_equal [ "equity", "provider" ], [ @security.reload.asset_class, @security.classification_source ]
+    assert_predicate proposal.reload, :pending?
   end
 
   test "an approval the security cannot store is refused and logged, not raised" do
