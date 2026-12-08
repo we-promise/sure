@@ -1,0 +1,16 @@
+---
+he:
+  tag:
+    deletions:
+      create:
+        deleted: התגית נמחקה
+      new:
+        delete_and_leave_uncategorized: מחיקת ״%{tag_name}״
+        delete_and_recategorize: מחיקת ״%{tag_name}״ ושיוך תגית חדשה
+        delete_and_reassign: מחיקה ושיוך מחדש
+        delete_tag: למחוק את התגית?
+        explanation: "התגית %{tag_name} תוסר מתנועות ומפריטים אחרים שמתויגים
+          בה. במקום להשאיר אותם ללא תגית, אפשר גם לשייך להם תגית חדשה
+          למטה."
+        replacement_tag_prompt: בחירת תגית
+        tag: תגית

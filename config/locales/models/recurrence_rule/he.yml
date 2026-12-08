@@ -1,0 +1,35 @@
+---
+he:
+  activerecord:
+    attributes:
+      recurrence_rule:
+        frequency: "תדירות"
+        interval: "מרווח"
+        day_of_month: "יום בחודש"
+        weekday: "יום בשבוע"
+        weekday_ordinal: "שבוע בחודש"
+        month_of_year: "חודש"
+      recurring_transaction/recurrence_rules:
+        base: "כלל החזרה"
+        frequency: "תדירות"
+        interval: "מרווח"
+        day_of_month: "יום בחודש"
+        weekday: "יום בשבוע"
+        weekday_ordinal: "שבוע בחודש"
+        month_of_year: "חודש"
+    errors:
+      models:
+        recurrence_rule:
+          day_spec_required: "יש לבחור יום בחודש או יום בשבוע, אחד מהם בלבד"
+          attributes:
+            weekday:
+              required_for_weekly: "שדה חובה בכלל שבועי"
+            weekday_ordinal:
+              not_allowed_for_weekly: "לא רלוונטי לכלל שבועי"
+              required_with_weekday: "שדה חובה כשמוגדר יום בשבוע"
+              not_allowed_without_weekday: "רלוונטי רק כשמוגדר יום בשבוע"
+            day_of_month:
+              not_allowed_for_weekly: "לא רלוונטי לכלל שבועי"
+            month_of_year:
+              required_for_yearly: "שדה חובה בכלל שנתי"
+              not_allowed: "רלוונטי רק לכלל שנתי"

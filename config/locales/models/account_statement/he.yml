@@ -1,0 +1,30 @@
+---
+he:
+  activerecord:
+    attributes:
+      account_statement:
+        account: חשבון
+        account_last4_hint: 4 ספרות אחרונות של החשבון
+        account_name_hint: רמז לשם החשבון
+        closing_balance: יתרת סגירה
+        content_sha256: טביעת אצבע של התוכן
+        currency: מטבע
+        filename: שם הקובץ
+        institution_name_hint: רמז למוסד הפיננסי
+        opening_balance: יתרת פתיחה
+        original_file: קובץ דף החשבון
+        period_end_on: סוף התקופה
+        period_start_on: תחילת התקופה
+    errors:
+      models:
+        account_statement:
+          attributes:
+            checksum:
+              duplicate_statement_file: הקובץ כבר הועלה למשק הבית הזה
+            content_sha256:
+              duplicate_statement_file: הקובץ כבר הועלה למשק הבית הזה
+            original_file:
+              invalid_format: יש להעלות קובץ PDF, CSV או XLSX
+              too_large: הקובץ גדול מדי. הגודל המרבי הוא %{max_mb}MB
+            period_end_on:
+              on_or_after_start: התאריך לא יכול להיות לפני תחילת התקופה

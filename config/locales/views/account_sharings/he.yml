@@ -1,0 +1,29 @@
+---
+he:
+  account_sharings:
+    show:
+      title: שיתוף החשבון
+      subtitle: מי יכול לראות את החשבון הזה ולבצע בו פעולות
+      member: חבר
+      permission: הרשאה
+      shared: משותף
+      no_members: "אין עוד חברים ברמת %{moniker} לשתף איתם"
+      permissions:
+        full_control: שליטה מלאה
+        full_control_description: צפייה, עריכה וניהול של תנועות
+        read_write: סיווג והערות
+        read_write_description: סיווג לקטגוריות, תיוג והוספת הערות
+        read_only: צפייה בלבד
+        read_only_description: צפייה בנתוני החשבון בלבד
+      save: שמירת הגדרות השיתוף
+      owner_label: "בעלים: %{name}"
+      shared_with_count:
+        one: משותף עם חבר אחד
+        other: "משותף עם %{count} חברים"
+      include_in_finances: הכללה בתקציבים ובדוחות שלי
+      exclude_from_finances: החרגה מהתקציבים ומהדוחות שלי
+      finance_toggle_description: החשבון ייספר בשווי הנקי, בתקציבים ובדוחות שלך
+    update:
+      success: הגדרות השיתוף עודכנו
+      not_owner: רק בעלי החשבון יכולים לנהל את השיתוף
+      finance_toggle_success: העדפת ההכללה בנתונים הכספיים עודכנה

@@ -1,0 +1,13 @@
+---
+he:
+  models:
+    merchant:
+      no_merchant: ללא בית עסק
+  activerecord:
+    errors:
+      models:
+        family_merchant:
+          attributes:
+            logo:
+              invalid_content_type: יש להעלות תמונה בפורמט JPEG, PNG או WebP
+              invalid_file_size: הקובץ חייב להיות קטן מ-%{max_megabytes}MB

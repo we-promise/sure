@@ -1,0 +1,10 @@
+---
+he:
+  email_confirmation_mailer:
+    confirmation_email:
+      body: התקבלה לאחרונה בקשה לשנות את כתובת האימייל שלך. כדי לאשר את השינוי,
+        יש ללחוץ על הכפתור שלמטה.
+      cta: אישור שינוי האימייל
+      expiry_notice: תוקף הקישור יפוג בעוד %{hours} שעות.
+      greeting: שלום!
+      subject: '%{product_name}: אישור שינוי האימייל'

@@ -1,0 +1,205 @@
+---
+he:
+  investments:
+    edit:
+      edit: עריכת %{account}
+    form:
+      none: ללא
+      subtype_prompt: בחירת סוג השקעה
+    new:
+      title: הזנת יתרת החשבון
+    show:
+      chart_title: שווי כולל
+    subtypes:
+      # United States
+      brokerage:
+        short: חשבון מסחר
+        long: חשבון מסחר
+      cash_management:
+        short: CMA
+        long: חשבון לניהול מזומנים
+      401k:
+        short: "\u200E401(k)"
+        long: "\u200E401(k)"
+      roth_401k:
+        short: Roth 401(k)
+        long: Roth 401(k)
+      403b:
+        short: "\u200E403(b)"
+        long: "\u200E403(b)"
+      457b:
+        short: "\u200E457(b)"
+        long: "\u200E457(b)"
+      tsp:
+        short: TSP
+        long: תוכנית החיסכון Thrift
+      ira:
+        short: IRA
+        long: IRA מסורתי
+      roth_ira:
+        short: Roth IRA
+        long: Roth IRA
+      sep_ira:
+        short: SEP IRA
+        long: SEP IRA
+      simple_ira:
+        short: SIMPLE IRA
+        long: SIMPLE IRA
+      529_plan:
+        short: תוכנית 529
+        long: תוכנית חיסכון לחינוך 529
+      hsa:
+        short: HSA
+        long: חשבון חיסכון רפואי
+      ugma:
+        short: UGMA
+        long: חשבון נאמנות לקטין (UGMA)
+      utma:
+        short: UTMA
+        long: חשבון נאמנות לקטין (UTMA)
+      # United Kingdom
+      isa:
+        short: ISA
+        long: חשבון חיסכון אישי (ISA)
+      lisa:
+        short: LISA
+        long: Lifetime ISA
+      sipp:
+        short: SIPP
+        long: פנסיה אישית בניהול עצמי
+      workplace_pension_uk:
+        short: פנסיה
+        long: פנסיה תעסוקתית
+      # Canada
+      rrsp:
+        short: RRSP
+        long: תוכנית חיסכון רשומה לפרישה
+      tfsa:
+        short: TFSA
+        long: חשבון חיסכון פטור ממס
+      resp:
+        short: RESP
+        long: תוכנית חיסכון רשומה לחינוך
+      lira:
+        short: LIRA
+        long: חשבון פרישה נעול
+      rrif:
+        short: RRIF
+        long: קרן הכנסה רשומה לפרישה
+      # Australia
+      super:
+        short: Super
+        long: Superannuation
+      smsf:
+        short: SMSF
+        long: קרן Super בניהול עצמי
+      # Europe
+      pea:
+        short: PEA
+        long: Plan d'Épargne en Actions
+      pillar_3a:
+        short: Pillar 3a
+        long: פנסיה פרטית (Pillar 3a)
+      riester:
+        short: Riester
+        long: Riester-Rente
+      # India
+      nps:
+        short: NPS
+        long: מערכת הפנסיה הלאומית
+      apy:
+        short: APY
+        long: Atal Pension Yojana
+      indian_stocks:
+        short: מניות הודיות
+        long: מניות הודיות (Demat)
+      indian_equity:
+        short: הון מנייתי הודי
+        long: הון מנייתי הודי
+      indian_etf:
+        short: קרן סל הודית
+        long: קרן סל הודית
+      life_insurance:
+        short: ביטוח חיים
+        long: ביטוח חיים
+      epf:
+        short: EPF
+        long: קופת גמל לעובדים
+      ppf:
+        short: PPF
+        long: קופת גמל ציבורית
+      ssy:
+        short: SSY
+        long: Sukanya Samriddhi Yojana
+      nsc:
+        short: NSC
+        long: תעודת חיסכון לאומית
+      scss:
+        short: SCSS
+        long: תוכנית חיסכון לאזרחים ותיקים
+      fd:
+        short: FD
+        long: פיקדון לתקופה קצובה
+      rd:
+        short: RD
+        long: פיקדון בהפקדות חוזרות
+      pomis:
+        short: POMIS
+        long: תוכנית הכנסה חודשית של דואר הודו
+      kvp:
+        short: KVP
+        long: Kisan Vikas Patra
+      gold_etf:
+        short: קרן סל על זהב
+        long: קרן סל על זהב
+      gold_mf:
+        short: קרן זהב
+        long: קרן נאמנות על זהב
+      sgb:
+        short: SGB
+        long: אג״ח זהב ממשלתית
+      g_sec:
+        short: G-Sec
+        long: ניירות ערך ממשלתיים (G-Secs)
+      sdl:
+        short: SDL
+        long: הלוואות פיתוח של מדינות הודו (SDL)
+      corporate_bond:
+        short: אג״ח קונצרנית
+        long: אג״ח קונצרנית
+      infrastructure_bond:
+        short: אג״ח תשתיות
+        long: אג״ח תשתיות
+      tax_free_bond:
+        short: אג״ח פטורה ממס
+        long: אג״ח פטורה ממס
+      # Generic
+      pension:
+        short: פנסיה
+        long: פנסיה
+      retirement:
+        short: פרישה
+        long: חשבון פרישה
+      mutual_fund:
+        short: קרן נאמנות
+        long: קרן נאמנות
+      gold:
+        short: זהב
+        long: זהב (פיזי או דיגיטלי)
+      angel:
+        short: אנג׳ל
+        long: השקעת אנג׳ל
+      trust:
+        short: נאמנות
+        long: נאמנות
+      other:
+        short: אחר
+        long: השקעה אחרת
+    value_tooltip:
+      cash: מזומן
+      holdings: אחזקות
+      projected: יתרה צפויה
+      scheduled: מתוזמן
+      total: יתרת התיק
+      total_value_tooltip: יתרת התיק הכוללת היא סכום המזומן בחשבון המסחר (הזמין
+        למסחר) ושווי השוק הנוכחי של האחזקות שלך.

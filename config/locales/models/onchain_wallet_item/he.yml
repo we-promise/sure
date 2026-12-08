@@ -1,0 +1,20 @@
+---
+he:
+  onchain:
+    chains:
+      arbitrum: Arbitrum
+      avalanche: Avalanche
+      base: Base
+      bitcoin: Bitcoin
+      cosmos: Cosmos Hub
+      ethereum: Ethereum
+      gnosis: Gnosis
+      optimism: Optimism
+      polkadot: Polkadot
+      polygon: Polygon
+      solana: Solana
+    institution_name: ארנקים במשמורת עצמית
+  onchain_wallet_item:
+    movement:
+      received: "התקבלו %{quantity} %{symbol}"
+      sent: "נשלחו %{quantity} %{symbol}"

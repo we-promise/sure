@@ -1,0 +1,203 @@
+---
+he:
+  UI:
+    period_picker:
+      aria_label: "תקופת זמן: %{period}"
+    account:
+      activity_feed:
+        toggle_selection_checkboxes: הצגה או הסתרה של תיבות הבחירה
+      balance_reconciliation:
+        labels:
+          adjustments: תיקונים
+          buys: קניות
+          change_in_brokerage_cash: שינוי במזומן בחשבון ההשקעות
+          change_in_holdings_market: שינוי באחזקות (תנודות במחירי השוק)
+          change_in_holdings_trades: שינוי באחזקות (קניות/מכירות)
+          charges: חיובים
+          end_balance: יתרת סיום
+          end_principal: קרן בסיום
+          end_value: שווי בסיום
+          final_balance: יתרה סופית
+          final_principal: קרן סופית
+          final_value: שווי סופי
+          market_changes: שינויי שוק
+          net_cash_flow: תזרים מזומנים נטו
+          net_principal_change: שינוי נטו בקרן
+          net_value_change: שינוי נטו בשווי
+          payments: תשלומים
+          sells: מכירות
+          start_balance: יתרת פתיחה
+          start_principal: קרן בפתיחה
+          start_value: שווי בפתיחה
+        tooltips:
+          adjustments: התאמות ידניות או תיקונים אחרים
+          adjustments_asset: תיקוני שווי ידניים או הערכות שמאי
+          buys: קניות קריפטו במהלך היום
+          change_in_brokerage_cash: שינוי נטו במזומן מהפקדות, משיכות ופעולות מסחר
+          change_in_holdings_market: שינוי בשווי האחזקות בעקבות תנודות במחירי השוק
+          change_in_holdings_trades: ההשפעה של קנייה ומכירה של ניירות ערך על האחזקות
+          charges: חיובים חדשים במהלך היום
+          end_balance: היתרה המחושבת אחרי כל התנועות
+          end_balance_investment: היתרה המחושבת אחרי כל הפעילות
+          end_principal: הקרן המחושבת אחרי כל התנועות
+          end_value: השווי המחושב אחרי כל השינויים
+          final_balance: יתרת החשבון הסופית ליום זה
+          final_balance_credit: יתרת החוב הסופית ליום זה
+          final_balance_crypto: השווי הסופי של אחזקות הקריפטו ליום זה
+          final_balance_investment: השווי הסופי של התיק ליום זה
+          final_principal: יתרת הקרן הסופית ליום זה
+          final_value: השווי הסופי של הנכס ליום זה
+          market_changes: שינויי שווי בעקבות תנודות במחירי השוק
+          net_cash_flow: שינוי נטו ביתרה מכל התנועות במהלך היום
+          net_principal_change: תשלומי קרן והלוואות חדשות במהלך היום
+          net_value_change: כל שינויי השווי, כולל השבחות ופחת
+          payments: תשלומים לכרטיס במהלך היום
+          sells: מכירות קריפטו במהלך היום
+          start_balance: יתרת החשבון בתחילת היום
+          start_balance_credit: יתרת החוב בתחילת היום
+          start_balance_crypto: שווי אחזקות הקריפטו בתחילת היום
+          start_balance_investment: השווי הכולל של התיק בתחילת היום
+          start_principal: יתרת הקרן בתחילת היום
+          start_value: שווי הנכס בתחילת היום
+      chart:
+        loan:
+          actual: יתרה רשומה
+          scheduled: לוח הסילוקין המקורי
+          projected: תחזית מהיום
+          today: היום
+          interactive_chart: תרשים אינטראקטיבי
+          no_payoff: לא צפוי בהחזר הנוכחי
+          aria_description: "תרשים יתרת ההלוואה. יתרה רשומה: %{current_balance}. מועד הסילוק לפי הלוח המקורי: %{scheduled_payoff_date}. מועד סילוק צפוי לפי היתרה של היום: %{projected_payoff_date}."
+          aria_extra_payoff: "מועד סילוק צפוי עם תוספת להחזר: %{date}."
+          extra: עם תוספת להחזר
+          aria_actual_history_starts: היסטוריית היתרה הרשומה מתחילה ב-%{date}.
+          aria_interest_share: בהחזרים של השנה הראשונה כ-%{first}% מהסכום ששולם הם ריבית; בהחזרים של השנה האחרונה, כ-%{last}%.
+          aria_interest_share_overall: בסך כל ההחזרים, כ-%{share}% מהסכום ששולם הם ריבית.
+          aria_composition: "בחלונית המידע של כל תשלום מתוזמן מוצג הפירוק שלו: %{principal} ו%{interest}."
+          interest_share: חלק הריבית
+          principal_share: חלק הקרן
+          projected_payoff: מועד סילוק צפוי
+          months_saved:
+            one: "חודש אחד לפני המתוכנן"
+            other: "%{count} חודשים לפני המתוכנן"
+          on_schedule: בהתאם ללוח
+          interest_saved: חיסכון בריבית
+          not_converged: בהחזר הנוכחי ההלוואה לא תסולק עד מועד הסיום המקורי, ועדיין תישאר יתרת חוב של %{balloon}.
+          projection_basis: ההשוואה היא בין היתרה הרשומה היום לבין היתרה לפי לוח הסילוקין באותו יום. תשלום שנקלט לפני המועד המתוכנן שלו נראה כהקדמה עד אותו מועד; תשלום שנקלט אחריו נראה כפיגור.
+          legend: סדרות בתרשים
+          since_start: מאז תחילת ההלוואה
+        net_contributions:
+          difference: הפרש
+          incomplete: "ייתכן שנתון ההפקדות נטו חלקי: לא היה אפשר לחשב את השווי של אחת ההפקדות או המשיכות."
+          label: הפקדות נטו
+          legend: סדרות בתרשים
+        no_data_available: "אין נתונים זמינים"
+        title:
+          balance: יתרה
+          cash_value: שווי המזומן
+          debt_balance: יתרת החוב
+          estimated_property_value: שווי משוער של הנכס
+          estimated_vehicle_value: שווי משוער של הרכב
+          holdings_value: שווי האחזקות
+          loan_remaining_balance: יתרה לתשלום
+          remaining_principal_balance: יתרת קרן לתשלום
+          total_account_value: השווי הכולל של החשבון
+          total_gains: סה״כ רווחים
+        views:
+          cash: מזומן
+          gains: רווחים / ROI
+          holdings: אחזקות
+          total_value: שווי כולל
+        vs_available_history: לעומת ההיסטוריה הזמינה
+      activity_date:
+        balance_tooltip: "היתרה בסוף היום, אחרי כל התנועות והתיקונים"
+        no_balance_data: "אין נתוני יתרה לתאריך הזה"
+        projected: "תחזית"
+        projected_balance_tooltip: "הערכה: היתרה הנוכחית בתוספת הרשומות המתוזמנות עד לתאריך הזה"
+  ds:
+    alert:
+      variants:
+        info: מידע
+        success: הצלחה
+        warning: אזהרה
+        error: שגיאה
+        destructive: שגיאה
+    pill:
+      aria_label: "%{label}"
+      default_label: תצוגה מוקדמת
+    dialog:
+      close: סגירה
+    popover:
+      avatar_default_label: פתיחת התפריט
+    tooltip:
+      trigger_label: מידע נוסף
+    link:
+      opens_in_new_tab: (נפתח בלשונית חדשה)
+    icon_picker:
+      no_matching_icons: אין סמלים תואמים
+      search_placeholder: חיפוש סמלים...
+  provider_sync_summary:
+    title: סיכום סנכרון
+    last_sync: "סנכרון אחרון: לפני %{time_ago}"
+    accounts:
+      title: חשבונות
+      total: "סה״כ: %{count}"
+      linked: "מקושרים: %{count}"
+      unlinked: "לא מקושרים: %{count}"
+      institutions: "מוסדות פיננסיים: %{count}"
+    transactions:
+      title: תנועות
+      seen: "נסרקו: %{count}"
+      imported: "יובאו: %{count}"
+      updated: "עודכנו: %{count}"
+      skipped: "דולגו: %{count}"
+      fetching: "אחזור נתונים מבית ההשקעות..."
+      protected:
+        one: "רשומה אחת מוגנת (לא נדרסה)"
+        other: "%{count} רשומות מוגנות (לא נדרסו)"
+      view_protected: הצגת הרשומות המוגנות
+    skip_reasons:
+      excluded: החרגה
+      user_modified: שינוי ידני
+      import_locked: ייבוא CSV
+      protected: הגנה
+    holdings:
+      title: אחזקות
+      found: "נמצאו: %{count}"
+      processed: "עובדו: %{count}"
+    trades:
+      title: פעולות מסחר
+      imported: "יובאו: %{count}"
+      skipped: "דולגו: %{count}"
+      fetching: "אחזור פעילות מבית ההשקעות..."
+    health:
+      title: תקינות
+      view_error_details: הצגת פרטי השגיאות
+      rate_limited: "קצב הבקשות הוגבל לפני %{time_ago}"
+      recently: זמן קצר
+      errors: "שגיאות: %{count}"
+      pending_reconciled:
+        one: "תנועה ממתינה כפולה אחת הותאמה"
+        other: "%{count} תנועות ממתינות כפולות הותאמו"
+      view_reconciled: הצגת התנועות שהותאמו
+      duplicate_suggestions:
+        one: "כפילות אפשרית אחת מחכה לבדיקה"
+        other: "%{count} כפילויות אפשריות מחכות לבדיקה"
+      view_duplicate_suggestions: הצגת הכפילויות המוצעות
+      stale_pending:
+        one: "תנועה אחת ממתינה כבר זמן רב (לא נכללת בתקציבים)"
+        other: "%{count} תנועות ממתינות כבר זמן רב (לא נכללות בתקציבים)"
+      view_stale_pending: הצגת החשבונות המושפעים
+      stale_pending_count:
+        one: "תנועה אחת"
+        other: "%{count} תנועות"
+      stale_unmatched:
+        one: "תנועה ממתינה אחת מחכה לבדיקה ידנית"
+        other: "%{count} תנועות ממתינות מחכות לבדיקה ידנית"
+      view_stale_unmatched: הצגת התנועות שמחכות לבדיקה
+      stale_unmatched_count:
+        one: "תנועה אחת"
+        other: "%{count} תנועות"
+      data_warnings: "אזהרות נתונים: %{count}"
+      notices: "הודעות: %{count}"
+      view_data_quality: הצגת פרטי איכות הנתונים

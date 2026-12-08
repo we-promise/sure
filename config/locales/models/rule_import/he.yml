@@ -1,0 +1,9 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        rule_import:
+          unsupported_resource_type: "סוג משאב לא נתמך: %{resource_type}"
+          invalid_json: "JSON לא תקין בתנאים או בפעולות: %{message}"
+          min_actions: "בכלל חייבת להיות לפחות פעולה אחת"

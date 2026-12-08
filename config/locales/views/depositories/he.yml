@@ -1,0 +1,29 @@
+---
+he:
+  depositories:
+    edit:
+      edit: עריכת %{account}
+    form:
+      none: ללא
+      subtype_prompt: בחירת סוג חשבון
+    new:
+      title: הזנת יתרת החשבון
+    subtypes:
+      cash:
+        long: מזומן
+        short: מזומן
+      cd:
+        long: תעודת פיקדון
+        short: CD
+      checking:
+        long: עו״ש
+        short: עו״ש
+      hsa:
+        long: חשבון חיסכון רפואי
+        short: HSA
+      money_market:
+        long: חשבון שוק הכסף
+        short: MM
+      savings:
+        long: חיסכון
+        short: חיסכון

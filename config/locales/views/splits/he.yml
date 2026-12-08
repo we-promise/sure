@@ -1,0 +1,51 @@
+---
+he:
+  splits:
+    new:
+      title: פיצול תנועה
+      description: פיצול התנועה לכמה רשומות עם קטגוריות וסכומים שונים.
+      submit: פיצול התנועה
+      cancel: ביטול
+      add_row: הוספת פיצול
+      remove_row: הסרה
+      remaining: נותר
+      amounts_must_match: סכום הפיצולים חייב להיות שווה לסכום התנועה המקורית.
+      name_label: שם
+      name_placeholder: שם הפיצול
+      amount_label: סכום
+      category_label: קטגוריה
+      uncategorized: "(ללא קטגוריה)"
+      merchant_label: בית עסק
+      no_merchant: "(בית העסק של התנועה)"
+      tags_label: תגיות
+      original_name: "שם:"
+      original_date: "תאריך:"
+      original_amount: "סכום"
+      split_number: "פיצול מס׳ %{number}"
+    create:
+      success: התנועה פוצלה בהצלחה
+      not_splittable: אי אפשר לפצל את התנועה הזאת.
+    destroy:
+      success: פיצול התנועה בוטל בהצלחה
+    show:
+      title: רשומות הפיצול
+      description: התנועה פוצלה לרשומות הבאות.
+      button_title: פיצול תנועה
+      button_description: פיצול התנועה לכמה רשומות עם קטגוריות וסכומים שונים.
+      button: פיצול
+      unsplit_title: ביטול פיצול התנועה
+      unsplit_button: ביטול הפיצול
+      unsplit_confirm: כל רשומות הפיצול יוסרו והתנועה המקורית תשוחזר.
+    edit:
+      title: עריכת פיצול
+      description: שינוי רשומות הפיצול של התנועה.
+      submit: עדכון הפיצול
+      not_split: התנועה הזאת לא מפוצלת.
+      part_transferred: אחד מחלקי הפיצול מקושר כהעברה. יש להסיר את ההעברה לפני עריכה או ביטול של הפיצול.
+    update:
+      success: הפיצול עודכן בהצלחה
+    child:
+      title: חלק מפיצול
+      description: הרשומה הזאת היא חלק מתנועה מפוצלת.
+      edit_split: עריכת הפיצול
+      unsplit: ביטול הפיצול

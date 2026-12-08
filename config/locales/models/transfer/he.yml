@@ -1,0 +1,26 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        transfer:
+          attributes:
+            base:
+              inflow_cannot_be_in_multiple_transfers: תנועה נכנסת לא יכולה להשתייך
+                ליותר מהעברה אחת
+              must_be_from_different_accounts: העברה חייבת להיות בין חשבונות שונים
+              must_be_from_same_family: העברה חייבת להיות בתוך אותו משק בית
+              must_be_within_date_range: ההפרש בין תאריכי התנועות בהעברה יכול להיות
+                עד 4 ימים
+              must_have_opposite_amounts: לתנועות בהעברה חייבים להיות סכומים
+                הפוכים
+              must_have_single_currency: העברה חייבת להיות במטבע אחד
+              outflow_cannot_be_in_multiple_transfers: תנועה יוצאת לא יכולה
+                להשתייך ליותר מהעברה אחת
+          different_accounts: "התנועות חייבות להיות מחשבונות שונים"
+          same_family: "התנועות חייבות להיות מאותו משק בית"
+          opposite_amounts: "הסכומים חייבים להיות הפוכים"
+          within_days: "ההפרש בימים יכול להיות עד %{count}"
+  transfer:
+    name: העברה אל %{to_account}
+    payment_name: תשלום אל %{to_account}

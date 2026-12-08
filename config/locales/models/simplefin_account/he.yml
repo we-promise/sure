@@ -1,0 +1,7 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        simplefin_account:
+          no_balance: "לחשבון SimpleFin חייבת להיות יתרה נוכחית או יתרה זמינה"

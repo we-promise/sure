@@ -1,0 +1,20 @@
+---
+he:
+  cryptos:
+    edit:
+      edit: עריכת %{account}
+    form:
+      subtype_label: סוג חשבון
+      subtype_prompt: בחירת סוג חשבון
+      subtype_none: ללא
+      tax_treatment_label: סוג מיסוי
+      tax_treatment_hint: רוב מטבעות הקריפטו מוחזקים בחשבונות חייבים במס. אם ההחזקה היא בחשבון עם הטבות מס, יש לבחור אפשרות אחרת.
+    new:
+      title: הזנת יתרת החשבון
+    subtypes:
+      wallet:
+        short: ארנק
+        long: ארנק קריפטו
+      exchange:
+        short: זירת מסחר
+        long: זירת מסחר בקריפטו

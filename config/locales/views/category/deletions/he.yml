@@ -1,0 +1,15 @@
+---
+he:
+  category:
+    deletions:
+      create:
+        success: קטגוריית התנועות נמחקה בהצלחה
+      new:
+        category: קטגוריה
+        delete_and_leave_uncategorized: מחיקת ״%{category_name}״ והשארה ללא קטגוריה
+        delete_and_recategorize: מחיקת ״%{category_name}״ ושיוך לקטגוריה חדשה
+        delete_category: למחוק את הקטגוריה?
+        explanation: מחיקת הקטגוריה תשאיר ללא קטגוריה את כל התנועות שבקטגוריה
+          ״%{category_name}״. במקום זאת, אפשר לשייך אותן לקטגוריה חדשה
+          כאן למטה.
+        replacement_category_prompt: בחירת קטגוריה

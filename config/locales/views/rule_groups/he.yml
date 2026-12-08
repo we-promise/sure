@@ -1,0 +1,23 @@
+---
+he:
+  rule_groups:
+    new:
+      title: קבוצת כללים חדשה
+    edit:
+      title: שינוי שם הקבוצה ״%{name}״
+    form:
+      name_label: שם
+      name_placeholder: "לדוגמה: סופר"
+      hint: קבוצות רק מסדרות את רשימת הכללים. הכללים ממשיכים לרוץ מלמעלה למטה.
+    create:
+      success: הקבוצה נוצרה
+    update:
+      success: שם הקבוצה שונה
+    destroy:
+      success: הקבוצה נמחקה. הכללים שהיו בה נשארים במקומם, ללא קבוצה.
+    activation:
+      activated: כל הכללים בקבוצה ״%{name}״ פעילים
+      deactivated: כל הכללים בקבוצה ״%{name}״ כבויים
+      partially_switched:
+        one: לא ניתן היה לשנות את מצבו של כלל אחד. אפשר לפתוח אותו כדי לראות למה.
+        other: "לא ניתן היה לשנות את מצבם של %{count} כללים. אפשר לפתוח אותם כדי לראות למה."

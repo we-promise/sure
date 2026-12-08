@@ -1,0 +1,7 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        sophtron_account:
+          no_balance: "לחשבון Sophtron חייבת להיות יתרה נוכחית או יתרה זמינה"

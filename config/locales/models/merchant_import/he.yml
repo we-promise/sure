@@ -1,0 +1,8 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        merchant_import:
+          missing_columns: "חסרות עמודות חובה: %{columns}"
+          duplicate_columns: "שמות עמודות כפולים אחרי נרמול: %{columns}"

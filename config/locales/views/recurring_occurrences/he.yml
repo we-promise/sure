@@ -1,0 +1,56 @@
+---
+he:
+  recurring_occurrences:
+    history_status:
+      paid: שולם
+      skipped: דולג
+      missed: הוחמץ
+      scheduled: פתוח
+    show:
+      due_on: "מועד תשלום: %{date}"
+      paid_of: "שולמו %{paid} מתוך %{expected}"
+      paid_headline: "שולמו %{amount}"
+      remaining: "נותרו %{amount}"
+      settled: שולם במלואו
+      overpaid: יותר מהצפוי
+      skipped: דולג
+      missed: סומן כהוחמץ
+      payments: תשלומים
+      manual_payment: תשלום ידני
+      unlink: ניתוק
+      review_heading: בדיקת תשלום
+      find_heading: איתור תשלום
+      add_heading: הוספת תשלום נוסף
+      other_matches: התאמות אפשריות נוספות
+      no_ranked_candidates: אין כאן עדיין שום דבר שנראה כמו תשלום על החיוב הזה.
+      search_all: חיפוש בכל התנועות
+      search_placeholder: חיפוש תנועות
+      no_candidates: אין תנועות מתאריכים סמוכים לקישור.
+      no_search_results: "לא נמצאו תוצאות עבור %{query}."
+      link_payment: קישור תשלום
+      amount_left: "נותרו %{amount}"
+      used_up: כבר נוצלה
+      used_up_hint: חיובים אחרים כבר משתמשים בכל הסכום של התנועה הזו.
+      not_this_one: זו לא התנועה
+      cant_find: לא מוצאים את התנועה?
+      manual_explainer: רישום תשלום שידוע שבוצע, כשאין כאן תנועה שמתאימה לו.
+      manual_amount_label: סכום
+      manual_date_label: תאריך
+      record_payment: רישום תשלום
+      mark_paid: סימון כשולם
+      mark_paid_hint: סוגר את היתרה בלי לרשום תנועה.
+      skip: דילוג
+      snooze_week: השהיה לשבוע
+      reopen: פתיחה מחדש
+      view_bill: צפייה בחיוב
+    mark_paid:
+      success: החיוב סומן כשולם
+    skip:
+      success: החיוב דולג
+    reopen:
+      success: החיוב נפתח מחדש
+    snooze:
+      success: "הושהה עד %{date}"
+      invalid_date: לא הצלחנו לקרוא את התאריך
+    override_amount:
+      success: הסכום הצפוי עודכן

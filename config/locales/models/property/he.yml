@@ -1,0 +1,12 @@
+---
+he:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: תגית עלויות
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: יש לבחור אחת מהתגיות שלך

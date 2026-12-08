@@ -1,0 +1,15 @@
+---
+he:
+  activemodel:
+    errors:
+      models:
+        trend:
+          attributes:
+            current:
+              must_be_of_the_same_type_as_previous: הערך חייב להיות מאותו סוג כמו הערך הקודם
+              must_be_of_type_money_numeric_or_nil: הערך חייב להיות מסוג Money,
+                Numeric או nil
+            previous:
+              must_be_of_the_same_type_as_current: הערך חייב להיות מאותו סוג כמו הערך הנוכחי
+              must_be_of_type_money_numeric_or_nil: הערך חייב להיות מסוג Money,
+                Numeric או nil

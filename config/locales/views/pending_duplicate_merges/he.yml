@@ -1,0 +1,21 @@
+---
+he:
+  pending_duplicate_merges:
+    create:
+      no_posted_selected: נא לבחור תנועה שנקלטה למיזוג
+      invalid_transaction: התנועה שנבחרה למיזוג אינה תקינה
+      merge_success: התנועה הממתינה מוזגה עם התנועה שנקלטה
+      merge_failed: לא הצלחנו למזג את התנועות
+    set_transaction:
+      pending_only: התכונה הזו זמינה רק לתנועות ממתינות
+    new:
+      title: מיזוג עם תנועה שנקלטה
+      warning_title: מיזוג כפילויות ידני
+      warning_description: כאן אפשר למזג ידנית תנועה ממתינה עם הגרסה שלה שנקלטה. התנועה הממתינה תימחק ותישאר רק זו שנקלטה.
+      pending_transaction: תנועה ממתינה
+      select_posted: בחירת תנועה שנקלטה למיזוג
+      showing_range: "מוצגות %{start} - %{end}"
+      previous: "→ 10 הקודמות"
+      next: "10 הבאות ←"
+      no_candidates: לא נמצאו בחשבון הזה תנועות שנקלטו.
+      submit_button: מיזוג תנועות

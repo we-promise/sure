@@ -1,0 +1,9 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        loan:
+          invalid_rate_change: בכל שורה של שינוי ריבית צריך להזין גם תאריך תחולה וגם שיעור ריבית.
+          invalid_rate_schedule_snapshot: לא הצלחנו להשוות את שינויי הריבית ללוח הסילוקין השמור. יש לטעון מחדש את ההלוואה ולהחיל שוב את השינויים.
+          rate_change_before_origination: שינוי ריבית לא יכול להיכנס לתוקף לפני מועד העמדת ההלוואה.

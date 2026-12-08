@@ -1,0 +1,15 @@
+---
+he:
+  demo_family_refresh_mailer:
+    completed:
+      subject: רענון משק הבית להדגמה הושלם
+      activity_heading: פעילות בתקופה הזו
+      sessions_label: כניסות ייחודיות של משק הבית להדגמה הקודם
+      families_label: משקי בית חדשים שנוצרו
+      period_heading: תקופת הדיווח (UTC)
+      from_label: "מתאריך:"
+      to_label: "עד תאריך:"
+      time_format: "%-d ב%b %Y, %H:%M:%S UTC"
+      family_heading: משק הבית להדגמה הקודם
+      family_not_found: לא נמצא
+      id_label: "מזהה:"
