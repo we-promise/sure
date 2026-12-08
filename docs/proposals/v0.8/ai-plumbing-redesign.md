@@ -379,11 +379,12 @@ end
 # columns: family_id, ai_endpoint_id, api_key, monthly_cost_cap (decimal, nullable: no cap)
 ```
 
-**A family's own key.** The instance admin still decides endpoints, models and routes. A family
+**A family's own key.** The super admin still decides endpoints, models and routes. A family
 admin may add its own key for any cloud endpoint that isn't an agent, and that family's calls to
 the endpoint use it:
 
-- **Which key a call uses.** The family's key if it has one, otherwise the endpoint's own key.
+- **Which key a call uses.** The family's key if it has one, otherwise the endpoint's own key,
+  which a super admin may set or leave blank.
   An endpoint saved with no key of its own is reachable only by families that bring one; that's
   how an operator makes every family pay for its own calls, with no extra setting.
 - **The family gets what it chose.** A call on a family's own key fails over only to routes on
@@ -574,7 +575,9 @@ shadow_rates:
   family key for it.
 - `bin/rails ai:export_config` never writes a key in clear. Each key becomes a placeholder named
   after its endpoint (`api_key: ${AI_KEY_ANTHROPIC}`), and a comment at the top lists the
-  variables to set. Family keys are never exported.
+  variables to set. `--with-secrets` also writes the endpoints' keys, set by a super admin, to
+  the gitignored `.env.ai_config_secrets` (mode 600). Family keys are never exported, with or
+  without it.
 - Every example key, in `config/ai.example.yml`, the upgrade guide and the contributor guide,
   is a `${VAR}` placeholder, never a key-shaped string, so Pipelock's secret scan passes in CI.
   #4440's example ENV values failed that scan.
@@ -677,7 +680,7 @@ migration (each variable's `Setting` field, where it has one, maps the same way)
 | `AI_HEALTH_PROBE_TIMEOUT` (`ai_health_probe_timeout`) | Dropped: probes use the endpoint's timeout |
 | `AI_HEALTH_PROBE_CACHE_TTL` | Dropped: today's default becomes a constant in `AiHealth::Probe` |
 
-**Leaving the old ENV.** The warning also appears as a banner for the instance admin on the AI
+**Leaving the old ENV.** The warning also appears as a banner for the super admin on the AI
 settings pages. Both name the command `bin/rails ai:export_config > ai.yml`, which writes the
 equivalent config file. The operator then either mounts it as `AI_CONFIG`, or removes the
 variables and manages AI in the UI. The upgrade guide names the release that stops reading the
@@ -1203,7 +1206,7 @@ end
   names and amounts, your category names. It may use: gpu (local), Anthropic (cloud)."
 - **Allowed endpoints.** The endpoints section of the AI features page lists every instance endpoint,
   marked local or cloud, even when there's only one. With more than one, each has a checkbox,
-  ticked by default. A tooltip says "Your instance admin adds endpoints on the AI
+  ticked by default. A tooltip says "Your super admin adds endpoints on the AI
   endpoints page or in the AI config file." Unticking every cloud endpoint is how a family keeps
   its data local.
 - **Own keys.** These are on the family keys page (`/settings/ai/keys`), which ships first
@@ -1639,7 +1642,7 @@ end
 - **Any feature, as its own job** (call by @josh-sanders during development of PR #4440). Any generation or judgement can declare `shadow`;
   `categorize` is the only one that does at first.
 - **The operator's experiment, the family's data** (call by @josh-sanders during development of PR #4440). `shadow_categorize` has its own model
-  list. Whether shadow runs reach Jev, Anthropic or a second local model is the instance admin's
+  list. Whether shadow runs reach Jev, Anthropic or a second local model is the super admin's
   choice, and so is the rate: `Setting.ai_shadow_rates`, set beside the `shadow_categorize` route.
   But a shadow run shows the family's data to a second model, often another company, so each
   family opts in separately: under the Categories row (and any row whose feature declares a
@@ -1734,7 +1737,7 @@ recorded evals (section 17).
 
 1. the family's override, for keys a family can override (below), inserted into the feature's
    template as text;
-2. the route entry's `prompt:`, set by the instance admin;
+2. the route entry's `prompt:`, set by the super admin;
 3. the feature's default, `<key>.txt.erb`.
 
 **Locale.** For whichever folder was chosen in steps 2–3, Sure looks for `<name>/instructions.<locale>.txt.erb` (and `input.<locale>.txt.erb`) and
@@ -2726,7 +2729,7 @@ Any release can carry breaking changes. Each ships with a migration and an upgra
 | The route chooses the chat model | The API's `model` parameter on chats and messages is accepted and ignored | None | API clients: `model` in the response says which model served the turn |
 | Cancel statuses | `cancelled` added to `Import` and `Message` statuses; `RecurringTransaction::Suggestion` added | Additive (string enums) | — |
 | The ENV override of the family confidence threshold goes | `CATEGORIZATION_CONFIDENCE_THRESHOLD` | None | Set it on the categorization page |
-| The shadow rate moves from the family to the instance, and families opt in (PR 7) | `families.categorization_shadow_rate`, `CATEGORIZATION_SHADOW_RATE` | One family: its rate is copied to `Setting.ai_shadow_rates`; several: 0; every family with a rate today is opted in | Multi-family instances: the instance admin sets the rate on the routes page, and each family turns on comparisons on its AI features page |
+| The shadow rate moves from the family to the instance, and families opt in (PR 7) | `families.categorization_shadow_rate`, `CATEGORIZATION_SHADOW_RATE` | One family: its rate is copied to `Setting.ai_shadow_rates`; several: 0; every family with a rate today is opted in | Multi-family instances: the super admin sets the rate on the routes page, and each family turns on comparisons on its AI features page |
 | Chat history budget comes from the model | `LLM_MAX_HISTORY_TOKENS`, `LLM_SYSTEM_PROMPT_RESERVE` | None | Set the model's `context_window` and `max_output_tokens` instead |
 | `/settings/ai/*` replaces `settings/hostings` AI sections, `settings/ai_prompts`, `settings/llm_usage` | Bookmarks | Redirects for one release | — |
 
@@ -2755,7 +2758,7 @@ that it isn't a ban, is a call by @josh-sanders during development of PR #4440.
 **From PR 7 on, each PR or part delivers one thing a user gets** (calls by @josh-sanders,
 2026-12-08, after an outside review of PRs 7 to 9):
 
-- **One outcome.** A reviewer can say in one sentence what an instance admin, a family admin or
+- **One outcome.** A reviewer can say in one sentence what an super admin, a family admin or
   a member gains. Models, migrations, controllers, views and jobs for that outcome land together;
   a part is never split by layer.
 - **A line budget, as a guide.** About 1,000 to 3,000 lines of new production code, not counting
@@ -3083,7 +3086,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      `AI_CONFIG` would delete every family's key for it. The choice is between deleting them, as
      section 4.4 says, and keeping the endpoint retired with its keys and telling the families.
      *What a user gets:* a household uses its own provider account, billed to it, with a spending
-     cap, without asking the instance admin; this replaces #4776's family provider settings.
+     cap, without asking the super admin; this replaces #4776's family provider settings.
      *Still on old code:* nothing; families can't yet block endpoints or members (PR 9).
      *Done when:* a family's key is used for that family's calls only; a family's key that fails
      never falls back to the instance's key; the monthly cost cap stops calls once reached; a
