@@ -32,6 +32,20 @@ class Assistant::Function::SuggestSecurityClassificationTest < ActiveSupport::Te
     assert_empty result[:skipped]
   end
 
+  test "a security merged after the holdings lookup is skipped" do
+    removed = Security.create!(ticker: "OLD", offline: true)
+    removed.destroy!
+    @function.stubs(:held_securities).returns([ removed, @security ])
+
+    result = @function.call("proposals" => [
+      { "ticker" => "OLD", "region" => "europe" },
+      { "ticker" => "AAPL", "region" => "north_america" }
+    ])
+
+    assert_equal 1, result[:recorded]
+    assert_equal [ { ticker: "OLD", reason: "security no longer available" } ], result[:skipped]
+  end
+
   test "the ticker is matched without regard to case" do
     result = @function.call("proposals" => [ { "ticker" => "aapl", "region" => "north_america" } ])
 

@@ -195,6 +195,8 @@ class Assistant::Function::SuggestSecurityClassification < Assistant::Function
         else
           skipped << { ticker: ticker, reason: "already reviewed (#{proposal.status})" }
         end
+      rescue ActiveRecord::RecordNotFound
+        skipped << { ticker: ticker, reason: "security no longer available" }
       rescue ActiveRecord::RecordInvalid => e
         # One security the assistant cannot record must not cost the user the
         # rest of the batch.
