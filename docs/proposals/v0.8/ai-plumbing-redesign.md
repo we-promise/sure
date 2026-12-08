@@ -899,7 +899,7 @@ end
   `Assistant::Provided#get_model_provider` are deleted with their 87 test stubs: the non-chat
   ones in PR 2, the chat ones in PR 6.
 - The code above is the final shape. The family consent checks arrive in PR 7, and the
-  `allowed` and `keyed` lines in PR 9 (section 6).
+  `keyed` line in 7c and the `allowed` line in PR 9 (section 6).
 - The router doesn't look at liveness. Down endpoints and busy hosts are the sequencer's concern
   at run time (section 11), so availability doesn't flicker when a worker restarts.
 
@@ -1063,7 +1063,7 @@ end
 - **A changed `embed` route never moves or deletes documents silently** (call by @josh-sanders
   during development of PR #4440, committed on #4791). When a family's `embed` route moves to
   another endpoint or model (PR 7), or between the instance's key and the family's own key
-  (PR 9), the copies already indexed stay in the old store. Sure doesn't copy them into the new
+  (7c), the copies already indexed stay in the old store. Sure doesn't copy them into the new
   store, which may belong to another provider account, and doesn't delete the old store. Either
   happens only when a family admin confirms it on the AI features page, which names where the
   documents would go. *Not decided yet:* whether search keeps reading the old store until then,
@@ -1104,8 +1104,9 @@ keys), lives in `Family::AiSettings`, a concern in `app/models/family/ai_setting
 **Delivery.** PR 2b ships `Ai::Consent` with the user switch, plus the
 threshold and prompt overrides; PR 6 adds chat mode. PR 7 creates the AI features page with chat
 mode and per-feature consent (`families.ai_consents`, the consent migration, member emails,
-`:no_family_consent`, `:consent_outdated`), which fixes drift bug 4. PR 9 adds the family's
-allowed endpoints, its own keys with their cost caps and the member switch as new sections of that page. Until each
+`:no_family_consent`, `:consent_outdated`), which fixes drift bug 4. Its own keys with their
+cost caps come earlier, in 7c, on their own page that the AI features page then links to. PR 9
+adds the family's allowed endpoints and the member switch as new sections of that page. Until each
 lands, the router has no line for it: before PR 7 background features run without family
 consent, as today. One rule is carried over rather than stubbed: today `mcp_only` turns chat
 off (through `User#ai_available?`), so PR 6, which deletes that check, keeps the rule as one line
@@ -1161,7 +1162,7 @@ end
 | Each row on or off (a consent key: six rows), on the AI features page with its data manifest and where the data may go (PR 7) | `families.ai_consents` (jsonb) | See the migration below |
 | Chat mode: built-in or external | `families.chat_mode`, a string with a check constraint on `built_in`, `external` | From `assistant_type`: `builtin` → `built_in`, `external` → `external`, `mcp_only` → `built_in` with chat switched off |
 | Endpoints this family allows (PR 9) | `families.ai_blocked_endpoint_ids` | None blocked. A new endpoint is allowed at once. |
-| The family's own key per cloud endpoint (PR 9) | `ai_endpoint_credentials` (section 4.2) | None: the endpoint's own key is used |
+| The family's own key per cloud endpoint (7c) | `ai_endpoint_credentials` (section 4.2) | None: the endpoint's own key is used |
 | Members allowed to use AI (PR 9) | `users.ai_allowed` (boolean, set only by a family admin) | `true` for every member, guests included |
 | Categorization confidence threshold | `families.categorization_confidence_threshold` | 0.7, today's schema default. The code comment that says 0 is fixed. |
 | Prompt overrides, one per feature | `families.ai_prompt_overrides` | Migrated (section 8.3) |
@@ -1205,7 +1206,8 @@ end
   ticked by default. A tooltip says "Your instance admin adds endpoints on the AI
   endpoints page or in the AI config file." Unticking every cloud endpoint is how a family keeps
   its data local.
-- **Own keys.** A cloud endpoint in the same section has a "use our own key" field, masked like
+- **Own keys.** These are on the family keys page (`/settings/ai/keys`), which ships first
+  (7c) and which the endpoints section links to. A cloud endpoint has a "use our own key" field, masked like
   every key, when the admin doesn't manage the instance or the endpoint has no key of its own.
   On a self-hosted install the admin who manages the instance puts the key on the endpoint. Saving it enqueues a probe with that key (the web never calls a model), and the
   result arrives by Turbo Stream. An endpoint with no key of its own says "Bring your own key to
@@ -2422,8 +2424,9 @@ namespace :settings do
   namespace :ai do
     # family-scoped: family admins
     resource  :features,        only: %i[show update]       # the AI features page: chat mode, each feature on/off with its manifest;
-                                                            # from PR 9 also the endpoints the family allows with its own keys,
+                                                            # from PR 9 also the endpoints the family allows,
                                                             # and a switch per member
+    resource  :keys,            only: %i[show update]       # the family's own key and monthly cost cap per cloud endpoint (7c)
     resource  :categorization,  only: %i[show update]       # the categorization workflow: confidence threshold
     resource  :prompts,         only: %i[show update]       # was settings/ai_prompts; linked as "Advanced" from the AI features page
     resource  :usage,           only: :show                 # was settings/llm_usage
@@ -2535,8 +2538,8 @@ end
   (a family admin turned AI off for this member), `:key_missing` (every
   candidate endpoint needs the family's own key, and it has none) or `:cost_cap_reached` (the
   family's own key has reached its monthly cap). `:no_family_consent` and `:consent_outdated`
-  first appear with PR 7; `:endpoint_not_allowed`, `:key_missing`, `:cost_cap_reached` and
-  `:blocked_by_admin` with PR 9. Consent is per feature, so one feature can be unavailable while another works.
+  first appear with PR 7; `:key_missing` and `:cost_cap_reached` with 7c; `:endpoint_not_allowed`
+  and `:blocked_by_admin` with PR 9. Consent is per feature, so one feature can be unavailable while another works.
 - One view component, `Ai::AffordanceComponent.new(feature:)`, renders the AI button when the
   feature is available. Otherwise it renders nothing, or a quiet hint shown only to someone who
   can act on it: "Turn on AI in your preferences" for the user, or "Turn on <feature> on the
@@ -2730,7 +2733,7 @@ Any release can carry breaking changes. Each ships with a migration and an upgra
 ## 19. Delivery
 
 Eight PRs after the spike, the first of them in five parts (2a to 2e), the second in four
-(3a to 3d), the seventh in four (7a to 7d) and the eighth in two (8a and 8b). Each PR, and each part,
+(3a to 3d), the seventh in five (7a to 7e) and the eighth in two (8a and 8b). Each PR, and each part,
 is its own PR into `main`, merged in order: 2a #4773, 2b #4774, 2c #4775, 2d #4765 and 2e #4771,
 each stacked on the one before. 2a to 2d first shared #4765, because the maintainer wanted fewer
 PRs; at about 18,000 changed lines that was too big to review, so they were split back at the
@@ -2997,11 +3000,13 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    before a destructive change (after #5708). PR 6 deletes only the chat paths of
    `Provider::Openai` and `Provider::Anthropic`; their config-reading remainder goes with PR 7
    (calls by @josh-sanders, 2026-12-03).
-7. **Configuration in the database**, in four parts, each its own PR into `main` and each a
+7. **Configuration in the database**, in five parts, each its own PR into `main` and each a
    release. PR 7 is the one PR built by layer and by feature at once: tables and a loader, the
    instance pages, and the family's consent page. Split by feature, each part replaces something
-   whole and is a place to stop (call by @josh-sanders, 2026-11-23). 7a comes first; 7b and 7c
-   each need only 7a, and are stacked in that order; 7d needs 7b and 7c.
+   whole and is a place to stop (call by @josh-sanders, 2026-11-23). 7a comes first; 7b needs 7a;
+   7c needs 7b; 7d needs only 7a; 7e needs 7b and 7d. They are stacked in that order. The
+   family's own keys are 7c, ahead of consent, because three issues ask for them (#3037, #4776,
+   #5837) and they need only the instance's endpoints (call by @josh-sanders, 2026-12-08).
    - **7a. Config tables and the config file** (delivery plan:
      [`pr-7a-config-tables.md`](pr-7a-config-tables.md)). The tables (`ai_endpoints`, `ai_models`,
      `ai_routes`), presets, `Ai::ConfigFile` and `AI_CONFIG`, `ai:export_config`, the data
@@ -3053,7 +3058,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      `host.docker.internal` goes in `NO_PROXY`.
      *What a user gets:* a self-hoster sets up AI on its own pages, with presets, instead of ENV
      and the hostings form.
-     *Still on old code:* nothing at instance level; the family side is 7c's.
+     *Still on old code:* nothing at instance level; the family side is 7c's and 7d's.
      *Done when:* an admin sets up a cloud endpoint from a preset and a local Ollama endpoint,
      and routes each feature to an ordered list of models; a model without a capability a
      feature needs can't be picked; a feature with no usable model says so; keys are never
@@ -3063,7 +3068,27 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      the model fields meanwhile: one setting in two places. If 7b, once built, is above the line
      budget, it's split only where a hostings section drops out whole (call by @josh-sanders,
      2026-12-08).
-   - **7c. The family AI features page and consent.** The family AI features page with chat mode
+   - **7c. A family's own keys.** `ai_endpoint_credentials` (section 4.2) and the family keys
+     page (`/settings/ai/keys`, family admins): each cloud endpoint that isn't an agent has a
+     "use our own key" field, masked like every key, and an optional monthly cost cap. Saving a
+     key enqueues a probe with it; the result arrives by Turbo Stream, and the web never calls a
+     model. The router gains its `keyed` line (section 5.3) with `:key_missing` and
+     `:cost_cap_reached`: the family's key if it has one, otherwise the endpoint's; a call on a
+     family's key fails over only to routes on the family's keys; an endpoint with no key of its
+     own is usable only by families that bring one. Down marks are per key (section 5.4).
+     Switching `embed` between the instance's key and the family's own follows section 5.5's
+     rule. Adds `llm_usages.family_key` and the family key test. Needs 7b.
+     Decided when 7c is built, not before: what a reload does to an endpoint that families hold
+     keys for. Today the loader deletes an endpoint the config no longer lists, so renaming one in
+     `AI_CONFIG` would delete every family's key for it. The choice is between deleting them, as
+     section 4.4 says, and keeping the endpoint retired with its keys and telling the families.
+     *What a user gets:* a household uses its own provider account, billed to it, with a spending
+     cap, without asking the instance admin; this replaces #4776's family provider settings.
+     *Still on old code:* nothing; families can't yet block endpoints or members (PR 9).
+     *Done when:* a family's key is used for that family's calls only; a family's key that fails
+     never falls back to the instance's key; the monthly cost cap stops calls once reached; a
+     key is never shown back; one family's 429 doesn't mark another family's key down.
+   - **7d. The family AI features page and consent.** The family AI features page with chat mode
      and each feature's switch and manifest: `families.ai_consents`, the consent migration (an
      `mcp_only` family gets chat switched off, and PR 6's `mcp_only` line goes), member emails,
      `:no_family_consent` and `:consent_outdated`.
@@ -3072,15 +3097,15 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      consent test.
      *What a user gets:* a family admin sees and controls which AI features run on the family's
      data, and members are told when a background feature is turned on.
-     *Still on old code:* the shadow rate, the embedding settings and file retention, 7d's.
+     *Still on old code:* the shadow rate, the embedding settings and file retention, 7e's.
      *Done when:* each feature turns on and off on its own, and turning chat off leaves the rest;
      consent is stored against the manifest's version, and a changed manifest asks again;
      members get the email when a background feature is turned on; an `mcp_only` family keeps
      the behaviour it had.
-   - **7d. Shadow runs, embedding settings and file retention.** The shadow comparison switch on
+   - **7e. Shadow runs, embedding settings and file retention.** The shadow comparison switch on
      the AI features page, with `Setting.ai_shadow_rates` replacing `families.categorization_shadow_rate` (section
      8.2). Each embedding model carries its search score threshold, for the OpenAI store and
-     pgvector alike (default 0.3), and 7d resolves an embedding model whose dimensions don't match
+     pgvector alike (default 0.3), and 7e resolves an embedding model whose dimensions don't match
      the chunks table, where 2e fails with `InvalidOutput` (calls by @josh-sanders during
      development of PR #4440). Changing a family's `embed` route leaves the old store's copies in
      place until a family admin confirms re-indexing or deleting them (section 5.5).
@@ -3090,7 +3115,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      **File retention**, on the AI features page's Documents row, set by a family admin
      (call by @josh-sanders, 2026-11-13). Two switches, defaulting to 3c's behaviour:
      - **Keep uploaded documents after indexing** (default off). Off, the file of a non-PDF document
-       is purged once the vector store has it, as 3c does. On, it's kept, so 7d's re-indexing
+       is purged once the vector store has it, as 3c does. On, it's kept, so 7e's re-indexing
        (a new embedding model, Documents turned on) covers these documents too, without a new upload.
      - **Keep statement and PDF import files** (default on, as today). Off, a statement's or PDF
        import's file is purged once it's processed and indexed. The vault keeps the record, its
@@ -3116,7 +3141,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    - **8a. Health.** The health page (lanes, down marks, AI threads per worker, rates, the context
      window check, where the config came from with each AI worker's loaded digest and the "AI
      workers have different AI config" warning, "Copy diagnostics"), and each row's status on the AI features page with the
-     "AI unavailable" banner. Adds the diagnostics test. Needs 7b, and 7c for the AI features page.
+     "AI unavailable" banner. Adds the diagnostics test. Needs 7b, and 7d for the AI features page.
      *What a user gets:* an admin sees which endpoint, model or lane is down and why a feature
      can't run.
      *Done when:* every feature that can't run says why, in words; two AI workers that loaded
@@ -3130,18 +3155,13 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      feature used and cost.
      *Done when:* usage is grouped by call, with its attempts inside; costs are attributed to a
      feature and a family; old bookmarks redirect.
-9. **Allowed endpoints, own keys and the member switch.** `families.ai_blocked_endpoint_ids`,
-   `ai_endpoint_credentials` and `users.ai_allowed`; the AI features page gains its endpoints
-   section, with the allow checkbox, the "use our own key" field with a probe on save and the
-   key's monthly cost cap, and its members section. The router gains its endpoint and key lines
-   (section 5.3), with `:endpoint_not_allowed`, `:key_missing` and `:cost_cap_reached`, and `Ai::Consent` gains `:blocked_by_admin`. Switching `embed`
-   between the instance's key and the family's own follows section 5.5's rule: no document is
-   copied into the other account, or deleted, without a family admin's confirmation. Adds
-   `llm_usages.family_key` and the family key test, and extends the consent test with the member
-   cases. Needs 7a and 7c.
-   *Done when:* blocking an endpoint affects only that family; a family's own key that fails
-   never falls back to the instance's key; the monthly cost cap stops calls once reached; a
-   member an admin has switched off can't switch AI back on.
+9. **Allowed endpoints and the member switch.** `families.ai_blocked_endpoint_ids` and
+   `users.ai_allowed`; the AI features page gains its endpoints section, with the allow
+   checkbox and a link to the family keys page (7c), and its members section. The router gains
+   its `allowed` line (section 5.3), with `:endpoint_not_allowed`, and `Ai::Consent` gains
+   `:blocked_by_admin`. Extends the consent test with the member cases. Needs 7d.
+   *Done when:* blocking an endpoint affects only that family; a member an admin has switched
+   off can't switch AI back on.
 
 **RubyLLM spike criteria.** RubyLLM is adopted under `Ai::Transport::*` only if every item holds
 or has a small fix. Whatever the result, Sure still owns the router, consent, the JSON-mode policy
