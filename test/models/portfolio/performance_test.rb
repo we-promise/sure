@@ -26,6 +26,22 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_in_delta 0.21, performance.twr.to_f, 0.000001
   end
 
+  # A linked account whose history starts after its holdings were bought: its
+  # first row opens at 0.0006 of cash and closes with 1,188.11 of positions
+  # first priced that day. They arrived, so the period is flat.
+  test "twr does not count an arriving account's first priced positions as a gain" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    lay_balance account: arriving, date: @day_two, opening: BigDecimal("0.0006"), closing: BigDecimal("1188.1106"),
+                market_flow: BigDecimal("1188.11")
+
+    result = performance(account_ids: [ @account.id, arriving.id ])
+
+    assert_not_nil result.twr, "a withheld twr is nil, and nil.to_f would read as the flat 0.0"
+    assert_in_delta 0.0, result.twr, 0.000001
+  end
+
   # Two days of history annualised is a number with no meaning:
   # a 21% fortnight compounds to something absurd, and printing it would be
   # presenting an artefact of the arithmetic as a fact about the portfolio.
@@ -52,7 +68,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
   # and the trading-day convention would overstate the result by about 19%.
   test "volatility annualises calendar daily returns by sqrt 365" do
     day_three = @day_two + 1.day
-    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100, start_non_cash: 1_000
     lay_balance account: @account, date: @day_two, opening: 1_100, closing: 990, market_flow: -110
     lay_balance account: @account, date: day_three, opening: 990, closing: 990
 
@@ -674,7 +690,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     one_row = create_portfolio_account(family: @family)
     lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
     lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_010, market_flow: 10
-    lay_balance account: one_row, date: @day_two, opening: 500, closing: 550, market_flow: 50
+    lay_balance account: one_row, date: @day_two, opening: 500, closing: 550, market_flow: 50, start_non_cash: 500
 
     result = performance(account_ids: [ @account.id, one_row.id ])
 
@@ -964,6 +980,8 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     refute_equal "v12", Portfolio::Performance::CACHE_VERSION, "v12 entries read a transfer leg with a pending counterpart as internal"
     refute_equal "v14", Portfolio::Performance::CACHE_VERSION, "v14 entries were cached without flows_known"
     refute_equal "v15", Portfolio::Performance::CACHE_VERSION, "v15 entries counted a one-day account's flows as known"
+    refute_equal "v16", Portfolio::Performance::CACHE_VERSION, "v16 entries counted an account's first priced positions as a gain"
+    refute_equal "v17", Portfolio::Performance::CACHE_VERSION, "v17 entries counted a first row's sale with no holdings row as a gain"
   end
 
   test "the cached metrics carry whether the flows are known" do
@@ -1039,7 +1057,8 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
 
     (start_date..end_date).each_with_index do |date, i|
       market = BigDecimal((((i * 7) % 11) - 5).to_s) * BigDecimal("1.37")
-      lay_balance account: @account, date: date, opening: opening, closing: opening + market, market_flow: market
+      lay_balance account: @account, date: date, opening: opening, closing: opening + market, market_flow: market,
+                  start_non_cash: opening
       opening += market
     end
 
@@ -1198,7 +1217,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     end
 
     def build_textbook_case
-      lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100
+      lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100, start_non_cash: 1_000
       lay_balance account: @account, date: @day_two, opening: 1_100, closing: 2_310,
                   cash_flow: 1_000, market_flow: 210
       deposit account: @account, date: @day_two, amount: 1_000
