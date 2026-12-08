@@ -511,6 +511,16 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2000.00"), card_balances(text, classification: "asset").closing_balance
   end
 
+  test "does not read words shaped like a two-digit-year date as a label date" do
+    text = <<~TEXT
+      Opening balance $1,000.00
+      Closing balance 2 Accounts 25 $100.00
+      Closing balance $2,000.00
+    TEXT
+
+    assert_equal BigDecimal("2000.00"), card_balances(text, classification: "asset").closing_balance
+  end
+
   test "does not read a summary table printed without a currency in the statement's currency" do
     text = <<~TEXT
       Opening balance 1,000.00

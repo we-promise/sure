@@ -375,7 +375,10 @@ class AccountStatement::TextMetadataParser
     # The text between a label and its amount without the date the balance is
     # stated for ("(01.04.2026)", "on 3 Sep 21").
     def label_details(text)
-      text.tr("()", "  ").sub(LABEL_DATE, "").sub(/\A[\s.:]*(?:on|at|as at)?[\s.:]*#{TWO_DIGIT_YEAR}/i, "")
+      details = text.tr("()", "  ").sub(LABEL_DATE, "")
+      dated = details.match(/\A[\s.:]*(?:on|at|as at)?[\s.:]*(?<date>#{TWO_DIGIT_YEAR})/i)
+      month = dated && dated[:date][TWO_DIGIT_YEAR_DATE, "month_name"].downcase
+      month && (MONTHS[month] || FULL_MONTHS[month]) ? dated.post_match : details
     end
 
     # Between a label and its amount: punctuation, a currency code or a CR/DR
