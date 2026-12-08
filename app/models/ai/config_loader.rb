@@ -17,7 +17,7 @@ module Ai::ConfigLoader
     digest = Digest::SHA256.hexdigest(JSON.generate(canonical))
 
     written = ActiveRecord::Base.transaction do
-      ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(?)", LOCK_KEY ]))
+      ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(?)", LOCK_KEY ]))
       next false if Setting.ai_config_digest == digest && Setting.ai_config_source == source.to_s
 
       write_tables(canonical)

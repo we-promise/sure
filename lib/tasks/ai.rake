@@ -11,8 +11,16 @@ namespace :ai do
     puts "Updated #{path.relative_path_from(Rails.root)}"
   end
 
-  desc "Print the AI configuration as an AI config file (AI_CONFIG), keys as ${AI_KEY_<ENDPOINT>} placeholders"
+  desc "Print the AI configuration as an AI config file (AI_CONFIG), keys as ${AI_KEY_<ENDPOINT>} placeholders. " \
+       "With `-- --with-secrets`, also write their values to .env.ai_config_secrets"
   task export_config: :environment do
-    puts Ai::ConfigExport.yaml
+    yaml, secrets = Ai::ConfigExport.call
+    puts yaml
+    if ARGV.include?("--with-secrets")
+      path = Ai::ConfigExport.write_secrets(secrets)
+      warn "Wrote #{secrets.size} secret#{"s" unless secrets.size == 1} to #{path} (mode 600). Move it to your secret store."
+    end
+    # Rake would run the flags after `--` as tasks.
+    exit
   end
 end

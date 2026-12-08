@@ -33,6 +33,29 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     assert_match "${AI_KEY_TEAM_A}", error.message
   end
 
+  test "the secrets go to an env file only its owner can read, which loads the export back" do
+    yaml, secrets = Ai::ConfigExport.call
+    Dir.mktmpdir do |dir|
+      path = Ai::ConfigExport.write_secrets(secrets, File.join(dir, "secrets.env"))
+
+      assert_equal "600", format("%o", File.stat(path).mode & 0o777)
+      written = Dotenv.parse(path)
+      assert_equal secrets, written
+      File.write(File.join(dir, "ai.yml"), yaml)
+      with_env_overrides(written) do
+        assert_equal Ai::Config::Structure.from_config(Ai::Config.from_tables),
+                     Ai::Config::Structure.canonical(Ai::ConfigFile.parse(File.join(dir, "ai.yml")))
+      end
+    end
+  end
+
+  test "a secret with a line break is refused rather than written broken" do
+    error = assert_raises(Ai::Config::Structure::Invalid) do
+      Ai::ConfigExport.write_secrets({ "AI_KEY_X" => "a\nb" }, File::NULL)
+    end
+    assert_match "AI_KEY_X", error.message
+  end
+
   test "the fixtures export and load back unchanged" do
     yaml, secrets = Ai::ConfigExport.call
     file = Tempfile.new([ "ai", ".yml" ]).tap { _1.write(yaml) && _1.close }

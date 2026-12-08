@@ -5,6 +5,9 @@
 # (the defaults, or the endpoint's preset) are left out.
 module Ai::ConfigExport
   KEPT = %w[name protocol preset models].freeze
+  # Where `--with-secrets` writes the variables' values: ignored by git and Docker (/.env*), and not
+  # one of the files dotenv loads.
+  SECRETS_FILE = ".env.ai_config_secrets"
 
   module_function
 
@@ -21,6 +24,20 @@ module Ai::ConfigExport
   end
 
   def yaml(config = Ai::Config.from_tables) = call(config).first
+
+  # Writes the variables the file names, with their values, as an env file (`docker compose
+  # env_file:`) only its owner can read. Returns the path.
+  def write_secrets(secrets, path = Rails.root.join(SECRETS_FILE))
+    multiline = secrets.keys.select { secrets[_1].to_s.match?(/[\r\n]/) }
+    raise Ai::Config::Structure::Invalid, "#{multiline.join(", ")} hold line breaks; an env file can't" if multiline.any?
+
+    File.open(path, File::WRONLY | File::CREAT | File::TRUNC, 0o600) do |file|
+      file.chmod(0o600)   # an existing file keeps its mode otherwise
+      file.write("# AI config secrets from `bin/rails ai:export_config -- --with-secrets`. Keep this file out of version control.\n")
+      secrets.each { |name, value| file.write("#{name}=#{value}\n") }
+    end
+    path
+  end
 
   def compact_endpoint(entry, secrets)
     preset = Ai::Preset.find(entry["preset"])

@@ -116,8 +116,17 @@ bin/rails ai:export_config > ai.yml
 ```
 
 It prints the configuration the database holds now as a config file, with each key
-replaced by a `${AI_KEY_<ENDPOINT>}` placeholder that a comment at the top lists. Set
-those variables, mount the file, point `AI_CONFIG` at it and remove the old variables.
+replaced by a `${AI_KEY_<ENDPOINT>}` placeholder that a comment at the top lists. Keys
+saved only in the UI aren't anywhere else, so to get their values too, run
+
+```sh
+bin/rails ai:export_config -- --with-secrets > ai.yml
+```
+
+which also writes each variable and its value to `.env.ai_config_secrets` (readable only by
+its owner, and ignored by git and Docker builds). Move them into your secret store, or use
+the file as the workers' `env_file:`, then delete it. Mount `ai.yml`, point `AI_CONFIG` at it
+and remove the old variables.
 The environment variables in the rest of this guide keep working until they're removed
 in a later release.
 
