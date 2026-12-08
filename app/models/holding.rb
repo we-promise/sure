@@ -111,17 +111,48 @@ class Holding < ApplicationRecord
   # and only while they add up to it (HoldingLot.in_partition). Any other
   # row, or an open lot with no cost, is unknown: the trades' pooled average
   # is the average method's figure, not this one.
-  def self.fifo_avg_costs(holdings)
-    open_lots = open_lots_for(holdings)
+  def self.fifo_avg_costs(holdings, open_lots: nil)
+    open_lots ||= open_lots_for(holdings)
+    open_by_holding = holdings.to_h { |holding| [ holding, open_lots[holding.id]&.reject(&:opening?) ] }
+    rates = lot_rates(open_by_holding)
 
-    holdings.to_h do |holding|
-      open = open_lots[holding.id]&.reject(&:opening?)
+    open_by_holding.to_h do |holding, open|
       value = if open&.any? && open.none? { |lot| lot.unit_cost.nil? }
-        Money.new(open.sum { |lot| lot.qty * lot.unit_cost } / open.sum(&:qty), holding.currency)
+        costs = open.map { |lot| lot_cost_in(lot, holding.currency, rates) }
+        Money.new(costs.sum / open.sum(&:qty), holding.currency) if costs.none?(&:nil?)
       end
       [ holding.id, value ]
     end
   end
+
+  # What an open lot cost, in `currency`. A provider can report a holding in
+  # another currency than its lots, and a cost basis is what was paid then, so
+  # the lot converts at the rate stored for the day it was acquired, as a
+  # costed lot does in .avg_cost_lot_joins_sql, and is unknown without one: a
+  # neighbouring day's rate is not used, nor is the provider, since costs are
+  # read while a page renders.
+  def self.lot_cost_in(lot, currency, rates)
+    cost = lot.qty * lot.unit_cost
+    from = Money::Currency.new(lot.currency).iso_code
+    to = Money::Currency.new(currency).iso_code
+    return cost if from == to
+
+    rate = rates[[ from, to, lot.acquired_on ]]
+    cost * rate if rate
+  end
+  private_class_method :lot_cost_in
+
+  # The stored rates .lot_cost_in can need for these open lots, by
+  # [from, to, date], in one query.
+  def self.lot_rates(open_by_holding)
+    wanted = open_by_holding.flat_map do |holding, open|
+      Array(open).map { |lot| [ Money::Currency.new(lot.currency).iso_code, Money::Currency.new(holding.currency).iso_code, lot.acquired_on ] }
+    end.uniq.reject { |from, to, _| from == to }
+
+    ExchangeRate.where(from_currency: wanted.map(&:first).uniq, to_currency: wanted.map(&:second).uniq, date: wanted.map(&:third).uniq)
+      .pluck(:from_currency, :to_currency, :date, :rate).to_h { |from, to, date, rate| [ [ from, to, date ], rate ] }
+  end
+  private_class_method :lot_rates
 
   # Each holding's open lots, by holding id, the opening lot first and then by
   # acquisition: an array for the position's latest row while its stored lots
@@ -155,8 +186,10 @@ class Holding < ApplicationRecord
   # the splits in another, however many holdings there are. Holdings with a
   # stored cost basis are skipped, since #avg_cost never reaches the fallback
   # for them. So are holdings with unsaved changes, unsaved ones included: the
-  # query reads the stored row, which is not what they hold.
-  def self.preload_avg_costs(holdings)
+  # query reads the stored row, which is not what they hold. A caller that
+  # has read the holdings' open lots (.open_lots_for) passes them as
+  # `open_lots`, so they are not read again.
+  def self.preload_avg_costs(holdings, open_lots: nil)
     pending = holdings.reject { |holding| holding.known_cost_basis || holding.changed? }
     return if pending.empty?
 
@@ -199,7 +232,8 @@ class Holding < ApplicationRecord
     # its lots, so its account is looked up; nothing extra runs otherwise.
     unrowed = pending.reject { |holding| rows.key?(holding.id) }
     fifo_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: "fifo").pluck(:id).to_set : Set.new
-    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : fifo_account_ids.include?(holding.account_id) })
+    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : fifo_account_ids.include?(holding.account_id) },
+                               open_lots: open_lots)
 
     pending.each do |holding|
       holding_rows = rows.fetch(holding.id, [])
@@ -377,18 +411,45 @@ class Holding < ApplicationRecord
     latest.present? && latest.cost_basis_source == "provider" && latest.known_cost_basis.present?
   end
 
-  # Set cost_basis from user input (locks the value)
+  # Set cost_basis from user input (locks the value). The figure covers the
+  # units held now; a trade entered later is not covered by it, whatever its date.
   def set_manual_cost_basis!(value)
     update!(
       cost_basis: value,
       cost_basis_source: "manual",
-      cost_basis_locked: true
+      cost_basis_locked: true,
+      cost_basis_carried: false,
+      cost_basis_locked_qty: qty,
+      cost_basis_locked_unit_cost: value,
+      cost_basis_locked_at: Time.current
     )
   end
 
-  # Unlock cost_basis to allow provider/calculated updates
+  # Unlock cost_basis to allow provider/calculated updates. A lock rolls
+  # forward to later rows (Holding::Materializer), so unlocking also releases
+  # this position's earlier locks, which would otherwise roll forward again
+  # on the next sync, and the rows they were carried onto. A carried row
+  # loses the figure too, for the next sync to work out again. A later lock
+  # the user set is theirs and stays, with the rows carried from it. A lock
+  # carries only within its currency, so other currencies' locks stay too.
+  # A released lock keeps no trace of the quantity and figure it was set for.
+  RELEASED_LOCK = { cost_basis_locked_qty: nil, cost_basis_locked_unit_cost: nil, cost_basis_locked_at: nil }.freeze
+
   def unlock_cost_basis!
-    update!(cost_basis_locked: false)
+    transaction do
+      if cost_basis_carried?
+        update!(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, **RELEASED_LOCK)
+      else
+        update!(cost_basis_locked: false, **RELEASED_LOCK)
+      end
+
+      position = account.holdings.where(security_id: security_id, currency: currency, cost_basis_locked: true)
+      next_lock = position.where(cost_basis_carried: false).where("date > ?", date).minimum(:date)
+      carried = position.where(cost_basis_carried: true)
+      carried = carried.where("date < ?", next_lock) if next_lock
+      carried.update_all(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, updated_at: Time.current, **RELEASED_LOCK)
+      position.where(cost_basis_carried: false).where("date < ?", date).update_all(cost_basis_locked: false, updated_at: Time.current, **RELEASED_LOCK)
+    end
   end
 
   # Check if this holding's security can be changed by provider sync
@@ -419,19 +480,37 @@ class Holding < ApplicationRecord
         .pluck(:date, :currency)
         .to_set
 
-      # Process each holding for the old security
-      account.holdings.where(security: old_security).find_each do |holding|
+      # Process each holding for the old security. Lock the rows as they are
+      # loaded, under the old security's predicate: Postgres re-checks the
+      # WHERE after waiting for a lock, so a row another remap, reset or
+      # delete changed first is not returned, and a row returned here cannot
+      # be moved or deleted until this transaction ends. Locking by id after
+      # loading would merge or overwrite a row that already moved.
+      account.holdings.where(security: old_security).lock.find_each do |holding|
         if collision_keys.include?([ holding.date, holding.currency ])
-          # Collision: merge into existing holding for new_security (same date AND currency)
-          existing = account.holdings.find_by!(security: new_security, date: holding.date, currency: holding.currency)
+          # Collision: merge into existing holding for new_security (same date AND currency).
+          # Lock the target too, so a concurrent delete waits for this merge,
+          # or wins first and makes find_by! raise, rather than the merge
+          # writing onto a gone row.
+          existing = account.holdings.lock.find_by!(security: new_security, date: holding.date, currency: holding.currency)
           merged_qty = existing.qty + holding.qty
           merged_amount = existing.amount + holding.amount
 
-          # Calculate weighted average cost basis if both holdings have cost_basis
-          merged_cost_basis = if existing.cost_basis.present? && holding.cost_basis.present? && merged_qty.positive?
-            ((existing.cost_basis * existing.qty) + (holding.cost_basis * holding.qty)) / merged_qty
+          merged_basis = merged_cost_basis_attrs(existing, holding, merged_qty)
+
+          # amount / qty, as the calculators write amount = qty x price with
+          # a positive price; that holds for a negative merged row too. Two
+          # rows priced differently can net to a qty and an amount of opposite
+          # signs, where that ratio would be negative. The materializer prices
+          # this row at the target security's own price for the date, so keep
+          # the target's price then. A merge that nets to zero units gets a
+          # zero price even if the amounts leave a remainder, as before.
+          merged_price = if merged_qty.zero?
+            0
+          elsif (merged_amount.negative? && merged_qty.positive?) || (merged_amount.positive? && merged_qty.negative?)
+            existing.price
           else
-            existing.cost_basis # Keep existing if we can't calculate weighted average
+            merged_amount / merged_qty
           end
 
           # Preserve provider tracking from the holding being destroyed
@@ -439,22 +518,37 @@ class Holding < ApplicationRecord
           merge_attrs = {
             qty: merged_qty,
             amount: merged_amount,
-            price: merged_qty.positive? ? merged_amount / merged_qty : 0,
-            cost_basis: merged_cost_basis
-          }
+            price: merged_price
+          }.merge(merged_basis)
           merge_attrs[:external_id] ||= holding.external_id if existing.external_id.blank? && holding.external_id.present?
           merge_attrs[:provider_security_id] ||= holding.provider_security_id || old_security.id if existing.provider_security_id.blank?
           merge_attrs[:account_provider_id] ||= holding.account_provider_id if existing.account_provider_id.blank? && holding.account_provider_id.present?
           merge_attrs[:security_locked] = true # Lock merged holding to prevent provider overwrites
 
-          existing.update!(merge_attrs)
+          # Holdings are derived rows the materializer rebuilds (with
+          # upsert_all, skipping validations), and a merged qty or amount can
+          # legitimately be negative, e.g. after a full in-kind transfer out.
+          # The >= 0 validations guard user edits and must not veto the merge,
+          # so write only these columns. update_columns skips updated_at,
+          # which update! set and other readers rely on, so set it here.
+          # Destroy the source row first: its external_id is under a unique
+          # index on (account_id, external_id) and is being moved onto
+          # existing.
           holding.destroy!
+          existing.update_columns(merge_attrs.merge(updated_at: Time.current))
         else
-          # No collision: update to new security
-          holding.provider_security_id ||= old_security.id
-          holding.security = new_security
-          holding.security_locked = true
-          holding.save!
+          # No collision: update to new security. Write only the columns this
+          # remap owns, for the same reason as the merge above: a negative
+          # derived row must still move.
+          # The row is locked, so update_columns should always write it; it
+          # returns false rather than raising if not, so fail and roll back.
+          moved = holding.update_columns(
+            security_id: new_security.id,
+            security_locked: true,
+            provider_security_id: holding.provider_security_id || old_security.id,
+            updated_at: Time.current
+          )
+          raise ActiveRecord::RecordNotSaved.new("Holding #{holding.id} was deleted during remap", holding) unless moved
         end
       end
 
@@ -488,19 +582,28 @@ class Holding < ApplicationRecord
     return unless original_security.present?
 
     transaction do
+      # Reset ALL holdings that were remapped from this provider_security
+      # Write only the columns the reset owns, so a negative derived row
+      # still moves back (see remap_security!). Lock the rows as they are
+      # loaded, under this predicate, for the same reason as there. Holdings
+      # go before trades, in the order remap_security! takes them, so a remap
+      # and a reset of the same security cannot each wait on the other.
+      account.holdings.where(security: current_security, provider_security: original_security).lock.find_each do |holding|
+        reset = holding.update_columns(
+          security_id: original_security.id,
+          security_locked: false,
+          provider_security_id: nil,
+          updated_at: Time.current
+        )
+        # As in remap_security!: should the write miss, fail and roll back
+        # the rows already reset.
+        raise ActiveRecord::RecordNotSaved.new("Holding #{holding.id} was deleted during reset", holding) unless reset
+      end
+
       # Move trades back (see note above about limitation)
       account.trades.where(security: current_security).update_all(security_id: original_security.id)
       lots = account.holding_lots.where(security: current_security)
       HoldingLot.move!(derived: lots.derived, opening: lots.opening.where(origin_security: original_security), to: original_security)
-
-      # Reset ALL holdings that were remapped from this provider_security
-      account.holdings.where(security: current_security, provider_security: original_security).find_each do |holding|
-        holding.update!(
-          security: original_security,
-          security_locked: false,
-          provider_security_id: nil
-        )
-      end
     end
 
     # Reload self to reflect changes
@@ -636,6 +739,44 @@ class Holding < ApplicationRecord
   end
 
   private
+    # The cost basis columns for a remap merge of `moved` into `existing`.
+    # The merged figure is made of the rows that hold units: a negative row
+    # is units gone, not units bought, so it adds no cost, as a sale leaves
+    # the per-share basis unchanged, and a lock on it is dropped with it.
+    # Both holding units: the weighted blend. A figure the user locked on
+    # either of those rows locks the result, so the next sync keeps it;
+    # otherwise the result keeps the source of the target, or of the moved
+    # row when the target holds none. A row a lock was only carried onto
+    # (cost_basis_carried) is not the user's statement, so it locks nothing.
+    # If any of them has no known basis (an unlocked 0 is none, as in
+    # #known_cost_basis), the merged basis is unknown and unlocked: never
+    # state a cost for units nobody costed. A merge that leaves no units
+    # held keeps the target's basis.
+    def merged_cost_basis_attrs(existing, moved, merged_qty)
+      return {} unless merged_qty.positive?
+
+      held = [ existing, moved ].select { |row| row.qty.positive? }
+      unlocked = { cost_basis_locked: false, cost_basis_carried: false, **RELEASED_LOCK }
+      return { cost_basis: nil, cost_basis_source: nil, **unlocked } if held.any? { |row| row.known_cost_basis.nil? }
+
+      locks = held.select { |row| row.cost_basis_locked? && !row.cost_basis_carried? }
+      blend = held.sum { |row| row.known_cost_basis * row.qty } / held.sum(&:qty)
+      return { cost_basis: blend, cost_basis_source: held.first.cost_basis_source, **unlocked } if locks.empty?
+
+      { cost_basis: blend, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: false, **merged_lock(locks, blend) }
+    end
+
+    # The lock the survivor states. One lock keeps its own units, figure and
+    # time. Two cannot both fit in one row's lock, and mixing their times would
+    # misjudge which trades either covered, so they become a new lock, set at
+    # the merge, on every unit held at the blend: each row's basis already
+    # applies its own lock, so that is what the user's two figures say now.
+    def merged_lock(locks, blend)
+      return locks.first.slice(*RELEASED_LOCK.keys).symbolize_keys if locks.one?
+
+      { cost_basis_locked_qty: locks.sum(&:qty), cost_basis_locked_unit_cost: blend, cost_basis_locked_at: Time.current }
+    end
+
     def forget_derived_answers
       remove_instance_variable(:@replayed_avg_cost) if defined?(@replayed_avg_cost)
       remove_instance_variable(:@preloaded_avg_cost) if defined?(@preloaded_avg_cost)
