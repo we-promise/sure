@@ -116,6 +116,41 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
   end
 
+  test "inference re-checks the manual lock under a row lock before writing" do
+    account = link_account(CreditCard.create!)
+    card_id = account.accountable.id
+    # Load an instance that still sees the card as unlocked and unlimited.
+    stale_account = Account.find(account.id)
+    stale_account.accountable
+
+    # A manual edit lands after that read, locking the limit.
+    CreditCard.find(card_id).update!(
+      credit_limit: 12_000,
+      locked_attributes: { "credit_limit" => Time.current }
+    )
+
+    @enable_banking_account.stubs(:current_account).returns(stale_account)
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "CLBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date
+      },
+      {
+        balance_type: "CLAV",
+        balance_amount: { amount: "7000.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    @importer.send(:cache_credit_card_limit!, @enable_banking_account, balances)
+
+    assert_equal BigDecimal("12000"), CreditCard.find(card_id).credit_limit
+  end
+
   test "inference leaves a manually entered credit limit locked by the user untouched" do
     account = link_account(CreditCard.create!(credit_limit: 12_000, available_credit: 12_000))
     account.accountable.lock_attr!(:credit_limit)
@@ -252,6 +287,69 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
         }
       ]
     )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_equal BigDecimal("10000"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
+  test "interim available credit does not infer a limit when the booked balance changed after the pending snapshot" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(
+      @enable_banking_account.id => [
+        {
+          transaction_amount: { amount: "500.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT"
+        }
+      ]
+    )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => 1.minute.ago)
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3500.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: Time.current.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
+  test "interim available credit does not infer a limit without a booked balance change time" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(
+      @enable_banking_account.id => [
+        {
+          transaction_amount: { amount: "500.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT"
+        }
+      ]
+    )
+    @importer.stubs(:pending_observation_at_by_account).returns(@enable_banking_account.id => Time.current)
     reference_date = Date.current.to_s
     balances = [
       {
@@ -268,7 +366,7 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
       }
     ]
 
-    assert_equal BigDecimal("10000"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
   test "interim available credit does not infer a limit when the pending request was rejected" do
