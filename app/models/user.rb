@@ -26,6 +26,10 @@ class User < ApplicationRecord
   belongs_to :default_account, class_name: "Account", optional: true
   has_many :sessions, dependent: :destroy
   has_many :chats, dependent: :destroy
+  # A scan belongs to its account; it stays there when the member who uploaded it is removed.
+  has_many :receipt_scans, dependent: :nullify
+  has_many :purchases, dependent: :destroy
+  has_many :purchase_inbox_routes, dependent: :destroy
   has_many :api_keys, dependent: :destroy
   has_many :push_subscriptions, dependent: :destroy
   has_many :web_push_subscriptions, dependent: :destroy
@@ -467,7 +471,12 @@ class User < ApplicationRecord
         account.update!(family: new_family)
       end
 
-      AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current) if accounts_to_move.any?
+      if accounts_to_move.any?
+        AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
+        # Scans follow their account, whichever member uploaded them.
+        ReceiptScan.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
+      end
+      transfer_purchases!(new_family, accounts_to_move)
 
       provider_items_to_move.each do |provider_item|
         if provider_item.is_a?(FinancekitItem)
@@ -1051,6 +1060,35 @@ class User < ApplicationRecord
   end
 
   private
+    # The user's purchases follow them. A link that would cross the families is dropped: theirs
+    # to a transaction left behind, and other members' to a transaction that moves.
+    def transfer_purchases!(new_family, accounts_to_move)
+      # Locked first, as the linker locks a purchase before linking it: a link made meanwhile is
+      # committed before the queries below see it, and one that waits finds the purchase moved.
+      purchases.order(:id).lock.pluck(:id)
+      moving_transactions = Transaction.joins(:entry).where(entries: { account_id: accounts_to_move.map(&:id) }).select(:id)
+      Purchase.where(transaction_id: moving_transactions).where.not(user_id: id).find_each(&:unlink!)
+      purchases.where.not(transaction_id: nil).where.not(transaction_id: moving_transactions).find_each(&:unlink!)
+
+      # The same for receipt scans, which follow their account.
+      moving_scans = ReceiptScan.where(account_id: accounts_to_move.map(&:id)).select(:id)
+      Purchase.where(receipt_scan_id: moving_scans).where.not(user_id: id).update_all(receipt_scan_id: nil, updated_at: Time.current)
+      purchases.where.not(receipt_scan_id: nil).where.not(receipt_scan_id: moving_scans).update_all(receipt_scan_id: nil, updated_at: Time.current)
+
+      move_purchase_item_categories!(new_family)
+      purchases.update_all(family_id: new_family.id, updated_at: Time.current)
+    end
+
+    # Item categories belong to the old family: each item takes the new family's category of the
+    # same name, as the linker matches them, or none.
+    def move_purchase_item_categories!(new_family)
+      new_ids = new_family.categories.pluck(:name, :id).to_h { |name, id| [ name.downcase, id ] }
+      items = PurchaseItem.where(purchase_id: purchases.select(:id)).where.not(category_id: nil).includes(:category)
+      items.group_by { new_ids[_1.category.name.downcase] }.each do |category_id, moved|
+        PurchaseItem.where(id: moved.map(&:id)).update_all(category_id:, updated_at: Time.current)
+      end
+    end
+
     def apply_ui_layout_defaults
       self.ui_layout = (ui_layout.presence || self.class.default_ui_layout)
     end
