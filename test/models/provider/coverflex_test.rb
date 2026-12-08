@@ -299,6 +299,34 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     assert_equal({ "token" => "login-access", "refresh_token" => "login-refresh", "user_agent_token" => "new-device" }, JSON.parse(blob))
   end
 
+  test "reconnect does not reuse an old refresh token when login and trust omit it" do
+    provider = StubProvider.new(
+      [
+        Response.new("201", { token: "new-access" }.to_json),
+        Response.new("201", { user_agent_token: "new-device" }.to_json)
+      ],
+      session_blob: { token: "old-access", refresh_token: "old-refresh", user_agent_token: "old-device" }.to_json
+    )
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      provider.authenticate(email: "person@example.com", password: "secret")
+    end
+  end
+
+  test "reconnect does not claim old device trust when the trust response omits it" do
+    provider = StubProvider.new(
+      [
+        Response.new("201", { token: "new-access", refresh_token: "new-refresh" }.to_json),
+        Response.new("201", {}.to_json)
+      ],
+      session_blob: { token: "old-access", refresh_token: "old-refresh", user_agent_token: "old-device" }.to_json
+    )
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      provider.authenticate(email: "person@example.com", password: "secret")
+    end
+  end
+
   test "does not claim the device is trusted if the token is missing" do
     provider = StubProvider.new([
       Response.new("201", { token: "access", refresh_token: "refresh" }.to_json),
