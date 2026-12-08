@@ -55,7 +55,7 @@ class Setting < RailsSettings::Base
   # lane order (Ai::LaneFetch), and each local model host has a gate where waiting requests go
   # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
   # background work take turns, and a local server queues requests itself.
-  field :ai_local_chat_first, type: :boolean, default: ENV["AI_LOCAL_CHAT_FIRST"] == "true"
+  field :ai_local_chat_first, type: :boolean, default: false
   # Chats nobody has written in for this many days are deleted each night (ChatCleanerJob).
   # 0, the default, keeps every chat.
   CHAT_RETENTION_DAYS_RANGE = 0..36_500

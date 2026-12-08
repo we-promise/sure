@@ -94,7 +94,7 @@
           <% end %>
           <% unless @user.ai_available? %>
             <% if self_hosted? && @user.family.effective_assistant_type == "builtin" %>
-              <p class="mt-2"><%= t(".ai.panels.builtin.not_configured") %></p>
+              <p class="mt-2"><%= t(Ai::Config.current.source == :config_file ? ".ai.panels.builtin.not_configured_config_file" : ".ai.panels.builtin.not_configured") %></p>
             <% else %>
               <p class="mt-2"><%= t(".ai.panels.builtin.unavailable") %></p>
             <% end %>

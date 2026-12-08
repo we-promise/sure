@@ -15,14 +15,16 @@ class Ai::Config
   VERSION_KEY = "ai/config/version".freeze
   VERSION_TTL = 30.days
 
-  attr_reader :endpoints, :models, :routes, :vector_store_backend, :source, :max_tool_rounds, :response_timeout
+  attr_reader :endpoints, :models, :routes, :vector_store_backend, :source, :max_tool_rounds, :response_timeout,
+              :local_chat_first
 
   # vector_store_backend: :openai (the `embed` route's endpoint is a vector store), :pgvector,
   # :qdrant, or nil when no store is configured.
   # max_tool_rounds and response_timeout bound a chat turn: rounds of tool calls, and seconds
-  # (never under MIN_TURN_SECONDS).
+  # (never under MIN_TURN_SECONDS). local_chat_first: chat goes first on local model hosts
+  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation), which read it as Setting.ai_local_chat_first.
   def initialize(endpoints: [], models: [], routes: {}, vector_store_backend: nil, source: :ui,
-                 max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS)
+                 max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false)
     source = source.to_sym
     raise ArgumentError, "unknown source #{source.inspect}" unless SOURCES.include?(source)
 
@@ -33,6 +35,7 @@ class Ai::Config
     @source = source
     @max_tool_rounds = Integer(max_tool_rounds || DEFAULT_TOOL_ROUNDS)
     @response_timeout = [ Integer(response_timeout || DEFAULT_TURN_SECONDS), MIN_TURN_SECONDS ].max
+    @local_chat_first = local_chat_first ? true : false
     freeze
   end
 
@@ -95,7 +98,8 @@ class Ai::Config
           source: Setting.ai_config_source.presence || :ui,
           max_tool_rounds: Setting.ai_max_tool_rounds,
           # The saved value only: the field's default is this process's AI_RESPONSE_TIMEOUT.
-          response_timeout: Setting.stored(:ai_response_timeout).presence)
+          response_timeout: Setting.stored(:ai_response_timeout).presence,
+          local_chat_first: Setting.ai_local_chat_first)
     end
 
     private

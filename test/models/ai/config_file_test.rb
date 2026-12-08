@@ -148,6 +148,26 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     Setting.openai_access_token = Setting.openai_uri_base = nil
   end
 
+  test "chat-first is a config file setting, the deprecated variable still sets it, and a reload keeps the page's choice" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    clear = AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "AI_LOCAL_CHAT_FIRST" => nil)
+
+    with_env_overrides(clear.merge("AI_CONFIG" => write("settings:\n  ai_local_chat_first: true\n"))) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+    assert Setting.ai_local_chat_first
+    assert Ai::Config.current.local_chat_first
+
+    with_env_overrides(clear.merge("AI_LOCAL_CHAT_FIRST" => "false")) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+    assert_not Setting.ai_local_chat_first
+
+    with_env_overrides(clear) do
+      Setting.ai_local_chat_first = true   # the Self-Hosting switch
+      Ai::ConfigReloadJob.perform_now
+      assert Setting.ai_local_chat_first
+    end
+  ensure
+    Setting.ai_local_chat_first = false
+  end
+
   test "boot without a file loads the deprecated ENV, and without either hands the tables to the UI" do
     Ai::ModelRegistry.stubs(:refresh!)
 

@@ -100,6 +100,7 @@ routes:
 
 settings:
   vector_store_backend: pgvector   # with qdrant, QDRANT_URL and QDRANT_API_KEY stay environment variables
+  ai_local_chat_first: false       # the "Chat first on local models" switch in Settings → Self-Hosting
 ```
 
 Presets live in [`config/ai/presets`](../../config/ai/presets): `openai`, `anthropic`,

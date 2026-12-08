@@ -47,7 +47,7 @@ class Ai::LegacyEnvConfig
   # Every old AI variable, named by the boot warning: as deprecated when they configure AI, as
   # ignored when the UI or the AI config file does.
   VARIABLE_PREFIXES = %w[OPENAI_ ANTHROPIC_ LLM_ JEV_ EMBEDDING_ VECTOR_STORE_ EXTERNAL_ASSISTANT_ ASSISTANT_].freeze
-  OTHER_VARIABLES = %w[CATEGORIZATION_PROVIDER AI_RESPONSE_TIMEOUT].freeze
+  OTHER_VARIABLES = %w[CATEGORIZATION_PROVIDER AI_RESPONSE_TIMEOUT AI_LOCAL_CHAT_FIRST].freeze
   # Old AI variables nothing reads any more, whatever configures AI (upgrade notes in
   # docs/hosting/ai.md).
   DROPPED_VARIABLES = %w[
@@ -61,7 +61,7 @@ class Ai::LegacyEnvConfig
     openai_access_token openai_uri_base openai_model openai_request_timeout anthropic_access_token anthropic_model
     anthropic_base_url llm_provider jev_api_key jev_endpoint jev_model external_assistant_url external_assistant_token
     external_assistant_model external_assistant_agent_id openai_json_mode llm_context_window llm_max_response_tokens
-    llm_max_items_per_call categorization_provider ai_response_timeout
+    llm_max_items_per_call categorization_provider ai_response_timeout ai_local_chat_first
   ].freeze
 
   def self.build(inputs = Inputs.live) = new(inputs).build
@@ -158,11 +158,17 @@ class Ai::LegacyEnvConfig
     models = (reached + [ jev_model, agent_model, embed_model, embed_route_model ]).compact.uniq
 
     Ai::Config.new(endpoints:, models:, routes: routes.reject { |_, list| list.empty? }, vector_store_backend: backend,
-                   source: :legacy_env, max_tool_rounds: chat_tool_rounds, response_timeout: self.class.chat_turn_seconds(@inputs))
+                   source: :legacy_env, max_tool_rounds: chat_tool_rounds, response_timeout: self.class.chat_turn_seconds(@inputs),
+                   local_chat_first:)
   end
 
   private
     attr_reader :inputs
+
+    def local_chat_first
+      from_env = inputs.env("AI_LOCAL_CHAT_FIRST")
+      from_env ? from_env == "true" : inputs.setting(:ai_local_chat_first) == true
+    end
 
     def env(name) = inputs.env(name)
 

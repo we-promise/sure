@@ -186,6 +186,17 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "with AI set by the config file, the setup warning points there, not at Self-Hosting" do
+    with_self_hosting do
+      Ai::Config.override = Ai::Config.new(source: :config_file)
+      get tools_onboarding_url
+
+      panel = css_select("[data-ai-panel=builtin]").text
+      assert_includes panel, I18n.t("onboardings.tools.ai.panels.builtin.not_configured_config_file")
+      assert_not_includes panel, I18n.t("onboardings.tools.ai.panels.builtin.not_configured")
+    end
+  end
+
   test "built-in AI on a self-hosted instance with no AI provider shows the setup warning" do
     with_self_hosting do
       with_ai_configuration do

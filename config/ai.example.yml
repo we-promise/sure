@@ -54,3 +54,4 @@ settings:
   vector_store_backend: pgvector           # or qdrant; documents go to OpenAI's store when the embed route's endpoint is one
   ai_max_tool_rounds: 8                    # rounds of tool calls in one chat turn
   ai_response_timeout: 90                  # seconds one chat turn may take
+  ai_local_chat_first: false               # true: one household on a local model, one worker; chat goes first there

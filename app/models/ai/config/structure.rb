@@ -13,6 +13,7 @@
 #     vector_store_backend: pgvector
 #     ai_max_tool_rounds: 8
 #     ai_response_timeout: 90
+#     ai_local_chat_first: false
 #
 # A route names its model as "<endpoint>/<model>"; endpoint names have no slash, model names may.
 module Ai::Config::Structure
@@ -21,7 +22,7 @@ module Ai::Config::Structure
   ENDPOINT_FIELDS = (Ai::Config::Endpoint.members - %i[name]).freeze
   MODEL_FIELDS = (Ai::Config::Model.members - %i[endpoint name]).freeze
   ROUTE_FIELDS = %i[prompt json_mode reasoning_effort context_window].freeze
-  SETTINGS = %i[vector_store_backend ai_max_tool_rounds ai_response_timeout].freeze
+  SETTINGS = %i[vector_store_backend ai_max_tool_rounds ai_response_timeout ai_local_chat_first].freeze
   ENDPOINT_NAME = /\A[a-z0-9][a-z0-9_.-]*\z/i
   VECTOR_STORE_BACKENDS = %w[openai pgvector qdrant].freeze
 
@@ -38,7 +39,8 @@ module Ai::Config::Structure
       "settings" => {
         "vector_store_backend" => config.vector_store_backend&.to_s,
         "ai_max_tool_rounds" => config.max_tool_rounds,
-        "ai_response_timeout" => config.response_timeout
+        "ai_response_timeout" => config.response_timeout,
+        "ai_local_chat_first" => config.local_chat_first
       }
     }
   end
@@ -69,7 +71,8 @@ module Ai::Config::Structure
     raise Invalid, "settings: vector_store_backend must be one of #{VECTOR_STORE_BACKENDS.join(", ")}" if backend && !VECTOR_STORE_BACKENDS.include?(backend)
 
     Ai::Config.new(endpoints:, models:, routes:, vector_store_backend: backend, source:,
-                   max_tool_rounds: settings["ai_max_tool_rounds"], response_timeout: settings["ai_response_timeout"])
+                   max_tool_rounds: settings["ai_max_tool_rounds"], response_timeout: settings["ai_response_timeout"],
+                   local_chat_first: local_chat_first(settings["ai_local_chat_first"]))
   rescue ArgumentError, TypeError => e
     raise Invalid, e.message
   end
@@ -136,6 +139,13 @@ module Ai::Config::Structure
     Ai::Route.new(feature:, model:, **entry.slice(*ROUTE_FIELDS.map(&:to_s) - %w[context_window]).compact.symbolize_keys)
   rescue ArgumentError, TypeError => e
     raise Invalid, "routes: #{feature}[#{position}]: #{e.message}"
+  end
+
+  def local_chat_first(value)
+    return false if value.nil?
+    raise Invalid, "settings: ai_local_chat_first must be true or false" unless [ true, false ].include?(value)
+
+    value
   end
 
   def unknown!(keys, where)

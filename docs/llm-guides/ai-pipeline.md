@@ -128,7 +128,30 @@ flowchart LR
 - **No AI ENV.** The cop `Sure/NoAiEnv` flags `ENV` reads of AI-looking names outside
   `Ai::ConfigFile` and `Ai::LegacyEnvConfig`; read AI configuration through `Ai::Config` instead,
   and give a new setting a column, a preset field or a config file key. The files on its
-  allowlist in `.rubocop.yml` still read ENV; the list only shrinks.
+  allowlist in `.rubocop.yml` still read ENV; the list only shrinks. `ai_env_names_test` freezes
+  the AI variable names read anywhere, views and allowlisted files included: it fails on a new one.
+
+**Adding a configuration field.** One instance setting is one field, never a variable:
+
+1. **Choose where it lives.**
+   - Something about a connection goes on `Ai::Config::Endpoint`.
+   - Something about one model goes on `Ai::Config::Model`.
+   - Something about one feature's entry goes in a route (`Ai::Config::Structure::ROUTE_FIELDS`).
+   - An instance-wide value goes in `Ai::Config::Structure::SETTINGS`, with an `Ai::Config`
+     attribute and a `Setting` field the loader writes.
+2. **Add it to the table.** Add the column in a migration and hand-edit `db/schema.rb`. Read it
+   in `AiEndpoint#to_config`, `AiModel#to_config` or `AiRoute#to_config`, or in
+   `Ai::Config.from_tables` for a setting.
+3. **Give it a default** in the value object. If a provider has its own default, set it in that
+   provider's preset in `config/ai/presets/*.yml`.
+4. **Write the export.** `Ai::ConfigExport` leaves out a field equal to its default or to the
+   preset's value. A secret becomes a `${VAR}` placeholder.
+5. **Map the deprecated input, if one exists.** If an old variable or `Setting` already holds the
+   value, map it in `Ai::LegacyEnvConfig`. Don't add new inputs there.
+6. **Test it.** Give the field a non-default value in `test/architecture/ai_config_fields_test.rb`,
+   which fails until it survives the tables and `ai:export_config`.
+7. **Document it.** Add it to `config/ai.example.yml` if an operator would set it, and to the AI
+   config file section of `docs/hosting/ai.md`.
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in
   `config/locales/models/ai/en.yml`, and its key is permanent once released. Regenerate the table
   below with `bin/rails ai:routes_doc`; `ai_routing_matrix_test` fails when it's stale.
