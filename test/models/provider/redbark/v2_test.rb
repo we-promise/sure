@@ -86,6 +86,7 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
 
     error = assert_raises(Provider::Redbark::Error) { @provider.list_accounts }
     assert_equal :invalid_response, error.error_type
+    assert_includes error.message, "acct_0YQJpYwUy3rd7jMxOt7hQG"
   end
 
   test "list_accounts raises when a connection id does not round-trip" do

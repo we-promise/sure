@@ -24,7 +24,7 @@ class Provider::Redbark::V2 < Provider::Redbark
     # skipped account's row; fail the list instead, as a truncated one does.
     results.map do |data|
       Normalizer.account(data) ||
-        raise(Error.new("list_accounts returned an account whose account id or connection id did not decode", :invalid_response))
+        raise(Error.new("list_accounts returned an account whose id did not decode (account #{data[:id].inspect}, connection #{data[:connection].inspect})", :invalid_response))
     end
   end
 
