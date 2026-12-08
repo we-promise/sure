@@ -22,13 +22,16 @@ class Setting < RailsSettings::Base
   field :anthropic_base_url, type: :string, default: ENV["ANTHROPIC_BASE_URL"]
   field :llm_provider, type: :string, default: ENV.fetch("LLM_PROVIDER", "openai")
 
-  # Jev (TypeSafe) — a classification provider, not an LLM. Reachable either
-  # through OpenRouter's Decisions API (the default) or TypeSafe's own endpoint.
+  # Jev (TypeSafe), a decision model, not an LLM: TypeSafe's own endpoint or a
+  # TypeSafe-style server at …/v1/systemone (Ai::LegacyEnvConfig::Jev).
   # Deliberately no OPENROUTER_API_KEY fallback: an operator holding that key
   # for an unrelated purpose should not silently enable Jev.
   field :jev_api_key, type: :string, default: ENV["JEV_API_KEY"]
   field :jev_endpoint, type: :string, default: ENV["JEV_ENDPOINT"]
   field :jev_model, type: :string, default: ENV["JEV_MODEL"]
+  # Which model categorizes every family's transactions: "llm" (the default) or "jev".
+  # CATEGORIZATION_PROVIDER overrides it (Ai::LegacyEnvConfig.categorization_provider).
+  field :categorization_provider, type: :string, default: nil
 
   # LLM token budget (applies to every outbound LLM call: chat, auto-categorize,
   # merchant detection, enhance-merchants, PDF processing). Defaults track
@@ -49,6 +52,11 @@ class Setting < RailsSettings::Base
   # can't finish inside the 5s default. Read via `AiHealth::Probe.timeout`,
   # which applies ENV > Setting > default precedence.
   field :ai_health_probe_timeout, type: :integer, default: integer_from_env("AI_HEALTH_PROBE_TIMEOUT")
+  # On, for one household on a local model with one worker process: the AI queues are taken in
+  # lane order (Ai::LaneFetch), and each local model host has a gate where waiting requests go
+  # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
+  # background work take turns, and a local server queues requests itself.
+  field :ai_local_chat_first, type: :boolean, default: ENV["AI_LOCAL_CHAT_FIRST"] == "true"
   field :external_assistant_url, type: :string
   field :external_assistant_token, type: :string
   field :external_assistant_model, type: :string
