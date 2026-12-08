@@ -8,11 +8,13 @@ id:
       entry_exhausted: "jumlah penuh dari transaksi ini sudah dialokasikan ke pembayaran lain yang jatuh tempo"
       already_allocated: "transaksi ini sudah dialokasikan ke tagihan ini"
       exceeds_remaining: "%{amount} melebihi sisa %{remaining} pada siklus ini"
+      split_counterpart_allocated: "transaksi ini dibagi, dan transaksi asli atau salah satu bagiannya sudah diterapkan ke tagihan"
   activerecord:
     attributes:
       recurring_transaction:
         payment_url: "Tautan pembayaran"
         frequency_interval: "Interval pengulangan"
+        bank_reference: "Referensi bank"
     errors:
       models:
         recurring_transaction:
@@ -33,3 +35,5 @@ id:
               same_as_source: "tidak boleh sama dengan rekening sumber"
               family_mismatch: "harus milik keluarga yang sama dengan rekening sumber"
               wrong_family: "harus milik keluarga ini"
+            bank_reference:
+              needs_account_and_expense: "hanya berlaku pada tagihan pengeluaran dengan rekening, karena dicocokkan dengan pembayaran rekening tersebut"

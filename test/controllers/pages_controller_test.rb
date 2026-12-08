@@ -84,6 +84,40 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "dashboard investment summary shows the top holdings region only when there are holdings" do
+    get root_path
+    assert_select "#investment-summary [role='region'][aria-label='Top holdings']", count: 1
+    assert_select "#investment-summary [aria-label='Top holdings'] tbody tr" do |rows|
+      rows.each { |row| assert_select row, "th[scope='row']", count: 1 }
+    end
+
+    Holding.where(account: accounts(:investment)).delete_all
+    get root_path
+
+    assert_response :ok
+    assert_select "#investment-summary"
+    assert_select "#investment-summary [aria-label='Top holdings']", count: 0
+  end
+
+  test "the phone-only weight and return lines are labelled, with a dash when there is no return" do
+    Holding.create!(
+      account: accounts(:investment), security: Security.create!(ticker: "NOCB", name: "No cost basis"),
+      date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD"
+    )
+
+    get root_path
+
+    assert_select "#investment-summary [aria-label='Top holdings'] tbody tr" do |rows|
+      rows.each do |row|
+        assert_select row, "th span.sr-only", text: I18n.t("pages.dashboard.investment_summary.weight"), count: 1
+        assert_select row, "td p span.sr-only", text: I18n.t("pages.dashboard.investment_summary.return"), count: 1
+      end
+    end
+    no_trend = css_select("#investment-summary [aria-label='Top holdings'] tbody tr").find { |row| row.text.include?("NOCB") }
+    assert no_trend, "the holding without a cost basis is not among the top holdings"
+    assert_equal "-", no_trend.css("td p span:not(.sr-only)").text.strip
+  end
+
   test "dashboard leaves hidden sections out" do
     @user.update_dashboard_section_hidden("net_worth_chart", true)
 
