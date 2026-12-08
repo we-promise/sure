@@ -14,7 +14,31 @@ class Provider::PluggyAdapterTest < ActiveSupport::TestCase
       family: family
     )
 
-    assert configs.any? { |config| config[:key] == "pluggy" }
+    assert configs.any? { |config| config[:key].start_with?("pluggy") }
+  end
+
+  test "each connection with credentials gets its own entry, in the user's language" do
+    family = families(:dylan_family)
+    family.stubs(:can_connect_pluggy?).returns(true)
+    second = family.pluggy_items.create!(name: "C6", client_id: "c", client_secret: "s", pluggy_item_id: "item-2")
+
+    configs = I18n.with_locale(:"pt-BR") { Provider::PluggyAdapter.connection_configs(family: family) }
+
+    assert_equal [ "pluggy_#{pluggy_items(:one).id}", "pluggy_#{second.id}" ].sort, configs.map { |config| config[:key] }.sort
+    config = configs.find { |c| c[:key] == "pluggy_#{second.id}" }
+    assert_equal "Conectar via C6", config[:description]
+    assert_includes config[:existing_account_path].call("acc-1"), "pluggy_item_id=#{second.id}"
+    assert_includes config[:new_account_path].call("Depository", "/accounts"), "pluggy_item_id=#{second.id}"
+  end
+
+  test "a family without a connection gets one generic entry" do
+    family = families(:empty)
+    family.stubs(:can_connect_pluggy?).returns(true)
+
+    configs = I18n.with_locale(:"pt-BR") { Provider::PluggyAdapter.connection_configs(family: family) }
+
+    assert_equal [ "pluggy" ], configs.map { |config| config[:key] }
+    assert_equal "Conectar à sua conta da Pluggy", configs.first[:description]
   end
 
   test "an account without institution metadata takes its connection's bank" do
