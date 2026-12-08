@@ -632,6 +632,33 @@ class AccountStatementTest < ActiveSupport::TestCase
                  statement.sanitized_parser_output.dig("pdf", "balance_readings", "labels", "closing_balance"))
   end
 
+  test "reads a closing balance printed after the second page from the last page" do
+    last_page = mock("page 3")
+    last_page.expects(:text).once.returns("03 JUL 25 CLOSING BALANCE $3,776.45")
+
+    statement = upload_paged_statement([
+      stub(text: "Statement period 04 Jun 2025 - 03 Jul 2025\n04 JUN 25 OPENING BALANCE $1,000.00"),
+      stub(text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
+      last_page
+    ])
+
+    assert_equal BigDecimal("1000.00"), statement.opening_balance
+    assert_equal BigDecimal("3776.45"), statement.closing_balance
+  end
+
+  test "does not read past the second page when both balances are on the first" do
+    last_page = mock("page 3")
+    last_page.expects(:text).never
+
+    statement = upload_paged_statement([
+      stub(text: "04 JUN 25 OPENING BALANCE $1,000.00\n03 JUL 25 CLOSING BALANCE $3,776.45"),
+      stub(text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
+      last_page
+    ])
+
+    assert_equal BigDecimal("3776.45"), statement.closing_balance
+  end
+
   test "stores a DR closing balance on a depository account as overdrawn" do
     statement = upload_card_statement(account: @account, text: CARD_STATEMENT_TEXT.sub(" CR", " DR"))
 
@@ -1253,6 +1280,16 @@ class AccountStatementTest < ActiveSupport::TestCase
         family: @family,
         account: account,
         file: uploaded_file(filename: "card.pdf", content_type: "application/pdf", content: "%PDF-1.4 card statement")
+      )
+    end
+
+    def upload_paged_statement(pages)
+      PDF::Reader.stubs(:new).returns(stub(pages: pages))
+      account = @family.accounts.create!(name: "Bankwest", balance: 0, currency: "AUD", accountable: Depository.new)
+      AccountStatement.create_from_upload!(
+        family: @family,
+        account: account,
+        file: uploaded_file(filename: "statement.pdf", content_type: "application/pdf", content: "%PDF-1.4 paged statement")
       )
     end
 

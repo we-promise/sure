@@ -98,9 +98,10 @@ class AccountStatement::TextMetadataParser
     "saldo final", "saldo atual", "eindsaldo", "nieuw saldo"
   ].freeze
 
-  # Words may be split by spaces or dots: some PDFs extract "Saldo.iniziale".
+  # Words may be split by spaces or dots, or not at all: some PDFs extract
+  # "Saldo.iniziale" or "OPENINGBALANCE".
   def self.label_pattern(labels)
-    Regexp.union(labels.map { |label| /#{label.split.map { |word| Regexp.escape(word) }.join('[\s.]+')}/i })
+    Regexp.union(labels.map { |label| /#{label.split.map { |word| Regexp.escape(word) }.join('[\s.]*')}/i })
   end
 
   OPENING_PATTERN = label_pattern(OPENING_LABELS)
@@ -144,7 +145,8 @@ class AccountStatement::TextMetadataParser
   # "liability", or nil when there is none) and a statement in `currency`:
   # the summary table when it adds up for that account (for either, with
   # none), otherwise the labelled balances, whichever first has both balances
-  # in `currency`. A marked balance is its absolute value, negative for CR on
+  # in `currency`. A pair printed with no currency at all is read in
+  # `currency`, when there is one. A marked balance is its absolute value, negative for CR on
   # a liability or DR on an asset, unsigned with no account.
   def self.balances_for(readings, classification:, currency:)
     readings = readings.to_h
@@ -154,7 +156,12 @@ class AccountStatement::TextMetadataParser
     candidates << [ "labels", readings["labels"] ] if readings["labels"]
 
     candidates.each do |source, pair|
-      currencies = AccountStatement::BALANCE_FIELDS.map { |field| resolve_currency(pair.dig(field, "currency"), currency) }
+      tokens = AccountStatement::BALANCE_FIELDS.map { |field| pair.dig(field, "currency") }
+      currencies = if tokens.all?(&:blank?)
+        [ currency.presence&.to_s&.upcase ]
+      else
+        tokens.map { |token| resolve_currency(token, currency) }
+      end
       next unless currencies.uniq.size == 1 && currencies.first.present?
       next if currency.present? && currencies.first != currency.to_s.upcase
 
@@ -335,14 +342,19 @@ class AccountStatement::TextMetadataParser
     # The first amount after the label on its line, or on the next non-blank
     # line when the label stands alone ("Saldo finale al 30.09.2025", then
     # "+6.506,55 €"). A line with several labels is a table header whose next
-    # line holds every column, so it never falls through.
+    # line holds every column, so it never falls through. A label followed by
+    # other words ("CLOSING BALANCE TFR FROM ...") is a transaction, not the
+    # balance.
     def amount_after_label(pattern)
       lines = @text.lines
       lines.each_with_index do |line, index|
         match = line.match(pattern)
         next unless match
 
-        amount = amounts_in(line[match.end(0)..]).first
+        rest = line[match.end(0)..]
+        next unless only_label_details?(rest[0...(rest =~ AMOUNT_PATTERN)])
+
+        amount = amounts_in(rest).first
         return amount if amount
         next if line.scan(BALANCE_LABEL_PATTERN).size > 1
 
@@ -351,6 +363,14 @@ class AccountStatement::TextMetadataParser
         return amount if amount
       end
       nil
+    end
+
+    # Between a label and its amount: the date it is stated for, punctuation,
+    # a currency code or a CR/DR marker.
+    def only_label_details?(text)
+      text.sub(LABEL_DATE, "").scan(/[[:alnum:]]+/).all? do |word|
+        SIDES.key?(word.downcase) || (word.match?(/\A[A-Z]{3}\z/) && self.class.resolve_currency(word, nil).present?)
+      end
     end
 
     def amounts_in(text)

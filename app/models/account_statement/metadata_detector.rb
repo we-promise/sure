@@ -149,14 +149,28 @@ class AccountStatement::MetadataDetector
       true
     end
 
-    # Text of the first pages only: periods and balance summaries sit at the
-    # top of a statement. Any reader failure leaves filename detection as the
-    # fallback instead of failing the upload.
+    # Text of the first pages: periods and balance summaries sit at the top of
+    # a statement. A longer statement can print its closing balance only at
+    # the end, so when the first pages have an opening balance and no closing
+    # one, the last page is added. Any reader failure leaves filename
+    # detection as the fallback instead of failing the upload.
     def pdf_text
-      DocumentFile::TextLayer.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
+      text = DocumentFile::TextLayer.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
+      return text unless text.match?(AccountStatement::TextMetadataParser::OPENING_PATTERN) &&
+        !text.match?(AccountStatement::TextMetadataParser::CLOSING_PATTERN)
+
+      [ text, last_page_text ].compact.join("\n")
     rescue StandardError => e
       Rails.logger.info("AccountStatement::MetadataDetector - PDF text unavailable: #{e.class}")
       ""
+    end
+
+    # A failure here keeps the first pages' text.
+    def last_page_text
+      DocumentFile::TextLayer.last_page(content, after: MAX_PDF_METADATA_PAGES)
+    rescue StandardError => e
+      Rails.logger.info("AccountStatement::MetadataDetector - PDF last page unavailable: #{e.class}")
+      nil
     end
 
     def detect_from_csv(output)
