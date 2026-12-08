@@ -70,18 +70,14 @@ class PluggyItem < ProviderItem
     credentialed_items.first if credentialed_items.one?
   end
 
-  # Called by ProviderItem::Syncer. On a connection's first sync, accounts are
-  # created for everything Pluggy reports, so the user skips the setup
-  # wizard; accounts reported later go through the wizard.
+  # Called by ProviderItem::Syncer.
   def import_latest_pluggy_data(sync_start_date: nil)
     unless credentials_configured?
       Rails.logger.error "PluggyItem #{id} - Cannot import: provider credentials not configured"
       raise StandardError, I18n.t("pluggy_items.errors.provider_not_configured")
     end
 
-    result = PluggyItem::Importer.new(self, pluggy_provider: pluggy_provider, sync_start_date: sync_start_date).import
-    PluggyItem::AutoSetup.new(self).call unless has_completed_initial_setup?
-    result
+    PluggyItem::Importer.new(self, pluggy_provider: pluggy_provider, sync_start_date: sync_start_date).import
   end
 
   # Process linked accounts after data import

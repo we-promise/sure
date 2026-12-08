@@ -1,8 +1,8 @@
 require "test_helper"
 
 # PluggyItem::Syncer is the kit's ProviderItem::Syncer; these cover what is
-# Pluggy's own: its credential errors, and the first sync's automatic setup,
-# which runs inside the import.
+# Pluggy's own: its credential errors, and that imported accounts wait for
+# the setup wizard.
 class PluggyItem::SyncerTest < ActiveSupport::TestCase
   setup do
     @pluggy_item = PluggyItem.create!(
@@ -52,18 +52,17 @@ class PluggyItem::SyncerTest < ActiveSupport::TestCase
     assert_equal I18n.t("pluggy_items.syncer.failed"), sync.sync_stats.dig("errors", 0, "message")
   end
 
-  test "the first sync sets up the accounts it imports and clears pending setup" do
+  test "the first sync leaves the accounts it imports waiting for setup" do
     @pluggy_item.pluggy_accounts.create!(account_id: "pa-unlinked", name: "Checking", currency: "BRL", account_type: "BANK")
     PluggyItem::Importer.any_instance.stubs(:import).returns(success: true)
-    PluggyItem.any_instance.stubs(:process_accounts).returns([])
-    PluggyItem.any_instance.stubs(:schedule_account_syncs).returns([])
 
-    sync = @pluggy_item.syncs.create!
-    sync.perform
+    assert_no_difference "Account.count" do
+      @pluggy_item.syncs.create!.perform
+    end
     @pluggy_item.reload
 
-    assert_equal 1, @pluggy_item.linked_accounts_count
-    assert_not @pluggy_item.pending_account_setup
+    assert_equal 1, @pluggy_item.unlinked_accounts_count
+    assert @pluggy_item.pending_account_setup
   end
 
   test "an account Pluggy reports after the first setup waits for the user" do

@@ -16,12 +16,13 @@ module PluggyItemsHelper
     end
   end
 
-  # Each account starts on the type its Pluggy type suggests, as the first
-  # sync's automatic setup would choose.
+  # Each account starts on the type its Pluggy type suggests, and a bank
+  # account on the subtype Pluggy names, else checking.
   def pluggy_account_setup_defaults(pluggy_accounts)
     pluggy_accounts.to_h do |pluggy_account|
-      account_type = PluggyItem::AutoSetup::ACCOUNTABLE_CLASS_NAMES.fetch(pluggy_account.suggested_setup_account_type, "Depository")
-      [ pluggy_account.id, { account_type: account_type, depository_subtype: account_type == "Depository" ? (pluggy_account.suggested_depository_subtype || "checking") : "" } ]
+      account_type = pluggy_account.suggested_accountable_type
+      subtype = account_type == "Depository" ? (pluggy_account.suggested_depository_subtype || "checking") : ""
+      [ pluggy_account.id, { account_type: account_type, depository_subtype: subtype } ]
     end
   end
 end
