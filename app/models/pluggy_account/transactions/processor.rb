@@ -3,6 +3,10 @@
 class PluggyAccount::Transactions::Processor
   include PluggyAccount::DataHelpers
 
+  # See #stale_authorization? and #installment_date.
+  STALE_AUTHORIZATION_AGE = 30.days
+  INSTALLMENT_DATE_SLACK = 7.days
+
   attr_reader :pluggy_account
 
   def initialize(pluggy_account)
@@ -20,6 +24,7 @@ class PluggyAccount::Transactions::Processor
 
     transactions = pluggy_account.raw_transactions_payload
     transactions = transactions.reject { |transaction| transaction.is_a?(Hash) && pending?(transaction.with_indifferent_access) } unless pending_enabled?
+    transactions = transactions.reject { |transaction| transaction.is_a?(Hash) && stale_authorization?(transaction.with_indifferent_access) }
 
     imported_count = 0
     skipped_ids = []
@@ -80,6 +85,7 @@ class PluggyAccount::Transactions::Processor
 
       date = parse_date(data[:date] || data[:transaction_date] || data[:posted_at])
       return nil if date.nil?
+      date = installment_date(data, date)
 
       # Pluggy sends some rows with an empty description.
       name = data[:description].presence || merchant_name(data).presence || I18n.t("pluggy_items.transaction_default_name")
@@ -143,6 +149,38 @@ class PluggyAccount::Transactions::Processor
       return true unless credit_card?
 
       data.dig(:creditCardMetadata, :billPostDate).blank?
+    end
+
+    # A card authorization clears within days. One still PENDING, with no
+    # bill, long after its date is a leftover Pluggy never cleared: banks
+    # (XP, for one) leave the whole amount of an installment purchase pending
+    # next to the installments that posted, which would count it twice.
+    def stale_authorization?(data)
+      return false unless credit_card? && pending?(data)
+
+      date = parse_date(data[:date])
+      date.present? && date < STALE_AUTHORIZATION_AGE.ago.to_date
+    end
+
+    # Installment n of a purchase belongs to the bill n - 1 months after it.
+    # Recent installments carry that date, but older ones (Open Finance data
+    # from before mid-2025) come with every installment dated on, or days
+    # after, the purchase, which piles a whole purchase into one month. Those
+    # are moved n - 1 months on; any other date is the bank's and is kept.
+    def installment_date(data, date)
+      return date unless credit_card?
+
+      meta = data.with_indifferent_access[:creditCardMetadata]
+      return date unless meta.is_a?(Hash)
+
+      meta = meta.with_indifferent_access
+      number = meta[:installmentNumber].to_i
+      return date if number < 2 || meta[:billPostDate].present?
+
+      purchase = parse_date(meta[:purchaseDate])
+      return date if purchase.nil?
+
+      date - purchase <= INSTALLMENT_DATE_SLACK.in_days ? purchase.next_month(number - 1) : date
     end
 
     def credit_card?
