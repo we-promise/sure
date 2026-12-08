@@ -3076,6 +3076,19 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      `http://host.docker.internal:11434/v1`, location `local` (plain http is allowed only for
      local endpoints), used by the `embed` route as well as chat. Behind the proxy,
      `host.docker.internal` goes in `NO_PROXY`.
+     The pages read everything they show from `Ai::Config`, never the web process's ENV or
+     `Setting`, which closes three gaps the hostings AI sections keep after 7a (#6294 review):
+     the external assistant's credential fields lock when only the worker has
+     `EXTERNAL_ASSISTANT_URL`/`_TOKEN`, while model discovery still uses the web's empty
+     credentials, so no other agent can be picked; the categorization provider notice and
+     threshold form follow the web's ENV and saved setting, not the loaded Jev route; and a
+     locked `OPENAI_REQUEST_TIMEOUT` field shows the web's timeout, not the endpoint's.
+     The hosting guides change with them (also from that review): `docs/hosting/docker.md`
+     says how to add an agent endpoint and a `chat` route to `AI_CONFIG` before choosing
+     External; `docs/hosting/ai.md` tells an operator using `.env.ai_config_secrets` as an
+     `env_file:` to keep it, and deletes it only once the values are in a secret store; and its
+     routing paragraph loses the global ENV override and `ASSISTANT_TYPE`, which 7a retired,
+     keeping "External" and each family's assistant type in Settings.
      *What a user gets:* a self-hoster sets up AI on its own pages, with presets, instead of ENV
      and the hostings form.
      *Still on old code:* nothing at instance level; the family side is 7c's and 7d's.
@@ -3168,8 +3181,9 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      can't run.
      *Done when:* every feature that can't run says why, in words; two AI workers that loaded
      different config digests are named on the health page; probes use the same transport
-     settings as real calls; the diagnostics copy carries no keys, headers, family names,
-     prompts, transaction data or local hostnames.
+     settings as real calls, and the PDF checks probe the `extract_pdf` route's first model and
+     its endpoint, not chat's (#6294 review); the diagnostics copy carries no keys, headers,
+     family names, prompts, transaction data or local hostnames.
    - **8b. Usage and the move to `/settings/ai`.** The usage pages, the categorization page, and
      the prompts (behind "Advanced") moved under `/settings/ai`, with redirects from the old
      paths. Needs 7b.
