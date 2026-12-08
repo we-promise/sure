@@ -255,11 +255,12 @@ namespace :data_migration do
   # reconcile_investment_transfer_kinds can leave them, unless the user locked
   # the category. Idempotent.
   #
-  # Run reconcile_investment_transfer_kinds first. A leg still stored as a
-  # plain transfer whose transfer makes it a contribution can carry a
-  # category the user picked in the transfer editor before the editor locked
-  # its choice; the reconciler gives the leg back its contribution kind, which
-  # takes it out of this task's scope.
+  # Run reconcile_investment_transfer_kinds and
+  # reconcile_savings_transfer_kinds first. A leg still stored as a plain
+  # transfer whose transfer makes it a contribution can carry a category the
+  # user picked in the transfer editor before the editor locked its choice;
+  # the reconcilers give the leg back its contribution kind, which takes it
+  # out of this task's scope.
   #
   #   DRY_RUN=1      print what would change without writing
   #   FAMILY_ID=id   limit the run to one family
@@ -292,5 +293,37 @@ namespace :data_migration do
     end
 
     puts "#{dry_run ? "Dry run: " : ""}#{count} plain transfer legs #{dry_run ? "would lose" : "lost"} the Investment Contributions category"
+  end
+
+  desc "Reclassify older transfers into locked or long-term bank accounts as saving"
+  # A transfer from available money into a bank account that is locked or
+  # long-term on the booking date counts as saving (investment_contribution,
+  # see Transfer.kind_for_account). Kinds are stored per transaction, so
+  # transfers booked before that rule keep funds_movement until this runs.
+  # Run reconcile_investment_transfer_kinds too: it covers money moved from a
+  # locked deposit into a brokerage account, which is no longer a new
+  # contribution. Idempotent; budgets and cash flow for affected periods
+  # change, and reverting the code later does not restore the previous kinds.
+  #
+  #   DRY_RUN=1    print what would change without writing
+  #   FAMILY_ID=id limit the run to one family
+  task reconcile_savings_transfer_kinds: :environment do
+    dry_run = ActiveModel::Type::Boolean.new.cast(ENV["DRY_RUN"]) || false
+    scope = Transfer.all
+
+    if ENV["FAMILY_ID"].present?
+      family = Family.find_by(id: ENV["FAMILY_ID"])
+      abort "No family with id #{ENV["FAMILY_ID"]}" unless family
+      scope = scope.where(inflow_transaction_id: family.transactions.select(:id))
+    end
+
+    result = Transfer::SavingsKindReconciler.new(scope: scope, dry_run: dry_run).run
+
+    puts "#{dry_run ? "Dry run: " : ""}checked #{result.checked} transfers into locked or long-term bank accounts"
+    if result.changed.empty?
+      puts "No legs needed a new kind."
+    else
+      result.changed.each { |change, count| puts "  #{change}: #{count}" }
+    end
   end
 end
