@@ -96,6 +96,22 @@ class AiBatchSplitTest < ActiveSupport::TestCase
     assert_includes requests.map { ids_in(_1) }, %w[t2]
   end
 
+  test "a piece the model can't take doesn't stop the halving of a piece answered in the wrong shape" do
+    stub_ai do |request|
+      ids = ids_in(request)
+      raise Ai::Error::ContextTooLong, "too long" if ids.size > 2
+      raise Ai::Error::NotJson, "the answer has no JSON object or list (none)" if ids.size > 1 && ids.include?("t0")
+      raise Ai::Error::UnsupportedInput, "can't take this input" if ids.include?("t2")
+      raise Ai::Error::InvalidOutput, "no merchants in the answer" if ids.size > 1 && ids.include?("t4")
+
+      AiTestGeneration.answer(request)
+    end
+
+    result = AiTestGeneration.new(transactions: transactions(8), family: @family).call
+
+    assert_includes result.value[:merchants].map { _1[:transaction_id] }, "t4"
+  end
+
   test "a configuration error isn't bisected" do
     requests = stub_ai(raises: Ai::Error::Unauthorized.new("bad key"))
 

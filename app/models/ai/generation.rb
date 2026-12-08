@@ -499,12 +499,21 @@ class Ai::Generation
       [ values, left ]
     end
 
-    # Which unusable answer a split slice reports: the first, except that a wrong-shape answer
-    # replaces a NotJson one, so a piece that could still be halved keeps the route eligible for it.
+    # Which unusable answer a split slice reports: the one whose fix is nearest to hand, the first
+    # on a tie. A wrong-shape answer may come right in halves, so it keeps the route eligible for
+    # halving; an input the model can't take needs another model; prose comes back the same.
     def worse_unusable(current, error)
-      return error if current.nil? || (current.is_a?(Ai::Error::NotJson) && !error.is_a?(Ai::Error::NotJson))
+      return error if current.nil? || unusable_rank(error) > unusable_rank(current)
 
       current
+    end
+
+    def unusable_rank(error)
+      case error
+      when Ai::Error::NotJson then 0
+      when Ai::Error::UnsupportedInput then 1
+      else 2
+      end
     end
 
     def run(route, slice)
