@@ -2892,7 +2892,7 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     end
     travel_to Time.zone.local(2026, 11, 17, 10) do
       process_activities(sale_activity)
-      Trade.find(snaptrade_entry("sale").entryable_id).update_columns(lot_source_entry_id: snaptrade_entry("fill_rounded").id)
+      Trade.find(snaptrade_entry("sale").entryable_id).update!(lot_source_entry_id: snaptrade_entry("fill_rounded").id)
     end
     travel_to Time.zone.local(2026, 11, 17, 11) do
       process_activities(
@@ -2905,6 +2905,20 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     precise = snaptrade_entry("fill_precise")
     assert_equal [ [ precise.id, BigDecimal("3.2736") ] ],
       HoldingLotDisposal.where(sale_entry: snaptrade_entry("sale")).pluck(:lot_source_entry_id, :unit_cost)
+  end
+
+  test "a precise split fill report stored before the removed copy keeps its created_at" do
+    travel_to(Time.zone.local(2026, 11, 17, 9)) { process_activities(split_fill(id: "fill_precise", units: 55.88954056)) }
+    stored_at = snaptrade_entry("fill_precise").created_at
+    travel_to(Time.zone.local(2026, 11, 17, 10)) { process_activities(split_fill(id: "fill_rounded", units: 55.89)) }
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_nil snaptrade_entry("fill_rounded")
+    assert_equal stored_at, snaptrade_entry("fill_precise").created_at
   end
 
   test "a split fill report that fails to delete is counted and the sync goes on" do
