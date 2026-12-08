@@ -242,13 +242,36 @@ assistant's internal tool calls do not trigger this event.
 
 Each event has an independent atomic Redis claim per installation per UTC
 calendar day. Unlike the existing per-user, family-local web event, these events
-have no user or family context. The daily pseudonymous installation ID is an HMAC
-derived from the shared Rails deployment secret and UTC date. All web/worker
-processes must share that secret and Sidekiq Redis (including the existing
-Sentinel configuration). Separate installations must not share deployment
-secrets. Rotating the secret or losing/evicting Redis claims can permit another
-capture that day. Claims expire after two days; deployment timezone does not
-change the midnight UTC boundary.
+have no user or family context. The installation pseudonym now persists across days and upgrades. On first
+qualifying capture, Sure atomically inserts a random UUID under
+`sure_installation_id` in PostgreSQL's `ar_internal_metadata`; the event uses a
+domain-separated SHA-256 digest of that UUID. Rails' `environment` and
+`schema_sha1` entries are untouched. No migration or extra table is required.
+The identity does not depend on the Rails deployment secret or Redis. Processes
+sharing the database share the identity; they must also share Sidekiq Redis
+(including Sentinel) for daily deduplication. Redis claims include the event,
+stable pseudonym and UTC date and expire after two days. Redis loss can permit
+another capture that day but does not change the installation identity.
+
+This enables cross-day installation retention analysis, not identification of
+people. Existing rotating identities cannot be linked to the new identity.
+Absence of events does not prove abandonment: an installation may be offline,
+opted out or experiencing telemetry failures. This change adds no heartbeat or
+request counters and leaves the per-user web event's rotating identity unchanged.
+
+Full database backups/restores retain the identity. A new database or a
+schema-only rebuild creates a new identity; metadata rows are database data, not
+part of the Rails schema dump. When cloning into a separately operated install,
+stop its web/workers and regenerate only this entry on the clone:
+
+```sh
+bin/rails runner 'ActiveRecord::Base.connection_pool.internal_metadata["sure_installation_id"] = SecureRandom.uuid'
+```
+
+Do not regenerate it for ordinary upgrades or disaster recovery. Opting out
+retains the local identity but prevents capture; opting back in resumes it.
+If internal metadata is disabled/unavailable or PostgreSQL is read-only on first
+use, capture is skipped rather than falling back to a transient identity.
 
 These events reuse the bundled feedback destination, production/development
 opt-in rules and `POSTHOG_FEEDBACK_ENABLED` opt-out above. Tests are disabled

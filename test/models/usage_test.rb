@@ -9,6 +9,7 @@ class UsageTest < ActiveSupport::TestCase
     $posthog_feedback.define_singleton_method(:capture) { |event| events << event }
     Rails.env.stubs(:production?).returns(true)
     Rails.configuration.x.posthog.stubs(:feedback_enabled).returns(true)
+    InstallationIdentity.stubs(:telemetry_id).returns("a" * 64)
     @claims = {}
     claims = @claims
     @redis = Object.new
@@ -59,9 +60,8 @@ class UsageTest < ActiveSupport::TestCase
     assert_equal %w[web_ui_served_daily ai_assistant_served_daily job_served_daily mcp_call_served_daily], @events.pluck(:event)
     web, assistant, job, mcp = @events
     web_key = Rails.application.key_generator.generate_key("daily-web-usage")
-    installation_key = Rails.application.key_generator.generate_key("daily-installation-usage")
     assert_equal OpenSSL::HMAC.hexdigest("SHA256", web_key, "#{user.id}:#{date.iso8601}"), web[:distinct_id]
-    assert_equal OpenSSL::HMAC.hexdigest("SHA256", installation_key, date.iso8601), assistant[:distinct_id]
+    assert_equal "a" * 64, assistant[:distinct_id]
     assert_equal assistant[:distinct_id], job[:distinct_id]
     assert_equal assistant[:distinct_id], mcp[:distinct_id]
     assert_not_equal web[:distinct_id], assistant[:distinct_id]
@@ -102,7 +102,7 @@ class UsageTest < ActiveSupport::TestCase
     travel_to Time.utc(2026, 10, 19)
     events.each { |event| Usage.capture(event) }
     assert_equal 6, @events.size
-    assert_not_equal @events.first[:distinct_id], @events.last[:distinct_id]
+    assert_equal @events.first[:distinct_id], @events.last[:distinct_id]
   end
 
   test "feedback opt out does not claim a day and later opt in can capture" do
@@ -133,6 +133,28 @@ class UsageTest < ActiveSupport::TestCase
     $posthog_feedback = nil
     Usage.capture("job_served_daily")
     assert_empty @claims
+  end
+
+  test "Redis claim loss allows recapture without changing installation identity" do
+    Usage.capture("job_served_daily")
+    @claims.clear
+    Usage.capture("job_served_daily")
+    assert_equal 2, @events.size
+    assert_equal 1, @events.pluck(:distinct_id).uniq.size
+  end
+
+  test "missing persistent identity skips capture and Redis claims" do
+    InstallationIdentity.stubs(:telemetry_id).returns(nil)
+    Usage.capture("job_served_daily")
+    assert_empty @claims
+    assert_empty @events
+  end
+
+  test "database identity failures cannot break the caller" do
+    InstallationIdentity.stubs(:telemetry_id).raises(ActiveRecord::StatementInvalid)
+    Usage.capture("job_served_daily")
+    assert_empty @claims
+    assert_empty @events
   end
 
   test "Redis failures do not escape or capture" do

@@ -18,16 +18,20 @@ class Usage
     web = event == "web_ui_served_daily"
     return if web && (!user || !date)
 
-    # Preserve the web event's user/family-local identity and the installation
-    # events' shared UTC identity, including their existing HMAC salts.
-    scope = web ? "daily-web-usage" : "daily-installation-usage"
-    identity = web ? "#{user.id}:#{date.iso8601}" : Time.now.utc.to_date.iso8601
-    key = Rails.application.key_generator.generate_key(scope)
-    daily_id = OpenSSL::HMAC.hexdigest("SHA256", key, identity)
+    utc_date = Time.now.utc.to_date.iso8601
+    if web
+      key = Rails.application.key_generator.generate_key("daily-web-usage")
+      distinct_id = OpenSSL::HMAC.hexdigest("SHA256", key, "#{user.id}:#{date.iso8601}")
+      claim_id = distinct_id
+    else
+      distinct_id = InstallationIdentity.telemetry_id
+      return unless distinct_id
+      claim_id = "#{distinct_id}:#{utc_date}"
+    end
 
     # Claim before capture: a collector failure consumes the day's attempt.
     # Cache/Redis loss can permit repeats; SDK acceptance is not delivery.
-    return unless claim(event, daily_id)
+    return unless claim(event, claim_id)
 
     properties = {
       sure_version: Sure.version.to_s,
@@ -38,7 +42,7 @@ class Usage
       properties.merge!(preview_features_enabled: user.preview_features_enabled?, "$ip" => ip)
     end
 
-    $posthog_feedback.capture(distinct_id: daily_id, event: event, properties: properties)
+    $posthog_feedback.capture(distinct_id: distinct_id, event: event, properties: properties)
   rescue StandardError => error
     Rails.logger.debug("Daily usage capture skipped: #{error.class}")
   end
