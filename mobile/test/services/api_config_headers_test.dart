@@ -1,10 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sure_mobile/models/custom_proxy_header.dart';
 import 'package:sure_mobile/services/api_config.dart';
 
 void main() {
+  tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   setUp(() async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     SharedPreferences.setMockInitialValues({});
     ApiConfig.clearApiKeyAuth();
     ApiConfig.setBaseUrl(ApiConfig.defaultBaseUrl);
@@ -21,6 +27,7 @@ void main() {
       'X-Auth-Id': 'id',
       'X-Auth-Secret': 'secret',
       'Authorization': 'Bearer token',
+      'X-Sure-Client': 'flutter_android',
       'Accept': 'application/json',
     });
   });
@@ -33,6 +40,7 @@ void main() {
     expect(ApiConfig.jsonHeaders(), {
       'X-Mobile-Bypass': 'pass',
       'Content-Type': 'application/json',
+      'X-Sure-Client': 'flutter_android',
       'Accept': 'application/json',
     });
   });
@@ -43,6 +51,7 @@ void main() {
       CustomProxyHeader(name: 'Authorization', value: 'should-be-dropped'),
       CustomProxyHeader(name: 'X-Api-Key', value: 'should-be-dropped-too'),
       CustomProxyHeader(name: 'Content-Type', value: 'application/xml'),
+      CustomProxyHeader(name: 'x-SuRe-ClIeNt', value: 'sure_cli'),
       CustomProxyHeader(name: 'X-Auth-Id', value: 'id'),
     ]);
 
@@ -72,7 +81,23 @@ void main() {
 
     expect(ApiConfig.htmlHeaders(), {
       'X-Auth-Id': 'id',
+      'X-Sure-Client': 'flutter_android',
       'Accept': 'text/html',
     });
+  });
+  test('client category follows platform for both authentication modes', () {
+    for (final entry in {
+      TargetPlatform.android: 'flutter_android',
+      TargetPlatform.iOS: 'flutter_ios',
+      TargetPlatform.linux: 'other',
+    }.entries) {
+      debugDefaultTargetPlatformOverride = entry.key;
+      ApiConfig.clearApiKeyAuth();
+      expect(ApiConfig.getAuthHeaders('token')['X-Sure-Client'], entry.value);
+      ApiConfig.setApiKeyAuth('api-key');
+      expect(ApiConfig.getAuthHeaders('')['X-Sure-Client'], entry.value);
+      expect(ApiConfig.jsonHeaders()['X-Sure-Client'], entry.value);
+      expect(ApiConfig.htmlHeaders()['X-Sure-Client'], entry.value);
+    }
   });
 }

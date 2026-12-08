@@ -37,6 +37,9 @@ RSpec.describe 'API V1 Merchants', type: :request do
 
   path '/api/v1/merchants' do
     get 'List merchants' do
+      parameter name: :'X-Sure-Client', in: :header, required: false,
+                description: 'Optional client category for daily installation telemetry. Also supported on other authenticated API v1 endpoints; not authentication.',
+                schema: { type: :string, enum: %w[sure_cli flutter_android flutter_ios swift_mobile other unknown] }
       tags 'Merchants'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'

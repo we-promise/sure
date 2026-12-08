@@ -135,6 +135,40 @@ class UsageTest < ActiveSupport::TestCase
     assert_empty @claims
   end
 
+  test "API categories have independent daily claims and share one stable installation" do
+    Usage::API_CLIENTS.each do |client|
+      2.times { Usage.capture("api_served_daily", client: client) }
+    end
+    assert_equal Usage::API_CLIENTS, @events.map { |event| event[:properties][:client] }
+    assert_equal 1, @events.pluck(:distinct_id).uniq.size
+    assert_equal 6, @claims.size
+    travel 1.day do
+      Usage.capture("api_served_daily", client: "sure_cli")
+    end
+    assert_equal 7, @events.size
+    assert_equal 1, @events.pluck(:distinct_id).uniq.size
+  end
+
+  test "API client input is reduced to fixed categories and never emitted raw" do
+    assert_equal "unknown", Usage.api_client(nil)
+    assert_equal "unknown", Usage.api_client("  ")
+    assert_equal "flutter_ios", Usage.api_client(" Flutter_iOS ")
+    Usage.capture("api_served_daily", client: "private-agent@example.com")
+    Usage.capture("api_served_daily", client: "another-unrecognized-client")
+    assert_equal 1, @events.size
+    assert_equal "other", @events.first[:properties][:client]
+    refute_includes @events.to_json, "private-agent"
+    refute_includes @claims.keys.join, "private-agent"
+  end
+
+  test "API opt out does not read installation metadata or claim Redis" do
+    Rails.configuration.x.posthog.stubs(:feedback_enabled).returns(false)
+    InstallationIdentity.expects(:telemetry_id).never
+    Usage.capture("api_served_daily", client: "sure_cli")
+    assert_empty @claims
+    assert_empty @events
+  end
+
   test "Redis claim loss allows recapture without changing installation identity" do
     Usage.capture("job_served_daily")
     @claims.clear
