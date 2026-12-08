@@ -38,15 +38,39 @@ class PluggyItemTest < ActiveSupport::TestCase
     PluggyItem.create!(family: families(:dylan_family), name: "Novo", client_id: "c", client_secret: "s", pluggy_item_id: "item-new").destroy!
   end
 
-  test "a connection is destroyed even when Pluggy cannot delete its item" do
+  test "a connection whose item Pluggy cannot delete for now is kept to delete again" do
     item = pluggy_items(:one)
     item.update!(raw_institution_payload: { "id" => 201 })
-    Provider::Pluggy.expects(:delete_item).raises(Provider::Pluggy::Error.new("boom", :fetch_failed))
+    [ Provider::Pluggy::Error.new("busy", :rate_limited), Provider::Pluggy::Error.new("502", :fetch_failed), SocketError.new("offline") ].each do |error|
+      Provider::Pluggy.expects(:delete_item).raises(error)
+      DebugLogEntry.expects(:capture).with { |attributes| attributes[:provider_key] == "pluggy" && attributes[:level] == "warn" }
+
+      assert_not item.destroy
+      assert PluggyItem.exists?(item.id)
+    end
+  end
+
+  test "a connection is destroyed when Pluggy refuses its delete for good" do
+    item = pluggy_items(:one)
+    item.update!(raw_institution_payload: { "id" => 201 })
+    Provider::Pluggy.expects(:delete_item).raises(Provider::Pluggy::AuthenticationError.new("no", :unauthorized))
     DebugLogEntry.expects(:capture).with { |attributes| attributes[:provider_key] == "pluggy" && attributes[:level] == "warn" }
 
     item.destroy!
 
     assert_not PluggyItem.exists?(item.id)
+  end
+
+  test "an Item ID edit clears a connector an import saved after the edit loaded the connection" do
+    item = pluggy_items(:one)
+    item.update!(raw_institution_payload: nil)
+    editing = PluggyItem.find(item.id)
+    item.update!(raw_institution_payload: { "id" => 201 })
+
+    editing.update!(pluggy_item_id: "item-new")
+
+    assert_nil item.reload.raw_institution_payload
+    assert_not item.reconnectable?
   end
 
   test "client_user_id is stable and family-scoped" do
