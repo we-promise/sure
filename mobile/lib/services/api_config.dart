@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/custom_proxy_header.dart';
@@ -51,9 +52,19 @@ class ApiConfig {
     };
   }
 
+  static String get clientCategory {
+    if (kIsWeb) return 'other';
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android => 'flutter_android',
+      TargetPlatform.iOS => 'flutter_ios',
+      _ => 'other',
+    };
+  }
+
   static Map<String, String> jsonHeaders() {
     return {
       ...customProxyHeaderMap,
+      'X-Sure-Client': clientCategory,
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
@@ -62,6 +73,7 @@ class ApiConfig {
   static Map<String, String> htmlHeaders() {
     return {
       ...customProxyHeaderMap,
+      'X-Sure-Client': clientCategory,
       'Accept': 'text/html',
     };
   }
@@ -73,12 +85,14 @@ class ApiConfig {
     if (_isApiKeyAuth && _apiKeyValue != null) {
       return {
         ...customProxyHeaderMap,
+        'X-Sure-Client': clientCategory,
         'X-Api-Key': _apiKeyValue!,
         'Accept': 'application/json',
       };
     }
     return {
       ...customProxyHeaderMap,
+      'X-Sure-Client': clientCategory,
       'Authorization': 'Bearer $token',
       'Accept': 'application/json',
     };
@@ -93,7 +107,8 @@ class ApiConfig {
 
       if (savedUrl != null && savedUrl.isNotEmpty) {
         _baseUrl = savedUrl;
-        _customProxyHeaders = await CustomProxyHeadersService.instance.loadHeaders();
+        _customProxyHeaders =
+            await CustomProxyHeadersService.instance.loadHeaders();
         return true;
       }
 
@@ -101,7 +116,8 @@ class ApiConfig {
       // go straight to login while still letting users override it later.
       _baseUrl = _defaultBaseUrl;
       await prefs.setString(_backendUrlKey, _defaultBaseUrl);
-      _customProxyHeaders = await CustomProxyHeadersService.instance.loadHeaders();
+      _customProxyHeaders =
+          await CustomProxyHeadersService.instance.loadHeaders();
       return true;
     } catch (e) {
       // If initialization fails, keep the default URL
