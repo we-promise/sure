@@ -43,20 +43,20 @@ class ProviderItem::CardComponent < ApplicationComponent
     @institutions_count_map[item.id] || item.connected_institutions.size
   end
 
-  # The viewer sees every account on the connection.
-  def all_accounts_visible?
-    visible_accounts.size == item.accounts.size
-  end
-
   # The viewer may see the connection's institution, its account counts and the
   # account names in its sync summary: anyone who sees every linked account,
   # admin or not, since an admin is not shared every account either (#3630).
   # Before any account is linked there are none to hide, and only an admin,
-  # who sets them up, gets the counts.
+  # who sets them up, gets the counts. The legacy provider cards apply the
+  # same rule through this class method.
+  def self.whole_connection_visible?(item, visible_accounts)
+    item.accounts.any? ? visible_accounts.size == item.accounts.size : Current.user&.admin? == true
+  end
+
   def whole_connection_visible?
     return @whole_connection_visible if defined?(@whole_connection_visible)
 
-    @whole_connection_visible = item.accounts.any? ? all_accounts_visible? : Current.user&.admin? == true
+    @whole_connection_visible = self.class.whole_connection_visible?(item, visible_accounts)
   end
 
   # The title and description of the prompt to set up accounts: for imported
