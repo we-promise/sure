@@ -57,6 +57,7 @@ en:
       item_id_required: Enter the Item ID, or open Pluggy Connect.
       item_not_found: Pluggy has no item with this ID for these credentials. Check the Item ID.
       item_not_owned: This Item ID belongs to another Pluggy application.
+      item_syncing: "This connection is syncing. Wait for it to finish, then change the Item ID."
       pluggy_unreachable: Could not reach Pluggy. Please try again.
       provider_not_configured: This Pluggy connection has no client ID and secret.
       unexpected_error: An unexpected error occurred. Please try again later.

@@ -158,6 +158,16 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "item-nubank", @own_item.reload.pluggy_item_id
   end
 
+  test "a new Item ID is refused while the connection is syncing" do
+    @own_item.syncs.create!(status: "syncing")
+    Provider::Pluggy.expects(:get_item).never
+
+    patch pluggy_item_url(@own_item), params: { pluggy_item: { pluggy_item_id: "item-outro" } }, as: :turbo_stream
+
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_syncing")
+    assert_equal "item-nubank", @own_item.reload.pluggy_item_id
+  end
+
   test "a new secret goes to the owner's other connections on the same application, and nowhere else" do
     sibling = PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Itaú",
                                  client_id: "own_client", client_secret: "own_secret", pluggy_item_id: "item-itau")

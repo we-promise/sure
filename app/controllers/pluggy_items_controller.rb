@@ -116,7 +116,9 @@ class PluggyItemsController < ProviderItemsController
     def verify_upstream_item(item)
       return true unless item.new_record? || item.pluggy_item_id_changed? || item.client_id_changed? || item.client_secret_changed?
 
-      problem = item.upstream_item_problem
+      # An import under way is reading the item the connection has now.
+      problem = :item_syncing if item.persisted? && item.pluggy_item_id_changed? && item.syncing?
+      problem ||= item.upstream_item_problem
       item.errors.add(:base, t("pluggy_items.errors.#{problem}")) if problem
       problem.nil?
     end
