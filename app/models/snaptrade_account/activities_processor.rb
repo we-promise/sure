@@ -753,7 +753,9 @@ class SnaptradeAccount::ActivitiesProcessor
     # Run after the import, so a stored copy goes only once the row that
     # replaces it is in the account, and not while that row failed to import
     # this run, as it may then hold stale data. A sale that named the copy as
-    # the lot it sold from names the replacement instead.
+    # the lot it sold from names the replacement instead, and a replacement
+    # stored after the copy takes its created_at, so a same-day replay still
+    # books it ahead of that sale.
     def remove_split_fill_copies(replaced_by)
       return if replaced_by.empty?
 
@@ -769,6 +771,7 @@ class SnaptradeAccount::ActivitiesProcessor
           entry.lock!
           unless entry.protected_from_sync?
             Trade.where(lot_source_entry_id: entry.id).update_all(lot_source_entry_id: keeper_entry_ids[kept_id])
+            Entry.where(id: keeper_entry_ids[kept_id]).where("created_at > ?", entry.created_at).update_all(created_at: entry.created_at)
             entry.destroy!
           end
         end

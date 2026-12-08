@@ -2879,6 +2879,34 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal snaptrade_entry("fill_precise").id, sale.reload.lot_source_entry_id
   end
 
+  test "a removed split fill report keeps its place in the day for a sale that named it" do
+    @account.update!(cost_basis_method: "fifo")
+    sale_activity = build_trade_activity(id: "sale", type: "SELL", symbol: "AMC", units: 10, price: 4.0, amount: 40.0,
+                                         settlement_date: "2026-11-16")
+    travel_to Time.zone.local(2026, 11, 17, 9) do
+      process_activities(
+        build_trade_activity(id: "older_buy", type: "BUY", symbol: "AMC", units: 10, price: 50.0, amount: -500.0,
+                             settlement_date: "2026-10-16"),
+        split_fill(id: "fill_rounded", units: 55.89)
+      )
+    end
+    travel_to Time.zone.local(2026, 11, 17, 10) do
+      process_activities(sale_activity)
+      Trade.find(snaptrade_entry("sale").entryable_id).update_columns(lot_source_entry_id: snaptrade_entry("fill_rounded").id)
+    end
+    travel_to Time.zone.local(2026, 11, 17, 11) do
+      process_activities(
+        split_fill(id: "fill_rounded", units: 55.89),
+        split_fill(id: "fill_precise", units: 55.88954056)
+      )
+      Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
+    end
+
+    precise = snaptrade_entry("fill_precise")
+    assert_equal [ [ precise.id, BigDecimal("3.2736") ] ],
+      HoldingLotDisposal.where(sale_entry: snaptrade_entry("sale")).pluck(:lot_source_entry_id, :unit_cost)
+  end
+
   test "a split fill report that fails to delete is counted and the sync goes on" do
     process_activities(split_fill(id: "fill_rounded", units: 55.89))
     Entry.any_instance.stubs(:destroy!).raises(ActiveRecord::RecordNotDestroyed)
