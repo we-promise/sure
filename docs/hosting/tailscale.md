@@ -2,8 +2,9 @@
 
 If you use [Tailscale](https://tailscale.com), you can give your Sure instance
 its own name on your tailnet, such as `https://sure.<tailnet>.ts.net`, with a
-valid HTTPS certificate. Nothing is exposed to the internet, and you don't need
-a domain or a reverse proxy.
+valid HTTPS certificate, without a domain or a reverse proxy. Tailscale doesn't
+expose anything to the internet, but Sure's own port 3000 is still published as
+before; see [Only through Tailscale](#only-through-tailscale) to close it.
 
 This works by adding a small Tailscale container next to Sure in your
 `compose.yml`. It joins your tailnet as its own machine, gets a certificate from
@@ -54,6 +55,7 @@ In `compose.yml`, add this service:
       TS_STATE_DIR: /var/lib/tailscale
       TS_SERVE_CONFIG: /config/serve.json
       TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"              # use the key only if not logged in yet
     volumes:
       - tailscale-state:/var/lib/tailscale
       - ./tailscale:/config:ro
@@ -103,18 +105,23 @@ while the certificate is issued; the log shows `got cert` when it is done.
 
 ## Notes
 
-- **Leave `RAILS_ASSUME_SSL` at `"false"`.** Tailscale tells Sure when a request
-  came in over HTTPS, so links on the tailnet name already use `https://`.
-  Setting it to `"true"` makes `http://localhost:3000` redirect to
-  `https://localhost:3000`, which doesn't work.
+- **Keep `RAILS_FORCE_SSL` and `RAILS_ASSUME_SSL` at `"false"`**, as in
+  `compose.example.yml` (both default to `true` if left out). Tailscale tells
+  Sure when a request came in over HTTPS, so pages on the tailnet name already
+  link to `https://`. With either set to `"true"`, `http://localhost:3000`
+  redirects to `https://localhost:3000`, which doesn't work.
 - **`ALLOWED_HOSTS`**: if you set it, add your Tailscale name (for example
   `sure.<tailnet>.ts.net`), and `localhost` if you still use port 3000. See
   [Restricting who can reach your instance](docker.md#restricting-who-can-reach-your-instance).
-- **`APP_DOMAIN`**: set it to the Tailscale name if you want links in emails to
-  point there. See [Sending email (SMTP)](docker.md#sending-email-smtp).
+- **Email links**: emails are built outside a web request, so with the SSL
+  settings above their links use `http://`, and this setup only answers on
+  `https://`. Links in emails (such as password resets) therefore don't open
+  as-is; change `http://` to `https://` in the address bar. Keep `APP_DOMAIN`
+  a bare host name, without `https://`, since it is also used for host checks.
 - **Passkeys**: changing the name you reach Sure by affects registered
   passkeys. See [WebAuthn MFA Configuration](webauthn.md) first.
-- **Only through Tailscale**: to stop other machines on your network from
-  reaching port 3000, change the `web` port mapping to
+- <a id="only-through-tailscale"></a>**Only through Tailscale**: to stop other
+  machines on your network, or the internet on a public server, from reaching
+  port 3000, change the `web` port mapping to
   `127.0.0.1:${PORT:-3000}:3000`. The Tailscale container reaches Sure over
   the Docker network and doesn't need the published port.
