@@ -146,7 +146,10 @@ RSpec.describe 'API V1 Merchants', type: :request do
       description 'Requires read scope and merchant visibility. Returns the small WebP directly, never a storage redirect. Cache privately; third-party logos remain external URLs.'
 
       response '200', 'uploaded logo image' do
-        schema type: :string, format: :binary
+        # Binary responses must not be passed to rswag's JSON body validator.
+        metadata[:response][:content] = {
+          'image/webp' => { schema: { type: :string, format: :binary } }
+        }
         before do
           family_merchant.logo.attach(io: File.open(Rails.root.join('test/fixtures/files/profile_image.png')), filename: 'logo.png', content_type: 'image/png')
         end
@@ -157,13 +160,14 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
       response '403', 'read scope required' do
+        before { api_key.update_column(:scopes, []) }
         run_test!
       end
       response '404', 'merchant not visible or uploaded logo absent' do
         run_test!
       end
       response '429', 'API rate limit exceeded' do
-        run_test!
+        run_test! skip: 'Documentation only; rate limiting covered by Minitest'
       end
     end
   end
