@@ -84,6 +84,17 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     end
   end
 
+  test "a drop that carries its text in event.data is read like a paste" do
+    find(RATE).fill_in with: ""
+    dropped = execute_script(<<~JS, find(RATE))
+      const input = arguments[0]
+      const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", data: "$2,5", bubbles: true, cancelable: true })
+      return !input.dispatchEvent(event)
+    JS
+    assert dropped
+    assert_selector(RATE) { |input| input.value == "2,500" }
+  end
+
   test "a typographic minus left in the field can still be edited" do
     find(RATE).fill_in with: ""
     paste_into_rate("\u22120,100", clear: true)
