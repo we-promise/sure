@@ -66,7 +66,13 @@ Rails.application.configure do
     # below.
     plaid_api_hosts = %w[sandbox development production].map { |env| "https://#{env}.plaid.com" }
     plaid_cdn_host = "https://cdn.plaid.com"
-    policy.frame_src :self, plaid_cdn_host
+
+    # Pluggy Connect (app/javascript/controllers/pluggy_controller.js) is
+    # loaded the same way, from cdn.pluggy.ai, and renders the widget in an
+    # iframe from connect.pluggy.ai, which talks to Pluggy's API itself.
+    pluggy_cdn_host = "https://cdn.pluggy.ai"
+    pluggy_connect_host = "https://connect.pluggy.ai"
+    policy.frame_src :self, plaid_cdn_host, pluggy_connect_host
 
     # PostHog dynamically inserts a plain <script src> for its recorder
     # bundle (_posthog_bootstrap.html.erb loads <host>-assets/static/array.js)
@@ -101,7 +107,7 @@ Rails.application.configure do
       hosts.filter_map { |host| csp_origin.call(host) }.uniq
            .flat_map { |host| [ host, host.sub(".i.posthog.com", "-assets.i.posthog.com") ] }.uniq
     end
-    policy.script_src  :self, plaid_cdn_host, posthog_hosts
+    policy.script_src  :self, plaid_cdn_host, pluggy_cdn_host, posthog_hosts
     policy.connect_src :self, *plaid_api_hosts, posthog_hosts
     # unsafe-inline is scoped to styles only, never scripts. Category/tag
     # colors are the only user-influenced values rendered into style="..."
