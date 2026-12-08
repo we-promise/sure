@@ -83,14 +83,21 @@ class PluggyItem::SyncerTest < ActiveSupport::TestCase
 
   test "process_accounts marks a processor-returned error hash as success: false" do
     pa = @pluggy_item.pluggy_accounts.create!(account_id: "pa-err", name: "Checking", currency: "BRL", account_type: "BANK")
-    linked_stub = Object.new
-    linked_stub.stubs(:includes).returns([ pa ])
-    @pluggy_item.stubs(:linked_pluggy_accounts).returns(linked_stub)
+    pa.ensure_account_provider!(accounts(:depository))
     PluggyAccount::Processor.any_instance.stubs(:process).returns(error: "boom")
 
     result = @pluggy_item.process_accounts.find { |r| r[:pluggy_account_id] == pa.id }
 
     assert_not result[:success]
     assert_equal "boom", result[:error]
+  end
+
+  test "process_accounts leaves out an account the user disabled" do
+    pa = @pluggy_item.pluggy_accounts.create!(account_id: "pa-off", name: "Checking", currency: "BRL", account_type: "BANK")
+    pa.ensure_account_provider!(accounts(:depository))
+    accounts(:depository).disable!
+    PluggyAccount::Processor.expects(:new).never
+
+    assert_empty @pluggy_item.process_accounts
   end
 end
