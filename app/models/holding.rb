@@ -712,21 +712,38 @@ class Holding < ApplicationRecord
     # Both holding units: the weighted blend. A figure the user locked on
     # either of those rows locks the result, so the next sync keeps it;
     # otherwise the result keeps the source of the target, or of the moved
-    # row when the target holds none. If any of them has no known basis (an
-    # unlocked 0 is none, as in #known_cost_basis), the merged basis is
-    # unknown and unlocked: never state a cost for units nobody costed. A
-    # merge that leaves no units held keeps the target's basis.
+    # row when the target holds none. A row a lock was only carried onto
+    # (cost_basis_carried) is not the user's statement, so it locks nothing.
+    # If any of them has no known basis (an unlocked 0 is none, as in
+    # #known_cost_basis), the merged basis is unknown and unlocked: never
+    # state a cost for units nobody costed. A merge that leaves no units
+    # held keeps the target's basis.
     def merged_cost_basis_attrs(existing, moved, merged_qty)
       return {} unless merged_qty.positive?
 
       held = [ existing, moved ].select { |row| row.qty.positive? }
-      return { cost_basis: nil, cost_basis_source: nil, cost_basis_locked: false } if held.any? { |row| row.known_cost_basis.nil? }
+      unlocked = { cost_basis_locked: false, cost_basis_carried: false, **RELEASED_LOCK }
+      return { cost_basis: nil, cost_basis_source: nil, **unlocked } if held.any? { |row| row.known_cost_basis.nil? }
 
-      locked = held.any?(&:cost_basis_locked?)
+      locks = held.select { |row| row.cost_basis_locked? && !row.cost_basis_carried? }
+      blend = held.sum { |row| row.known_cost_basis * row.qty } / held.sum(&:qty)
+      return { cost_basis: blend, cost_basis_source: held.first.cost_basis_source, **unlocked } if locks.empty?
+
+      { cost_basis: blend, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: false, **merged_lock(locks) }
+    end
+
+    # What the user stated on the locked rows of a merge, as one lock: the
+    # units each was set for (nil: every unit held, so nil if either is) at
+    # the figure each stated, and the later time, as either lock covers the
+    # trades entered before it was set.
+    def merged_lock(locks)
+      return locks.first.slice(*RELEASED_LOCK.keys).symbolize_keys if locks.one?
+
+      covered = locks.map { |row| row.cost_basis_locked_qty || row.qty }
       {
-        cost_basis: held.sum { |row| row.known_cost_basis * row.qty } / held.sum(&:qty),
-        cost_basis_source: locked ? "manual" : held.first.cost_basis_source,
-        cost_basis_locked: locked
+        cost_basis_locked_qty: (covered.sum if locks.all?(&:cost_basis_locked_qty)),
+        cost_basis_locked_unit_cost: locks.zip(covered).sum { |row, qty| (row.cost_basis_locked_unit_cost || row.cost_basis) * qty } / covered.sum,
+        cost_basis_locked_at: locks.filter_map(&:cost_basis_locked_at).max
       }
     end
 

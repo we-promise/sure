@@ -1549,6 +1549,8 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal 50, existing.cost_basis.to_d, "merged basis is not the weighted blend (80 x 5 + 40 x 15) / 20"
     assert existing.cost_basis_locked?, "the moved row's lock was lost in the merge"
     assert_equal "manual", existing.cost_basis_source
+    assert_equal [ 5, 80, @amzn.cost_basis_locked_at ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost, existing.cost_basis_locked_at ],
+                 "the survivor does not state the moved lock's units and figure"
   end
 
   # The remap controller re-materializes straight after the merge, and an
@@ -1591,6 +1593,57 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal 50, existing.cost_basis.to_d
     assert existing.cost_basis_locked?
     assert_equal "manual", existing.cost_basis_source
+    assert_equal [ 20, 50 ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost ], "5 @ 80 and 15 @ 40 as one lock"
+    assert_equal @amzn.cost_basis_locked_at, existing.cost_basis_locked_at, "the later of the two lock times"
+  end
+
+  # A carried row holds a copy of an earlier lock, not one the user set here.
+  test "remap_security! merge of a carried row into an unlocked target stays unlocked with the target's source" do
+    new_security = create_security("GOOGLK9", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 15, price: 100, amount: 1500, currency: "USD",
+                                         cost_basis: 40, cost_basis_source: "calculated")
+    @amzn.update_columns(qty: 5, amount: 5 * @amzn.price, cost_basis: 80, cost_basis_source: "manual", cost_basis_locked: true,
+                         cost_basis_carried: true, cost_basis_locked_qty: 5, cost_basis_locked_unit_cost: 80, cost_basis_locked_at: 1.day.ago)
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 50, existing.cost_basis.to_d
+    assert_equal [ false, false, "calculated" ], [ existing.cost_basis_locked?, existing.cost_basis_carried?, existing.cost_basis_source ],
+                 "a carried copy became the user's own lock"
+    assert_equal [ nil, nil, nil ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost, existing.cost_basis_locked_at ]
+  end
+
+  test "remap_security! merge into a carried target drops the carried lock" do
+    new_security = create_security("GOOGLK11", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD",
+                                         cost_basis: 80, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true,
+                                         cost_basis_locked_qty: 5, cost_basis_locked_unit_cost: 80, cost_basis_locked_at: 1.day.ago)
+    @amzn.update_columns(cost_basis: 40, cost_basis_source: "calculated") # 15 units
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 50, existing.cost_basis.to_d
+    assert_equal [ false, false ], [ existing.cost_basis_locked?, existing.cost_basis_carried? ]
+    assert_equal [ nil, nil, nil ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost, existing.cost_basis_locked_at ],
+                 "the survivor kept the carried lock's units and figure"
+  end
+
+  test "remap_security! merge of a carried row with a locked target keeps only the target's lock" do
+    new_security = create_security("GOOGLK10", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD")
+    existing.set_manual_cost_basis!(80)
+    @amzn.update_columns(cost_basis: 40, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true, # 15 units
+                         cost_basis_locked_qty: 15, cost_basis_locked_unit_cost: 40, cost_basis_locked_at: 1.minute.from_now)
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 50, existing.cost_basis.to_d
+    assert_equal [ true, false, "manual" ], [ existing.cost_basis_locked?, existing.cost_basis_carried?, existing.cost_basis_source ]
+    assert_equal [ 5, 80 ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost ], "the carried copy was read as a lock"
+    assert existing.cost_basis_locked_at < 1.second.from_now, "the lock time came from the carried copy"
   end
 
   test "remap_security! merge with neither side locked stays unlocked" do
