@@ -91,6 +91,80 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("4531.68"), @enable_banking_account.reload.current_balance
   end
 
+  test "matching booked and available credit observations recover a credit-card total limit" do
+    account = link_account(CreditCard.create!)
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "7000.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
+  end
+
+  test "zero remaining credit can recover a maxed-out credit-card total when observations match" do
+    account = link_account(CreditCard.create!)
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "10000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "0.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
+  end
+
+  test "mismatched available-credit observations do not invent a credit-card total limit" do
+    account = link_account(CreditCard.create!)
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: Date.current.to_s
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "7000.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: Date.yesterday.to_s
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_nil account.reload.accountable.credit_limit
+  end
+
   test "fetch_and_update_balance falls back to booked balance when treated as available credit and no available balance is reported" do
     link_account(CreditCard.create!)
     @enable_banking_account.update!(treat_balance_as_available_credit: true)

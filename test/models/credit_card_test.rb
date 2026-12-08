@@ -124,6 +124,45 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(10_000, account.currency), card.credit_limit_money
   end
 
+  test "credit limit retains known total capacity after unlinking an Enable Banking provider" do
+    account = accounts(:credit_card)
+    account.stubs(:account_providers).returns([])
+    account.stubs(:simplefin_account).returns(nil)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 7_000
+    card.available_credit_meaning = "remaining"
+    card.credit_limit = 10_000
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
+  test "retained remaining credit after unlinking is not reinterpreted as total capacity" do
+    account = accounts(:credit_card)
+    account.stubs(:account_providers).returns([])
+    account.stubs(:simplefin_account).returns(nil)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 7_000
+    card.available_credit_meaning = "remaining"
+    card.credit_limit = nil
+
+    assert_nil card.credit_limit_money
+  end
+
+  test "explicitly marked available credit limits remain valid after unlinking" do
+    account = accounts(:credit_card)
+    account.stubs(:account_providers).returns([])
+    account.stubs(:simplefin_account).returns(nil)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 10_000
+    card.available_credit_meaning = "limit"
+    card.credit_limit = nil
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
   test "credit limit accepts zero remaining credit when deriving total capacity for SimpleFIN" do
     account = accounts(:credit_card)
     provider = SimplefinAccount.new(available_balance: 0)

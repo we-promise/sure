@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_08_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -582,6 +582,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.decimal "annual_fee", precision: 10, scale: 2
     t.decimal "apr", precision: 10, scale: 2
     t.decimal "available_credit", precision: 10, scale: 2
+    t.string "available_credit_meaning"
+    t.decimal "credit_limit", precision: 10, scale: 2
     t.datetime "created_at", null: false
     t.integer "due_day"
     t.date "expiration_date"

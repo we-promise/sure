@@ -130,7 +130,18 @@ class EnableBankingAccount::Processor
       # Wrap both writes in a transaction so a failure on either rolls back both.
       ActiveRecord::Base.transaction do
         if account.accountable.present? && account.accountable.respond_to?(:available_credit=)
-          account.accountable.update!(available_credit: available_credit)
+          attributes = { available_credit: available_credit }
+
+          if account.accountable.respond_to?(:available_credit_meaning=)
+            attributes[:available_credit_meaning] = enable_banking_account.treat_balance_as_available_credit? ? "limit" : "remaining"
+          end
+
+          if account.accountable.respond_to?(:credit_limit=)
+            explicit_limit = positive_credit_limit(enable_banking_account.credit_limit)
+            attributes[:credit_limit] = explicit_limit if explicit_limit
+          end
+
+          account.accountable.update!(attributes)
         end
 
         if skip_balance_update

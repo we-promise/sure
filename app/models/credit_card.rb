@@ -62,6 +62,10 @@ class CreditCard < ApplicationRecord
 
     if provider_limit&.to_d&.positive?
       Money.new(provider_limit.to_d, account.currency)
+    elsif credit_limit.present? && credit_limit.to_d.positive?
+      # Total capacity previously derived from matching provider observations
+      # or explicitly stored by the provider remains available after unlinking.
+      Money.new(credit_limit.to_d, account.currency)
     elsif simplefin_observation_matching?(providers) && available_credit.present?
       # SimpleFIN reports current balance and remaining credit together. With
       # signed current balance, remaining credit recovers total capacity;
@@ -89,7 +93,7 @@ class CreditCard < ApplicationRecord
   end
 
   def available_credit_is_limit?(providers)
-    return true if providers.empty?
+    return available_credit_meaning != "remaining" if providers.empty?
     return true if providers.any? { |provider|
       provider.respond_to?(:treat_balance_as_available_credit?) && provider.treat_balance_as_available_credit?
     }

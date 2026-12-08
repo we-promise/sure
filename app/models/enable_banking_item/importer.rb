@@ -419,6 +419,8 @@ class EnableBankingItem::Importer
       # Only now is the chosen-currency balance known to be the one in use.
       capture_skipped_currency_balances(enable_banking_account, currency, skipped) if written
 
+      cache_credit_card_limit!(enable_banking_account, kept) if written
+
       true
     rescue Provider::EnableBanking::EnableBankingError => e
       @sync_error = promote_session_invalid(@sync_error, handle_sync_error(e))
@@ -432,6 +434,44 @@ class EnableBankingItem::Importer
       capture_balance_sync_error(enable_banking_account, e)
       mark_balance_unavailable(enable_banking_account)
       false
+    end
+
+    def cache_credit_card_limit!(enable_banking_account, balances)
+      account = enable_banking_account.current_account
+      return unless account&.accountable_type == "CreditCard"
+      return if enable_banking_account.treat_balance_as_available_credit?
+      return if enable_banking_account.credit_limit&.positive?
+
+      credit_limit = matching_credit_card_limit(balances)
+      return unless credit_limit&.positive?
+
+      account.accountable.update!(credit_limit: credit_limit)
+    end
+
+    def matching_credit_card_limit(balances)
+      booked = balance_with_type(balances, "clbd") || balance_with_type(balances, "itbd")
+      available = balance_with_type(balances, "clav") || balance_with_type(balances, "itav")
+      return if booked.blank? || available.blank?
+      return unless matching_balance_observation?(booked, available)
+
+      remaining = signed_balance_amount(available)
+      return if remaining.nil? || remaining < 0
+
+      debt = signed_balance_amount(booked)&.abs
+      return if debt.nil?
+
+      remaining + debt
+    end
+
+    def balance_with_type(balances, type)
+      balances.find { |balance| normalize_balance_type(balance[:balance_type]) == type }
+    end
+
+    def matching_balance_observation?(booked, available)
+      return false if booked[:reference_date].blank? || available[:reference_date].blank?
+      return false if balance_currency(booked).blank? || balance_currency(booked) != balance_currency(available)
+
+      booked[:reference_date].to_s == available[:reference_date].to_s
     end
 
     # Multi-currency wallets such as PayPal report one balance per currency

@@ -93,6 +93,21 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  test "a manual available-credit edit restores total-limit provenance after unlinking" do
+    @account.accountable.update!(available_credit: 7_000, available_credit_meaning: "remaining")
+
+    patch credit_card_path(@account), params: {
+      account: {
+        accountable_attributes: {
+          id: @account.accountable_id,
+          available_credit: 10_000
+        }
+      }
+    }
+
+    assert_equal "limit", @account.accountable.reload.available_credit_meaning
+  end
+
   test "updates the statement cycle" do
     patch credit_card_path(@account), params: {
       account: {

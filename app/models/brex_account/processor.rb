@@ -54,7 +54,11 @@ class BrexAccount::Processor
       )
 
       if account.accountable_type == "CreditCard" && brex_account.available_balance.present?
-        account.accountable.update!(available_credit: brex_account.available_balance)
+        attributes = { available_credit: brex_account.available_balance }
+        attributes[:available_credit_meaning] = "remaining" if account.accountable.respond_to?(:available_credit_meaning=)
+        attributes[:credit_limit] = brex_account.account_limit if brex_account.account_limit&.to_d&.positive?
+
+        account.accountable.update!(attributes)
       end
     end
 

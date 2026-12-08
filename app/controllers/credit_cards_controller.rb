@@ -20,6 +20,12 @@ class CreditCardsController < ApplicationController
     # Only apply provider settings once the account update succeeded; a failed
     # update renders :edit and must not persist the flag.
     if account_updated?
+      available_credit_changed = @account.accountable&.available_credit != @available_credit_before
+
+      if available_credit_changed && @account.accountable.respond_to?(:available_credit_meaning=)
+        @account.accountable.update!(available_credit_meaning: "limit")
+      end
+
       update_enable_banking_settings
       update_lunchflow_settings
       update_simplefin_settings

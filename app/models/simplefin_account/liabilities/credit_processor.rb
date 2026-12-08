@@ -29,8 +29,11 @@ class SimplefinAccount::Liabilities::CreditProcessor
       if available_balance.present?
         remaining_credit = parse_decimal(available_balance)
         if remaining_credit >= 0
+          attributes = { available_credit: remaining_credit }
+          attributes[:available_credit_meaning] = "remaining" if account.accountable&.respond_to?(:available_credit_meaning=)
+
           import_adapter.update_accountable_attributes(
-            attributes: { available_credit: remaining_credit },
+            attributes: attributes,
             source: "simplefin"
           )
         end
