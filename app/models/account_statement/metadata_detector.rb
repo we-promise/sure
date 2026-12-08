@@ -132,7 +132,11 @@ class AccountStatement::MetadataDetector
     end
 
     def detect_from_pdf(output)
-      summary = AccountStatement::TextMetadataParser.parse(pdf_text)
+      text = pdf_text
+      summary = AccountStatement::TextMetadataParser.parse(text)
+      if closing_balance_beyond?(text, summary) && (last_page = last_page_text)
+        summary = AccountStatement::TextMetadataParser.parse("#{text}\n#{last_page}")
+      end
       return false unless summary
 
       statement.period_start_on ||= summary.period_start_on
@@ -149,17 +153,17 @@ class AccountStatement::MetadataDetector
       true
     end
 
-    # Text of the first pages: periods and balance summaries sit at the top of
-    # a statement. A longer statement can print its closing balance only at
-    # the end, so when the first pages have an opening balance and no closing
-    # one, the last page is added. Any reader failure leaves filename
-    # detection as the fallback instead of failing the upload.
-    def pdf_text
-      text = DocumentFile::TextLayer.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
-      return text unless text.match?(AccountStatement::TextMetadataParser::OPENING_PATTERN) &&
-        !text.match?(AccountStatement::TextMetadataParser::CLOSING_PATTERN)
+    # A longer statement can print its closing balance only at the end: the
+    # first pages then have an opening balance label but give no balances.
+    def closing_balance_beyond?(text, summary)
+      summary&.balance_readings.blank? && text.match?(AccountStatement::TextMetadataParser::OPENING_PATTERN)
+    end
 
-      [ text, last_page_text ].compact.join("\n")
+    # Text of the first pages only: periods and balance summaries sit at the
+    # top of a statement. Any reader failure leaves filename detection as the
+    # fallback instead of failing the upload.
+    def pdf_text
+      DocumentFile::TextLayer.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
     rescue StandardError => e
       Rails.logger.info("AccountStatement::MetadataDetector - PDF text unavailable: #{e.class}")
       ""

@@ -99,9 +99,10 @@ class AccountStatement::TextMetadataParser
   ].freeze
 
   # Words may be split by spaces or dots, or not at all: some PDFs extract
-  # "Saldo.iniziale" or "OPENINGBALANCE".
+  # "Saldo.iniziale" or "OPENINGBALANCE". A label never starts inside a
+  # longer word ("RENEWBALANCE", "Pending balance").
   def self.label_pattern(labels)
-    Regexp.union(labels.map { |label| /#{label.split.map { |word| Regexp.escape(word) }.join('[\s.]*')}/i })
+    Regexp.union(labels.map { |label| /(?<![[:alpha:]])#{label.split.map { |word| Regexp.escape(word) }.join('[\s.]*')}/i })
   end
 
   OPENING_PATTERN = label_pattern(OPENING_LABELS)
@@ -146,8 +147,9 @@ class AccountStatement::TextMetadataParser
   # the summary table when it adds up for that account (for either, with
   # none), otherwise the labelled balances, whichever first has both balances
   # in `currency`. A pair printed with no currency at all is read in
-  # `currency`, when there is one. A marked balance is its absolute value, negative for CR on
-  # a liability or DR on an asset, unsigned with no account.
+  # `currency`, when there is one. A marked balance is its absolute value,
+  # negative for CR on a liability or DR on an asset, unsigned with no
+  # account.
   def self.balances_for(readings, classification:, currency:)
     readings = readings.to_h
     table = readings["summary_table"]

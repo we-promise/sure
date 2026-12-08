@@ -646,6 +646,20 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3776.45"), statement.closing_balance
   end
 
+  test "reads the last page when the only closing label before it is a transaction" do
+    last_page = mock("page 3")
+    last_page.expects(:text).once.returns("03 JUN 26 CLOSING BALANCE $2,000.00")
+
+    statement = upload_paged_statement([
+      stub(text: "04 MAY 26 OPENING BALANCE $2,400.00\n19 MAY 26 CLOSING BALANCE TFR FROM 999-000000-0 $0.20 $1,009.45"),
+      stub(text: "20 MAY 26 SALARY $990.55 $2,000.00"),
+      last_page
+    ])
+
+    assert_equal BigDecimal("2400.00"), statement.opening_balance
+    assert_equal BigDecimal("2000.00"), statement.closing_balance
+  end
+
   test "does not read past the second page when both balances are on the first" do
     last_page = mock("page 3")
     last_page.expects(:text).never
