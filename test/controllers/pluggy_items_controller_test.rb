@@ -99,6 +99,18 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "own_secret", item.client_secret
   end
 
+  test "a form sent back with an error keeps the connection the credentials come from" do
+    Provider::Pluggy.stubs(:get_item).raises(Provider::Pluggy::Error.new("Not found", :not_found))
+
+    post pluggy_items_url, params: {
+      pluggy_item: { name: "Itaú", pluggy_item_id: "item-typo", credentials_from: @own_item.id }
+    }, as: :turbo_stream
+
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_not_found")
+    assert_select "select[name='pluggy_item[credentials_from]'] option[selected][value='#{@own_item.id}']"
+    assert_not_includes response.body, "own_secret"
+  end
+
   test "create does not copy the credentials of a connection someone else owns" do
     @own_item.update!(owner: users(:family_member))
     Provider::Pluggy.expects(:get_item).never
@@ -122,6 +134,19 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Nubank PF", @own_item.name
     assert_equal "own_client", @own_item.client_id
     assert_equal "own_secret", @own_item.client_secret
+  end
+
+  test "a new Item ID forgets the connector read for the old one" do
+    @own_item.update!(raw_institution_payload: { "id" => 201, "name" => "Nubank" })
+    assert @own_item.reconnectable?
+    stub_upstream_item(clientUserId: "pluggy_#{@family.id}")
+
+    patch pluggy_item_url(@own_item), params: { pluggy_item: { pluggy_item_id: "item-renewed" } }, as: :turbo_stream
+
+    @own_item.reload
+    assert_equal "item-renewed", @own_item.pluggy_item_id
+    assert_nil @own_item.raw_institution_payload
+    assert_not @own_item.reconnectable?
   end
 
   test "a new Item ID is checked with Pluggy before it is saved" do
