@@ -25,8 +25,10 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     row = css_select("tr").find { |tr| tr.text.include?("JPL") }
     assert row, "the holding is listed"
-    weight, value = css_select(row, "td.text-right").first(2).map { |td| td.text.squish }
-    assert_equal I18n.t("shared.holding_value.unavailable"), weight
+    weight_cell, value_cell = css_select(row, "td.text-right").first(2)
+    assert_equal I18n.t("shared.holding_value.unavailable"), weight_cell.text.squish
+    # The value cell also carries the return as a phone-only line.
+    value = value_cell.dup.tap { |td| td.css("p").each(&:remove) }.text.squish
     assert_equal "#{I18n.t("shared.holding_value.unavailable")} #{I18n.t("shared.holding_value.no_exchange_rate")}", value
   end
 
