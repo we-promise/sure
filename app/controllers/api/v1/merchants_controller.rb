@@ -23,6 +23,7 @@ module Api
           .or(Merchant.where(id: provider_merchant_ids, type: "ProviderMerchant"))
           .distinct
           .alphabetically
+          .with_attached_logo
 
         render json: @merchants.map { |m| merchant_json(m) }
       rescue StandardError => e
@@ -131,6 +132,7 @@ module Api
           {
             id: merchant.id,
             name: merchant.name,
+            logo_url: helpers.api_merchant_logo_url(merchant),
             type: merchant.type,
             created_at: merchant.created_at,
             updated_at: merchant.updated_at

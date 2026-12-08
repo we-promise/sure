@@ -29,6 +29,38 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
+  test "index and show expose nullable and transformed logo URLs with API key auth" do
+    key = ApiKey.create!(user: @user, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
+    headers = { "X-Api-Key" => key.display_key }
+    Setting.stubs(:brand_fetch_client_id).returns("current-client")
+    Setting.stubs(:brand_fetch_high_res_logos).returns(false)
+
+    [ nil, "https://images.example.com/logo.png", "https://cdn.brandfetch.io/example.com/icon/fallback/lettermark/w/400/h/400?c=old-client" ].each do |logo|
+      @merchant.update_column(:logo_url, logo)
+      expected = logo&.sub("w/400/h/400?c=old-client", "w/40/h/40?c=current-client")
+      get api_v1_merchant_url(@merchant), headers: headers
+      assert_response :success
+      expected.nil? ? assert_nil(response.parsed_body.fetch("logo_url")) : assert_equal(expected, response.parsed_body.fetch("logo_url"))
+      get api_v1_merchants_url, headers: headers
+      assert_response :success
+      expected.nil? ? assert_nil(response.parsed_body.find { |item| item["id"] == @merchant.id }.fetch("logo_url")) : assert_equal(expected, response.parsed_body.find { |item| item["id"] == @merchant.id }.fetch("logo_url"))
+    end
+  end
+
+  test "uploaded merchant logo takes precedence and has an absolute URL" do
+    key = ApiKey.create!(user: @user, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
+    @merchant.update_column(:logo_url, "https://images.example.com/old.png")
+    @merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+
+    [ api_v1_merchant_url(@merchant), api_v1_merchants_url ].each do |url|
+      get url, headers: { "X-Api-Key" => key.display_key }
+      assert_response :success
+      merchant = response.parsed_body
+      merchant = merchant.find { |item| item["id"] == @merchant.id } if merchant.is_a?(Array)
+      assert_equal rails_representation_url(@merchant.logo.variant(:small)), merchant.fetch("logo_url")
+    end
+  end
+
   # Index action tests
   test "index requires authentication" do
     get api_v1_merchants_url

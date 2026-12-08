@@ -35,6 +35,36 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     Redis.new.del("api_rate_limit:#{@read_only_api_key.id}")
   end
 
+  test "index and show expose transformed merchant logos and explicit nulls" do
+    merchant = @family.merchants.create!(name: "Logo merchant")
+    @transaction.update!(merchant: merchant)
+    Setting.stubs(:brand_fetch_client_id).returns("current-client")
+    Setting.stubs(:brand_fetch_high_res_logos).returns(false)
+
+    [ nil, "https://images.example.com/logo.png", "https://cdn.brandfetch.io/example.com/icon/fallback/lettermark/w/400/h/400?c=old-client" ].each do |logo|
+      merchant.update_column(:logo_url, logo)
+      expected = logo&.sub("w/400/h/400?c=old-client", "w/40/h/40?c=current-client")
+      get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+      assert_response :success
+      expected.nil? ? assert_nil(response.parsed_body.fetch("merchant").fetch("logo_url")) : assert_equal(expected, response.parsed_body.fetch("merchant").fetch("logo_url"))
+
+      get api_v1_transactions_url, headers: api_headers(@api_key)
+      assert_response :success
+      row = response.parsed_body.fetch("transactions").find { |item| item["id"] == @transaction.id }
+      expected.nil? ? assert_nil(row.fetch("merchant").fetch("logo_url")) : assert_equal(expected, row.fetch("merchant").fetch("logo_url"))
+    end
+  end
+
+  test "transaction logo uses an absolute uploaded small variant URL" do
+    merchant = @family.merchants.create!(name: "Uploaded logo")
+    merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    @transaction.update!(merchant: merchant)
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal rails_representation_url(merchant.logo.variant(:small)), response.parsed_body.fetch("merchant").fetch("logo_url")
+  end
+
   # INDEX action tests
   test "should get index with valid API key" do
     get api_v1_transactions_url, headers: api_headers(@api_key)
@@ -1185,7 +1215,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
       put api_v1_transaction_url(entry.transaction), params: { transaction: { nature: nature } }, headers: api_headers(@api_key)
 
       assert_response :success, nature
-      assert_equal expected, entry.reload.amount, nature
+      expected.nil? ? assert_nil(entry.reload.amount, nature) : assert_equal(expected, entry.reload.amount, nature)
     end
   end
 
