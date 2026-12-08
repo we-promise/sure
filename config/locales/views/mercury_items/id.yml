@@ -81,6 +81,7 @@ id:
       default_connection_name: Koneksi Mercury
       disconnect: Putuskan koneksi
       disconnect_confirm: "Putuskan koneksi %{name}?"
+      disconnect_label: "Putuskan koneksi %{name}"
       instructions:
         copy_token_html: "Salin <strong>token lengkap</strong> (termasuk awalan <code>secret-token:</code>) dan tambahkan sebagai koneksi bernama di bawah ini"
         create_token: Buat token API baru dengan akses "Read Only"
