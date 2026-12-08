@@ -535,12 +535,11 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
     end
   end
 
-  # Entry#split! does not copy the activity label to the children it makes,
-  # so a child with no label of its own reads its parent's, in both forms.
   test "a split child without a label of its own takes its parent's in both forms" do
     dividend = create_labelled_transaction(account: @brokerage, label: "Dividend", amount: -100)
     labelled, unlabelled = dividend.split!([ { name: "Part one", amount: -60 }, { name: "Part two", amount: -40 } ])
     labelled.entryable.update!(investment_activity_label: "Fee")
+    unlabelled.entryable.update!(investment_activity_label: nil)
 
     assert_equal :income, @brokerage_scope.classify(unlabelled.reload)
     assert_equal :fee, @brokerage_scope.classify(labelled.reload), "a child's own label still wins"
@@ -554,16 +553,16 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
   test "a zero-quantity external trade takes its direction from the amount" do
     withdrawal = cash_only_trade(label: "Withdrawal", amount: 500)
     contribution = cash_only_trade(label: "Contribution", amount: -500)
-    sold_out = create_portfolio_trade(account: @brokerage, qty: -10, price: 50, label: "Withdrawal")
+    in_kind = create_portfolio_trade(account: @brokerage, qty: -10, price: 0, label: "Withdrawal")
 
-    sql = @family_scope.classify_ids([ withdrawal.id, contribution.id, sold_out.id ])
+    sql = @family_scope.classify_ids([ withdrawal.id, contribution.id, in_kind.id ])
 
     assert_equal :external_outflow, @family_scope.classify(withdrawal)
     assert_equal :external_outflow, sql[withdrawal.id]
     assert_equal :external_inflow, @family_scope.classify(contribution)
     assert_equal :external_inflow, sql[contribution.id]
-    assert_equal :external_outflow, @family_scope.classify(sold_out)
-    assert_equal :external_outflow, sql[sold_out.id]
+    assert_equal :external_outflow, @family_scope.classify(in_kind)
+    assert_equal :external_outflow, sql[in_kind.id]
   end
 
   # The legs are in two accounts in scope, so only the security tells them

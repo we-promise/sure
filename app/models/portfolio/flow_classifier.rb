@@ -443,9 +443,7 @@ class Portfolio::FlowClassifier
       active_until.nil? || date <= active_until
     end
 
-    # Entry#split! copies a parent's kind to its children but not its
-    # activity label, and readers skip the parent, so a child with no label
-    # of its own reads its parent's: a split dividend is still a dividend.
+    # Older split children can lack the activity label now copied by split!.
     def split_parent_label(entry)
       parent = entry.parent_entry&.entryable
       parent.investment_activity_label if parent.is_a?(Transaction)
