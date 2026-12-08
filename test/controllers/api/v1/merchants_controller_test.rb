@@ -57,7 +57,13 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       merchant = response.parsed_body
       merchant = merchant.find { |item| item["id"] == @merchant.id } if merchant.is_a?(Array)
-      assert_equal rails_representation_url(@merchant.logo.variant(:small)), merchant.fetch("logo_url")
+      logo_url = merchant.fetch("logo_url")
+      assert_match %r{\Ahttp://www.example.com/merchant_logos/}, logo_url
+      anonymous = open_session
+      anonymous.get logo_url
+      assert_equal 200, anonymous.response.status
+      assert_equal "image/webp", anonymous.response.media_type
+      assert_equal "WEBP", anonymous.response.body.byteslice(8, 4)
     end
   end
 

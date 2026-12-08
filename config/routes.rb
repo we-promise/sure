@@ -2,6 +2,8 @@ require "sidekiq/web"
 require "sidekiq/cron/web"
 
 Rails.application.routes.draw do
+  get "merchant_logos/:token", to: "merchant_logos#show", as: :merchant_logo
+
   # Routes an account provider on the provider kit serves through ProviderItemsController.
   concern :provider_items do
     collection do

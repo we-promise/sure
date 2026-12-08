@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 module Api::V1::MerchantsHelper
-  # Uploaded logos need an absolute, signed URL for clients outside the web app.
+  # The media URL is a short-lived capability, not a browser-session route.
   def api_merchant_logo_url(merchant)
     if merchant.logo.attached?
-      rails_representation_url(merchant.logo.variant(:small))
+      merchant_logo_url(token: merchant.logo_access_token)
     else
       Setting.transform_brand_fetch_url(merchant.logo_url).presence
     end

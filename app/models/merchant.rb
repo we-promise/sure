@@ -1,4 +1,7 @@
 class Merchant < ApplicationRecord
+  LOGO_TOKEN_PURPOSE = "merchant_logo".freeze
+  LOGO_TOKEN_LIFETIME = 1.hour
+
   TYPES = %w[FamilyMerchant ProviderMerchant].freeze
 
   # Merchant name key for i18n
@@ -32,6 +35,16 @@ class Merchant < ApplicationRecord
     def no_merchant_name
       I18n.t(NO_MERCHANT_NAME_KEY)
     end
+  end
+
+  def self.logo_verifier
+    Rails.application.message_verifier(LOGO_TOKEN_PURPOSE)
+  end
+
+  def logo_access_token
+    return unless logo.attached?
+
+    self.class.logo_verifier.generate([ logo_attachment.id, logo_attachment.blob_id ], expires_in: LOGO_TOKEN_LIFETIME)
   end
 
   # The value the transactions-filter checkbox submits for this merchant: the

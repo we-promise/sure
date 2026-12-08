@@ -1358,8 +1358,9 @@ components:
           format: uri
           nullable: true
           description: Directly loadable merchant logo URL, or null when absent. Uploaded
-            logos use a signed small-variant URL; Brandfetch URLs use the current
-            instance settings.
+            logos use a one-hour signed capability URL that serves only the small
+            image without cookies or API credentials; refresh the API response to
+            renew it. Brandfetch URLs use the current instance settings.
     MerchantDetail:
       type: object
       required:
@@ -1379,8 +1380,9 @@ components:
           format: uri
           nullable: true
           description: Directly loadable merchant logo URL, or null when absent. Uploaded
-            logos use a signed small-variant URL; Brandfetch URLs use the current
-            instance settings.
+            logos use a one-hour signed capability URL that serves only the small
+            image without cookies or API credentials; refresh the API response to
+            renew it. Brandfetch URLs use the current instance settings.
         type:
           type: string
           enum:

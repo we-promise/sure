@@ -777,7 +777,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :string, format: :uuid },
               name: { type: :string },
-              logo_url: { type: :string, format: :uri, nullable: true, description: 'Directly loadable merchant logo URL, or null when absent. Uploaded logos use a signed small-variant URL; Brandfetch URLs use the current instance settings.' }
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Directly loadable merchant logo URL, or null when absent. Uploaded logos use a one-hour signed capability URL that serves only the small image without cookies or API credentials; refresh the API response to renew it. Brandfetch URLs use the current instance settings.' }
             }
           },
           MerchantDetail: {
@@ -786,7 +786,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :string, format: :uuid },
               name: { type: :string },
-              logo_url: { type: :string, format: :uri, nullable: true, description: 'Directly loadable merchant logo URL, or null when absent. Uploaded logos use a signed small-variant URL; Brandfetch URLs use the current instance settings.' },
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Directly loadable merchant logo URL, or null when absent. Uploaded logos use a one-hour signed capability URL that serves only the small image without cookies or API credentials; refresh the API response to renew it. Brandfetch URLs use the current instance settings.' },
               type: { type: :string, enum: %w[FamilyMerchant ProviderMerchant] },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
