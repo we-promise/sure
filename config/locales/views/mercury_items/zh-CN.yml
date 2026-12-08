@@ -81,6 +81,7 @@ zh-CN:
       default_connection_name: Mercury 连接
       disconnect: 断开连接
       disconnect_confirm: "断开 %{name}？"
+      disconnect_label: "断开连接 %{name}"
       instructions:
         copy_token_html: "复制完整 token（包括 <code>secret-token:</code> 前缀），并将其作为命名连接添加到下方"
         create_token: 创建一个具有“只读”访问权限的新 API token
