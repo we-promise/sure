@@ -1,0 +1,32 @@
+---
+he:
+  helpers:
+    label:
+      user:
+        invite_code: קוד הזמנה
+    submit:
+      user:
+        create: המשך
+  registrations:
+    closed: ההרשמה סגורה כרגע.
+    create:
+      failure: אירעה בעיה בהרשמה.
+      invalid_invite_code: קוד ההזמנה שגוי, אפשר לנסות שוב.
+      success: ההרשמה הושלמה בהצלחה.
+    new:
+      invitation_message: "קיבלת הזמנה מאת %{inviter} להצטרף בתפקיד %{role}"
+      join_family_title: הצטרפות אל %{moniker} %{family}
+      role_admin: מנהל
+      role_guest: אורח
+      role_member: חבר
+      submit: יצירת חשבון
+      title: יצירת החשבון שלך
+      welcome_body: כדי להתחיל, צריך להירשם ולפתוח חשבון חדש. לאחר מכן אפשר יהיה
+        להגדיר אפשרויות נוספות באפליקציה.
+      welcome_title: ברוכים הבאים אל %{product_name} באירוח עצמי!
+      password_placeholder: הסיסמה שלך
+      password_requirements:
+        length: לפחות 8 תווים
+        case: אותיות גדולות וקטנות באנגלית
+        number: ספרה (0-9)
+        special: "תו מיוחד (!, @, #, $, %, וכו׳)"

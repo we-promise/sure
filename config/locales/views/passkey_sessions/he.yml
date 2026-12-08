@@ -1,0 +1,5 @@
+---
+he:
+  passkey_sessions:
+    invalid_credential: הכניסה עם מפתח הגישה הזה נכשלה. אפשר לנסות שוב או להשתמש
+      בסיסמה.

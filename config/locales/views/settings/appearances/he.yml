@@ -1,0 +1,27 @@
+---
+he:
+  settings:
+    appearances:
+      show:
+        page_title: תצוגה
+        theme_title: ערכת נושא
+        theme_subtitle: בחירת ערכת הנושא המועדפת לאפליקציה
+        theme_dark: כהה
+        theme_light: בהיר
+        theme_system: לפי המערכת
+        modals_title: חלונות קופצים
+        modals_subtitle: התאמה אישית של התנהגות החלונות הקופצים
+        disable_modal_click_outside_title: השארת חלונות פתוחים בלחיצה מחוץ להם
+        disable_modal_click_outside_description: מונע סגירה של חלונות קופצים בלחיצה מחוץ להם. שימושי כדי לא לאבד בטעות שינויים שלא נשמרו.
+        transactions_title: תנועות
+        transactions_subtitle: התאמה אישית של אופן הצגת התנועות
+        dashboard_title: לוח בקרה
+        dashboard_subtitle: התאמה אישית של אופן הצגת לוח הבקרה
+        dashboard_two_column_title: פריסה בשתי עמודות
+        dashboard_two_column_description: הצגת הווידג׳טים בלוח הבקרה בשתי עמודות במסכים גדולים, עם אפשרות לשנות את הרוחב והגובה של כל ווידג׳ט מהכותרת שלו. כשהאפשרות כבויה, הווידג׳טים מוצגים זה מתחת לזה בעמודה אחת.
+        dashboard_account_groups_title: קבוצות שנפתחות כברירת מחדל
+        dashboard_account_groups_description: קבוצות החשבונות האלה יוצגו פתוחות בלוח הבקרה ובסרגל הצד של החשבונות. תמיד אפשר לכווץ אותן ידנית.
+        split_grouped_title: קיבוץ תנועות מפוצלות
+        split_grouped_description: הצגת תנועות מפוצלות מקובצות תחת תנועת המקור ברשימת התנועות. כשהאפשרות כבויה, כל חלק בפיצול מופיע בשורה נפרדת.
+        auto_generate_transaction_names_title: יצירה אוטומטית של שמות תנועות
+        auto_generate_transaction_names_description: כשהשם של תנועה שהוזנה ידנית נשאר ריק, הוא ימולא לפי הקטגוריה ובית העסק שנבחרו (למשל "בידור - Netflix"). אם לא נבחר אף אחד מהם, עדיין צריך להזין שם. ההגדרה חלה על כל משק הבית ומשפיעה רק על תנועות חדשות.
