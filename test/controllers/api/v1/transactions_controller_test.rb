@@ -73,6 +73,30 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "WEBP", anonymous.response.body.byteslice(8, 4)
   end
 
+  test "transferred transactions omit logos belonging to the former family" do
+    merchant = @family.merchants.create!(name: "Former family logo")
+    merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    @transaction.update!(merchant: merchant)
+    @transaction.entry.account.update!(owner: @user)
+    new_family = Family.create!(name: "Transferred family")
+
+    @user.transfer_to_family!(new_family, role: "admin")
+    assert_equal @family.id, merchant.reload.family_id
+    assert_equal new_family.id, @transaction.entry.account.reload.family_id
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+    assert_response :success
+    assert_nil response.parsed_body.fetch("merchant").fetch("logo_url")
+
+    get api_v1_transactions_url, headers: api_headers(@api_key)
+    assert_response :success
+    row = response.parsed_body.fetch("transactions").find { |item| item["id"] == @transaction.id }
+    assert_nil row.fetch("merchant").fetch("logo_url")
+
+    get logo_api_v1_merchant_url(merchant), headers: api_headers(@api_key)
+    assert_response :not_found
+  end
+
   # INDEX action tests
   test "should get index with valid API key" do
     get api_v1_transactions_url, headers: api_headers(@api_key)
