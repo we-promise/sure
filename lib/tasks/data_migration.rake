@@ -284,11 +284,12 @@ namespace :data_migration do
   # reconcile_investment_transfer_kinds can leave them, unless the user locked
   # the category. Idempotent.
   #
-  # Run reconcile_investment_transfer_kinds first. A leg still stored as a
-  # plain transfer whose transfer makes it a contribution can carry a
-  # category the user picked in the transfer editor before the editor locked
-  # its choice; the reconciler gives the leg back its contribution kind, which
-  # takes it out of this task's scope.
+  # Run reconcile_investment_transfer_kinds and
+  # reconcile_savings_transfer_kinds first. A leg still stored as a plain
+  # transfer whose transfer makes it a contribution can carry a category the
+  # user picked in the transfer editor before the editor locked its choice;
+  # the reconcilers give the leg back its contribution kind, which takes it
+  # out of this task's scope.
   #
   #   DRY_RUN=1      print what would change without writing
   #   FAMILY_ID=id   limit the run to one family
