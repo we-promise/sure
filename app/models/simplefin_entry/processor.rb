@@ -2,6 +2,20 @@ require "digest/md5"
 
 class SimplefinEntry::Processor
   include CurrencyNormalizable
+
+  # Institution-specific sign normalization for unambiguous cash descriptors.
+  # Prefer an exact provider domain; use the exact name only when domain is absent.
+  FIDELITY_DOMAINS = %w[fidelity.com www.fidelity.com].freeze
+  FIDELITY_ORGANIZATION = /\AFidelity Investments\z/i
+  # Public contributor reports support this dividend action only. Other cash
+  # classes retain upstream conversion until their raw-sign evidence is supplied.
+  FIDELITY_AMOUNT_NORMALIZATION_RULES = {
+    dividend: { direction: :income, pattern: /\ADIVIDEND\s+RECEIVED\b/i }
+  }.freeze
+  # Tax-exempt and return terminology can belong to the security, not the action.
+  # Withheld tax, reversals and returns of capital are not ordinary dividends.
+  DIVIDEND_TRANSACTION_QUALIFIERS = /\b(?:TAX(?:ES)?(?![-\s]+(?:FREE|EXEMPT)\b)|WITHHOLDING|WITHHELD)\b|\bRETURN\s+OF\s+CAPITAL\b/i
+  DIVIDEND_AMOUNT_ADJUSTMENTS = /\b(?:REVERS|REFUND)|\bRETURN(?:ED)?(?:\s*\(CASH\))?\s*\z/i
   # simplefin_transaction is the raw hash fetched from SimpleFin API and converted to JSONB
   # @param import_adapter [Account::ProviderImportAdapter, nil] Optional shared adapter for accumulating skipped entries
   def initialize(simplefin_transaction, simplefin_account:, import_adapter: nil)
@@ -42,7 +56,10 @@ class SimplefinEntry::Processor
       source: "simplefin",
       merchant: merchant,
       notes: notes,
-      extra: extra_metadata
+      extra: extra_metadata,
+      replace_extra_namespaces: [ "simplefin" ],
+      name_extra_keys: { "simplefin" => %w[payee description memo] },
+      amount_extra_keys: { "simplefin" => [ "amount_normalization" ] }
     )
   end
 
@@ -76,7 +93,7 @@ class SimplefinEntry::Processor
       sf["extra"] = data[:extra] if data[:extra].is_a?(Hash)
 
       # Pending detection handled by #pending?. We always set the key (true or false) to
-      # ensure deep_merge overwrites any stale value.
+      # ensure every namespace snapshot includes the current pending state.
       if pending?
         sf["pending"] = true
         Rails.logger.debug("SimpleFIN: flagged pending transaction #{external_id}")
@@ -93,6 +110,10 @@ class SimplefinEntry::Processor
         fx_d = transacted_date || posted_date
         sf["fx_date"] = fx_d&.to_s
       end
+
+      # Namespace replacement removes stale markers even when the institution changes.
+      # Unsupported institutions remain keyless; Fidelity carries a rule name or nil.
+      sf["amount_normalization"] = amount_normalization if institution_amount_normalization_rules
 
       return nil if sf.empty?
       { "simplefin" => sf }
@@ -144,6 +165,9 @@ class SimplefinEntry::Processor
         BigDecimal("0")
       end
 
+      return parsed_amount.abs if amount_normalization_direction == :expense
+      return -parsed_amount.abs if amount_normalization_direction == :income
+
       # SimpleFin uses banking convention (expenses negative, income positive)
       # Maybe expects opposite convention (expenses positive, income negative)
       # So we negate the amount to convert from SimpleFin to Maybe format
@@ -151,6 +175,58 @@ class SimplefinEntry::Processor
     rescue ArgumentError => e
       Rails.logger.error "Failed to parse SimpleFin transaction amount: #{data[:amount].inspect} - #{e.message}"
       raise
+    end
+
+    def amount_normalization
+      amount_normalization_rule&.first&.to_s
+    end
+
+    def amount_normalization_direction
+      amount_normalization_rule&.last&.fetch(:direction)
+    end
+
+    def amount_normalization_rule
+      return @amount_normalization_rule if defined?(@amount_normalization_rule)
+
+      @amount_normalization_rule = find_amount_normalization_rule
+    end
+
+    def find_amount_normalization_rule
+      rules = institution_amount_normalization_rules
+      return if rules.nil?
+      rules.find do |_name, rule|
+        amount_descriptor_fields.any? do |value|
+          next false unless value.match?(rule.fetch(:pattern))
+          next false if value.match?(DIVIDEND_TRANSACTION_QUALIFIERS)
+
+          # A return of capital or returned dividend is an action; RETURN inside
+          # a security name is not. Do not maintain a catalogue of fund names.
+          !value.match?(DIVIDEND_AMOUNT_ADJUSTMENTS)
+        end
+      end
+    end
+
+    def amount_descriptor_fields
+      @amount_descriptor_fields ||= [ data[:description] ].filter_map { |value| value.to_s.strip.presence }
+    end
+
+    # Rules for the account's institution, or nil when it has no sign normalization.
+    # org_data is raw provider JSON, so it may be nil, a non-Hash value, or lack a name.
+    def institution_amount_normalization_rules
+      return @institution_amount_normalization_rules if defined?(@institution_amount_normalization_rules)
+
+      org = simplefin_account.org_data
+      @institution_amount_normalization_rules = if org.is_a?(Hash)
+        domain = org.key?("domain") ? org["domain"] : org[:domain]
+        institution_name = org.key?("name") ? org["name"] : org[:name]
+        if domain.nil? || (domain.is_a?(String) && domain.strip.empty?)
+          if institution_name.is_a?(String) && institution_name.strip.match?(FIDELITY_ORGANIZATION)
+            FIDELITY_AMOUNT_NORMALIZATION_RULES
+          end
+        elsif domain.is_a?(String) && FIDELITY_DOMAINS.any? { |candidate| domain.strip.casecmp?(candidate) }
+          FIDELITY_AMOUNT_NORMALIZATION_RULES
+        end
+      end
     end
 
     def currency
