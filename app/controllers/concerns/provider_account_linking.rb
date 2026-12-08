@@ -84,6 +84,14 @@ module ProviderAccountLinking
       @writable_account_ids ||= Current.family.accounts.writable_by(Current.user).pluck(:id).to_set
     end
 
+    # A relink that leaves the previous account with no link queues it for
+    # deletion, which AccountPolicy#destroy? reserves for its owner. Moving the
+    # link needs only write access, so for anyone else the account stays, as
+    # an unlinked manual account.
+    def deletable_by_current_user?(account)
+      AccountPolicy.new(Current.user, account).destroy?
+    end
+
     # The AccountProvider link, plus the legacy foreign key some providers
     # (SimpleFIN, Plaid) still carry.
     def provider_link_holders(provider_account)

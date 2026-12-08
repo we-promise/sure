@@ -163,7 +163,7 @@ class CoinbaseItemsController < ApplicationController
         begin
           previous_account.reload
           if previous_account.account_providers.none?
-            orphaned_account = previous_account if previous_account.may_mark_for_deletion?
+            orphaned_account = previous_account if previous_account.may_mark_for_deletion? && deletable_by_current_user?(previous_account)
           end
         rescue => e
           Rails.logger.warn("Failed orphan cleanup for account ##{previous_account&.id}: #{e.class} - #{e.message}")

@@ -214,6 +214,24 @@ module ProviderLinkAuthorizationTests
         end
       end
 
+      # Moving the link needs write access, but deleting the account it leaves
+      # behind is the owner's alone (AccountPolicy#destroy?), so the providers
+      # that queue that account for deletion must leave a full_control one.
+      test "link_existing_account does not queue for deletion an account the admin holds full_control on" do
+        holder = provider_link_member_account("full_control")
+        provider_record = provider_link_new_provider_account
+        AccountProvider.create!(account: holder, provider: provider_record)
+        target_account = provider_link_admin_account
+
+        assert_no_enqueued_jobs(only: DestroyJob) do
+          post provider_link_url(:link_url), params: provider_link_link_params(target_account, provider_record)
+        end
+
+        assert_equal target_account, provider_record.reload.account_provider.account
+        refute holder.reload.pending_deletion?
+        assert Account.exists?(holder.id)
+      end
+
       # Each linked row's holder is checked against one batched lookup, not a
       # share query per row, and full_control holders still count as writable.
       test "select_existing_account checks linked accounts without a query per account" do

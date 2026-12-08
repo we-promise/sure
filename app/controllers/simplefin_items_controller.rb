@@ -217,10 +217,9 @@ class SimplefinItemsController < ApplicationController
     }
 
     # Detect stale accounts: linked in DB but no longer in upstream SimpleFin API.
-    # Only those the user can write are offered, since complete_account_setup
+    # Only those the user may act on are offered, since complete_account_setup
     # refuses delete and move on the rest.
-    @stale_simplefin_accounts = detect_stale_simplefin_accounts
-      .select { |sfa| writable_account_ids.include?(sfa.current_account.id) }
+    @stale_simplefin_accounts = detect_stale_simplefin_accounts.select { |sfa| stale_account_actionable?(sfa) }
     if @stale_simplefin_accounts.any?
       # Build list of target accounts for "move transactions to" dropdown
       # Only show accounts from this SimpleFin connection (excluding stale ones)
@@ -460,7 +459,7 @@ class SimplefinItemsController < ApplicationController
             # consolidation we want the duplicate to disappear from the UI.
             # Use the app's standard deletion path (async) so the "pending_deletion" state
             # remains truthful in the UI.
-            orphaned_account = previous_account if previous_account.may_mark_for_deletion?
+            orphaned_account = previous_account if previous_account.may_mark_for_deletion? && deletable_by_current_user?(previous_account)
           else
             Rails.logger.info("Skipped disabling account ##{previous_account.id} after relink because it still has active provider links")
           end
@@ -589,6 +588,14 @@ class SimplefinItemsController < ApplicationController
         .select { |sfa| sfa.current_account.present? && !upstream_ids.include?(sfa.account_id) }
     end
 
+    # Both stale actions destroy the account the SimpleFIN account names, which
+    # AccountPolicy#destroy? reserves for its owner, and destroying the
+    # SimpleFIN account unlinks every account holding it, so each of those
+    # needs write access as for a relink. A move's target is checked on its own.
+    def stale_account_actionable?(simplefin_account)
+      deletable_by_current_user?(simplefin_account.current_account) && relinkable_by_current_user?(simplefin_account)
+    end
+
     # Process user-selected actions for stale accounts
     def process_stale_account_actions(stale_actions)
       results = { deleted: 0, moved: 0, skipped: 0, errors: [] }
@@ -604,9 +611,7 @@ class SimplefinItemsController < ApplicationController
         account = sfa.current_account
         next unless account
 
-        # Both actions destroy the stale account, and a move writes into the
-        # target, so each needs write access like any other link change.
-        unless writable_account_ids.include?(account.id)
+        unless stale_account_actionable?(sfa)
           results[:errors] << { account: account.name, action: action }
           next
         end

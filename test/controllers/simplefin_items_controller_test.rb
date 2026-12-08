@@ -1202,8 +1202,9 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert SimplefinAccount.exists?(stale_sfa.id)
   end
   # The stale-account actions delete an account, or move its entries into
-  # another account and then delete it. Both write the accounts involved, so
-  # the admin role alone is not enough.
+  # another account and then delete it. Deleting an account is its owner's
+  # (AccountPolicy#destroy?), so neither write access nor the admin role is
+  # enough for the source; a move's target needs write access.
   test "complete_account_setup does not delete a stale account the admin cannot write" do
     stale_sfa, stale_account = stale_member_link(:read_write, account_id: "stale_rw_delete")
 
@@ -1218,8 +1219,21 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
   end
 
-  test "complete_account_setup deletes a stale account shared with full control" do
+  test "complete_account_setup does not delete a stale account shared with full control" do
     stale_sfa, stale_account = stale_member_link(:full_control, account_id: "stale_fc_delete")
+
+    assert_no_difference [ "Account.count", "SimplefinAccount.count" ] do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { stale_sfa.id => { action: "delete" } }
+      }
+    end
+
+    assert Account.exists?(stale_account.id)
+    assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
+  end
+
+  test "complete_account_setup deletes a stale account the admin owns" do
+    stale_sfa, stale_account = stale_owned_link(account_id: "stale_own_delete")
 
     assert_difference [ "Account.count", "SimplefinAccount.count" ], -1 do
       post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
@@ -1230,9 +1244,44 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not Account.exists?(stale_account.id)
   end
 
+  # Destroying the SimpleFIN account unlinks the account its legacy key names
+  # as well as the one its AccountProvider names.
+  test "complete_account_setup does not delete a stale account whose other holder the admin cannot write" do
+    stale_sfa, stale_account = stale_owned_link(account_id: "stale_split_holders")
+    _other_sfa, legacy_holder = stale_member_link(:read_only, account_id: "stale_split_legacy")
+    stale_account.update!(simplefin_account_id: nil)
+    legacy_holder.update!(simplefin_account_id: stale_sfa.id)
+    AccountProvider.create!(account: stale_account, provider: stale_sfa)
+    assert_equal [ stale_account, legacy_holder ], [ stale_sfa.reload.current_account, stale_sfa.account ]
+
+    assert_no_difference [ "Account.count", "SimplefinAccount.count", "AccountProvider.count" ] do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { stale_sfa.id => { action: "delete" } }
+      }
+    end
+
+    assert_equal stale_sfa.id, legacy_holder.reload.simplefin_account_id
+    assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
+  end
+
   test "complete_account_setup does not move a stale account the admin cannot write" do
     stale_sfa, stale_account = stale_member_link(:read_write, account_id: "stale_rw_source")
-    _target_sfa, target_account = stale_member_link(:full_control, account_id: "active_fc_target")
+    _target_sfa, target_account = stale_owned_link(account_id: "active_own_target", stale: false)
+    entry = stale_link_entry(stale_account)
+
+    assert_no_difference [ "Account.count", "SimplefinAccount.count" ] do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { stale_sfa.id => { action: "move", target_account_id: target_account.id } }
+      }
+    end
+
+    assert_equal stale_account.id, entry.reload.account_id
+    assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
+  end
+
+  test "complete_account_setup does not move a stale account shared with full control" do
+    stale_sfa, stale_account = stale_member_link(:full_control, account_id: "stale_fc_source")
+    _target_sfa, target_account = stale_owned_link(account_id: "active_own_fc_target", stale: false)
     entry = stale_link_entry(stale_account)
 
     assert_no_difference [ "Account.count", "SimplefinAccount.count" ] do
@@ -1246,8 +1295,8 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "complete_account_setup does not move a stale account onto a target the admin cannot write" do
-    stale_sfa, stale_account = stale_member_link(:full_control, account_id: "stale_fc_source")
-    _target_sfa, target_account = stale_member_link(:read_write, account_id: "active_rw_target")
+    stale_sfa, stale_account = stale_owned_link(account_id: "stale_own_source")
+    _target_sfa, target_account = stale_member_link(:read_write, account_id: "active_rw_target", stale: false)
     entry = stale_link_entry(stale_account)
 
     assert_no_difference [ "Account.count", "SimplefinAccount.count" ] do
@@ -1260,9 +1309,9 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
   end
 
-  test "complete_account_setup moves a stale account when the admin can write both accounts" do
-    stale_sfa, stale_account = stale_member_link(:full_control, account_id: "stale_fc_move")
-    _target_sfa, target_account = stale_member_link(:full_control, account_id: "active_fc_move")
+  test "complete_account_setup moves a stale account the admin owns onto a target shared with full control" do
+    stale_sfa, stale_account = stale_owned_link(account_id: "stale_own_move")
+    _target_sfa, target_account = stale_member_link(:full_control, account_id: "active_fc_move", stale: false)
     entry = stale_link_entry(stale_account)
 
     assert_difference [ "Account.count", "SimplefinAccount.count" ], -1 do
@@ -1275,10 +1324,9 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "setup_accounts offers only writable accounts as stale-move targets" do
-    stale_sfa, _stale_account = stale_member_link(:full_control, account_id: "stale_fc_offer")
-    _fc_sfa, fc_target = stale_member_link(:full_control, account_id: "active_fc_offer")
-    _rw_sfa, rw_target = stale_member_link(:read_write, account_id: "active_rw_offer")
-    @simplefin_item.update!(raw_payload: { accounts: [ { id: "active_fc_offer" }, { id: "active_rw_offer" } ] })
+    stale_sfa, _stale_account = stale_owned_link(account_id: "stale_own_offer")
+    _fc_sfa, fc_target = stale_member_link(:full_control, account_id: "active_fc_offer", stale: false)
+    _rw_sfa, rw_target = stale_member_link(:read_write, account_id: "active_rw_offer", stale: false)
 
     get setup_accounts_simplefin_item_url(@simplefin_item)
 
@@ -1289,17 +1337,18 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # complete_account_setup refuses delete and move on a stale account the user
-  # cannot write, so the form does not offer them.
-  test "setup_accounts offers stale-account actions only on accounts the user can write" do
-    writable_sfa, _ = stale_member_link(:full_control, account_id: "stale_fc_row")
-    read_only_sfa, _ = stale_member_link(:read_write, account_id: "stale_rw_row")
-    @simplefin_item.update!(raw_payload: { accounts: [ { id: "still_upstream" } ] })
+  # may not delete, so the form does not offer them.
+  test "setup_accounts offers stale-account actions only on accounts the user may delete" do
+    owned_sfa, _ = stale_owned_link(account_id: "stale_own_row")
+    full_control_sfa, _ = stale_member_link(:full_control, account_id: "stale_fc_row")
+    read_write_sfa, _ = stale_member_link(:read_write, account_id: "stale_rw_row")
 
     get setup_accounts_simplefin_item_url(@simplefin_item)
 
     assert_response :success
-    assert_select "input[name='stale_account_actions[#{writable_sfa.id}][action]']", minimum: 1
-    assert_select "input[name='stale_account_actions[#{read_only_sfa.id}][action]']", count: 0
+    assert_select "input[name='stale_account_actions[#{owned_sfa.id}][action]']", minimum: 1
+    assert_select "input[name='stale_account_actions[#{full_control_sfa.id}][action]']", count: 0
+    assert_select "input[name='stale_account_actions[#{read_write_sfa.id}][action]']", count: 0
   end
 
   test "complete_account_setup's stream lists only the manual accounts the viewer can access" do
@@ -1316,21 +1365,41 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-    # A SimpleFIN account linked (legacy FK and AccountProvider) to an account
-    # family_member owns and family_admin holds exactly `permission` on. The raw
-    # payload lists no accounts, so every linked account reads as stale.
-    def stale_member_link(permission, account_id:)
-      sfa = @simplefin_item.simplefin_accounts.create!(name: account_id, account_id: account_id, currency: "USD",
-                                                       current_balance: 0, account_type: "depository")
+    # A SimpleFIN account linked (legacy FK) to an account family_member owns
+    # and family_admin holds exactly `permission` on. It reads as stale unless
+    # `stale: false` lists it upstream (#upstream_accounts!).
+    def stale_member_link(permission, account_id:, stale: true)
       account = @family.accounts.create!(owner: users(:family_member), name: account_id, balance: 0, currency: "USD",
                                          accountable: Depository.create!(subtype: "checking"))
       account.account_shares.where(user: users(:family_admin)).destroy_all
       account.share_with!(users(:family_admin), permission: permission)
       assert_equal permission, account.reload.permission_for(users(:family_admin))
+      simplefin_link(account, account_id, stale)
+    end
+
+    # As #stale_member_link, for an account family_admin owns.
+    def stale_owned_link(account_id:, stale: true)
+      account = @family.accounts.create!(owner: users(:family_admin), name: account_id, balance: 0, currency: "USD",
+                                         accountable: Depository.create!(subtype: "checking"))
+      simplefin_link(account, account_id, stale)
+    end
+
+    def simplefin_link(account, account_id, stale)
+      sfa = @simplefin_item.simplefin_accounts.create!(name: account_id, account_id: account_id, currency: "USD",
+                                                       current_balance: 0, account_type: "depository")
       sfa.update!(account: account)
       account.update!(simplefin_account_id: sfa.id)
-      @simplefin_item.update!(raw_payload: { accounts: [] })
+      upstream_accounts!(account_id) unless stale
+      upstream_accounts!
       [ sfa, account ]
+    end
+
+    # The last sync's upstream list: a SimpleFIN account missing from it is
+    # stale, and an empty list makes none stale, so it always holds one
+    # account no test links.
+    def upstream_accounts!(*account_ids)
+      @upstream_account_ids = ((@upstream_account_ids || [ "still_upstream" ]) + account_ids).uniq
+      @simplefin_item.update!(raw_payload: { accounts: @upstream_account_ids.map { |id| { id: id } } })
     end
 
     def stale_link_entry(account)

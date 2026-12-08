@@ -142,19 +142,29 @@ class SnaptradeItemsController < ApplicationController
         next
       end
 
-      if snaptrade_account.current_account.present?
-        Rails.logger.info "SnapTrade complete_account_setup - snaptrade_account #{snaptrade_account_id} already linked to account #{snaptrade_account.current_account.id}"
-        next
-      end
-
       begin
-        # Save sync_start_date if provided
-        if sync_start_dates[snaptrade_account_id].present?
-          snaptrade_account.update!(sync_start_date: sync_start_dates[snaptrade_account_id])
-        end
+        # Checked under the provider row's lock, which #relinking also takes:
+        # a link made between an unlocked check and the insert would otherwise
+        # be moved onto the new account without its holder being authorized.
+        linked = Account.transaction do
+          snaptrade_account.lock!
 
-        Rails.logger.info "SnapTrade complete_account_setup - linking snaptrade_account #{snaptrade_account_id}"
-        link_snaptrade_account(snaptrade_account, account_types[snaptrade_account_id])
+          if snaptrade_account.current_account.present?
+            Rails.logger.info "SnapTrade complete_account_setup - snaptrade_account #{snaptrade_account_id} already linked to account #{snaptrade_account.current_account.id}"
+            next false
+          end
+
+          # Save sync_start_date if provided
+          if sync_start_dates[snaptrade_account_id].present?
+            snaptrade_account.update!(sync_start_date: sync_start_dates[snaptrade_account_id])
+          end
+
+          Rails.logger.info "SnapTrade complete_account_setup - linking snaptrade_account #{snaptrade_account_id}"
+          link_snaptrade_account(snaptrade_account, account_types[snaptrade_account_id])
+          true
+        end
+        next unless linked
+
         linked_count += 1
         Rails.logger.info "SnapTrade complete_account_setup - successfully linked snaptrade_account #{snaptrade_account_id}"
       rescue => e

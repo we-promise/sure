@@ -735,6 +735,26 @@ class SnaptradeItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Depository", account.reload.current_account.accountable_type
   end
 
+  # A link made after the provider row was read but before the new account's
+  # link is written would be moved onto the new account, off a holder nobody
+  # authorized. The check runs under the lock link_existing_account takes, so
+  # here the competing link is made as that lock is taken, and must stay.
+  test "complete_account_setup leaves a link made before the provider row is locked" do
+    snaptrade_account = snaptrade_accounts(:fidelity_401k)
+    holder = provider_link_member_account("read_only")
+    @snaptrade_item.stubs(:sync_later)
+    SnaptradeAccount.any_instance.stubs(:lock!).with do
+      AccountProvider.find_or_create_by!(provider: snaptrade_account) { |link| link.account = holder }
+      true
+    end.returns(true)
+
+    assert_no_difference "Account.count" do
+      post complete_account_setup_snaptrade_item_url(@snaptrade_item), params: { account_ids: [ snaptrade_account.id ] }
+    end
+
+    assert_equal [ holder.id ], AccountProvider.where(provider: snaptrade_account).pluck(:account_id)
+  end
+
   test "select_existing_account prefers registered active item over pending one" do
     pending_item = @user.family.snaptrade_items.create!(
       name: "Pending Registration",
