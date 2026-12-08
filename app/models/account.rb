@@ -13,7 +13,11 @@ class Account < ApplicationRecord
   # Transactions imported before this identifier was known only kept the
   # counterparty's last four characters; the raw rows still hold the full one.
   # Matching also compares scheme, issuer, bank code and currency.
-  after_save_commit :rematch_counterparty_transactions_later, if: :counterparty_matching_changed?
+  # Remembered per save: the commit callback only sees the last save, and the
+  # account form saves again (attribute locks, touch) after the change.
+  after_save :remember_counterparty_matching_change
+  after_save_commit :rematch_counterparty_transactions_later
+  after_rollback :forget_counterparty_matching_change
 
   # Property checks its cost tag once it belongs to a saved account; a new
   # one cannot reach the family yet, so the new account checks it.
@@ -1086,7 +1090,18 @@ class Account < ApplicationRecord
         .any? { |attribute| saved_change_to_attribute?(attribute) }
     end
 
+    def remember_counterparty_matching_change
+      @counterparty_matching_changed ||= counterparty_matching_changed?
+    end
+
+    def forget_counterparty_matching_change
+      @counterparty_matching_changed = false
+    end
+
     def rematch_counterparty_transactions_later
+      return unless @counterparty_matching_changed
+
+      forget_counterparty_matching_change
       RematchCounterpartyAccountsJob.perform_later(family)
     end
 
