@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261106140000_move_categorization_provider_to_setting")
+require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
 
 # The Jev choice moves from the family to the instance. The test schema
 # already lacks the column, so each test puts it back with `down`, sets the families' choices,
 # and runs `up`.
 class MoveCategorizationProviderToSettingMigrationTest < ActiveSupport::TestCase
   setup do
-    @migration = MoveCategorizationProviderToSetting.new
+    @migration = ConsolidateAiPlumbing::MoveCategorizationProviderToSetting.new
     migrate(:down)
   end
 

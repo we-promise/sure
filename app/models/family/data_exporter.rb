@@ -559,6 +559,10 @@ class Family::DataExporter
             cost_basis: holding.cost_basis,
             cost_basis_source: holding.cost_basis_source,
             cost_basis_locked: holding.cost_basis_locked,
+            cost_basis_carried: holding.cost_basis_carried,
+            cost_basis_locked_qty: holding.cost_basis_locked_qty,
+            cost_basis_locked_unit_cost: holding.cost_basis_locked_unit_cost,
+            cost_basis_locked_at: holding.cost_basis_locked_at&.iso8601(6),
             security_locked: holding.security_locked
           }
         }.to_json
@@ -720,6 +724,7 @@ class Family::DataExporter
         trial_ends_on: recurring_transaction.trial_ends_on,
         cancelled_on: recurring_transaction.cancelled_on,
         anchor_date: recurring_transaction.anchor_date,
+        declared_on: recurring_transaction.declared_on,
         end_mode: recurring_transaction.end_mode,
         end_on: recurring_transaction.end_on,
         end_after_count: recurring_transaction.end_after_count,
