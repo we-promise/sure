@@ -96,20 +96,8 @@ class Rule::Action < ApplicationRecord
     CSV.parse_line(str.to_s) || []
   end
 
-  def apply(resource_scope, ignore_attribute_locks: false, rule_run: nil, modified_transaction_ids: nil, already_modified_count: 0, async_jobs: nil)
-    options = {
-      value: execution_value,
-      ignore_attribute_locks: ignore_attribute_locks,
-      rule_run: rule_run,
-      modified_transaction_ids: modified_transaction_ids,
-      already_modified_count: already_modified_count
-    }
-    options[:async_jobs] = async_jobs if async_jobs
-    executor.execute(resource_scope, **options) || 0
-  end
-
-  def async?
-    executor.async?
+  def apply(resource_scope, ignore_attribute_locks: false, rule_run: nil, &on_modified)
+    executor.execute(resource_scope, value: execution_value, ignore_attribute_locks: ignore_attribute_locks, rule_run:, &on_modified) || 0
   end
 
   def options
@@ -125,6 +113,10 @@ class Rule::Action < ApplicationRecord
 
   def claimed_attributes
     executor.claimed_attributes
+  end
+
+  def blocking_attributes
+    executor.blocking_attributes
   end
 
   def reserves_claimed_attributes?

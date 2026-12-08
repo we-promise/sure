@@ -1,10 +1,11 @@
 require "test_helper"
 
 class AiHealth::ProbeToolArgumentsTest < ActiveSupport::TestCase
+  ai_capsule!
   PROTOCOLS = %i[chat_completions responses anthropic].freeze
 
   setup do
-    @probe = AiHealth::Probe.new(cache: ActiveSupport::Cache::MemoryStore.new)
+    @probe = AiHealth::Probe.new(run: true)
     Rails.logger.stubs(:error)
     DebugLogEntry.stubs(:capture)
   end

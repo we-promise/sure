@@ -3,6 +3,19 @@ class Rule < ApplicationRecord
   POSITION_LOCK_NAMESPACE = 4013
 
   UnsupportedResourceTypeError = Class.new(StandardError)
+
+  # Raised by #apply when an action, or queuing an AI job afterwards, fails. The actions
+  # before it have already saved their changes, so the run still counts them; the error
+  # that stopped the rule is the cause.
+  class ApplyFailed < StandardError
+    attr_reader :modified_count
+
+    def initialize(message, modified_count:)
+      @modified_count = modified_count
+      super(message)
+    end
+  end
+
   SUPPORTED_RESOURCE_TYPES = %w[transaction].freeze
 
   belongs_to :family
@@ -40,6 +53,7 @@ class Rule < ApplicationRecord
   # Every rule must have at least 1 action
   validate :min_actions
   validate :no_duplicate_actions
+  validate :no_conflicting_note_actions
   validate :split_is_only_action
 
   # Switching a rule on records the transactions it already matches as delivered,
@@ -290,101 +304,46 @@ class Rule < ApplicationRecord
   # transaction ids a rule higher up already set it for; an action leaves those
   # transactions alone ("top rule wins").
   #
-  # Actions that change the same transaction count it once. Executors that
-  # only report a count (Bayes, similar merchants) cannot be deduplicated and
-  # are added as before.
-  #
-  # Async (AI) actions run last, so their jobs can leave out the transactions
-  # the other actions already changed. Each job also reports the ids it did
-  # change, and RuleRun#complete_job! records each one once, so two AI actions
-  # that change the same transaction still count it once. modified_count is
-  # therefore only what the run changed itself; the jobs' changes are added
-  # once they finish.
-  def apply(ignore_attribute_locks: false, rule_run: nil, scope: matching_scope, claimed_ids: {}, skip_action_types: [], async_jobs: nil)
-    modified_transaction_ids = Set.new
-    untracked_modified_count = 0
-    async_actions = []
-    total_async_jobs = 0
+  # With async (AI) actions, modified_count only counts what the other actions
+  # changed; the AI jobs report their own changes through RuleRun#ai_handled!.
+  # When an action or an AI job's queuing fails, ApplyFailed carries what the
+  # actions changed before it.
+  def apply(ignore_attribute_locks: false, rule_run: nil, scope: matching_scope, claimed_ids: {}, skip_action_types: [])
+    modified_ids = Set.new
+    untracked_count = 0
     has_async = false
-    # The runner passes its own array so it can record the pending job count
-    # before any job runs. Callers without one enqueue when apply returns.
-    enqueue_async_jobs = async_jobs.nil?
-    async_jobs ||= []
 
-    actions.each do |action|
-      next if skip_action_types.include?(action.action_type)
+    Rule::ActionExecutor.queue_ai_jobs_after(modified_ids:) do
+      actions.each do |action|
+        next if skip_action_types.include?(action.action_type)
 
-      if action.async?
-        async_actions << action
-        next
-      end
+        excluded_ids = action.blocking_attributes.flat_map { |attribute| claimed_ids.fetch(attribute, []).to_a }.uniq
+        action_scope = Rule.excluding_transaction_ids(scope, excluded_ids)
+        tracked_count = 0
+        result = action.apply(action_scope, ignore_attribute_locks:, rule_run:) do |id|
+          modified_ids << id
+          tracked_count += 1
+        end
 
-      action_modified_ids = Set.new
-      result = apply_action(
-        action,
-        scope,
-        claimed_ids,
-        ignore_attribute_locks: ignore_attribute_locks,
-        rule_run: rule_run,
-        modified_transaction_ids: action_modified_ids,
-        already_modified_count: 0
-      )
-      modified_transaction_ids.merge(action_modified_ids)
-
-      if result.is_a?(Hash) && result[:async]
-        # An action that did not declare itself async should not queue work,
-        # but handle it rather than lose the jobs if one does.
-        has_async = true
-        total_async_jobs += result[:jobs_count] || 0
-      elsif result.is_a?(Integer)
-        untracked_modified_count += untracked_count(result, action_modified_ids)
-      else
-        log_unexpected_action_result(action, result)
+        if result.is_a?(Hash) && result[:async]
+          has_async = true
+        elsif result.is_a?(Integer)
+          untracked_count += [ result - tracked_count, 0 ].max
+        else
+          # Log unexpected result type but don't fail
+          Rails.logger.warn("Rule#apply: Unexpected result type from action #{action.id}: #{result.class} (value: #{result.inspect})")
+        end
       end
     end
 
-    sync_modified_count = modified_transaction_ids.size + untracked_modified_count
-
-    async_actions.each do |action|
-      result = apply_action(
-        action,
-        scope,
-        claimed_ids,
-        ignore_attribute_locks: ignore_attribute_locks,
-        rule_run: rule_run,
-        modified_transaction_ids: modified_transaction_ids,
-        already_modified_count: sync_modified_count,
-        async_jobs: async_jobs
-      )
-
-      if result.is_a?(Hash) && result[:async]
-        has_async = true
-        total_async_jobs += result[:jobs_count] || 0
-      elsif result.is_a?(Integer)
-        # An async action that queued nothing changed nothing. If one reports
-        # changes anyway, count them as untracked like any other action.
-        untracked_modified_count += result
-        sync_modified_count = modified_transaction_ids.size + untracked_modified_count
-      else
-        log_unexpected_action_result(action, result)
-      end
-    end
-
-    total_modified = modified_transaction_ids.size + untracked_modified_count
-
+    total_modified = modified_ids.size + untracked_count
     if has_async
-      async_jobs.each(&:call) if enqueue_async_jobs
-      # The run stores the ids the other actions changed, so complete_job! can
-      # leave them out even if a job reports one of them.
-      {
-        modified_count: total_modified,
-        modified_transaction_ids: modified_transaction_ids.to_a,
-        async: true,
-        jobs_count: total_async_jobs
-      }
+      { modified_count: total_modified, async: true }
     else
       total_modified
     end
+  rescue StandardError => error
+    raise ApplyFailed.new(error.message, modified_count: modified_ids.size + untracked_count)
   end
 
   # Runs the "apply immediately" rules for transactions a person just created
@@ -492,31 +451,6 @@ class Rule < ApplicationRecord
   end
 
   private
-    def apply_action(action, scope, claimed_ids, ignore_attribute_locks:, rule_run:, modified_transaction_ids:, already_modified_count:, async_jobs: nil)
-      excluded_ids = action.claimed_attributes.flat_map { |attribute| claimed_ids.fetch(attribute, []).to_a }.uniq
-      action_scope = Rule.excluding_transaction_ids(scope, excluded_ids)
-      action.apply(
-        action_scope,
-        ignore_attribute_locks: ignore_attribute_locks,
-        rule_run: rule_run,
-        modified_transaction_ids: modified_transaction_ids,
-        already_modified_count: already_modified_count,
-        async_jobs: async_jobs
-      )
-    end
-
-    # The integer an action returns counts every resource it changed; the ids
-    # cover the ones it tracked through count_modified_resources. Whatever is
-    # left was changed outside that loop, or only reported as a count, and is
-    # added separately so it cannot be dropped.
-    def untracked_count(result, modified_transaction_ids)
-      [ result - modified_transaction_ids.size, 0 ].max
-    end
-
-    def log_unexpected_action_result(action, result)
-      Rails.logger.warn("Rule#apply: Unexpected result type from action #{action.id}: #{result.class} (value: #{result.inspect})")
-    end
-
     # before_create runs inside the save transaction, so the lock taken by
     # next_position_for is held until the new row is committed.
     def assign_next_position
@@ -577,6 +511,14 @@ class Rule < ApplicationRecord
       action_types = actions.reject(&:marked_for_destruction?).map(&:action_type)
 
       errors.add(:base, :duplicate_actions, types: action_types.inspect) if action_types.uniq.count != action_types.count
+    end
+
+    # Replacing and appending the notes in one rule would rewrite them on every
+    # run (the append re-adds its line after the replace, or the other way round).
+    def no_conflicting_note_actions
+      action_types = actions.reject(&:marked_for_destruction?).map(&:action_type)
+
+      errors.add(:base, :conflicting_note_actions) if (%w[set_transaction_notes append_transaction_notes] - action_types).empty?
     end
 
     # Actions after a split find the parent hidden, and actions before it change only the
