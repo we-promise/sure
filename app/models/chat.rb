@@ -26,8 +26,9 @@ class Chat < ApplicationRecord
     end
 
     # Deletes the chats nobody has written in since `time`, with their messages, tool calls and
-    # RubyLLM usage rows; `llm_usages`, the cost history Sure shows, stays. A chat a turn holds or
-    # a queued message waits in is kept. Each is checked again under the lock a new message takes.
+    # RubyLLM usage rows; `llm_usages`, the cost history Sure shows, stays. A chat a live turn holds
+    # or a queued message waits in is kept; a claim whose lease ran out (a stopped turn's worker
+    # died) holds nothing. Each is checked again under the lock a new message takes.
     # Returns how many went.
     def delete_unused_since(time)
       unused_since(time).find_each.count do |chat|
@@ -42,7 +43,7 @@ class Chat < ApplicationRecord
 
     private
       def unused_since(time)
-        where(claim_token: nil, created_at: ...time)
+        where(claim_token: nil).or(where(claimed_until: ..Time.current)).where(created_at: ...time)
           .where.not(Message.where("messages.chat_id = chats.id").where(created_at: time..).arel.exists)
           .where.not(RubyLLM::ActiveRecord::QueuedMessage.where(chat_type: name).where("ruby_llm_queued_messages.chat_id = chats.id").arel.exists)
       end
