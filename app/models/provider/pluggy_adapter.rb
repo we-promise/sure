@@ -20,27 +20,38 @@ class Provider::PluggyAdapter < Provider::Base
     %w[Depository CreditCard Loan Investment]
   end
 
-  # Returns connection configurations for this provider
+  # One configuration per connection with credentials, so the provider picker
+  # can tell a family's connections apart; a single generic one before any.
   def self.connection_configs(family:)
     return [] unless family.can_connect_pluggy?
 
-    [ {
-      key: "pluggy",
-      name: "Pluggy",
-      description: "Connect to your bank via Pluggy",
+    pluggy_items = family.pluggy_items.active.with_credentials.ordered.to_a
+    return [ connection_config_for(nil) ] if pluggy_items.empty?
+
+    pluggy_items.map { |pluggy_item| connection_config_for(pluggy_item) }
+  end
+
+  def self.connection_config_for(pluggy_item)
+    path_params = ->(extra = {}) do
+      pluggy_item.present? ? extra.merge(pluggy_item_id: pluggy_item.id) : extra
+    end
+
+    {
+      key: pluggy_item.present? ? "pluggy_#{pluggy_item.id}" : "pluggy",
+      name: pluggy_item.present? ? I18n.t("pluggy_items.provider_connection.name", name: pluggy_item.name) : I18n.t("pluggy_items.provider_connection.default_name"),
+      description: pluggy_item.present? ? I18n.t("pluggy_items.provider_connection.description", name: pluggy_item.name) : I18n.t("pluggy_items.provider_connection.default_description"),
       can_connect: true,
       new_account_path: ->(accountable_type, return_to) {
         Rails.application.routes.url_helpers.select_accounts_pluggy_items_path(
-          accountable_type: accountable_type,
-          return_to: return_to
+          path_params.call(accountable_type: accountable_type, return_to: return_to)
         )
       },
       existing_account_path: ->(account_id) {
         Rails.application.routes.url_helpers.select_existing_account_pluggy_items_path(
-          account_id: account_id
+          path_params.call(account_id: account_id)
         )
       }
-    } ]
+    }
   end
 
   def provider_name
