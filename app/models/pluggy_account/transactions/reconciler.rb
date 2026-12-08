@@ -9,12 +9,20 @@
 # kept and logged for them to decide. A category or merchant an automatic
 # categorizer set and locked is not the user's work. Every removal is logged
 # with its Pluggy id.
+#
+# One sync removes at most REMOVAL_CAP_MINIMUM entries, or REMOVAL_CAP_SHARE
+# of the account's Pluggy transactions when that is more, the limit Wise's
+# clean-up uses. What is left over goes on the next syncs, so a response
+# that wrongly leaves rows out costs a few entries, not the window.
 class PluggyAccount::Transactions::Reconciler
   include PluggyAccount::DataHelpers
 
   def initialize(pluggy_account)
     @pluggy_account = pluggy_account
   end
+
+  REMOVAL_CAP_MINIMUM = 5
+  REMOVAL_CAP_SHARE = BigDecimal("0.1")
 
   # How many entries were removed.
   def reconcile
@@ -27,12 +35,21 @@ class PluggyAccount::Transactions::Reconciler
     window_from = snapshot.filter_map { |row| parse_date(row["date"]) }.min
     return 0 if window_from.nil?
 
+    pluggy_entries = account.entries.where(source: "pluggy", entryable_type: "Transaction")
     reported_ids = snapshot.map { |row| row["id"].to_s }
-    gone = account.entries.where(source: "pluggy", entryable_type: "Transaction")
-      .where("entries.date > ?", window_from)
-      .where.not(external_id: reported_ids)
+    gone = pluggy_entries.where("entries.date > ?", window_from).where.not(external_id: reported_ids).order(:date, :id).to_a
+    return 0 if gone.empty?
 
-    gone.count { |entry| remove_unless_worked_on(entry) }
+    cap = [ REMOVAL_CAP_MINIMUM, (pluggy_entries.count * REMOVAL_CAP_SHARE).floor ].max
+    removed = 0
+    gone.each_with_index do |entry, index|
+      if removed >= cap
+        log_capped(gone.size - index, cap)
+        break
+      end
+      removed += 1 if remove_unless_worked_on(entry)
+    end
+    removed
   end
 
   private
@@ -46,13 +63,15 @@ class PluggyAccount::Transactions::Reconciler
     }.freeze
     IGNORED_LOCKS = %w[kind].freeze
 
-    # The entry and its transaction are locked, and read again, before the
+    # The transaction and its entry are locked, and read again, before the
     # check, so an edit saved since the candidates were listed is seen, and
-    # one saved meanwhile waits for the delete.
+    # one saved meanwhile waits for the delete. The transaction is locked
+    # first, the order Entry#with_split_lock and Entry.lock_for_bulk_update!
+    # take, so neither can deadlock with this.
     def remove_unless_worked_on(entry)
       removed = Entry.transaction do
-        entry.lock!
         entry.entryable.lock!
+        entry.lock!
         next false if worked_on?(entry)
 
         entry.destroy!
@@ -83,6 +102,19 @@ class PluggyAccount::Transactions::Reconciler
         sources = AUTOMATIC_LOCK_SOURCES[attribute]
         sources.nil? || !Transaction.where(id: transaction.id).where(Transaction.enriched_from_sql(attribute, *sources)).exists?
       end
+    end
+
+    def log_capped(left, cap)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "Pluggy no longer reports #{left} more transactions on account #{@pluggy_account.id} than one sync may remove (#{cap}); they are left for the next syncs",
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: @pluggy_account.pluggy_item.family,
+        account_provider: @pluggy_account.account_provider,
+        metadata: { pluggy_account_id: @pluggy_account.id, left: left, cap: cap }
+      )
     end
 
     def log(entry, level, message)

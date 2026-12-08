@@ -24,6 +24,17 @@ class PluggyAccount::Transactions::ReconcilerTest < ActiveSupport::TestCase
     assert Entry.exists?(reported.id)
   end
 
+  test "one sync removes no more than the cap and leaves the rest for the next" do
+    stale = (1..7).map { |day| pluggy_entry("old-#{day}", Date.new(2026, 12, day)) }
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy", level: "warn").count }, +1 do
+      assert_equal PluggyAccount::Transactions::Reconciler::REMOVAL_CAP_MINIMUM, reconcile
+    end
+    assert_equal 2, stale.count { |entry| Entry.exists?(entry.id) }
+
+    assert_equal 2, reconcile
+  end
+
   test "a suggested transfer match does not keep the stale leg" do
     stale = pluggy_entry("old-id", Date.new(2026, 12, 6))
     payment = @account.family.accounts.create!(name: "Conta", balance: 0, currency: "USD", accountable: Depository.new)
