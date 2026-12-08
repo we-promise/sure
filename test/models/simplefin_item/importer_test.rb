@@ -432,6 +432,56 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "an older request preserves equal ranked corrections while adding unseen history" do
+    sfa = create_simplefin_account("synthetic_stale_correction", "Checking", "checking", 100)
+    now = Time.current.change(usec: 0)
+    current = { id: "synthetic_same_id", posted: 1_700_000_000, transacted_at: 1_699_999_000,
+                pending: false, amount: "-2.00", description: "DIVIDEND RECEIVED SECURITY WITHHELD", memo: "Corrected" }
+    payload = { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                currency: "USD", org: { domain: "fidelity.com" }, transactions: [ current ] }
+    @importer.send(:import_account, payload, requested_at: now)
+    older = current.merge(amount: "-1.00", description: "DIVIDEND RECEIVED SECURITY", memo: "Outdated")
+    history = older.merge(id: "synthetic_unseen_history", posted: 1_600_000_000)
+
+    @importer.send(:import_account, payload.merge(transactions: [ older, history ]), requested_at: now - 1.minute)
+
+    assert_equal [ current.deep_stringify_keys, history.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+    assert_equal now, sfa.account_requested_at
+  end
+
+  [ true, false ].each do |payload_changed|
+    test "locked remerge preserves newer equal ranked rows with payload change #{payload_changed}" do
+      sfa = create_simplefin_account("synthetic_locked_freshness", "Checking", "checking", 100)
+      now = Time.current.change(usec: 0)
+      current = { id: "synthetic_same_id", posted: 1_700_000_000, transacted_at: 1_699_999_000,
+                  pending: false, amount: "-2.00", description: "Current correction", memo: "Current memo" }
+      older = current.merge(amount: "-1.00", description: "Outdated description", memo: "Outdated memo")
+      sfa.update!(account_requested_at: now - 1.minute,
+                  raw_transactions_payload: [ payload_changed ? older : current ])
+      original_merge = @importer.method(:merged_transaction_payload)
+      injected = false
+      @importer.define_singleton_method(:merged_transaction_payload) do |*args, **kwargs|
+        result = original_merge.call(*args, **kwargs)
+        unless injected
+          sfa.update!(account_requested_at: now + 1.minute, raw_transactions_payload: [ current ],
+                      name: "Newer account name", current_balance: 200, currency: "EUR")
+          injected = true
+        end
+        result
+      end
+      history = older.merge(id: "synthetic_unseen_history", posted: 1_600_000_000)
+
+      @importer.send(:import_account, { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                                       currency: "USD", transactions: [ older, history ] }, requested_at: now)
+
+      assert_equal [ current.deep_stringify_keys, history.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+      assert_equal now + 1.minute, sfa.account_requested_at
+      assert_equal "Newer account name", sfa.name
+      assert_equal 200, sfa.current_balance
+      assert_equal "EUR", sfa.currency
+    end
+  end
+
   test "protocol v2 Fidelity fund corrections retain dividend direction on resync" do
     account = accounts(:depository)
     sfa = create_simplefin_account("synthetic_real_return", "Brokerage", "investment", 100)
