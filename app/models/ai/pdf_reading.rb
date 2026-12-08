@@ -179,12 +179,15 @@ class Ai::PdfReading
   def answer(generation_class, start: nil, cancelled: nil, accept: ->(_value) { true }, **args)
     attempts = []
     kept = nil
-    each_way(:auto, start:, attempts:, cancelled:, keep: -> { kept }) do |way, units|
-      result = generation_class.new(units:, file:, family:, user:, **args).call(plan: plan_for(way), cancelled:)
+    each_way(:auto, start:, attempts:, cancelled:, keep: -> { kept }) do |way, units, _source, untranscribed_pages|
+      all_pages = untranscribed_pages.blank?
+      result = generation_class.new(units:, file:, family:, user:, all_pages:, **args).call(plan: plan_for(way), cancelled:)
       result.value!
       raise Ai::Error::Upstream, "#{result.remaining.size} of #{units.size} units unanswered after an outage" if result.remaining.any?
 
-      accepted = result.skipped.empty? && accept.call(result.value)
+      # A blank text-layer page can be a scan, and an OCR page no route read is missing too: the
+      # answer can't be the whole document's.
+      accepted = result.skipped.empty? && all_pages && accept.call(result.value)
       attempts << { way:, passed: accepted }
       outcome = Outcome.new(value: result.value, way:, route: result.route, checks: Accepted.new(accepted), attempts:)
       return outcome if accepted

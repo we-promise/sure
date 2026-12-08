@@ -20,6 +20,19 @@ class TransactionCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @entry.account.family, { transaction_ids: [ @transaction.id ] } ])
   end
 
+  test "picking the category the transaction already has makes it the user's" do
+    category = categories(:income)
+    @transaction.enrich_attribute(:category_id, category.id, source: "ai")
+    @transaction.lock_attr!(:category_id)
+    assert_not @transaction.reload.category_set_by_user?
+
+    patch transaction_category_url(@entry),
+      params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: @transaction.id, category_id: category.id } } },
+      as: :turbo_stream
+
+    assert @transaction.reload.category_set_by_user?
+  end
+
   test "assigning a category touches its last_used_at" do
     category = categories(:income)
     assert_nil category.last_used_at

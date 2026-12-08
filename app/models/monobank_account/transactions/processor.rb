@@ -128,7 +128,10 @@ class MonobankAccount::Transactions::Processor
       protected_count = 0
 
       stale_pending_entries.includes(:entryable).find_each do |entry|
-        if entry.protected_from_sync?
+        # A receipt the hold claimed outlives it: it waits for the booking instead.
+        if entry.claimed_receipt?
+          entry.release_receipt_claim!("monobank")
+        elsif entry.protected_from_sync?
           clear_pending_flag(entry)
           protected_count += 1
         else
