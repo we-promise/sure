@@ -1066,7 +1066,7 @@ Langfuse helps you:
 
 ### Setup
 
-1. Create a free account at [Langfuse Cloud](https://cloud.langfuse.com/) or [self-host Langfuse](https://langfuse.com/docs/deployment/self-host)
+1. [Self-host Langfuse](https://langfuse.com/docs/deployment/self-host).
 
 2. Get your API keys from the Langfuse dashboard
 
@@ -1074,12 +1074,12 @@ Langfuse helps you:
    ```bash
    LANGFUSE_PUBLIC_KEY=pk-lf-...
    LANGFUSE_SECRET_KEY=sk-lf-...
-   LANGFUSE_HOST=https://cloud.langfuse.com  # or your self-hosted URL
+   LANGFUSE_HOST=https://langfuse.example.test
    ```
 
 4. Restart Sure
 
-Sure sends completed observations through Langfuse's v4 OpenTelemetry ingestion path. Existing keys and host settings still apply. See the [Langfuse migration and validation notes](langfuse.md#langfuse-v4) before upgrading an existing project.
+Sure sends completed observations through Langfuse's v4 OpenTelemetry ingestion path. All three variables are required. See the [Langfuse guide](langfuse.md).
 
 All LLM operations will now be logged to Langfuse, including:
 - Chat messages and responses
@@ -1120,31 +1120,6 @@ All LLM operations will now be logged to Langfuse, including:
 - User names
 - Unhashed user IDs
 - Account credentials
-
-**For maximum privacy:** Self-host Langfuse on your own infrastructure.
-
-### Tracing modes: content or metadata
-
-AI calls made through Sure's AI transports are traced in one of two modes, never both. Health
-probes aren't traced in either: they carry no family data and run each time an admin opens the
-health page. The mode follows the variables you already set:
-
-| You set | Mode | What leaves the server |
-|---|---|---|
-| `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` | `content` | Prompts, outputs, token usage, the model and endpoint, Sure's error class, and the job's correlation id as the Langfuse session |
-| Only `OTLP_ENDPOINT` (and `OTLP_HEADERS` for authentication) | `metadata` | Model, settings, finish reason, token counts and latency, as OpenTelemetry spans to any OTLP backend (Langfuse, Tempo, Jaeger, OpenObserve). No prompts, tool results or answers |
-| Both | `content`, with a warning in the log | As `content` |
-| Neither | off | Nothing |
-
-```bash
-# metadata mode: cost and latency without sending financial data to a tracing backend
-OTLP_ENDPOINT=https://otel.example.com/v1/traces
-OTLP_HEADERS=Authorization=Basic%20${OTLP_BASIC_AUTH}
-```
-
-`OTLP_HEADERS` uses the OpenTelemetry form, `key=value` pairs separated by commas, with values
-URL-encoded. In `metadata` mode traces lose the endpoint name, Sure's error class and errors
-raised before a request is sent.
 
 ### Usage: one row per request, shown per call
 

@@ -356,7 +356,6 @@ The `/mcp` endpoint is exposed on the same port as the web UI (default 3000). Fo
 **Kubernetes:**
 - Use NetworkPolicies to restrict access to the MCP endpoint
 - Route external agents through Pipelock's MCP reverse proxy
-- See the [Helm chart documentation](../../charts/sure/README.md) for Pipelock ingress setup
 
 ## Production Deployment
 

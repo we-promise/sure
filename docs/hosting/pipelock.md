@@ -238,7 +238,6 @@ pipelock:
     maxUnavailable: 1
 ```
 
-See the [Helm chart README](../../charts/sure/README.md#pipelock-ai-agent-security-proxy) for all configuration options.
 
 ## Pipelock configuration file
 

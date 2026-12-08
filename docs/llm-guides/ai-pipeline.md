@@ -39,7 +39,7 @@ flowchart LR
   `Anthropic::Client.new` or `Faraday.new` anywhere else under `app/models/ai/`.
 - **Use RubyLLM's public API only**: `RubyLLM.context`, `Context#chat`/`#embed`,
   `Chat#generate`, the `with_*` setters, `RubyLLM::Tool`, `RubyLLM.workflow`,
-  `RubyLLM.with_owner`, `RubyLLM::OpenTelemetry.enable`. Nothing marked `:nodoc:`.
+  `RubyLLM.with_owner`. Nothing marked `:nodoc:`.
   `test/architecture/ai_transport_contract_test.rb` lists the surface Sure uses.
 - **RubyLLM never retries.** Every context has `max_retries = 0`; `Ai::Transport::Base#attempt`
   retries rate limits, 5xx and timeouts up to the endpoint's `max_retries`. RubyLLM retries

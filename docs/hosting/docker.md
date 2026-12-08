@@ -39,7 +39,7 @@ Make sure you are in the directory you just created and run the following comman
 
 ```bash
 # Download the sample compose.yml file from the GitHub repository
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
+curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/giacomoplos/sure/main/compose.example.yml
 ```
 
 This command will do the following:
@@ -62,12 +62,10 @@ In order to configure the app, you will need to create a file called `.env`, whi
 To do this, you should get our .env.example as a starting point:
 
 ```bash
-[ -e .env ] || (umask 077 && curl --fail --location --silent --show-error --output .env https://raw.githubusercontent.com/we-promise/sure/main/.env.example)
+[ -e .env ] || (umask 077 && curl --fail --location --silent --show-error --output .env https://raw.githubusercontent.com/giacomoplos/sure/main/.env.example)
 ```
 
 The command does nothing if `.env` already exists, and creates it readable only by you. An existing `.env` keeps its permissions; run `chmod 600 .env` to restrict it. Upgrading an install that is already running? Don't download `.env.example`; see [Upgrading an install that is already running](#upgrading-an-install-that-is-already-running-keep-your-secret_key_base).
-
-Optional linked-account balance anchoring is documented separately; see [Linked-account balance anchoring](balance-anchors.md) before enabling `BALANCE_REUSE_EXPLAINED_ANCHOR`.
 
 #### Generate the app secret key
 
@@ -388,9 +386,9 @@ Sure ships with a separate compose file for AI-related features: `compose.exampl
 
 ```bash
 # Download both compose files
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
-curl --fail --location --silent --show-error --output compose.ai.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.ai.yml
-curl --fail --location --silent --show-error --output pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
+curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/giacomoplos/sure/main/compose.example.yml
+curl --fail --location --silent --show-error --output compose.ai.yml https://raw.githubusercontent.com/giacomoplos/sure/main/compose.example.ai.yml
+curl --fail --location --silent --show-error --output pipelock.example.yaml https://raw.githubusercontent.com/giacomoplos/sure/main/pipelock.example.yaml
 
 # Set SECRET_KEY_BASE in .env first, as in Step 3 above. Existing install: keep the key
 # it runs with (see "Upgrading an install that is already running" below)
@@ -511,19 +509,15 @@ The value only reaches the worker if your compose file passes it: the current `c
 
 ## How to update your app
 
-The mechanism that updates your self-hosted Sure app is the GHCR (Github Container Registry) Docker image that you see in the `compose.yml` file:
+The Compose examples pull `ghcr.io/giacomoplos/sure:latest`. A push to `main` publishes
+`latest` and `sha-<commit>`. A `v*` Git tag publishes `<version>` without the leading
+`v`, along with `sha-<commit>`. Set `SURE_IMAGE` if you publish the image in another
+GHCR repository and `SURE_IMAGE_TAG` to pin a specific version.
 
-```yml
-image: ghcr.io/we-promise/sure:${SURE_IMAGE_TAG:-stable}
-```
-
-We recommend using one of the following images, but you can pin your app to whatever version you'd like (see [packages](https://github.com/we-promise/sure/pkgs/container/sure)):
-
-- `ghcr.io/we-promise/sure:latest` (latest `alpha`)
-- `ghcr.io/we-promise/sure:stable` (latest release)
-
-Release candidates require an explicit version tag such as `2026.11.30-rc.1`;
-they do not update either `latest` or `stable`.
+> Before pointing this fork at an upstream database, back it up. Docker runs database
+> preparation on web startup. On an existing upstream database, the cleanup migration
+> permanently removes bank and broker connection records, provider sync history and
+> billing records. It detaches account links and keeps accounts, entries and holdings.
 
 By default, your app _will NOT_ automatically update. Take a backup first (see below), then run:
 
@@ -621,7 +615,7 @@ After that, you can promote other users at `/admin/users`. See section 3.5 of th
 
 ## How to change which updates your app receives
 
-Set `SURE_IMAGE_TAG` in your `.env` file to a channel (`stable`, `latest`) or a specific version (for example `0.7.4`):
+Set `SURE_IMAGE_TAG` in your `.env` file to `latest`, a release version or `sha-<commit>`:
 
 ```bash
 SURE_IMAGE_TAG=0.7.4
@@ -743,7 +737,7 @@ For scripts, pass the answers as options: `sh restore.sh --target ~/sure-restore
 You can also run backups with the script on its own, without the `backup` service and without editing `compose.yml`. That's the way to back up and restore Sure 0.7.5 and older, whose images don't include the script, and it suits anyone who prefers to keep the script outside the image. Download it once next to `compose.yml`:
 
 ```bash
-curl --fail --location --silent --show-error --output sure-backup https://raw.githubusercontent.com/we-promise/sure/main/bin/sure-backup
+curl --fail --location --silent --show-error --output sure-backup https://raw.githubusercontent.com/giacomoplos/sure/main/bin/sure-backup
 ```
 
 Then, from that folder:
@@ -763,7 +757,7 @@ To take a backup every day without the service, add a cron job on the host, for 
 
 Sure v0.7.5 shipped a `backup` service that ran `bin/db-backup.sh` and uploaded database dumps with rclone. It keeps working until you change it, but it does not back up uploaded files or configuration and cannot restore. To switch:
 
-1. Replace the `backup` service in your `compose.yml` with the `backup` and `backup-offsite` services from the current [`compose.example.yml`](https://github.com/we-promise/sure/blob/main/compose.example.yml).
+1. Replace the `backup` service in your `compose.yml` with the `backup` and `backup-offsite` services from the current [`compose.example.yml`](https://github.com/giacomoplos/sure/blob/main/compose.example.yml).
 2. In `.env`, remove `BACKUP_OVERWRITE`; backups are now kept per version and date. `BACKUP_SCHEDULE` must be a daily time (`minute hour * * *`). `BACKUP_DESTINATION`, `INSTANCE_ID` and the `RCLONE_CONFIG_*` variables now belong to `backup-offsite`.
 3. Start them: `docker compose --profile backup --profile backup-offsite up -d backup backup-offsite`.
 
@@ -780,10 +774,10 @@ If you download the new `bin/db-backup.sh` without updating the compose file, th
 
 Before you change it:
 
-- **Update Sure first, still on PostgreSQL 16.** The upgrade needs a Sure release whose image ships the PostgreSQL 18 tools: `docker compose run --rm --no-deps --entrypoint pg_dump web --version` should print 18 or newer. Set `SURE_IMAGE_TAG` to that release (or `docker compose pull` if you follow `stable`) and run `docker compose up -d` once with your PostgreSQL 16 setup, so Sure migrates the database and records its version. Coming from 0.7.5 or older this step is required; the command stops and tells you if it was skipped.
+- **Update Sure first, still on PostgreSQL 16.** The upgrade needs a Sure release whose image ships the PostgreSQL 18 tools: `docker compose run --rm --no-deps --entrypoint pg_dump web --version` should print 18 or newer. Set `SURE_IMAGE_TAG` to that release (or `docker compose pull` if you follow `latest`) and run `docker compose up -d` once with your PostgreSQL 16 setup, so Sure migrates the database and records its version. Coming from 0.7.5 or older this step is required; the command stops and tells you if it was skipped.
 - **Check the free disk space.** The upgrade keeps the old data until you remove it, writes a backup, and restores a second copy, so it needs about 1.2 times the database's size free in the volume, plus room for the backup (about half the database plus your uploaded files) in `backups/` (or `BACKUP_DIR`). It checks this before it stops Sure.
 
-The image and the volume mount of the `db` service change, and the `db-version-check` service is new. Copy them from the current [`compose.example.yml`](https://github.com/we-promise/sure/blob/main/compose.example.yml), or re-download the file. The image is set once, near the top, and used by both services:
+The image and the volume mount of the `db` service change, and the `db-version-check` service is new. Copy them from the current [`compose.example.yml`](https://github.com/giacomoplos/sure/blob/main/compose.example.yml), or re-download the file. The image is set once, near the top, and used by both services:
 
 ```yaml
 x-db-image: &db_image postgres:18               # was postgres:16
@@ -797,7 +791,7 @@ x-db-image: &db_image postgres:18               # was postgres:16
 `db-version-check` runs before the database, from the same image, and checks that the data in the volume belongs to that PostgreSQL version. If you start Sure at this point, it stops with a message rather than letting PostgreSQL 18 start on (or beside) the old data. Your data is untouched. Run the upgrade from the folder with your `compose.yml`:
 
 ```bash
-curl --fail --location --silent --show-error --output sure-backup https://raw.githubusercontent.com/we-promise/sure/main/bin/sure-backup
+curl --fail --location --silent --show-error --output sure-backup https://raw.githubusercontent.com/giacomoplos/sure/main/bin/sure-backup
 sh sure-backup upgrade-postgres
 ```
 
@@ -868,7 +862,6 @@ docker compose up -d
 
 The restore reports that your role and database already exist; that is expected. Keep the old volume until you have checked the result.
 
-The Helm chart is not affected: there the PostgreSQL version comes from the CloudNativePG operator.
 
 ## Encrypting sensitive data
 
