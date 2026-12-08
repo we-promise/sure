@@ -124,17 +124,32 @@ while the certificate is issued; the log shows `got cert` when it is done.
   [#6289](https://github.com/we-promise/sure/issues/6289) is fixed, change
   `http://` to `https://` in the address bar when you open one.
 - **Passkeys**: a passkey works only on the one domain it was registered for.
-  When `WEBAUTHN_RP_ID` is not set, Sure uses `APP_DOMAIN`, or `localhost` if
-  that is empty too. So setting `APP_DOMAIN` to the Tailscale name moves
-  passkeys from `localhost` to that name, and passkeys already registered on
-  `localhost` stop working, even on `localhost`. To keep them, set
-  `WEBAUTHN_RP_ID=localhost` and
-  `WEBAUTHN_ALLOWED_ORIGINS=http://localhost:3000` before changing
-  `APP_DOMAIN`; passkeys then work only on `localhost`, not on the Tailscale
-  name. To use passkeys on the Tailscale name instead, set
-  `WEBAUTHN_RP_ID=sure.<tailnet>.ts.net` and
-  `WEBAUTHN_ALLOWED_ORIGINS=https://sure.<tailnet>.ts.net`, and register them
-  again there. See [WebAuthn MFA Configuration](webauthn.md).
+  When `WEBAUTHN_RP_ID` is not set, Sure uses the RP ID from Rails
+  credentials if there is one, then `APP_DOMAIN`, then `localhost`. So setting
+  `APP_DOMAIN` to the Tailscale name can move passkeys from `localhost` to that
+  name, and passkeys already registered on `localhost` stop working, even on
+  `localhost`.
+
+  To choose explicitly, first make `compose.yml` pass the settings to the
+  containers by adding them to the `x-rails-env` anchor (the example file
+  doesn't):
+
+  ```yaml
+  WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+  WEBAUTHN_ALLOWED_ORIGINS: ${WEBAUTHN_ALLOWED_ORIGINS:-}
+  ```
+
+  Then set them in `.env` and run `docker compose up -d`, before changing
+  `APP_DOMAIN`:
+
+  - To keep existing passkeys (they then work only on `localhost`, not on the
+    Tailscale name): `WEBAUTHN_RP_ID=localhost` and
+    `WEBAUTHN_ALLOWED_ORIGINS=http://localhost:3000`.
+  - To use passkeys on the Tailscale name instead, and register them again
+    there: `WEBAUTHN_RP_ID=sure.<tailnet>.ts.net` and
+    `WEBAUTHN_ALLOWED_ORIGINS=https://sure.<tailnet>.ts.net`.
+
+  See [WebAuthn MFA Configuration](webauthn.md).
 - <a id="only-through-tailscale"></a>**Only through Tailscale**: to stop other
   machines on your network, or the internet on a public server, from reaching
   port 3000, change the `web` port mapping to
