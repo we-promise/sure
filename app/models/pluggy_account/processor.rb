@@ -103,12 +103,21 @@ class PluggyAccount::Processor
       )
     end
 
+    # A movement that fails to import clears the container's window, so the
+    # next sync reads its movements in full again.
     def process_investments
       PluggyAccount::Investments::HoldingsProcessor.new(pluggy_account).process
-      PluggyAccount::Investments::ActivitiesProcessor.new(pluggy_account).process
+      counts = PluggyAccount::Investments::ActivitiesProcessor.new(pluggy_account).process
       PluggyAccount::Investments::FixedIncomePricer.new(pluggy_account).price
       upsert_investment_balance
       account.broadcast_sync_complete
+
+      if counts[:failed].to_i > 0
+        pluggy_account.update!(last_activities_sync: nil)
+        capture_failure("Pluggy could not import #{counts[:failed]} investment movements for account #{pluggy_account.id}", failed: counts[:failed])
+        return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: counts[:failed], total: counts.values.sum) }
+      end
+
       { holdings: true }
     end
 
@@ -136,6 +145,6 @@ class PluggyAccount::Processor
         currency: pluggy_account.currency || account.currency
       )
       account.save!
-      account.set_current_balance(balance)
+      account.set_current_balance(balance, schedule_sync: false)
     end
 end

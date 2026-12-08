@@ -121,9 +121,9 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
   end
 
-  test "investment movements are read in full until the account holds Pluggy trades, then from shortly before the last sync" do
+  test "investment movements are read in full until the account holds Pluggy trades, then from shortly before they were last all read" do
     travel_to Time.zone.parse("2026-12-07 12:00")
-    @pluggy_item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-06 10:00"))
+    @pluggy_item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-07 11:00"))
     container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL")
     account = @pluggy_item.family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
     AccountProvider.create!(account: account, provider: container)
@@ -136,7 +136,7 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     account.entries.create!(name: "Compra", date: Date.new(2026, 11, 1), amount: 10, currency: "BRL", source: "pluggy", external_id: "itx-old",
                             entryable: Trade.new(security: securities(:aapl), qty: 1, price: 10, currency: "BRL"))
     stub_investment_import
-    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: Date.new(2026, 10, 7)).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: Date.new(2026, 10, 8)).returns([])
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
   end
 
@@ -151,6 +151,7 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     container = @pluggy_item.pluggy_accounts.find_by(account_id: "synthetic-investment-#{@pluggy_item.id}")
     assert_equal 1, container.raw_holdings_payload.size
     assert_empty container.raw_activities_payload
+    assert_nil container.last_activities_sync, "the next sync reads the movements again"
   end
 
   test "money a bank account reserves becomes an account of its own, and one no longer reported drops to zero" do
@@ -262,6 +263,7 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     stale = @pluggy_item.pluggy_accounts.create!(account_id: "acc-fail", name: "Conta", account_type: "BANK", currency: "BRL",
                                                  raw_transactions_payload: [ { "id" => "tx-1" } ])
     @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_investments).returns([])
     @provider.expects(:get_accounts).returns([ { "id" => "acc-fail", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 } ])
     @provider.expects(:get_account_transactions).raises(Provider::Pluggy::Error.new("too long", :incomplete_pagination))
 

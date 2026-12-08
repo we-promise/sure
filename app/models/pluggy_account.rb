@@ -140,8 +140,10 @@ class PluggyAccount < ProviderAccount
     update!(raw_holdings_payload: holdings, last_holdings_sync: Time.current)
   end
 
-  def upsert_pluggy_activities_snapshot!(activities)
-    update!(raw_activities_payload: activities, last_activities_sync: Time.current)
+  # last_activities_sync moves on only when every investment's movements were
+  # read; it is where the next sync reads from.
+  def upsert_pluggy_activities_snapshot!(activities, complete: true)
+    update!(raw_activities_payload: activities, **(complete ? { last_activities_sync: Time.current } : {}))
   end
 
   private

@@ -51,7 +51,8 @@ class PluggyItem::Importer
         # snapshot from jumping accounts on a /accounts reorder.
         if acc["id"] == container_id
           pluggy_account.upsert_pluggy_holdings_snapshot!(investments_data)
-          pluggy_account.upsert_pluggy_activities_snapshot!(investment_transactions(investments_data, pluggy_account))
+          activities, complete = investment_transactions(investments_data, pluggy_account)
+          pluggy_account.upsert_pluggy_activities_snapshot!(activities, complete: complete)
         end
 
         result[:imported] << pluggy_account.id
@@ -152,14 +153,19 @@ class PluggyItem::Importer
     # Pluggy investment transaction does not name the investment it belongs to.
     # An investment whose movements cannot be read is left out of this sync's
     # snapshot; its holding is still imported.
+    # The movements of every investment, and whether all of them could be
+    # read. One that could not is skipped, and the container's window is not
+    # moved on, so the next sync reads it again.
     def investment_transactions(investments_data, container)
       date_from = investment_transactions_date_from(container)
-      investments_data.flat_map do |investment|
+      complete = true
+      activities = investments_data.flat_map do |investment|
         @pluggy_provider.get_investment_transactions(investment_id: investment["id"], date_from: date_from)
           .map { |transaction| transaction.to_h.merge("investmentId" => investment["id"]) }
       rescue Provider::Pluggy::AuthenticationError
         raise
       rescue Provider::Pluggy::Error => e
+        complete = false
         DebugLogEntry.capture(
           category: "provider_sync_error",
           level: "warn",
@@ -171,19 +177,21 @@ class PluggyItem::Importer
         )
         []
       end
+      [ activities, complete ]
     end
 
-    # As #transactions_date_from, but an investment account's history counts
-    # as imported only once it holds Pluggy trades: its balance valuations are
-    # there from the first sync.
+    # As #transactions_date_from, from the last time the container's
+    # movements were all read and imported. An investment account's history
+    # counts as imported only once it holds Pluggy trades: its balance
+    # valuations are there from the first sync.
     def investment_transactions_date_from(container)
       return @sync_start_date.to_date if @sync_start_date.present?
 
-      last_synced_at = @pluggy_item.last_synced_at
+      synced_at = container.last_activities_sync
       account = container.current_account
-      return if last_synced_at.nil? || account.nil? || !account.entries.where(source: "pluggy", entryable_type: "Trade").exists?
+      return if synced_at.nil? || account.nil? || !account.entries.where(source: "pluggy", entryable_type: "Trade").exists?
 
-      last_synced_at.to_date - TRANSACTIONS_LOOKBACK
+      synced_at.to_date - TRANSACTIONS_LOOKBACK
     end
 
     def investment_account?(acc)
@@ -292,7 +300,8 @@ class PluggyItem::Importer
       }
       pluggy_account = PluggyAccount.upsert_from_pluggy!(synthetic_hash, pluggy_item: @pluggy_item)
       pluggy_account.upsert_pluggy_holdings_snapshot!(investments_data)
-      pluggy_account.upsert_pluggy_activities_snapshot!(investment_transactions(investments_data, pluggy_account))
+      activities, complete = investment_transactions(investments_data, pluggy_account)
+      pluggy_account.upsert_pluggy_activities_snapshot!(activities, complete: complete)
       pluggy_account
     end
 

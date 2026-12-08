@@ -98,6 +98,25 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     assert result[:holdings]
   end
 
+  test "an investment movement that fails to import is reported and the movements are read in full next time" do
+    @pluggy_account.update!(last_activities_sync: 1.day.ago)
+    @pluggy_account.stubs(:account_type).returns("investment")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
+    @pluggy_account.stubs(:current_balance).returns(0)
+    stub_holdings_relation(sum: 5000.0)
+    @account.expects(:set_current_balance).with(5000.0, schedule_sync: false).returns(true)
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process)
+    PluggyAccount::Investments::ActivitiesProcessor.any_instance.expects(:process).returns(trades: 2, skipped: 0, failed: 1)
+
+    result = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+      result = PluggyAccount::Processor.new(@pluggy_account).process
+    end
+
+    assert result[:error].present?
+    assert_nil @pluggy_account.reload.last_activities_sync
+  end
+
   # Regression: "investimento continua zerado". A Pluggy investment container —
   # especially the synthesized one the Importer builds when /accounts exposes no
   # investment-type row — reports balance 0, so the balance Pluggy exposes must
