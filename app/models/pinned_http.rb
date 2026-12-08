@@ -119,14 +119,22 @@ module PinnedHttp
   end
 
   # Performs a pinned GET request, trying each checked address in turn on
-  # transient connection errors and enforcing an optional +max_bytes+ body cap.
+  # transient connection errors, enforcing an overall monotonic +timeout+
+  # deadline across retries/streaming, and enforcing an optional +max_bytes+ cap.
   def get(url, schemes: %w[https], allow_address: nil, resolver: nil, timeout: 5, headers: {}, max_bytes: nil, client: Client)
     addresses = checked_addresses(url, schemes: schemes, resolver: resolver, allow_address: allow_address)
+    deadline = timeout ? monotonic_time + timeout : nil
     last_error = nil
 
     addresses.each do |address|
-      options = request_options(url, address: address, timeout: timeout, headers: headers)
-      return perform_get(client, url, options, max_bytes: max_bytes)
+      remaining = remaining_timeout(deadline)
+      if remaining && remaining <= 0
+        last_error ||= Net::ReadTimeout.new("Request exceeded timeout")
+        break
+      end
+
+      options = request_options(url, address: address, timeout: remaining, headers: headers)
+      return perform_get(client, url, options, max_bytes: max_bytes, deadline: deadline)
     rescue *CONNECTION_ERRORS => e
       last_error = e
     end
@@ -134,15 +142,17 @@ module PinnedHttp
     raise last_error
   end
 
-  def perform_get(client, url, options, max_bytes:)
-    if max_bytes
+  def perform_get(client, url, options, max_bytes:, deadline: nil)
+    if max_bytes || deadline
       body = +""
       response = client.get(url, **options, stream_body: true) do |fragment|
+        raise Net::ReadTimeout, "Request exceeded timeout" if deadline && monotonic_time > deadline
+
         body << fragment.to_s
-        raise ResponseTooLargeError, "Response exceeded #{max_bytes} bytes" if body.bytesize > max_bytes
+        raise ResponseTooLargeError, "Response exceeded #{max_bytes} bytes" if max_bytes && body.bytesize > max_bytes
       end
       actual_body = body.empty? ? response.body.to_s : body
-      raise ResponseTooLargeError, "Response exceeded #{max_bytes} bytes" if actual_body.bytesize > max_bytes
+      raise ResponseTooLargeError, "Response exceeded #{max_bytes} bytes" if max_bytes && actual_body.bytesize > max_bytes
 
       Response.new(code: response.code, headers: response.headers || {}, body: actual_body)
     else
@@ -151,4 +161,16 @@ module PinnedHttp
     end
   end
   private_class_method :perform_get
+
+  def remaining_timeout(deadline)
+    return nil unless deadline
+
+    deadline - monotonic_time
+  end
+  private_class_method :remaining_timeout
+
+  def monotonic_time
+    Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+  private_class_method :monotonic_time
 end

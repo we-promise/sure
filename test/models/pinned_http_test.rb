@@ -149,4 +149,18 @@ class PinnedHttpTest < ActiveSupport::TestCase
       PinnedHttp.get("https://example.com/client.json", resolver: resolver, client: client, max_bytes: 100)
     end
   end
+
+  test "get enforces an overall monotonic deadline across streamed chunks" do
+    resolver = ->(_host) { [ "93.184.216.34" ] }
+    PinnedHttp.stubs(:monotonic_time).returns(100.0, 100.1, 106.0)
+    client = Object.new
+    client.define_singleton_method(:get) do |_url, **_opts, &block|
+      block.call("chunk")
+      OpenStruct.new(code: 200, headers: {}, body: "")
+    end
+
+    assert_raises(Net::ReadTimeout) do
+      PinnedHttp.get("https://example.com/client.json", resolver: resolver, client: client, timeout: 5)
+    end
+  end
 end

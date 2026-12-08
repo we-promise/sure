@@ -21,6 +21,7 @@ class Oauth::ClientIdMetadataResolverTest < ActiveSupport::TestCase
   test "valid_client_id_url? accepts valid https URLs with a non-root path" do
     assert Oauth::ClientIdMetadataResolver.valid_client_id_url?("https://claude.ai/oauth/client.json")
     assert Oauth::ClientIdMetadataResolver.valid_client_id_url?("https://client.example.com/metadata?v=1")
+    assert Oauth::ClientIdMetadataResolver.valid_client_id_url?("https://client.example.com/@org/client.json")
   end
 
   test "valid_client_id_url? rejects invalid, root, fragment, userinfo, and dot-segment URLs" do
@@ -33,11 +34,13 @@ class Oauth::ClientIdMetadataResolverTest < ActiveSupport::TestCase
       "https://claude.ai/",
       "https://claude.ai/oauth/client.json#frag",
       "https://user:pass@claude.ai/oauth/client.json",
+      "https://@claude.ai/oauth/client.json",
       "https://claude.ai/oauth/../client.json",
       "https://claude.ai/oauth/./client.json",
       "https://claude.ai/oauth/%2e%2e/client.json",
       " https://claude.ai/oauth/client.json ",
       "https://claude.ai/oauth/client\n.json",
+      "https://claude.ai/\xFF/client.json".b.force_encoding(Encoding::UTF_8),
       "https://claude.ai/#{'a' * 2050}"
     ]
 
@@ -64,6 +67,7 @@ class Oauth::ClientIdMetadataResolverTest < ActiveSupport::TestCase
       @client_id,
       has_entries(
         schemes: %w[https],
+        allow_address: NetworkAddress.method(:public?),
         timeout: Oauth::ClientIdMetadataResolver::FETCH_TIMEOUT,
         max_bytes: Oauth::ClientIdMetadataResolver::MAX_RESPONSE_BYTES,
         headers: { "Accept" => "application/json" }
@@ -120,17 +124,19 @@ class Oauth::ClientIdMetadataResolverTest < ActiveSupport::TestCase
     assert_equal :response_too_large, error.code
   end
 
-  test "resolve translates malformed HTTP responses into cached fetch_failed errors" do
-    cache = ActiveSupport::Cache::MemoryStore.new
-    fetcher = mock("fetcher")
-    fetcher.expects(:get).once.raises(Net::HTTPBadResponse, "wrong status line")
+  test "resolve translates malformed HTTP and decompression errors into cached fetch_failed errors" do
+    [ Net::HTTPBadResponse.new("wrong status line"), Zlib::DataError.new("invalid gzip") ].each do |exception|
+      cache = ActiveSupport::Cache::MemoryStore.new
+      fetcher = mock("fetcher")
+      fetcher.expects(:get).once.raises(exception)
 
-    2.times do
-      error = assert_raises(Oauth::ClientIdMetadataResolver::Error) do
-        Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: cache, fetcher: fetcher)
+      2.times do
+        error = assert_raises(Oauth::ClientIdMetadataResolver::Error) do
+          Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: cache, fetcher: fetcher)
+        end
+
+        assert_equal :fetch_failed, error.code
       end
-
-      assert_equal :fetch_failed, error.code
     end
   end
 
@@ -305,6 +311,28 @@ class Oauth::ClientIdMetadataResolverTest < ActiveSupport::TestCase
     travel 25.hours do
       Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: long_cache, fetcher: long_fetcher)
     end
+
+    # Extension directives like x-max-age do not shadow max-age.
+    ext_cache = ActiveSupport::Cache::MemoryStore.new
+    ext_fetcher = mock("ext_fetcher")
+    ext_fetcher.expects(:get).twice.returns(json_response(@valid_doc, cache_control: "x-max-age=86400, max-age=600"))
+
+    Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: ext_cache, fetcher: ext_fetcher)
+    travel 9.minutes do
+      Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: ext_cache, fetcher: ext_fetcher)
+    end
+    travel 11.minutes do
+      Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: ext_cache, fetcher: ext_fetcher)
+    end
+  end
+
+  test "resolve skips caching when origin responds with Cache-Control no-store" do
+    cache = ActiveSupport::Cache::MemoryStore.new
+    fetcher = mock("fetcher")
+    fetcher.expects(:get).twice.returns(json_response(@valid_doc, cache_control: "no-store"))
+
+    Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: cache, fetcher: fetcher)
+    Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: cache, fetcher: fetcher)
   end
 
   test "resolve briefly caches failed fetches for 1 minute without extending TTL on hit" do

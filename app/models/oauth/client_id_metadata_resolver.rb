@@ -31,7 +31,7 @@ module Oauth::ClientIdMetadataResolver
   module_function
 
   def cimd_client_id?(client_id)
-    client_id.is_a?(String) && client_id.start_with?("https://")
+    client_id.is_a?(String) && client_id.valid_encoding? && client_id.start_with?("https://")
   end
 
   # Validates that +client_id+ is a well-formed HTTPS URL with a non-root path,
@@ -41,6 +41,9 @@ module Oauth::ClientIdMetadataResolver
     return false if client_id.bytesize > MAX_CLIENT_ID_LENGTH
     return false unless client_id == client_id.strip
     return false if client_id.match?(/[[:cntrl:]]/)
+
+    authority = client_id.delete_prefix("https://").split(%r{[/?#]}, 2).first
+    return false if authority.blank? || authority.include?("@")
 
     uri = URI.parse(client_id)
     return false unless uri.is_a?(URI::HTTPS)
@@ -82,18 +85,20 @@ module Oauth::ClientIdMetadataResolver
       raise
     end
 
-    cache.write(
-      key,
-      {
-        status: "ok",
-        client_id: metadata.client_id,
-        client_name: metadata.client_name,
-        display_name: metadata.display_name,
-        redirect_uris: metadata.redirect_uris,
-        host: metadata.host
-      },
-      expires_in: cache_ttl_for(response.headers)
-    )
+    unless cache_no_store?(response.headers)
+      cache.write(
+        key,
+        {
+          status: "ok",
+          client_id: metadata.client_id,
+          client_name: metadata.client_name,
+          display_name: metadata.display_name,
+          redirect_uris: metadata.redirect_uris,
+          host: metadata.host
+        },
+        expires_in: cache_ttl_for(response.headers)
+      )
+    end
 
     metadata
   end
@@ -123,7 +128,7 @@ module Oauth::ClientIdMetadataResolver
     raise Error.new("Client metadata document exceeds size limit", :response_too_large)
   rescue PinnedHttp::InvalidUrlError
     raise Error.new("Invalid CIMD client_id URL", :invalid_client_id)
-  rescue PinnedHttp::UnresolvableHostError, *PinnedHttp::CONNECTION_ERRORS, OpenSSL::SSL::SSLError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError, HTTParty::Error
+  rescue PinnedHttp::UnresolvableHostError, *PinnedHttp::CONNECTION_ERRORS, OpenSSL::SSL::SSLError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError, Zlib::Error, HTTParty::Error
     raise Error.new("Failed to fetch client metadata document", :fetch_failed)
   end
   private_class_method :fetch_document
@@ -193,13 +198,24 @@ module Oauth::ClientIdMetadataResolver
   end
   private_class_method :json_content_type?
 
+  def cache_control_directives(headers)
+    header_value(headers, "cache-control").to_s.split(",").map(&:strip).reject(&:empty?)
+  end
+  private_class_method :cache_control_directives
+
+  def cache_no_store?(headers)
+    cache_control_directives(headers).any? { |directive| directive.downcase == "no-store" }
+  end
+  private_class_method :cache_no_store?
+
   def cache_ttl_for(headers)
-    cache_control = header_value(headers, "cache-control").to_s
-    if (match = cache_control.match(/\bmax-age\s*=\s*(\d+)\b/i))
-      match[1].to_i.seconds.clamp(MIN_CACHE_TTL, MAX_CACHE_TTL)
-    else
-      DEFAULT_CACHE_TTL
+    cache_control_directives(headers).each do |directive|
+      if (match = directive.match(/\Amax-age\s*=\s*(\d+)\z/i))
+        return match[1].to_i.seconds.clamp(MIN_CACHE_TTL, MAX_CACHE_TTL)
+      end
     end
+
+    DEFAULT_CACHE_TTL
   end
   private_class_method :cache_ttl_for
 
