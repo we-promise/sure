@@ -2728,7 +2728,7 @@ Any release can carry breaking changes. Each ships with a migration and an upgra
 ## 19. Delivery
 
 Eight PRs after the spike, the first of them in five parts (2a to 2e), the second in four
-(3a to 3d) and the seventh in four (7a to 7d). Each PR, and each part,
+(3a to 3d), the seventh in four (7a to 7d) and the eighth in two (8a and 8b). Each PR, and each part,
 is its own PR into `main`, merged in order: 2a #4773, 2b #4774, 2c #4775, 2d #4765 and 2e #4771,
 each stacked on the one before. 2a to 2d first shared #4765, because the maintainer wanted fewer
 PRs; at about 18,000 changed lines that was too big to review, so they were split back at the
@@ -2746,6 +2746,21 @@ code, so the two never disagree. That keeps most reviews to one question ("is th
 right?"). A PR is as big as its replacement needs, and a replacement too big to review in one
 piece is split into parts that each replace something whole, as PR 2 is. The principle, and
 that it isn't a ban, is a call by @josh-sanders during development of PR #4440.
+
+**From PR 7 on, each PR or part delivers one thing a user gets** (calls by @josh-sanders,
+2026-12-08, after an outside review of PRs 7 to 9):
+
+- **One outcome.** A reviewer can say in one sentence what an instance admin, a family admin or
+  a member gains. Models, migrations, controllers, views and jobs for that outcome land together;
+  a part is never split by layer.
+- **A line budget, as a guide.** About 1,000 to 3,000 lines of new production code, not counting
+  deletions, tests, fixtures, generated files, documentation or locales. A part that's naturally
+  smaller stays whole. One that's measured above the budget is split by user capability, and only
+  where the code it replaces drops out whole, so the principle above still holds.
+- **Done when.** Each part lists the checks it has to pass from the user's side (*Done when*,
+  below), and a PR that changes settings pages carries screenshots.
+- **One stack.** Parts that could be built in parallel are still stacked in order: they share the
+  settings navigation, routes and the settings locale file.
 
 **The first place to stop** is the top of stack #5504: 2c to 2f, 3a, the generation windowing
 (#5521) and the review follow-ups (#5550, #5608), landing together on `main` through
@@ -2984,7 +2999,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    release. PR 7 is the one PR built by layer and by feature at once: tables and a loader, the
    instance pages, and the family's consent page. Split by feature, each part replaces something
    whole and is a place to stop (call by @josh-sanders, 2026-11-23). 7a comes first; 7b and 7c
-   each need only 7a, and can be built in parallel; 7d needs 7b and 7c.
+   each need only 7a, and are stacked in that order; 7d needs 7b and 7c.
    - **7a. Config tables and the config file.** The tables (`ai_endpoints`, `ai_models`,
      `ai_routes`), presets, `Ai::ConfigFile` and `AI_CONFIG`, `ai:export_config`, the data
      migration of UI-stored settings, the version stamp, and the source rule. `Ai::Config` now
@@ -3018,6 +3033,9 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      *Still on old code:* the hostings AI sections edit the old `Setting` fields, loaded into the
      tables; families have no AI features page, and background features run without family
      consent, as before.
+     *Done when:* an install configured by ENV, by the hostings page, or by neither, upgrades
+     without being configured again; `ai:export_config` output loads back unchanged; the web and
+     a worker resolve the same route; a setting owned by `AI_CONFIG` can't be overwritten.
    - **7b. Instance AI pages.** The instance pages (endpoints with presets, models, routes with
      each entry's overrides: JSON mode, prompt, reasoning effort) replace the hostings AI
      sections, and become read-only with "Set by the AI config file" under `AI_CONFIG`. The
@@ -3031,6 +3049,15 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      *What a user gets:* a self-hoster sets up AI on its own pages, with presets, instead of ENV
      and the hostings form.
      *Still on old code:* nothing at instance level; the family side is 7c's.
+     *Done when:* an admin sets up a cloud endpoint from a preset and a local Ollama endpoint,
+     and routes each feature to an ordered list of models; a model without a capability a
+     feature needs can't be picked; a feature with no usable model says so; keys are never
+     shown back; pages owned by `AI_CONFIG` are read-only.
+     Endpoints and routes stay in one part. The hostings AI sections keep an endpoint's key, URL
+     and model together, so endpoints shipped without routes would leave the hostings page editing
+     the model fields meanwhile: one setting in two places. If 7b, once built, is above the line
+     budget, it's split only where a hostings section drops out whole (call by @josh-sanders,
+     2026-12-08).
    - **7c. The family AI features page and consent.** The family AI features page with chat mode
      and each feature's switch and manifest: `families.ai_consents`, the consent migration (an
      `mcp_only` family gets chat switched off, and PR 6's `mcp_only` line goes), member emails,
@@ -3040,37 +3067,62 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      consent test.
      *What a user gets:* a family admin sees and controls which AI features run on the family's
      data, and members are told when a background feature is turned on.
-     *Still on old code:* the shadow rate and the embedding settings, 7d's.
-   - **7d. Shadow runs and embedding settings.** The shadow comparison switch on the AI features
-     page, with `Setting.ai_shadow_rates` replacing `families.categorization_shadow_rate` (section
+     *Still on old code:* the shadow rate, the embedding settings and file retention, 7d's.
+     *Done when:* each feature turns on and off on its own, and turning chat off leaves the rest;
+     consent is stored against the manifest's version, and a changed manifest asks again;
+     members get the email when a background feature is turned on; an `mcp_only` family keeps
+     the behaviour it had.
+   - **7d. Shadow runs, embedding settings and file retention.** The shadow comparison switch on
+     the AI features page, with `Setting.ai_shadow_rates` replacing `families.categorization_shadow_rate` (section
      8.2). Each embedding model carries its search score threshold, for the OpenAI store and
      pgvector alike (default 0.3), and 7d resolves an embedding model whose dimensions don't match
      the chunks table, where 2e fails with `InvalidOutput` (calls by @josh-sanders during
      development of PR #4440). Changing a family's `embed` route leaves the old store's copies in
      place until a family admin confirms re-indexing or deleting them (section 5.5).
+     File retention moved here from PR 8 (call by @josh-sanders, 2026-12-08): it's the family's
+     Documents row, and the re-indexing above is what keeping a file is for.
+
+     **File retention**, on the AI features page's Documents row, set by a family admin
+     (call by @josh-sanders, 2026-11-13). Two switches, defaulting to 3c's behaviour:
+     - **Keep uploaded documents after indexing** (default off). Off, the file of a non-PDF document
+       is purged once the vector store has it, as 3c does. On, it's kept, so 7d's re-indexing
+       (a new embedding model, Documents turned on) covers these documents too, without a new upload.
+     - **Keep statement and PDF import files** (default on, as today). Off, a statement's or PDF
+       import's file is purged once it's processed and indexed. The vault keeps the record, its
+       extracted rows and checks, and the vector store's copy, but loses what reads the file: the
+       download, `get_document_text`, "Read again as…", and re-indexing. `AccountStatement`'s
+       `original_file_attached` validation allows a purged file, and the vault shows "file not
+       kept". The switch's help text lists these before it's turned off.
+
+     Neither switch deletes anything already stored when it's flipped. Turning one off applies to
+     files processed from then on.
+
      *What a user gets:* an admin sets each feature's shadow rate and each embedding model's
-     threshold, and a family keeps control of its documents when its embedding route changes.
+     threshold, and a family keeps control of its documents, and their files, when its embedding
+     route changes.
      *Still on old code:* nothing; from here every process reads the same rows.
-8. **Health and settings pages.** The health page (lanes, down marks, AI threads per worker,
-   rates, the context window check, "Copy diagnostics"), each row's status on the AI features
-   page with the "AI unavailable" banner, the categorization page, and the prompts (behind
-   "Advanced") and usage pages moved under `/settings/ai` with redirects. Adds the diagnostics
-   test.
-
-   **File retention**, on the AI features page's Documents row, set by a family admin
-   (call by @josh-sanders, 2026-11-13). Two switches, defaulting to 3c's behaviour:
-   - **Keep uploaded documents after indexing** (default off). Off, the file of a non-PDF document
-     is purged once the vector store has it, as 3c does. On, it's kept, so PR 7's re-indexing
-     (a new embedding model, Documents turned on) covers these documents too, without a new upload.
-   - **Keep statement and PDF import files** (default on, as today). Off, a statement's or PDF
-     import's file is purged once it's processed and indexed. The vault keeps the record, its
-     extracted rows and checks, and the vector store's copy, but loses what reads the file: the
-     download, `get_document_text`, "Read again as…", and re-indexing. `AccountStatement`'s
-     `original_file_attached` validation allows a purged file, and the vault shows "file not
-     kept". The switch's help text lists these before it's turned off.
-
-   Neither switch deletes anything already stored when it's flipped. Turning one off applies to
-   files processed from then on. Needs 7c, for the AI features page.
+     *Done when:* changing the embedding model deletes nothing until a family admin chooses to
+     re-index or delete; a model whose dimensions don't match is caught before indexing; a
+     family turns shadow comparisons on without affecting others, and shadow calls are told apart
+     from real ones in usage; flipping a retention switch deletes nothing already stored.
+8. **Health and settings pages**, in two parts, each its own PR into `main` (call by
+   @josh-sanders, 2026-12-08): health answers "is it working?", usage "what is it doing and
+   costing?".
+   - **8a. Health.** The health page (lanes, down marks, AI threads per worker, rates, the context
+     window check, "Copy diagnostics"), and each row's status on the AI features page with the
+     "AI unavailable" banner. Adds the diagnostics test. Needs 7b, and 7c for the AI features page.
+     *What a user gets:* an admin sees which endpoint, model or lane is down and why a feature
+     can't run.
+     *Done when:* every feature that can't run says why, in words; probes use the same transport
+     settings as real calls; the diagnostics copy carries no keys, headers, family names,
+     prompts, transaction data or local hostnames.
+   - **8b. Usage and the move to `/settings/ai`.** The usage pages, the categorization page, and
+     the prompts (behind "Advanced") moved under `/settings/ai`, with redirects from the old
+     paths. Needs 7b.
+     *What a user gets:* everything AI is under one settings section, and an admin sees what each
+     feature used and cost.
+     *Done when:* usage is grouped by call, with its attempts inside; costs are attributed to a
+     feature and a family; old bookmarks redirect.
 9. **Allowed endpoints, own keys and the member switch.** `families.ai_blocked_endpoint_ids`,
    `ai_endpoint_credentials` and `users.ai_allowed`; the AI features page gains its endpoints
    section, with the allow checkbox, the "use our own key" field with a probe on save and the
@@ -3080,6 +3132,9 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    copied into the other account, or deleted, without a family admin's confirmation. Adds
    `llm_usages.family_key` and the family key test, and extends the consent test with the member
    cases. Needs 7a and 7c.
+   *Done when:* blocking an endpoint affects only that family; a family's own key that fails
+   never falls back to the instance's key; the monthly cost cap stops calls once reached; a
+   member an admin has switched off can't switch AI back on.
 
 **RubyLLM spike criteria.** RubyLLM is adopted under `Ai::Transport::*` only if every item holds
 or has a small fix. Whatever the result, Sure still owns the router, consent, the JSON-mode policy
