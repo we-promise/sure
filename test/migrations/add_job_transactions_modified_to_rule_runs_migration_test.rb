@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261121093556_add_job_transactions_modified_to_rule_runs")
+require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
 
 # Up copies transactions_modified to job_transactions_modified on runs it finds
 # still waiting on their AI jobs, whose transactions_modified holds only what
@@ -40,7 +40,7 @@ class AddJobTransactionsModifiedToRuleRunsMigrationTest < ActiveSupport::TestCas
 
   private
     def migrate(direction)
-      ActiveRecord::Migration.suppress_messages { AddJobTransactionsModifiedToRuleRuns.new.migrate(direction) }
+      ActiveRecord::Migration.suppress_messages { ConsolidateAiPlumbing::AddJobTransactionsModifiedToRuleRuns.new.migrate(direction) }
       RuleRun.reset_column_information
     end
 
