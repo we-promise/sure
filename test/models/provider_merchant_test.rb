@@ -20,6 +20,9 @@ class ProviderMerchantTest < ActiveSupport::TestCase
     assert_not @provider_merchant.customized_by?({ name: "" })
     assert_not @provider_merchant.customized_by?({ website_url: " acme.example " })
     assert_not @provider_merchant.customized_by?({ color: "#4da568" })
+
+    @provider_merchant.update!(website_url: " acme.example ")
+    assert_not @provider_merchant.customized_by?({ website_url: "acme.example" }), "stored padding is not a change"
   end
 
   # Regression: issue #1977. Converting a synced merchant to a family merchant
