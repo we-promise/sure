@@ -113,6 +113,24 @@ class Entry < ApplicationRecord
     joins(:account).where(accounts: { status: [ "draft", "active" ] })
   }
 
+  # Entries that count in income and spending reports: those of visible
+  # accounts, plus a disabled account's entries dated before the day it was
+  # disabled in Time.zone, the same cutoff the net-worth series uses. Requests
+  # and syncs run in the family's zone (Localize, Sync), so that is the
+  # family's day.
+  scope :reportable, -> { joins(:account).where(reportable_sql) }
+
+  def self.reportable_sql(entries_alias = "entries", accounts_alias = "accounts", time_zone: Time.zone)
+    zone = connection.quote(time_zone.tzinfo.name)
+    disabled_at = "COALESCE(#{accounts_alias}.disabled_at, #{accounts_alias}.updated_at)"
+
+    <<~SQL.squish
+      (#{accounts_alias}.status IN ('draft', 'active')
+        OR (#{accounts_alias}.status = 'disabled'
+          AND #{entries_alias}.date < (#{disabled_at} AT TIME ZONE 'UTC' AT TIME ZONE #{zone})::date))
+    SQL
+  end
+
   scope :chronological, -> {
     order(
       date: :asc,

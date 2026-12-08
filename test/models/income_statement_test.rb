@@ -402,6 +402,49 @@ class IncomeStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(200, @family.currency), checking_only_totals.expense_money
   end
 
+  test "a disabled account's entries count until the day it was disabled" do
+    period = Period.last_30_days
+    before = create_transaction(account: @credit_card_account, amount: 50, category: @groceries_category, date: 10.days.ago.to_date)
+    on_cutoff = create_transaction(account: @credit_card_account, amount: 30, category: @groceries_category, date: 5.days.ago.to_date)
+    after = create_transaction(account: @credit_card_account, amount: 70, category: @groceries_category, date: 2.days.ago.to_date)
+    @credit_card_account.disable!
+    @credit_card_account.update_column(:disabled_at, 5.days.ago)
+
+    # Entries dated on or after the disable day (30, 70 and the setup entries) don't count.
+    statement = IncomeStatement.new(@family)
+    assert_equal Money.new(200 + 50, @family.currency), statement.totals_for(period).expense_money
+    assert_equal 200 + 50, statement.daily_expense_series(period: period).sum(&:total)
+
+    # The drill-down lists the same rows the totals count.
+    drill_down_ids = statement.reportable_transactions(period: period).pluck(:id)
+    assert_includes drill_down_ids, before.entryable_id
+    assert_not_includes drill_down_ids, on_cutoff.entryable_id
+    assert_not_includes drill_down_ids, after.entryable_id
+
+    @credit_card_account.mark_for_deletion!
+
+    statement = IncomeStatement.new(@family)
+    assert_equal Money.new(200, @family.currency), statement.totals_for(period).expense_money
+    assert_equal 200, statement.daily_expense_series(period: period).sum(&:total)
+  end
+
+  test "a disabled account's cutoff is the day it was disabled in the family's time zone" do
+    @family.update!(timezone: "America/Los_Angeles")
+    disabled_on = 5.days.ago.to_date
+    create_transaction(account: @credit_card_account, amount: 50, category: @groceries_category, date: disabled_on - 2)
+    create_transaction(account: @credit_card_account, amount: 70, category: @groceries_category, date: disabled_on - 1)
+    @credit_card_account.disable!
+    # 23:30 the evening before in Los Angeles, so that evening's entry is past the cutoff.
+    @credit_card_account.update_column(:disabled_at, Time.utc(disabled_on.year, disabled_on.month, disabled_on.day, 7, 30))
+
+    # Requests and syncs run in the family's zone.
+    Time.use_zone(@family.resolved_time_zone) do
+      statement = IncomeStatement.new(@family)
+      assert_equal Money.new(200 + 50, @family.currency), statement.totals_for(Period.last_30_days).expense_money
+      assert_equal 200 + 50, statement.daily_expense_series(period: Period.last_30_days).sum(&:total)
+    end
+  end
+
   test "totals_for limits totals to transactions carrying any of the tag ids" do
     travel = @family.tags.create!(name: "Travel")
     work = @family.tags.create!(name: "Work")
@@ -448,6 +491,18 @@ class IncomeStatementTest < ActiveSupport::TestCase
     assert_includes eligible_ids, @checking_account.id
     assert_not_includes eligible_ids, tax_advantaged_account.id
     assert_not_includes eligible_ids, excluded_account.id
+  end
+
+  test "eligible_accounts keeps disabled accounts whose history still counts, but not ones being deleted" do
+    create_transaction(account: @credit_card_account, amount: 50, category: @groceries_category, date: 10.days.ago.to_date)
+    create_transaction(account: @loan_account, amount: 50, date: 10.days.ago.to_date)
+    @credit_card_account.disable!
+    @loan_account.mark_for_deletion!
+
+    eligible_ids = IncomeStatement.new(@family).eligible_accounts.pluck(:id)
+
+    assert_includes eligible_ids, @credit_card_account.id
+    assert_not_includes eligible_ids, @loan_account.id
   end
 
   test "calculates median expense" do
