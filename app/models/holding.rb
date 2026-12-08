@@ -729,22 +729,18 @@ class Holding < ApplicationRecord
       blend = held.sum { |row| row.known_cost_basis * row.qty } / held.sum(&:qty)
       return { cost_basis: blend, cost_basis_source: held.first.cost_basis_source, **unlocked } if locks.empty?
 
-      { cost_basis: blend, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: false, **merged_lock(locks) }
+      { cost_basis: blend, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: false, **merged_lock(locks, blend) }
     end
 
-    # What the user stated on the locked rows of a merge, as one lock: the
-    # units each was set for (nil: every unit held, so nil if either is) at
-    # the figure each stated, and the later time, as either lock covers the
-    # trades entered before it was set.
-    def merged_lock(locks)
+    # The lock the survivor states. One lock keeps its own units, figure and
+    # time. Two cannot both fit in one row's lock, and mixing their times would
+    # misjudge which trades either covered, so they become a new lock, set at
+    # the merge, on every unit held at the blend: each row's basis already
+    # applies its own lock, so that is what the user's two figures say now.
+    def merged_lock(locks, blend)
       return locks.first.slice(*RELEASED_LOCK.keys).symbolize_keys if locks.one?
 
-      covered = locks.map { |row| row.cost_basis_locked_qty || row.qty }
-      {
-        cost_basis_locked_qty: (covered.sum if locks.all?(&:cost_basis_locked_qty)),
-        cost_basis_locked_unit_cost: locks.zip(covered).sum { |row, qty| (row.cost_basis_locked_unit_cost || row.cost_basis) * qty } / covered.sum,
-        cost_basis_locked_at: locks.filter_map(&:cost_basis_locked_at).max
-      }
+      { cost_basis_locked_qty: locks.sum(&:qty), cost_basis_locked_unit_cost: blend, cost_basis_locked_at: Time.current }
     end
 
     def forget_derived_answers

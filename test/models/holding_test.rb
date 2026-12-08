@@ -1587,6 +1587,7 @@ class HoldingTest < ActiveSupport::TestCase
     existing.set_manual_cost_basis!(80)
     @amzn.set_manual_cost_basis!(40) # 15 units
 
+    travel 1.minute
     @amzn.remap_security!(new_security)
     existing.reload
 
@@ -1594,7 +1595,7 @@ class HoldingTest < ActiveSupport::TestCase
     assert existing.cost_basis_locked?
     assert_equal "manual", existing.cost_basis_source
     assert_equal [ 20, 50 ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost ], "5 @ 80 and 15 @ 40 as one lock"
-    assert_equal @amzn.cost_basis_locked_at, existing.cost_basis_locked_at, "the later of the two lock times"
+    assert_operator existing.cost_basis_locked_at, :>, @amzn.cost_basis_locked_at, "the new lock is not timed at the merge"
   end
 
   # A carried row holds a copy of an earlier lock, not one the user set here.
