@@ -301,6 +301,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.virtual "end_cash_balance", type: :decimal, precision: 19, scale: 4, as: "((start_cash_balance + ((cash_inflows - cash_outflows) * (flows_factor)::numeric)) + cash_adjustments)", stored: true
     t.virtual "end_non_cash_balance", type: :decimal, precision: 19, scale: 4, as: "(((start_non_cash_balance + ((non_cash_inflows - non_cash_outflows) * (flows_factor)::numeric)) + net_market_flows) + non_cash_adjustments)", stored: true
     t.integer "flows_factor", default: 1, null: false
+    t.boolean "holdings_valued_at_parity", default: false, null: false
     t.decimal "net_market_flows", precision: 19, scale: 4, default: "0.0", null: false
     t.decimal "non_cash_adjustments", precision: 19, scale: 4, default: "0.0", null: false
     t.decimal "non_cash_inflows", precision: 19, scale: 4, default: "0.0", null: false
@@ -1234,13 +1235,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.uuid "account_provider_id"
     t.decimal "amount", precision: 19, scale: 4, null: false
     t.decimal "cost_basis", precision: 19, scale: 4
+    t.boolean "cost_basis_carried", default: false, null: false
     t.boolean "cost_basis_locked", default: false, null: false
+    t.datetime "cost_basis_locked_at"
+    t.decimal "cost_basis_locked_qty", precision: 34, scale: 18
+    t.decimal "cost_basis_locked_unit_cost", precision: 19, scale: 4
     t.string "cost_basis_source"
     t.datetime "created_at", null: false
     t.string "currency", null: false
     t.date "date", null: false
     t.string "external_id"
     t.decimal "price", precision: 19, scale: 4, null: false
+    t.boolean "price_at_parity", default: false, null: false
     t.uuid "provider_security_id"
     t.decimal "qty", precision: 34, scale: 18, null: false
     t.uuid "security_id", null: false
@@ -2262,6 +2268,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.uuid "category_id"
     t.datetime "created_at", null: false
     t.string "currency", null: false
+    t.date "declared_on"
     t.string "dedup_scope", default: "", null: false
     t.uuid "destination_account_id"
     t.integer "end_after_count"
@@ -2437,6 +2444,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.datetime "failed_fetch_at"
     t.integer "failed_fetch_count", default: 0, null: false
     t.date "first_provider_price_on"
+    t.string "first_provider_price_source"
     t.string "industry"
     t.string "kind", default: "standard", null: false
     t.datetime "last_health_check_at"
