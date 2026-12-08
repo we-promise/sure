@@ -10,7 +10,7 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
       { "id" => "inv-cdb", "name" => "CDB Banco", "type" => "FIXED_INCOME", "subtype" => "CDB", "currencyCode" => "BRL" },
       { "id" => "inv-stock", "code" => "PETR4", "name" => "Petrobras", "type" => "EQUITY", "currencyCode" => "BRL" }
     ])
-    @security = Security.create!(ticker: "INV-CDB", name: "CDB Banco")
+    @security = Security.create!(ticker: "INV-CDB", name: "CDB Banco", offline: true)
     @account.entries.create!(name: "CDB Banco", date: Date.new(2026, 1, 1), amount: 1000, currency: "BRL", source: "pluggy", external_id: "buy-1",
                              entryable: Trade.new(security: @security, qty: 1000, price: 1.0, currency: "BRL"))
     @account.holdings.create!(security: @security, date: Date.new(2026, 1, 11), qty: 1000, price: 1.1, amount: 1100, currency: "BRL",
@@ -44,7 +44,7 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
   end
 
   test "a position bought before Pluggy's history starts from its purchase" do
-    bond = Security.create!(ticker: "INV-BOND", name: "Tesouro")
+    bond = Security.create!(ticker: "INV-BOND", name: "Tesouro", offline: true)
     @container.update!(raw_holdings_payload: [
       { "id" => "inv-bond", "name" => "Tesouro", "type" => "FIXED_INCOME", "subtype" => "TREASURY",
         "purchaseDate" => "2026-01-01T00:00:00.000Z", "quantity" => 2, "amountOriginal" => 200 }
@@ -57,5 +57,16 @@ class PluggyAccount::Investments::FixedIncomePricerTest < ActiveSupport::TestCas
     prices = Security::Price.where(security: bond).order(:date)
     assert_equal (Date.new(2026, 1, 2)..Date.new(2026, 1, 4)).to_a, prices.map(&:date)
     assert_in_delta 100 * 1.04**(1.0 / 4), prices.first.price, 0.0001
+  end
+
+  test "a day that gets a known price drops the estimate an earlier sync wrote" do
+    PluggyAccount::Investments::FixedIncomePricer.new(@container).price
+    assert Security::Price.exists?(security: @security, date: Date.new(2026, 1, 6), carried_forward: true)
+
+    @account.entries.create!(name: "CDB Banco", date: Date.new(2026, 1, 6), amount: 108, currency: "BRL", source: "pluggy", external_id: "buy-2",
+                             entryable: Trade.new(security: @security, qty: 100, price: 1.08, currency: "BRL"))
+    PluggyAccount::Investments::FixedIncomePricer.new(@container).price
+
+    assert_not Security::Price.exists?(security: @security, date: Date.new(2026, 1, 6))
   end
 end

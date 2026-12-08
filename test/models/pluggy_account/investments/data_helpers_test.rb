@@ -31,4 +31,18 @@ class PluggyAccount::Investments::DataHelpersTest < ActiveSupport::TestCase
     assert_not listed.reload.offline?
     assert_equal security, @helpers.resolve_security("CDB0123", { "type" => "FIXED_INCOME" }), "found again on the next sync"
   end
+
+  test "an unlisted investment never takes over a market-priced security with the same ticker and no exchange" do
+    online = Security.create!(ticker: "LFT2029", name: "Someone's bond", offline: false)
+
+    security = @helpers.resolve_security("lft2029", { "type" => "FIXED_INCOME", "name" => "Tesouro Selic 2029", "currencyCode" => "BRL" })
+
+    assert_not_equal online, security
+    assert_equal "PLUGGY:LFT2029", security.ticker
+    assert security.offline?
+    online.reload
+    assert_equal "Someone's bond", online.name
+    assert_not online.offline?
+    assert_equal security, @helpers.resolve_security("LFT2029", { "type" => "FIXED_INCOME" }), "found again on the next sync"
+  end
 end

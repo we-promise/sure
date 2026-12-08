@@ -47,6 +47,9 @@ pt-BR:
     errors:
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
       invalid_credentials: A Pluggy não aceitou o client ID e o secret.
+      investments_incomplete:
+        one: "%{count} posição de investimento não pôde ser importada; a próxima sincronização tenta de novo."
+        other: "%{count} posições de investimento não puderam ser importadas; a próxima sincronização tenta de novo."
       item_already_connected: Este Item ID já está conectado.
       item_id_required: Informe o Item ID ou abra o Pluggy Connect.
       item_not_found: A Pluggy não tem um item com este ID para estas credenciais. Verifique o Item ID.

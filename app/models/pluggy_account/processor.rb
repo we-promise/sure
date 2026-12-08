@@ -106,16 +106,20 @@ class PluggyAccount::Processor
     # A movement that fails to import clears the container's window, so the
     # next sync reads its movements in full again.
     def process_investments
-      PluggyAccount::Investments::HoldingsProcessor.new(pluggy_account).process
+      date = Date.current
+      failed_holdings = PluggyAccount::Investments::HoldingsProcessor.new(pluggy_account, date: date).process
       counts = PluggyAccount::Investments::ActivitiesProcessor.new(pluggy_account).process
       PluggyAccount::Investments::FixedIncomePricer.new(pluggy_account).price
-      upsert_investment_balance
+      upsert_investment_balance(date)
       account.broadcast_sync_complete
 
       if counts[:failed].to_i > 0
         pluggy_account.update!(last_activities_sync: nil)
         capture_failure("Pluggy could not import #{counts[:failed]} investment movements for account #{pluggy_account.id}", failed: counts[:failed])
         return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: counts[:failed], total: counts.values.sum) }
+      end
+      if failed_holdings.to_i > 0
+        return { error: I18n.t("pluggy_items.errors.investments_incomplete", count: failed_holdings) }
       end
 
       { holdings: true }
@@ -128,16 +132,18 @@ class PluggyAccount::Processor
     # Coinbase's holdings-value fallback. cash_balance is 0 (the value is invested,
     # none is brokerage cash); re-anchoring keeps the event-sourced ledger + the
     # reverse balance calc in sync so the holdings chart stops reading 0.
-    def upsert_investment_balance
+    def upsert_investment_balance(date)
       # Scope to THIS provider's holdings only (account_provider_id). An Account
       # can carry holdings from multiple providers (or manual entries) when a
       # Pluggy link is added to an account that already had holdings; summing all
       # of them would double-count the non-Pluggy value into the balance. Mirrors
       # HoldingsProcessor's own account_provider_id scoping at l61.
       provider_id = pluggy_account.account_provider&.id
-      holdings_scope = account.holdings.where(date: Date.current)
+      holdings_scope = account.holdings.where(date: date)
       holdings_scope = holdings_scope.where(account_provider_id: provider_id) if provider_id
-      balance = holdings_scope.sum(:amount)
+      # The container holds every investment, so positions in another
+      # currency are converted before they are added up.
+      balance = holdings_scope.to_a.sum(&:amount_in_account_currency)
 
       account.assign_attributes(
         balance: balance,

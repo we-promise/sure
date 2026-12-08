@@ -41,6 +41,26 @@ class PluggyAccount::Investments::ActivitiesProcessorTest < ActiveSupport::TestC
     assert_equal 0, @account.entries.sum(:amount), "the account's cash nets to zero"
   end
 
+  test "a redemption corrected to withhold nothing clears the fee it had" do
+    @container.update!(raw_activities_payload: [ movement("sell-1", "SELL", date: "2026-07-22", quantity: 1000, value: 1.1, amount: 1100, net: 1080) ])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    assert_equal 20, trade_entry("sell-1").trade.fee
+
+    @container.update!(raw_activities_payload: [ movement("sell-1", "SELL", date: "2026-07-22", quantity: 1000, value: 1.1, amount: 1100, net: 1100) ])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    assert_equal 0, trade_entry("sell-1").trade.fee
+  end
+
+  test "a purchase whose trade fails leaves no contribution behind" do
+    @container.update!(raw_activities_payload: [ movement("buy-1", "BUY", date: "2026-01-14", quantity: 1000, value: 1.0, amount: 1000, net: 1000) ])
+    Account::ProviderImportAdapter.any_instance.stubs(:import_trade).raises(ActiveRecord::RecordInvalid)
+
+    counts = PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+
+    assert_equal 1, counts[:failed]
+    assert_empty cash_entries
+  end
+
   test "interest, tax and transfers are not imported" do
     @container.update!(raw_activities_payload: [
       movement("int-1", "INTEREST", date: "2026-07-01", quantity: 0.5, value: 20, amount: 10, net: 10),

@@ -213,14 +213,14 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     def stub_holdings_relation(sum:)
       holdings_relation = stub("HoldingsRelation")
       holdings_relation.stubs(:where).with(date: Date.current).returns(holdings_relation)
-      holdings_relation.stubs(:sum).with(:amount).returns(sum)
+      holdings_relation.stubs(:to_a).returns([ stub(amount_in_account_currency: sum) ])
       @account.stubs(:holdings).returns(holdings_relation)
     end
 
     # Two-level holdings chain for the provider-scoped balance path:
     # `account.holdings.where(date: Date.current)` → date_scoped, then
     # `date_scoped.where(account_provider_id: <id>)` → provider_scoped, then
-    # `.sum(:amount)`. The UNscoped sum on date_scoped returns `unscoped_sum` so a
+    # `.to_a` summed. The UNscoped sum on date_scoped returns `unscoped_sum` so a
     # regression that drops the provider scope would book `unscoped_sum` (8000) into
     # the balance — the test's `expects(balance: provider_scoped_sum)` then fails,
     # which is the regression signal.
@@ -228,8 +228,8 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
       date_scoped = stub("DateScopedHoldings")
       provider_scoped = stub("ProviderScopedHoldings")
       date_scoped.stubs(:where).with(account_provider_id: 42).returns(provider_scoped)
-      date_scoped.stubs(:sum).with(:amount).returns(unscoped_sum)
-      provider_scoped.stubs(:sum).with(:amount).returns(provider_scoped_sum)
+      date_scoped.stubs(:to_a).returns([ stub(amount_in_account_currency: unscoped_sum) ])
+      provider_scoped.stubs(:to_a).returns([ stub(amount_in_account_currency: provider_scoped_sum) ])
       holdings_relation = stub("HoldingsRelation")
       holdings_relation.stubs(:where).with(date: Date.current).returns(date_scoped)
       @account.stubs(:holdings).returns(holdings_relation)

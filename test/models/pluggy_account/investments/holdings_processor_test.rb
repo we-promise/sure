@@ -62,7 +62,8 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
   end
 
   test "skips a holding with no code, isin, or holding id" do
-    fake_adapter = OpenStruct.new(import_holding: ->(**) { raise "should not call" })
+    fake_adapter = mock("adapter")
+    fake_adapter.expects(:import_holding).never
     acct = pluggy_accounts(:one)
     acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
     acct.stubs(:raw_holdings_payload).returns([ { "quantity" => 100, "value" => 10 } ])
@@ -70,8 +71,9 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     assert_nothing_raised { PluggyAccount::Investments::HoldingsProcessor.new(acct).process }
   end
 
-  test "skips a holding with no unit price (no value and no price)" do
-    fake_adapter = OpenStruct.new(import_holding: ->(**) { raise "should not call" })
+  test "skips a holding nothing gives a value for (no amount, no value, no price)" do
+    fake_adapter = mock("adapter")
+    fake_adapter.expects(:import_holding).never
     acct = pluggy_accounts(:one)
     acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
     acct.stubs(:raw_holdings_payload).returns([
@@ -80,5 +82,42 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
     PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
     assert_nothing_raised { PluggyAccount::Investments::HoldingsProcessor.new(acct).process }
+  end
+
+  test "a position with an amount but no units or unit price is still imported" do
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_holding) { |**opts| recorded << opts; true }
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
+    acct.stubs(:raw_holdings_payload).returns([
+      { "id" => "only-amount", "amount" => 500, "currencyCode" => "BRL" },
+      { "id" => "no-value", "quantity" => 4, "amount" => 200, "currencyCode" => "BRL" },
+      { "id" => "no-units", "value" => 25, "amount" => 100, "currencyCode" => "BRL" }
+    ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    PluggyAccount::Investments::HoldingsProcessor.new(acct, date: Date.new(2026, 12, 7)).process
+
+    assert_equal [ [ 1, 500 ], [ 4, 50 ], [ 4, 25 ] ], recorded.map { |r| [ r[:quantity].to_d, r[:price].to_d ] }
+    assert_equal [ 500, 200, 100 ], recorded.map { |r| r[:amount].to_d }
+    assert recorded.all? { |r| r[:date] == Date.new(2026, 12, 7) }, "booked on the day the caller sums them"
+  end
+
+  test "a position that fails to import is counted and logged for support" do
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_holding) { |**| raise ActiveRecord::RecordInvalid }
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
+    acct.stubs(:raw_holdings_payload).returns([ { "id" => "bad", "quantity" => 1, "value" => 10, "currencyCode" => "BRL" } ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    failed = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+      failed = PluggyAccount::Investments::HoldingsProcessor.new(acct).process
+    end
+    assert_equal 1, failed
   end
 end

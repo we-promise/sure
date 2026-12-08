@@ -26,7 +26,14 @@ module PluggyAccount::Investments::DataHelpers
     symbol_data.respond_to?(:[]) && (symbol_data["type"] || symbol_data[:type]).to_s.upcase.in?(LISTED_TYPES)
   end
 
+  # An existing security with the same ticker and no exchange that gets
+  # market prices is someone else's instrument: renaming it and taking it
+  # offline would change it for every account holding it. The Pluggy
+  # position then gets a security of its own, under a prefixed ticker.
+  UNLISTED_TICKER_PREFIX = "PLUGGY:"
+
   def unlisted_security(ticker, symbol_data)
+    ticker = unlisted_ticker(ticker)
     security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil)
     security.name = extract_security_name(symbol_data, ticker)
     security.country_code ||= extract_country_code(symbol_data)
@@ -35,6 +42,11 @@ module PluggyAccount::Investments::DataHelpers
     security
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
     Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil, match_blank_mic: true)
+  end
+
+  def unlisted_ticker(ticker)
+    existing = Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil, match_blank_mic: true)
+    existing.nil? || existing.offline? ? ticker : "#{UNLISTED_TICKER_PREFIX}#{ticker}"
   end
 
   # The name as Pluggy gives it ("CDB - BANCO C6 S.A."), spaces collapsed.
