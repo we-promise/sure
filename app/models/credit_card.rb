@@ -93,19 +93,25 @@ class CreditCard < ApplicationRecord
   end
 
   def available_credit_is_limit?(providers)
-    return available_credit_meaning != "remaining" if providers.empty?
-    return true if providers.any? { |provider|
-      provider.respond_to?(:treat_balance_as_available_credit?) && provider.treat_balance_as_available_credit?
-    }
+    # Reject providers known to store remaining headroom before considering
+    # providers that mark available_credit as a total limit. Known remaining
+    # credit is not safe to reinterpret as capacity.
     return false if simplefin_remaining_credit?(providers)
     return false if providers.any? { |provider| provider.is_a?(BrexAccount) }
     return false if providers.any? { |provider|
       provider.is_a?(EnableBankingAccount) && !provider.treat_balance_as_available_credit?
     }
 
+    if providers.empty?
+      return available_credit_meaning != "remaining"
+    end
+
+    return true if providers.any? { |provider|
+      provider.respond_to?(:treat_balance_as_available_credit?) && provider.treat_balance_as_available_credit?
+    }
+
     # Providers that do not write available_credit must not erase a limit
-    # entered on the credit-card form. Only reject providers known to store
-    # remaining headroom rather than total capacity.
+    # entered on the credit-card form.
     true
   end
 

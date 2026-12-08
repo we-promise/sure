@@ -150,6 +150,35 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil card.credit_limit_money
   end
 
+  test "legacy SimpleFIN remaining credit is rejected before considering an empty provider list" do
+    account = accounts(:credit_card)
+    account.stubs(:account_providers).returns([])
+    account.stubs(:simplefin_account).returns(SimplefinAccount.new(available_balance: nil))
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 7_000
+    card.available_credit_meaning = nil
+    card.credit_limit = nil
+
+    assert_nil card.credit_limit_money
+  end
+
+  test "SimpleFIN remaining credit takes precedence over an available-credit provider mode" do
+    account = accounts(:credit_card)
+    simplefin = SimplefinAccount.new(available_balance: nil)
+    available_credit_mode = EnableBankingAccount.new(treat_balance_as_available_credit: true)
+    provider_links = [ simplefin, available_credit_mode ].map { |provider| Struct.new(:provider).new(provider) }
+    account.stubs(:account_providers).returns(provider_links)
+    account.stubs(:simplefin_account).returns(nil)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 7_000
+    card.available_credit_meaning = "limit"
+    card.credit_limit = nil
+
+    assert_nil card.credit_limit_money
+  end
+
   test "explicitly marked available credit limits remain valid after unlinking" do
     account = accounts(:credit_card)
     account.stubs(:account_providers).returns([])
