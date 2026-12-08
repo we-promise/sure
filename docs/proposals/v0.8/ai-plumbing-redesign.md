@@ -404,7 +404,7 @@ models on those endpoints (call by @josh-sanders, 2026-12-08):
   | Family sets | `ai_instance_models` | The family's route |
   |---|---|---|
   | nothing | on | haiku (tried with no key, then marked down), kilo/free, openrouter/free |
-  | `openai/gpt` and an OpenAI key | off | openai/gpt only |
+  | `kilo/openai-gpt` and a Kilo key | off | kilo/openai-gpt only |
   | `openrouter/deepseek` and an OpenRouter key | on | openrouter/deepseek, haiku, kilo/free, openrouter/free |
   | an Anthropic key only | on | haiku on the family's key, kilo/free, openrouter/free |
 - **A cost cap on each own key.** By bringing a key, the family admin takes responsibility for
