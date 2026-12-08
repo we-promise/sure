@@ -11,9 +11,8 @@ require "cgi"
 # shared across calls for the same credential fingerprint and refreshed once
 # on a 401 via `send_with_auth`.
 #
-# This is the SDK foundation (Task 2). Endpoint methods (connect_token,
-# accounts, transactions, investments) are added in later tasks and should
-# route through `send_with_auth` so they inherit the 401 retry.
+# Every endpoint method routes through `send_with_auth`, so it uses the cached
+# key and inherits the 401 retry.
 class Provider::Pluggy
   include HTTParty
   extend SslConfigurable
@@ -154,8 +153,7 @@ class Provider::Pluggy
       {}
     end
 
-    # Task 3: connect_token + item lifecycle. All route through `send_with_auth`
-    # so they inherit the cached-key + 401 retry seam.
+    # Connect token and item lifecycle.
     #
     # Derive `avoidDuplicates` from `item_id` presence:
     # - CREATE mode (item_id nil): avoidDuplicates = false (permits Pluggy to create
@@ -204,7 +202,7 @@ class Provider::Pluggy
       true
     end
 
-    # Task 4: accounts (page-based loop until totalPages).
+    # Accounts: a page-based loop until totalPages.
     def get_accounts(item_id:, client_id:, client_secret:, type: nil)
       results = []
       page = 1
@@ -220,7 +218,7 @@ class Provider::Pluggy
       results
     end
 
-    # Task 5: transactions (cursor-based loop following `next` until null).
+    # Transactions: a cursor-based loop following `next` until null.
     def get_account_transactions(account_id:, client_id:, client_secret:, date_from: nil, date_to: nil)
       follow_cursor("transactions for account #{account_id}") do |after|
         page_transactions(account_id:, after:, client_id:, client_secret:, date_from:, date_to:)
@@ -266,7 +264,7 @@ class Provider::Pluggy
       raise Error.new("Pluggy #{description} has more than #{MAX_TRANSACTION_PAGES} pages", :incomplete_pagination)
     end
 
-    # Task 6: investments + investment transactions (page loop via shared paged).
+    # Investments and their transactions: a page loop through `paged`.
     def get_investments(item_id:, client_id:, client_secret:)
       paged("/investments", query_extra: { itemId: item_id }, client_id:, client_secret:)
     end
