@@ -282,6 +282,25 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Cofrinho da virada"
   end
 
+  test "completing the setup creates the account, as savings for money a bank sets aside" do
+    cofrinho = @own_item.pluggy_accounts.create!(account_id: "reserved-res-1", name: "Nubank · Cofrinho da virada", account_type: "BANK", currency: "BRL",
+                                                 current_balance: 50, raw_payload: { "type" => "BANK", "subtype" => "RESERVED_BALANCE" })
+    Provider::Pluggy.stubs(:get_accounts).returns([])
+
+    get setup_accounts_pluggy_item_url(@own_item)
+    assert_response :success
+    assert_includes response.body, "Nubank · Cofrinho da virada"
+
+    assert_difference "Account.count", 1 do
+      post complete_account_setup_pluggy_item_url(@own_item),
+           params: { account_types: { cofrinho.id => "Depository" }, account_subtypes: { cofrinho.id => "savings" } }
+    end
+
+    account = cofrinho.reload.account
+    assert_equal [ "Nubank · Cofrinho da virada", "Depository", "savings", 50 ], [ account.name, account.accountable_type, account.accountable.subtype, account.balance ]
+    assert_not @own_item.reload.pluggy_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).exists?
+  end
+
   test "select accounts asks which connection when the family has several" do
     PluggyItem.create!(family: @family, name: "Itaú", client_id: "c", client_secret: "s", pluggy_item_id: "item-itau")
 
