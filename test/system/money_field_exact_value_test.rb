@@ -362,6 +362,47 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal BigDecimal("98.77"), BigDecimal(submitted(amount))
   end
 
+  test "a paste waiting for its lookup keeps waiting on a restored copy of the page" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.heldLookups = []
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => window.heldLookups.push(() => resolve(fetch(url, ...rest))))
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    amount = find(AMOUNT)
+    amount.fill_in with: ""
+    paste_into amount, "1.234"
+    assert_selector(AMOUNT) { |input| input.value == "1.234" }
+
+    # Turbo restores a cached copy on back navigation: a clone of the form
+    # with its values, and a new controller.
+    page.execute_script(<<~JS)
+      const form = document.querySelector("#{AMOUNT}").form
+      const copy = form.cloneNode(true)
+      form.querySelectorAll("select").forEach((select, i) => { copy.querySelectorAll("select")[i].value = select.value })
+      form.replaceWith(copy)
+    JS
+    assert_selector(AMOUNT) { |input| input.value == "1.234" }
+    # Still a paste waiting for JPY's rules, so not read yet.
+    assert_selector "#{AMOUNT}:invalid"
+
+    # The restored picker still says JPY; its change starts JPY's lookup.
+    page.execute_script(<<~JS)
+      window.heldLookups = []
+      document.querySelector("select[name='entry[currency]']").dispatchEvent(new Event("change", { bubbles: true }))
+    JS
+    page.execute_script("window.heldLookups.forEach((release) => release())")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+    # Read as a paste with JPY's rules once they land: grouping, 1234.
+    assert_selector(AMOUNT) { |input| input.value == "1234" }
+  end
+
   private
     def set_by_script(input, text)
       page.execute_script(<<~JS, input, text)

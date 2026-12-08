@@ -169,6 +169,9 @@ export default class extends Controller {
   }
 
   #showWithSeparator() {
+    // A paste still waiting for its currency lookup, or text a switch left
+    // unread, is kept exactly as it is: both are recognised by their text.
+    if (this.#pasteAwaitingLookup() || this.#isUnreadAfterCurrencySwitch()) return;
     const text = this.amountTarget.value;
     if (this.separatorValue === "," && /^\s*-?\d+\.\d+\s*$/.test(text)) {
       this.amountTarget.value = text.replace(".", ",");
