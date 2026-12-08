@@ -24,6 +24,11 @@ export default class extends Controller {
     this._onTouchCancel = () => {
       if (this._tracking) this.#reset();
     };
+    // A second finger that taps outside this element, while the first holds
+    // still, sends this element no event, so the document watches for it.
+    this._onAnyTouchStart = (event) => {
+      if (this._tracking && event.touches.length > 1) this.#reset();
+    };
     this._onLoad = () => this.#reset();
 
     this.element.addEventListener("touchstart", this._onTouchStart, {
@@ -34,6 +39,10 @@ export default class extends Controller {
     });
     this.element.addEventListener("touchend", this._onTouchEnd);
     this.element.addEventListener("touchcancel", this._onTouchCancel);
+    document.addEventListener("touchstart", this._onAnyTouchStart, {
+      capture: true,
+      passive: true,
+    });
     // A morph refresh keeps this element and its controller, so the spinner
     // is put away once the refreshed page has rendered.
     document.addEventListener("turbo:load", this._onLoad);
@@ -45,6 +54,9 @@ export default class extends Controller {
     this.element.removeEventListener("touchmove", this._onTouchMove);
     this.element.removeEventListener("touchend", this._onTouchEnd);
     this.element.removeEventListener("touchcancel", this._onTouchCancel);
+    document.removeEventListener("touchstart", this._onAnyTouchStart, {
+      capture: true,
+    });
     document.removeEventListener("turbo:load", this._onLoad);
     document.removeEventListener("turbo:morph", this._onLoad);
   }

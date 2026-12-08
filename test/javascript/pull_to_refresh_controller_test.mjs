@@ -362,8 +362,37 @@ test("a press-and-hold reorder dragged down from the top does not refresh", () =
   assert.equal(indicator.hidden, true);
 });
 
+test("a second finger tapped outside the scroller while the first holds still cancels the pull", () => {
+  const { element, document, indicator, visits, touch } = setup();
+
+  element.dispatch("touchstart", touch(100, 100));
+  element.dispatch("touchmove", touch(100, 300));
+  // The second finger taps the header: its touchstart and touchend go to the
+  // header, and the first finger does not move, so this element sees neither.
+  document.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 300 }, { clientX: 300, clientY: 20 }], target: {} });
+  assert.equal(indicator.hidden, true);
+  element.dispatch("touchend", { touches: [] });
+
+  assert.equal(visits.length, 0);
+});
+
+test("a touch elsewhere on the page with no pull under way changes nothing", () => {
+  const { element, document, indicator, visits, pull } = setup();
+
+  document.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 300 }, { clientX: 300, clientY: 20 }], target: {} });
+  pull(200);
+  document.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 300 }], target: {} });
+  assert.equal(indicator.dataset.state, "armed", "the page's own touchstart for the first finger keeps the pull");
+  element.dispatch("touchend", { touches: [] });
+  assert.equal(visits.length, 1);
+
+  document.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 300 }, { clientX: 300, clientY: 20 }], target: {} });
+  assert.equal(indicator.dataset.state, "refreshing", "a second finger while refreshing keeps the spinner");
+});
+
 test("disconnecting removes every listener", () => {
   const { controller, element, document } = setup();
+  assert.ok(document.listeners.has("touchstart"), "the second-finger listener is on the document");
 
   controller.disconnect();
 
