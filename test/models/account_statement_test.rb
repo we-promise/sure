@@ -1395,6 +1395,16 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "duplicate", coverage.months.first.status
   end
 
+  test "coverage marks a one-day statement inside another statement's period as duplicate" do
+    account = boundary_account
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 1), period_end_on: Date.new(2026, 1, 31), content: "inside-a")
+    create_statement_with_period(account: account, period_start_on: Date.new(2026, 1, 15), period_end_on: Date.new(2026, 1, 15), content: "inside-b")
+
+    coverage = AccountStatement::Coverage.new(account, start_month: Date.new(2026, 1, 1), end_month: Date.new(2026, 1, 1))
+
+    assert_equal "duplicate", coverage.months.first.status
+  end
+
   test "coverage reconciles against the balance window" do
     account = boundary_account
     ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)

@@ -177,12 +177,16 @@ class AccountStatement::Coverage
       end
     end
 
-    # Consecutive statements often share their boundary day, so only a shared
-    # span of more than one day, or an identical period, is an overlap.
+    # Consecutive statements often share their boundary day, so a single shared
+    # day is an overlap only when it is not where one period ends and the other
+    # starts, or when the periods are identical.
     def overlapping_statements?(statements)
       statements.combination(2).any? do |a, b|
         shared_days = ([ a.period_end_on, b.period_end_on ].min - [ a.period_start_on, b.period_start_on ].max).to_i + 1
-        shared_days > 1 || (a.period_start_on == b.period_start_on && a.period_end_on == b.period_end_on)
+        identical = a.period_start_on == b.period_start_on && a.period_end_on == b.period_end_on
+        consecutive = !identical && (a.period_end_on == b.period_start_on || b.period_end_on == a.period_start_on)
+
+        shared_days > 1 || (shared_days == 1 && !consecutive)
       end
     end
 
