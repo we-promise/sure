@@ -30,9 +30,6 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
   # A yearless date may resolve this far outside the printed period: rows post a few days either side.
   PERIOD_SLACK = 7.days
   DATE_FORMATS = %w[%m/%d %-m/%-d %d/%m %-d/%-m %d.%m %-d.%-m %-d%B %-d%b %B%-d %b%-d %Y-%m-%d].freeze
-  # The geresh closing a Hebrew abbreviation, typed as ׳ or an apostrophe. Statements may
-  # leave it out, so month names and the source text are compared without it.
-  GERESH = /(?<=\p{Hebrew})['׳]/
   # strftime's %B/%b are English; statements use whichever locale the bank prints. Build the
   # month names once from Rails' locale data instead of keeping an English-only list.
   # Seeded with a three-letter June and July that Hebrew statements use and no locale lists.
@@ -44,7 +41,8 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
       month_names.each_with_index do |name, month|
         next if month.zero? || name.blank?
 
-        (names[month] ||= []) << name.downcase.gsub(GERESH, "").gsub(/\s+/, "")   # as the source text is normalized
+        # No Hebrew geresh: statements may leave it out, and a printed one just follows the match.
+        (names[month] ||= []) << name.downcase.gsub(/\s+/, "").delete("׳")   # as the source text is normalized
       end
     end
   end.transform_values(&:uniq).freeze
@@ -162,7 +160,7 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
     end
     # Whitespace goes, so "1 February" reads as "1february", except between two digits, where it
     # keeps the numbers apart: "120.00 -100.00" is two amounts, neither of them 20.00.
-    text = source&.downcase&.gsub(GERESH, "")&.gsub(/(?<=\d)\s+(?=\d)/, "|")&.gsub(/\s+/, "")
+    text = source&.downcase&.gsub(/(?<=\d)\s+(?=\d)/, "|")&.gsub(/\s+/, "")
     return Checks.new(reconciles:, amounts_in_source: nil, dates_anchored: invalid_date ? 0.0 : nil) if text.blank? || rows.empty?
 
     dates = dated.flat_map { |row| printed_dates(row[:date]).map { [ _1, row[:date] ] } }.uniq
