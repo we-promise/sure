@@ -302,6 +302,7 @@ en:
       transactions_failed:
         one: "%{count} Pluggy account had transaction import failures."
         other: "%{count} Pluggy accounts had transaction import failures."
+    transaction_default_name: Transaction
     update:
       failed: The Pluggy connection could not be updated.
       success: Pluggy connection updated

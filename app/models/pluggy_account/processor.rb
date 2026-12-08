@@ -87,6 +87,13 @@ class PluggyAccount::Processor
         return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: result[:failed], total: result[:total]) }
       end
 
+      if result[:skipped].to_i.positive?
+        capture_failure(
+          "Pluggy sent #{result[:skipped]} transactions without an id, an amount or a date for account #{pluggy_account.id}; skipped",
+          skipped: result[:skipped], transaction_ids: result[:skipped_ids].first(10)
+        )
+      end
+
       PluggyAccount::Transactions::Reconciler.new(pluggy_account).reconcile
       pluggy_account.update!(transactions_synced_at: Time.current)
       { transactions: snapshot.any? }

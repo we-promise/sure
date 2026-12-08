@@ -302,6 +302,7 @@ pt-BR:
       transactions_failed:
         one: "%{count} conta da Pluggy teve falhas na importação de transações."
         other: "%{count} contas da Pluggy tiveram falhas na importação de transações."
+    transaction_default_name: Transação
     update:
       failed: Não foi possível atualizar a conexão Pluggy.
       success: Conexão da Pluggy atualizada

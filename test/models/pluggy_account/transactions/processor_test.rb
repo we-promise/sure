@@ -123,4 +123,58 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal %w[posted pending], imported.call(setting: false, env: "1")
     assert_equal %w[posted], imported.call(setting: true, env: "0")
   end
+
+  test "a row with an empty description is named after its merchant, else a default" do
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_transaction) { |**opts| recorded << opts; true }
+
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    acct.stubs(:raw_transactions_payload).returns([
+      { "id" => "t1", "amount" => 10, "date" => "2026-01-01", "description" => "", "merchant" => { "name" => "Padaria" } },
+      { "id" => "t2", "amount" => 10, "date" => "2026-01-01", "description" => "" }
+    ])
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+
+    result = PluggyAccount::Transactions::Processor.new(acct).process
+
+    assert result[:success]
+    assert_equal [ "Padaria", I18n.t("pluggy_items.transaction_default_name") ], recorded.map { |row| row[:name] }
+  end
+
+  test "a row without an amount or a date is skipped without failing the account" do
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_transaction) { |**| true }
+
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    acct.stubs(:raw_transactions_payload).returns([
+      { "id" => "ok", "amount" => 10, "date" => "2026-01-01", "description" => "Coffee" },
+      { "id" => "no-amount", "amount" => nil, "date" => "2026-01-01", "description" => "Broken" },
+      { "id" => "no-date", "amount" => 10, "date" => nil, "description" => "Broken" }
+    ])
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+
+    result = PluggyAccount::Transactions::Processor.new(acct).process
+
+    assert result[:success]
+    assert_equal 1, result[:imported]
+    assert_equal %w[no-amount no-date], result[:skipped_ids]
+  end
+
+  test "a row that raises fails the account" do
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_transaction) { |**| raise ActiveRecord::RecordInvalid }
+
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    acct.stubs(:raw_transactions_payload).returns([ { "id" => "t1", "amount" => 10, "date" => "2026-01-01", "description" => "Coffee" } ])
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+
+    result = PluggyAccount::Transactions::Processor.new(acct).process
+
+    assert_not result[:success]
+    assert_equal 1, result[:failed]
+  end
 end
