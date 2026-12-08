@@ -25,6 +25,8 @@ class ProxyConfigurableTest < ActiveSupport::TestCase
   end
 
   test "NO_PROXY matches the host as written, with CIDR blocks" do
+    IPSocket.stubs(:getaddress).with("llm.lan").returns("198.51.100.1")
+    IPSocket.stubs(:getaddress).with("other.lan").returns("198.51.100.2")
     env = { "HTTPS_PROXY" => PROXY, "NO_PROXY" => "llm.lan,10.0.0.0/8" }
 
     assert_nil ProxyConfigurable.url_for("http://llm.lan:8080", env:)
