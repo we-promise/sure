@@ -124,7 +124,10 @@ class PluggyAccount::Transactions::Processor
         date: date,
         name: name[0..254], # Limit to 255 chars
         source: "pluggy",
-        extra: extra
+        extra: extra,
+        # The snapshot is all of Pluggy's metadata, so a field it no longer
+        # sends (say, fx_from) is dropped instead of kept from an older sync.
+        replace_extra_namespaces: [ "pluggy" ]
       )
     end
 
