@@ -161,7 +161,7 @@ class Holding < ApplicationRecord
     return if pending.empty?
 
     unit_cost, internal_movement = avg_cost_row_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
-    lot_joins = avg_cost_lot_joins_sql(holding_currency: "cur.currency", account_currency: "accounts.currency", holding_date: "cur.date")
+    lot_joins = avg_cost_lot_joins_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
     rows = Holding.from("holdings cur")
       .joins(<<~SQL.squish)
         JOIN accounts ON accounts.id = cur.account_id
@@ -269,20 +269,15 @@ class Holding < ApplicationRecord
   # the rate on the acquisition's day from the account's currency, which the
   # cost is in, into the holding's. A cost basis is what was paid then, so a
   # lot in a holding of another currency converts at that day's rate, and is
-  # unknown without one. A cost set on a lot that a split has restated since
-  # its acquisition is not used. All three arguments are SQL expressions.
-  def self.avg_cost_lot_joins_sql(holding_currency:, account_currency:, holding_date:)
+  # unknown without one. The cost is spread over the units the acquisition
+  # brought in, so a later split rescales it in the replay (Holding::LotBook
+  # #split) like any other lot's. Both arguments are SQL expressions.
+  def self.avg_cost_lot_joins_sql(holding_currency:, account_currency:)
     <<~SQL.squish
       LEFT JOIN holding_lots lots ON lots.account_id = entries.account_id
         AND lots.source_entry_id = entries.id
         AND lots.manual_total_cost IS NOT NULL
         AND trades.qty > 0
-        AND NOT EXISTS (
-          SELECT 1 FROM security_splits lot_splits
-          WHERE lot_splits.security_id = trades.security_id
-            AND lot_splits.ex_date > entries.date
-            AND lot_splits.ex_date <= #{holding_date}
-        )
       LEFT JOIN exchange_rates lot_rates ON (
         lot_rates.date = entries.date AND
         lot_rates.from_currency = #{account_currency} AND
@@ -382,18 +377,45 @@ class Holding < ApplicationRecord
     latest.present? && latest.cost_basis_source == "provider" && latest.known_cost_basis.present?
   end
 
-  # Set cost_basis from user input (locks the value)
+  # Set cost_basis from user input (locks the value). The figure covers the
+  # units held now; a trade entered later is not covered by it, whatever its date.
   def set_manual_cost_basis!(value)
     update!(
       cost_basis: value,
       cost_basis_source: "manual",
-      cost_basis_locked: true
+      cost_basis_locked: true,
+      cost_basis_carried: false,
+      cost_basis_locked_qty: qty,
+      cost_basis_locked_unit_cost: value,
+      cost_basis_locked_at: Time.current
     )
   end
 
-  # Unlock cost_basis to allow provider/calculated updates
+  # Unlock cost_basis to allow provider/calculated updates. A lock rolls
+  # forward to later rows (Holding::Materializer), so unlocking also releases
+  # this position's earlier locks, which would otherwise roll forward again
+  # on the next sync, and the rows they were carried onto. A carried row
+  # loses the figure too, for the next sync to work out again. A later lock
+  # the user set is theirs and stays, with the rows carried from it. A lock
+  # carries only within its currency, so other currencies' locks stay too.
+  # A released lock keeps no trace of the quantity and figure it was set for.
+  RELEASED_LOCK = { cost_basis_locked_qty: nil, cost_basis_locked_unit_cost: nil, cost_basis_locked_at: nil }.freeze
+
   def unlock_cost_basis!
-    update!(cost_basis_locked: false)
+    transaction do
+      if cost_basis_carried?
+        update!(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, **RELEASED_LOCK)
+      else
+        update!(cost_basis_locked: false, **RELEASED_LOCK)
+      end
+
+      position = account.holdings.where(security_id: security_id, currency: currency, cost_basis_locked: true)
+      next_lock = position.where(cost_basis_carried: false).where("date > ?", date).minimum(:date)
+      carried = position.where(cost_basis_carried: true)
+      carried = carried.where("date < ?", next_lock) if next_lock
+      carried.update_all(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, updated_at: Time.current, **RELEASED_LOCK)
+      position.where(cost_basis_carried: false).where("date < ?", date).update_all(cost_basis_locked: false, updated_at: Time.current, **RELEASED_LOCK)
+    end
   end
 
   # Check if this holding's security can be changed by provider sync
@@ -727,7 +749,7 @@ class Holding < ApplicationRecord
     def avg_cost_trade_rows(through:, before:)
       quoted = { holding_currency: self.class.connection.quote(currency), account_currency: self.class.connection.quote(account.currency) }
       unit_cost, internal_movement = self.class.avg_cost_row_sql(**quoted)
-      lot_joins = self.class.avg_cost_lot_joins_sql(**quoted, holding_date: self.class.connection.quote(date))
+      lot_joins = self.class.avg_cost_lot_joins_sql(**quoted)
 
       cutoff = ActiveRecord::Base.sanitize_sql_array(
         if before
