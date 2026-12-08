@@ -80,11 +80,11 @@ class PluggyItem < ProviderItem
     PluggyItem::Importer.new(self, pluggy_provider: pluggy_provider, sync_start_date: sync_start_date).import
   end
 
-  # Process linked accounts after data import
+  # Processes the linked accounts the user still shows, after the import.
   def process_accounts
     return [] if pluggy_accounts.empty?
 
-    linked_pluggy_accounts.includes(account_provider: :account).map do |pluggy_account|
+    pluggy_accounts.joins(:account).merge(Account.visible).includes(account_provider: :account).map do |pluggy_account|
       result = PluggyAccount::Processor.new(pluggy_account).process
       # Processor#process returns `{ error: }` for an account-level failure
       # instead of raising; count it as a failure so the sync reports it.
@@ -204,10 +204,6 @@ class PluggyItem < ProviderItem
 
   def credentials_configured?
     client_id.present? && client_secret.present?
-  end
-
-  def pluggy_provider
-    PluggyItem::Provider.new(self)
   end
 
   def client_user_id
