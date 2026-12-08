@@ -45,16 +45,6 @@ class PluggyItem::Importer
         pluggy_account.upsert_pluggy_transactions_snapshot!(transactions)
         result[:transactions] += transactions.size
 
-        # Investments are item-scoped, so the snapshot attaches to ONE container
-        # only — otherwise HoldingsProcessor re-imports the same rows under each
-        # account and the balance multi-counts. The sticky container_id keeps the
-        # snapshot from jumping accounts on a /accounts reorder.
-        if acc["id"] == container_id
-          pluggy_account.upsert_pluggy_holdings_snapshot!(investments_data)
-          activities, complete = investment_transactions(investments_data, pluggy_account)
-          pluggy_account.upsert_pluggy_activities_snapshot!(activities, complete: complete)
-        end
-
         result[:imported] << pluggy_account.id
       rescue Provider::Pluggy::AuthenticationError
         # Item-wide, not account-scoped: re-raise so the top-level rescue fires once.
@@ -79,18 +69,9 @@ class PluggyItem::Importer
       end
     end
 
-    result[:imported].concat(import_reserved_balances!(accounts_data))
+    result[:imported].concat(import_reserved_balances!(accounts_data, attention_reason))
     prune_accounts_no_longer_reported(accounts_data) unless attention_reason
-
-    # Investments may exist at item level with no investment-type account in
-    # /accounts; a synthesized, linkable container holds them then. It is
-    # refreshed on every sync, including once it is itself the sticky container,
-    # which the loop above never reaches. Skip when the loop already attached
-    # holdings to a real container.
-    if investments_data.any? && (container_id.blank? || container_id == synthetic_investment_account_id)
-      synthetic = synthesize_investment_account!(investments_data)
-      result[:imported] << synthetic.id
-    end
+    import_investments!(investments_data, container_id, attention_reason, result)
 
     record_bank_login_status!(item, attention_reason)
     result.merge(success: result[:errors].empty?, accounts_failed: result[:errors].size)
@@ -153,13 +134,58 @@ class PluggyItem::Importer
     # Pluggy investment transaction does not name the investment it belongs to.
     # An investment whose movements cannot be read is left out of this sync's
     # snapshot; its holding is still imported.
+    # Investments are item-scoped, so their snapshot attaches to ONE container
+    # only, otherwise HoldingsProcessor re-imports the same rows under each
+    # account and the balance multi-counts. The container is refreshed here,
+    # not in the accounts loop, so one Pluggy stopped listing (kept because it
+    # is linked) still gets today's positions. Investments may exist with no
+    # investment-type account in /accounts; a synthesized, linkable container
+    # holds them then, and is refreshed once they are all redeemed too. An
+    # empty list proves nothing while the login needs the user.
+    def import_investments!(investments_data, container_id, attention_reason, result)
+      return if investments_data.empty? && attention_reason
+
+      container =
+        if container_id.present? && container_id != synthetic_investment_account_id
+          @pluggy_item.pluggy_accounts.find_by(account_id: container_id)
+        elsif investments_data.any?
+          synthesize_investment_account!(investments_data)
+        else
+          @pluggy_item.pluggy_accounts.find_by(account_id: synthetic_investment_account_id)
+        end
+      return unless container
+
+      known_investment_ids = Array(container.raw_holdings_payload).filter_map { |investment| investment["id"] if investment.is_a?(Hash) }
+      container.upsert_pluggy_holdings_snapshot!(investments_data)
+      activities, complete = investment_transactions(investments_data, container, known_investment_ids)
+      container.upsert_pluggy_activities_snapshot!(activities, complete: complete)
+      result[:imported] << container.id unless result[:imported].include?(container.id)
+    rescue Provider::Pluggy::AuthenticationError
+      raise
+    rescue => e
+      result[:errors] << { account_id: container_id || synthetic_investment_account_id, error_class: e.class.name, error: e.message }
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Pluggy investments could not be imported for item #{@pluggy_item.id}",
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: @pluggy_item.family,
+        account_provider: container&.account_provider,
+        metadata: { pluggy_item_id: @pluggy_item.id, container_id: container_id, error_class: e.class.name, error: e.message }
+      )
+    end
+
     # The movements of every investment, and whether all of them could be
     # read. One that could not is skipped, and the container's window is not
-    # moved on, so the next sync reads it again.
-    def investment_transactions(investments_data, container)
-      date_from = investment_transactions_date_from(container)
+    # moved on, so the next sync reads it again. An investment the last
+    # snapshot did not list is read in full: the container's window says
+    # nothing about its history.
+    def investment_transactions(investments_data, container, known_investment_ids)
+      window_from = investment_transactions_date_from(container)
       complete = true
       activities = investments_data.flat_map do |investment|
+        date_from = investment["id"].in?(known_investment_ids) ? window_from : nil
         @pluggy_provider.get_investment_transactions(investment_id: investment["id"], date_from: date_from)
           .map { |transaction| transaction.to_h.merge("investmentId" => investment["id"]) }
       rescue Provider::Pluggy::AuthenticationError
@@ -199,8 +225,9 @@ class PluggyItem::Importer
     end
 
     # Sticky container pick: prefer the investment-type account already carrying
-    # a non-empty snapshot, else the lexically-smallest id in /accounts. Returns
-    # nil when there's no investment-type account (caller synthesizes).
+    # a non-empty snapshot, listed or not (#import_investments! refreshes it
+    # either way), else the lexically-smallest id in /accounts. Returns nil
+    # when there's no investment-type account (caller synthesizes).
     def investment_container_id(investment_account_ids)
       # raw_holdings_payload is encrypted, so the non-empty check runs in Ruby.
       existing = @pluggy_item.pluggy_accounts
@@ -250,15 +277,22 @@ class PluggyItem::Importer
     # available (docs.pluggy.ai, accounts). Each reserved balance with a name or
     # money in it becomes an account of its own, set up as savings, whose
     # balance is the reserved amount. Pluggy reports no movements for them. One
-    # no longer reported is set to zero rather than left at its last amount.
-    def import_reserved_balances!(accounts_data)
+    # no longer reported under its account is set to zero rather than left at
+    # its last amount; nothing is zeroed when the account itself is missing,
+    # or the login needs the user (an expired consent lists no accounts).
+    def import_reserved_balances!(accounts_data, attention_reason)
       reported = accounts_data.flat_map do |acc|
         Array(acc.dig("bankData", "reservedBalances")).filter_map { |reserved| reserved_account_hash(acc, reserved) }
       end
       reported_ids = reported.map { |hash| hash["id"] }
 
-      @pluggy_item.pluggy_accounts.reserved_balances.where.not(account_id: reported_ids).find_each do |gone|
-        gone.update!(current_balance: 0)
+      unless attention_reason
+        reported_account_ids = accounts_data.map { |acc| acc["id"].to_s }
+        @pluggy_item.pluggy_accounts.reserved_balances.where.not(account_id: reported_ids).find_each do |gone|
+          next unless (gone.raw_payload.presence || {})["reservedFrom"].to_s.in?(reported_account_ids)
+
+          gone.update!(current_balance: 0)
+        end
       end
 
       reported.map { |hash| PluggyAccount.upsert_from_pluggy!(hash, pluggy_item: @pluggy_item).id }
@@ -298,11 +332,7 @@ class PluggyItem::Importer
         "balance" => 0,
         "status" => "ACTIVE"
       }
-      pluggy_account = PluggyAccount.upsert_from_pluggy!(synthetic_hash, pluggy_item: @pluggy_item)
-      pluggy_account.upsert_pluggy_holdings_snapshot!(investments_data)
-      activities, complete = investment_transactions(investments_data, pluggy_account)
-      pluggy_account.upsert_pluggy_activities_snapshot!(activities, complete: complete)
-      pluggy_account
+      PluggyAccount.upsert_from_pluggy!(synthetic_hash, pluggy_item: @pluggy_item)
     end
 
     # The bank behind the connection, from Pluggy's connector. A Meu Pluggy
