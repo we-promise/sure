@@ -1,8 +1,8 @@
 require "application_system_test_case"
 
 # iOS Safari zooms the page in when a field under 16px takes focus. The viewport
-# no longer sets maximum-scale=1, so phones can pinch-zoom, and text fields keep
-# focus from zooming by being 16px on touch screens instead.
+# allows pinch zoom, so text fields are 16px on touch screens to keep focus from
+# zooming the page.
 class TouchFieldFontSizeTest < ApplicationSystemTestCase
   # A .form-field__input (the search box), fields with their own text-sm
   # classes (the custom date range) and a textarea (the transaction note, in
