@@ -47,7 +47,9 @@ class Ai::Instrumentation::UsageSubscriber
         total_tokens: tokens.total_tokens.to_i,
         cache_read_tokens: tokens.cache_read_tokens,
         cache_creation_tokens: tokens.cache_write_tokens,
-        estimated_cost: cost(tokens, model),
+        # RubyLLM's, from its registry's prices with each AiModel's in their place
+        # (Ai::Config#apply_prices), or the provider's own; nil when no price is known.
+        estimated_cost: tokens.cost,
         metadata: {
           route: { endpoint: call["endpoint"], model: },
           correlation_id: call["correlation_id"],
@@ -55,18 +57,6 @@ class Ai::Instrumentation::UsageSubscriber
           tokens_unknown: (true unless tokens.known?)
         }.compact
       )
-    end
-
-    # The provider's reported cost first, otherwise the published prices. Unknown tokens have no
-    # cost. LlmUsage prices cache reads and writes apart only for Anthropic; any other
-    # provider's cached input is priced as input, as its own usage recorder does.
-    def cost(tokens, model)
-      return tokens.cost unless tokens.cost.nil?
-      return unless tokens.known?
-
-      prompt = LlmUsage.infer_provider(model) == "anthropic" ? tokens.input_tokens : tokens.prompt_tokens
-      LlmUsage.calculate_cost(model:, prompt_tokens: prompt.to_i, completion_tokens: tokens.output_tokens.to_i,
-                              cache_creation_tokens: tokens.cache_write_tokens.to_i, cache_read_tokens: tokens.cache_read_tokens.to_i)
     end
 
     # The request that just failed is the call's newest failed row without an error.

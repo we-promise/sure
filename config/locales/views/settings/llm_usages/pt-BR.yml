@@ -31,7 +31,6 @@ pt-BR:
         cancelled: Cancelada
         no_usage_data: Nenhum dado de uso encontrado para o período selecionado
         cost_estimates_title: Sobre as estimativas de custo
-        cost_estimates_description: Os custos são estimados com base nos preços publicados pelos provedores, verificados pela última vez em %{date}. Os custos reais podem variar. Os preços são por 1 milhão de tokens e variam conforme o modelo. Modelos personalizados ou auto-hospedados aparecerão como "N/A" e não são incluídos nos custos totais.
       requests:
         summary:
           one: "%{count} requisição"
