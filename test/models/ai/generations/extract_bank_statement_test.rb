@@ -39,6 +39,12 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
     assert_equal 1.0, check(value([ [ "2025-01-05", -12.5 ] ]), source: "5 Am Faoilleach fee 12,50").dates_anchored
   end
 
+  test "a Hebrew month abbreviation anchors its amount with or without the geresh" do
+    [ "5 ינו׳ 2025 fee 12,50", "5 ינו 2025 fee 12,50" ].each do |source|
+      assert_equal 1.0, check(value([ [ "2025-01-05", -12.5 ] ]), source:).dates_anchored, source
+    end
+  end
+
   test "a flipped sign, a missing row or a merged row fails reconciles" do
     flipped = BAC_ROWS.map { |date, amount| amount == -78.34 ? [ date, 78.34 ] : [ date, amount ] }
     missing = BAC_ROWS - [ [ "2019-02-11", 300.0 ] ]

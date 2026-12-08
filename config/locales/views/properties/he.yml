@@ -70,7 +70,7 @@ he:
       postal_code_label: "מיקוד"
       postal_code_placeholder: "6688218"
       country_label: "מדינה"
-      country_placeholder: "ישראל"
+      country_placeholder: "IL"
       save: "שמירה"
     balances:
       title: "הזנת נכס ידנית"

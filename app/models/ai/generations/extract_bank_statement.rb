@@ -40,7 +40,9 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
       month_names.each_with_index do |name, month|
         next if month.zero? || name.blank?
 
-        (names[month] ||= []) << name.downcase.gsub(/\s+/, "")   # as the source text is normalized
+        normalized = name.downcase.gsub(/\s+/, "")   # as the source text is normalized
+        # Hebrew abbreviations end in a geresh (׳), which statements may leave out.
+        (names[month] ||= []).push(normalized, normalized.delete_suffix("׳"))
       end
     end
   end.transform_values(&:uniq).freeze
