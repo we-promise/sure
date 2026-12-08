@@ -266,6 +266,42 @@ class PluggyItem < ProviderItem
     nil
   end
 
+  # Pluggy failures that may pass: a later delete can still reach it.
+  TRANSIENT_DELETE_ERROR_TYPES = %i[rate_limited fetch_failed].freeze
+
+  # Deletes this connection's item at Pluggy, which wipes the stored bank
+  # login and revokes its consent. Only an item the widget created: a Meu
+  # Pluggy item belongs to the user's Meu Pluggy account and is left alone,
+  # as is an item whose connector was never read. False when Pluggy could
+  # not be reached, or answered busy or with a server error, so the delete
+  # can be tried again; true otherwise, including when Pluggy refuses for
+  # good (credentials it no longer accepts), which is logged.
+  #
+  # PluggyItemsController#destroy calls this before anything is removed and
+  # keeps the connection on false. As a before_destroy callback, for a
+  # connection deleted with its family, the answer is not waited for.
+  def delete_upstream_item
+    return true unless reconnectable? && credentials_configured? && pluggy_item_id.present?
+
+    pluggy_provider.delete_item
+    true
+  rescue ::Provider::Pluggy::Error, Timeout::Error, SocketError, SystemCallError, OpenSSL::SSL::SSLError => e
+    return true if e.is_a?(::Provider::Pluggy::Error) && e.error_type == :not_found
+
+    transient = !e.is_a?(::Provider::Pluggy::Error) || e.error_type.in?(TRANSIENT_DELETE_ERROR_TYPES)
+    Rails.logger.warn("PluggyItem #{id} - could not delete item at Pluggy: #{e.class} (#{e.try(:error_type)})")
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "warn",
+      message: "Could not delete the Pluggy item of connection #{id}",
+      source: self.class.name,
+      provider_key: "pluggy",
+      family: family,
+      metadata: { pluggy_item_id: id, transient: transient, error_class: e.class.name, error_type: e.try(:error_type) }
+    )
+    !transient
+  end
+
   def redirect_url
     ENV["PLUGGY_REDIRECT_URL"].presence || "sureapp://oauth/callback"
   end
@@ -274,38 +310,5 @@ class PluggyItem < ProviderItem
     def forget_connector
       raw_institution_payload_will_change!
       self.raw_institution_payload = nil
-    end
-
-    # Pluggy failures that may pass: a later delete can still reach it.
-    TRANSIENT_DELETE_ERROR_TYPES = %i[rate_limited fetch_failed].freeze
-
-    # Deleting a connection the widget created also deletes its item at
-    # Pluggy, which wipes the stored bank login and revokes its consent. A Meu
-    # Pluggy item belongs to the user's Meu Pluggy account and is left alone,
-    # as is an item whose connector was never read. When Pluggy cannot be
-    # reached, or answers busy or with a server error, the connection is kept
-    # (DestroyJob logs it and lets the user delete it again), so its bank
-    # login is not left at Pluggy with nothing in Sure to remove it. Any
-    # other refusal, such as credentials Pluggy no longer accepts, cannot be
-    # retried: it is logged and the connection is deleted.
-    def delete_upstream_item
-      return unless reconnectable? && credentials_configured? && pluggy_item_id.present?
-
-      pluggy_provider.delete_item
-    rescue ::Provider::Pluggy::Error, Timeout::Error, SocketError, SystemCallError, OpenSSL::SSL::SSLError => e
-      return if e.is_a?(::Provider::Pluggy::Error) && e.error_type == :not_found
-
-      transient = !e.is_a?(::Provider::Pluggy::Error) || e.error_type.in?(TRANSIENT_DELETE_ERROR_TYPES)
-      Rails.logger.warn("PluggyItem #{id} - could not delete item at Pluggy: #{e.class} (#{e.try(:error_type)})")
-      DebugLogEntry.capture(
-        category: "provider_sync_error",
-        level: "warn",
-        message: transient ? "Could not delete Pluggy item for connection #{id}; the connection is kept to try again" : "Could not delete Pluggy item for deleted connection #{id}",
-        source: self.class.name,
-        provider_key: "pluggy",
-        family: family,
-        metadata: { pluggy_item_id: id, error_class: e.class.name, error_type: e.try(:error_type) }
-      )
-      throw :abort if transient
     end
 end

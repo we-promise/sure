@@ -42,6 +42,15 @@ class PluggyItemsController < ProviderItemsController
     end
   end
 
+  # A connection the widget created is deleted at Pluggy first, before its
+  # accounts are unlinked: when Pluggy cannot be reached, nothing has changed
+  # and the user can delete it again.
+  def destroy
+    return super if @item.delete_upstream_item
+
+    redirect_to accounts_path, alert: t(".pluggy_unreachable"), status: :see_other
+  end
+
   # A Pluggy Connect token for the widget, from the posted credentials or from
   # one of the user's own connections. With "reconnect", the token opens the
   # widget on that connection's own item, so the user logs in to the bank

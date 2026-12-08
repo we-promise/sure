@@ -43,6 +43,7 @@ pt-BR:
       success: Conexão da Pluggy criada com sucesso
     default_connection_name: Conexão Pluggy
     destroy:
+      pluggy_unreachable: "Não foi possível falar com a Pluggy para remover o login do banco desta conexão. Nada foi alterado: tente de novo em alguns minutos."
       success: Conexão da Pluggy removida
     errors:
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
