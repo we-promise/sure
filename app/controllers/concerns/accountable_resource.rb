@@ -121,7 +121,12 @@ module AccountableResource
         # and a second save would leave it nothing to lock.
         @account.assign_attributes(update_params)
         @account.cost_basis_method = cost_basis_method if cost_basis_method && @account.supports_trades?
-        unless @account.save
+        # Saving the accountable touches the account through another instance
+        # of it, and Rails runs after_commit only on the last instance saved in
+        # the transaction: the logo upload and the domain's logo fetch would
+        # run on that copy and do nothing. Hold those touches back and touch
+        # this instance instead.
+        unless Account.no_touching { @account.save }
           @error_message = @account.errors.full_messages.join(", ")
           raise ActiveRecord::Rollback
         end
@@ -129,7 +134,8 @@ module AccountableResource
         # Inside the transaction, as `create` does: the locks are saved with
         # `update!`, and a raise there after the commit left the balance and the
         # attributes above in place behind a failed request.
-        @account.lock_saved_attributes!
+        Account.no_touching { @account.lock_saved_attributes! }
+        @account.touch
 
         true
       rescue ActiveRecord::RecordInvalid => e

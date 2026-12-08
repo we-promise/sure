@@ -106,6 +106,7 @@ id:
       deletion_in_progress: Penghapusan sedang berlangsung
       syncing: Menyinkronkan
       error: Kesalahan
+      status: "Disinkronkan %{timestamp} lalu"
       status_with_summary: "Disinkronkan %{timestamp} lalu · %{summary}"
       status_never: Belum pernah disinkronkan
       delete: Hapus

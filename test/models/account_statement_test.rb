@@ -598,7 +598,7 @@ class AccountStatementTest < ActiveSupport::TestCase
   end
 
   test "takes a printed two-digit-year period over a filename date" do
-    Pdf::TextExtractor.stubs(:pages).returns([ CARD_STATEMENT_TEXT.sub("12 Apr 2024 - 15 May 2024", "12 Apr 24 - 15 May 24") ])
+    DocumentFile::TextLayer.stubs(:pages).returns([ CARD_STATEMENT_TEXT.sub("12 Apr 2024 - 15 May 2024", "12 Apr 24 - 15 May 24") ])
     statement = AccountStatement.create_from_upload!(
       family: @family,
       account: accounts(:credit_card),
@@ -1248,7 +1248,7 @@ class AccountStatementTest < ActiveSupport::TestCase
   private
 
     def upload_card_statement(account:, text: CARD_STATEMENT_TEXT)
-      Pdf::TextExtractor.stubs(:pages).returns([ text ])
+      DocumentFile::TextLayer.stubs(:pages).returns([ text ])
       AccountStatement.create_from_upload!(
         family: @family,
         account: account,

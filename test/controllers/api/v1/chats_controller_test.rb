@@ -76,6 +76,25 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert response_body["pagination"].present?
   end
 
+  test "list reports last_message_at from the most recent message" do
+    api_key = ApiKey.create!(
+      user: @user,
+      name: "Read Key",
+      scopes: [ "read" ],
+      source: "web",
+      display_key: "test_r_#{SecureRandom.hex(8)}"
+    )
+
+    get "/api/v1/chats", headers: api_headers(api_key)
+    assert_response :success
+
+    response_body = JSON.parse(response.body)
+    chat_json = response_body["chats"].find { |c| c["id"] == @chat.id }
+
+    expected = @chat.messages.ordered.last.created_at.iso8601
+    assert_equal expected, chat_json["last_message_at"]
+  end
+
   test "should show chat with messages" do
     get "/api/v1/chats/#{@chat.id}", headers: bearer_auth_header(@read_token)
     assert_response :success

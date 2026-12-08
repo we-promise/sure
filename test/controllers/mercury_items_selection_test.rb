@@ -42,7 +42,7 @@ class MercuryItemsSelectionTest < ActionDispatch::IntegrationTest
   test "an account type Mercury does not support offers nothing" do
     stub_accounts([ { id: "acc_1", name: "Checking" } ])
 
-    get select_accounts_mercury_items_url(accountable_type: "CreditCard")
+    get select_accounts_mercury_items_url(accountable_type: "Loan")
 
     assert_redirected_to new_account_path
     assert_equal I18n.t("mercury_items.select_accounts.no_accounts_found"), flash[:alert]
@@ -55,18 +55,40 @@ class MercuryItemsSelectionTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("mercury_items.select_existing_account.no_account_specified"), flash[:alert]
   end
 
-  test "an empty account list for an existing account says every account is linked" do
+  test "an empty account list for an existing account says no accounts were found" do
     stub_accounts([])
 
     get select_existing_account_mercury_items_url(account_id: accounts(:depository).id)
 
     assert_redirected_to accounts_path
+    assert_equal I18n.t("mercury_items.select_accounts.no_accounts_found"), flash[:alert]
+  end
+
+  test "an existing account sees the already-linked message when all compatible accounts are linked" do
+    checking = mercury_accounts(:checking_account)
+    AccountProvider.create!(provider: checking, account: accounts(:depository))
+    stub_accounts([ { id: checking.account_id, type: "checking" }, { id: "card", kind: "credit" } ])
+    manual = @family.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+
+    get select_existing_account_mercury_items_url(account_id: manual.id)
+
+    assert_redirected_to accounts_path
     assert_equal I18n.t("mercury_items.select_existing_account.all_accounts_already_linked"), flash[:alert]
+  end
+
+  test "a new credit card cannot be linked to an upstream checking account" do
+    stub_accounts([ { id: "checking", name: "Checking", type: "checking" } ])
+
+    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
+      post link_accounts_mercury_items_url, params: { account_ids: [ "checking" ], accountable_type: "CreditCard" }
+    end
+
+    assert_redirected_to new_account_path
   end
 
   test "linking an account type Mercury does not support is refused" do
     assert_no_difference "Account.count" do
-      post link_accounts_mercury_items_url, params: { account_ids: [ "acc_1" ], accountable_type: "CreditCard" }
+      post link_accounts_mercury_items_url, params: { account_ids: [ "acc_1" ], accountable_type: "Loan" }
     end
 
     assert_redirected_to new_account_path
@@ -128,7 +150,7 @@ class MercuryItemsSelectionTest < ActionDispatch::IntegrationTest
   test "choosing a Mercury account for an existing account of an unsupported type says so" do
     stub_accounts([ { id: "acc_1", name: "Checking" } ])
 
-    get select_existing_account_mercury_items_url(account_id: accounts(:credit_card).id)
+    get select_existing_account_mercury_items_url(account_id: accounts(:loan).id)
 
     assert_redirected_to accounts_path
     assert_equal I18n.t("mercury_items.link_accounts.invalid_account_type"), flash[:alert]
@@ -138,7 +160,7 @@ class MercuryItemsSelectionTest < ActionDispatch::IntegrationTest
     stub_accounts([ { id: "acc_1", name: "Checking" } ])
 
     assert_no_difference "AccountProvider.count" do
-      post link_existing_account_mercury_items_url, params: { account_id: accounts(:credit_card).id, mercury_account_id: "acc_1" }
+      post link_existing_account_mercury_items_url, params: { account_id: accounts(:loan).id, mercury_account_id: "acc_1" }
     end
 
     assert_redirected_to accounts_path

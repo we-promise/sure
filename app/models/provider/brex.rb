@@ -104,7 +104,7 @@ class Provider::Brex
     def posted_at_start_params(start_date)
       return {} if start_date.blank?
 
-      { posted_at_start: rfc3339_start_date(start_date) }
+      { posted_at_start: zone_less_utc_start(start_date) }
     end
 
     def get_paginated(path, params: {})
@@ -218,7 +218,7 @@ class Provider::Brex
       JSON.parse(body, symbolize_names: true)
     end
 
-    def rfc3339_start_date(start_date)
+    def zone_less_utc_start(start_date)
       time =
         case start_date
         when Time
@@ -233,7 +233,9 @@ class Provider::Brex
 
       raise ArgumentError, "Invalid start_date: #{start_date.inspect}" if time.nil?
 
-      time.utc.iso8601
+      # Brex accepts posted_at_start only without a zone designator.
+      # A trailing Z, a numeric offset, or fractional seconds is rejected.
+      time.utc.strftime("%Y-%m-%dT%H:%M:%S")
     end
 
     def brex_trace_id(response)

@@ -627,19 +627,66 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
   end
 
   # The confirmation screen used to hardcode :openai, so it quoted a provider
-  # that would not run — an Anthropic install saw the OpenAI model, and a family
-  # on Jev saw whichever LLM model happened to be configured.
-  test "confirm names the provider that will actually categorize" do
+  # that would not run: an Anthropic install saw the OpenAI model, and an
+  # install on Jev saw whichever LLM model happened to be configured.
+  test "confirm names the model that will actually categorize" do
     rule = rules(:one)
     rule.actions.create!(action_type: "auto_categorize")
-    @user.family.update!(categorization_provider: "jev")
-    # The family's plan starts at Jev, so the estimate names Jev's model, not the LLM after it.
-    use_ai_routes(categorize: %w[jev/jev-latest openai/gpt-4.1-mini])
+    use_ai_routes(categorize: %w[jev/jev-latest])
 
     get confirm_rule_url(rule)
 
     assert_response :success
     assert_match "jev-latest", response.body
+  end
+
+  test "confirm says an AI action will not run, and quotes no cost, when AI isn't set up" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    rule.actions.create!(action_type: "auto_detect_merchants")
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm_all says an AI action will not run when AI isn't set up" do
+    rules(:one).actions.create!(action_type: "auto_categorize")
+    use_no_ai
+
+    get confirm_all_rules_url
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.apply_all.ai_cost_title"), response.body
+  end
+
+  test "confirm warns about an AI action in an active rule above, which runs first" do
+    family = @user.family
+    family.rules.destroy_all
+    above = family.rules.create!(name: "Above", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "auto_detect_merchants") ])
+    rule = family.rules.create!(name: "Applied", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    assert_equal [ above ], rule.active_rules_above.to_a
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm doesn't warn about an AI action that will run" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    use_ai_routes
+
+    get confirm_rule_url(rule)
+
+    assert_no_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
   test "confirm says the active rules above run first" do
@@ -663,15 +710,15 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "run first", response.body
   end
 
-  test "confirm does not name Jev when the family has not selected it" do
+  test "confirm does not name Jev when the categorize route doesn't list it" do
     rule = rules(:one)
     rule.actions.create!(action_type: "auto_categorize")
-    assert_equal "llm", @user.family.categorization_provider
+    use_ai_routes
 
     get confirm_rule_url(rule)
 
     assert_response :success
-    assert_no_match "~typesafe/jev-latest", response.body
+    assert_no_match "jev-latest", response.body
   end
 
   test "should get confirm_all" do

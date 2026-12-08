@@ -51,7 +51,7 @@ class AccountStatementsController < ApplicationController
 
     files.each do |file|
       prepared_upload = AccountStatement.prepare_upload!(file)
-      created << AccountStatement.create_from_prepared_upload!(family: Current.family, account: account, prepared_upload: prepared_upload)
+      created << AccountStatement.create_from_prepared_upload!(family: Current.family, account: account, prepared_upload: prepared_upload, uploader: Current.user)
     rescue AccountStatement::InvalidUploadError
       validation_errors << t("account_statements.create.invalid_file_type")
     rescue AccountStatement::DuplicateUploadError => e

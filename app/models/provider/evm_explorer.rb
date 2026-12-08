@@ -12,6 +12,9 @@ module Provider::EvmExplorer
   # MUST cost at most one request and MUST NOT read paginated transfer history:
   # this is called once per candidate network every time someone pastes a 0x
   # address, so a history walk here would turn linking into dozens of requests.
+  # The one exception is an API with no endpoint reporting both the coin and the
+  # tokens (Provider::Routescan), which may ask for the tokens when the coin
+  # balance is zero.
   # @return [Boolean]
   def has_activity?(_address)
     raise NotImplementedError, "#{self.class} must implement #has_activity?"
@@ -25,6 +28,14 @@ module Provider::EvmExplorer
   # @return [Array<Hash>] { contract:, symbol:, name:, decimals:, raw_amount: }
   def token_balances(_address)
     raise NotImplementedError, "#{self.class} must implement #token_balances"
+  end
+
+  # True when #token_balances stopped before the end of the address's token
+  # list, so a token missing from it may still be held. A backend whose token
+  # list always comes back whole keeps this default.
+  # @return [Boolean]
+  def token_list_truncated
+    false
   end
 
   # Signed transfers, native and ERC-20 together. Positive raw_amount means the

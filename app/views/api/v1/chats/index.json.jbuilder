@@ -3,7 +3,7 @@
 json.chats @chats do |chat|
   json.id chat.id
   json.title chat.title
-  json.last_message_at chat.messages.ordered.first&.created_at&.iso8601
+  json.last_message_at chat.messages.ordered.last&.created_at&.iso8601
   json.message_count chat.messages.count
   json.error chat.presentable_error_message
   json.created_at chat.created_at.iso8601

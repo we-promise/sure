@@ -25,9 +25,8 @@ class CategoriesProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _categoriesService.getCategories(
+      final result = await _categoriesService.getAllCategories(
         accessToken: accessToken,
-        perPage: 100,
       );
 
       if (result['success'] == true) {

@@ -181,8 +181,6 @@ fr:
         api_key_label: Clé API
         api_key_placeholder_new: Collez la clé API ici
         api_key_placeholder_update: Saisissez la nouvelle clé API à mettre à jour
-        base_url_label: URL de base (facultatif)
-        base_url_placeholder: https://lunchflow.app/api/v1 (par défaut)
         save_and_connect: Enregistrez et connectez-vous
         step_1_html: Accédez à %{link} et créez une clé API.
         step_2: Collez votre clé ci-dessous et connectez-vous.

@@ -51,6 +51,20 @@ id:
         tools:
           nothing_yet: Belum pernah
           other: Lainnya
+          actual_budget: "Actual Budget"
+          banktivity: "Banktivity"
+          copilot_money: "Copilot Money"
+          firefly_iii: "Firefly III"
+          gnucash: "GnuCash"
+          lunch_money: "Lunch Money"
+          maybe: "Maybe"
+          monarch_money: "Monarch Money"
+          money_manager_ex: "Money Manager Ex"
+          moneywiz: "MoneyWiz"
+          pocketsmith: "PocketSmith"
+          quicken_classic: "Quicken Classic"
+          quicken_simplifi: "Quicken Simplifi"
+          ynab: "YNAB"
       ai:
         eyebrow: Preferensi AI Anda
         title: Bagaimana Anda ingin menggunakan %{product_name}?

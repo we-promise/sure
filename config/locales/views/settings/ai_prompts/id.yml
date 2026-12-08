@@ -3,10 +3,7 @@ id:
   settings:
     ai_prompts:
       prompt_field:
-        provider_label: "Penyedia"
-        prompt_label: "Prompt"
         provider_openai: "OpenAI"
-        provider_anthropic: "Anthropic"
         reset: "Atur ulang ke default"
         reset_confirm_title: "Atur ulang ke prompt default?"
         reset_confirm_body: "Ini akan membuang prompt kustom Anda dan memulihkan instruksi default bawaan."

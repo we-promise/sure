@@ -245,8 +245,6 @@ es:
         api_key_label: API Key
         api_key_placeholder_new: Pega aquí la clave API
         api_key_placeholder_update: Introduce una nueva clave API para actualizarla
-        base_url_label: URL base (opcional)
-        base_url_placeholder: https://lunchflow.app/api/v1 (predeterminada)
         sync_start_date_label: Importar transacciones desde
         sync_start_date_help: Déjalo en blanco para importar todo lo que tenga Lunch Flow. Si adelantas la fecha, el periodo que falta se importa en la próxima sincronización. Si la retrasas, no afecta a las transacciones ya importadas.
         save_and_connect: Guardar y conectar

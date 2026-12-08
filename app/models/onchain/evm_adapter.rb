@@ -25,10 +25,11 @@ class Onchain::EvmAdapter
 
   attr_reader :chain, :explorer_url, :etherscan_chain_id
 
-  def initialize(chain:, explorer_url:, etherscan_chain_id: nil, credentials: {})
+  def initialize(chain:, explorer_url:, etherscan_chain_id: nil, explorer_backend: nil, credentials: {})
     @chain = chain.to_s
     @explorer_url = explorer_url
     @etherscan_chain_id = etherscan_chain_id
+    @explorer_backend = explorer_backend
     @credentials = credentials
   end
 
@@ -101,14 +102,18 @@ class Onchain::EvmAdapter
   end
 
   private
-    attr_reader :credentials
+    attr_reader :credentials, :explorer_backend
 
     def definition
       Onchain::Chains.find!(chain)
     end
 
+    def keyless_backend_class
+      explorer_backend == "routescan" ? Provider::Routescan : Provider::Blockscout
+    end
+
     def keyless_backend
-      @keyless_backend ||= Provider::Blockscout.new(
+      @keyless_backend ||= keyless_backend_class.new(
         chain: chain,
         base_url: explorer_url,
         max_pages: Onchain::HistoryBudget.pages
@@ -119,7 +124,7 @@ class Onchain::EvmAdapter
     # reads with the detection budget rather than the sync's: one short attempt,
     # no retry.
     def detection_backend
-      @detection_backend ||= Provider::Blockscout.new(
+      @detection_backend ||= keyless_backend_class.new(
         chain: chain,
         base_url: explorer_url,
         request_timeout: Onchain::DetectionBudget.timeout,
@@ -150,7 +155,9 @@ class Onchain::EvmAdapter
       end
 
       surfaced = rank(held).first(Onchain::AssetBudget.tokens)
-      @assets_truncated = held.size > surfaced.size
+      # A token list the backend could not read to the end hides holdings just
+      # as surely as the surface budget does.
+      @assets_truncated = held.size > surfaced.size || balance_backend.token_list_truncated
 
       surfaced.map do |token|
         definition.token_asset(
@@ -172,13 +179,20 @@ class Onchain::EvmAdapter
     end
 
     # Market cap first, because that is the signal the indexer already gives us
-    # for telling a real asset from an airdrop, then contract address so the
-    # order — and therefore what survives the cap — is identical between two
+    # for telling a real asset from an airdrop; then holding value, for an
+    # indexer that prices tokens without a market cap; then contract address so
+    # the order — and therefore what survives the cap — is identical between two
     # reads of an unchanged address.
     def rank(tokens)
       tokens.sort_by do |token|
-        [ token[:market_cap].present? ? 0 : 1, -token[:market_cap].to_d, token[:contract].to_s ]
+        [ token[:market_cap].present? ? 0 : 1, -token[:market_cap].to_d, -holding_value(token), token[:contract].to_s ]
       end
+    end
+
+    def holding_value(token)
+      return 0.to_d if token[:rate].nil?
+
+      scale(token[:raw_amount], token[:decimals]) * token[:rate]
     end
 
     def movements(address)

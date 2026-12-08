@@ -4,9 +4,7 @@ de:
     ai_prompts:
       show:
         page_title: KI-Eingabeaufforderungen
-        openai_label: OpenAI
         disable_ai: KI-Assistent deaktivieren
-        prompt_instructions: Prompt-Anweisungen
         main_system_prompt:
           title: Hauptsystem-Prompt
           subtitle: Zentrale Anweisungen, die definieren, wie sich der KI-Assistent in allen Chat-Gesprächen verhält
@@ -29,10 +27,7 @@ de:
           cancel: "Abbrechen"
           confirm: "Bestätigen"
       prompt_field:
-        provider_label: "Anbieter"
-        prompt_label: "Prompt"
         provider_openai: "OpenAI"
-        provider_anthropic: "Anthropic"
         reset: "Auf Standard zurücksetzen"
         reset_confirm_title: "Auf den Standard-Prompt zurücksetzen?"
         reset_confirm_body: "Dein eigener Prompt wird verworfen und die eingebauten Standardanweisungen werden wiederhergestellt."

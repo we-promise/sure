@@ -69,10 +69,9 @@ class RulesController < ApplicationController
 
   def confirm
     @active_rules_above_count = @rule.active_rules_above.count
-    # Compute provider, model, and cost estimation for auto-categorize actions
-    if @rule.actions.any? { |a| a.action_type == "auto_categorize" }
-      @selected_model, @estimated_cost = auto_categorize_estimate(@rule)
-    end
+    @unavailable_ai = unavailable_ai_actions(@rule.active_rules_above.to_a + [ @rule ])
+    @quote_ai_cost = quote_ai_cost?([ @rule ], @unavailable_ai)
+    @selected_model, @estimated_cost = auto_categorize_estimate(@rule) if @quote_ai_cost
   end
 
   def edit
@@ -123,9 +122,10 @@ class RulesController < ApplicationController
   def confirm_all
     @rules = Current.family.rules
     @total_affected_count = Rule.total_affected_resource_count(@rules)
+    @unavailable_ai = unavailable_ai_actions(@rules)
+    @quote_ai_cost = quote_ai_cost?(@rules, @unavailable_ai)
 
-    # Compute AI cost estimation if any rule has auto_categorize action
-    if @rules.any? { |r| r.actions.any? { |a| a.action_type == "auto_categorize" } }
+    if @quote_ai_cost
       @selected_model, @estimated_cost = auto_categorize_estimate(
         Current.family,
         transaction_count: @total_affected_count
@@ -172,6 +172,19 @@ class RulesController < ApplicationController
     def invalid_condition_selector?(condition)
       condition.errors[:condition_type].any? || condition.errors[:operator].any? ||
         condition.sub_conditions.any? { |sub_condition| invalid_condition_selector?(sub_condition) }
+    end
+
+    # The rules' AI actions that can't run now (AI not set up, or no consent). Such an action
+    # changes nothing (Rule::ActionExecutor#enqueue_ai_job), so the confirm dialogs say so.
+    def unavailable_ai_actions(rules)
+      features = rules.flat_map { |rule| rule.actions.filter_map { _1.executor.ai_feature } }.uniq
+      features.map { Ai.availability(_1, family: Current.family) }.reject(&:available?)
+    end
+
+    # Whether the confirm dialog quotes what auto-categorizing will cost.
+    def quote_ai_cost?(rules, unavailable)
+      rules.any? { |rule| rule.actions.any? { _1.action_type == "auto_categorize" } } &&
+        unavailable.none? { _1.feature == :categorize }
     end
 
     # Names the provider that will actually run, and prices against it.

@@ -98,6 +98,8 @@ class UsersController < ApplicationController
         redirect_to settings_ai_prompts_path, notice: notice
       when "chats"
         redirect_to chats_path, notice: notice
+      when "back"
+        redirect_back_or_to settings_profile_path, notice: notice
       else
         redirect_to settings_profile_path, notice: notice
       end

@@ -565,6 +565,7 @@ Rails.application.routes.draw do
       put :revert
       put :apply_template
       post :cancel
+      post :reread
       get :summary
     end
 
@@ -576,6 +577,11 @@ Rails.application.routes.draw do
 
     resources :rows, only: %i[show update], module: :import
     resources :mappings, only: :update, module: :import
+  end
+
+  # A PDF import's processing claim can be released without deleting the import.
+  resources :pdf_imports, only: [] do
+    resource :ai_processing, only: :destroy, module: :pdf_imports
   end
 
   resources :holdings, only: %i[index new show update destroy] do
@@ -644,9 +650,9 @@ Rails.application.routes.draw do
       post :ai_review, to: "bills/ai_reviews#create"
       post :reset_feed_token
     end
-    member do
-      get :smart_configuration, to: "bills/smart_configurations#show"
-    end
+    # Each request is its own resource, so show and Stop can name the suggestion
+    # the job is working on. The old member route goes with the synchronous flow.
+    resources :smart_configurations, only: %i[create show destroy], module: :bills
   end
   get "bills_feed/:token", to: "bills_feeds#show", as: :bills_feed, defaults: { format: :ics }
 
@@ -676,7 +682,6 @@ Rails.application.routes.draw do
       # URL and outside CSRF protection. Every call site passes method: :post.
       post :identify
       post :cleanup
-      post :smart_fill, to: "recurring_transactions/smart_fills#create"
       patch :update_settings
     end
 
@@ -685,6 +690,12 @@ Rails.application.routes.draw do
       post :confirm
       post :dismiss
     end
+  end
+
+  # The suggestion is a resource: create starts the job, show renders its stored
+  # answer, destroy stops it. Replaces the one-shot smart_fill POST.
+  namespace :recurring_transactions do
+    resources :smart_fills, only: %i[create show destroy]
   end
 
   resources :auto_matches, only: %i[index] do
@@ -742,6 +753,7 @@ Rails.application.routes.draw do
       post :sync
       get :logo_options
       get :sparkline
+      get :activity_filters
       patch :toggle_active
       patch :toggle_exclude_from_reports
       patch :reconcile_all
@@ -844,7 +856,9 @@ Rails.application.routes.draw do
       resources :categories, only: [ :index, :show, :create ]
       resources :merchants, only: [ :index, :show, :create ]
       resources :rules, only: [ :index, :show ]
-      resources :rule_runs, only: [ :index, :show ]
+      resources :rule_runs, only: [ :index, :show ] do
+        resource :progress, only: :show, module: :rule_runs
+      end
       resources :securities, only: [ :index, :show ]
       resources :security_prices, only: [ :index, :show, :create ]
       resources :tags, only: [ :index, :show, :create, :update, :destroy ]
@@ -1101,7 +1115,7 @@ Rails.application.routes.draw do
     resource :system_health, only: :show, controller: "system_health" do
       get :ai_status
       get :hosted_usage
-      post :verify_worker_ai
+      post :run_ai_checks
       post :send_test_push
     end
   end

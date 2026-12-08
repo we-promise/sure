@@ -106,6 +106,7 @@ ca:
       deletion_in_progress: Eliminació en curs
       syncing: Sincronitzant
       error: Error
+      status: Sincronitzat fa %{timestamp}
       status_with_summary: Sincronitzat fa %{timestamp} · %{summary}
       status_never: Mai sincronitzat
       delete: Elimina

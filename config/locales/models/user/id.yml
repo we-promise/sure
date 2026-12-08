@@ -10,6 +10,7 @@ id:
         last_name: Nama Belakang
         password: Kata Sandi
         password_confirmation: Konfirmasi Kata Sandi
+        password_challenge: "Kata Sandi Saat Ini"
     errors:
       models:
         user:

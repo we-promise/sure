@@ -5,13 +5,6 @@ id:
     enable_banking_history_truncated:
       one: "Enable Banking: riwayat transaksi lengkap dari %{count} rekening tidak dapat diambil, sehingga transaksi lama mungkin tidak lengkap"
       other: "Enable Banking: riwayat transaksi lengkap dari %{count} rekening tidak dapat diambil, sehingga transaksi lama mungkin tidak lengkap"
-    lunchflow_accounts_failed:
-      one: "Impor Lunchflow: %{count} rekening gagal diperbarui"
-      other: "Impor Lunchflow: %{count} rekening gagal diperbarui"
-    lunchflow_transactions_failed:
-      one: "Impor Lunchflow: pengambilan transaksi gagal untuk %{count} rekening"
-      other: "Impor Lunchflow: pengambilan transaksi gagal untuk %{count} rekening"
-    lunchflow_import_error: "Impor Lunchflow: %{error}"
     truelayer_accounts_failed:
       one: "Impor TrueLayer: %{count} rekening gagal diperbarui"
       other: "Impor TrueLayer: %{count} rekening gagal diperbarui"

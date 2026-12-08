@@ -247,6 +247,150 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  test "discovers credit account from /credit via HTTP without calling get_account" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_001", status: "active", currentBalance: -420.5, availableBalance: -420.5 }
+          ]
+        }.to_json
+      )
+    single_account_req = stub_request(:get, "https://api-sandbox.mercury.com/api/v1/account/cred_001")
+      .to_return(status: 404, body: "{}")
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_created]
+    assert_not_requested single_account_req
+
+    acct = @item.mercury_accounts.find_by!(account_id: "cred_001")
+    assert_equal "Mercury Credit", acct.name
+    assert_equal "credit", acct.institution_metadata["account_kind"]
+    assert_in_delta(-420.5, acct.current_balance, 0.01)
+  end
+
+  test "syncs linked credit card transactions without calling get_account" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+    account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 0, currency: "USD",
+      accountable: CreditCard.new
+    )
+    mercury_account = @item.mercury_accounts.create!(
+      name: "Mercury Credit", account_id: "cred_linked", currency: "USD", current_balance: 0
+    )
+    AccountProvider.create!(provider: mercury_account, account: account)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_linked", status: "active", currentBalance: -125.0, availableBalance: -125.0 }
+          ]
+        }.to_json
+      )
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/cred_linked/transactions})
+      .to_return(
+        status: 200,
+        body: {
+          transactions: [
+            {
+              id: "cc_tx_1",
+              amount: -125.0,
+              status: "sent",
+              kind: "creditCardTransaction",
+              counterpartyName: "AWS",
+              postedAt: Date.current.iso8601,
+              createdAt: Date.current.iso8601
+            }
+          ]
+        }.to_json
+      )
+    single_account_req = stub_request(:get, "https://api-sandbox.mercury.com/api/v1/account/cred_linked")
+      .to_return(status: 404, body: "{}")
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_updated]
+    assert_equal 1, result[:transactions_imported]
+    assert_not_requested single_account_req
+    assert_in_delta(-125.0, mercury_account.reload.current_balance, 0.01)
+    assert_equal 1, mercury_account.raw_transactions_payload.size
+  end
+
+  test "does not create DebugLogEntry rows when /credit returns expected 403 or 404 across repeated syncs" do
+    [ 403, 404 ].each do |status|
+      real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+        .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+        .to_return(status: status, body: { errors: { message: "Unavailable" } }.to_json)
+
+      assert_no_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count } do
+        2.times do
+          result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+          assert result[:success]
+        end
+      end
+    end
+  end
+
+  test "captures warn DebugLogEntry when /credit returns unexpected 500 during depository sync" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").count }, 1 do
+      result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+      assert result[:success]
+      assert_equal 1, result[:accounts_created]
+    end
+  end
+
+  test "marks sync partial when /credit returns 500 for an item with a linked CreditCard" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+    _dep_account, dep_ma = create_linked_account("dep_ok")
+    cred_account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 100.0, currency: "USD", accountable: CreditCard.new
+    )
+    cred_ma = @item.mercury_accounts.create!(
+      name: "Mercury Credit", account_id: "cred_partial", currency: "USD", current_balance: -100.0
+    )
+    AccountProvider.create!(provider: cred_ma, account: cred_account)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_ok", "Checking", balance: 2_500.0) ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/dep_ok/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("dep_tx_1") ] }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/cred_partial/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("cred_tx_1") ] }.to_json)
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert_not result[:success]
+    assert_equal 1, result[:accounts_updated]
+    assert_equal 1, result[:accounts_failed]
+    assert_equal 2, result[:transactions_imported]
+    assert_in_delta 2_500.0, dep_ma.reload.current_balance, 0.01
+    assert_in_delta(-100.0, cred_ma.reload.current_balance, 0.01)
+  end
+
   private
 
     def run_import

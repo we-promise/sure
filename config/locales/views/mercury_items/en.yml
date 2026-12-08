@@ -81,6 +81,7 @@ en:
       default_connection_name: Mercury Connection
       disconnect: Disconnect
       disconnect_confirm: "Disconnect %{name}?"
+      disconnect_label: "Disconnect %{name}"
       instructions:
         copy_token_html: "Copy the <strong>full token</strong> (including the <code>secret-token:</code> prefix) and add it as a named connection below"
         create_token: Create a new API token with "Read Only" access
@@ -105,6 +106,7 @@ en:
       api_error: "API error: %{message}"
       cancel: Cancel
       configure_name_in_mercury: Cannot import - please configure account name in Mercury
+      credit_accounts_temporarily_unavailable: Mercury credit accounts are temporarily unavailable. Please try again.
       description: Select the accounts you want to link to your %{product_name} account.
       link_accounts: Link selected accounts
       no_accounts_found: No accounts found. Please check your API token configuration.

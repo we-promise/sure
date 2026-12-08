@@ -33,6 +33,8 @@ class AccountStatement < ApplicationRecord
   belongs_to :family
   belongs_to :account, optional: true
   belongs_to :suggested_account, class_name: "Account", optional: true
+  # Whose AI switch decides whether its search copy is made (Family#embedding_allowed_for?).
+  belongs_to :uploader, class_name: "User", optional: true
 
   # An import is as private as its statement, so a statement stays while any
   # import carries it. The foreign key refuses the DELETE too, for an import
@@ -40,6 +42,14 @@ class AccountStatement < ApplicationRecord
   has_many :imports, dependent: :restrict_with_error
   has_many :pdf_imports, -> { where(type: "PdfImport").ordered }, class_name: "PdfImport"
   has_one_attached :original_file, dependent: :purge_later
+
+  # Every statement gets a search copy (a FamilyDocument), whichever way it was uploaded: the
+  # web vault, the MCP tool or PDF import. The copy follows the statement's account, keyed on the
+  # attribute so every writer is covered, and goes when the statement does.
+  after_create_commit :index_in_vector_store_later
+  after_save :note_account_link_change
+  after_commit :sync_vector_store_document_account!, if: :account_link_changed?
+  after_destroy_commit :remove_vector_store_document
 
   enum :source, { manual_upload: "manual_upload" }, validate: true, default: "manual_upload"
   enum :upload_status, { stored: "stored", failed: "failed" }, validate: true, default: "stored"
@@ -104,18 +114,20 @@ class AccountStatement < ApplicationRecord
       user&.admin? || user&.member?
     end
 
-    def create_from_upload!(family:, account:, file:)
+    def create_from_upload!(family:, account:, file:, uploader: nil)
       prepared_upload = prepare_upload!(file)
-      create_from_prepared_upload!(family: family, account: account, prepared_upload: prepared_upload)
+      create_from_prepared_upload!(family:, account:, prepared_upload:, uploader:)
     end
 
-    def create_from_prepared_upload!(family:, account:, prepared_upload:)
+    # Without an uploader the statement gets no search copy until a PDF import reads it.
+    def create_from_prepared_upload!(family:, account:, prepared_upload:, uploader: nil)
       statement = nil
       duplicate = duplicate_for(family, prepared_upload)
       raise DuplicateUploadError, duplicate if duplicate
 
       statement = family.account_statements.build(
         account: account,
+        uploader: uploader,
         filename: prepared_upload.filename,
         content_type: prepared_upload.content_type,
         byte_size: prepared_upload.byte_size,
@@ -377,6 +389,40 @@ class AccountStatement < ApplicationRecord
     currency.presence || account&.currency || family.currency
   end
 
+  # Found by the statement id in the document's metadata, so a re-run, or PDF import having
+  # indexed the file already, can't make a second copy.
+  def vector_store_document
+    family.family_documents.search_copies.where("metadata->>'account_statement_id' = ?", id).first
+  end
+
+  def indexed_in_vector_store?
+    vector_store_document.present?
+  end
+
+  # Returns false rather than raising when no vector store is configured: an
+  # install with no embeddings endpoint must still be able to accept uploads.
+  def index_in_vector_store!
+    return false unless original_file.attached?
+
+    # Under the row lock: ProcessPdfJob makes the same check on another queue.
+    with_lock do
+      if (existing = vector_store_document)
+        existing.poll_index_later
+        next false
+      end
+
+      family.upload_document(
+        file_content: original_file.download,
+        filename: filename,
+        metadata: {
+          "type" => "account_statement",
+          "account_statement_id" => id,
+          "account_id" => account_id
+        }.compact
+      ).present?
+    end
+  end
+
   def pdf?
     content_type.in?(ALLOWED_EXTENSION_CONTENT_TYPES[".pdf"])
   end
@@ -390,7 +436,7 @@ class AccountStatement < ApplicationRecord
   end
 
   def latest_reusable_pdf_import
-    pdf_imports.where.not(status: :failed).order(created_at: :desc).first
+    pdf_imports.where.not(status: %i[failed cancelled]).order(created_at: :desc).first
   end
 
   # Whether `amount` is the figure the statement text already gave for this
@@ -422,6 +468,18 @@ class AccountStatement < ApplicationRecord
   end
 
   private
+
+    # `FamilyDocument#readable_by` filters on the document's own account_id, so a statement that
+    # changes accounts takes its search copy with it.
+    def sync_vector_store_document_account!
+      document = vector_store_document
+      return if document.nil?
+
+      document.update!(
+        account_id: account_id,
+        metadata: (document.metadata || {}).merge("account_id" => account_id).compact
+      )
+    end
 
     def reconciliation_check(key:, statement_amount:, ledger_amount:)
       difference = statement_amount.to_d - ledger_amount.to_d
@@ -508,6 +566,50 @@ class AccountStatement < ApplicationRecord
 
       self.review_status = "linked" if account.present? && !linked?
       self.review_status = "unmatched" if account.blank? && linked?
+    end
+
+    # `saved_change_to_account_id?` at commit reads only the last save, and unlink! saves twice in
+    # one transaction, so the change is noted on each save and read once at commit.
+    def note_account_link_change
+      @account_link_changed ||= saved_change_to_account_id?
+    end
+
+    def account_link_changed?
+      changed = @account_link_changed
+      @account_link_changed = false
+      changed.present?
+    end
+
+    def index_in_vector_store_later
+      return unless uploader && family.embedding_allowed_for?(uploader)
+
+      IndexAccountStatementJob.perform_later(id)
+    end
+
+    # Never raises: the statement is already deleted. A copy left behind stays searchable, so it's
+    # recorded where support can see it.
+    def remove_vector_store_document
+      document = vector_store_document
+      return if document.nil?
+      return if family.remove_document(document)
+
+      DebugLogEntry.capture(
+        category: "documents",
+        level: "warn",
+        message: "Indexed copy of a deleted statement could not be removed and is still searchable",
+        source: "AccountStatement#remove_vector_store_document",
+        family: family,
+        metadata: { account_statement_id: id, family_document_id: document.id }
+      )
+    rescue StandardError => e
+      DebugLogEntry.capture(
+        category: "documents",
+        level: "warn",
+        message: "Could not remove the indexed copy of a deleted statement: #{e.class}: #{e.message}",
+        source: "AccountStatement#remove_vector_store_document",
+        family: family,
+        metadata: { account_statement_id: id }
+      )
     end
 
     def account_belongs_to_family
