@@ -70,6 +70,16 @@ class Assistant::External::ModelCatalogTest < ActiveSupport::TestCase
     end
   end
 
+  # Net::HTTP raises a protocol error when a proxy refuses the CONNECT, for
+  # example 407 when it wants credentials.
+  test "wraps a proxy refusing the tunnel as a catalog error" do
+    Net::HTTP.stubs(:start).raises(Net::HTTPClientException.new("407 \"Proxy Authentication Required\"", nil))
+    catalog = Assistant::External::ModelCatalog.new(url: "https://agent.example.com/v1/chat/completions", token: "secret")
+
+    error = assert_raises(Assistant::External::ModelCatalog::Error) { catalog.models }
+    assert_includes error.message, "Agent discovery is unavailable"
+  end
+
   test "discovery goes through HTTPS_PROXY when HTTP_PROXY is unset" do
     stub_request(:get, "https://agent.example.test/v1/models").to_return(status: 200, body: { data: [ { id: "openclaw" } ] }.to_json)
     calls, connection = capture_net_http_new("agent.example.test", 443)
