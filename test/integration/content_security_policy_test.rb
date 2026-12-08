@@ -159,6 +159,13 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
     assert_includes csp_directive("frame-src"), "https://cdn.plaid.com"
   end
 
+  test "allows the Pluggy Connect script and its widget iframe" do
+    get new_session_url
+
+    assert_includes csp_directive("script-src"), "https://cdn.pluggy.ai"
+    assert_includes csp_directive("frame-src"), "https://connect.pluggy.ai"
+  end
+
   test "allows the self-hosted feedback survey's PostHog hosts without POSTHOG_KEY" do
     user = users(:family_admin)
     user.update!(preferences: user.preferences.merge("preview_features_enabled" => true, "cashflow_preview_enabled" => true))
