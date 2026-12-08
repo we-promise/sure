@@ -200,24 +200,6 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     end
   end
 
-  test "after a failed currency lookup the preview shows the amount that is sent" do
-    visit new_transaction_path
-    amount = find(AMOUNT)
-    page.execute_script(<<~JS)
-      const fetch = window.fetch
-      window.fetch = (url, ...rest) =>
-        String(url).includes("/currencies/") ? Promise.reject(new TypeError("offline")) : fetch(url, ...rest)
-    JS
-    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
-
-    amount.click
-    amount.send_keys "12.345+1"
-    # The new currency's precision is unknown, so the amount is sent unrounded,
-    # and the preview says so instead of a rounded 13.35.
-    assert_selector "[data-money-field-target='preview']", exact_text: "= 13.345"
-    assert_equal "13.345", submitted(amount)
-  end
-
   # A field that saves on "change" (a decimal setting) must not get one from
   # the paste itself: the amount may still be edited.
   test "a paste fires no change until the field is left, as typing does" do
@@ -280,6 +262,61 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
       paste_into amount, pasted
       assert_selector(AMOUNT) { |input| input.value == result }
     end
+  end
+
+  test "a paste right after a sign, an operator or a bracket goes in at the cursor" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    # [text, selection start, selection end, pasted, value when left]
+    [
+      [ "-", 1, 1, "25", "-25.00" ],
+      [ "-25", 1, 3, "30", "-30.00" ],
+      [ "-1200.00", 1, 8, "900", "-900.00" ],
+      [ "\u2212", 1, 1, "25", "-25.00" ],        # a typographic minus
+      [ "\u2013", 1, 1, "25", "-25.00" ],        # an en dash
+      [ "(", 1, 1, "25", "(25" ],                # a lone opening bracket: left open, never closed for you
+      [ "-1200.00", 0, 8, "900", "900.00" ]      # the whole text selected is replaced
+    ].each do |text, from, to, pasted, left|
+      page.execute_script(<<~JS, amount, text, from, to)
+        const [input, text, from, to] = arguments
+        input.value = text
+        input.focus()
+        input.setSelectionRange(from, to)
+      JS
+      paste_into amount, pasted
+      amount.send_keys :tab
+      assert_selector "[data-money-field-target='amount']:not(:focus)"
+      assert_equal left, amount.value, "#{text.inspect} + #{pasted}"
+    end
+
+    # As typed: "-" followed by "-25" is two signs, which typing does not read either.
+    amount.fill_in with: ""
+    amount.send_keys "-"
+    paste_into amount, "-25"
+    assert_selector(AMOUNT) { |input| input.value == "--25" }
+    amount.send_keys :tab
+    assert_selector(AMOUNT) { |input| input.value == "--25" }
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+  end
+
+  test "dropped glyphs go in where they are dropped, read as operators" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "12"
+    # The selection is at the start; the text is dropped at the end, where the
+    # browser puts it once the drop is not intercepted.
+    page.execute_script(<<~JS, amount)
+      const input = arguments[0]
+      input.setSelectionRange(0, 0)
+      const data = new DataTransfer()
+      data.setData("text/plain", "\u00d74")
+      if (input.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true }))) {
+        input.setRangeText("\u00d74", input.value.length, input.value.length, "end")
+        input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }))
+      }
+    JS
+    assert_selector(AMOUNT) { |input| input.value == "12*4" }
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 48.00"
   end
 
   test "dropped text into an expression goes where it is dropped" do

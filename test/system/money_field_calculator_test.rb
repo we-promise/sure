@@ -61,6 +61,33 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     browser&.manage&.window&.resize_to(1400, 1400)
   end
 
+  test "on a touch screen opening the bar keeps the field's height when a result shows" do
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
+    browser = page.driver.browser
+    browser.manage.window.resize_to(390, 844)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    execute_script("arguments[0].focus()", amount)
+    amount.send_keys "12+4"
+    within(field) { assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00" }
+    with_result = field.rect.height
+
+    # The result moves into the bar; its line in the field stays, so nothing
+    # under the field shifts when the bar opens or closes.
+    execute_script("arguments[0].click()", find("button[aria-label='Show calculator']"))
+    assert_selector "[data-money-field-target='operators'][data-expanded]"
+    assert_equal with_result, field.rect.height
+    execute_script("arguments[0].click()", find("button[aria-label='Hide calculator']"))
+    assert_no_selector "[data-money-field-target='operators'][data-expanded]", visible: :all
+    assert_equal with_result, field.rect.height
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
   test "shows the result of an expression only while one is typed" do
     amount = find("[data-money-field-target='amount']")
     preview = "[data-money-field-target='preview']"
@@ -195,6 +222,9 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
 
     amount.fill_in with: ""
     choose_currency "JPY"
+    # Picking the currency can move focus to the select (Firefox does), which
+    # closes the row and its example; back in the amount it shows again.
+    amount.click
     assert_selector "[data-money-field-target='amount'][placeholder='e.g. 1250+430']"
   end
 
