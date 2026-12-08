@@ -152,6 +152,21 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_nil broker_entry.transaction.category
   end
 
+  test "a deposit labelled as a contribution on a bank account stays a standard inflow" do
+    entry = @adapter.import_transaction(
+      external_id: "snaptrade_chequing_deposit_1",
+      amount: -1500.00,
+      currency: "USD",
+      date: Date.current,
+      name: "Payroll deposit",
+      source: "snaptrade",
+      investment_activity_label: "Contribution"
+    )
+
+    assert_equal "standard", entry.transaction.kind
+    assert_nil entry.transaction.category
+  end
+
   test "re-importing a contribution the user turned into a plain transfer keeps that choice" do
     checking_entry = @adapter.import_transaction(
       external_id: "plaid_checking_to_broker",
@@ -1122,6 +1137,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 42, next_day.cost_basis
     assert_equal "manual", next_day.cost_basis_source
     assert next_day.cost_basis_locked?
+    assert next_day.cost_basis_carried?, "a copy of the user's lock, not a lock of their own"
   end
 
   test "does not revive a correction the user has since undone" do

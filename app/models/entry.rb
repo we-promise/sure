@@ -25,6 +25,9 @@ class Entry < ApplicationRecord
 
   monetize :amount
 
+  # A blank form value casts to nil, which the NOT NULL column refuses.
+  normalizes :excluded, with: ->(excluded) { excluded || false }, apply_to_nil: true
+
   belongs_to :account
   belongs_to :transfer, optional: true
   belongs_to :import, optional: true
@@ -559,7 +562,10 @@ class Entry < ApplicationRecord
     @earliest_saved_date = nil
     account.sync_later(window_start_date: sync_start_date)
 
-    EntryScheduledSyncJob.schedule_for(self) if !destroyed? && scheduled?
+    # No scheduled? gate here: schedule_for judges "future" in the family's
+    # time zone, and the app-zone check would skip entries that are still
+    # tomorrow for the family.
+    EntryScheduledSyncJob.schedule_for(self) unless destroyed?
   end
 
   # Whether the last save changed anything a sync depends on. Call it right
@@ -730,8 +736,12 @@ class Entry < ApplicationRecord
   # on both the entry and its entryable.
   #
   # @return [void]
+  # The transaction row is locked before the entry is written: auto-matching's
+  # displacement locks transactions, then entries, and the same order here
+  # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
     self.class.transaction do
+      entryable&.lock!
       update!(user_modified: false, import_locked: false, locked_attributes: {})
       entryable&.update!(locked_attributes: {})
     end
@@ -823,7 +833,8 @@ class Entry < ApplicationRecord
           category_id: split_attrs[:category_id],
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
-          kind: entryable.try(:kind)
+          kind: entryable.try(:kind),
+          investment_activity_label: entryable.try(:investment_activity_label)
         )
         if lock_attributes
           locked_at = Time.current

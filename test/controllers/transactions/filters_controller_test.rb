@@ -85,6 +85,42 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
+  test "carries every account_ids filter through the menu as hidden fields" do
+    depository = accounts(:depository)
+    credit_card = accounts(:credit_card)
+
+    get filters_transactions_url(q: { account_ids: [ depository.id, credit_card.id ] }),
+        headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    values = css_select("turbo-frame#transaction-filters input[type=hidden][name='q[account_ids][]']").map { |input| input["value"] }
+    assert_equal [ depository.id, credit_card.id ], values
+  end
+
+  test "carries an active_accounts_only filter through the menu as a hidden field" do
+    get filters_transactions_url(q: { active_accounts_only: "false" }),
+        headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    assert_select "turbo-frame#transaction-filters input[type=hidden][name='q[active_accounts_only]'][value='false']", count: 1
+  end
+
+  test "carries an active_accounts_only filter of true through the menu with its value" do
+    get filters_transactions_url(q: { active_accounts_only: "true" }),
+        headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    assert_select "turbo-frame#transaction-filters input[type=hidden][name='q[active_accounts_only]'][value='true']", count: 1
+  end
+
+  test "adds no account_ids or active_accounts_only field when neither filter is set" do
+    get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[active_accounts_only]']", count: 0
+  end
+
   test "requires authentication" do
     delete session_url(sessions(:one)) rescue nil
     reset!

@@ -42,6 +42,7 @@ ru:
       setup_description: 'Связано счетов: %{linked} из %{total}.'
       setup_needed: Требуется настройка счетов
       status_never: Ещё не синхронизировалось
+      status: Синхронизировано %{timestamp} назад
       status_with_summary: Синхронизировано %{timestamp} назад · %{summary}
       syncing: Синхронизация
     complete_account_setup:

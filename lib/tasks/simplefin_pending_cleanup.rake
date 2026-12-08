@@ -130,7 +130,11 @@ namespace :simplefin do
           ids = Entry.where(id: to_restore.map(&:id), excluded: true)
             .includes(:account).order(:id).lock
             .reject { |entry| valid_match.call(entry) }.map(&:id)
-          Entry.where(id: ids).update_all(excluded: false)
+          # Stamp updated_at too: update_all bypasses the timestamp bump that
+          # Family#entries_cache_version keys on, so without it the cached
+          # totals keep serving the pre-restore sums until the key rolls over
+          # (Date.current) the next day.
+          Entry.where(id: ids).update_all(excluded: false, updated_at: Time.current)
           # update_all skips the after_save that forgets why the sync excluded them.
           DataEnrichment.sync_exclusion.where(enrichable_type: "Entry", enrichable_id: ids).delete_all
           ids.size

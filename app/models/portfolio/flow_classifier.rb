@@ -29,7 +29,8 @@
 # for an unlabelled Transaction its `kind`; and for a transfer, whether the
 # counterpart leg's account is inside the scope. Direction for an external
 # flow comes from the Trade's quantity sign or the Transaction's amount sign
-# (negative amount = money in).
+# (negative amount = money in); a cash-only Trade (quantity 0) uses the amount
+# sign too.
 #
 # What a caller must do with the answer:
 #
@@ -251,8 +252,8 @@ class Portfolio::FlowClassifier
 
       case rule
       when nil then :internal
-      when :external then trade_direction(trade)
-      when :transfer then security_transfer_counterpart_in_scope?(entry, trade) ? :internal : trade_direction(trade)
+      when :external then trade_direction(entry, trade)
+      when :transfer then security_transfer_counterpart_in_scope?(entry, trade) ? :internal : trade_direction(entry, trade)
       else rule
       end
     end
@@ -280,7 +281,11 @@ class Portfolio::FlowClassifier
       end
     end
 
-    def trade_direction(trade)
+    # A cash-only trade (qty 0) has no quantity sign, so its direction comes
+    # from the amount, as a transaction's does.
+    def trade_direction(entry, trade)
+      return transaction_direction(entry) if trade.qty.zero?
+
       trade.qty.negative? ? :external_outflow : :external_inflow
     end
 
@@ -320,15 +325,14 @@ class Portfolio::FlowClassifier
 
     # A security moved between accounts has no Transfer row; its other leg is
     # the opposite-quantity Transfer trade on the same security and date in
-    # another account. entries.excluded is nullable, and a NULL leg is live
-    # here as it is to #classify, hence IS NOT TRUE rather than = false.
+    # another account.
     def security_transfer_counterpart_in_scope?(entry, trade)
       Entry
         .joins("JOIN trades counterpart_trades ON counterpart_trades.id = entries.entryable_id AND entries.entryable_type = 'Trade'")
         .where(account_id: scope_account_ids)
         .where.not(account_id: entry.account_id)
         .where(date: entry.date)
-        .where("entries.excluded IS NOT TRUE")
+        .where(excluded: false)
         .where(counterpart_trades: { security_id: trade.security_id, qty: -trade.qty, investment_activity_label: TRANSFER_LABEL })
         .exists?
     end
@@ -340,7 +344,7 @@ class Portfolio::FlowClassifier
     def direction_sql
       <<~SQL.squish
         CASE
-          WHEN entries.entryable_type = 'Trade' THEN CASE WHEN trades.qty < 0 THEN 'external_outflow' ELSE 'external_inflow' END
+          WHEN entries.entryable_type = 'Trade' AND trades.qty <> 0 THEN CASE WHEN trades.qty < 0 THEN 'external_outflow' ELSE 'external_inflow' END
           WHEN entries.amount < 0 THEN 'external_inflow'
           ELSE 'external_outflow'
         END
@@ -371,9 +375,7 @@ class Portfolio::FlowClassifier
     # jit_above_cost; JIT compilation then took longer than the query.
     # Grouped and hash-joined, the cost stays proportional to the rows read.
     #
-    # entries.excluded is nullable, and a NULL leg is live here as it is to
-    # #classify, hence IS NOT TRUE rather than = false. uuid has no MIN or
-    # MAX, so the ids are compared as text.
+    # uuid has no MIN or MAX, so the ids are compared as text.
     def security_transfer_legs_sql
       <<~SQL.squish
         SELECT
@@ -387,7 +389,7 @@ class Portfolio::FlowClassifier
           ON counterpart_trades.id = counterpart_entries.entryable_id
           AND counterpart_entries.entryable_type = 'Trade'
         WHERE counterpart_entries.account_id = ANY(#{scope_ids_sql})
-          AND counterpart_entries.excluded IS NOT TRUE
+          AND counterpart_entries.excluded = false
           AND counterpart_trades.investment_activity_label = '#{TRANSFER_LABEL}'
         GROUP BY counterpart_entries.date, counterpart_trades.security_id, counterpart_trades.qty
       SQL
