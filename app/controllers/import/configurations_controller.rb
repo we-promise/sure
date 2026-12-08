@@ -11,6 +11,19 @@ class Import::ConfigurationsController < ApplicationController
     # PDF imports are auto-configured from AI extraction, skip to clean step
     redirect_to import_clean_path(@import) and return if @import.is_a?(PdfImport)
     redirect_to import_qif_category_selection_path(@import) and return if @import.is_a?(QifImport)
+
+    # A MoneyMoney database needs one thing configured: where each of its
+    # accounts goes. Provider-synced accounts are valid destinations, which is
+    # how its bookings join the ones a bank sync already delivered.
+    if @import.is_a?(MoneyMoneyImport)
+      redirect_to import_upload_path(@import) and return unless @import.uploaded?
+
+      @import.prepare_account_mappings!
+      @target_accounts = money_money_target_accounts
+      render :money_money
+      return
+    end
+
     return unless @import.is_a?(MonarchImport)
 
     redirect_to import_upload_path(@import) and return unless @import.uploaded?
@@ -23,6 +36,11 @@ class Import::ConfigurationsController < ApplicationController
     if @import.is_a?(MonarchImport)
       @import.apply_account_choices!(monarch_choices, target_accounts: monarch_target_accounts)
       redirect_to import_path(@import), notice: t(".monarch_success")
+    elsif @import.is_a?(MoneyMoneyImport)
+      @import.apply_account_choices!(
+        money_money_choices, target_accounts: money_money_target_accounts, require_disposition: true
+      )
+      redirect_to import_path(@import), notice: t(".money_money_success", default: "Account mapping saved.")
     elsif params[:refresh_only]
       @import.update!(rows_to_skip: params.dig(:import, :rows_to_skip).to_i)
       redirect_to import_configuration_path(@import)
@@ -56,6 +74,21 @@ class Import::ConfigurationsController < ApplicationController
       return {} unless accounts.is_a?(ActionController::Parameters)
 
       accounts.permit(accounts.keys.index_with { MONARCH_CHOICE_FIELDS }).to_h.transform_values(&:symbolize_keys)
+    end
+
+    def money_money_target_accounts
+      Import::MoneyMoneyAccountMapping.target_accounts_for(@import)
+        .where(id: Account.writable_by(Current.user).select(:id))
+    end
+
+    MONEY_MONEY_CHOICE_FIELDS = %i[target_id include disposition].freeze
+
+    def money_money_choices
+      accounts = params[:accounts]
+      return {} unless accounts.is_a?(ActionController::Parameters)
+
+      accounts.permit(accounts.keys.index_with { MONEY_MONEY_CHOICE_FIELDS })
+        .to_h.transform_values(&:symbolize_keys)
     end
 
     def import_params

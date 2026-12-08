@@ -44,6 +44,29 @@
       </div>
     <% end %>
 
+    <%# The count is exact even when the stored list is capped. %>
+    <% ambiguous_count = import.summary.dig("records", "transactions", "ambiguous").to_i %>
+    <% ambiguous = Array(import.summary["ambiguous_matches"]) %>
+    <% if ambiguous_count.positive? %>
+      <%= render DS::Alert.new(variant: :warning, title: t(".ambiguous_title", count: ambiguous_count)) do %>
+        <p class="text-sm"><%= t(".ambiguous_body") %></p>
+        <ul class="list-disc pl-4 space-y-1 text-xs mt-2">
+          <% ambiguous.first(10).each do |match| %>
+            <li><%= t(".ambiguous_row", account: match["account"], date: match["date"], amount: match["amount"], name: match["name"]) %></li>
+          <% end %>
+        </ul>
+        <%# The rows are findable afterwards: the importer tags every one of
+            them "import-match-failure-<import id>". %>
+        <div class="mt-3">
+          <%= render DS::Link.new(
+            text: t(".ambiguous_review"),
+            variant: "secondary",
+            href: transactions_path(q: { tags: [ "#{Family::DataImporter::AMBIGUOUS_TAG_PREFIX}#{import.id}" ] })
+          ) %>
+        </div>
+      <% end %>
+    <% end %>
+
     <%= render DS::Link.new(
       text: t(".back_to_dashboard"),
       variant: "primary",

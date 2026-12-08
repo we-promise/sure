@@ -53,6 +53,52 @@ en:
       update:
         success: Import configured successfully.
         monarch_success: Account choices saved.
+        money_money_success: Account mapping saved.
+      money_money:
+        title: Where should each MoneyMoney account go?
+        description: >-
+          Pick an account you already have to import its bookings into, or
+          leave it to create a new one.
+        help_title: How matching works
+        help_target: >-
+          Choose an existing account — a bank-synced one counts — to add
+          MoneyMoney's categories and notes to the bookings that are already
+          there instead of importing them a second time.
+        help_iban: >-
+          MoneyMoney and your bank often name the same account differently, so
+          accounts are matched by IBAN first and only suggested by name. An
+          account that already carries this IBAN is preselected for you.
+        help_decide: >-
+          Decide for every account you import: link it to one you already have,
+          or create a new one. Nothing is created unless you choose it.
+        help_match: >-
+          A booking is only matched when exactly one entry in the chosen
+          account has the same date and amount. Anything ambiguous is imported
+          as a new entry and tagged "import-match-failure", so nothing is
+          guessed and nothing is lost.
+        help_skip: >-
+          Turn the switch off to leave an account and all of its bookings out
+          of this import. That works whether or not a match was found, and it
+          needs no other decision for that row.
+        new_account: Add as a new account
+        decide_link: Link to an existing account
+        decide_new: Create a new account
+        import_column: Import
+        import_label: Import %{name}
+        summary: >-
+          %{linked} matched (%{by_iban} by IBAN) · %{created} new ·
+          %{ignored} left out
+        iban_hint: IBAN %{iban}
+        suggested_by_iban: matched by IBAN to %{name}
+        suggested_by_name: an account of the same name exists (%{name})
+        iban_conflict: >-
+          This will duplicate %{name}, which already uses IBAN %{iban}. Pick
+          that account instead.
+        table_label: MoneyMoney accounts
+        account_column: MoneyMoney account
+        destination_column: What should happen
+        destination_label: Destination for %{name}
+        submit: Save account mapping
       monarch:
         title: Check each Monarch account
         description: Choose where each account goes, what type it is, and what to bring over.
@@ -259,6 +305,10 @@ en:
         qif_account_required: Please select an account for the QIF import
         monarch_uploaded: Monarch exports uploaded.
         monarch_balances_required: Choose the Monarch balances export.
+        money_money:
+          database_required: Choose a MoneyMoney database file.
+          password_required: Enter the database passphrase.
+          uploaded: Database read. Review the counts before importing.
       show:
         monarch_title: Upload your Monarch exports
         monarch_description: Bring your accounts, transactions and balance history over from Monarch.
@@ -273,6 +323,20 @@ en:
         monarch_transactions_label: Transactions export
         monarch_transactions_hint: Leave the transactions export out to import balance history only.
         monarch_upload_button: Upload exports
+        money_money_title: Import your MoneyMoney database
+        money_money_description: >-
+          Bring your accounts, categories, bookings, rules and budgets over
+          from MoneyMoney.
+        money_money_hint_title: Where the database is
+        money_money_hint_body: >-
+          In MoneyMoney open Help → Show database in Finder and pick the
+          .sqlite file. It stays encrypted; the passphrase is only used to
+          read it once and is never stored.
+        money_money_database_label: MoneyMoney database (.sqlite)
+        money_money_password_label: Database passphrase
+        money_money_password_hint: >-
+          Used to open the database for this upload only. It is never saved.
+        money_money_upload_button: Read database
         csv_invalid: "Must be valid CSV with headers and at least one row of data"
         drop_csv_title: Drop CSV to upload
         drop_csv_subtitle: Your file will be uploaded automatically
@@ -374,8 +438,11 @@ en:
       invalid_account: "Account not found."
     publish:
       started: "Your import has started in the background."
-      enqueue_failed: "The import couldn't be queued. Nothing was published — please try again."
+      enqueue_failed: >-
+        The import couldn't be queued. Nothing was published — please try again.
       already_claimed: "This import is already being processed. Check it again in a moment."
+      decide_accounts: >-
+        Decide where each MoneyMoney account goes before importing.
       max_rows_exceeded: "Your import exceeds the maximum row count of %{max}."
       guest_new_categories_or_tags: "Guests can't create categories or tags. Map them to existing ones or leave them empty."
     revert:
@@ -395,6 +462,15 @@ en:
     success:
       title: Import successful
       description: Your imported data has been successfully added to the app and is now ready for use.
+      ambiguous_title:
+        one: 1 booking could not be matched
+        other: "%{count} bookings could not be matched"
+      ambiguous_body: >-
+        These bookings had more than one equally likely entry, so they were
+        imported as new entries instead of being merged into one that might be
+        the wrong one. They all carry the tag below, so you can review them.
+      ambiguous_review: Review the tagged bookings
+      ambiguous_row: "%{account} · %{date} · %{amount} · %{name}"
       back_to_dashboard: Back to dashboard
       verification:
         title: Readback verification
@@ -495,6 +571,7 @@ en:
       tab_raw_data: Raw Data
       import_ynab: Import from YNAB
       import_monarch: Import from Monarch
+      import_money_money: Import from MoneyMoney
       import_accounts: Import accounts
       import_categories: Import categories
       import_merchants: Import merchants
@@ -533,6 +610,8 @@ en:
     show:
       finalize_upload: Please finalize your file upload.
       finalize_mappings: Please finalize your mappings before proceeding.
+      decide_accounts: >-
+        Decide where each MoneyMoney account goes before importing.
     ready:
       description: Here's a summary of the new items that will be added to your account
         once you publish this import.
