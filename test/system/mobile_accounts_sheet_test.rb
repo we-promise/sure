@@ -15,6 +15,7 @@ class MobileAccountsSheetTest < ApplicationSystemTestCase
   end
 
   test "a close request closes the accounts sheet and leaves the page where it was" do
+    skip_without_close_watcher
     open_sheet
 
     page.execute_script("window.closeWatchers.at(-1).requestClose()")
@@ -24,6 +25,7 @@ class MobileAccountsSheetTest < ApplicationSystemTestCase
   end
 
   test "Escape closes the accounts sheet" do
+    skip_without_close_watcher
     open_sheet
 
     page.send_keys(:escape)
@@ -33,6 +35,7 @@ class MobileAccountsSheetTest < ApplicationSystemTestCase
   end
 
   test "closing the sheet with its X releases its watcher" do
+    skip_without_close_watcher
     open_sheet
     within(SHEET) { find("[data-action='app-layout#closeMobileSidebar']").click }
 
@@ -61,6 +64,7 @@ class MobileAccountsSheetTest < ApplicationSystemTestCase
   end
 
   test "a morph refresh that hides the sheet releases its watcher" do
+    skip_without_close_watcher
     page.execute_script("document.getElementById('main').dataset.beforeMorph = 'yes'")
     open_sheet
 
@@ -74,6 +78,11 @@ class MobileAccountsSheetTest < ApplicationSystemTestCase
   end
 
   private
+    # Browsers without CloseWatcher leave the sheet with only its X.
+    def skip_without_close_watcher
+      skip "needs CloseWatcher" unless page.evaluate_script("typeof CloseWatcher === 'function'")
+    end
+
     def open_sheet
       find("[data-action='app-layout#openMobileSidebar']").click
       assert_selector SHEET
@@ -83,7 +92,7 @@ class MobileAccountsSheetTest < ApplicationSystemTestCase
     def record_close_watchers
       page.execute_script(<<~JS)
         window.closeWatchers = []
-        window.CloseWatcher = class extends window.CloseWatcher {
+        if (window.CloseWatcher) window.CloseWatcher = class extends window.CloseWatcher {
           constructor(...args) {
             super(...args)
             this.destroyed = false
