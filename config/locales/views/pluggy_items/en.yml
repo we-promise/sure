@@ -43,6 +43,7 @@ en:
       success: Pluggy connection created successfully
     default_connection_name: Pluggy connection
     destroy:
+      pluggy_unreachable: "Pluggy could not be reached to remove this connection's bank login. Nothing was changed: try again in a few minutes."
       success: Pluggy connection removed
     errors:
       credentials_required: Enter the client ID and secret, or choose a connection to copy them from.
