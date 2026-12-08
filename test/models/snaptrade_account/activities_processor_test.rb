@@ -2921,6 +2921,35 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal stored_at, snaptrade_entry("fill_precise").created_at
   end
 
+  test "a kept split fill sale that names a same-day lot stays after it when its copy is removed" do
+    @account.update!(cost_basis_method: "fifo")
+    sell_fill = ->(id, units) {
+      build_trade_activity(id: id, type: "SELL", symbol: "AMC", units: units, price: 3.2736, amount: 18.30,
+                           settlement_date: "2026-11-16T15:00:00.000000Z").merge("trade_date" => "2026-11-16T15:00:00.000000Z")
+    }
+    travel_to Time.zone.local(2026, 11, 17, 9) do
+      process_activities(
+        build_trade_activity(id: "older_buy", type: "BUY", symbol: "AMC", units: 10, price: 50.0, amount: -500.0,
+                             settlement_date: "2026-10-16"),
+        sell_fill.("sell_rounded", 5.59)
+      )
+    end
+    travel_to(Time.zone.local(2026, 11, 17, 10)) { process_activities(split_fill(id: "day_buy", units: 10, amount: -32.74)) }
+    # A precise sale stored beside its rounded copy, naming the later same-day buy
+    travel_to Time.zone.local(2026, 11, 17, 11) do
+      process_activities(sell_fill.("sell_precise", 5.58954056))
+      Trade.find(snaptrade_entry("sell_precise").entryable_id).update!(lot_source_entry_id: snaptrade_entry("day_buy").id)
+    end
+    travel_to Time.zone.local(2026, 11, 17, 12) do
+      process_activities(sell_fill.("sell_rounded", 5.59), sell_fill.("sell_precise", 5.58954056))
+      Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
+    end
+
+    assert_nil snaptrade_entry("sell_rounded")
+    assert_equal [ [ snaptrade_entry("day_buy").id, BigDecimal("3.2736") ] ],
+      HoldingLotDisposal.where(sale_entry: snaptrade_entry("sell_precise")).pluck(:lot_source_entry_id, :unit_cost)
+  end
+
   test "a split fill report that fails to delete is counted and the sync goes on" do
     process_activities(split_fill(id: "fill_rounded", units: 55.89))
     Entry.any_instance.stubs(:destroy!).raises(ActiveRecord::RecordNotDestroyed)
