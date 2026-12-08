@@ -2850,14 +2850,72 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_not_nil snaptrade_entry("lot_fraction")
   end
 
-  test "two buys with the same units and amount at different times both import" do
+  test "a rounded and a precise buy at different times both import" do
     process_activities(
       split_fill(id: "buy_morning", units: 55.89, trade_date: "2026-11-16T09:00:02.164000Z"),
-      split_fill(id: "buy_evening", units: 55.89, trade_date: "2026-11-16T15:30:00.000000Z")
+      split_fill(id: "buy_evening", units: 55.88954056, trade_date: "2026-11-16T15:30:00.000000Z")
     )
 
     assert_not_nil snaptrade_entry("buy_morning")
     assert_not_nil snaptrade_entry("buy_evening")
+  end
+
+  test "a sale that named a removed split fill report keeps its lot, on the precise report" do
+    @account.update!(cost_basis_method: "fifo")
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      build_trade_activity(id: "sale", type: "SELL", symbol: "AMC", units: 10, price: 4.0, amount: 40.0,
+                           settlement_date: "2026-11-20")
+    )
+    sale = snaptrade_entry("sale").entryable
+    sale.update_columns(lot_source_entry_id: snaptrade_entry("fill_rounded").id)
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_nil snaptrade_entry("fill_rounded")
+    assert_equal snaptrade_entry("fill_precise").id, sale.reload.lot_source_entry_id
+  end
+
+  test "a split fill report that fails to delete is counted and the sync goes on" do
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    Entry.any_instance.stubs(:destroy!).raises(ActiveRecord::RecordNotDestroyed)
+
+    result = process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_equal 1, result[:failed]
+    assert_not_nil snaptrade_entry("fill_precise")
+    assert_not_nil snaptrade_debug_log("fill_rounded", category: "provider_sync_error", level: "error")
+  end
+
+  test "a stored split fill report stays when its stored replacement fails to import again" do
+    process_activities(split_fill(id: "fill_precise", units: 55.88954056))
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    Account::ProviderImportAdapter.any_instance.stubs(:import_trade).raises(ActiveRecord::RecordInvalid)
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_not_nil snaptrade_entry("fill_rounded")
+  end
+
+  test "split fill reports on different exchanges both import" do
+    on_exchange = ->(activity, mic) { activity.tap { |a| a["symbol"] = a["symbol"].merge("exchange" => { "code" => mic, "mic_code" => mic }) } }
+
+    process_activities(
+      on_exchange.(split_fill(id: "fill_nyse", units: 55.89), "XNYS"),
+      on_exchange.(split_fill(id: "fill_tsx", units: 55.88954056), "XTSE")
+    )
+
+    assert_not_nil snaptrade_entry("fill_nyse")
+    assert_not_nil snaptrade_entry("fill_tsx")
   end
 
   test "two buys with the same amount but different units both import" do

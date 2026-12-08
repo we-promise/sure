@@ -120,6 +120,7 @@ class SnaptradeAccount::ActivitiesProcessor
     @trades_count = 0
     @transactions_count = 0
     @failed_count = 0
+    @failed_activity_ids = Set.new
     movement_legs = share_movement_legs(activities_data)
     # A movement whose stored trade is protected from sync is left as the
     # user has it: neither matched nor imported again
@@ -131,6 +132,7 @@ class SnaptradeAccount::ActivitiesProcessor
     rescue => e
       @failed_count += 1
       activity = activity_data.is_a?(Hash) ? activity_data.with_indifferent_access : {}
+      @failed_activity_ids << activity[:id].to_s if activity[:id].present?
       capture_debug_log(
         category: "provider_sync_error",
         level: "error",
@@ -714,12 +716,12 @@ class SnaptradeAccount::ActivitiesProcessor
     # A partly filled order can arrive as one row per fill, each repeating the
     # whole order's units and amount, once in full and once rounded or
     # truncated. Imported as given, the account holds the order twice. Rows
-    # are one order only when type, symbol, trade time, price and amount all
-    # match and the shorter units are the full units cut to their precision;
-    # identical units are left alone, since two equal orders can share all of
-    # these. The full-precision row is imported, unless the user protected a
-    # stored copy, which is then kept instead. Returns the rows to import and
-    # which stored copy each dropped row should give way to.
+    # are one order only when type, symbol, exchange, trade time, price and
+    # amount all match and the shorter units are the full units cut to their
+    # precision; identical units are left alone, since two equal orders can
+    # share all of these. The full-precision row is imported, unless the user
+    # protected a stored copy, which is then kept instead. Returns the rows to
+    # import and which stored copy each dropped row should give way to.
     def dedupe_split_fills(activities)
       return [ activities, {} ] if activities.blank? || account.nil?
 
@@ -749,25 +751,54 @@ class SnaptradeAccount::ActivitiesProcessor
     end
 
     # Run after the import, so a stored copy goes only once the row that
-    # replaces it is in the account.
+    # replaces it is in the account, and not while that row failed to import
+    # this run, as it may then hold stale data. A sale that named the copy as
+    # the lot it sold from names the replacement instead.
     def remove_split_fill_copies(replaced_by)
       return if replaced_by.empty?
 
-      present = account.entries.trades.where(external_id: replaced_by.values, source: "snaptrade").pluck(:external_id).to_set
+      keeper_entry_ids = account.entries.trades.where(external_id: replaced_by.values, source: "snaptrade").pluck(:external_id, :id).to_h
       account.entries.trades.where(external_id: replaced_by.keys, source: "snaptrade").find_each do |entry|
-        next if entry.protected_from_sync? || !present.include?(replaced_by[entry.external_id])
+        kept_id = replaced_by[entry.external_id]
+        next if entry.protected_from_sync? || !keeper_entry_ids.key?(kept_id) || @failed_activity_ids.include?(kept_id)
+
+        # Explicit transaction + lock!, not with_lock: Entry#transaction is the
+        # Transaction entryable accessor. The lock re-reads the row, so an edit
+        # made since it was loaded keeps it.
+        removed = Entry.transaction do
+          entry.lock!
+          unless entry.protected_from_sync?
+            Trade.where(lot_source_entry_id: entry.id).update_all(lot_source_entry_id: keeper_entry_ids[kept_id])
+            entry.destroy!
+          end
+        end
+        next unless removed
 
         capture_debug_log(
           level: "info",
-          message: "Removed trade #{entry.external_id}, a repeat of fill #{replaced_by[entry.external_id]} of the same order",
-          metadata: { activity_id: entry.external_id, kept_activity_id: replaced_by[entry.external_id], reason: "split_fill_copy" }
+          message: "Removed trade #{entry.external_id}, a repeat of fill #{kept_id} of the same order",
+          metadata: { activity_id: entry.external_id, kept_activity_id: kept_id, reason: "split_fill_copy" }
         )
-        entry.destroy!
+      rescue => e
+        @failed_count += 1
+        capture_debug_log(
+          category: "provider_sync_error",
+          level: "error",
+          message: "Failed to remove trade #{entry.external_id}, a repeat of fill #{kept_id}: #{e.message}",
+          metadata: {
+            activity_id: entry.external_id,
+            kept_activity_id: kept_id,
+            error_class: e.class.name,
+            backtrace: e.backtrace&.first(5)
+          }
+        )
       end
     end
 
     def split_fill_key(row)
-      [ row[:type].to_s.upcase, trade_ticker_and_symbol_data(row).first, split_fill_time(row), parse_decimal(row[:price]), cash_amount(row) ]
+      ticker, symbol_data = trade_ticker_and_symbol_data(row)
+      # One ticker on two exchanges can be two securities
+      [ row[:type].to_s.upcase, ticker, extract_exchange(symbol_data).to_s.upcase.presence, split_fill_time(row), parse_decimal(row[:price]), cash_amount(row) ]
     end
 
     def split_fill_time(row)
