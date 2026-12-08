@@ -48,7 +48,7 @@ module Ai::ConfigFile
   # tables refuse (an old release never checked its URLs) leaves them as they were, and says why.
   def load_settings!(logger: Rails.logger)
     source = Ai::LegacyEnvConfig.configured_by_env? ? :legacy_env : :ui
-    Ai::ConfigLoader.load!(source:) { Ai::LegacyEnvConfig.structure }
+    Ai::ConfigLoader.load!(source:) { Ai::LegacyEnvConfig.structure(Ai::LegacyEnvConfig::Inputs.fresh) }
   rescue Ai::Config::Structure::Invalid => e
     logger.warn("[Ai::ConfigFile] The saved AI settings can't be loaded: #{e.message}. Fix them in Settings > Self-Hosting.")
     DebugLogEntry.capture(category: "ai", level: "warn", source: "Ai::ConfigFile",

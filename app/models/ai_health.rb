@@ -197,21 +197,24 @@ class AiHealth
           provider: @effective_llm_protocol,
           endpoint: @llm_raw_endpoint,
           access_token: @llm_access_token,
-          model: llm_model
+          model: llm_model,
+          configured: @llm_route.endpoint
         )
         @function_calling_probe = probe.function_calling(
           provider: @effective_llm_protocol,
           endpoint: @llm_raw_endpoint,
           access_token: @llm_access_token,
           model: llm_model,
-          use_responses_endpoint: @openai_uses_responses_endpoint
+          use_responses_endpoint: @openai_uses_responses_endpoint,
+          configured: @llm_route.endpoint
         )
         if @pdf_text_extraction_capable
           @pdf_text_extraction_probe = probe.pdf_text_extraction(
             provider: @effective_llm_protocol,
             endpoint: @llm_raw_endpoint,
             access_token: @llm_access_token,
-            model: llm_model
+            model: llm_model,
+            configured: @llm_route.endpoint
           )
         end
         if @pdf_vision_processing_capable
@@ -219,7 +222,8 @@ class AiHealth
             provider: @effective_llm_protocol,
             endpoint: @llm_raw_endpoint,
             access_token: @llm_access_token,
-            model: llm_model
+            model: llm_model,
+            configured: @llm_route.endpoint
           )
         end
       end
@@ -229,7 +233,8 @@ class AiHealth
         if vector_store_configured?
           @vector_store_probe = probe.openai_vector_store(
             endpoint: @openai_vector_endpoint&.base_url.presence || OPENAI_DEFAULT_ENDPOINT,
-            access_token: @openai_vector_endpoint&.api_key
+            access_token: @openai_vector_endpoint&.api_key,
+            configured: @openai_vector_endpoint
           )
         end
       when :pgvector

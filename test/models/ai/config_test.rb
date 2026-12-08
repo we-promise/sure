@@ -70,4 +70,15 @@ class Ai::ConfigTest < ActiveSupport::TestCase
   ensure
     Ai::PriceOverrides.reset!
   end
+
+  # A load holds the same lock exclusively, so it can't commit between a reader's queries.
+  test "reading the tables holds the loader's lock shared until the reader's transaction ends" do
+    Ai::Config.from_tables
+
+    modes = ActiveRecord::Base.connection.select_values(<<~SQL.squish)
+      SELECT mode FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid()
+        AND classid = 0 AND objid = #{Ai::ConfigLoader::LOCK_KEY}
+    SQL
+    assert_includes modes, "ShareLock"
+  end
 end

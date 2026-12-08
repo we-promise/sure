@@ -85,12 +85,10 @@ class Ai::Config
       nil
     end
 
-    # The snapshot as the tables hold it now, read in one transaction so a reload committing
-    # between two reads can't mix two configurations.
+    # The snapshot as the tables hold it now. Read under the loader's lock, shared, so a load
+    # can't commit between two reads and mix two configurations, inside a caller's transaction too.
     def from_tables
-      return read_tables if ActiveRecord::Base.current_transaction.open?
-
-      ActiveRecord::Base.transaction(isolation: :repeatable_read) { read_tables }
+      Ai::ConfigLoader.with_shared_lock { read_tables }
     end
 
     private

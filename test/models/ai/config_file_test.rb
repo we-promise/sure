@@ -147,6 +147,24 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     assert_equal %w[gpu], Ai::Config.current.endpoints.map(&:name)
   end
 
+  # Without REDIS_URL the settings cache is per process: a worker's own can still hold a value
+  # another process has replaced.
+  test "a worker loads the saved settings from the database, not its settings cache" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "https://gateway.example.test/v1"
+    Setting.ai_response_timeout = 180
+    Setting.stubs(:ai_response_timeout).returns(120)   # this process's stale cache
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
+      Ai::ConfigReloadJob.perform_now
+    end
+
+    assert_equal 180, Ai::Config.from_tables.response_timeout
+  ensure
+    Setting.openai_access_token = Setting.openai_uri_base = nil
+  end
+
   test "boot loads the saved settings with this worker's tuning ENV over them, as a hostings save does" do
     Ai::ModelRegistry.stubs(:refresh!)
     Setting.openai_access_token = "sk-stored"

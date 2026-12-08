@@ -200,6 +200,16 @@ class Setting < RailsSettings::Base
       ENCRYPTED_FIELDS.include?(field_name.to_sym) ? decrypt_setting(row.value) : row.value
     end
 
+    # What the accessor returns, read from the database now rather than through the settings
+    # cache, which on an install without REDIS_URL is per process and can hold a replaced value.
+    def saved_or_default(field_name)
+      value = stored(field_name)
+      return value unless value.nil?
+
+      field = defined_fields.find { _1.key == field_name.to_s }
+      field.deserialize(field.default_value)
+    end
+
     # The settings key is derived from SECRET_KEY_BASE alone, so it is not
     # covered by Active Record encryption's `previous` schemes. After a
     # SECRET_KEY_BASE change, stored values only decrypt with the old value;

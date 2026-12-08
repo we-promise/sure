@@ -44,6 +44,18 @@ module Ai::ConfigLoader
     end
   end
 
+  # Readers of the tables (Ai::Config.from_tables) hold the lock shared, until their transaction
+  # ends: they wait for a load to commit, and a load waits for them. A process never conflicts
+  # with a lock it holds itself.
+  def with_shared_lock
+    ActiveRecord::Base.transaction(requires_new: true) do
+      ActiveRecord::Base.connection_pool.with_connection do |connection|
+        connection.execute(ActiveRecord::Base.sanitize_sql_array([ "SELECT pg_advisory_xact_lock_shared(?)", LOCK_KEY ]))
+      end
+      yield
+    end
+  end
+
   def write_tables(canonical)
     endpoints = canonical["endpoints"].to_h do |entry|
       record = AiEndpoint.find_or_initialize_by(name: entry["name"])

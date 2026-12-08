@@ -324,7 +324,8 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
       Setting.stubs(:ai_response_timeout).returns(nil)
       load_legacy_ai_config!
       Ai::Config.current
-      Setting.stubs(:ai_response_timeout).returns(1_200)
+      Setting.unstub(:ai_response_timeout)
+      Setting.ai_response_timeout = 1_200
       Ai::ConfigReloadJob.perform_now
 
       assert_equal 1_200, Ai::Config.current.routes_for(:chat).last.endpoint.timeout_seconds

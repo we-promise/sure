@@ -41,6 +41,18 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert_not_requested(:get, "https://b.example.test/v1/models") { _1.headers.key?("X-Gateway-Key") }
   end
 
+  test "given the route's endpoint, the probe sends its headers even when another endpoint shares its URL" do
+    url = "https://gw.example.test/v1"
+    first = Ai::Config::Endpoint.new(name: "team-a", protocol: :compatible, base_url: url, extra_headers: { "X-Team" => "a" })
+    chosen = Ai::Config::Endpoint.new(name: "team-b", protocol: :compatible, base_url: url, extra_headers: { "X-Team" => "b" })
+    Ai::Config.override = Ai::Config.new(endpoints: [ first, chosen ])
+    request = stub_request(:get, "#{url}/models").with(headers: { "X-Team" => "b" })
+                .to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: { data: [ { id: "m" } ] }.to_json)
+
+    assert @probe.llm(provider: :openai, endpoint: url, access_token: "key", model: "m", configured: chosen).passing?
+    assert_requested request
+  end
+
   test "Ollama's `:latest` listing counts as the model it aliases; another tag doesn't" do
     stub_request(:get, "https://ollama.example.test/v1/models")
       .to_return(status: 200, headers: { "Content-Type" => "application/json" },
