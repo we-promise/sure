@@ -32,7 +32,8 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
   DATE_FORMATS = %w[%m/%d %-m/%-d %d/%m %-d/%-m %d.%m %-d.%-m %-d%B %-d%b %B%-d %b%-d %Y-%m-%d].freeze
   # strftime's %B/%b are English; statements use whichever locale the bank prints. Build the
   # month names once from Rails' locale data instead of keeping an English-only list.
-  LOCALIZED_MONTH_NAMES = I18n.available_locales.each_with_object({}) do |locale, names|
+  # Seeded with a three-letter June and July that Hebrew statements use and no locale lists.
+  LOCALIZED_MONTH_NAMES = I18n.available_locales.each_with_object({ 6 => [ "יונ" ], 7 => [ "יול" ] }) do |locale, names|
     %w[month_names abbr_month_names].each do |key|
       month_names = I18n.t("date.#{key}", locale:, default: nil)
       next unless month_names.is_a?(Array)
