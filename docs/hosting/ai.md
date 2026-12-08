@@ -64,6 +64,67 @@ AI work runs in the Sidekiq `worker`, in capsules of its own, so a slow model ca
 - **Large batches:** Sure doesn't limit `LLM_MAX_ITEMS_PER_CALL`. A batch is cut to fit the context window (`LLM_CONTEXT_WINDOW` minus the reply limit and the prompt itself), and a batch that still overflows, or whose answer stops at the reply limit, is halved and sent again. On OpenAI's own API and on Anthropic the window counts only when `LLM_CONTEXT_WINDOW` is set, so their batches are capped by `LLM_MAX_ITEMS_PER_CALL` alone; raise `ANTHROPIC_MAX_TOKENS` (default `4096`) with the batch size so fewer answers get cut.
 - **Upgrading:** every background AI feature now runs as `Ai::GenerationJob`. The old job classes (`AutoCategorizeJob`, `AutoDetectMerchantsJob`, `EnhanceProviderMerchantsJob`, and `WorkerAiHealthCheckJob` for the worker check) stay for one release, so a job already queued under one, in whichever queue and including its retries, still runs and hands its work to the new job, and a rule run waiting on it still finishes. They're removed in the next release, so upgrade through this one rather than skipping it.
 
+## The AI config file
+
+Sure keeps its AI configuration in the database: endpoints (where requests go, with
+their keys), the models each one serves, and each feature's route (which models it
+uses, in order). The web and every worker read the same rows. Three things can fill
+them, and one owns them at a time:
+
+| Source | Set by | Changed by |
+| --- | --- | --- |
+| **AI config file** | `AI_CONFIG` on the workers that run the `ai` and `ai_chat` capsules | editing the file and restarting those workers; the AI settings in the UI are refused |
+| **Settings UI** (default) | **Settings → Self-Hosting** | saving the page; an AI worker loads the change within seconds |
+| **Environment variables** (deprecated) | `OPENAI_*`, `ANTHROPIC_*`, `LLM_*`, `JEV_*`, `EMBEDDING_*` and the others below, on the AI workers | restarting the AI workers; the UI shows a deprecation notice |
+
+The file is YAML. A `preset` fills in a provider's usual fields and models, so most
+endpoints need only a name, a preset and a key; keys come from the environment as
+`${VAR}`. See [`config/ai.example.yml`](../../config/ai.example.yml):
+
+```yaml
+endpoints:
+  - name: gpu
+    preset: llama_cpp
+    base_url: http://llm:8080/v1
+    models:
+      - name: qwen3-8b
+        capabilities: [tools, streaming, structured_output]
+        context_window: 32768
+  - name: anthropic
+    preset: anthropic
+    api_key: ${ANTHROPIC_API_KEY}
+
+routes:
+  chat:       [anthropic/claude-sonnet-4-6]
+  categorize: [gpu/qwen3-8b, anthropic/claude-haiku-4-5]
+
+settings:
+  vector_store_backend: pgvector
+```
+
+Presets live in [`config/ai/presets`](../../config/ai/presets): `openai`, `anthropic`,
+`openrouter`, `gemini`, `ollama`, `llama_cpp`, `lm_studio`, `mistral`, `cohere`, `jev`,
+`jev_local` and `jev_openrouter`. A worker whose file doesn't load (a YAML error, an
+unknown key, a route naming a model no endpoint lists, a `${VAR}` that isn't set)
+stops at startup with the line at fault, and the configuration already in the database
+stays.
+
+**Moving off environment variables.** On an AI worker, run
+
+```sh
+bin/rails ai:export_config > ai.yml
+```
+
+It prints the configuration the database holds now as a config file, with each key
+replaced by a `${AI_KEY_<ENDPOINT>}` placeholder that a comment at the top lists. Set
+those variables, mount the file, point `AI_CONFIG` at it and remove the old variables.
+The environment variables in the rest of this guide keep working until they're removed
+in a later release.
+
+Settings saved on the Self-Hosting page before this version were moved into the database
+by a migration, from the saved values alone; the environment of the container running
+the migration isn't read.
+
 ## Quickstart: OpenAI Token
 
 The easiest way to get started with AI features in Sure is to use OpenAI:
@@ -1034,105 +1095,26 @@ Good test queries that exercise different capabilities:
 
 ### Cloud Costs
 
-**Full pricing table last verified: October 17, 2026.** Every model
-listed in [`config/llm_pricing.yml`](../../config/llm_pricing.yml) was checked
-against official sources on that date, except the Claude and OpenAI rows: those
-were last reviewed on November 1, 2026, without re-checking the Gemini rows.
-The file's `verified_on` supplies the full-table verification date shown on
-the LLM usage screen. This is a manual review date, not a claim that providers
-changed every price that day.
+Sure records each call's cost as RubyLLM prices it: the provider's reported cost
+when it sends one (OpenRouter does), otherwise the call's tokens at the prices in
+RubyLLM's model registry, including its long-context, cache and batch tiers. The
+registry ships with the `ruby_llm` gem, so prices move with Sure's releases; each
+AI worker loads the gem's list into the database when it starts on a new version.
 
-The **Refresh LLM pricing** workflow runs on every release tag and on demand.
-It runs `bin/update_llm_pricing`, which reads
-[LiteLLM's price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json)
-and then opens a pull request. While that pull request is open, later runs
-skip, so nothing overwrites a review in progress. The pull request rewrites listed
-rows whose prices changed and adds new Claude and GPT tier releases (for
-example `claude-opus-6` or `gpt-6.2-sol`). Its description lists the changes
-and any rows LiteLLM does not have. Check each change against the provider's
-pricing page before merging. After adding a newer release, point the family or
-tier fallback alias at it. Bump `verified_on` only after reviewing every row.
+A model whose price RubyLLM doesn't know, or that you pay differently for, can carry
+its own: `prices:` on the model in the [AI config file](#the-ai-config-file), in USD
+per million tokens.
 
-Rates are USD per million tokens at the Standard tier. The source coverage is:
+```yaml
+models:
+  - name: claude-haiku-4-5
+    capabilities: [tools, vision, documents, streaming, structured_output]
+    prices: { input: 0.8, output: 4, cache_read: 0.08, cache_write: 1 }
+```
 
-| Models in the code | Official pricing source |
-| --- | --- |
-| GPT-6 Astra, GPT-6 Sol/6.1 Sol, GPT-6.1 Terra, GPT-6 Luna, GPT-5.6 (and its `gpt-5.6` alias for Sol), GPT-5.6/5.5 Cyber, GPT-5.5, GPT-5.4, GPT-5.3 Codex, GPT-5.2, GPT-5.1, GPT-5, GPT-4.1, GPT-4o, o1/o1-pro, o3, o4-mini, chat-latest (including listed variants) | [OpenAI pricing](https://developers.openai.com/api/docs/pricing) |
-| GPT-5.2/5.1 Chat aliases | [GPT-5.2 Chat](https://developers.openai.com/api/docs/models/gpt-5.2-chat-latest), [GPT-5.1 Chat](https://developers.openai.com/api/docs/models/gpt-5.1-chat-latest) |
-| o1-mini | [o1-mini](https://developers.openai.com/api/docs/models/o1-mini) |
-| Gemini 4 Argon, 3.8/3.7/3.6/3.5 Flash, 3.5/3.1 Flash-Lite, 3.1 Pro, 3 Flash, 2.5 Pro/Flash | [Google pricing](https://ai.google.dev/gemini-api/docs/pricing) |
-| Claude Fable 5/5.1, Opus 4/4.1/4.5/4.6/4.7/4.8/5/5.5, Sonnet 4/4.5/4.6/5/5.5, Haiku 4.5/5.5 | [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
-
-#### Dated pricing changes
-
-| Model | Input / output | Latest relevant published date found |
-| --- | --- | --- |
-| Gemini 4 Argon | $2 / $10 | October 2026: launch promotional pricing through November 30, 2026 ($4 / $20 standard starting December 1, 2026) |
-| GPT-6.1 Sol | $2 / $10 | September 29, 2026: launch pricing |
-| GPT-6 Sol | $2 / $10 | September 22, 2026: launch pricing |
-| GPT-5.6 Sol | $5 / $30 | Current Standard rates verified December 4, 2026; prior $4 / $20 promotion was available at least through November 21. Exact transition date not established. |
-| GPT-5.6 Terra | $2 / $12 | July 30, 2026: price reduction |
-| GPT-5.6 Luna | $0.20 / $1.20 | July 30, 2026: price reduction |
-| Claude Opus 4.7 | $5 / $25 | April 16, 2026: published launch rate; corrects Sure's erroneous $15 / $75 |
-| Claude Opus 4.6 | $5 / $25 | February 5, 2026: published base launch rate; corrects Sure's erroneous $15 / $75 |
-
-Dates above come from the [OpenAI changelog](https://developers.openai.com/api/docs/changelog),
-the [Gemini API documentation](https://ai.google.dev/gemini-api/docs/pricing),
-and the [Opus 4.7](https://www.anthropic.com/news/claude-opus-4-7) and
-[Opus 4.6](https://www.anthropic.com/news/claude-opus-4-6) announcements.
-For other listed rates, the latest price-change date was **not established**;
-their current prices were verified on October 17. Google's pricing page lists
-launch promotional pricing for Gemini 4 Argon ($2.00 / $10.00) through November 30, 2026,
-and Gemini 3.8, 3.7, and 3.6 Flash through December 31, 2026.
-
-GPT-5.6 Sol was separately rechecked on December 4 against its
-[official model page](https://developers.openai.com/api/docs/models/gpt-5.6-sol):
-$5 / $30 per million input/output tokens, or $10 / $45 above 272,000 input tokens.
-This targeted check does not advance the complete-table `verified_on` date.
-
-#### Context tiers and estimate limits
-
-OpenAI's listed GPT-6 Astra, GPT-6 Sol, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Luna,
-GPT-5.6, GPT-5.5/Pro and GPT-5.4/Pro
-rates increase above 272,000 input tokens: input doubles and output increases
-by 50% for the entire request. GPT-5.4 mini/nano retain their flat rates.
-Gemini 4 Argon is $2.00 / $10.00 through November 2026 ($4.00 / $20.00 standard starting
-December 2026) across its 1,048,576 token (1M) unified context window.
-Gemini 2.5 Pro changes from $1.25 / $10 to $2.50 / $15 above 200,000 input
-tokens. Gemini 3.1 Pro (and 3.1 Pro Preview) changes from $2.00 / $12.00 to
-$4.00 / $18.00 above 200,000 input tokens. Gemini 3.8 Flash, 3.7 Flash, and
-3.6 Flash are $0.75 / $3.75 through 2026 ($1.50 / $7.50 starting 2027).
-Gemini 3.5 Flash is $1.50 / $9.00, Gemini 3.5 Flash-Lite is $0.30 / $2.50,
-Gemini 3.1 Flash-Lite is $0.25 / $1.50, Gemini 3 Flash is $0.50 / $3.00,
-and Gemini 2.5 Flash remains $0.30 / $2.50.
-Claude Haiku 5.5 changes from $0.10 / $0.50 to $0.50 / $2.50 above 100,000
-prompt tokens, counting cache reads and writes. Other Claude models use
-standard rates throughout their context window. Claude cache reads cost 0.1x
-input, except Opus 5.5 and Sonnet 5.5 (0.05x) and Fable 5.1 (0.025x).
-A Claude model released after the last review (for example `claude-opus-6`)
-is estimated at the newest listed rate of its family (Fable, Opus, Sonnet or
-Haiku) until the table is updated. Likewise, an unlisted release of an OpenAI
-tier (for example `gpt-6.2-sol` or `gpt-7-astra`) is estimated at the newest
-listed Astra, Sol, Terra or Luna rate. A listed version row covers its dated snapshots but not
-later versions, so other unlisted OpenAI models (for example `gpt-5.9`) show
-no estimate instead of an older model's rate.
-
-Sure estimates individual requests using these tiers. Aggregate categorization
-previews assume short requests. For [OpenRouter's official API endpoints](https://openrouter.ai/docs/cookbook/administration/usage-accounting), saved
-usage prefers a valid nonnegative provider-reported `usage.cost` in USD, including
-zero, over the token-price estimate. Other endpoints, or responses with absent or
-invalid costs, use the bundled estimates. Unknown models can therefore have a
-recorded post-call cost even when their pre-run estimate is N/A. Saved usage costs
-are not recalculated. Estimates exclude regional premiums,
-alternative service tiers, tool charges and audio-specific rates. Anthropic
-five-minute cache writes and reads are included when reported. For Claude models
-reached through an OpenAI-compatible endpoint, `cached_tokens` are priced at the
-Claude cache-read rate. OpenAI and Gemini cache discounts and
-cache-write/storage charges are not currently modeled.
-Custom endpoints may charge different rates.
-
-For comparison, GPT-4.1 is $2 input / $8 output, GPT-5 is $1.25 / $10,
-and GPT-4o mini is $0.15 / $0.60.
+A rate left out keeps RubyLLM's. A model with no known price shows N/A and isn't
+counted in cost totals. Saved costs are not recalculated, and estimates exclude
+regional premiums, other service tiers and tool charges.
 
 **Typical usage:**
 - Chat message: 500-2000 tokens (input) + 100-500 tokens (output)
