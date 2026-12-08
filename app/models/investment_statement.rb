@@ -87,7 +87,8 @@ class InvestmentStatement
   end
 
   # Top investments rolled up by security across accounts, ranked by
-  # family-currency value. Weight is % of total portfolio (including cash).
+  # family-currency value. Weight is a share of the valued portfolio,
+  # cash included (see weight_denominator).
   # Presence is gated on holdings, not Account#balance, so a stale zero
   # portfolio_value still surfaces real positions. A security held only in
   # currencies with no rate to the family currency is listed last, with no
