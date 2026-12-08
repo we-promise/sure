@@ -37,13 +37,13 @@ module Oauth::ClientIdMetadataResolver
   # Validates that +client_id+ is a well-formed HTTPS URL with a non-root path,
   # no userinfo, no fragment, and no dot segments (RFC 3986 / CIMD section 3).
   def valid_client_id_url?(client_id)
-    return false unless client_id.is_a?(String)
-    return false if client_id.empty? || client_id.bytesize > MAX_CLIENT_ID_LENGTH
+    return false unless cimd_client_id?(client_id)
+    return false if client_id.bytesize > MAX_CLIENT_ID_LENGTH
     return false unless client_id == client_id.strip
     return false if client_id.match?(/[[:cntrl:]]/)
 
     uri = URI.parse(client_id)
-    return false unless uri.is_a?(URI::HTTPS) && uri.scheme == "https"
+    return false unless uri.is_a?(URI::HTTPS)
     return false if uri.host.blank? || !uri.userinfo.nil? || !uri.fragment.nil?
     return false if uri.path.blank? || uri.path == "/"
     return false if dot_segment_path?(uri.path)
@@ -123,7 +123,7 @@ module Oauth::ClientIdMetadataResolver
     raise Error.new("Client metadata document exceeds size limit", :response_too_large)
   rescue PinnedHttp::InvalidUrlError
     raise Error.new("Invalid CIMD client_id URL", :invalid_client_id)
-  rescue PinnedHttp::UnresolvableHostError, *PinnedHttp::CONNECTION_ERRORS, OpenSSL::SSL::SSLError, HTTParty::Error
+  rescue PinnedHttp::UnresolvableHostError, *PinnedHttp::CONNECTION_ERRORS, OpenSSL::SSL::SSLError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError, HTTParty::Error
     raise Error.new("Failed to fetch client metadata document", :fetch_failed)
   end
   private_class_method :fetch_document

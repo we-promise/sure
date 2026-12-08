@@ -120,6 +120,20 @@ class Oauth::ClientIdMetadataResolverTest < ActiveSupport::TestCase
     assert_equal :response_too_large, error.code
   end
 
+  test "resolve translates malformed HTTP responses into cached fetch_failed errors" do
+    cache = ActiveSupport::Cache::MemoryStore.new
+    fetcher = mock("fetcher")
+    fetcher.expects(:get).once.raises(Net::HTTPBadResponse, "wrong status line")
+
+    2.times do
+      error = assert_raises(Oauth::ClientIdMetadataResolver::Error) do
+        Oauth::ClientIdMetadataResolver.resolve(@client_id, cache: cache, fetcher: fetcher)
+      end
+
+      assert_equal :fetch_failed, error.code
+    end
+  end
+
   test "resolve rejects non-200 HTTP responses including redirects" do
     [ 302, 404, 500 ].each do |status|
       fetcher = stub_raw_fetcher(PinnedHttp::Response.new(code: status, headers: { "content-type" => "application/json" }, body: "{}"))
