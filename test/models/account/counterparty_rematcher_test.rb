@@ -88,6 +88,27 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
     end
   end
 
+  test "a later save in the same transaction keeps the rematch" do
+    assert_enqueued_with(job: RematchCounterpartyAccountsJob, args: [ @family ]) do
+      Account.transaction do
+        @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+        @own_account.update!(name: "Renamed")
+        @own_account.touch
+      end
+    end
+  end
+
+  test "a rolled back identifier change does not rematch on the next save" do
+    Account.transaction do
+      @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+      raise ActiveRecord::Rollback
+    end
+
+    assert_no_enqueued_jobs(only: RematchCounterpartyAccountsJob) do
+      @own_account.reload.update!(name: "Renamed")
+    end
+  end
+
   test "changing the currency of an identified account rematches" do
     @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
