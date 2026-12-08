@@ -52,9 +52,9 @@ class CoverflexItemsController < ProviderItemsController
         )
       end
     else
-      return render_provider_panel("coverflex", alert: t("coverflex_items.update.password_required")) if attributes[:otp].present?
+      return render_reconnect_error(attributes, alert: t("coverflex_items.update.password_required")) if attributes[:otp].present?
       if attributes[:email].present? && attributes[:email] != @coverflex_item.email
-        return render_provider_panel("coverflex", alert: t("coverflex_items.update.password_required"))
+        return render_reconnect_error(attributes, alert: t("coverflex_items.update.password_required"))
       end
 
       saved = @coverflex_item.update(name: attributes[:name])
@@ -68,21 +68,25 @@ class CoverflexItemsController < ProviderItemsController
     end
   rescue Provider::Coverflex::OtpRequiredError
     @coverflex_reconnect_otp_item_id = @coverflex_item.id
-    @coverflex_reconnect_email = attributes[:email]
-    @coverflex_expanded_item_id = @coverflex_item.id
-    render_provider_panel("coverflex", alert: t("coverflex_items.update.otp_required"))
+    render_reconnect_error(attributes, alert: t("coverflex_items.update.otp_required"))
   rescue CoverflexItem::SessionBusyError
-    @coverflex_expanded_item_id = @coverflex_item.id
-    render_provider_panel("coverflex", alert: t("coverflex_items.update.sync_in_progress"))
+    render_reconnect_error(attributes, alert: t("coverflex_items.update.sync_in_progress"))
   rescue Provider::Coverflex::AuthenticationError => e
     capture_sign_in_failure(e, coverflex_item: @coverflex_item)
-    render_provider_panel("coverflex", alert: t("coverflex_items.update.authentication_failed"))
+    render_reconnect_error(attributes, alert: t("coverflex_items.update.authentication_failed"))
   rescue Provider::Coverflex::Error => e
     capture_sign_in_failure(e, coverflex_item: @coverflex_item)
-    render_provider_panel("coverflex", alert: t("coverflex_items.update.connection_failed"))
+    render_reconnect_error(attributes, alert: t("coverflex_items.update.connection_failed"))
   end
 
   private
+
+    def render_reconnect_error(attributes, alert:)
+      @coverflex_reconnect_item_id = @coverflex_item.id
+      @coverflex_reconnect_email = attributes[:email]
+      @coverflex_expanded_item_id = @coverflex_item.id
+      render_provider_panel("coverflex", alert: alert)
+    end
 
     # Error messages are built by Provider::Coverflex and never include credentials or tokens.
     def capture_sign_in_failure(error, coverflex_item: nil)

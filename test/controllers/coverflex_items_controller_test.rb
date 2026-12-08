@@ -176,6 +176,43 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "secret"
   end
 
+  test "reconnect preserves the edited email after authentication or provider errors" do
+    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
+    other = @family.coverflex_items.create!(name: "Other", email: "other@example.com", session_blob: SESSION_BLOB)
+
+    [ Provider::Coverflex::AuthenticationError, Provider::Coverflex::TransientError ].each do |error|
+      Provider::Coverflex.expects(:authenticate).raises(error)
+
+      patch coverflex_item_url(item), params: {
+        coverflex_item: { name: "Coverflex", email: "changed@example.com", password: "secret", otp: "123456" }
+      }, headers: TURBO
+
+      assert_response :unprocessable_entity
+      assert_select "details[open]" do
+        assert_select "input[name='coverflex_item[email]'][value='changed@example.com']"
+        assert_select "input[name='coverflex_item[password]'][data-coverflex-login-otp-required='false']"
+      end
+      assert_select "input[name='coverflex_item[email]'][value='other@example.com']"
+      assert_not_includes response.body, "secret"
+      assert_not_includes response.body, "123456"
+      assert_equal "person@example.com", item.reload.email
+      assert_equal "other@example.com", other.reload.email
+    end
+  end
+
+  test "reconnect preserves the edited email when the password is missing" do
+    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
+    Provider::Coverflex.expects(:authenticate).never
+
+    patch coverflex_item_url(item), params: {
+      coverflex_item: { name: "Coverflex", email: "changed@example.com" }
+    }, headers: TURBO
+
+    assert_response :unprocessable_entity
+    assert_select "details[open] input[name='coverflex_item[email]'][value='changed@example.com']"
+    assert_equal "person@example.com", item.reload.email
+  end
+
   test "reconnect asks the user to retry while a sync is pending" do
     item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
     item.syncs.create!
