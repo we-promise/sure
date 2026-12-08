@@ -185,6 +185,43 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     assert result[:holdings]
   end
 
+  test "a position that fails to import leaves the last valuation in place" do
+    stub_investment_container
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process).returns(1)
+    @account.expects(:assign_attributes).never
+    @account.expects(:set_current_balance).never
+
+    result = PluggyAccount::Processor.new(@pluggy_account).process
+
+    assert result[:error].present?
+  end
+
+  test "positions in another currency are converted to the currency the balance is saved in" do
+    stub_investment_container
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process).returns(0)
+    stub_holdings([ stub(amount: 1000, currency: "BRL"), stub(amount: 200, currency: "USD") ])
+    ExchangeRate.expects(:find_or_fetch_rate).with(from: "USD", to: "BRL", date: Date.current).returns(OpenStruct.new(rate: 5))
+    @account.expects(:assign_attributes).with(balance: 2000, cash_balance: 0, currency: "BRL").once
+    @account.expects(:set_current_balance).with(2000, schedule_sync: false).once
+
+    assert PluggyAccount::Processor.new(@pluggy_account).process[:holdings]
+  end
+
+  test "a position with no exchange rate leaves the last valuation in place" do
+    stub_investment_container
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process).returns(0)
+    stub_holdings([ stub(amount: 1000, currency: "BRL"), stub(amount: 200, currency: "USD") ])
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    @account.expects(:assign_attributes).never
+    @account.expects(:set_current_balance).never
+
+    result = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+      result = PluggyAccount::Processor.new(@pluggy_account).process
+    end
+    assert_equal I18n.t("pluggy_items.errors.investments_unconvertible", currency: "BRL"), result[:error]
+  end
+
   test "process returns nil when no linked account" do
     @pluggy_account.stubs(:current_account).returns(nil)
 
@@ -208,12 +245,26 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
 
   private
 
+    def stub_investment_container
+      @pluggy_account.stubs(:account_type).returns("investment")
+      @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
+      PluggyAccount::Investments::ActivitiesProcessor.any_instance.stubs(:process).returns(trades: 0, skipped: 0, failed: 0)
+      PluggyAccount::Investments::FixedIncomePricer.any_instance.stubs(:price)
+    end
+
+    def stub_holdings(holdings)
+      holdings_relation = stub("HoldingsRelation")
+      holdings_relation.stubs(:where).with(date: Date.current).returns(holdings_relation)
+      holdings_relation.stubs(:to_a).returns(holdings)
+      @account.stubs(:holdings).returns(holdings_relation)
+    end
+
     # Stubs the chain `account.holdings.where(date: Date.current).sum(:amount)`
     # on the strict Account mock so the investment balance re-anchor can run.
     def stub_holdings_relation(sum:)
       holdings_relation = stub("HoldingsRelation")
       holdings_relation.stubs(:where).with(date: Date.current).returns(holdings_relation)
-      holdings_relation.stubs(:to_a).returns([ stub(amount_in_account_currency: sum) ])
+      holdings_relation.stubs(:to_a).returns([ stub(amount: sum, currency: "BRL") ])
       @account.stubs(:holdings).returns(holdings_relation)
     end
 
@@ -228,8 +279,8 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
       date_scoped = stub("DateScopedHoldings")
       provider_scoped = stub("ProviderScopedHoldings")
       date_scoped.stubs(:where).with(account_provider_id: 42).returns(provider_scoped)
-      date_scoped.stubs(:to_a).returns([ stub(amount_in_account_currency: unscoped_sum) ])
-      provider_scoped.stubs(:to_a).returns([ stub(amount_in_account_currency: provider_scoped_sum) ])
+      date_scoped.stubs(:to_a).returns([ stub(amount: unscoped_sum, currency: "BRL") ])
+      provider_scoped.stubs(:to_a).returns([ stub(amount: provider_scoped_sum, currency: "BRL") ])
       holdings_relation = stub("HoldingsRelation")
       holdings_relation.stubs(:where).with(date: Date.current).returns(date_scoped)
       @account.stubs(:holdings).returns(holdings_relation)

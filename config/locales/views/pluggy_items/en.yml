@@ -50,6 +50,7 @@ en:
       investments_incomplete:
         one: "%{count} investment position could not be imported; the next sync tries it again."
         other: "%{count} investment positions could not be imported; the next sync tries them again."
+      investments_unconvertible: "An investment position could not be converted to %{currency}, so the balance was not updated; the next sync tries again."
       item_already_connected: This Item ID is already connected.
       item_changed_during_sync: The Item ID changed while this connection was syncing. Sync it again to read the new item.
       item_id_required: Enter the Item ID, or open Pluggy Connect.
