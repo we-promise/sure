@@ -78,14 +78,19 @@ class Period
     },
     "all_time" => {
       date_range: -> {
-        oldest_date = Current.family&.oldest_entry_date
-        # If no family or no entries exist, use a reasonable historical fallback
-        # to ensure "All Time" represents a meaningful range, not just today
-        start_date = if oldest_date && oldest_date < Date.current
-          oldest_date
-        else
-          5.years.ago.to_date
-        end
+        # Anchor to one month before the first real activity (a Transaction or
+        # Trade), not to the oldest entry of any kind -- a stray Valuation or
+        # opening balance dated far in the past would otherwise stretch every
+        # All chart into a long flat zero line (#4007). Only a family with no
+        # transactions or trades falls back to oldest_entry_date, i.e. the
+        # previous behaviour; a family that has activity never does, even when
+        # that activity is today.
+        family = Current.family
+        earliest_activity_date = family&.earliest_activity_date
+        start_date = earliest_activity_date ? earliest_activity_date - 1.month : family&.oldest_entry_date
+        # The guard is unchanged: a start of today or later is not a meaningful
+        # "All Time" range, so it degrades to the historical 5-year range.
+        start_date = 5.years.ago.to_date unless start_date && start_date < Date.current
         [ start_date, Date.current ]
       },
       label_short: "All",
@@ -117,8 +122,14 @@ class Period
       PERIODS.map { |key, period| from_key(key) }
     end
 
+    # [key, short label] for every preset, without evaluating the date ranges:
+    # All Time's range queries the family's first activity.
+    def key_options
+      PERIODS.keys.map { |key| [ key, new(key: key).label_short ] }
+    end
+
     def as_options
-      all.map { |period| [ period.label_short, period.key ] }
+      key_options.map { |key, label| [ label, key ] }
     end
 
     def current_month_for(family)

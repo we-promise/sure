@@ -1,5 +1,9 @@
 class Import::RowsController < ApplicationController
+  include ViewableImports
+  include ImportGuestGuardable
+
   before_action :set_import_row
+  before_action :require_import_editable!, only: :update
 
   def update
     @row.update_and_sync(row_params)
@@ -16,7 +20,7 @@ class Import::RowsController < ApplicationController
     end
 
     def set_import_row
-      @import = Current.family.imports.find(params[:import_id])
+      @import = viewable_imports.find(params[:import_id])
       @row = @import.rows.find(params[:id])
     end
 end

@@ -24,7 +24,7 @@ RSpec.describe "Api::V1::FamilyExports", type: :request do
       security [ apiKeyAuth: [] ]
       produces "application/json"
       parameter name: :page, in: :query, type: :integer, required: false, description: "Page number (default: 1)"
-      parameter name: :per_page, in: :query, type: :integer, required: false, description: "Items per page (default: 25, max: 100)"
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
 
       response "200", "family exports listed" do
         schema "$ref" => "#/components/schemas/FamilyExportCollection"
@@ -54,8 +54,6 @@ RSpec.describe "Api::V1::FamilyExports", type: :request do
         additionalProperties: false,
         description: "Family export creation does not accept request parameters."
       }
-
-      let(:body) { {} }
 
       response "202", "family export queued" do
         schema "$ref" => "#/components/schemas/FamilyExportResponse"
@@ -124,7 +122,12 @@ RSpec.describe "Api::V1::FamilyExports", type: :request do
       security [ apiKeyAuth: [] ]
       produces "application/json"
 
-      response "302", "family export download redirected" do
+      response "200", "family export zip file" do
+        # The file is streamed as application/zip; only the error responses are JSON.
+        metadata[:response][:content] = {
+          "application/zip" => { schema: { type: :string, format: :binary } }
+        }
+
         before do
           family_export.export_file.attach(
             io: StringIO.new("test zip content"),

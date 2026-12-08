@@ -114,6 +114,7 @@ class Api::V1::RulesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "2024-01-01", rule["effective_date"]
     assert_equal @rule.reload.position, rule["position"]
     assert_equal false, rule["stop_processing"]
+    assert_equal false, rule["apply_immediately"]
 
     assert_equal 1, rule["conditions"].length
     assert_equal "transaction_name", rule["conditions"].first["condition_type"]
@@ -154,6 +155,41 @@ class Api::V1::RulesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     json_response = JSON.parse(response.body)
     assert_equal "record_not_found", json_response["error"]
+  end
+
+  test "should filter rules by inactive status" do
+    inactive_rule = @family.rules.build(name: "Inactive", resource_type: "transaction", active: false)
+    inactive_rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "ignore")
+    inactive_rule.actions.build(action_type: "set_transaction_name", value: "Ignore")
+    inactive_rule.save!
+
+    get api_v1_rules_url, params: { active: "FALSE", resource_type: "transaction" }, headers: api_headers(@api_key)
+    assert_response :success
+
+    rule_ids = JSON.parse(response.body)["data"].map { |rule| rule["id"] }
+    assert_includes rule_ids, inactive_rule.id
+    assert_not_includes rule_ids, @rule.id
+  end
+
+  # active= was ignored and " false " refused before the shared boolean reader.
+  test "reads active with the boolean reader" do
+    [ "", "yes" ].each do |value|
+      get api_v1_rules_url, params: { active: value }, headers: api_headers(@api_key)
+
+      assert_response :unprocessable_entity, value.inspect
+      assert_equal "active must be true or false", JSON.parse(response.body)["message"]
+    end
+
+    get api_v1_rules_url, params: { active: " false " }, headers: api_headers(@api_key)
+    assert_response :success
+    assert_not_includes JSON.parse(response.body)["data"].map { |rule| rule["id"] }, @rule.id
+  end
+
+  test "should reject an empty resource type filter" do
+    get api_v1_rules_url, params: { resource_type: "" }, headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "resource_type must be one of: transaction", JSON.parse(response.body)["message"]
   end
 
   private

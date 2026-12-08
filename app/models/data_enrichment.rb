@@ -1,28 +1,42 @@
 class DataEnrichment < ApplicationRecord
   belongs_to :enrichable, polymorphic: true
 
+  # sorted
   enum :source, {
-    rule: "rule",
-    plaid: "plaid",
-    simplefin: "simplefin",
-    lunchflow: "lunchflow",
-    akahu: "akahu",
-    up: "up",
-    monobank: "monobank",
-    synth: "synth",
     ai: "ai",
-    enable_banking: "enable_banking",
-    coinstats: "coinstats",
-    mercury: "mercury",
+    akahu: "akahu",
+    bayes: "bayes",
     brex: "brex",
-    indexa_capital: "indexa_capital",
-    sophtron: "sophtron",
+    coinstats: "coinstats",
+    enable_banking: "enable_banking",
+    fio: "fio",
     ibkr: "ibkr",
+    indexa_capital: "indexa_capital",
+    lunchflow: "lunchflow",
+    mercury: "mercury",
+    monobank: "monobank",
+    plaid: "plaid",
     questrade: "questrade",
     pluggy: "pluggy",
+    recurring_bill: "recurring_bill",
     redbark: "redbark",
+    rule: "rule",
+    sharesight: "sharesight",
+    similar: "similar",
+    simplefin: "simplefin",
+    snaptrade: "snaptrade",
+    sophtron: "sophtron",
+    synth: "synth",
     trade_republic: "trade_republic",
-    bayes: "bayes",
-    fio: "fio"
+    truelayer: "truelayer",
+    up: "up",
+    wise: "wise"
   }
+
+  # Removes a key from these enrichments' metadata, such as the flag marking a
+  # lock as the source's own (Family#unlock_own_locks,
+  # Transaction.drop_automatic_category_claims!). Returns how many rows changed.
+  def self.drop_metadata_flag!(flag)
+    update_all([ "metadata = metadata - ?", flag ])
+  end
 end

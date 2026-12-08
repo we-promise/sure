@@ -54,6 +54,10 @@
                   <%= render "shared/badge", color: "warning", pulse: true do %>
                     <%= t("imports.table.row.status.uploading") %>
                   <% end %>
+                <% elsif import.cancelled? %>
+                  <%= render "shared/badge" do %>
+                    <%= t("imports.table.row.status.cancelled") %>
+                  <% end %>
                 <% elsif import.failed? %>
                   <%= render "shared/badge", color: "error" do %>
                     <%= t("imports.table.row.status.failed") %>
@@ -74,7 +78,9 @@
               </td>
               <td class="px-2 py-3 text-right">
                 <div class="flex items-center justify-end gap-2">
-                  <% if import.complete? || import.revert_failed? %>
+                  <% if Current.user&.guest? && import.family_config? %>
+                    <%# Guests may view family configuration imports but not undo or delete them. %>
+                  <% elsif import.complete? || import.revert_failed? %>
                     <%= button_to revert_import_path(import),
                                   method: :put,
                                   class: "flex items-center gap-2",
@@ -103,7 +109,7 @@
                                   class: "flex items-center gap-2 text-destructive hover:text-destructive-hover",
                                   aria: { label: t("imports.table.row.actions.delete") },
                                   data: {
-                                    turbo_confirm: CustomConfirm.for_resource_deletion("import")
+                                    turbo_confirm: CustomConfirm.for_noun_deletion("import")
                                   } do %>
                       <%= icon "trash-2", class: "w-5 h-5 text-destructive" %>
                     <% end %>

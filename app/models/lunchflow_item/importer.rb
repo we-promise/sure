@@ -1,11 +1,14 @@
 class LunchflowItem::Importer
   include LunchflowTransactionHash
 
-  attr_reader :lunchflow_item, :lunchflow_provider
+  attr_reader :lunchflow_item, :lunchflow_provider, :sync_start_date
 
-  def initialize(lunchflow_item, lunchflow_provider:)
+  # sync_start_date: an explicit window start (the sync's), which overrides
+  # where each account's fetch would otherwise start.
+  def initialize(lunchflow_item, lunchflow_provider:, sync_start_date: nil)
     @lunchflow_item = lunchflow_item
     @lunchflow_provider = lunchflow_provider
+    @sync_start_date = sync_start_date
   end
 
   def import
@@ -254,10 +257,16 @@ class LunchflowItem::Importer
     end
 
     def fetch_and_store_transactions(lunchflow_account)
+      fetches_history = history_needed?(lunchflow_account)
       start_date = determine_sync_start_date(lunchflow_account)
+      # A window that starts after the last fetch leaves the days between them
+      # unfetched, so the next fetch still resumes from the last one.
+      synced_through = lunchflow_account.transactions_synced_through
+      leaves_gap = sync_start_date.present? && synced_through.present? && start_date > synced_through.to_date
+      fetch_started_at = Time.current
       include_pending = Rails.configuration.x.lunchflow.include_pending
 
-      Rails.logger.info "LunchflowItem::Importer - Fetching transactions for account #{lunchflow_account.account_id} from #{start_date} (include_pending=#{include_pending})"
+      Rails.logger.info "LunchflowItem::Importer - Fetching transactions for account #{lunchflow_account.account_id} from #{start_date || "the beginning"} (include_pending=#{include_pending})"
 
       begin
         # Fetch transactions
@@ -273,7 +282,7 @@ class LunchflowItem::Importer
         end
 
         # Validate response structure
-        unless transactions_data.is_a?(Hash)
+        unless transactions_data.is_a?(Hash) && transactions_data[:transactions].is_a?(Array)
           Rails.logger.error "LunchflowItem::Importer - Invalid transactions_data format for account #{lunchflow_account.account_id}"
           return { success: false, transactions_count: 0, error: "Invalid response format" }
         end
@@ -291,7 +300,7 @@ class LunchflowItem::Importer
         # leaving the entry stuck with a "Pending" badge (#2735). We now refresh
         # the stored snapshot in place when the upstream payload changes, while
         # still deduplicating by key to prevent unbounded growth.
-        if transactions_data[:transactions].present?
+        if transactions_data[:transactions].present? || !include_pending
           begin
             existing_transactions = lunchflow_account.raw_transactions_payload.to_a
 
@@ -318,7 +327,30 @@ class LunchflowItem::Importer
             new_count = 0
             updated_count = 0
             merged = []
-            transactions_data[:transactions].each do |tx|
+
+            pending_or_hold = lambda do |tx|
+              next false unless tx.is_a?(Hash)
+              tx_ia = tx.with_indifferent_access
+              ActiveModel::Type::Boolean.new.cast(tx_ia[:isPending]) || LunchflowEntry::Processor.unidentified_hold?(tx_ia)
+            end
+
+            incoming_transactions = transactions_data[:transactions] || []
+            if include_pending
+              # Tag unidentified card holds as isPending: true
+              incoming_transactions = incoming_transactions.map do |tx|
+                next tx unless tx.is_a?(Hash)
+                if LunchflowEntry::Processor.unidentified_hold?(tx) && !ActiveModel::Type::Boolean.new.cast(tx.with_indifferent_access[:isPending])
+                  tx.merge("isPending" => true)
+                else
+                  tx
+                end
+              end
+            else
+              # If include_pending is disabled, filter out pending transactions and unidentified holds
+              incoming_transactions = incoming_transactions.reject(&pending_or_hold)
+            end
+
+            incoming_transactions.each do |tx|
               next unless tx.is_a?(Hash)
 
               stored = existing_pool[transaction_key.call(tx)].shift
@@ -341,12 +373,14 @@ class LunchflowItem::Importer
             # Keep any stored rows the current response no longer returned — a normal
             # sync never prunes the snapshot (unchanged prior behaviour).
             leftover = existing_pool.values.flatten(1)
+            leftover = leftover.reject(&pending_or_hold) unless include_pending
+            merged_snapshot = merged + leftover
 
-            if new_count > 0 || updated_count > 0
+            if new_count > 0 || updated_count > 0 || merged_snapshot.size != existing_transactions.size
               Rails.logger.info "LunchflowItem::Importer - Storing #{new_count} new and #{updated_count} updated transactions (#{existing_transactions.count} existing) for account #{lunchflow_account.account_id}"
-              lunchflow_account.upsert_lunchflow_transactions_snapshot!(merged + leftover)
+              lunchflow_account.upsert_lunchflow_transactions_snapshot!(merged_snapshot)
             else
-              Rails.logger.info "LunchflowItem::Importer - No new or updated transactions to store (all #{transactions_data[:transactions].count} unchanged) for account #{lunchflow_account.account_id}"
+              Rails.logger.info "LunchflowItem::Importer - No new or updated transactions to store (all #{incoming_transactions.count} unchanged) for account #{lunchflow_account.account_id}"
             end
           rescue => e
             Rails.logger.error "LunchflowItem::Importer - Failed to store transactions for account #{lunchflow_account.account_id}: #{e.message}"
@@ -363,6 +397,11 @@ class LunchflowItem::Importer
           # Log but don't fail sync if holdings fetch fails
           Rails.logger.warn "LunchflowItem::Importer - Failed to fetch holdings for account #{lunchflow_account.account_id}: #{e.message}"
         end
+
+        sync_markers = {}
+        sync_markers[:transactions_synced_through] = fetch_started_at unless leaves_gap
+        sync_markers[:history_synced_from] = start_date if fetches_history
+        lunchflow_account.update!(sync_markers)
 
         { success: true, transactions_count: transactions_count }
       rescue Provider::Lunchflow::LunchflowError => e
@@ -473,30 +512,36 @@ class LunchflowItem::Importer
       end
     end
 
+    # Starts from an explicit sync window when given. Otherwise starts from the
+    # chosen start date (nil fetches the full history) when the
+    # account needs history it doesn't have yet. Otherwise resumes from the last
+    # successful fetch, so one that keeps failing doesn't leave a gap once the
+    # item sync completes, but never goes back before the chosen start date.
     def determine_sync_start_date(lunchflow_account)
-      # Check if this account has any stored transactions
-      # If not, treat it as a first sync for this account even if the item has been synced before
-      has_stored_transactions = lunchflow_account.raw_transactions_payload.to_a.any?
+      return sync_start_date.to_date if sync_start_date.present?
 
-      if has_stored_transactions
-        # Account has been synced before, use item-level logic with buffer
-        # For subsequent syncs, fetch from last sync date with a buffer
-        if lunchflow_item.last_synced_at
-          lunchflow_item.last_synced_at - 7.days
-        else
-          # Fallback if item hasn't been synced but account has transactions
-          90.days.ago
-        end
-      else
-        # Account has no stored transactions - this is a first sync for this account
-        # Use account creation date or a generous historical window
-        account_baseline = lunchflow_account.created_at || Time.current
-        first_sync_window = [ account_baseline - 7.days, 90.days.ago ].max
+      chosen_start = chosen_start_date
+      return chosen_start if history_needed?(lunchflow_account)
 
-        # Use the more recent of: (account created - 7 days) or (90 days ago)
-        # This caps old accounts at 90 days while respecting recent account creation dates
-        first_sync_window
-      end
+      [ (lunchflow_account.transactions_synced_through - 7.days).to_date, chosen_start ].compact.max
+    end
+
+    # The chosen start date as a day on the family's calendar. The panel saves it
+    # in the family's timezone, but syncs run in the app's zone.
+    def chosen_start_date
+      start = lunchflow_item.sync_start_date
+      start && lunchflow_item.family.local_date(start)
+    end
+
+    # True until the account has a successful fetch on record, and again when the
+    # chosen start date moves before the history already fetched or is cleared.
+    # A blank history_synced_from means the account already has everything.
+    def history_needed?(lunchflow_account)
+      return true if lunchflow_account.raw_transactions_payload.to_a.empty? || lunchflow_account.transactions_synced_through.nil?
+
+      synced_from = lunchflow_account.history_synced_from
+      chosen_start = chosen_start_date
+      synced_from.present? && (chosen_start.nil? || chosen_start < synced_from.to_date)
     end
 
     def handle_error(error_message)
