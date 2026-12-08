@@ -231,14 +231,15 @@ class Provider::PluggyTest < ActiveSupport::TestCase
   end
 
   # A stale or mis-normalized cursor that keeps returning the same `next` token
-  # would otherwise spin the loop forever accumulating the same page. The
-  # seen_cursors guard stops it: Set#add? returns nil for a duplicate, so the
-  # loop breaks after the second fetch instead of looping a third time.
-  test "get_account_transactions stops when the cursor repeats instead of advancing" do
+  # would otherwise spin the loop. What was read so far is not the whole
+  # history, so the read fails rather than passing for a complete one.
+  test "get_account_transactions fails when the cursor repeats instead of advancing" do
     page = { "results" => [ { "id" => "t1" } ], "next" => "cursor1" }.with_indifferent_access
     Provider::Pluggy.stubs(:page_transactions).returns(page)
-    txns = Provider::Pluggy.get_account_transactions(account_id: "ac", client_id: "c", client_secret: "s")
-    assert_equal %w[t1 t1], txns.map { |t| t[:id] }
+    error = assert_raises(Provider::Pluggy::Error) do
+      Provider::Pluggy.get_account_transactions(account_id: "ac", client_id: "c", client_secret: "s")
+    end
+    assert_equal :incomplete_pagination, error.error_type
   end
 
   test "page_transactions reads from a date as Pluggy's yyyy-mm-dd dateFrom" do
@@ -254,7 +255,7 @@ class Provider::PluggyTest < ActiveSupport::TestCase
   # const swap — this project's mocha/minitest load does not expose stub_const)
   # and only 3 pages are stubbed: a 4th call (cap regression) raises a mocha
   # expectation error, failing this test, so the cap stays enforced.
-  test "get_account_transactions caps pagination at MAX_TRANSACTION_PAGES to bound memory" do
+  test "get_account_transactions fails at MAX_TRANSACTION_PAGES instead of returning part of the history" do
     original = Provider::Pluggy.const_get(:MAX_TRANSACTION_PAGES)
     begin
       Provider::Pluggy.send(:remove_const, :MAX_TRANSACTION_PAGES)
@@ -263,9 +264,10 @@ class Provider::PluggyTest < ActiveSupport::TestCase
       p2 = { "results" => [ { "id" => "t2" } ], "next" => "c2" }.with_indifferent_access
       p3 = { "results" => [ { "id" => "t3" } ], "next" => "c3" }.with_indifferent_access
       Provider::Pluggy.stubs(:page_transactions).returns(p1, p2, p3)
-      Rails.logger.expects(:warn).with(regexp_matches(/stopped at 3 pages/))
-      txns = Provider::Pluggy.get_account_transactions(account_id: "ac", client_id: "c", client_secret: "s")
-      assert_equal %w[t1 t2 t3], txns.map { |t| t[:id] }
+      error = assert_raises(Provider::Pluggy::Error) do
+        Provider::Pluggy.get_account_transactions(account_id: "ac", client_id: "c", client_secret: "s")
+      end
+      assert_equal :incomplete_pagination, error.error_type
     ensure
       Provider::Pluggy.send(:remove_const, :MAX_TRANSACTION_PAGES) rescue NameError # rubocop:disable Style/RescueModifier
       Provider::Pluggy.const_set(:MAX_TRANSACTION_PAGES, original)

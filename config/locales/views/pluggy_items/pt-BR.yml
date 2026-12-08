@@ -34,6 +34,7 @@ pt-BR:
       partial_skipped: "%{created_count} conta(s) criada(s) com sucesso; %{skipped_count} conta(s) foram ignoradas."
       partial_success: "%{created_count} conta(s) criada(s) com sucesso, mas %{failed_count} conta(s) falharam."
       success: "%{count} conta(s) criada(s) com sucesso."
+      transactions_incomplete: "%{failed} de %{total} transações não puderam ser importadas; a próxima sincronização tenta de novo."
       unexpected_error: Ocorreu um erro inesperado.
     connect_token:
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.

@@ -74,6 +74,9 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal 20.to_d, brl[:amount].to_d
     assert_equal "BRL", brl[:currency]
     assert_nil brl[:extra]["pluggy"]["fx_from"]
+    # Each import replaces the pluggy metadata, so a field Pluggy stops
+    # sending does not survive from an earlier sync.
+    assert_equal [ "pluggy" ], brl[:replace_extra_namespaces]
   end
 
   test "a pending card transaction already on a bill is not pending" do
