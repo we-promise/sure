@@ -83,6 +83,22 @@ class ProxyConfigurableTest < ActiveSupport::TestCase
     assert_equal [ "proxy.internal", 8888, nil, nil ], ProxyConfigurable.net_http_args("https://agent.example.test", env:)
   end
 
+  test "an https:// proxy is warned about and goes direct, since Net::HTTP can't tunnel HTTPS through it" do
+    Rails.logger.expects(:warn).with { |message| message.match?(%r{https:// proxy}) && !message.include?("secret") && !message.include?("proxy.internal") }
+    assert_nil ProxyConfigurable.url_for("https://agent.example.test", env: { "HTTPS_PROXY" => "https://user:secret@proxy.internal:443" })
+
+    Rails.logger.expects(:warn).with { |message| message.match?(%r{https:// proxy}) && !message.include?("secret") }
+    assert_equal [ nil, nil, nil, nil ],
+      ProxyConfigurable.net_http_args("http://llm.lan:8080", env: { "HTTP_PROXY" => "HTTPS://user:secret@proxy.internal:443" })
+  end
+
+  test "an http:// proxy is used without a warning" do
+    Rails.logger.expects(:warn).never
+
+    assert_equal "http://user:pw@proxy.internal:8888",
+      ProxyConfigurable.url_for("https://agent.example.test", env: { "HTTPS_PROXY" => "http://user:pw@proxy.internal:8888" })
+  end
+
   test "a proxy that cannot be read is warned about and goes direct" do
     Rails.logger.expects(:warn).with { |message| message.match?(/Invalid proxy URL/) && !message.include?("bad host") }
     assert_nil ProxyConfigurable.url_for("https://agent.example.test", env: { "HTTPS_PROXY" => "http://bad host:8888" })
