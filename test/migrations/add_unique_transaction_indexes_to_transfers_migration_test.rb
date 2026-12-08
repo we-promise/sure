@@ -14,7 +14,14 @@ class AddUniqueTransactionIndexesToTransfersMigrationTest < ActiveSupport::TestC
 
   setup do
     @migration = AddUniqueTransactionIndexesToTransfers.new
+    # verbose is a class-wide setting; restored in teardown so later tests
+    # still see migration output.
+    @verbose_was = ActiveRecord::Migration.verbose
     @migration.verbose = false
+  end
+
+  teardown do
+    ActiveRecord::Migration.verbose = @verbose_was
   end
 
   teardown do
@@ -99,7 +106,14 @@ class AddUniqueTransactionIndexesToTransfersCleanupTest < ActiveSupport::TestCas
     end
 
     @migration = AddUniqueTransactionIndexesToTransfers.new
+    # verbose is a class-wide setting; restored in teardown so later tests
+    # still see migration output.
+    @verbose_was = ActiveRecord::Migration.verbose
     @migration.verbose = false
+  end
+
+  teardown do
+    ActiveRecord::Migration.verbose = @verbose_was
   end
 
   test "a pending duplicate loses to a confirmed transfer and leaves the freed kind alone" do
