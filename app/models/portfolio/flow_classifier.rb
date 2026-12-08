@@ -33,7 +33,8 @@
 # leg has not moved its balance yet) and, under strict_leg_pairing, whether
 # that leg posted the same day and pairs one to one. Direction for an external
 # flow comes from the Trade's quantity sign or the Transaction's amount sign
-# (negative amount = money in).
+# (negative amount = money in). A cash-only Trade (quantity 0) also takes its direction
+# from the amount.
 #
 # What a caller must do with the answer:
 #
@@ -310,9 +311,9 @@ class Portfolio::FlowClassifier
 
       case rule
       when nil then :internal
-      when :external then cash_settled?(entry, trade) ? :internal : trade_direction(trade)
+      when :external then cash_settled?(entry, trade) ? :internal : trade_direction(entry, trade)
       when :transfer
-        (strict_leg_pairing && cash_settled?(entry, trade)) || security_transfer_counterpart_in_scope?(entry, trade) ? :internal : trade_direction(trade)
+        (strict_leg_pairing && cash_settled?(entry, trade)) || security_transfer_counterpart_in_scope?(entry, trade) ? :internal : trade_direction(entry, trade)
       else rule
       end
     end
@@ -355,7 +356,11 @@ class Portfolio::FlowClassifier
       strict_leg_pairing ? EXTERNAL_LABELS + [ TRANSFER_LABEL ] : EXTERNAL_LABELS
     end
 
-    def trade_direction(trade)
+    # A cash-only trade (qty 0) has no quantity sign, so its direction comes
+    # from the amount, as a transaction's does.
+    def trade_direction(entry, trade)
+      return transaction_direction(entry) if trade.qty.zero?
+
       trade.qty.negative? ? :external_outflow : :external_inflow
     end
 
@@ -449,9 +454,7 @@ class Portfolio::FlowClassifier
       active_until.nil? || date <= active_until
     end
 
-    # Entry#split! copies a parent's kind to its children but not its
-    # activity label, and readers skip the parent, so a child with no label
-    # of its own reads its parent's: a split dividend is still a dividend.
+    # Older split children can lack the activity label now copied by split!.
     def split_parent_label(entry)
       parent = entry.parent_entry&.entryable
       parent.investment_activity_label if parent.is_a?(Transaction)
@@ -471,7 +474,7 @@ class Portfolio::FlowClassifier
     def direction_sql
       <<~SQL.squish
         CASE
-          WHEN entries.entryable_type = 'Trade' THEN CASE WHEN trades.qty < 0 THEN 'external_outflow' ELSE 'external_inflow' END
+          WHEN entries.entryable_type = 'Trade' AND trades.qty <> 0 THEN CASE WHEN trades.qty < 0 THEN 'external_outflow' ELSE 'external_inflow' END
           WHEN entries.amount < 0 THEN 'external_inflow'
           ELSE 'external_outflow'
         END
