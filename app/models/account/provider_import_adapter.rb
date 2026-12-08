@@ -268,7 +268,10 @@ class Account::ProviderImportAdapter
       auto_category = nil
       if Transaction::INTERNAL_MOVEMENT_LABELS.include?(detected_label)
         auto_kind = "funds_movement"
-      elsif detected_label == "Contribution"
+      elsif detected_label == "Contribution" && (account.investment? || account.crypto?)
+        # Some providers (SnapTrade for Wealthsimple cash accounts) label every
+        # deposit on a bank account CONTRIBUTION. There it is salary or another
+        # inflow, not money moving into an investment, so it keeps its own kind.
         auto_kind = "investment_contribution"
         auto_category = account.family.investment_contributions_category
       elsif account.accountable_type == "Loan" && entry.amount.negative?
@@ -597,7 +600,11 @@ class Account::ProviderImportAdapter
       end
 
       # Only update cost_basis if reconciliation says to
-      if !corrections.key?(:cost_basis) && reconciled[:should_update]
+      if corrections.key?(:cost_basis)
+        # A copy of the user's lock, not a new statement of theirs: released
+        # with it, and never an anchor the calculators roll forward from.
+        attributes[:cost_basis_carried] = true
+      elsif reconciled[:should_update]
         attributes[:cost_basis] = reconciled[:cost_basis]
         attributes[:cost_basis_source] = reconciled[:cost_basis_source]
       end
@@ -748,13 +755,16 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      # Always update Trade attributes (works for both new and existing records)
+      # Always update Trade attributes (works for both new and existing records),
+      # except a label the user set by editing the trade.
+      label = activity_label || (quantity > 0 ? "Buy" : "Sell")
+      label = entry.entryable.investment_activity_label if entry.user_modified? && entry.entryable.investment_activity_label.present?
       trade_attributes = {
         security: security,
         qty: quantity,
         price: price,
         currency: currency,
-        investment_activity_label: activity_label || (quantity > 0 ? "Buy" : "Sell")
+        investment_activity_label: label
       }
       trade_attributes[:exchange_rate] = exchange_rate unless exchange_rate.nil?
       trade_attributes[:fee] = fee unless fee.nil?
