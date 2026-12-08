@@ -23,7 +23,7 @@ class Assistant::Function::GetStatementCoverage < Assistant::Function
         - `mismatched` — a statement covers it, but its balances disagree with the ledger
         - `missing` — no statement on record; the month's figures have no document behind them
         - `ambiguous` — a statement was suggested for this account but nobody has confirmed the link
-        - `duplicate` — two or more linked statements overlap the same month; consecutive statements that share only their boundary day (one ends the day the other starts) don't count
+        - `duplicate` — two or more linked statements overlap the same month; consecutive statements that share only their boundary day (one ends the day the other starts, and neither covers a single day) don't count
         - `not_expected` — outside the account's expected statement range
 
         Each covered month also carries `reconciliation_status`: `matched` when
