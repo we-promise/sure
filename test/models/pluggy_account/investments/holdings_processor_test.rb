@@ -176,6 +176,51 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     assert Holding.exists?(booked.id)
   end
 
+  test "a position Pluggy gives no value for carries its last value to a new day" do
+    account = accounts(:investment)
+    acct = pluggy_accounts(:one)
+    provider = AccountProvider.create!(account: account, provider: acct)
+    account.holdings.delete_all
+    account.holdings.create!(security: securities(:aapl), date: Date.current - 1, qty: 10, price: 100, amount: 1000, currency: "USD", account_provider: provider)
+    acct.update!(raw_holdings_payload: [ { "id" => "cdb-1", "currencyCode" => "USD" } ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    assert_equal 0, PluggyAccount::Investments::HoldingsProcessor.new(acct.reload).process
+
+    today = account.holdings.find_by!(date: Date.current)
+    assert_equal [ 10, 1000, provider.id ], [ today.qty, today.amount, today.account_provider_id ]
+    assert_equal 2, account.holdings.count, "yesterday's row stays as the position's history"
+  end
+
+  test "a position never booked and still without a value adds nothing" do
+    account = accounts(:investment)
+    acct = pluggy_accounts(:one)
+    AccountProvider.create!(account: account, provider: acct)
+    account.holdings.delete_all
+    acct.update!(raw_holdings_payload: [ { "id" => "cdb-1", "currencyCode" => "USD" } ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    assert_equal 0, PluggyAccount::Investments::HoldingsProcessor.new(acct.reload).process
+    assert_not Holding.exists?(account: account)
+  end
+
+  test "two investments in the same security are booked as one position" do
+    account = accounts(:investment)
+    acct = pluggy_accounts(:one)
+    AccountProvider.create!(account: account, provider: acct)
+    account.holdings.delete_all
+    acct.update!(raw_holdings_payload: [
+      { "id" => "f1", "code" => "AAPL", "quantity" => 10, "value" => 100, "amount" => 1000, "currencyCode" => "USD" },
+      { "id" => "f2", "code" => "aapl", "quantity" => 30, "value" => 110, "amount" => 3300, "currencyCode" => "USD" }
+    ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    assert_equal 0, PluggyAccount::Investments::HoldingsProcessor.new(acct.reload).process
+
+    holding = Holding.where(account: account).sole
+    assert_equal [ 40, 4300, 107.5 ], [ holding.qty, holding.amount, holding.price ]
+  end
+
   test "a position the user moved to another security is kept by the cleanup" do
     account = accounts(:investment)
     acct = pluggy_accounts(:one)

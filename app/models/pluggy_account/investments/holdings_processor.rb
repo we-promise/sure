@@ -12,24 +12,31 @@ class PluggyAccount::Investments::HoldingsProcessor
     @date = date
   end
 
-  # How many positions failed to import; each is logged for support. Once
-  # all of them import, a position booked earlier the same day that Pluggy
-  # no longer reports is removed, so it is not counted in today's total. One
-  # Pluggy still reports but gives no value for keeps that row, and so its
-  # last value, and is logged: counting it as a failure would hold the
-  # whole balance back for as long as Pluggy sends it so.
+  # How many positions failed to import; each is logged for support. Pluggy
+  # may list the same security more than once (two applications in one
+  # fund): they are one position, booked with their units and amounts added
+  # up. Once all positions import, one booked earlier the same day that
+  # Pluggy no longer reports is removed, so it is not counted in today's
+  # total. One Pluggy still reports but gives no value for keeps its last
+  # value, carried to today when today has no row yet, and is logged:
+  # counting it as a failure would hold the whole balance back for as long
+  # as Pluggy sends it so.
   def process
     holdings = @pluggy_account.raw_holdings_payload
     return 0 if holdings.nil?
 
     booked_ids = []
     unvalued_security_ids = []
-    failed = holdings.count do |holding_data|
-      outcome, record = process_holding(holding_data.with_indifferent_access)
+    positions = holdings.map(&:with_indifferent_access).group_by { |data| security_key(data) }
+    failed = positions.count do |key, rows|
+      next false if key.blank?
+
+      outcome, record = process_position(key, rows)
       booked_ids << record.id if outcome == :booked && record.respond_to?(:id)
       if outcome == :unvalued
         unvalued_security_ids << record.id
-        log_unvalued(holding_data)
+        booked_ids << carry_last_value_forward(record)&.id
+        rows.each { |data| log_unvalued(data) }
       end
       false
     rescue => e
@@ -37,16 +44,16 @@ class PluggyAccount::Investments::HoldingsProcessor
       DebugLogEntry.capture(
         category: "provider_sync_error",
         level: "warn",
-        message: "Pluggy could not import investment #{holding_data['id']} on account #{@pluggy_account.id}",
+        message: "Pluggy could not import investment #{rows.first['id']} on account #{@pluggy_account.id}",
         source: self.class.name,
         provider_key: "pluggy",
         family: @pluggy_account.pluggy_item.family,
         account_provider: @pluggy_account.account_provider,
-        metadata: { pluggy_account_id: @pluggy_account.id, investment_id: holding_data["id"], error_class: e.class.name, error: e.message }
+        metadata: { pluggy_account_id: @pluggy_account.id, investment_ids: rows.map { |data| data["id"] }, error_class: e.class.name, error: e.message }
       )
       true
     end
-    remove_positions_no_longer_held(booked_ids, unvalued_security_ids) if failed.zero?
+    remove_positions_no_longer_held(booked_ids.compact, unvalued_security_ids) if failed.zero?
     failed
   end
 
@@ -89,22 +96,31 @@ class PluggyAccount::Investments::HoldingsProcessor
       )
     end
 
+    # Pluggy uses `code`/`isin` for tickered securities. Fixed-income holdings
+    # (CDB/LCI/LCA) carry neither, so they fall back to the per-holding `id`
+    # as a unique Security key -- their shared `name`/`issuer` would otherwise
+    # collide and collapse the distinct positions into one.
+    def security_key(data)
+      (data[:code].presence || data[:isin].presence || data[:id]).to_s.upcase.strip
+    end
+
     # [:booked, the holding row] for a position imported, [:unvalued,
     # security] for one Pluggy gives no value for, nil for one it names no
-    # security for.
-    def process_holding(data)
-      # Pluggy uses `code`/`isin` for tickered securities. Fixed-income holdings
-      # (CDB/LCI/LCA) carry neither, so fall back to the per-holding `id` as a
-      # unique Security key -- their shared `name`/`issuer` would otherwise
-      # collide and collapse the distinct positions into one.
-      ticker = data[:code] || data[:isin] || data[:id]
-      return if ticker.blank?
-
-      security = resolve_security(ticker, data)
+    # security for. `rows` are the investments Pluggy lists for the security.
+    def process_position(key, rows)
+      data = rows.first
+      security = resolve_security(key, data)
       return unless security
 
-      quantity, price, amount = position_terms(data, security)
-      return [ :unvalued, security ] if amount.nil?
+      terms = rows.map { |row| position_terms(row, security) }
+      return [ :unvalued, security ] if terms.any? { |_, _, amount| amount.nil? }
+
+      quantity, price, amount = terms.first
+      if terms.many?
+        quantity = terms.sum { |units, _, _| units }
+        amount = terms.sum { |_, _, value| value }
+        price = quantity.zero? ? 0 : amount / quantity
+      end
 
       holding = import_adapter.import_holding(
         security: security,
@@ -118,6 +134,25 @@ class PluggyAccount::Investments::HoldingsProcessor
         delete_future_holdings: false
       )
       [ :booked, holding ]
+    end
+
+    # Today's row for a position Pluggy gives no value for: the one already
+    # there, else a copy of its last one, so today's total still counts it.
+    # Nil when the position was never booked. A row the user remapped sits
+    # under the security they chose, with Pluggy's in provider_security.
+    def carry_last_value_forward(security)
+      provider_id = @pluggy_account.account_provider&.id
+      return unless provider_id
+
+      rows = account.holdings.where(account_provider_id: provider_id)
+      rows = rows.where(security_id: security.id).or(rows.where(provider_security_id: security.id))
+      today = rows.find_by(date: @date)
+      return today if today
+
+      last = rows.where(date: ...@date).order(date: :desc).first
+      return unless last
+
+      last.dup.tap { |holding| holding.update!(date: @date, external_id: nil) }
     end
 
     # Units, unit price and value of a position. Pluggy never sends a `price`
