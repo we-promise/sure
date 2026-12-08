@@ -478,6 +478,10 @@ class EnableBankingItem::Importer
     def pending_card_holds(enable_banking_account, balance)
       return BigDecimal("0") unless AVAILABLE_BALANCE_TYPES.include?(normalize_balance_type(balance[:balance_type]))
       return nil unless include_pending?
+      # A rejected PDNG request or a truncated transaction fetch leaves only a
+      # partial set of holds, so its sum cannot be trusted to reconstruct the
+      # limit.
+      return nil if pending_set_incomplete.include?(enable_banking_account.id)
 
       rows = pending_rows_by_account[enable_banking_account.id]
       return nil if rows.nil?

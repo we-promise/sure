@@ -220,6 +220,59 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
+  test "interim available credit does not infer a limit when the pending request was rejected" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_set_incomplete).returns(Set.new([ @enable_banking_account.id ]))
+    @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
+  test "interim available credit does not infer a limit when pending pagination was truncated" do
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_set_incomplete).returns(Set.new([ @enable_banking_account.id ]))
+    @importer.stubs(:pending_rows_by_account).returns(
+      @enable_banking_account.id => [
+        {
+          transaction_amount: { amount: "500.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT"
+        }
+      ]
+    )
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "6500.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
   test "interim available credit ignores pending holds in another currency" do
     @importer.stubs(:include_pending?).returns(true)
     @importer.stubs(:pending_rows_by_account).returns(

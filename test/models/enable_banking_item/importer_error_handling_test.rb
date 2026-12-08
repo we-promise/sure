@@ -111,6 +111,7 @@ class EnableBankingItem::ImporterErrorHandlingTest < ActiveSupport::TestCase
     result = @importer.send(:fetch_and_store_transactions, enable_banking_account)
 
     assert result[:success]
+    assert_includes @importer.send(:pending_set_incomplete), enable_banking_account.id
   end
 
   # Regression for #392: Trade Republic (via Enable Banking) rejects the PDNG request
@@ -211,6 +212,8 @@ class EnableBankingItem::ImporterErrorHandlingTest < ActiveSupport::TestCase
       assert truncated
     end
 
+    assert_includes @importer.send(:pending_set_incomplete), enable_banking_account.id
+
     debug_log = DebugLogEntry.last
     assert_equal "provider_sync_error", debug_log.category
     assert_equal "error", debug_log.level
@@ -248,6 +251,7 @@ class EnableBankingItem::ImporterErrorHandlingTest < ActiveSupport::TestCase
 
     assert_equal [ page1_tx ], transactions
     assert truncated
+    assert_includes @importer.send(:pending_set_incomplete), enable_banking_account.id
   end
 
   # A validation error on the very first page has no prior page to fall back on, so it
