@@ -22,6 +22,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
                     broadcast_sync_complete: true)
     @pluggy_account.stubs(:current_account).returns(@account)
     @pluggy_account.stubs(:currency).returns("BRL")
+    PluggyAccount::Transactions::Reconciler.any_instance.stubs(:reconcile).returns(0)
   end
 
   test "process dispatches banking transactions processor for a banking account" do
@@ -40,11 +41,12 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
-  test "a partly imported snapshot is reported and does not count as read" do
+  test "a partly imported snapshot is reported, does not count as read and removes nothing" do
     @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1" }, { "id" => "tx-2" } ])
     @pluggy_account.stubs(:current_balance).returns(100.0)
     PluggyAccount::Transactions::Processor.any_instance.expects(:process)
       .returns(success: false, total: 2, imported: 1, failed: 1, errors: [ { index: 1, transaction_id: "tx-2", error: "boom" } ])
+    PluggyAccount::Transactions::Reconciler.any_instance.expects(:reconcile).never
 
     result = nil
     assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
