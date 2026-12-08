@@ -68,8 +68,9 @@ class PluggyAccount::Processor
     end
 
     # Imports the snapshot the importer read. Only when every row of it is
-    # imported does the account count as read up to now, so the next sync's
-    # window starts from here. A snapshot the importer could not read is nil
+    # imported are the entries Pluggy stopped reporting reconciled, and does
+    # the account count as read up to now, so the next sync's window starts
+    # from here. A snapshot the importer could not read is nil
     # and imports nothing.
     def process_banking
       snapshot = pluggy_account.raw_transactions_payload
@@ -86,6 +87,7 @@ class PluggyAccount::Processor
         return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: result[:failed], total: result[:total]) }
       end
 
+      PluggyAccount::Transactions::Reconciler.new(pluggy_account).reconcile
       pluggy_account.update!(transactions_synced_at: Time.current)
       { transactions: snapshot.any? }
     end
