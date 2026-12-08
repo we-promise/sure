@@ -115,15 +115,26 @@ while the certificate is issued; the log shows `got cert` when it is done.
   [Restricting who can reach your instance](docker.md#restricting-who-can-reach-your-instance).
 - **Email links**: if you send email, set `APP_DOMAIN` to the Tailscale name,
   for example `APP_DOMAIN=sure.<tailnet>.ts.net`, so links in emails point
-  there. Keep it a bare host name, without `https://`, since it is also used
+  there (read **Passkeys** below first, as this can affect them). Keep it a
+  bare host name, without `https://`, since it is also used
   for host checks, and make sure `compose.yml` passes it to both `web` and
   `worker`; see [Sending email (SMTP)](docker.md#sending-email-smtp). Emails
   are built outside a web request, so with the SSL settings above their links
   still use `http://`, and this setup only answers on `https://`. Until
   [#6289](https://github.com/we-promise/sure/issues/6289) is fixed, change
   `http://` to `https://` in the address bar when you open one.
-- **Passkeys**: changing the name you reach Sure by affects registered
-  passkeys. See [WebAuthn MFA Configuration](webauthn.md) first.
+- **Passkeys**: a passkey works only on the one domain it was registered for.
+  When `WEBAUTHN_RP_ID` is not set, Sure uses `APP_DOMAIN`, or `localhost` if
+  that is empty too. So setting `APP_DOMAIN` to the Tailscale name moves
+  passkeys from `localhost` to that name, and passkeys already registered on
+  `localhost` stop working, even on `localhost`. To keep them, set
+  `WEBAUTHN_RP_ID=localhost` and
+  `WEBAUTHN_ALLOWED_ORIGINS=http://localhost:3000` before changing
+  `APP_DOMAIN`; passkeys then work only on `localhost`, not on the Tailscale
+  name. To use passkeys on the Tailscale name instead, set
+  `WEBAUTHN_RP_ID=sure.<tailnet>.ts.net` and
+  `WEBAUTHN_ALLOWED_ORIGINS=https://sure.<tailnet>.ts.net`, and register them
+  again there. See [WebAuthn MFA Configuration](webauthn.md).
 - <a id="only-through-tailscale"></a>**Only through Tailscale**: to stop other
   machines on your network, or the internet on a public server, from reaching
   port 3000, change the `web` port mapping to
