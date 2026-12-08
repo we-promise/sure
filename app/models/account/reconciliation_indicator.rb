@@ -35,12 +35,16 @@ class Account::ReconciliationIndicator
         end
 
         statement = statements_by_account[account.id]
-        statement_status = statement&.reconciliation_status(
-          balance_lookup: ->(date, currency) { balances_by_key[[ account.id, date, currency ]] }
-        )
+        balance_lookup = ->(date, currency) { balances_by_key[[ account.id, date, currency ]] }
+        statement_status = statement&.reconciliation_status(balance_lookup: balance_lookup)
         all_transactions_reconciled = transaction_counts[account.id].to_i.positive? && statement_unreconciled_counts[account.id].to_i.zero?
-        newer_unreconciled_transactions = statement&.period_end_on.present? &&
-          statement_unreconciled_dates.fetch(account.id, []).any? { |date| date > statement.period_end_on }
+        # The closing balance can match the ledger a day either side of the
+        # period end, so transactions after the day it matched are newer.
+        closing_ledger_date = statement&.reconciliation_checks(balance_lookup: balance_lookup)
+          &.find { |check| check[:key] == "closing_balance" }&.dig(:ledger_date)
+        cutoff = closing_ledger_date || statement&.period_end_on
+        newer_unreconciled_transactions = cutoff.present? &&
+          statement_unreconciled_dates.fetch(account.id, []).any? { |date| date > cutoff }
 
         status = if statement_status == "mismatched"
           :needs_attention

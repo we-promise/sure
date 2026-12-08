@@ -77,6 +77,28 @@ class Account::ReconciliationIndicatorTest < ActiveSupport::TestCase
     assert_equal :needs_attention, Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
   end
 
+  test "needs attention when the closing balance matches the day before the period end and that day's transaction is unreconciled" do
+    Account.stubs(:manual).returns(Account.where.not(id: @account.id))
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2026-01-30,100\n")
+    )
+    statement.update!(period_start_on: Date.new(2026, 1, 1), period_end_on: Date.new(2026, 1, 31), closing_balance: 100)
+    @account.balances.create!(date: Date.new(2026, 1, 30), balance: 100, currency: @account.currency, cash_inflows: 100)
+    @account.balances.create!(date: Date.new(2026, 1, 31), balance: 75, currency: @account.currency, start_cash_balance: 100, cash_outflows: 25)
+    @account.entries.create!(
+      name: "Period end transaction",
+      amount: 25,
+      currency: @account.currency,
+      date: Date.new(2026, 1, 31),
+      entryable: Transaction.new
+    )
+
+    assert_equal "closing_balance", statement.reconciliation_checks.find { |check| check[:ledger_date] == Date.new(2026, 1, 30) }&.dig(:key)
+    assert_equal :needs_attention, Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
+  end
+
   test "needs attention when a transaction is unreconciled" do
     @account.entries.create!(
       name: "Unreconciled transaction",

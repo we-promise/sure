@@ -527,9 +527,8 @@ class AccountStatement < ApplicationRecord
       exact = balance_lookup.call(period_start_on, statement_currency)
       return [] if exact.nil?
 
-      day_before = period_start_on - 1
-      [ { date: day_before, amount: exact.start_balance } ] +
-        end_of_day_balances(OPENING_BALANCE_WINDOW.map { |offset| period_start_on + offset } - [ day_before ], balance_lookup)
+      [ { date: period_start_on - 1, amount: exact.start_balance } ] +
+        end_of_day_balances(OPENING_BALANCE_WINDOW.map { |offset| period_start_on + offset }, balance_lookup)
     end
 
     # End-of-day ledger balances in the closing window, period_end_on first.
