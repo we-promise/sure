@@ -135,10 +135,12 @@ class PluggyAccount < ProviderAccount
     update!(raw_holdings_payload: holdings, last_holdings_sync: Time.current)
   end
 
-  # last_activities_sync moves on only when every investment's movements were
-  # read; it is where the next sync reads from.
+  # A snapshot in which every investment's movements were read waits to be
+  # imported (activities_fetch_pending): PluggyAccount::Processor moves
+  # last_activities_sync, where the next sync reads from, once it has imported
+  # them. One a read cut short leaves the window where it was.
   def upsert_pluggy_activities_snapshot!(activities, complete: true)
-    update!(raw_activities_payload: activities, **(complete ? { last_activities_sync: Time.current } : {}))
+    update!(raw_activities_payload: activities, activities_fetch_pending: complete)
   end
 
   private

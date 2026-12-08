@@ -100,8 +100,42 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     assert result[:holdings]
   end
 
+  test "movements read in full and imported in full move the investment window on" do
+    @pluggy_account.update!(last_activities_sync: nil, activities_fetch_pending: true)
+    @pluggy_account.stubs(:account_type).returns("investment")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
+    @pluggy_account.stubs(:current_balance).returns(0)
+    stub_holdings_relation(sum: 5000.0)
+    @account.expects(:set_current_balance).with(5000.0, schedule_sync: false).returns(true)
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process)
+    PluggyAccount::Investments::ActivitiesProcessor.any_instance.expects(:process).returns(trades: 2, skipped: 0, failed: 0)
+
+    freeze_time do
+      PluggyAccount::Processor.new(@pluggy_account).process
+
+      assert_equal Time.current, @pluggy_account.reload.last_activities_sync
+      assert_not @pluggy_account.activities_fetch_pending
+    end
+  end
+
+  test "a snapshot whose read was cut short leaves the investment window where it was" do
+    was = 3.days.ago.change(usec: 0)
+    @pluggy_account.update!(last_activities_sync: was, activities_fetch_pending: false)
+    @pluggy_account.stubs(:account_type).returns("investment")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
+    @pluggy_account.stubs(:current_balance).returns(0)
+    stub_holdings_relation(sum: 5000.0)
+    @account.expects(:set_current_balance).with(5000.0, schedule_sync: false).returns(true)
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process)
+    PluggyAccount::Investments::ActivitiesProcessor.any_instance.expects(:process).returns(trades: 2, skipped: 0, failed: 0)
+
+    PluggyAccount::Processor.new(@pluggy_account).process
+
+    assert_equal was, @pluggy_account.reload.last_activities_sync
+  end
+
   test "an investment movement that fails to import is reported and the movements are read in full next time" do
-    @pluggy_account.update!(last_activities_sync: 1.day.ago)
+    @pluggy_account.update!(last_activities_sync: 1.day.ago, activities_fetch_pending: true)
     @pluggy_account.stubs(:account_type).returns("investment")
     @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
     @pluggy_account.stubs(:current_balance).returns(0)
@@ -117,6 +151,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
 
     assert result[:error].present?
     assert_nil @pluggy_account.reload.last_activities_sync
+    assert_not @pluggy_account.activities_fetch_pending
   end
 
   # Regression: "investimento continua zerado". A Pluggy investment container —

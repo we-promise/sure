@@ -113,7 +113,8 @@ class PluggyAccount::Processor
     end
 
     # A movement that fails to import clears the container's window, so the
-    # next sync reads its movements in full again. Today's total is anchored
+    # next sync reads its movements in full again; a snapshot read in full
+    # and imported in full moves the window on to now. Today's total is anchored
     # only when every position imported and could be converted: until then
     # the last valuation stands.
     def process_investments
@@ -125,9 +126,12 @@ class PluggyAccount::Processor
       account.broadcast_sync_complete
 
       if counts[:failed].to_i > 0
-        pluggy_account.update!(last_activities_sync: nil)
+        pluggy_account.update!(last_activities_sync: nil, activities_fetch_pending: false)
         capture_failure("Pluggy could not import #{counts[:failed]} investment movements for account #{pluggy_account.id}", failed: counts[:failed])
         return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: counts[:failed], total: counts.values.sum) }
+      end
+      if pluggy_account.activities_fetch_pending?
+        pluggy_account.update!(last_activities_sync: Time.current, activities_fetch_pending: false)
       end
       if failed_holdings.to_i > 0
         return { error: I18n.t("pluggy_items.errors.investments_incomplete", count: failed_holdings) }

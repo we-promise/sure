@@ -19,5 +19,10 @@ class PluggyAccountInvestmentsTest < ActiveSupport::TestCase
     acct = pluggy_accounts(:one)
     acct.upsert_pluggy_activities_snapshot!([ { "id" => "a1", "type" => "BUY" } ])
     assert_equal [ { "id" => "a1", "type" => "BUY" } ], acct.reload.raw_activities_payload
+    assert acct.activities_fetch_pending, "a snapshot read in full waits to be imported"
+    assert_nil acct.last_activities_sync
+
+    acct.upsert_pluggy_activities_snapshot!([], complete: false)
+    assert_not acct.reload.activities_fetch_pending
   end
 end
