@@ -38,6 +38,7 @@ When such a connection's login fails or its consent expires, open it in **Settin
 
 - **Accounts are created automatically** on a connection's first sync, with their type detected from Pluggy's: checking accounts, credit cards and loans. Accounts Pluggy reports later wait for **Set Up New Accounts** on the connection's card, where you choose their type or skip them.
 - **Transactions** are read in full on the first sync, then from 60 days before the last time the account's transactions were all read and imported, so card purchases that stay pending until their bill closes are updated. A card purchase already on a bill counts as posted. Pending transactions follow the instance's "include pending transactions" setting (`PLUGGY_INCLUDE_PENDING=0` or `1` overrides it).
+- **Transactions Pluggy stops reporting** inside the period it just read (some, like a card bill payment or a refund, come back under a new id, and a card authorization that never posts goes away) are removed, so they are not counted twice. One you edited (category, notes, tags, a confirmed transfer, a split) is kept instead. Either way the debug log names its Pluggy id.
 - **Foreign card purchases** are booked in the card's currency, at the amount the bill charges, with the original amount kept on the transaction.
 - **Accounts Pluggy stops listing** are removed if nothing is linked to them; a linked one keeps its history.
 
