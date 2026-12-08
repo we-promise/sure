@@ -22,10 +22,9 @@ class Provider::Pluggy
   API_KEY_TTL = 7_200 # 2 hours; Pluggy /auth returns no expiresIn
   PAGE_SIZE = 500
   # Upper bound on cursor-paginated transaction fetches. Normal Pluggy `next`
-  # cursors advance per page and terminate with null, but a stale or
-  # mis-normalized cursor could otherwise spin unbounded — capped here and
-  # deduped via `seen_cursors` in get_account_transactions so a degenerate
-  # response can't accumulate results into memory indefinitely.
+  # cursors advance per page and terminate with null; a stale or
+  # mis-normalized cursor is stopped here, or by follow_cursor's repeat check,
+  # as an incomplete read.
   MAX_TRANSACTION_PAGES = 200
   # Pluggy limits each endpoint per minute and answers 429 with a Retry-After
   # of 60 seconds (docs.pluggy.ai, rate limits). A rate-limited read waits
@@ -249,8 +248,9 @@ class Provider::Pluggy
     end
 
     # Reads every page of a cursor-paginated list, following `next` until it
-    # is null. Stops at MAX_TRANSACTION_PAGES, and when a cursor repeats, so a
-    # degenerate response cannot spin unbounded.
+    # is null. A cursor that repeats, or a list longer than
+    # MAX_TRANSACTION_PAGES, raises :incomplete_pagination instead of
+    # returning part of the list as if it were all of it.
     def follow_cursor(description)
       results = []
       after = nil
@@ -259,14 +259,11 @@ class Provider::Pluggy
         page = yield(after)
         results += (page[:results] || page["results"] || [])
         after = normalize_transactions_cursor(page[:next] || page["next"])
-        break if after.blank?
+        return results if after.blank?
         # Set#add? returns nil when the value was already present.
-        break unless seen_cursors.add?(after)
-        if seen_cursors.size == MAX_TRANSACTION_PAGES
-          Rails.logger.warn("Pluggy #{description} stopped at #{MAX_TRANSACTION_PAGES} pages; older ones were not read")
-        end
+        raise Error.new("Pluggy repeated a cursor while reading #{description}", :incomplete_pagination) unless seen_cursors.add?(after)
       end
-      results
+      raise Error.new("Pluggy #{description} has more than #{MAX_TRANSACTION_PAGES} pages", :incomplete_pagination)
     end
 
     # Task 6: investments + investment transactions (page loop via shared paged).

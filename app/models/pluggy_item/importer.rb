@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 class PluggyItem::Importer
-  # How far before the last completed sync an account's transactions are read
-  # again. Card purchases stay pending, and can change, until their bill closes.
+  # How far before an account's last complete import its transactions are
+  # read again. Card purchases stay pending, and can change, until their bill closes.
   TRANSACTIONS_LOOKBACK = 60.days
 
   # Imports the connection's accounts and transactions into PluggyAccount
@@ -42,7 +42,10 @@ class PluggyItem::Importer
         raise
       rescue => e
         # Isolate per-account failures so one bad account can't abort the whole
-        # import. Mirrors EnableBanking/Lunchflow.
+        # import. Mirrors EnableBanking/Lunchflow. The last snapshot is dropped,
+        # so this sync does not count as having read the account's
+        # transactions (see PluggyAccount::Processor#process_banking).
+        pluggy_account&.update_column(:raw_transactions_payload, nil)
         result[:errors] << { account_id: acc["id"], error_class: e.class.name, error: e.message }
         DebugLogEntry.capture(
           category: "provider_sync_error",
@@ -100,17 +103,20 @@ class PluggyItem::Importer
     end
 
     # Where an account's transactions are read from: the sync's own window when
-    # it has one, else shortly before the last completed sync. An account whose
-    # history was never imported, linked or not, is read in full, since its
-    # snapshot is all the processor will import when it is linked.
+    # it has one, else shortly before the account's transactions were last
+    # read and imported in full. That is tracked per account, not by the
+    # item's last sync: a sync can complete while one account's read or
+    # import failed. An account whose history was never imported, linked or
+    # not, is read in full, since its snapshot is all the processor will
+    # import when it is linked.
     def transactions_date_from(pluggy_account)
       return @sync_start_date.to_date if @sync_start_date.present?
 
-      last_synced_at = @pluggy_item.last_synced_at
+      synced_at = pluggy_account.transactions_synced_at
       account = pluggy_account.current_account
-      return if last_synced_at.nil? || account.nil? || !account.entries.where(source: "pluggy").exists?
+      return if synced_at.nil? || account.nil? || !account.entries.where(source: "pluggy").exists?
 
-      last_synced_at.to_date - TRANSACTIONS_LOOKBACK
+      synced_at.to_date - TRANSACTIONS_LOOKBACK
     end
 
     # Accounts Pluggy no longer lists (closed at the bank, or the bank's data

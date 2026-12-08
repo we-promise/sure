@@ -21,6 +21,7 @@ class PluggyAccount::Processor
     raise
   rescue => e
     Rails.logger.error "PluggyAccount::Processor - Failed for #{pluggy_account.id}: #{e.class} - #{e.message}"
+    capture_failure("Pluggy could not process account #{pluggy_account.id}", error_class: e.class.name, error: e.message)
     { error: e.message }
   end
 
@@ -44,16 +45,45 @@ class PluggyAccount::Processor
         currency: pluggy_account.currency || account.currency
       )
       account.save!
-      # Anchor the current-balance valuation so reverse sync reconciles correctly.
-      account.set_current_balance(balance)
+      # Anchor the current-balance valuation so reverse sync reconciles
+      # correctly. The item's syncer schedules the account sync once the
+      # transactions are in, so this one does not.
+      account.set_current_balance(balance, schedule_sync: false)
     end
 
+    # Imports the snapshot the importer read. Only when every row of it is
+    # imported does the account count as read up to now, so the next sync's
+    # window starts from here. A snapshot the importer could not read is nil
+    # and imports nothing.
     def process_banking
-      transactions_count = pluggy_account.raw_transactions_payload&.size || 0
-      if pluggy_account.raw_transactions_payload.present?
-        PluggyAccount::Transactions::Processor.new(pluggy_account).process
-      end
+      snapshot = pluggy_account.raw_transactions_payload
+      return { transactions: false } if snapshot.nil?
+
+      result = PluggyAccount::Transactions::Processor.new(pluggy_account).process
       account.broadcast_sync_complete
-      { transactions: transactions_count > 0 }
+
+      unless result[:success]
+        capture_failure(
+          "Pluggy imported #{result[:imported]} of #{result[:total]} transactions for account #{pluggy_account.id}",
+          failed: result[:failed], errors: result[:errors].first(10)
+        )
+        return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: result[:failed], total: result[:total]) }
+      end
+
+      pluggy_account.update!(transactions_synced_at: Time.current)
+      { transactions: snapshot.any? }
+    end
+
+    def capture_failure(message, **metadata)
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: message,
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: pluggy_account.pluggy_item.family,
+        account_provider: pluggy_account.account_provider,
+        metadata: { pluggy_account_id: pluggy_account.id, **metadata }
+      )
     end
 end

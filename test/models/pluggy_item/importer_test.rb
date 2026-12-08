@@ -86,13 +86,16 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
-  test "an account already imported is read again from shortly before the last sync, a new one in full" do
+  test "an account already imported is read again from shortly before its last full import, a new one in full" do
     travel_to Time.zone.parse("2026-12-07 12:00")
-    imported = @pluggy_item.pluggy_accounts.create!(account_id: "acc-old", name: "Conta", account_type: "bank", currency: "BRL")
+    # The item synced after the account's last full import, which failed
+    # since: the window follows the account, not the item.
+    imported = @pluggy_item.pluggy_accounts.create!(account_id: "acc-old", name: "Conta", account_type: "bank", currency: "BRL",
+                                                    transactions_synced_at: Time.zone.parse("2026-12-06 10:00"))
     account = @pluggy_item.family.accounts.create!(name: "Conta", balance: 0, currency: "BRL", accountable: Depository.new)
     AccountProvider.create!(account: account, provider: imported)
     account.entries.create!(name: "Café", date: Date.new(2026, 12, 1), amount: 5, currency: "BRL", source: "pluggy", external_id: "tx-old", entryable: Transaction.new)
-    @pluggy_item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-06 10:00"))
+    @pluggy_item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-07 11:00"))
 
     @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
     @provider.expects(:get_accounts).returns([
@@ -134,6 +137,19 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
 
     assert_not PluggyAccount.exists?(gone.id)
     assert PluggyAccount.exists?(linked_gone.id)
+  end
+
+  test "an account whose transactions could not be read keeps no snapshot to import" do
+    stale = @pluggy_item.pluggy_accounts.create!(account_id: "acc-fail", name: "Conta", account_type: "BANK", currency: "BRL",
+                                                 raw_transactions_payload: [ { "id" => "tx-1" } ])
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([ { "id" => "acc-fail", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 } ])
+    @provider.expects(:get_account_transactions).raises(Provider::Pluggy::Error.new("too long", :incomplete_pagination))
+
+    result = PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_not result[:success]
+    assert_nil stale.reload.raw_transactions_payload
   end
 
   test "a sync with its own window reads every account from the window's start" do

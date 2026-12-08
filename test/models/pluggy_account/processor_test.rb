@@ -30,10 +30,39 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1" } ])
     @pluggy_account.stubs(:current_balance).returns(100.0)
 
-    PluggyAccount::Transactions::Processor.any_instance.expects(:process).once
+    PluggyAccount::Transactions::Processor.any_instance.expects(:process).once.returns(success: true, total: 1, imported: 1, failed: 0, errors: [])
+    @account.expects(:set_current_balance).with(100.0, schedule_sync: false).returns(true)
 
-    result = PluggyAccount::Processor.new(@pluggy_account).process
-    assert result[:transactions]
+    freeze_time do
+      result = PluggyAccount::Processor.new(@pluggy_account).process
+      assert result[:transactions]
+      assert_equal Time.current, @pluggy_account.reload.transactions_synced_at
+    end
+  end
+
+  test "a partly imported snapshot is reported and does not count as read" do
+    @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1" }, { "id" => "tx-2" } ])
+    @pluggy_account.stubs(:current_balance).returns(100.0)
+    PluggyAccount::Transactions::Processor.any_instance.expects(:process)
+      .returns(success: false, total: 2, imported: 1, failed: 1, errors: [ { index: 1, transaction_id: "tx-2", error: "boom" } ])
+
+    result = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+      result = PluggyAccount::Processor.new(@pluggy_account).process
+    end
+
+    assert result[:error].present?
+    assert_nil @pluggy_account.reload.transactions_synced_at
+  end
+
+  test "an account whose transactions could not be read imports nothing" do
+    @pluggy_account.stubs(:raw_transactions_payload).returns(nil)
+    @pluggy_account.stubs(:current_balance).returns(100.0)
+    PluggyAccount::Transactions::Processor.any_instance.expects(:process).never
+
+    PluggyAccount::Processor.new(@pluggy_account).process
+
+    assert_nil @pluggy_account.reload.transactions_synced_at
   end
 
   # Pluggy reports a credit card's balance as the amount owed (positive), which
@@ -42,7 +71,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true)
     card_account.expects(:assign_attributes).with(has_entries(balance: 1200.0, cash_balance: 1200.0))
     card_account.stubs(:save!).returns(true)
-    card_account.expects(:set_current_balance).with(1200.0)
+    card_account.expects(:set_current_balance).with(1200.0, schedule_sync: false)
     @pluggy_account.stubs(:current_account).returns(card_account)
     @pluggy_account.stubs(:account_type).returns("CREDIT")
     @pluggy_account.stubs(:raw_payload).returns("type" => "CREDIT")
