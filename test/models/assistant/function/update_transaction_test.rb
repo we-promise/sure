@@ -222,4 +222,108 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_equal "not_authorized", result[:error]
     assert transaction.reload.standard?
   end
+
+  test "sets the investment activity label and locks it" do
+    transaction = investment_transaction
+
+    result = @function.call("id" => transaction.id, "investment_activity_label" => "Dividend")
+
+    assert_equal true, result[:success]
+    assert_equal "Dividend", result[:transaction][:investment_activity_label]
+    transaction.reload
+    assert_equal "Dividend", transaction.investment_activity_label
+    assert transaction.locked?(:investment_activity_label)
+  end
+
+  test "clears the investment activity label with null" do
+    transaction = investment_transaction(investment_activity_label: "Interest")
+
+    result = @function.call("id" => transaction.id, "investment_activity_label" => nil)
+
+    assert_equal true, result[:success]
+    assert_nil result[:transaction][:investment_activity_label]
+    transaction.reload
+    assert_nil transaction.investment_activity_label
+    assert transaction.locked?(:investment_activity_label)
+  end
+
+  test "rejects an investment activity label outside the list and saves nothing" do
+    transaction = investment_transaction(investment_activity_label: "Interest")
+
+    [ "dividend", "", false, 1 ].each do |value|
+      result = @function.call("id" => transaction.id, "investment_activity_label" => value, "notes" => "Should not be saved")
+
+      assert_equal false, result[:success], value.inspect
+      assert_equal "invalid_activity_label", result[:error]
+      assert_includes result[:message], "Dividend"
+    end
+
+    transaction.reload
+    assert_equal "Interest", transaction.investment_activity_label
+    assert_nil transaction.entry.notes
+  end
+
+  test "leaves the investment activity label unchanged when it is omitted" do
+    transaction = investment_transaction(investment_activity_label: "Contribution")
+
+    result = @function.call("id" => transaction.id, "notes" => "Monthly deposit")
+
+    assert_equal true, result[:success]
+    assert_equal "Contribution", result[:transaction][:investment_activity_label]
+    transaction.reload
+    assert_equal "Contribution", transaction.investment_activity_label
+    assert_not transaction.locked?(:investment_activity_label)
+  end
+
+  test "a cleared investment activity label stays cleared after the next provider import" do
+    import = { external_id: "broker_dividend_1", amount: -12.50, currency: "USD", date: Date.current,
+               name: "Dividend payout", source: "plaid", investment_activity_label: "Dividend" }
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    transaction = adapter.import_transaction(**import).transaction
+    assert_equal "Dividend", transaction.investment_activity_label
+
+    result = @function.call("id" => transaction.id, "investment_activity_label" => nil)
+
+    assert_equal true, result[:success]
+    assert transaction.entry.reload.user_modified?
+
+    adapter.import_transaction(**import)
+
+    assert_nil transaction.reload.investment_activity_label
+  end
+
+  test "locks the investment activity label when tags are set in the same call" do
+    transaction = investment_transaction
+
+    result = @function.call("id" => transaction.id, "investment_activity_label" => "Fee", "tag_ids" => [ tags(:one).id ])
+
+    assert_equal true, result[:success]
+    transaction.reload
+    assert transaction.locked?(:investment_activity_label)
+    assert transaction.locked?(:tag_ids)
+  end
+
+  test "does not let read-write collaborators change the investment activity label" do
+    transaction = transactions(:transfer_in)
+    transaction.entry.account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
+    function = Assistant::Function::UpdateTransaction.new(users(:family_member))
+
+    result = function.call("id" => transaction.id, "investment_activity_label" => "Dividend")
+
+    assert_equal false, result[:success]
+    assert_equal "not_authorized", result[:error]
+    assert_nil transaction.reload.investment_activity_label
+  end
+
+  private
+    def investment_transaction(investment_activity_label: nil)
+      Entry.create!(
+        account: accounts(:investment),
+        name: "Investment account row",
+        date: Date.current,
+        amount: -25,
+        currency: "USD",
+        entryable: Transaction.new(investment_activity_label: investment_activity_label)
+      ).transaction
+    end
 end

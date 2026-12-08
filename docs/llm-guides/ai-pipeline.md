@@ -384,6 +384,8 @@ route that answered that item on each side. Nothing is applied.
   abstention included); an item only one side answered never agrees.
 - Only `ComparisonSubscriber` writes `Ai::Comparison`, and a shadow answer is never written to
   the item (`test/architecture/ai_shadow_test.rb`).
+- `DataCleanerJob` deletes comparisons after 90 days, so the shadow panel's agreement rate covers
+  recent results only.
 - A shadow job never retries: a failed diagnostic is skipped.
 
 **Tests**
