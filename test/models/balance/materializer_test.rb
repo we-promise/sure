@@ -489,12 +489,17 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
   end
 
   # A cost basis the user set on a trade-built position is theirs, not the
-  # fallback's. The fallback standing aside for a while must not lose it.
-  test "a locked cost basis survives the trade fallback standing aside and coming back" do
+  # fallback's. The fallback standing aside must not lose the lock, but trades
+  # entered after it still carry their own cost, even when backdated.
+  test "a locked cost basis survives the trade fallback and blends later-entered trades" do
+    # Keep the later entry timestamp on the same holding date, even near midnight.
+    travel_to Time.zone.local(2026, 12, 7, 12)
     account, security = linked_account_with_trade
     Security::Price.create!(security: security, date: 6.days.ago.to_date, price: 200)
     Balance::Materializer.new(account, strategy: :reverse).materialize_balances
     account.reload.current_holdings.find_by!(security: security).set_manual_cost_basis!(150)
+    locked_at = Time.current
+    travel 1.second
 
     create_trade(security, account: account, qty: -5, date: 5.days.ago.to_date, price: 200)
     Balance::Materializer.new(account, strategy: :reverse).materialize_balances
@@ -506,7 +511,14 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     holding = account.reload.current_holdings.find_by(security: security)
     assert_equal 2, holding&.qty, "the fallback builds the position again"
     assert holding.cost_basis_locked?, "the lock survives"
-    assert_equal 150, holding.cost_basis
+    # The later-entered buy contributes 5 units at 200 alongside the 2 units
+    # locked at 150. The sale relieves both proportionally, keeping the blend.
+    expected_basis = ((BigDecimal("150") * 2 + BigDecimal("200") * 5) / 7).round(4)
+    assert_equal expected_basis, holding.cost_basis
+    assert_equal 150, holding.cost_basis_locked_unit_cost
+    assert_equal 2, holding.cost_basis_locked_qty
+    assert_equal locked_at, holding.cost_basis_locked_at
+    assert_not holding.cost_basis_carried?
     assert_equal "manual", holding.cost_basis_source
   end
 
