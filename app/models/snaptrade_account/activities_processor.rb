@@ -753,11 +753,12 @@ class SnaptradeAccount::ActivitiesProcessor
     # Run after the import, so a stored copy goes only once the row that
     # replaces it is in the account, and not while that row failed to import
     # this run, as it may then hold stale data. A sale that named the copy as
-    # the lot it sold from names the replacement instead, and a replacement
-    # purchase stored after the copy takes its created_at, so a same-day replay
-    # still books it ahead of that sale. A kept sale keeps its own created_at:
-    # no trade names a sale as its lot, and an earlier one could replay ahead
-    # of the lot it names.
+    # the lot it sold from names the replacement instead. A replacement stored
+    # after the copy takes its created_at, so a same-day replay keeps the
+    # copy's place: a purchase still books ahead of a sale that named it, and
+    # a sale still disposes ahead of a same-day sale stored after the copy. A
+    # sale that names its lot keeps its own created_at, as an earlier one could
+    # replay ahead of that lot.
     def remove_split_fill_copies(replaced_by)
       return if replaced_by.empty?
 
@@ -773,7 +774,9 @@ class SnaptradeAccount::ActivitiesProcessor
           entry.lock!
           unless entry.protected_from_sync?
             Trade.where(lot_source_entry_id: entry.id).update_all(lot_source_entry_id: keeper_entry_ids[kept_id])
-            Entry.where(id: keeper_entry_ids[kept_id]).where("created_at > ?", entry.created_at).update_all(created_at: entry.created_at) if entry.entryable.qty.positive?
+            if entry.entryable.qty.positive? || Entry.find(keeper_entry_ids[kept_id]).entryable.lot_source_entry_id.nil?
+              Entry.where(id: keeper_entry_ids[kept_id]).where("created_at > ?", entry.created_at).update_all(created_at: entry.created_at)
+            end
             entry.destroy!
           end
         end
