@@ -871,6 +871,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
 
   test "an update with only a type turns a buy into a sell, fee included" do
     trade = Trade.find(create_buy_trade("UPDTYPE", fee: 2))
+    # Once the buy turns into a sale, the account must hold what it sells.
+    buy_earlier(trade.security, qty: 5)
 
     patch api_v1_trade_url(trade.id), params: { trade: { type: "sell" } }, headers: api_headers(read_write_api_key)
 
@@ -885,6 +887,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
 
   test "an update with only a nature sets the side of the trade" do
     trade = Trade.find(create_buy_trade("UPDNAT"))
+    # Once the buy turns into a sale, the account must hold what it sells.
+    buy_earlier(trade.security, qty: 5)
 
     patch api_v1_trade_url(trade.id), params: { trade: { nature: "inflow" } }, headers: api_headers(read_write_api_key)
 
@@ -1689,6 +1693,21 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
         headers: api_headers(read_write_api_key)
       assert_response :created
       JSON.parse(response.body)["id"]
+    end
+
+    def buy_earlier(security, qty:)
+      post "/api/v1/trades",
+        params: { trade: {
+          account_id: @investment_account.id,
+          type: "buy",
+          date: 1.day.ago.to_date,
+          qty: qty,
+          price: 100,
+          currency: "USD",
+          security_id: security.id
+        } },
+        headers: api_headers(read_write_api_key)
+      assert_response :created
     end
 
     # Creating through the API marks, locks and syncs the trade, so clear that
