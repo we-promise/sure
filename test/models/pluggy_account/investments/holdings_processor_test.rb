@@ -93,15 +93,16 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     acct.stubs(:raw_holdings_payload).returns([
       { "id" => "only-amount", "amount" => 500, "currencyCode" => "BRL" },
       { "id" => "no-value", "quantity" => 4, "amount" => 200, "currencyCode" => "BRL" },
-      { "id" => "no-units", "value" => 25, "amount" => 100, "currencyCode" => "BRL" }
+      { "id" => "no-units", "value" => 25, "amount" => 100, "currencyCode" => "BRL" },
+      { "id" => "redeemed", "status" => "TOTAL_WITHDRAWAL", "quantity" => 0, "value" => 0, "amount" => 0, "currencyCode" => "BRL" }
     ])
     PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
     PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
 
     PluggyAccount::Investments::HoldingsProcessor.new(acct, date: Date.new(2026, 12, 7)).process
 
-    assert_equal [ [ 1, 500 ], [ 4, 50 ], [ 4, 25 ] ], recorded.map { |r| [ r[:quantity].to_d, r[:price].to_d ] }
-    assert_equal [ 500, 200, 100 ], recorded.map { |r| r[:amount].to_d }
+    assert_equal [ [ 1, 500 ], [ 4, 50 ], [ 4, 25 ], [ 0, 0 ] ], recorded.map { |r| [ r[:quantity].to_d, r[:price].to_d ] }
+    assert_equal [ 500, 200, 100, 0 ], recorded.map { |r| r[:amount].to_d }, "a position redeemed in full is booked at zero, closing it"
     assert recorded.all? { |r| r[:date] == Date.new(2026, 12, 7) }, "booked on the day the caller sums them"
   end
 

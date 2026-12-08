@@ -85,9 +85,12 @@ class PluggyAccount::Investments::HoldingsProcessor
       amount = parse_decimal(data[:amount])
       amount ||= quantity * price if quantity && price
       return [ nil, nil, nil ] if amount.nil?
+      # A position redeemed in full reports zeros: booked as zero units, it
+      # closes the position, so nothing is derived from it.
+      return [ quantity || 0, price || 0, amount ] if amount.zero?
 
       quantity = nil if quantity&.zero?
-      price = nil if price&.zero? && amount.nonzero?
+      price = nil if price&.zero?
       if quantity.nil? && price.nil?
         quantity, price = 1, amount
       elsif quantity.nil?
