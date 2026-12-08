@@ -31,6 +31,18 @@ class LlmUsageTest < ActiveSupport::TestCase
                  LlmUsage.estimate_auto_categorize_cost(transaction_count: 20, category_count: 10, model: priced)
   end
 
+  # RubyLLM's prices are global and can't be unset, so this prices a model id nothing else uses.
+  test "a cleared rate for a model RubyLLM doesn't list is unknown, not an error" do
+    local = Ai::Config::Endpoint.new(name: "gpu", protocol: :compatible, base_url: "http://llm:8080/v1", location: :local)
+    model = Ai::Config::Model.new(endpoint: local, name: "sure-llm-usage-test-model")
+    Ai::Config.new(endpoints: [ local ], models: [ model.with(prices: { input: 1, output: 2 }) ]).apply_prices
+    Ai::Config.new(endpoints: [ local ], models: [ model ]).apply_prices
+
+    assert_nil LlmUsage.estimate_auto_categorize_cost(transaction_count: 20, category_count: 10, model:)
+  ensure
+    Ai::PriceOverrides.reset!
+  end
+
   test "no transactions cost nothing" do
     model = Ai::Config::Model.new(endpoint: @endpoint, name: "gpt-4.1")
 

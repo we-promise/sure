@@ -12,6 +12,15 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert cloud.valid?, cloud.errors.full_messages.to_sentence
   end
 
+  test "a cloud URL needs a host, and a local endpoint needs a URL so it never falls back to a cloud API" do
+    assert_not AiEndpoint.new(name: "x", protocol: "compatible", location: "cloud", base_url: "https:/v1").valid?
+    assert AiEndpoint.new(name: "x", protocol: "compatible", location: "cloud").valid?
+
+    local = AiEndpoint.new(name: "x", protocol: "jev", location: "local")
+    assert_not local.valid?
+    assert local.errors.of_kind?(:base_url, :blank)
+  end
+
   test "an endpoint needs a known protocol and JSON mode" do
     assert_not AiEndpoint.new(name: "x", protocol: "smtp", location: "local").valid?
     assert_not AiEndpoint.new(name: "x", protocol: "compatible", location: "local", json_mode: "yaml").valid?

@@ -243,7 +243,7 @@ module Ai::Transport::RubyLlmAdapter
     # even for the same model id. Registered on first use; the protocols are declared again
     # because a provider class doesn't inherit them.
     def chat_provider
-      slug = :"sure_#{endpoint.name.parameterize(separator: "_")}"
+      slug = endpoint.chat_provider
       # A class per slug: registering sets the class's slug, which names the `<slug>_protocol`
       # setting it reads and the endpoint RubyLLM records on each message.
       agent = endpoint.agent?

@@ -3,7 +3,7 @@
 # what the structure no longer lists is deleted, and the routes are replaced. A structure that
 # doesn't validate raises Ai::Config::Structure::Invalid and writes nothing.
 #
-# A load whose digest matches the last one is skipped, and loads are serialized by an advisory
+# A load whose digest matches the last one writes nothing, and loads are serialized by an advisory
 # lock, so AI workers booting together don't race.
 module Ai::ConfigLoader
   LOCK_KEY = Zlib.crc32("ai_config_loader")
@@ -11,14 +11,16 @@ module Ai::ConfigLoader
   module_function
 
   # Returns true when it wrote the tables, false when they already held this configuration.
-  def load!(structure, source:)
-    config = Ai::Config::Structure.to_config(structure, source:)
-    canonical = Ai::Config::Structure.from_config(config)
-    digest = Digest::SHA256.hexdigest(JSON.generate(canonical))
-
-    written = ActiveRecord::Base.transaction do
+  # With a block instead of a structure, the block builds it under the lock: a reload reading
+  # saved settings then can't write them back over a later save's reload.
+  def load!(structure = nil, source:)
+    # A savepoint inside a caller's transaction (the data migration), so a structure the tables
+    # refuse leaves nothing behind even when the caller carries on.
+    written = ActiveRecord::Base.transaction(requires_new: true) do
       ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(?)", LOCK_KEY ]))
-      next false if Setting.ai_config_digest == digest && Setting.ai_config_source == source.to_s
+      canonical = Ai::Config::Structure.from_config(Ai::Config::Structure.to_config(block_given? ? yield : structure, source:))
+      digest = Digest::SHA256.hexdigest(JSON.generate(canonical))
+      next false if Setting.stored(:ai_config_digest) == digest && Setting.stored(:ai_config_source) == source.to_s
 
       write_tables(canonical)
       Setting.ai_config_source = source.to_s
@@ -26,7 +28,8 @@ module Ai::ConfigLoader
       canonical["settings"].each { |field, value| Setting.public_send("#{field}=", value) }
       true
     end
-    Ai::Config.expire if written
+    # Even when nothing changed: a stamp Redis refused last time is published now.
+    Ai::Config.expire
     written
   rescue ActiveRecord::RecordInvalid => e
     raise Ai::Config::Structure::Invalid, "#{e.record.class.model_name.human} #{e.record.try(:name) || e.record.try(:feature)}: #{e.record.errors.full_messages.to_sentence}"

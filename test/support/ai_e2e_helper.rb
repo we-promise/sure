@@ -45,7 +45,10 @@ module AiE2eHelper
     # Jev also reads the Setting whose default came from the host's boot-time JEV_API_KEY.
     # A Kilo run must not configure that client; a Jev run still uses the setting.
     jev ? Setting.unstub(:jev_api_key) : Setting.stubs(:jev_api_key).returns(nil)
-    with_env_overrides(env) { with_ai_live(&block) }
+    with_env_overrides(env) do
+      load_legacy_ai_config!
+      with_ai_live(&block)
+    end
   end
 
   # Documents on pgvector, embedded by Cohere: what a self-hoster sets for a hosted embedding

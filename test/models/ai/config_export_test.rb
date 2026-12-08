@@ -49,11 +49,16 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     end
   end
 
-  test "a secret with a line break is refused rather than written broken" do
-    error = assert_raises(Ai::Config::Structure::Invalid) do
-      Ai::ConfigExport.write_secrets({ "AI_KEY_X" => "a\nb" }, File::NULL)
+  test "a secret's dollar signs, hashes and spaces survive the env file; a line break or single quote is refused" do
+    secrets = { "AI_KEY_X" => " p$w#rd\\x ", "AI_KEY_Y" => "${HOME}" }
+    Dir.mktmpdir do |dir|
+      assert_equal secrets, Dotenv.parse(Ai::ConfigExport.write_secrets(secrets, File.join(dir, "secrets.env")))
     end
-    assert_match "AI_KEY_X", error.message
+
+    [ "a\nb", "it's" ].each do |value|
+      error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigExport.write_secrets({ "AI_KEY_X" => value }, File::NULL) }
+      assert_match "AI_KEY_X", error.message
+    end
   end
 
   test "the fixtures export and load back unchanged" do

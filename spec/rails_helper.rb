@@ -71,13 +71,10 @@ RSpec.configure do |config|
   config.include ActiveJob::TestHelper
 
   # Chat's endpoints answer only when a chat model is configured: `with_ai: true` gives an example
-  # the Minitest suite's AI setup.
-  config.around(:each, :with_ai) do |example|
-    Ai::Config.override = AiTestHelper.test_config
-    example.run
-  ensure
-    Ai::Config.override = nil
-  end
+  # the Minitest suite's AI setup. `before`, not `around`: it runs inside the hook that loads the
+  # fixtures the setup is read from.
+  config.before(:each, :with_ai) { Ai::Config.override = AiTestHelper.test_config }
+  config.after(:each, :with_ai) { Ai::Config.override = nil }
 
   config.before do
     ActiveJob::Base.queue_adapter = :test

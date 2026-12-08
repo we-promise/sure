@@ -19,7 +19,8 @@ class LoadAiConfigFromSettings < ActiveRecord::Migration[8.1]
   end
 
   def down
-    # The settings it read are still there.
+    # The settings it read are still there. Forgetting the digest lets `up` load them again.
+    Setting.where(var: "ai_config_digest").delete_all
   end
 
   private

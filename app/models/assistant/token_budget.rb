@@ -11,10 +11,6 @@ module Assistant::TokenBudget
   end
 
   # Below this, per-request context like account rosters is collapsed to
-  # counts so the volatile tail of the system prompt stays small.
+  # counts so the volatile tail of the system prompt stays small (Chat#prompt_locals).
   SMALL_CONTEXT_THRESHOLD = 4096
-
-  def small_context?
-    context_window < SMALL_CONTEXT_THRESHOLD
-  end
 end

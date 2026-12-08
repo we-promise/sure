@@ -30,18 +30,14 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
                  timeout_seconds: 60, max_retries: 0, responses_api: false, probe_check: :models, vector_store: false,
                  agent: false, agent_settings: {}, json_mode: :auto, parallel_requests: nil,
                  exact_base_url: false, streaming: true)
-    protocol = protocol.to_sym
-    location = location.to_sym
-    probe_check = probe_check.to_sym
-    json_mode = json_mode.to_sym
-    raise ArgumentError, "unknown protocol #{protocol.inspect}" unless PROTOCOLS.include?(protocol)
-    raise ArgumentError, "unknown location #{location.inspect}" unless LOCATIONS.include?(location)
-    raise ArgumentError, "unknown probe check #{probe_check.inspect}" unless PROBE_CHECKS.include?(probe_check)
-    raise ArgumentError, "unknown JSON mode #{json_mode.inspect}" unless JSON_MODES.include?(json_mode)
+    protocol = one_of(PROTOCOLS, protocol, "protocol")
+    location = one_of(LOCATIONS, location, "location")
+    probe_check = one_of(PROBE_CHECKS, probe_check, "probe check")
+    json_mode = one_of(JSON_MODES, json_mode, "JSON mode")
     parallel_requests = parallel_requests && Integer(parallel_requests)
     raise ArgumentError, "parallel_requests must be at least 1, got #{parallel_requests}" if parallel_requests&.< 1
 
-    super(name: name.to_s, protocol:, preset: preset&.to_sym, base_url: base_url.presence, api_key: api_key.presence,
+    super(name: name.to_s, protocol:, preset: preset.presence&.to_s&.to_sym, base_url: base_url.presence, api_key: api_key.presence,
           extra_headers: extra_headers.to_h.transform_keys(&:to_s).freeze, location:, timeout_seconds: Integer(timeout_seconds),
           max_retries: Integer(max_retries), responses_api: responses_api ? true : false, probe_check:,
           vector_store: vector_store ? true : false, agent: agent ? true : false,
@@ -74,6 +70,10 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
     end
   end
 
+  # The RubyLLM provider chat registers for this endpoint alone (Ai::Transport::RubyLlmAdapter),
+  # under which RubyLLM also looks up a chat's prices.
+  def chat_provider = :"sure_#{name.parameterize(separator: "_")}"
+
   def local? = location == :local
   def agent? = agent
   def vector_store? = vector_store
@@ -90,4 +90,12 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
 
   # What instrumentation may record about the endpoint.
   def to_event = { name:, protocol:, preset:, location: }.compact
+
+  private
+    def one_of(allowed, value, what)
+      symbol = value.to_sym if value.is_a?(String) || value.is_a?(Symbol)
+      raise ArgumentError, "unknown #{what} #{value.inspect}" unless allowed.include?(symbol)
+
+      symbol
+    end
 end

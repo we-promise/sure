@@ -85,25 +85,33 @@ class Ai::Config
       nil
     end
 
-    # The snapshot as the tables hold it now.
+    # The snapshot as the tables hold it now, read in one transaction so a reload committing
+    # between two reads can't mix two configurations.
     def from_tables
-      endpoints = AiEndpoint.order(:name).to_h { [ _1.id, _1.to_config ] }
-      models = AiModel.order(:name).to_h { [ _1.id, _1.to_config(endpoints.fetch(_1.ai_endpoint_id)) ] }
-      routes = AiRoute.order(:feature, :position).group_by(&:feature).transform_values do |entries|
-        entries.map { _1.to_config(models.fetch(_1.ai_model_id)) }
-      end
+      return read_tables if ActiveRecord::Base.current_transaction.open?
 
-      new(endpoints: endpoints.values, models: models.values, routes:,
-          vector_store_backend: Setting.vector_store_backend.presence,
-          source: Setting.ai_config_source.presence || :ui,
-          max_tool_rounds: Setting.ai_max_tool_rounds,
-          # The saved value only: the field's default is this process's AI_RESPONSE_TIMEOUT.
-          response_timeout: Setting.stored(:ai_response_timeout).presence,
-          local_chat_first: Setting.ai_local_chat_first)
+      ActiveRecord::Base.transaction(isolation: :repeatable_read) { read_tables }
     end
 
     private
       def lock = @lock ||= Monitor.new
+
+      # The settings as saved, not through Setting's cache: on an install without REDIS_URL that
+      # cache is per process, so it can hold a value a worker's reload has since replaced.
+      def read_tables
+        endpoints = AiEndpoint.order(:name).to_h { [ _1.id, _1.to_config ] }
+        models = AiModel.order(:name).to_h { [ _1.id, _1.to_config(endpoints.fetch(_1.ai_endpoint_id)) ] }
+        routes = AiRoute.order(:feature, :position).group_by(&:feature).transform_values do |entries|
+          entries.map { _1.to_config(models.fetch(_1.ai_model_id)) }
+        end
+
+        new(endpoints: endpoints.values, models: models.values, routes:,
+            vector_store_backend: Setting.stored(:vector_store_backend).presence,
+            source: Setting.stored(:ai_config_source).presence || :ui,
+            max_tool_rounds: Setting.stored(:ai_max_tool_rounds),
+            response_timeout: Setting.stored(:ai_response_timeout).presence,
+            local_chat_first: Setting.stored(:ai_local_chat_first))
+      end
 
       # nil when the shared store can't be read: each request or job then builds its own snapshot.
       def version
@@ -137,11 +145,16 @@ class Ai::Config
 
   # Gives RubyLLM the prices set on each model, in place of its registry's, so every call's cost
   # (llm_usages.estimated_cost) uses them; a price cleared since goes back (Ai::PriceOverrides).
+  # A chat prices under its endpoint's own provider, which the registry doesn't list, so that one
+  # takes the registry's prices too.
   def apply_prices
-    Ai::PriceOverrides.apply(models.filter_map do |model|
-      provider = model.endpoint.ruby_llm_provider
-      [ [ provider, model.name ], model.prices ] if provider && model.prices.any?
-    end.to_h)
+    Ai::PriceOverrides.apply(models.each_with_object({}) do |model, wanted|
+      provider = model.endpoint.ruby_llm_provider or next
+      wanted[[ provider, model.name ]] = model.prices if model.prices.any?
+      chat = Ai::Config::Model::PRICE_KINDS.to_h { [ _1, Ai::RubyLlmInternals.registry_price(model.name, provider:, kind: _1) ] }
+                                         .compact.merge(model.prices)
+      wanted[[ model.endpoint.chat_provider, model.name ]] = chat if chat.any?
+    end)
   end
 
   def inspect = "#<Ai::Config #{source} #{endpoints.map(&:name).join(", ")}; routes: #{routes.keys.join(", ")}>"

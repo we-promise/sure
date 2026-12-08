@@ -55,4 +55,19 @@ class Ai::ConfigTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { Ai::Config::Endpoint.new(name: "x", protocol: :compatible, location: :moon) }
     assert_raises(ArgumentError) { Ai::Config::Endpoint.new(name: "x", protocol: :compatible, probe_check: :ping) }
   end
+
+  # RubyLLM's prices are global and can't be unset: each test prices its own model id.
+  test "a chat prices through its endpoint's own provider: the registry's prices, with the model's own in their place" do
+    endpoint = Ai::Config::Endpoint.new(name: "gw", protocol: :compatible, preset: :openai)
+    listed = Ai::Config::Model.new(endpoint:, name: "gpt-4.1", prices: { output: 99.0 })
+    local = Ai::Config::Model.new(endpoint:, name: "sure-config-test-model", prices: { input: 1.0 })
+    Ai::Config.new(endpoints: [ endpoint ], models: [ listed, local ]).apply_prices
+
+    chat = RubyLLM::Model.default("gpt-4.1", endpoint.chat_provider.to_s)
+    assert_equal [ Ai::RubyLlmInternals.registry_price("gpt-4.1", provider: :openai, kind: :input), 99.0 ],
+                 [ chat.price(:input), chat.price(:output) ]
+    assert_equal 1.0, RubyLLM::Model.default("sure-config-test-model", endpoint.chat_provider.to_s).price(:input)
+  ensure
+    Ai::PriceOverrides.reset!
+  end
 end

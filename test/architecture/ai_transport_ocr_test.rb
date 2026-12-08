@@ -39,6 +39,13 @@ class AiTransportOcrTest < ActiveSupport::TestCase
     assert_equal [ "Impact page", "Impact page" ], response.texts
   end
 
+  test "Cohere's preset URL is its compatible API, for chat; OCR goes to the native API beside it" do
+    stub_json("https://api.cohere.ai/v2/parse", { pages: [ { index: 0, markdown: { content: "Impact page" } } ] })
+    endpoint = ai_endpoint(name: "cohere", preset: :cohere, base_url: Ai::Preset.fetch(:cohere).fields["base_url"])
+
+    assert_equal [ "Impact page", "Impact page" ], ocr(ai_model(name: "parse-v5.0", endpoint:, capabilities: %i[ocr])).texts
+  end
+
   test "a model without ocr, or a PDF instead of pages, is refused before anything is sent" do
     stub = stub_request(:post, CHAT_URL)
 

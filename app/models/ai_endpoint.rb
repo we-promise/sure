@@ -15,6 +15,8 @@ class AiEndpoint < ApplicationRecord
   validates :timeout_seconds, numericality: { only_integer: true, greater_than: 0 }
   validates :max_retries, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :parallel_requests, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
+  # Without a URL a transport falls back to the provider's cloud API, which a local server isn't.
+  validates :base_url, presence: true, if: :local?
   validate :https_for_cloud
 
   after_commit { Ai::Config.expire }
@@ -34,7 +36,8 @@ class AiEndpoint < ApplicationRecord
     def https_for_cloud
       return unless cloud? && base_url.present?
 
-      errors.add(:base_url, :https_required) unless URI.parse(base_url).scheme == "https"
+      uri = URI.parse(base_url)
+      errors.add(:base_url, :https_required) unless uri.scheme == "https" && uri.host.present?
     rescue URI::InvalidURIError
       errors.add(:base_url, :invalid)
     end

@@ -162,7 +162,7 @@ class AiHealth
       @pdf_text_extraction_capable = @pdf_processing_capable
       @pdf_vision_processing_capable = pdf_model.present? && pdf_model.capable?(:vision)
 
-      @openai_vector_endpoint = config.routes_for(:embed).first&.endpoint if config.vector_store_backend == :openai
+      @openai_vector_endpoint = config.routes_for(:embed).map(&:endpoint).find(&:vector_store?) if config.vector_store_backend == :openai
       @openai_endpoint = redact_endpoint(@openai_vector_endpoint&.base_url.presence || OPENAI_DEFAULT_ENDPOINT)
     end
 

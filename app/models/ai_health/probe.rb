@@ -226,8 +226,8 @@ class AiHealth
         plan = Ai::Router.new(family: nil).resolve(:extract_pdf)
         return PDF_MAX_RESPONSE_TOKENS unless plan.is_a?(Ai::Plan)
 
-        configured = configured_endpoint(provider.to_sym)
-        return PDF_MAX_RESPONSE_TOKENS if configured.nil? || (endpoint.present? && !Ai::Transport::Http.same_url?(endpoint, configured.base_url))
+        configured = configured_endpoint(provider.to_sym, endpoint)
+        return PDF_MAX_RESPONSE_TOKENS if configured.nil?
 
         route = plan.routes.find { _1.model.endpoint.name == configured.name && _1.model.name == model }
         limit = route&.model&.max_output_tokens.to_i
@@ -270,7 +270,7 @@ class AiHealth
       # admin's ad-hoc check, or a test) builds one from those values alone.
       # The endpoint's own API choice stands unless the caller picks one (the tool-call probe).
       def config_endpoint(provider:, base_url:, api_key:, responses_api: nil, exact_base_url: nil)
-        configured = configured_endpoint(provider.to_sym)
+        configured = configured_endpoint(provider.to_sym, base_url)
         overrides = { base_url:, api_key:, timeout_seconds: timeout, max_retries: 0 }
         overrides[:responses_api] = responses_api unless responses_api.nil?
         overrides[:exact_base_url] = exact_base_url unless exact_base_url.nil?
@@ -280,13 +280,23 @@ class AiHealth
         Ai::Config::Endpoint.new(name: provider.to_s, protocol:, extra_headers: {}, **overrides)
       end
 
-      def configured_endpoint(provider)
+      # The configured endpoint on the server at `base_url`, whatever it's named, so the probe
+      # sends that endpoint's headers and never another server's.
+      def configured_endpoint(provider, base_url)
         config = Ai::Config.current
-        case provider
-        when :anthropic then config.endpoint(:anthropic)
-        when :openai then config.endpoint(:openai) || config.endpoint(:openai_compatible)
-        when :openai_compatible then config.embedding_model&.endpoint
+        return config.embedding_model&.endpoint if provider == :openai_compatible
+
+        protocol = provider == :anthropic ? :anthropic : :compatible
+        config.endpoints.find do |candidate|
+          candidate.protocol == protocol && !candidate.agent? && same_server?(protocol, candidate.base_url, base_url)
         end
+      end
+
+      def same_server?(protocol, url, other)
+        http = Ai::Transport::Http
+        return http.same_url?(http.compatible_base(url), http.compatible_base(other)) if protocol == :compatible
+
+        http.same_url?(url.presence || AiHealth::ANTHROPIC_DEFAULT_ENDPOINT, other.presence || AiHealth::ANTHROPIC_DEFAULT_ENDPOINT)
       end
 
       def raise_unsupported_provider!(provider)
@@ -323,7 +333,7 @@ class AiHealth
       # The configured endpoint's static headers count too, so a changed gateway credential
       # header isn't answered from the cache.
       def cache_key(component:, provider_key:, endpoint:, model:, credential:, dimensions:, verification:)
-        headers = configured_endpoint(provider_key.to_s.to_sym)&.extra_headers.to_h.sort.to_json
+        headers = configured_endpoint(provider_key.to_s.to_sym, endpoint)&.extra_headers.to_h.sort.to_json
         fingerprint = Digest::SHA256.hexdigest(
           [ component, provider_key, endpoint, model, credential, dimensions, verification, headers ].join("\0")
         )

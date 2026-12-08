@@ -27,7 +27,9 @@ module Ai::ConfigFile
       logger.warn("[Ai::ConfigFile] These AI environment variables are no longer read: #{dropped.join(", ")}. " \
                   "See the upgrade notes in docs/hosting/ai.md.")
     end
-    Setting.ai_legacy_env_variables = path.nil? && Ai::LegacyEnvConfig.configured_by_env? ? old_variables : []
+    # Without the file, load_settings! puts every one of them over the saved settings, tuning
+    # variables too, so the web locks each field one of them sets.
+    Setting.ai_legacy_env_variables = path.nil? ? old_variables : []
     if (file = path)
       warn_ignored(logger, old_variables)
       Ai::ConfigLoader.load!(parse(file), source: :config_file)
@@ -46,7 +48,7 @@ module Ai::ConfigFile
   # tables refuse (an old release never checked its URLs) leaves them as they were, and says why.
   def load_settings!(logger: Rails.logger)
     source = Ai::LegacyEnvConfig.configured_by_env? ? :legacy_env : :ui
-    Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source:)
+    Ai::ConfigLoader.load!(source:) { Ai::LegacyEnvConfig.structure }
   rescue Ai::Config::Structure::Invalid => e
     logger.warn("[Ai::ConfigFile] The saved AI settings can't be loaded: #{e.message}. Fix them in Settings > Self-Hosting.")
     DebugLogEntry.capture(category: "ai", level: "warn", source: "Ai::ConfigFile",
@@ -57,7 +59,8 @@ module Ai::ConfigFile
   # The structure the file at `file` describes. Raises Ai::Config::Structure::Invalid.
   def parse(file)
     text = File.read(file)
-    data = YAML.safe_load(interpolate(text), aliases: true)
+    check_variables!(text)
+    data = interpolate(YAML.safe_load(text, aliases: true))
     raise Ai::Config::Structure::Invalid, "#{file}: the file must be a mapping with endpoints: and routes:" unless data.is_a?(Hash)
 
     structure(data)
@@ -95,15 +98,26 @@ module Ai::ConfigFile
     endpoint&.dig("vector_store") ? "openai" : chosen.presence || "pgvector"
   end
 
-  # ${VAR} from the environment; an unset variable is an error naming its line, not an empty key.
-  def interpolate(text)
-    text.each_line.with_index(1).map do |line, number|
-      next line if line.lstrip.start_with?("#")
+  # An unset ${VAR} is an error naming its line, not an empty key.
+  def check_variables!(text)
+    text.each_line.with_index(1) do |line, number|
+      next if line.lstrip.start_with?("#")
 
-      line.gsub(VARIABLE) do
-        ENV[$1].presence || raise(Ai::Config::Structure::Invalid, "line #{number}: ${#{$1}} is not set")
+      line.scan(VARIABLE) do |(name)|
+        raise Ai::Config::Structure::Invalid, "line #{number}: ${#{name}} is not set" if ENV[name].blank?
       end
-    end.join
+    end
+  end
+
+  # ${VAR} from the environment, put into the parsed strings, so a key's quotes, backslashes or
+  # a value such as `true` reach the endpoint as written.
+  def interpolate(node)
+    case node
+    when Hash then node.transform_values { interpolate(_1) }
+    when Array then node.map { interpolate(_1) }
+    when String then node.gsub(VARIABLE) { ENV.fetch($1) }
+    else node
+    end
   end
 
   def warn_ignored(logger, variables)

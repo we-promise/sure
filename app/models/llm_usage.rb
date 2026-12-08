@@ -102,7 +102,7 @@ class LlmUsage < ApplicationRecord
   # [input, output] USD per million tokens for `model`, nil where unknown.
   def self.rates(model)
     provider = model.endpoint.ruby_llm_provider
-    listed = provider && !Ai::PriceOverrides.unknown?(provider, model.name) && RubyLLM.models.find(model.name, provider:)
+    listed = RubyLLM.models.find(model.name, provider:) if provider && !Ai::PriceOverrides.unknown?(provider, model.name)
     %i[input output].map { model.prices[_1] || listed&.price(_1) }
   rescue RubyLLM::ModelNotFoundError
     %i[input output].map { model.prices[_1] }

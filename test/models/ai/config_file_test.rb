@@ -89,6 +89,39 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     end
   end
 
+  test "a ${VAR} key arrives as written: quotes, backslashes and YAML words stay a string" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: quoted
+          api_key: "${AI_CONFIG_TEST_QUOTED}"
+        - name: bare
+          api_key: ${AI_CONFIG_TEST_BARE}
+    YAML
+
+    with_env_overrides("AI_CONFIG_TEST_QUOTED" => %q(a"b\\c\n), "AI_CONFIG_TEST_BARE" => "true") do
+      keys = Ai::ConfigFile.parse(path)["endpoints"].to_h { [ _1["name"], _1["api_key"] ] }
+      assert_equal({ "quoted" => %q(a"b\\c\n), "bare" => "true" }, keys)
+    end
+  end
+
+  test "a field of the wrong type names its endpoint" do
+    path = write("endpoints:\n  - name: a\n    protocol: compatible\n    location: 5\n")
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoint a: unknown location 5", error.message
+  end
+
+  test "one model priced two ways on endpoints of one provider is refused: RubyLLM keeps one price for it" do
+    path = write(<<~YAML)
+      endpoints:
+        - { name: a, protocol: compatible, base_url: "https://a.example.test/v1", models: [ { name: m, prices: { input: 1 } } ] }
+        - { name: b, protocol: compatible, base_url: "https://b.example.test/v1", models: [ { name: m } ] }
+    YAML
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_match "a/m and b/m are priced differently", error.message
+  end
+
   test "a YAML error names its line, and an unknown key its entry" do
     error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(write("endpoints:\n  - name: [a\n")) }
     assert_match(/line \d+/, error.message)
@@ -127,6 +160,7 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
       assert_equal :ui, Ai::Config.current.source
       assert_equal "gpt-env", Ai::Config.current.routes_for(:categorize).first.model.name
       assert_equal booted, Ai::Config::Structure.from_config(Ai::Config.from_tables)
+      assert_equal [ "OPENAI_MODEL" ], Setting.ai_legacy_env_variables, "so the web locks the field the worker's ENV fills"
     end
   ensure
     Setting.openai_access_token = Setting.openai_uri_base = nil

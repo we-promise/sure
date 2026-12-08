@@ -998,6 +998,22 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     Ai::Config.override = nil
   end
 
+  test "under the AI config file, the probe timeout saves with the form's unchanged AI fields" do
+    Ai::Config.override = ai_config_from(:config_file)
+
+    with_self_hosting do
+      assert_no_enqueued_jobs(only: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { openai_model: Setting.openai_model.to_s, openai_access_token: "********",
+                                                         ai_local_chat_first: Setting.ai_local_chat_first ? "1" : "0",
+                                                         ai_health_probe_timeout: "12" } }
+      end
+      assert_nil flash[:alert]
+      assert_equal 12, Setting.ai_health_probe_timeout
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
   test "under the deprecated AI ENV, the page names the export" do
     Ai::Config.override = ai_config_from(:legacy_env)
 

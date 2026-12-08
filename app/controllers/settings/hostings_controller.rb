@@ -402,12 +402,25 @@ class Settings::HostingsController < ApplicationController
     def reload_ai_config
       ai = action_name == "disconnect_external_assistant" ||
            hosting_params.keys.map(&:to_sym).intersect?(Ai::LegacyEnvConfig::SETTING_FIELDS)
-      if ai && Ai::Config.current.source == :config_file
+      # The form sends its AI fields with any other save on it (the probe timeout), so only a
+      # changed value is refused.
+      if ai && Ai::Config.current.source == :config_file && (action_name != "update" || ai_settings_changed?)
         return redirect_to settings_hosting_path, alert: t("settings.hostings.ai_config_file_owned")
       end
 
       yield
-      Ai::ConfigReloadJob.perform_later if ai
+      Ai::ConfigReloadJob.perform_later if ai && Ai::Config.current.source != :config_file
+    end
+
+    # "********" stands for a saved key, as in update_encrypted_setting; a checkbox sends "0" or "1".
+    def ai_settings_changed?
+      hosting_params.to_h.any? do |name, value|
+        next false unless Ai::LegacyEnvConfig::SETTING_FIELDS.include?(name.to_sym) && value != "********"
+
+        saved = Setting.public_send(name)
+        submitted = saved.in?([ true, false ]) ? ActiveModel::Type::Boolean.new.cast(value) : value.to_s.strip
+        submitted.to_s != saved.to_s
+      end
     end
 
     def hosting_params

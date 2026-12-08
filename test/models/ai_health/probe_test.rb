@@ -27,6 +27,20 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert_requested request
   end
 
+  test "the probe sends the headers of the endpoint on the server it checks, never another endpoint's" do
+    openai = Ai::Config::Endpoint.new(name: "openai", protocol: :compatible, base_url: "https://a.example.test/v1",
+                                      extra_headers: { "X-Gateway-Key" => "for-a-only" })
+    gateway = Ai::Config::Endpoint.new(name: "gateway", protocol: :compatible, base_url: "https://b.example.test/v1",
+                                       extra_headers: { "X-Team" => "b" })
+    Ai::Config.override = Ai::Config.new(endpoints: [ openai, gateway ])
+    request = stub_request(:get, "https://b.example.test/v1/models").with(headers: { "X-Team" => "b" })
+                .to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: { data: [ { id: "m" } ] }.to_json)
+
+    assert @probe.llm(provider: :openai, endpoint: gateway.base_url, access_token: "b-key", model: "m").passing?
+    assert_requested request
+    assert_not_requested(:get, "https://b.example.test/v1/models") { _1.headers.key?("X-Gateway-Key") }
+  end
+
   test "Ollama's `:latest` listing counts as the model it aliases; another tag doesn't" do
     stub_request(:get, "https://ollama.example.test/v1/models")
       .to_return(status: 200, headers: { "Content-Type" => "application/json" },

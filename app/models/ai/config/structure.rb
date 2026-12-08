@@ -59,6 +59,8 @@ module Ai::Config::Structure
       models.concat(endpoint_models)
     end
 
+    priced_once!(models)
+
     routes = structure["routes"].to_h.to_h do |feature, entries|
       raise Invalid, "routes: #{feature} is not an AI feature" unless Ai::Routes::MATRIX.key?(feature.to_sym)
 
@@ -139,6 +141,17 @@ module Ai::Config::Structure
     Ai::Route.new(feature:, model:, **entry.slice(*ROUTE_FIELDS.map(&:to_s) - %w[context_window]).compact.symbolize_keys)
   rescue ArgumentError, TypeError => e
     raise Invalid, "routes: #{feature}[#{position}]: #{e.message}"
+  end
+
+  # RubyLLM keys a price by provider and model, and every compatible endpoint but OpenRouter
+  # shares the :openai provider, so one model there can have only one price.
+  def priced_once!(models)
+    models.select { _1.endpoint.ruby_llm_provider }.group_by { [ _1.endpoint.ruby_llm_provider, _1.name ] }.each_value do |group|
+      next if group.map(&:prices).uniq.one?
+
+      raise Invalid, "#{group.map { "#{_1.endpoint.name}/#{_1.name}" }.join(" and ")} are priced differently; " \
+                     "the same model on endpoints of one provider needs the same prices, or none on any of them"
+    end
   end
 
   def local_chat_first(value)

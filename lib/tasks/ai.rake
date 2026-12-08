@@ -11,6 +11,12 @@ namespace :ai do
     puts "Updated #{path.relative_path_from(Rails.root)}"
   end
 
+  # The eval tasks run it first, so a run from the shell uses the configuration the workers load.
+  desc "Load AI_CONFIG, else the deprecated AI environment variables and Self-Hosting settings, into the AI tables, as an AI worker does at boot"
+  task load_config: :environment do
+    Ai::ConfigFile.boot!
+  end
+
   desc "Print the AI configuration as an AI config file (AI_CONFIG), keys as ${AI_KEY_<ENDPOINT>} placeholders. " \
        "With `-- --with-secrets`, also write their values to .env.ai_config_secrets"
   task export_config: :environment do

@@ -23,9 +23,11 @@ class Ai::Config::Model < Data.define(:endpoint, :name, :capabilities, :context_
     raise ArgumentError, "unknown capabilities: #{unknown.join(", ")}" if unknown.any?
     ocr_prompt = ocr_prompt&.to_s
     raise ArgumentError, "unknown OCR prompt #{ocr_prompt.inspect}" if ocr_prompt && !OCR_PROMPTS.include?(ocr_prompt)
-    prices = prices.to_h.transform_keys(&:to_sym).compact.transform_values(&:to_f).freeze
+    prices = prices.to_h.transform_keys(&:to_sym).compact.transform_values { Float(_1) }.freeze
     unknown = prices.keys - PRICE_KINDS
     raise ArgumentError, "unknown prices: #{unknown.join(", ")}" if unknown.any?
+    bad = prices.reject { |_, rate| rate.finite? && rate >= 0 }
+    raise ArgumentError, "prices must be zero or more: #{bad.map { "#{_1}: #{_2}" }.join(", ")}" if bad.any?
 
     super
   end

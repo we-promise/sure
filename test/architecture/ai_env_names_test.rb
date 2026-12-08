@@ -23,9 +23,10 @@ class AiEnvNamesTest < ActiveSupport::TestCase
 
   # The cop's AI-looking names, as a non-capturing prefix.
   NAME = RuboCop::Cop::Sure::NoAiEnv::AI_NAME.source.delete_prefix("\\A").sub("(", "(?:") + "[A-Z0-9_]*"
-  # ENV["X"], ENV.fetch("X"), ENV.key?("X"), Setting's integer_from_env("X"), the deprecated
-  # builder's inputs (env, raw_env, value, positive) and Ai::LegacyEnvConfig.set?("X").
-  READ = /(?:ENV(?:\.fetch|\.key\?)?[\[(]|integer_from_env\(|\b(?:env|raw_env|value|positive|set\?)\()"(#{NAME})"/
+  # ENV["X"], ENV.fetch("X"), ENV.key?/has_key?/include?("X"), Setting's integer_from_env("X"), the
+  # deprecated builder's inputs (env, raw_env, value, positive) and Ai::LegacyEnvConfig.set?("X"),
+  # in single or double quotes.
+  READ = /(?:ENV(?:\.fetch|\.key\?|\.has_key\?|\.include\?)?[\[(]\s*|integer_from_env\(|\b(?:env|raw_env|value|positive|set\?)\()["'](#{NAME})["']/
 
   test "the app reads no AI environment variable beyond the known ones, and each known one is still read" do
     read = Dir[Rails.root.join("{app,config,lib}/**/*.{rb,erb}")].flat_map { File.read(_1).scan(READ).flatten }.to_set

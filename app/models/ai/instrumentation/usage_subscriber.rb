@@ -47,9 +47,9 @@ class Ai::Instrumentation::UsageSubscriber
         total_tokens: tokens.total_tokens.to_i,
         cache_read_tokens: tokens.cache_read_tokens,
         cache_creation_tokens: tokens.cache_write_tokens,
-        # RubyLLM's, from its registry's prices with each AiModel's in their place
-        # (Ai::Config#apply_prices), or the provider's own; nil when no price is known.
-        estimated_cost: (tokens.cost unless price_cleared?(call["endpoint"], model)),
+        # The provider's own amount, else RubyLLM's from its registry's prices with each
+        # AiModel's in their place (Ai::Config#apply_prices); nil when no price is known.
+        estimated_cost: price_cleared?(call["endpoint"], model) ? reported_cost(payload[:tokens]) : tokens.cost,
         metadata: {
           route: { endpoint: call["endpoint"], model: },
           correlation_id: call["correlation_id"],
@@ -58,6 +58,9 @@ class Ai::Instrumentation::UsageSubscriber
         }.compact
       )
     end
+
+    # A price calculated in this process may be one an admin has cleared; a provider's own isn't.
+    def reported_cost(tokens) = Ai::Tokens.valid_cost(tokens.try(:reported_cost))
 
     def price_cleared?(endpoint_name, model)
       Ai::PriceOverrides.unknown?(Ai::Config.current.endpoint(endpoint_name)&.ruby_llm_provider, model)
