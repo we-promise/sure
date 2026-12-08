@@ -4,8 +4,8 @@
 [`rubyllm-spike-report.md`](rubyllm-spike-report.md) (decisions register) and
 [`pr-6-chat.md`](pr-6-chat.md).
 **Status** (2026-12-08): built locally on `feat/ai-config-tables`, on top of #6268 6f
-(`feat/ai-chat-prompt`) in stack #5504, which is based on `refactor/ai-plumbing-2`. It has not
-been pushed and has no PR. Code references are to RubyLLM 2.2.3.
+(`feat/ai-chat-prompt`), which is based on `refactor/ai-plumbing-2`. PR #6294, at the top of
+stack #6292. Code references are to RubyLLM 2.2.3.
 
 ## Outcome
 
