@@ -1,13 +1,13 @@
 require "test_helper"
 require Rails.root.join("db/migrate/20261123220100_link_family_documents_to_their_statements")
-require Rails.root.join("db/migrate/20261124120200_move_family_document_statement_links_into_metadata")
+require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
 
 # Main's link (#5701), then the AI plumbing's move of that link into metadata. The test schema has
 # no account_statement_id column, so each test runs the move's `down` to get it back.
 class LinkFamilyDocumentsToTheirStatementsMigrationTest < ActiveSupport::TestCase
   setup do
     @family = families(:dylan_family)
-    migrate(MoveFamilyDocumentStatementLinksIntoMetadata, :down)
+    migrate(ConsolidateAiPlumbing::MoveFamilyDocumentStatementLinksIntoMetadata, :down)
   end
 
   teardown do
@@ -114,7 +114,7 @@ class LinkFamilyDocumentsToTheirStatementsMigrationTest < ActiveSupport::TestCas
     document = processed_document("march.pdf", statement.original_file.byte_size)
     run_migration
 
-    migrate(MoveFamilyDocumentStatementLinksIntoMetadata, :down)
+    migrate(ConsolidateAiPlumbing::MoveFamilyDocumentStatementLinksIntoMetadata, :down)
 
     assert_equal statement.id, statement_column(document)
   end
@@ -124,7 +124,7 @@ class LinkFamilyDocumentsToTheirStatementsMigrationTest < ActiveSupport::TestCas
                                                 metadata: { "type" => "account_statement", "account_statement_id" => SecureRandom.uuid })
     run_migration
 
-    migrate(MoveFamilyDocumentStatementLinksIntoMetadata, :down)
+    migrate(ConsolidateAiPlumbing::MoveFamilyDocumentStatementLinksIntoMetadata, :down)
 
     assert_nil statement_column(document)
   end
@@ -132,7 +132,7 @@ class LinkFamilyDocumentsToTheirStatementsMigrationTest < ActiveSupport::TestCas
   private
     def run_migration
       migrate(LinkFamilyDocumentsToTheirStatements, :up)
-      migrate(MoveFamilyDocumentStatementLinksIntoMetadata, :up)
+      migrate(ConsolidateAiPlumbing::MoveFamilyDocumentStatementLinksIntoMetadata, :up)
     end
 
     # The column comes and goes inside the test's transaction: Postgres can't reuse a statement
