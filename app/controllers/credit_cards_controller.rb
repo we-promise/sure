@@ -23,7 +23,13 @@ class CreditCardsController < ApplicationController
       available_credit_changed = @account.accountable&.available_credit != @available_credit_before
 
       if available_credit_changed && @account.accountable.respond_to?(:available_credit_meaning=)
-        @account.accountable.update!(available_credit_meaning: "limit")
+        attributes = { available_credit_meaning: "limit" }
+        # A manual edit is authoritative, so it must replace any capacity
+        # retained from a previous provider observation. Otherwise that cached
+        # credit_limit keeps overriding the value the user just entered.
+        attributes[:credit_limit] = @account.accountable.available_credit if @account.accountable.has_attribute?(:credit_limit)
+
+        @account.accountable.update!(attributes)
       end
 
       update_enable_banking_settings

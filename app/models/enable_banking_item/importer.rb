@@ -442,29 +442,58 @@ class EnableBankingItem::Importer
       return if enable_banking_account.treat_balance_as_available_credit?
       return if enable_banking_account.credit_limit&.positive?
 
-      credit_limit = matching_credit_card_limit(balances)
+      credit_limit = matching_credit_card_limit(enable_banking_account, balances)
       return unless credit_limit&.positive?
 
       account.accountable.update!(credit_limit: credit_limit)
     end
 
-    def matching_credit_card_limit(balances)
-      booked = balance_with_type(balances, "clbd") || balance_with_type(balances, "itbd")
-      available = balance_with_type(balances, "clav") || balance_with_type(balances, "itav")
+    def matching_credit_card_limit(enable_banking_account, balances)
+      booked = balance_with_type(balances, "clbd", "closingbooked") ||
+        balance_with_type(balances, "itbd", "interimbooked")
+      available = balance_with_type(balances, "clav", "closingavailable") ||
+        balance_with_type(balances, "itav", "interimavailable")
       return if booked.blank? || available.blank?
       return unless matching_balance_observation?(booked, available)
 
       remaining = signed_balance_amount(available)
       return if remaining.nil? || remaining < 0
 
-      debt = signed_balance_amount(booked)&.abs
-      return if debt.nil?
+      # Keep the booked balance's sign: a DBIT debt adds to the limit, while a
+      # CRDT overpayment means the card holds more than its limit and must
+      # subtract from it.
+      booked_balance = signed_balance_amount(booked)
+      return if booked_balance.nil?
 
-      remaining + debt
+      pending_holds = pending_card_holds(enable_banking_account, available)
+      return if pending_holds.nil?
+
+      remaining - booked_balance + pending_holds
     end
 
-    def balance_with_type(balances, type)
-      balances.find { |balance| normalize_balance_type(balance[:balance_type]) == type }
+    # An interim available balance (ITAV) nets out pending card authorisations
+    # and other holds, so adding those back recovers the card's real limit.
+    # Closing available balances (CLAV) do not deduct holds. nil when the holds
+    # are unknown, because inferring from a net figure would understate capacity.
+    def pending_card_holds(enable_banking_account, balance)
+      return BigDecimal("0") unless AVAILABLE_BALANCE_TYPES.include?(normalize_balance_type(balance[:balance_type]))
+      return nil unless include_pending?
+
+      rows = pending_rows_by_account[enable_banking_account.id]
+      return nil if rows.nil?
+
+      currency = balance_currency(balance) || enable_banking_account.currency
+      rows.filter_map { |tx|
+        tx_currency = parse_currency(tx.dig(:transaction_amount, :currency)) || parse_currency(tx[:currency])
+        next unless currency.nil? || tx_currency.nil? || tx_currency == currency
+
+        pending_flow_amount(tx)
+      }.select(&:positive?).sum(BigDecimal("0"))
+    end
+
+    def balance_with_type(balances, *types)
+      normalized = types.flatten.map { |type| normalize_balance_type(type) }
+      balances.find { |balance| normalized.include?(normalize_balance_type(balance[:balance_type])) }
     end
 
     def matching_balance_observation?(booked, available)

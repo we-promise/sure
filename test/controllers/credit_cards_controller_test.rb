@@ -94,18 +94,20 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a manual available-credit edit restores total-limit provenance after unlinking" do
-    @account.accountable.update!(available_credit: 7_000, available_credit_meaning: "remaining")
+    @account.accountable.update!(available_credit: 7_000, available_credit_meaning: "remaining", credit_limit: 10_000)
 
     patch credit_card_path(@account), params: {
       account: {
         accountable_attributes: {
           id: @account.accountable_id,
-          available_credit: 10_000
+          available_credit: 12_000
         }
       }
     }
 
-    assert_equal "limit", @account.accountable.reload.available_credit_meaning
+    @account.accountable.reload
+    assert_equal "limit", @account.accountable.available_credit_meaning
+    assert_equal 12_000, @account.accountable.credit_limit
   end
 
   test "updates the statement cycle" do

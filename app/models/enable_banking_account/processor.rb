@@ -138,6 +138,10 @@ class EnableBankingAccount::Processor
 
           if account.accountable.respond_to?(:credit_limit=)
             explicit_limit = positive_credit_limit(enable_banking_account.credit_limit)
+            # In available-credit mode available_credit already holds the total
+            # limit, so keep the retained capacity in sync with it instead of
+            # letting an older cached value take precedence.
+            explicit_limit ||= positive_credit_limit(available_credit) if enable_banking_account.treat_balance_as_available_credit?
             attributes[:credit_limit] = explicit_limit if explicit_limit
           end
 
