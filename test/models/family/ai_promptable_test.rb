@@ -38,6 +38,18 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
     assert_equal RubyLLM.render_prompt("categorize_transactions/instructions"), @family.ai_prompt_default(:categorize_transactions)
   end
 
+  test "chat's default is the prompt the family's chat route sends" do
+    config = AiTestHelper.test_config
+    route = config.routes_for(:chat).first.with(prompt: "chat_intro")
+    admin = users(:family_admin).tap { _1.update!(ai_enabled: true) }
+    Current.session = admin.sessions.create!
+    Ai::Config.with(Ai::Config.new(endpoints: config.endpoints, models: config.models, routes: config.routes.merge(chat: [ route ]))) do
+      assert_includes @family.ai_prompt_default(:chat_system), Money::Currency.new(@family.currency).iso_code
+    end
+    use_no_ai
+    assert_equal RubyLLM.render_prompt("chat_system/instructions"), @family.ai_prompt_default(:chat_system)
+  end
+
   test "on a Jev family, a generation key's default is the prompt its shadow LLM sends" do
     config = AiTestHelper.test_config
     jev = config.routes_for(:shadow_categorize).first.with(feature: :categorize)

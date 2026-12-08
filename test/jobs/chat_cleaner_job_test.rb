@@ -55,4 +55,13 @@ class ChatCleanerJobTest < ActiveSupport::TestCase
     assert Chat.exists?(@old.id)
     assert Chat.exists?(queued.id)
   end
+
+  test "a chat whose claim ran out goes" do
+    Setting.chat_retention_days = 30
+    @old.update_columns(claim_token: "worker", claimed_until: 1.minute.ago, cancelled: true)
+
+    ChatCleanerJob.perform_now
+
+    assert_not Chat.exists?(@old.id)
+  end
 end

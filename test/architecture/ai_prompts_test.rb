@@ -124,6 +124,20 @@ class AiPromptsTest < ActiveSupport::TestCase
     travel_to(Time.zone.local(2026, 12, 8, 9)) { assert_equal chat_golden("override"), chats(:one).instructions_for(nil) }
   end
 
+  test "an override keeps the session context on a route whose folder has none" do
+    chat = chats(:one)
+    endpoint = Ai::Config::Endpoint.new(name: "compatible", protocol: :compatible, api_key: "test-key")
+    route = Ai::Route.new(feature: :chat, model: Ai::Config::Model.new(endpoint:, name: "m"), prompt: "chat_intro")
+    locals = chat.prompt_locals
+    context = Ai::Prompt.for(:chat, default: "chat_system", route: nil, family: nil, locale: nil, locals:).context
+    intro = Ai::Prompt.for(:chat, default: "chat_intro", route: nil, family: nil, locale: nil, locals:).instructions
+
+    assert_equal "#{intro}\n", chat.instructions_for(route), "the folder's own choice stands without an override"
+
+    chat.user.family.update!(ai_prompt_chat_system: "Be terse.")
+    assert_equal "Be terse.\n#{context}", chat.instructions_for(route)
+  end
+
   test "chat_intro renders today's text" do
     travel_to(Time.zone.local(2026, 12, 8, 9)) do
       assert_equal GOLDEN.join("chat_intro.instructions.txt").read, chats(:intro).instructions_for(nil)
