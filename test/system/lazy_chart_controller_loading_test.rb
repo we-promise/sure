@@ -333,6 +333,9 @@ class LazyChartControllerLoadingTest < ApplicationSystemTestCase
         })()
       JS
       assert_equal({ "total" => 6, "allDisabled" => true, "svgs" => 0 }, cache_snapshot)
+      # Confirm sort controls remain disabled after Stimulus processes the
+      # removed data attribute (dataValueChanged microtask).
+      assert_selector "#cashflow-preview button[data-preview-sankey-chart-target='sortSegment'][disabled]", visible: :all, count: 6
 
       # Reloading data on the same connected controller after clear() must
       # re-enable sort controls via dataValueChanged().

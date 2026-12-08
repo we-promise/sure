@@ -105,7 +105,7 @@ export default class extends Controller {
 
     this.zoomRootId = null;
     this.#syncZoomControls();
-    this.#syncSortControls();
+    if (this.hasDataValue) this.#syncSortControls();
     this.#draw();
   }
 
