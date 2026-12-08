@@ -1409,4 +1409,150 @@ class AppLocalizationsSv extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Det gick inte att kontrollera om transaktionen är uppdelad. Försök igen.';
+
+  @override
+  String get receiptScanTitle => 'Skanna kvitto';
+
+  @override
+  String get receiptTakePhoto => 'Ta foto';
+
+  @override
+  String get receiptChooseFromGallery => 'Välj från galleriet';
+
+  @override
+  String receiptMaxPhotos(int count) {
+    return 'Upp till $count foton av ett kvitto. Det första läses av, de andra bifogas transaktionen.';
+  }
+
+  @override
+  String get receiptAccountLabel => 'Betalt från';
+
+  @override
+  String get receiptNoAccounts =>
+      'Det finns inga konton att lägga till kvittot på än.';
+
+  @override
+  String get receiptUpload => 'Ladda upp kvitto';
+
+  @override
+  String get receiptUploaded =>
+      'Kvittot har laddats upp. Transaktionen fylls i inom kort.';
+
+  @override
+  String receiptScannerFailed(String message) {
+    return 'Det gick inte att öppna skannern: $message';
+  }
+
+  @override
+  String receiptGalleryFailed(String message) {
+    return 'Det gick inte att öppna dina foton: $message';
+  }
+
+  @override
+  String receiptUploadFailed(String message) {
+    return 'Det gick inte att ladda upp kvittot: $message';
+  }
+
+  @override
+  String get receiptUploadTimedOut =>
+      'Uppladdningen tar för lång tid och kan fortfarande bli klar. Det är säkert att försöka igen nu med samma foton: kvittot läggs inte till två gånger. Om du lämnar den här skärmen, titta på kontot innan du laddar upp kvittot igen.';
+
+  @override
+  String get receiptRemovePhoto => 'Ta bort foto';
+
+  @override
+  String get addTransactionOption => 'Transaktion';
+
+  @override
+  String get receiptProcessing => 'Kvittot bearbetas…';
+
+  @override
+  String get receiptNeedsReview => 'Behöver granskas';
+
+  @override
+  String get receiptFailed => 'Det gick inte att läsa kvittot';
+
+  @override
+  String get receiptSectionTitle => 'Kvitto';
+
+  @override
+  String get receiptReasonAccessLost =>
+      'Du kan inte längre lägga till transaktioner på det här kontot, så kvittot lästes inte av.';
+
+  @override
+  String get receiptReasonAiUnavailable =>
+      'Ingen av de konfigurerade AI-modellerna kunde läsa kvittot. Fyll i transaktionen själv.';
+
+  @override
+  String get receiptReasonCurrencyMismatch =>
+      'Kvittot är i en annan valuta än kontot, så det matchades inte mot en banktransaktion.';
+
+  @override
+  String get receiptReasonDuplicateReceipt =>
+      'Ett annat kvitto på det här kontot registrerar redan den här betalningen.';
+
+  @override
+  String get receiptReasonFileDeleted =>
+      'Kvittots fil raderades innan den kunde läsas.';
+
+  @override
+  String get receiptReasonFutureDate =>
+      'Datumet som lästes från kvittot ligger i framtiden.';
+
+  @override
+  String get receiptReasonIncompleteReading =>
+      'En del av kvittot kunde inte läsas, till exempel en skannad sida. Kontrollera beloppen.';
+
+  @override
+  String get receiptReasonInvalidNip =>
+      'Skattenumret som lästes från kvittot är inte giltigt.';
+
+  @override
+  String get receiptReasonItemsTotalMismatch =>
+      'Kvittots varor summerar inte till totalbeloppet.';
+
+  @override
+  String get receiptReasonMissingDate => 'Datumet kunde inte läsas.';
+
+  @override
+  String get receiptReasonMissingTotal => 'Totalbeloppet kunde inte läsas.';
+
+  @override
+  String get receiptReasonOldDate =>
+      'Datumet som lästes från kvittot är mer än två år gammalt.';
+
+  @override
+  String get receiptReasonPossibleDuplicates =>
+      'Flera banktransaktioner kan vara den här betalningen. Radera den du inte behöver.';
+
+  @override
+  String get receiptReasonReadFailed =>
+      'Något gick fel när kvittot lästes. Ladda upp det igen eller fyll i transaktionen själv.';
+
+  @override
+  String get receiptReasonSplitAfterBooking =>
+      'Banken har inte bokfört betalningen än. Dela upp den per kategori när den är bokförd.';
+
+  @override
+  String get receiptReasonTooManyAttachments =>
+      'Den matchande banktransaktionen har redan för många bilagor.';
+
+  @override
+  String get receiptReasonTransactionDeleted =>
+      'Kvittots transaktion raderades innan kvittot lästes.';
+
+  @override
+  String get receiptReasonUnknownCurrency => 'Valutan kunde inte läsas.';
+
+  @override
+  String get receiptReasonUnusableAnswer =>
+      'AI-modellen kunde inte tolka kvittot. Fyll i transaktionen själv.';
+
+  @override
+  String get receiptReasonVatTotalMismatch =>
+      'Momssammanställningen summerar inte till totalbeloppet.';
+
+  @override
+  String get receiptReasonZeroTotal =>
+      'Totalbeloppet som lästes från kvittot är noll.';
 }
