@@ -132,13 +132,12 @@ class Ai::Config
   def model(endpoint_name, name) = models.find { _1.endpoint.name == endpoint_name.to_s && _1.name == name.to_s }
 
   # Gives RubyLLM the prices set on each model, in place of its registry's, so every call's cost
-  # (llm_usages.estimated_cost) uses them. RubyLLM keeps a price once set, so a price cleared
-  # later applies until the process restarts.
+  # (llm_usages.estimated_cost) uses them; a price cleared since goes back (Ai::PriceOverrides).
   def apply_prices
-    models.each do |model|
+    Ai::PriceOverrides.apply(models.filter_map do |model|
       provider = model.endpoint.ruby_llm_provider
-      RubyLLM.config.price(model.name, provider:, **model.prices) if provider && model.prices.any?
-    end
+      [ [ provider, model.name ], model.prices ] if provider && model.prices.any?
+    end.to_h)
   end
 
   def inspect = "#<Ai::Config #{source} #{endpoints.map(&:name).join(", ")}; routes: #{routes.keys.join(", ")}>"

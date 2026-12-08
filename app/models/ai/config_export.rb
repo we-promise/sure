@@ -54,9 +54,10 @@ module Ai::ConfigExport
     compacted.merge("models" => entry["models"].map { compact_model(_1, preset) })
   end
 
-  # A field left out of the file is filled from the preset's model_defaults, then the model's own.
+  # A field left out of the file is filled from the preset (Ai::Preset#model_base), then the model's own.
   def compact_model(entry, preset)
-    model = Ai::Config::Model.new(endpoint: nil, name: entry["name"], **(preset&.model_defaults).to_h.symbolize_keys)
+    base = preset ? preset.model_base(entry["name"]).except("name") : {}
+    model = Ai::Config::Model.new(endpoint: nil, name: entry["name"], **base.symbolize_keys)
     defaults = Ai::Config::Structure.endpoint_hash(Ai::Config::Endpoint.new(name: "x", protocol: :compatible), [ model ])["models"].first
     entry.reject { |key, value| key != "name" && defaults[key] == value }
   end

@@ -559,7 +559,8 @@ change to review like Sure's own, Dependabot's included. Before merging a bump:
   `ruby_llm_models`. An AI worker booting on a new `RubyLLM::VERSION` upserts the gem's list
   into it (`Ai::ModelRegistry.refresh!`) and never unlists or deletes a row, so a local model a
   chat uses survives. Prices set on an `ai_models` row replace the registry's
-  (`RubyLLM.config.price`); RubyLLM can't unset one, so a cleared price applies until restart.
+  (`RubyLLM.config.price`). RubyLLM can't unset one, so `Ai::PriceOverrides` sets a cleared rate back to
+  the registry's, or records N/A for a model the registry doesn't list (`Ai::RubyLlmInternals.registry_price`).
 - **Tests:** `bin/rails test:prepare && bin/rails test test/models/ai test/architecture test/system/chats_test.rb`, then
   the PR's `ai-live` run, which calls the providers live (`AI_LIVE=1`). Recording the cassettes
   again is a separate run, with `RECORD_CASSETTES=1`, `AI_LIVE` unset and the providers' keys.

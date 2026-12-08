@@ -31,10 +31,10 @@ endpoints:
   - name: anthropic
     preset: anthropic
     api_key: ${ANTHROPIC_API_KEY}
-    # A model's prices replace RubyLLM's published ones (USD per million tokens):
+    # A model's prices replace RubyLLM's published ones (USD per million tokens). A model the
+    # preset lists keeps the preset's other fields:
     # models:
     #   - name: claude-haiku-4-5
-    #     capabilities: [tools, vision, documents, streaming, structured_output]
     #     prices: { input: 0.8, output: 4 }
 
 routes:

@@ -32,4 +32,7 @@ class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :
 
   # The models the preset lists, each with model_defaults for what it leaves out.
   def model_entries = models.map { model_defaults.merge(_1) }
+
+  # What a model named `name` starts from: the preset's entry for it, else model_defaults.
+  def model_base(name) = model_entries.find { _1["name"] == name.to_s } || model_defaults
 end

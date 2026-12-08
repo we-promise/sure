@@ -5,8 +5,8 @@
 # - `${VAR}` takes its value from the environment, so keys can come from Docker or Kubernetes
 #   secrets. With the deprecated ENV path, this is the only place AI secrets are read from ENV.
 # - An endpoint may name a `preset` (config/ai/presets): a field the entry sets replaces the
-#   preset's; `models:` replaces the preset's list, and each model takes the preset's
-#   model_defaults for what it leaves out. A preset's default_routes are the UI's: the file's
+#   preset's; `models:` replaces the preset's list, and each model takes what it leaves out from
+#   the preset's model of the same name, else the preset's model_defaults. A preset's default_routes are the UI's: the file's
 #   `routes:` is the whole routing.
 #
 # See config/ai.example.yml. A file that doesn't load stops the boot, with an error naming the
@@ -66,7 +66,7 @@ module Ai::ConfigFile
     return entry if entry["preset"].blank?
 
     preset = Ai::Preset.find(entry["preset"]) or raise Ai::Config::Structure::Invalid, "endpoint #{entry["name"]}: no preset #{entry["preset"]}"
-    models = entry.key?("models") ? Array(entry["models"]).map { |model| model.is_a?(Hash) ? preset.model_defaults.merge(model) : model } : preset.model_entries
+    models = entry.key?("models") ? Array(entry["models"]).map { |model| model.is_a?(Hash) ? preset.model_base(model["name"]).merge(model) : model } : preset.model_entries
     preset.fields.merge(entry).merge("models" => models)
   end
 

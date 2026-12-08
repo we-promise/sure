@@ -3,6 +3,9 @@
 require "test_helper"
 require Rails.root.join("db/migrate/20261208000002_load_ai_config_from_settings")
 
+# The migration calls app code (Ai::LegacyEnvConfig, Ai::ConfigLoader, AiEndpoint), and an install
+# that skips releases runs it with a later release's code. Running it here against the current
+# code keeps a change to those classes from breaking it unseen.
 class LoadAiConfigFromSettingsMigrationTest < ActiveSupport::TestCase
   include AiTestHelper
 
@@ -28,6 +31,16 @@ class LoadAiConfigFromSettingsMigrationTest < ActiveSupport::TestCase
                  config.endpoints.sole.then { [ _1.name, _1.api_key, _1.base_url ] }
     assert_equal "gpt-4.1-mini", config.routes_for(:categorize).first.model.name
     assert_equal "ui", Setting.ai_config_source
+  end
+
+  test "once Ai::LegacyEnvConfig is deleted, it skips and says so" do
+    Setting.openai_access_token = "sk-stored"
+    migration = LoadAiConfigFromSettings.new
+    migration.stubs(:legacy).returns(nil)
+    migration.expects(:say).with(regexp_matches(/AI settings saved in the UI before it are not moved/))
+
+    migration.up
+    assert_not AiEndpoint.exists?
   end
 
   test "nothing saved, or tables already filled, leaves the tables alone" do

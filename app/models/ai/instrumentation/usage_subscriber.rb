@@ -49,7 +49,7 @@ class Ai::Instrumentation::UsageSubscriber
         cache_creation_tokens: tokens.cache_write_tokens,
         # RubyLLM's, from its registry's prices with each AiModel's in their place
         # (Ai::Config#apply_prices), or the provider's own; nil when no price is known.
-        estimated_cost: tokens.cost,
+        estimated_cost: (tokens.cost unless price_cleared?(call["endpoint"], model)),
         metadata: {
           route: { endpoint: call["endpoint"], model: },
           correlation_id: call["correlation_id"],
@@ -57,6 +57,10 @@ class Ai::Instrumentation::UsageSubscriber
           tokens_unknown: (true unless tokens.known?)
         }.compact
       )
+    end
+
+    def price_cleared?(endpoint_name, model)
+      Ai::PriceOverrides.unknown?(Ai::Config.current.endpoint(endpoint_name)&.ruby_llm_provider, model)
     end
 
     # The request that just failed is the call's newest failed row without an error.

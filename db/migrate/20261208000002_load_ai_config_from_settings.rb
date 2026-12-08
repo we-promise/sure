@@ -4,7 +4,6 @@
 # configured by the deprecated AI ENV is loaded by its AI workers at boot instead.
 class LoadAiConfigFromSettings < ActiveRecord::Migration[8.1]
   def up
-    legacy = "Ai::LegacyEnvConfig".safe_constantize
     unless legacy
       say "Ai::LegacyEnvConfig is gone; AI settings saved in the UI before it are not moved"
       return
@@ -18,4 +17,7 @@ class LoadAiConfigFromSettings < ActiveRecord::Migration[8.1]
   def down
     # The settings it read are still there.
   end
+
+  private
+    def legacy = "Ai::LegacyEnvConfig".safe_constantize
 end

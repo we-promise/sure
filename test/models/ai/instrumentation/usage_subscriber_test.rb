@@ -41,9 +41,19 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     unpriced = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
     assert_nil unpriced.estimated_cost, "RubyLLM lists no price for it"
 
-    Ai::Config.new(endpoints: [ @endpoint ], models: [ @model.with(prices: { input: 10.0, output: 100.0, cache_read: 1.0 }) ]).apply_prices
+    priced_config = Ai::Config.new(endpoints: [ @endpoint ], models: [ @model.with(prices: { input: 10.0, output: 100.0, cache_read: 1.0 }) ])
+    Ai::Config.override = priced_config
+    priced_config.apply_prices
     priced = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
     assert_in_delta (200 * 10.0 + 1_000 * 1.0 + 30 * 100.0) / 1_000_000, priced.estimated_cost, 1e-9
+
+    cleared = Ai::Config.new(endpoints: [ @endpoint ], models: [ @model ])
+    Ai::Config.override = cleared
+    cleared.apply_prices
+    assert_nil @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup)).estimated_cost,
+               "a cleared price RubyLLM can't take back records N/A, not the old price"
+  ensure
+    Ai::PriceOverrides.reset!
   end
 
   test "a request the provider refused before running records zero — proof it wasn't billed" do

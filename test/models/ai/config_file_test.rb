@@ -41,7 +41,27 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
                  [ endpoint.base_url, endpoint.timeout_seconds, endpoint.parallel_requests ]
   end
 
-  test "an entry's models replace the preset's, each taking the preset's model defaults" do
+  test "an entry's models replace the preset's, and one the preset doesn't list takes its model defaults" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: anthropic
+          preset: anthropic
+          api_key: k
+          models:
+            - name: claude-opus-5-5
+              prices: { input: 0.8 }
+      routes:
+        categorize: [anthropic/claude-opus-5-5]
+    YAML
+
+    config = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path))
+    model = config.models.sole
+    assert_equal "claude-opus-5-5", model.name
+    assert_equal [ Ai::Preset.fetch(:anthropic).model_defaults["max_output_tokens"], [] ], [ model.max_output_tokens, model.capabilities ]
+    assert_equal({ input: 0.8 }, model.prices)
+  end
+
+  test "a listed model named like one of the preset's takes the preset's entry for what it leaves out" do
     path = write(<<~YAML)
       endpoints:
         - name: anthropic
@@ -49,16 +69,15 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
           api_key: k
           models:
             - name: claude-haiku-4-5
-              prices: { input: 0.8 }
+              context_window: 100000
       routes:
         categorize: [anthropic/claude-haiku-4-5]
     YAML
 
-    config = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path))
-    model = config.models.sole
-    assert_equal "claude-haiku-4-5", model.name
-    assert_equal [ Ai::Preset.fetch(:anthropic).model_defaults["max_output_tokens"], [] ], [ model.max_output_tokens, model.capabilities ]
-    assert_equal({ input: 0.8 }, model.prices)
+    model = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)).models.sole
+    preset = Ai::Preset.fetch(:anthropic).model_entries.find { _1["name"] == "claude-haiku-4-5" }
+    assert_equal preset["capabilities"].map(&:to_sym), model.capabilities.map(&:to_sym)
+    assert_equal [ 100_000, preset["max_output_tokens"] ], [ model.context_window, model.max_output_tokens ]
   end
 
   test "an unset ${VAR} names its line" do

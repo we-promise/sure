@@ -1116,13 +1116,13 @@ per million tokens.
 
 ```yaml
 models:
-  - name: claude-haiku-4-5
-    capabilities: [tools, vision, documents, streaming, structured_output]
+  - name: claude-haiku-4-5   # the anthropic preset's own entry, with these prices
     prices: { input: 0.8, output: 4, cache_read: 0.08, cache_write: 1 }
 ```
 
 A rate left out keeps RubyLLM's. A model with no known price shows N/A and isn't
-counted in cost totals. Saved costs are not recalculated, and estimates exclude
+counted in cost totals. Clearing a price brings back RubyLLM's; for a model RubyLLM
+doesn't list, its calls show N/A until the AI workers and web restart. Saved costs are not recalculated, and estimates exclude
 regional premiums, other service tiers and tool charges.
 
 **Typical usage:**
