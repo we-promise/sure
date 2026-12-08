@@ -197,8 +197,11 @@ class UI::Account::Chart < ApplicationComponent
     credit_limit_used_amount > credit_limit_amount
   end
 
+  # Signed balance, not the clamped used amount: an overpaid card holds credit
+  # beyond its limit, so its available credit exceeds the limit rather than
+  # stopping at it. The clamp stays on the used amount for the bar and %.
   def credit_limit_available_money
-    Money.new(credit_limit_amount - credit_limit_used_amount, account.currency)
+    Money.new(credit_limit_amount - account.balance.to_d, account.currency)
   end
 
   def credit_limit_over_limit_money

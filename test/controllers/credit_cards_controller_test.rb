@@ -108,6 +108,7 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     @account.accountable.reload
     assert_equal "limit", @account.accountable.available_credit_meaning
     assert_equal 12_000, @account.accountable.credit_limit
+    assert @account.accountable.locked?(:credit_limit), "a manual limit must stay locked against provider inference"
   end
 
   test "updates the statement cycle" do

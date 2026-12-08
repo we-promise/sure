@@ -25,9 +25,13 @@ class CreditCardsController < ApplicationController
       if available_credit_changed && @account.accountable.respond_to?(:available_credit_meaning=)
         attributes = { available_credit_meaning: "limit" }
         # A manual edit is authoritative, so it must replace any capacity
-        # retained from a previous provider observation. Otherwise that cached
-        # credit_limit keeps overriding the value the user just entered.
-        attributes[:credit_limit] = @account.accountable.available_credit if @account.accountable.has_attribute?(:credit_limit)
+        # retained from a previous provider observation and stay locked against
+        # inference (see EnableBankingItem::Importer#cache_credit_card_limit!).
+        if @account.accountable.has_attribute?(:credit_limit)
+          attributes[:credit_limit] = @account.accountable.available_credit
+          attributes[:locked_attributes] = @account.accountable.locked_attributes
+            .merge("credit_limit" => Time.current)
+        end
 
         @account.accountable.update!(attributes)
       end

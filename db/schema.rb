@@ -583,7 +583,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_000000) do
     t.decimal "apr", precision: 10, scale: 2
     t.decimal "available_credit", precision: 10, scale: 2
     t.string "available_credit_meaning"
-    t.decimal "credit_limit", precision: 10, scale: 2
+    t.decimal "credit_limit", precision: 19, scale: 4
     t.datetime "created_at", null: false
     t.integer "due_day"
     t.date "expiration_date"

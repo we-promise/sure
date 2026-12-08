@@ -441,6 +441,9 @@ class EnableBankingItem::Importer
       return unless account&.accountable_type == "CreditCard"
       return if enable_banking_account.treat_balance_as_available_credit?
       return if enable_banking_account.credit_limit&.positive?
+      # A limit the user entered (or cleared) on the form is authoritative and
+      # stays locked; inference must not overwrite it on the next sync.
+      return if account.accountable.locked?(:credit_limit)
 
       credit_limit = matching_credit_card_limit(enable_banking_account, balances)
       return unless credit_limit&.positive?

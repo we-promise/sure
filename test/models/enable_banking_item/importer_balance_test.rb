@@ -116,6 +116,57 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
   end
 
+  test "inference leaves a manually entered credit limit locked by the user untouched" do
+    account = link_account(CreditCard.create!(credit_limit: 12_000, available_credit: 12_000))
+    account.accountable.lock_attr!(:credit_limit)
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "7000.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("12000"), account.reload.accountable.credit_limit
+  end
+
+  test "inference still refines an unlocked provider-derived credit limit" do
+    account = link_account(CreditCard.create!(credit_limit: 8_000))
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "3000.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "7000.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("10000"), account.reload.accountable.credit_limit
+  end
+
   test "zero remaining credit can recover a maxed-out credit-card total when observations match" do
     account = link_account(CreditCard.create!)
     reference_date = Date.current.to_s

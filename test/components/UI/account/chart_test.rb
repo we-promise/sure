@@ -418,6 +418,16 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_text "₹0.00 available"
   end
 
+  test "credit card shows available credit above the limit when overpaid" do
+    render_credit_limit(limit: 100_000, used: -2_000)
+
+    progress = page.find("[role='progressbar']")
+    assert_equal "0", progress[:"aria-valuenow"]
+    assert_no_selector "[data-testid='credit-limit-fill']"
+    assert_no_text "over limit"
+    assert_includes page.text.squish, "₹1,02,000.00 available"
+  end
+
   test "credit card omits the limit group when no positive limit is known" do
     render_credit_limit(limit: nil, used: 1_000)
 
