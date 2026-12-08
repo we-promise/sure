@@ -148,9 +148,13 @@ class RecurringTransaction
       end
     end
 
-    def unallocate!(allocation)
+    # reject: true is the user taking a payment off the bill. The pair is
+    # recorded like a dismissed suggestion, so the next match run does not link
+    # it again. The matcher's own releases leave it false.
+    def unallocate!(allocation, reject: false)
       occurrence.with_lock do
         with_entry_lock(allocation.entry) do
+          record_rejection!(allocation.entry) if reject
           allocation.destroy!
           refresh_close_state!
         end
@@ -238,13 +242,7 @@ class RecurringTransaction
     def reject_suggestion!(allocation)
       occurrence.with_lock do
         with_entry_lock(allocation.entry) do
-          if allocation.entry
-            RecurringMatchRejection.find_or_create_by!(
-              recurring_transaction: occurrence.recurring_transaction,
-              entry: allocation.entry
-            )
-          end
-
+          record_rejection!(allocation.entry)
           allocation.destroy!
         end
       end
@@ -295,6 +293,12 @@ class RecurringTransaction
 
         self.class.lock_entry!(entry)
         yield
+      end
+
+      def record_rejection!(entry)
+        return unless entry
+
+        RecurringMatchRejection.find_or_create_by!(recurring_transaction: occurrence.recurring_transaction, entry: entry)
       end
 
       # A confirmed payment pins the obligation it was made against. Open rows

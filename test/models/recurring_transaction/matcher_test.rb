@@ -985,6 +985,47 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal first.id, RecurringAllocation.find_by!(entry_id: entry.id).recurring_occurrence_id
   end
 
+  test "a reference payment the person unlinked is not linked again by the next run" do
+    series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+    first = series.recurring_occurrences.order(:due_on).first
+    entry = create_entry(amount: 80, date: first.due_on - 20, name: "CITY WATER", notes: "VN 4711")
+    assert_equal 1, @matcher.run!
+    allocation = RecurringAllocation.find_by!(entry_id: entry.id)
+
+    RecurringTransaction::Allocator.new(allocation.recurring_occurrence).unallocate!(allocation, reject: true)
+
+    assert_equal 0, @matcher.run!
+    assert_nil RecurringAllocation.find_by(entry_id: entry.id)
+  end
+
+  test "an unlinked payment attached again by hand stays attached after the next run" do
+    series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+    first = series.recurring_occurrences.order(:due_on).first
+    entry = create_entry(amount: 80, date: first.due_on - 20, name: "CITY WATER", notes: "VN 4711")
+    @matcher.run!
+    allocation = RecurringAllocation.find_by!(entry_id: entry.id)
+    RecurringTransaction::Allocator.new(first).unallocate!(allocation, reject: true)
+
+    manual = RecurringTransaction::Allocator.new(first).allocate!(entry: entry)
+    @matcher.run!
+
+    assert RecurringAllocation.exists?(manual.id)
+    assert_equal [ manual.id ], RecurringAllocation.where(entry_id: entry.id).pluck(:id)
+  end
+
+  test "a payment released without a rejection is linked again by the next run" do
+    series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+    first = series.recurring_occurrences.order(:due_on).first
+    entry = create_entry(amount: 80, date: first.due_on - 20, name: "CITY WATER", notes: "VN 4711")
+    @matcher.run!
+    allocation = RecurringAllocation.find_by!(entry_id: entry.id)
+
+    RecurringTransaction::Allocator.new(allocation.recurring_occurrence).unallocate!(allocation)
+
+    assert_equal 1, @matcher.run!
+    assert RecurringAllocation.exists?(entry_id: entry.id)
+  end
+
   # Earlier builds paired a payment with a farther cycle when the nearest one
   # was taken; those confirmed allocations are re-homed to the nearest cycle.
   test "a run re-homes an auto-created reference allocation to the nearest cycle and swaps the cycles' states" do
