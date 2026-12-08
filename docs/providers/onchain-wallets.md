@@ -76,6 +76,7 @@ listed, so the cause is visible without having to reproduce it.
 | Optimism | Blockscout (`optimism.blockscout.com`) | No | `BLOCKSCOUT_OPTIMISM_URL` |
 | Polygon | Blockscout (`polygon.blockscout.com`) | No | `BLOCKSCOUT_POLYGON_URL` |
 | Gnosis | Blockscout (`gnosis.blockscout.com`) | No | `BLOCKSCOUT_GNOSIS_URL` |
+| Avalanche C-Chain | Routescan (`api.routescan.io`) | No | `ROUTESCAN_AVALANCHE_URL` |
 | Solana | Public JSON-RPC (`api.mainnet-beta.solana.com`) | No | `SOLANA_RPC_URL` |
 | Solana token names | Jupiter token search (`lite-api.jup.ag`) | No | `SOLANA_TOKEN_LIST_URL` |
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
@@ -110,16 +111,17 @@ address, the cost is roughly:
 |---|---|
 | Bitcoin | 1 + up to 10 history pages |
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
+| Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Solana | ~2 + up to 25 transaction reads |
 | Cosmos Hub | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
-Bitcoin, 10 pages per EVM collection — and at 25 transactions for Solana, which
-spends one request per transaction rather than per page. Wallets with more
-history than that keep their **current balance correct** — balances come from an
-address summary, never from history — but their oldest transfers are not
-imported.
+Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
+25 transactions for Solana, which spends one request per transaction rather than
+per page. Wallets with more history than that keep their **current balance
+correct** — balances come from an address summary, never from history — but
+their oldest transfers are not imported.
 
 Raise both caps with `ONCHAIN_HISTORY_MAX_PAGES` (default 10, maximum 200); the
 Solana budget scales with it proportionally. The request cost in the table above
@@ -146,14 +148,19 @@ surfaces at most **200 tokens** per address, settable with
 
 The native coin is never affected, and anything already tracked keeps syncing
 regardless. On EVM networks the tokens kept are ranked by the market cap the
-indexer reports, so real assets survive the cap and airdrops fall off the end.
-Solana RPC offers no such signal, so there the order is by mint address —
-arbitrary, but identical between syncs, which is what stops the cap from
-reshuffling a wallet every night. The cap is stated in the review screen and in
+indexer reports, then by holding value where it reports a price but no market
+cap (Routescan, on Avalanche), so real assets survive the cap and airdrops fall
+off the end. Avalanche's token list is itself paginated: when it stops on the
+page cap, a tracked token missing from the pages read keeps its last known
+balance rather than being zeroed. Solana RPC offers no such signal, so there
+the order is by mint address — arbitrary, but identical between syncs, which is
+what stops the cap from reshuffling a wallet every night. The cap is stated in the review screen and in
 Manage wallets whenever it applies.
 
-Detecting which network an address belongs to costs **exactly one request per
-candidate network**, and never reads history. If an explorer is down during
+Detecting which network an address belongs to costs **one request per candidate
+network**, and never reads history. Avalanche is the exception: when the address
+holds no AVAX, a second request asks whether it holds tokens, because Routescan
+has no single endpoint that answers both. If an explorer is down during
 detection, that network simply reports "nothing found" instead of failing the
 whole flow; you can still pick it by hand.
 
@@ -211,7 +218,7 @@ of zero while their quantities were tracked correctly.
 So: **a zero next to a token you know is worth something almost always means the
 provider does not list that token, not that the balance is wrong.** Check the
 quantity, which is read straight from the chain. Native coins (BTC, ETH, SOL,
-POL, XDAI) and large-cap tokens are the well-covered case.
+POL, XDAI, AVAX) and large-cap tokens are the well-covered case.
 
 Pricing by contract address instead of by symbol would close most of the gap, and
 the data is already close at hand — the EVM indexer returns an exchange rate per

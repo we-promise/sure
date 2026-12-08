@@ -14,6 +14,17 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_url
   end
 
+  test "create ignores a name param" do
+    assert_difference "User.count", +1 do
+      post registration_url, params: { user: {
+        name: "John",
+        email: "named@example.com",
+        password: "Password1!" } }
+    end
+
+    assert_redirected_to root_url
+  end
+
   # Signing up is a privilege change like signing in, and goes through the
   # same create_session_for, so the pre-auth session must not survive it.
   test "create discards pre-auth session state" do
