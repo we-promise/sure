@@ -2,6 +2,23 @@ require "sidekiq/web"
 require "sidekiq/cron/web"
 
 Rails.application.routes.draw do
+  # Routes an account provider on the provider kit serves through ProviderItemsController.
+  concern :provider_items do
+    collection do
+      get :preload_accounts
+      get :select_accounts
+      post :link_accounts
+      get :select_existing_account
+      post :link_existing_account
+    end
+
+    member do
+      post :sync
+      get :setup_accounts
+      post :complete_account_setup
+    end
+  end
+
   resources :web_push_subscriptions, only: [ :create, :show, :destroy ] do
     post :test_notification, on: :member
   end
@@ -36,21 +53,7 @@ Rails.application.routes.draw do
       post :complete_account_setup
     end
   end
-  resources :mercury_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :mercury_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :wise_items, only: %i[index new create show edit update destroy] do
     collection do
@@ -70,21 +73,7 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :brex_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts, to: "brex_items/account_flows#preload_accounts"
-      get :select_accounts, to: "brex_items/account_flows#select_accounts"
-      post :link_accounts, to: "brex_items/account_flows#link_accounts"
-      get :select_existing_account, to: "brex_items/account_flows#select_existing_account"
-      post :link_existing_account, to: "brex_items/account_flows#link_existing_account"
-    end
-
-    member do
-      post :sync
-      get :setup_accounts, to: "brex_items/account_setups#setup_accounts"
-      post :complete_account_setup, to: "brex_items/account_setups#complete_account_setup"
-    end
-  end
+  resources :brex_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :coinbase_items, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
     collection do
@@ -576,6 +565,7 @@ Rails.application.routes.draw do
       put :revert
       put :apply_template
       post :cancel
+      post :reread
       get :summary
     end
 
@@ -587,6 +577,11 @@ Rails.application.routes.draw do
 
     resources :rows, only: %i[show update], module: :import
     resources :mappings, only: :update, module: :import
+  end
+
+  # A PDF import's processing claim can be released without deleting the import.
+  resources :pdf_imports, only: [] do
+    resource :ai_processing, only: :destroy, module: :pdf_imports
   end
 
   resources :holdings, only: %i[index new show update destroy] do
@@ -655,9 +650,9 @@ Rails.application.routes.draw do
       post :ai_review, to: "bills/ai_reviews#create"
       post :reset_feed_token
     end
-    member do
-      get :smart_configuration, to: "bills/smart_configurations#show"
-    end
+    # Each request is its own resource, so show and Stop can name the suggestion
+    # the job is working on. The old member route goes with the synchronous flow.
+    resources :smart_configurations, only: %i[create show destroy], module: :bills
   end
   get "bills_feed/:token", to: "bills_feeds#show", as: :bills_feed, defaults: { format: :ics }
 
@@ -687,7 +682,6 @@ Rails.application.routes.draw do
       # URL and outside CSRF protection. Every call site passes method: :post.
       post :identify
       post :cleanup
-      post :smart_fill, to: "recurring_transactions/smart_fills#create"
       patch :update_settings
     end
 
@@ -696,6 +690,12 @@ Rails.application.routes.draw do
       post :confirm
       post :dismiss
     end
+  end
+
+  # The suggestion is a resource: create starts the job, show renders its stored
+  # answer, destroy stops it. Replaces the one-shot smart_fill POST.
+  namespace :recurring_transactions do
+    resources :smart_fills, only: %i[create show destroy]
   end
 
   resources :auto_matches, only: %i[index] do
@@ -753,6 +753,7 @@ Rails.application.routes.draw do
       post :sync
       get :logo_options
       get :sparkline
+      get :activity_filters
       patch :toggle_active
       patch :toggle_exclude_from_reports
       patch :reconcile_all
@@ -855,7 +856,9 @@ Rails.application.routes.draw do
       resources :categories, only: [ :index, :show, :create ]
       resources :merchants, only: [ :index, :show, :create ]
       resources :rules, only: [ :index, :show ]
-      resources :rule_runs, only: [ :index, :show ]
+      resources :rule_runs, only: [ :index, :show ] do
+        resource :progress, only: :show, module: :rule_runs
+      end
       resources :securities, only: [ :index, :show ]
       resources :security_prices, only: [ :index, :show, :create ]
       resources :tags, only: [ :index, :show, :create, :update, :destroy ]
@@ -912,6 +915,7 @@ Rails.application.routes.draw do
         get "test_family_access", to: "test#family_access"
         get "test_scope_required", to: "test#scope_required"
         get "test_multiple_scopes_required", to: "test#multiple_scopes_required"
+        get "test_filters", to: "test#filters"
       end
     end
   end
@@ -957,21 +961,7 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :lunchflow_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :lunchflow_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :redbark_items, only: %i[create update destroy] do
     collection do
@@ -1125,7 +1115,7 @@ Rails.application.routes.draw do
     resource :system_health, only: :show, controller: "system_health" do
       get :ai_status
       get :hosted_usage
-      post :verify_worker_ai
+      post :run_ai_checks
       post :send_test_push
     end
   end
