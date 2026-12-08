@@ -19,10 +19,12 @@ class PullToRefreshTest < ApplicationSystemTestCase
     assert page.evaluate_script(%(matchMedia("(pointer: coarse)").matches)), "touch emulation did not make the pointer coarse"
 
     # The server never renders this attribute, so a morph refresh takes it
-    # away; a full page load would also lose the window property.
+    # away; a full page load would also lose the window property, and a Turbo
+    # body replacement would swap <main> for a new element.
     page.execute_script(<<~JS)
       document.querySelector("main h1").setAttribute("data-pull-to-refresh-stale", "");
       window.__samePage = true;
+      window.__main = document.querySelector("main");
     JS
   end
 
@@ -37,6 +39,7 @@ class PullToRefreshTest < ApplicationSystemTestCase
 
     assert_no_selector STALE
     assert page.evaluate_script("window.__samePage"), "the page was reloaded instead of morph-refreshed"
+    assert page.evaluate_script(%(document.querySelector("main") === window.__main)), "the page body was replaced instead of morphed"
     assert_selector "[data-pull-to-refresh-target='indicator']", visible: :hidden
   end
 
