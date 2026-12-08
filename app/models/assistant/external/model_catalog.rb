@@ -11,7 +11,9 @@ class Assistant::External::ModelCatalog
     Timeout::Error,
     OpenSSL::SSL::SSLError,
     IOError,
-    SystemCallError
+    SystemCallError,
+    # A proxy refusing the CONNECT tunnel, for example 407 or 502.
+    Net::ProtocolError
   ].freeze
 
   def initialize(url:, token:, open_timeout: 5, read_timeout: 10)

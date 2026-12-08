@@ -6,7 +6,8 @@ require "test_helper"
 # reads only HTTP_PROXY, even for an HTTPS target.
 class OutboundProxyContractTest < ActiveSupport::TestCase
   # Every Net::HTTP entry point that opens a connection, including the proxy class factory.
-  CONNECTION = /\bNet::HTTP(?:\.(?:new|start|get|get_response|get_print|post|post_form)\b|(?:::|\.)Proxy\b)/
+  # Net::HTTP has no delete or head class method.
+  CONNECTION = /\bNet::HTTP(?:\.(?:new|start|get|get_response|get_print|post|post_form|put)\b|(?:::|\.)Proxy\b)/
   RESOLVED = /\bnet_http_proxy(?:_args)?\b/
 
   # Each entry says why the file may connect without the resolver.
@@ -65,6 +66,8 @@ class OutboundProxyContractTest < ActiveSupport::TestCase
     assert unresolved?("app/models/example.rb", "Net::HTTP.get_response(URI(url))\n")
     assert unresolved?("app/models/example.rb", "Net::HTTP.post_form(uri, params)\n")
     assert unresolved?("app/models/example.rb", "Net::HTTP.post(uri, body)\n")
+    assert unresolved?("app/models/example.rb", "Net::HTTP.put(uri, body)\n")
+    assert unresolved?("app/models/example.rb", "Net::HTTP.new(host, port, *self.class.net_http_proxy_args(url))\nNet::HTTP.start(other, 443)\n")
     assert unresolved?("app/models/example.rb", "Net::HTTP::Proxy(host, port).start(uri.host)\n")
     assert_not unresolved?("app/models/example.rb", "request = Net::HTTP::Post.new(uri)\n")
     assert_not unresolved?("app/models/example.rb", "  # http = Net::HTTP.new(uri.host, uri.port)\n")
@@ -91,6 +94,8 @@ class OutboundProxyContractTest < ActiveSupport::TestCase
       return false if ALLOWED.key?(path)
 
       code = code(source)
-      code.match?(CONNECTION) && !code.match?(RESOLVED)
+      # Each connection needs its own resolver reference somewhere in the file;
+      # the resolved proxy is often passed to a connection on a later line.
+      code.scan(CONNECTION).size > code.scan(RESOLVED).size
     end
 end
