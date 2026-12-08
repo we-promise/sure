@@ -120,6 +120,8 @@ Render expects each button target branch to have a `render.yaml` at the reposito
 
 [![Deploy on Hostim](https://hostim.dev/img/deploy-button.svg)](https://console.hostim.dev/dashboard?preview=1&modal=1&template=sure)
 
+[![Deploy Sure on Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/sure)
+
 ## License and Trademarks
 
 Maybe and Sure are both distributed under
