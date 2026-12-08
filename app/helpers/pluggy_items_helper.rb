@@ -17,11 +17,17 @@ module PluggyItemsHelper
   end
 
   # Each account starts on the type its Pluggy type suggests, as the first
-  # sync's automatic setup would choose.
+  # sync's automatic setup would choose; money a bank account reserves as
+  # savings.
   def pluggy_account_setup_defaults(pluggy_accounts)
     pluggy_accounts.to_h do |pluggy_account|
-      account_type = PluggyItem::AutoSetup::ACCOUNTABLE_CLASS_NAMES.fetch(pluggy_account.suggested_setup_account_type, "Depository")
-      [ pluggy_account.id, { account_type: account_type, depository_subtype: account_type == "Depository" ? (pluggy_account.suggested_depository_subtype || "checking") : "" } ]
+      reserved = pluggy_account.account_id.to_s.start_with?(PluggyAccount::RESERVED_ID_PREFIX)
+      account_type = reserved ? "Depository" : PluggyItem::AutoSetup::ACCOUNTABLE_CLASS_NAMES.fetch(pluggy_account.suggested_setup_account_type, "Depository")
+      subtype = if account_type != "Depository" then ""
+      elsif reserved then "savings"
+      else pluggy_account.suggested_depository_subtype || "checking"
+      end
+      [ pluggy_account.id, { account_type: account_type, depository_subtype: subtype } ]
     end
   end
 end

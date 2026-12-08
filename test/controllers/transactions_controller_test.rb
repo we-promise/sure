@@ -36,6 +36,33 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_transaction_transfer_match_path(entry), text: /#{I18n.t("transactions.card_payment_status.match_by_hand")}/
   end
 
+  test "someone who cannot write to the card sees an unmatched payment without the match link" do
+    entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
+    sign_in users(:family_member)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)}", text: /#{I18n.t("transactions.card_payment_status.unmatched")}/
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)} a", count: 0
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_includes response.body, I18n.t("transactions.card_payment_status.unmatched_title")
+    assert_select "a[href=?]", new_transaction_transfer_match_path(entry), count: 0
+  end
+
+  test "categorizing an unmatched card payment clears its notice in the drawer" do
+    entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
+
+    patch transaction_url(entry), params: {
+      entry: { entryable_type: "Transaction", entryable_attributes: { id: entry.entryable_id, category_id: categories(:income).id } }
+    }, as: :turbo_stream
+
+    assert_turbo_stream action: "replace", target: dom_id(entry, :card_payment_notice) do
+      assert_select "*", text: /#{I18n.t("transactions.card_payment_status.unmatched_title")}/, count: 0
+    end
+  end
+
   test "index lazy loads filters with selected merchants in the frame URL" do
     get transactions_url(q: { merchants: [ "Amazon" ] })
 

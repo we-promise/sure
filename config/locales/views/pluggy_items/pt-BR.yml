@@ -104,7 +104,7 @@ pt-BR:
       no_accounts_description: Esta conexão ainda não tem contas vinculadas.
       no_accounts_title: Sem contas
       requires_update: Precisa de atenção
-      requires_update_description: "A Pluggy não consegue mais atualizar este banco: o login falhou ou o consentimento expirou. Reconecte em Configurações → Sincronização bancária → Pluggy ou, no Meu Pluggy, renove em meu.pluggy.ai, e sincronize de novo."
+      requires_update_description: "A Pluggy não consegue mais atualizar este banco: o login falhou, o consentimento expirou ou a Pluggy não aceita mais o client ID e o secret da conexão. Reconecte em Configurações → Sincronização bancária → Pluggy ou, no Meu Pluggy, renove em meu.pluggy.ai; se as credenciais mudaram, informe as novas nas configurações da conexão. Depois sincronize de novo."
       setup_action: Configurar novas contas
       setup_description: "%{linked} de %{total} contas vinculadas. Escolha os tipos de conta para suas contas da Pluggy recém-importadas."
       setup_needed: Novas contas prontas para configurar

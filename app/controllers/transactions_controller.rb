@@ -242,6 +242,11 @@ class TransactionsController < ApplicationController
               locals: { entry: @entry }
             ),
             turbo_stream.replace(
+              dom_id(@entry, :card_payment_notice),
+              partial: "transactions/card_payment_notice",
+              locals: { entry: @entry, can_match: can_edit_entry? }
+            ),
+            turbo_stream.replace(
               dom_id(@entry),
               partial: "entries/entry",
               locals: { entry: @entry, in_split_group: in_split_group }

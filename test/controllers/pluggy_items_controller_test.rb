@@ -252,6 +252,19 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("pluggy_items.select_accounts.select_connection"), flash[:alert]
   end
 
+  test "an investment account links to the synthesized investment container, and only to it" do
+    container = @own_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@own_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                  raw_payload: { "id" => "synthetic-investment-#{@own_item.id}", "name" => "Investments", "type" => "investment", "currencyCode" => "BRL", "balance" => 0 })
+    investment = @family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new, owner: users(:family_admin))
+    Provider::Pluggy.stubs(:get_accounts).returns([ { "id" => "acc-nu", "name" => "Conta Nubank", "type" => "BANK", "currencyCode" => "BRL", "balance" => 10 } ])
+
+    post link_existing_account_pluggy_items_url, params: { pluggy_item_id: @own_item.id, account_id: investment.id, pluggy_account_id: "acc-nu" }
+    assert_nil investment.reload.account_providers.first, "a bank account is not an investment"
+
+    post link_existing_account_pluggy_items_url, params: { pluggy_item_id: @own_item.id, account_id: investment.id, pluggy_account_id: container.account_id }
+    assert_equal container, investment.reload.account_providers.first&.provider
+  end
+
   test "link accounts links the chosen connection's account, not the newest connection's" do
     newer = PluggyItem.create!(family: @family, name: "Itaú", client_id: "c", client_secret: "s", pluggy_item_id: "item-itau")
     Provider::Pluggy.expects(:get_accounts)

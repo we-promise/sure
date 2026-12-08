@@ -4,6 +4,9 @@ class PluggyAccount::CardPaymentTest < ActiveSupport::TestCase
   include EntriesTestHelper
 
   setup do
+    # Entries are dated relative to today; a fixed instant keeps one created
+    # just before midnight from being a day older when it is classified.
+    travel_to Time.zone.parse("2026-12-07 12:00")
     @card = accounts(:credit_card)
   end
 
