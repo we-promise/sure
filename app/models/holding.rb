@@ -462,21 +462,7 @@ class Holding < ApplicationRecord
           merged_qty = existing.qty + holding.qty
           merged_amount = existing.amount + holding.amount
 
-          # Weighted average cost basis when both rows hold units. A negative
-          # row is units gone, not units bought, so it adds no cost: when only
-          # one side holds units, the merged row keeps that side's basis, as a
-          # sale leaves the per-share basis unchanged.
-          merged_cost_basis = if !merged_qty.positive?
-            existing.cost_basis
-          elsif existing.qty.positive? && holding.qty.positive?
-            if existing.cost_basis.present? && holding.cost_basis.present?
-              ((existing.cost_basis * existing.qty) + (holding.cost_basis * holding.qty)) / merged_qty
-            else
-              existing.cost_basis # Keep existing if we can't calculate weighted average
-            end
-          else
-            (existing.qty.positive? ? existing : holding).cost_basis
-          end
+          merged_basis = merged_cost_basis_attrs(existing, holding, merged_qty)
 
           # amount / qty, as the calculators write amount = qty x price with
           # a positive price; that holds for a negative merged row too. Two
@@ -498,9 +484,8 @@ class Holding < ApplicationRecord
           merge_attrs = {
             qty: merged_qty,
             amount: merged_amount,
-            price: merged_price,
-            cost_basis: merged_cost_basis
-          }
+            price: merged_price
+          }.merge(merged_basis)
           merge_attrs[:external_id] ||= holding.external_id if existing.external_id.blank? && holding.external_id.present?
           merge_attrs[:provider_security_id] ||= holding.provider_security_id || old_security.id if existing.provider_security_id.blank?
           merge_attrs[:account_provider_id] ||= holding.account_provider_id if existing.account_provider_id.blank? && holding.account_provider_id.present?
@@ -720,6 +705,44 @@ class Holding < ApplicationRecord
   end
 
   private
+    # The cost basis columns for a remap merge of `moved` into `existing`.
+    # The merged figure is made of the rows that hold units: a negative row
+    # is units gone, not units bought, so it adds no cost, as a sale leaves
+    # the per-share basis unchanged, and a lock on it is dropped with it.
+    # Both holding units: the weighted blend. A figure the user locked on
+    # either of those rows locks the result, so the next sync keeps it;
+    # otherwise the result keeps the source of the target, or of the moved
+    # row when the target holds none. A row a lock was only carried onto
+    # (cost_basis_carried) is not the user's statement, so it locks nothing.
+    # If any of them has no known basis (an unlocked 0 is none, as in
+    # #known_cost_basis), the merged basis is unknown and unlocked: never
+    # state a cost for units nobody costed. A merge that leaves no units
+    # held keeps the target's basis.
+    def merged_cost_basis_attrs(existing, moved, merged_qty)
+      return {} unless merged_qty.positive?
+
+      held = [ existing, moved ].select { |row| row.qty.positive? }
+      unlocked = { cost_basis_locked: false, cost_basis_carried: false, **RELEASED_LOCK }
+      return { cost_basis: nil, cost_basis_source: nil, **unlocked } if held.any? { |row| row.known_cost_basis.nil? }
+
+      locks = held.select { |row| row.cost_basis_locked? && !row.cost_basis_carried? }
+      blend = held.sum { |row| row.known_cost_basis * row.qty } / held.sum(&:qty)
+      return { cost_basis: blend, cost_basis_source: held.first.cost_basis_source, **unlocked } if locks.empty?
+
+      { cost_basis: blend, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: false, **merged_lock(locks, blend) }
+    end
+
+    # The lock the survivor states. One lock keeps its own units, figure and
+    # time. Two cannot both fit in one row's lock, and mixing their times would
+    # misjudge which trades either covered, so they become a new lock, set at
+    # the merge, on every unit held at the blend: each row's basis already
+    # applies its own lock, so that is what the user's two figures say now.
+    def merged_lock(locks, blend)
+      return locks.first.slice(*RELEASED_LOCK.keys).symbolize_keys if locks.one?
+
+      { cost_basis_locked_qty: locks.sum(&:qty), cost_basis_locked_unit_cost: blend, cost_basis_locked_at: Time.current }
+    end
+
     def forget_derived_answers
       remove_instance_variable(:@replayed_avg_cost) if defined?(@replayed_avg_cost)
       remove_instance_variable(:@preloaded_avg_cost) if defined?(@preloaded_avg_cost)
