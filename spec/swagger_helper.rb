@@ -788,8 +788,18 @@ RSpec.configure do |config|
               name: { type: :string },
               logo_url: { type: :string, format: :uri, nullable: true, description: 'Merchant logo URL, or null when absent. Uploaded logos use GET /api/v1/merchants/{id}/logo with normal API read authentication and a blob-checksum version query. Third-party URLs require no Sure credentials. Brandfetch URLs use the current instance settings.' },
               type: { type: :string, enum: %w[FamilyMerchant ProviderMerchant] },
+              color: { type: :string, nullable: true, description: 'Hex color; set on family merchants' },
+              website_url: { type: :string, nullable: true },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
+            }
+          },
+          MerchantMergeResult: {
+            type: :object,
+            required: %w[merged_count merchant],
+            properties: {
+              merged_count: { type: :integer, description: 'Number of source merchants merged into the target' },
+              merchant: { '$ref' => '#/components/schemas/MerchantDetail' }
             }
           },
           MerchantImportResult: {

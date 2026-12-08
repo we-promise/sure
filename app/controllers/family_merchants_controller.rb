@@ -76,7 +76,7 @@ class FamilyMerchantsController < ApplicationController
       # A ProviderMerchant is shared by every family whose transactions use it,
       # so changing its name or website converts it to a FamilyMerchant for this
       # family only; editing the shared row would change it for all of them.
-      if provider_merchant_customized?
+      if @merchant.customized_by?(merchant_params)
         @family_merchant = @merchant.convert_to_family_merchant_for(Current.family, merchant_params)
         respond_to do |format|
           format.html { redirect_to family_merchants_path, notice: t(".converted_success") }
@@ -161,14 +161,6 @@ class FamilyMerchantsController < ApplicationController
       @merchant = Current.family.merchants.find_by(id: params[:id]) ||
                   Current.family.assigned_merchants.find(params[:id])
       @family_merchant = @merchant # For backwards compatibility with views
-    end
-
-    def provider_merchant_customized?
-      name_changed = merchant_params[:name].present? && merchant_params[:name] != @merchant.name
-      website_changed = merchant_params.key?(:website_url) &&
-        merchant_params[:website_url].to_s.strip != @merchant.website_url.to_s
-
-      name_changed || website_changed
     end
 
     def updated_merchant_return_path

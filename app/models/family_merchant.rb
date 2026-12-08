@@ -2,6 +2,7 @@ class FamilyMerchant < Merchant
   COLORS = %w[#e99537 #4da568 #6471eb #db5a54 #df4e92 #c44fe9 #eb5429 #61c9ea #805dee #6ad28a]
   LOGO_CONTENT_TYPES = %w[image/jpeg image/png image/webp].freeze
   LOGO_MAX_SIZE = 5.megabytes
+  COLOR_FORMAT = /\A#[0-9A-Fa-f]{6}\z/
 
   belongs_to :family
 
@@ -11,7 +12,7 @@ class FamilyMerchant < Merchant
   before_save :generate_logo_url_from_website, if: :should_generate_logo?
   after_save :purge_logo, if: -> { remove_logo && !attachment_changes.key?("logo") }
 
-  validates :color, presence: true, format: { with: /\A#[0-9A-Fa-f]{6}\z/ }
+  validates :color, presence: true, format: { with: COLOR_FORMAT }
   validates :name, uniqueness: { scope: :family }
   validate :logo_is_small_image, if: -> { logo.attached? }
 
@@ -62,7 +63,7 @@ class FamilyMerchant < Merchant
     end
 
     def valid_hex_color?
-      color.present? && color.match?(/\A#[0-9A-Fa-f]{6}\z/)
+      color.present? && color.match?(COLOR_FORMAT)
     end
 
     def should_generate_logo?

@@ -8,6 +8,20 @@ class ProviderMerchantTest < ActiveSupport::TestCase
     @provider_merchant = ProviderMerchant.create!(name: "Acme Synced", source: "plaid")
   end
 
+  test "customized_by? is true only for a name or website change" do
+    @provider_merchant.update!(website_url: "acme.example")
+
+    assert @provider_merchant.customized_by?({ name: "Acme Local" })
+    assert @provider_merchant.customized_by?({ website_url: "acme.test" })
+    assert @provider_merchant.customized_by?({ website_url: "" }), "a submitted blank website clears it"
+
+    assert_not @provider_merchant.customized_by?({})
+    assert_not @provider_merchant.customized_by?({ name: "Acme Synced" })
+    assert_not @provider_merchant.customized_by?({ name: "" })
+    assert_not @provider_merchant.customized_by?({ website_url: " acme.example " })
+    assert_not @provider_merchant.customized_by?({ color: "#4da568" })
+  end
+
   # Regression: issue #1977. Converting a synced merchant to a family merchant
   # reassigns merchant_id via update_all; the entries must be flagged so the
   # next provider sync doesn't revert the conversion.

@@ -72,6 +72,17 @@ class ProviderMerchant < Merchant
     end
   end
 
+  # Whether submitted edits would change what this family sees (name or
+  # website). Only those require a family-specific copy; the shared row is
+  # never edited. A submitted blank website counts as a change when one is set.
+  def customized_by?(attributes)
+    name_changed = attributes[:name].present? && attributes[:name] != name
+    website_changed = attributes.key?(:website_url) &&
+      attributes[:website_url].to_s.strip != website_url.to_s
+
+    name_changed || website_changed
+  end
+
   # Convert this ProviderMerchant to a FamilyMerchant for a specific family.
   # Only affects transactions belonging to that family.
   # Returns the newly created FamilyMerchant.
