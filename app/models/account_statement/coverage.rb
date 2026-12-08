@@ -177,17 +177,19 @@ class AccountStatement::Coverage
       end
     end
 
+    # Consecutive statements often share their boundary day, so only a shared
+    # span of more than one day, or an identical period, is an overlap.
     def overlapping_statements?(statements)
       statements.combination(2).any? do |a, b|
-        a.period_start_on <= b.period_end_on &&
-          b.period_start_on <= a.period_end_on
+        shared_days = ([ a.period_end_on, b.period_end_on ].min - [ a.period_start_on, b.period_start_on ].max).to_i + 1
+        shared_days > 1 || (a.period_start_on == b.period_start_on && a.period_end_on == b.period_end_on)
       end
     end
 
     def balance_lookup
       @balance_lookup ||= begin
         currencies = linked_statement_scope.map(&:statement_currency).compact.uniq
-        dates = linked_statement_scope.flat_map { |statement| [ statement.period_start_on, statement.period_end_on ] }.compact.uniq
+        dates = linked_statement_scope.flat_map(&:balance_window_dates).uniq
         balances = if currencies.any? && dates.any?
           account.balances.where(currency: currencies, date: dates).to_a
         else

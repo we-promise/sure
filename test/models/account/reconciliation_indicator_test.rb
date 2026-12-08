@@ -42,6 +42,20 @@ class Account::ReconciliationIndicatorTest < ActiveSupport::TestCase
     assert_equal :matched, Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
   end
 
+  test "is matched when the closing balance is the ledger's the day after the period" do
+    Account.stubs(:manual).returns(Account.where.not(id: @account.id))
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2026-01-18,190\n")
+    )
+    statement.update!(period_start_on: Date.new(2025, 10, 18), period_end_on: Date.new(2026, 1, 17), closing_balance: 290)
+    @account.balances.create!(date: Date.new(2026, 1, 17), balance: 100, currency: @account.currency, cash_inflows: 100)
+    @account.balances.create!(date: Date.new(2026, 1, 18), balance: 290, currency: @account.currency, start_cash_balance: 100, cash_inflows: 190)
+
+    assert_equal :matched, Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
+  end
+
   test "needs attention for an unreconciled transaction after a matched statement period" do
     Account.stubs(:manual).returns(Account.where.not(id: @account.id))
     period_end = Date.new(2026, 1, 31)

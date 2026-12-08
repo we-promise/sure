@@ -67,7 +67,7 @@ class Account::ReconciliationIndicator
         return {} if statements.empty?
 
         account_ids = statements.map(&:account_id)
-        dates = statements.flat_map { |statement| [ statement.period_start_on, statement.period_end_on ] }.compact.uniq
+        dates = statements.flat_map(&:balance_window_dates).uniq
         currencies = statements.map(&:statement_currency).compact.uniq
 
         Balance.where(account_id: account_ids, date: dates, currency: currencies).index_by do |balance|

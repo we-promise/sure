@@ -311,6 +311,24 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "button", text: I18n.t("account_statements.show.unlink"), count: 0
   end
 
+  test "statement detail names the ledger day a balance matched" do
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: @account,
+      file: uploaded_file(filename: "boundary_statement.csv", content_type: "text/csv")
+    )
+    statement.update!(period_start_on: Date.new(2025, 10, 18), period_end_on: Date.new(2026, 1, 17), closing_balance: 290)
+    @account.balances.where(date: [ Date.new(2026, 1, 17), Date.new(2026, 1, 18) ]).delete_all
+    @account.balances.create!(date: Date.new(2026, 1, 17), balance: 100, currency: "USD", cash_inflows: 100)
+    @account.balances.create!(date: Date.new(2026, 1, 18), balance: 290, currency: "USD", start_cash_balance: 100, cash_inflows: 190)
+
+    get account_statement_url(statement)
+
+    assert_response :success
+    assert_select "dt", text: I18n.t("account_statements.show.ledger_date")
+    assert_select "dd", text: I18n.l(Date.new(2026, 1, 18), format: :long)
+  end
+
   test "metadata form does not expose account select for managers" do
     statement = AccountStatement.create_from_upload!(
       family: @account.family,
