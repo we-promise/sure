@@ -23,6 +23,10 @@ nl:
       operator_subtract: "Aftrekken"
       operator_multiply: "Vermenigvuldigen"
       operator_divide: "Delen"
+      operator_equals: Berekenen
+      calculator_show: Rekenmachine tonen
+      calculator_hide: Rekenmachine verbergen
+      expression_placeholder: "bijv. %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: "Wisselkoers berekenen"
       convert_tab: "Omrekenen met wisselkoers"

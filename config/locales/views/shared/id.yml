@@ -23,6 +23,10 @@ id:
       operator_subtract: Kurang
       operator_multiply: Kali
       operator_divide: Bagi
+      operator_equals: Hitung
+      calculator_show: Tampilkan kalkulator
+      calculator_hide: Sembunyikan kalkulator
+      expression_placeholder: "mis. %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: Hitung kurs valas
       convert_tab: Konversi dengan kurs valas
@@ -63,3 +67,11 @@ id:
         stale_heartbeat: "Worker Sidekiq tidak melaporkan heartbeat baru-baru ini. Proses mungkin macet atau berhenti."
         ai_queues_not_polled: "Tidak ada worker yang memproses antrean AI (obrolan, deteksi merchant, kategorisasi). Pastikan worker memuat config/sidekiq.yml."
         queue_backed_up: "Tugas terlama dalam antrean telah menunggu melebihi batas latensi. Worker aktif tetapi tertinggal."
+    exchange_rate_notes:
+      missing:
+        one: "Belum ada nilai tukar dari %{currencies} ke %{currency} yang tersimpan, sehingga beberapa total mungkin tidak menyertakan jumlah dalam %{currencies}."
+        other: "Belum ada nilai tukar dari %{currencies} ke %{currency} yang tersimpan, sehingga beberapa total mungkin tidak menyertakan jumlah dalam mata uang tersebut."
+      stale:
+        one: "Nilai tukar terbaru ke %{currency} sudah kedaluwarsa: %{rates}. Total hari ini menggunakannya."
+        other: "Nilai tukar terbaru ke %{currency} sudah kedaluwarsa: %{rates}. Total hari ini menggunakannya."
+      stale_rate: "%{from} dari %{date}"
