@@ -177,4 +177,68 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_not result[:success]
     assert_equal 1, result[:failed]
   end
+
+  test "a card authorization left pending long ago is not imported" do
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_transaction) { |**opts| recorded << opts[:external_id]; true }
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    card.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    purchase = "2024-11-27T21:11:00.000Z"
+    card.stubs(:raw_transactions_payload).returns([
+      { "id" => "whole", "amount" => 299, "status" => "PENDING", "date" => purchase,
+        "creditCardMetadata" => { "purchaseDate" => purchase, "installmentNumber" => 1, "totalInstallments" => 6 } },
+      { "id" => "first", "amount" => 49.85, "status" => "POSTED", "date" => purchase,
+        "creditCardMetadata" => { "purchaseDate" => purchase, "installmentNumber" => 1, "totalInstallments" => 6, "billId" => "b1" } },
+      { "id" => "recent", "amount" => 30, "status" => "PENDING", "date" => 2.days.ago.iso8601 },
+      { "id" => "on-bill", "amount" => 40, "status" => "PENDING", "date" => 40.days.ago.iso8601,
+        "creditCardMetadata" => { "billPostDate" => 5.days.from_now.to_date.iso8601 } }
+    ])
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+    Setting.stubs(:syncs_include_pending).returns(true)
+
+    PluggyAccount::Transactions::Processor.new(card).process
+
+    assert_equal %w[first recent on-bill], recorded
+  end
+
+  test "a bank transaction left pending is still imported" do
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_transaction) { |**opts| recorded << opts[:external_id]; true }
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    acct.stubs(:raw_transactions_payload).returns([
+      { "id" => "old", "amount" => 10, "status" => "PENDING", "date" => "2024-01-02" }
+    ])
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+    Setting.stubs(:syncs_include_pending).returns(true)
+
+    PluggyAccount::Transactions::Processor.new(acct).process
+
+    assert_equal %w[old], recorded
+  end
+
+  test "installments dated on the purchase move to the month of their bill" do
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    p = PluggyAccount::Transactions::Processor.new(card)
+    meta = ->(number, extra = {}) { { "creditCardMetadata" => { "purchaseDate" => "2024-11-27T21:11:00.000Z", "installmentNumber" => number, "totalInstallments" => 6 }.merge(extra) } }
+    stacked = Date.new(2024, 11, 29)
+
+    assert_equal stacked, p.send(:installment_date, meta.(1), stacked)
+    assert_equal Date.new(2024, 12, 27), p.send(:installment_date, meta.(2), stacked)
+    assert_equal Date.new(2025, 4, 27), p.send(:installment_date, meta.(6), stacked)
+
+    # Already in its month, or dated by its bill: kept.
+    assert_equal Date.new(2025, 1, 5), p.send(:installment_date, meta.(3), Date.new(2025, 1, 5))
+    assert_equal stacked, p.send(:installment_date, meta.(4, "billPostDate" => "2024-11-29"), stacked)
+  end
+
+  test "installment dates are left alone on bank accounts" do
+    p = PluggyAccount::Transactions::Processor.new(pluggy_accounts(:one))
+    data = { "creditCardMetadata" => { "purchaseDate" => "2024-11-27", "installmentNumber" => 3 } }
+    assert_equal Date.new(2024, 11, 29), p.send(:installment_date, data, Date.new(2024, 11, 29))
+  end
 end
