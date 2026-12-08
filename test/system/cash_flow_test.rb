@@ -120,7 +120,7 @@ class CashFlowTest < ApplicationSystemTestCase
     points = [ "#cashflow-preview [data-controller='preview-sankey-chart']", "#cashflow-sankey-chart [data-controller='sankey-chart']" ].map do |chart|
       page.evaluate_script(<<~JS)
         (() => {
-          const bar = Array.from(document.querySelector("#{chart}").querySelector("svg").querySelectorAll("g > path:not(.sankey-link)"))
+          const bar = Array.from(document.querySelector("#{chart}").querySelectorAll("svg g > path:not(.sankey-link)"))
             .find((path) => path.__data__?.name === "Sankey Fees");
           bar.scrollIntoView({ block: "center" });
           const box = bar.getBoundingClientRect();
