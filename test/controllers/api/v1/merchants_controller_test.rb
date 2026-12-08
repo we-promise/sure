@@ -3,6 +3,8 @@
 require "test_helper"
 
 class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
   setup do
     @user = users(:family_admin)
     @other_family_user = users(:empty)
@@ -312,6 +314,417 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "invalid_file_type", body["error"]
   end
 
+  # JSON create
+  test "create makes one merchant from a json object" do
+    assert_difference -> { @user.family.merchants.count }, 1 do
+      post api_v1_merchants_url,
+        params: { merchant: { name: "Corner Cafe", color: "#4da568", website_url: "cornercafe.example" } },
+        headers: api_headers(read_write_api_key),
+        as: :json
+    end
+
+    assert_response :created
+    body = JSON.parse(response.body)
+    assert_equal "Corner Cafe", body["name"]
+    assert_equal "FamilyMerchant", body["type"]
+    assert_equal "#4da568", body["color"]
+    assert_equal "cornercafe.example", body["website_url"]
+  end
+
+  test "create rejects a duplicate name in json" do
+    post api_v1_merchants_url,
+      params: { merchant: { name: merchants(:netflix).name } },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :unprocessable_entity
+    body = JSON.parse(response.body)
+    assert_equal "validation_failed", body["error"]
+    assert_not_empty body["errors"]
+  end
+
+  test "create returns 400 for an empty or malformed merchant object" do
+    [ {}, "Corner Cafe" ].each do |merchant|
+      post api_v1_merchants_url,
+        params: { merchant: merchant },
+        headers: api_headers(read_write_api_key),
+        as: :json
+
+      assert_response :bad_request
+      assert_equal "bad_request", JSON.parse(response.body)["error"]
+    end
+  end
+
+  test "create without a merchant object or a file still reports missing_file" do
+    [ {}, { name: "Bare Name" } ].each do |body|
+      assert_no_difference -> { @user.family.merchants.count } do
+        post api_v1_merchants_url, params: body, headers: api_headers(read_write_api_key), as: :json
+      end
+
+      assert_response :unprocessable_entity
+      assert_equal "missing_file", JSON.parse(response.body)["error"]
+    end
+  end
+
+  test "update requires the merchant object rather than bare attributes" do
+    patch api_v1_merchant_url(merchants(:netflix)), params: { name: "Bare" }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :bad_request
+    assert_equal "Netflix", merchants(:netflix).reload.name
+  end
+
+  test "create rejects an invalid color instead of picking a random one" do
+    assert_no_difference -> { @user.family.merchants.count } do
+      post api_v1_merchants_url,
+        params: { merchant: { name: "Colorful", color: "red" } },
+        headers: api_headers(read_write_api_key),
+        as: :json
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "create assigns a color when none or a blank one is given" do
+    post api_v1_merchants_url,
+      params: { merchant: { name: "Plain", color: "" } },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :created
+    assert_match FamilyMerchant::COLOR_FORMAT, JSON.parse(response.body)["color"]
+  end
+
+  test "create with both a file and a merchant object imports the file" do
+    post api_v1_merchants_url,
+      params: { file: csv_file("name\nFrom CSV"), merchant: { name: "From JSON" } },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :created
+    assert_equal 1, JSON.parse(response.body)["imported"]
+    assert @user.family.merchants.exists?(name: "From CSV")
+    assert_not @user.family.merchants.exists?(name: "From JSON")
+  end
+
+  test "create rejects json from a read-only key and from guests" do
+    post api_v1_merchants_url, params: { merchant: { name: "Nope" } }, headers: api_headers(read_only_api_key), as: :json
+    assert_response :forbidden
+
+    post api_v1_merchants_url, params: { merchant: { name: "Nope" } }, headers: api_headers(guest_api_key), as: :json
+    assert_response :forbidden
+  end
+
+  # Update
+  test "update changes a family merchant" do
+    merchant = merchants(:netflix)
+
+    patch api_v1_merchant_url(merchant),
+      params: { merchant: { name: "Netflix Premium", color: "#6471eb", website_url: "netflix.com" } },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal merchant.id, body["id"]
+    assert_equal "Netflix Premium", merchant.reload.name
+    assert_equal "#6471eb", merchant.color
+    assert_equal "netflix.com", merchant.website_url
+  end
+
+  test "update returns 422 for invalid attributes" do
+    patch api_v1_merchant_url(merchants(:netflix)),
+      params: { merchant: { name: merchants(:amazon).name } },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "update returns 400 without a usable merchant object" do
+    [ {}, { merchant: "Netflix" } ].each do |params|
+      patch api_v1_merchant_url(merchants(:netflix)), params: params, headers: api_headers(read_write_api_key), as: :json
+
+      assert_response :bad_request
+      assert_equal "bad_request", JSON.parse(response.body)["error"]
+    end
+  end
+
+  test "update rejects an invalid color and keeps the current one" do
+    merchant = merchants(:netflix)
+
+    patch api_v1_merchant_url(merchant), params: { merchant: { color: "not-a-color" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "#fd7f6f", merchant.reload.color
+  end
+
+  test "update ignores a blank color" do
+    merchant = merchants(:netflix)
+
+    patch api_v1_merchant_url(merchant), params: { merchant: { name: "Netflix", color: "" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :success
+    assert_equal "#fd7f6f", merchant.reload.color
+  end
+
+  test "update gives the family its own copy when renaming a provider merchant" do
+    provider_merchant = provider_merchant_on_family_transaction
+
+    patch api_v1_merchant_url(provider_merchant),
+      params: { merchant: { name: "Acme (ours)" } },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal "FamilyMerchant", body["type"]
+    assert_equal "Acme (ours)", body["name"]
+    assert_not_equal provider_merchant.id, body["id"]
+    assert_equal body["id"], transactions(:one).reload.merchant_id
+    assert_equal "Acme Synced", provider_merchant.reload.name
+  end
+
+  test "update gives the family its own copy when changing a provider merchant's website" do
+    provider_merchant = provider_merchant_on_family_transaction
+
+    patch api_v1_merchant_url(provider_merchant),
+      params: { merchant: { website_url: "acme.example" } },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal "FamilyMerchant", body["type"]
+    assert_equal "Acme Synced", body["name"]
+    assert_equal "acme.example", body["website_url"]
+    assert_nil provider_merchant.reload.website_url
+  end
+
+  test "update leaves a provider merchant alone when nothing family-visible changes" do
+    provider_merchant = provider_merchant_on_family_transaction
+
+    # Like the web UI, a color alone doesn't customize a shared merchant.
+    [ { name: provider_merchant.name }, { color: "#4da568" } ].each do |changes|
+      patch api_v1_merchant_url(provider_merchant),
+        params: { merchant: changes },
+        headers: api_headers(read_write_api_key),
+        as: :json
+
+      assert_response :success
+      body = JSON.parse(response.body)
+      assert_equal provider_merchant.id, body["id"]
+      assert_equal "ProviderMerchant", body["type"]
+      assert_equal provider_merchant.id, transactions(:one).reload.merchant_id
+    end
+  end
+
+  test "writes can't reach provider merchants the user can't see" do
+    only_other_family = ProviderMerchant.create!(name: "Elsewhere", source: "plaid")
+    other_account = @other_family_user.family.accounts.create!(
+      name: "Other Checking", balance: 0, currency: "USD", accountable: Depository.new
+    )
+    create_transaction(account: other_account, merchant: only_other_family)
+
+    in_unshared_account = ProviderMerchant.create!(name: "Admin Only", source: "plaid")
+    create_transaction(account: accounts(:investment), merchant: in_unshared_account)
+    member_key = ApiKey.create!(
+      user: users(:family_member), name: "Member Key", key: ApiKey.generate_secure_key, scopes: %w[read_write], source: "web"
+    )
+
+    [ [ only_other_family, read_write_api_key ], [ in_unshared_account, member_key ] ].each do |merchant, key|
+      patch api_v1_merchant_url(merchant), params: { merchant: { name: "Taken" } }, headers: api_headers(key), as: :json
+      assert_response :not_found
+
+      delete api_v1_merchant_url(merchant), headers: api_headers(key)
+      assert_response :not_found
+
+      post merge_api_v1_merchants_url,
+        params: { target_id: merchant.id, source_ids: [ merchants(:netflix).id ] },
+        headers: api_headers(key),
+        as: :json
+      assert_response :not_found
+    end
+  end
+
+  test "update returns 404 for another family's merchant" do
+    other = @other_family_user.family.merchants.create!(name: "Other Merchant")
+
+    patch api_v1_merchant_url(other), params: { merchant: { name: "Mine now" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :not_found
+    assert_equal "Other Merchant", other.reload.name
+  end
+
+  test "update requires a writable key and a non-guest user" do
+    patch api_v1_merchant_url(merchants(:netflix)), params: { merchant: { name: "X" } }, as: :json
+    assert_response :unauthorized
+
+    patch api_v1_merchant_url(merchants(:netflix)), params: { merchant: { name: "X" } }, headers: api_headers(read_only_api_key), as: :json
+    assert_response :forbidden
+
+    patch api_v1_merchant_url(merchants(:netflix)), params: { merchant: { name: "X" } }, headers: api_headers(guest_api_key), as: :json
+    assert_response :forbidden
+
+    assert_equal "Netflix", merchants(:netflix).reload.name
+  end
+
+  # Destroy
+  test "destroy deletes a family merchant and clears it from transactions" do
+    merchant = merchants(:amazon)
+    assert_equal merchant.id, transactions(:one).merchant_id
+
+    delete api_v1_merchant_url(merchant), headers: api_headers(read_write_api_key)
+
+    assert_response :no_content
+    assert_not Merchant.exists?(merchant.id)
+    assert_nil transactions(:one).reload.merchant_id
+  end
+
+  test "destroy only unlinks a provider merchant" do
+    provider_merchant = provider_merchant_on_family_transaction
+
+    delete api_v1_merchant_url(provider_merchant), headers: api_headers(read_write_api_key)
+
+    assert_response :no_content
+    assert ProviderMerchant.exists?(provider_merchant.id)
+    assert_nil transactions(:one).reload.merchant_id
+    assert FamilyMerchantAssociation.find_by(family: @user.family, merchant: provider_merchant).unlinked_at.present?
+  end
+
+  test "destroy returns 404 for another family's merchant" do
+    other = @other_family_user.family.merchants.create!(name: "Other Merchant")
+
+    delete api_v1_merchant_url(other), headers: api_headers(read_write_api_key)
+
+    assert_response :not_found
+    assert Merchant.exists?(other.id)
+  end
+
+  test "destroy requires a writable key and a non-guest user" do
+    delete api_v1_merchant_url(merchants(:netflix))
+    assert_response :unauthorized
+
+    delete api_v1_merchant_url(merchants(:netflix)), headers: api_headers(read_only_api_key)
+    assert_response :forbidden
+
+    delete api_v1_merchant_url(merchants(:netflix)), headers: api_headers(guest_api_key)
+    assert_response :forbidden
+
+    assert Merchant.exists?(merchants(:netflix).id)
+  end
+
+  # Merge
+  test "merge moves transactions to the target and deletes family sources" do
+    target = merchants(:netflix)
+    source = merchants(:amazon)
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: target.id, source_ids: [ source.id, target.id ] },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal 1, body["merged_count"]
+    assert_equal target.id, body["merchant"]["id"]
+    assert_equal target.id, transactions(:one).reload.merchant_id
+    assert_not Merchant.exists?(source.id)
+  end
+
+  test "merge keeps a provider merchant source for other families" do
+    provider_merchant = provider_merchant_on_family_transaction
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ provider_merchant.id ] },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :success
+    assert ProviderMerchant.exists?(provider_merchant.id)
+    assert_equal merchants(:netflix).id, transactions(:one).reload.merchant_id
+  end
+
+  test "merge returns 404 for an unknown or foreign target" do
+    other = @other_family_user.family.merchants.create!(name: "Other Merchant")
+
+    [ SecureRandom.uuid, other.id ].each do |target_id|
+      post merge_api_v1_merchants_url,
+        params: { target_id: target_id, source_ids: [ merchants(:amazon).id ] },
+        headers: api_headers(read_write_api_key),
+        as: :json
+
+      assert_response :not_found
+    end
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
+  test "merge returns 422 without usable sources" do
+    other = @other_family_user.family.merchants.create!(name: "Other Merchant")
+
+    [ [], [ merchants(:netflix).id ], [ other.id ] ].each do |source_ids|
+      post merge_api_v1_merchants_url,
+        params: { target_id: merchants(:netflix).id, source_ids: source_ids },
+        headers: api_headers(read_write_api_key),
+        as: :json
+
+      assert_response :unprocessable_entity
+      assert_equal "invalid_merchants", JSON.parse(response.body)["error"]
+    end
+    assert Merchant.exists?(other.id)
+  end
+
+  test "merge requires a writable key and a non-guest user" do
+    params = { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] }
+
+    post merge_api_v1_merchants_url, params: params, as: :json
+    assert_response :unauthorized
+
+    post merge_api_v1_merchants_url, params: params, headers: api_headers(read_only_api_key), as: :json
+    assert_response :forbidden
+
+    post merge_api_v1_merchants_url, params: params, headers: api_headers(guest_api_key), as: :json
+    assert_response :forbidden
+
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
+  test "create returns 500 json when saving fails unexpectedly" do
+    FamilyMerchant.any_instance.stubs(:save).raises(StandardError, "boom")
+
+    post api_v1_merchants_url, params: { merchant: { name: "Y" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :internal_server_error
+    assert_equal "internal_server_error", JSON.parse(response.body)["error"]
+  end
+
+  test "update returns 500 json when saving fails unexpectedly" do
+    FamilyMerchant.any_instance.stubs(:update!).raises(StandardError, "boom")
+
+    patch api_v1_merchant_url(merchants(:netflix)), params: { merchant: { name: "X" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :internal_server_error
+  end
+
+  test "destroy returns 500 json when deleting fails unexpectedly" do
+    FamilyMerchant.any_instance.stubs(:destroy!).raises(StandardError, "boom")
+
+    delete api_v1_merchant_url(merchants(:netflix)), headers: api_headers(read_write_api_key)
+
+    assert_response :internal_server_error
+  end
+
+  test "merge returns 500 json when merging fails unexpectedly" do
+    Merchant::Merger.any_instance.stubs(:merge!).raises(StandardError, "boom")
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :internal_server_error
+  end
+
   private
 
     def auth_headers
@@ -336,6 +749,23 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
         scopes: %w[read],
         source: "mobile"
       )
+    end
+
+    def guest_api_key
+      @guest_api_key ||= ApiKey.create!(
+        user: family_guest,
+        name: "Test Guest Key",
+        key: ApiKey.generate_secure_key,
+        scopes: %w[read_write],
+        source: "web"
+      )
+    end
+
+    # A synced (shared) merchant on one of this family's transactions.
+    def provider_merchant_on_family_transaction
+      ProviderMerchant.create!(name: "Acme Synced", source: "plaid").tap do |provider_merchant|
+        transactions(:one).update!(merchant: provider_merchant)
+      end
     end
 
     def api_headers(api_key)
