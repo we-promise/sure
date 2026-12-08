@@ -253,8 +253,8 @@ class Provider::PluggyTest < ActiveSupport::TestCase
   # Defensive cap: even if cursors never repeat and never go blank, the loop
   # must bound memory. MAX_TRANSACTION_PAGES is temporarily lowered to 3 (manual
   # const swap — this project's mocha/minitest load does not expose stub_const)
-  # and only 3 pages are stubbed: a 4th call (cap regression) raises a mocha
-  # expectation error, failing this test, so the cap stays enforced.
+  # and exactly 3 page reads are expected: a 4th (cap regression) is an
+  # unexpected invocation, so the repeated-cursor guard cannot pass it instead.
   test "get_account_transactions fails at MAX_TRANSACTION_PAGES instead of returning part of the history" do
     original = Provider::Pluggy.const_get(:MAX_TRANSACTION_PAGES)
     begin
@@ -263,7 +263,7 @@ class Provider::PluggyTest < ActiveSupport::TestCase
       p1 = { "results" => [ { "id" => "t1" } ], "next" => "c1" }.with_indifferent_access
       p2 = { "results" => [ { "id" => "t2" } ], "next" => "c2" }.with_indifferent_access
       p3 = { "results" => [ { "id" => "t3" } ], "next" => "c3" }.with_indifferent_access
-      Provider::Pluggy.stubs(:page_transactions).returns(p1, p2, p3)
+      Provider::Pluggy.expects(:page_transactions).times(3).returns(p1, p2, p3)
       error = assert_raises(Provider::Pluggy::Error) do
         Provider::Pluggy.get_account_transactions(account_id: "ac", client_id: "c", client_secret: "s")
       end
