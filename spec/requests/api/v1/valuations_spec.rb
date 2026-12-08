@@ -36,6 +36,7 @@ RSpec.describe 'API V1 Valuations', type: :request do
   let(:account) do
     Account.create!(
       family: family,
+      owner: user,
       name: 'Investment Account',
       balance: 10000,
       currency: 'USD',
@@ -58,6 +59,30 @@ RSpec.describe 'API V1 Valuations', type: :request do
   let!(:valuation) { valuation_entry.entryable }
   let!(:valuation_id) { valuation_entry.id }
 
+  let(:read_only_valuation_id) do
+    owner = family.users.create!(
+      email: 'api-owner@example.com',
+      password: 'password123',
+      password_confirmation: 'password123'
+    )
+    shared_account = Account.create!(
+      family: family,
+      owner: owner,
+      name: 'Shared Savings',
+      balance: 1000,
+      currency: 'USD',
+      accountable: Depository.create!
+    )
+    shared_account.account_shares.create!(user: user, permission: 'read_only', include_in_finances: true)
+    shared_account.entries.create!(
+      name: 'Shared Reconciliation',
+      date: Date.current,
+      amount: 1000,
+      currency: 'USD',
+      entryable: Valuation.new(kind: 'reconciliation')
+    ).id
+  end
+
   path '/api/v1/valuations' do
     get 'List valuations' do
       tags 'Valuations'
@@ -65,15 +90,14 @@ RSpec.describe 'API V1 Valuations', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
-      parameter name: :account_id, in: :query, required: false, description: 'Filter by account ID',
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
+      parameter name: :account_id, in: :query, required: false, description: 'Filter by account ID. Must be a UUID; anything else returns 422.',
                 schema: { type: :string, format: :uuid }
       parameter name: :start_date, in: :query, required: false,
-                description: 'Filter valuations from this date',
+                description: 'Filter valuations on or after this date (YYYY-MM-DD; anything else returns 422)',
                 schema: { type: :string, format: :date }
       parameter name: :end_date, in: :query, required: false,
-                description: 'Filter valuations until this date',
+                description: 'Filter valuations on or before this date (YYYY-MM-DD; anything else returns 422)',
                 schema: { type: :string, format: :date }
 
       response '200', 'valuations listed' do
@@ -122,17 +146,15 @@ RSpec.describe 'API V1 Valuations', type: :request do
               amount: { type: :number, description: 'Valuation amount (required)' },
               date: { type: :string, format: :date, description: 'Valuation date (required)' },
               notes: { type: :string, description: 'Additional notes' },
-              upsert: {
-                type: :boolean,
-                description: 'Nested alternative to the top-level response-status flag. Top-level upsert takes precedence when both are provided.'
-              }
+              upsert: API_STRICT_FLAG_SCHEMA.merge(
+                description: 'Nested alternative to the top-level response-status flag. Top-level upsert takes precedence when both are provided. true or false (also 1 or 0, any case); null is the same as leaving it out; any other value returns 422.'
+              )
             },
             required: %w[account_id amount date]
           },
-          upsert: {
-            type: :boolean,
-            description: 'Response-status signal only. When true and a same-account same-date valuation exists before the request, the endpoint returns 200 OK instead of 201 Created. The underlying reconciliation write path is unchanged; this flag does not add duplicate-prevention or safe-retry guarantees beyond existing same-date reconciliation behavior.'
-          }
+          upsert: API_STRICT_FLAG_SCHEMA.merge(
+            description: 'Response-status signal only. When true and a same-account same-date valuation exists before the request, the endpoint returns 200 OK instead of 201 Created. The underlying reconciliation write path is unchanged; this flag does not add duplicate-prevention or safe-retry guarantees beyond existing same-date reconciliation behavior. true or false (also 1 or 0, any case); null is the same as leaving it out; any other value returns 422 and writes nothing.'
+          )
         },
         required: %w[valuation]
       }
@@ -319,6 +341,15 @@ RSpec.describe 'API V1 Valuations', type: :request do
             }
           }
         end
+
+        run_test!
+      end
+
+      response '403', 'account is shared with you without write access' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:id) { read_only_valuation_id }
+        let(:body) { { valuation: { notes: 'Not allowed' } } }
 
         run_test!
       end
