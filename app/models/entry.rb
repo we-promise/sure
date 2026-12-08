@@ -693,8 +693,12 @@ class Entry < ApplicationRecord
   # on both the entry and its entryable.
   #
   # @return [void]
+  # The transaction row is locked before the entry is written: auto-matching's
+  # displacement locks transactions, then entries, and the same order here
+  # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
     self.class.transaction do
+      entryable&.lock!
       update!(user_modified: false, import_locked: false, locked_attributes: {})
       entryable&.update!(locked_attributes: {})
     end
@@ -1112,7 +1116,11 @@ class Entry < ApplicationRecord
     end
 
     def create_split_part!(split_attrs, lock_attributes: false)
-      child_transaction = Transaction.new(**split_part_transaction_attributes(split_attrs), kind: entryable.try(:kind))
+      child_transaction = Transaction.new(
+        **split_part_transaction_attributes(split_attrs),
+        kind: entryable.try(:kind),
+        investment_activity_label: entryable.try(:investment_activity_label)
+      )
       if lock_attributes
         locked_at = Time.current
         child_transaction.locked_attributes = split_attrs.slice(:category_id, :merchant_id).compact_blank.keys.index_with { locked_at }
