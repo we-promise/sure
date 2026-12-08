@@ -191,6 +191,14 @@ There is one source at a time, `Setting.ai_config_source`:
 
 ## Known limits and follow-ups
 
+- **Onboarding (#5808 on `main`, #4776 open, tracked in #5837).** #5808's Tools/AI step writes
+  only user preferences and `users.ai_enabled`, so it works on 7a unchanged. Its setup warning
+  now points at the AI config file when that owns AI. #4776's per-family keys
+  (`family_ai_configurations`, a family-aware `Provider::Registry`, a live "Save and test" in the
+  request) conflict with 7a. Build #5837's per-family credentials on the `ai_*` tables instead,
+  as endpoints a family owns and a worker loads, test keys with a queued probe, and decide how
+  family endpoints combine with `AI_CONFIG`.
+
 - RubyLLM can't unset a price. A cleared rate goes back to the registry's (`Ai::PriceOverrides`).
   For a model the registry doesn't list, its calls record N/A until the process restarts.
 - Each AI worker's own digest (in its Sidekiq process info) and the "AI workers have different
