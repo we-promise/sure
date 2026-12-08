@@ -65,7 +65,6 @@ hu:
         external_status: Külső asszisztens végpontja
         external_configured: Konfigurálva
         external_not_configured: Nincs konfigurálva. Add meg az URL-t és a tokent alább, vagy állítsd be az EXTERNAL_ASSISTANT_URL és EXTERNAL_ASSISTANT_TOKEN környezeti változókat.
-        env_notice: "Az asszisztens típusa '%{type}'-ra van rögzítve az ASSISTANT_TYPE környezeti változó által."
         env_configured_external: Sikeresen konfigurálva környezeti változókon keresztül.
         url_label: Végpont URL
         url_placeholder: "https://a-te-agentszolgaltato-hosztod/v1/chat"

@@ -41,9 +41,6 @@ Sure/NoAiEnv:
     - "db/migrate/**/*"
     # allowlist
     - "app/controllers/settings/hostings_controller.rb"        # settings pages
-    - "app/models/ai_health.rb"                                 # health page
-    - "app/models/ai_health/probe.rb"                           # health probes
-    - "app/models/family/ai_settings.rb"                        # family settings
     - "app/models/provider/anthropic.rb"                        # chat
     - "app/models/provider/openai.rb"                           # chat
     - "app/models/provider/registry.rb"                         # chat

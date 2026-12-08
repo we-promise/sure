@@ -3,9 +3,8 @@
 # `shadow`, with a requester that rebuilds it from ids (`ai_shadow_generation`); `categorize` is
 # the only one that does.
 #
-# The rate is the family's (`effective_categorization_shadow_rate`, with
-# CATEGORIZATION_SHADOW_RATE over it), which is enough while categorize is the only feature with
-# a shadow.
+# The rate is the family's (`effective_categorization_shadow_rate`), which is enough while
+# categorize is the only feature with a shadow.
 module Ai::Shadow
   EVENT = "compare.ai_shadow".freeze
 

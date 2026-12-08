@@ -225,9 +225,10 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "ASSISTANT_TYPE in the environment decides the warning over the household setting" do
+  test "a household with the in-app assistant off sees it as unavailable" do
+    @family.update!(assistant_type: "mcp_only")
     with_self_hosting do
-      with_ai_configuration(settings: { openai_access_token: "sk-test" }, env: { ASSISTANT_TYPE: "mcp_only" }) do
+      with_ai_configuration(settings: { openai_access_token: "sk-test" }) do
         assert_builtin_warnings not_configured: false, unavailable: true
       end
     end

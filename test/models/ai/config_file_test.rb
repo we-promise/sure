@@ -114,6 +114,40 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     assert_equal %w[gpu], Ai::Config.current.endpoints.map(&:name)
   end
 
+  test "boot loads the saved settings with this worker's tuning ENV over them, as a hostings save does" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "https://gateway.example.test/v1"
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_MODEL" => "gpt-env")) do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      booted = Ai::Config::Structure.from_config(Ai::Config.from_tables)
+      Ai::ConfigReloadJob.perform_now
+
+      assert_equal :ui, Ai::Config.current.source
+      assert_equal "gpt-env", Ai::Config.current.routes_for(:categorize).first.model.name
+      assert_equal booted, Ai::Config::Structure.from_config(Ai::Config.from_tables)
+    end
+  ensure
+    Setting.openai_access_token = Setting.openai_uri_base = nil
+  end
+
+  test "a saved setting the tables refuse doesn't stop the worker, and leaves the tables as they were" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "gateway.example.test/v1"
+    before = Ai::Config::Structure.from_config(Ai::Config.from_tables)
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
+      assert_difference -> { DebugLogEntry.where(category: "ai").count } do
+        Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      end
+    end
+    assert_equal before, Ai::Config::Structure.from_config(Ai::Config.from_tables)
+  ensure
+    Setting.openai_access_token = Setting.openai_uri_base = nil
+  end
+
   test "boot without a file loads the deprecated ENV, and without either hands the tables to the UI" do
     Ai::ModelRegistry.stubs(:refresh!)
 

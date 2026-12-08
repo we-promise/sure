@@ -23,21 +23,35 @@ module Ai::ConfigFile
   # date. Run once per process, at startup (config/initializers/sidekiq.rb).
   def boot!(logger: Rails.logger)
     old_variables = Ai::LegacyEnvConfig.variables_set
+    if (dropped = Ai::LegacyEnvConfig.dropped_variables_set).any?
+      logger.warn("[Ai::ConfigFile] These AI environment variables are no longer read: #{dropped.join(", ")}. " \
+                  "See the upgrade notes in docs/hosting/ai.md.")
+    end
+    Setting.ai_legacy_env_variables = path.nil? && Ai::LegacyEnvConfig.configured_by_env? ? old_variables : []
     if (file = path)
       warn_ignored(logger, old_variables)
       Ai::ConfigLoader.load!(parse(file), source: :config_file)
-    elsif Ai::LegacyEnvConfig.configured_by_env?
-      logger.warn("[Ai::ConfigFile] AI is configured by deprecated environment variables (#{old_variables.join(", ")}). " \
-                  "Run `bin/rails ai:export_config > ai.yml` and mount it as AI_CONFIG, or remove them and set AI up in the UI.")
-      Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source: :legacy_env)
     else
-      warn_ignored(logger, old_variables)
-      unless Setting.ai_config_source == "ui"
-        Setting.ai_config_source = "ui"
-        Ai::Config.expire
+      if Ai::LegacyEnvConfig.configured_by_env?
+        logger.warn("[Ai::ConfigFile] AI is configured by deprecated environment variables (#{old_variables.join(", ")}). " \
+                    "Run `bin/rails ai:export_config > ai.yml` and mount it as AI_CONFIG, or remove them and set AI up in the UI.")
       end
+      load_settings!(logger:)
     end
     Ai::ModelRegistry.refresh!
+  end
+
+  # Loads the hostings page's settings, with this worker's deprecated AI ENV over them, as at boot
+  # and after each save (Ai::ConfigReloadJob), so both give one configuration. A saved value the
+  # tables refuse (an old release never checked its URLs) leaves them as they were, and says why.
+  def load_settings!(logger: Rails.logger)
+    source = Ai::LegacyEnvConfig.configured_by_env? ? :legacy_env : :ui
+    Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source:)
+  rescue Ai::Config::Structure::Invalid => e
+    logger.warn("[Ai::ConfigFile] The saved AI settings can't be loaded: #{e.message}. Fix them in Settings > Self-Hosting.")
+    DebugLogEntry.capture(category: "ai", level: "warn", source: "Ai::ConfigFile",
+                          message: "The saved AI settings can't be loaded: #{e.message}")
+    nil
   end
 
   # The structure the file at `file` describes. Raises Ai::Config::Structure::Invalid.
@@ -95,7 +109,6 @@ module Ai::ConfigFile
   def warn_ignored(logger, variables)
     return if variables.empty?
 
-    logger.warn("[Ai::ConfigFile] These AI environment variables are ignored: #{variables.join(", ")}. " \
-                "AI is configured #{path ? "by AI_CONFIG" : "in the UI"}.")
+    logger.warn("[Ai::ConfigFile] These AI environment variables are ignored: #{variables.join(", ")}. AI is configured by AI_CONFIG.")
   end
 end

@@ -50,7 +50,7 @@ class Setting < RailsSettings::Base
   # The PDF probes do a full extraction round trip, which cloud models often
   # can't finish inside the 5s default. Read via `AiHealth::Probe.timeout`,
   # which applies ENV > Setting > default precedence.
-  field :ai_health_probe_timeout, type: :integer, default: integer_from_env("AI_HEALTH_PROBE_TIMEOUT")
+  field :ai_health_probe_timeout, type: :integer
   # On, for one household on a local model with one worker process: the AI queues are taken in
   # lane order (Ai::LaneFetch), and each local model host has a gate where waiting requests go
   # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
@@ -66,6 +66,8 @@ class Setting < RailsSettings::Base
   # and the bound on a chat turn's rounds of tool calls.
   field :ai_config_source, type: :string, default: "ui"
   field :ai_config_digest, type: :string
+  # The deprecated AI variables the AI worker loaded, by name, so the web knows them.
+  field :ai_legacy_env_variables, type: :array, default: []
   field :vector_store_backend, type: :string
   field :ai_max_tool_rounds, type: :integer, default: 8
   # The RubyLLM version whose model registry is in ruby_llm_models (Ai::ModelRegistry).

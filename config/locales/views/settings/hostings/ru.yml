@@ -36,7 +36,6 @@ ru:
         disconnect_description: Удалите подключение внешнего ассистента и переключитесь обратно на встроенного ассистента.
         disconnect_title: Внешнее подключение
         env_configured_external: Успешно настроено через переменные окружения.
-        env_notice: Тип ассистента заблокирован на '%{type}' через переменную окружения ASSISTANT_TYPE.
         external_configured: Настроен
         external_not_configured: Не настроен. Введите URL и токен ниже или установите переменные окружения EXTERNAL_ASSISTANT_URL и EXTERNAL_ASSISTANT_TOKEN.
         external_status: Статус внешнего ассистента

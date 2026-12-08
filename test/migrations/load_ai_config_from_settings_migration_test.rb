@@ -33,6 +33,24 @@ class LoadAiConfigFromSettingsMigrationTest < ActiveSupport::TestCase
     assert_equal "ui", Setting.ai_config_source
   end
 
+  test "a token saved in plaintext, as releases before v0.7.0 did, is moved" do
+    Setting.create!(var: "openai_access_token", value: "sk-plaintext")
+    Setting.clear_cache
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }) { migrate }
+
+    assert_equal "sk-plaintext", Ai::Config.from_tables.endpoints.sole.api_key
+  end
+
+  test "a saved URL the tables refuse leaves them empty rather than stopping the upgrade" do
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "gateway.example.test/v1"
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }) { migrate }
+
+    assert_not AiEndpoint.exists?
+  end
+
   test "once Ai::LegacyEnvConfig is deleted, it skips and says so" do
     Setting.openai_access_token = "sk-stored"
     migration = LoadAiConfigFromSettings.new

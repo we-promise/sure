@@ -51,8 +51,6 @@ tr:
           geri dönün.
         disconnect_title: Harici bağlantı
         env_configured_external: Ortam değişkenleri aracılığıyla başarıyla yapılandırıldı.
-        env_notice: Asistan türü, ASSISTANT_TYPE ortam değişkeni aracılığıyla '%{type}'
-          olarak kilitlenmiştir.
         external_configured: Yapılandırıldı
         external_not_configured: Yapılandırılmamış. Aşağıya URL ve token girin veya
           EXTERNAL_ASSISTANT_URL ve EXTERNAL_ASSISTANT_TOKEN ortam değişkenlerini

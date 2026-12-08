@@ -12,6 +12,10 @@ class LoadAiConfigFromSettings < ActiveRecord::Migration[8.1]
     return unless Setting.where(var: legacy::SETTING_FIELDS.map(&:to_s)).exists?
 
     Ai::ConfigLoader.load!(legacy.structure(legacy::Inputs.stored), source: :ui)
+  rescue Ai::Config::Structure::Invalid => e
+    # An old release never checked a saved URL. Stopping here would stop the whole upgrade: the
+    # tables stay empty, and the admin saves the setting again once it's fixed.
+    say "AI settings saved in the UI were not moved: #{e.message}. Fix them in Settings > Self-Hosting."
   end
 
   def down

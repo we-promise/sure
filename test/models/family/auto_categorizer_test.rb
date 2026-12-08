@@ -8,12 +8,6 @@ class Family::AutoCategorizerTest < ActiveSupport::TestCase
     @family = families(:dylan_family)
     @account = @family.accounts.create!(name: "Rule test", balance: 100, currency: "USD", accountable: Depository.new)
     use_ai_routes
-    # The host's CATEGORIZATION_CONFIDENCE_THRESHOLD would override each test's family threshold.
-    @confidence_threshold = ENV.delete("CATEGORIZATION_CONFIDENCE_THRESHOLD")
-  end
-
-  teardown do
-    ENV["CATEGORIZATION_CONFIDENCE_THRESHOLD"] = @confidence_threshold if @confidence_threshold
   end
 
   test "auto-categorizes transactions" do

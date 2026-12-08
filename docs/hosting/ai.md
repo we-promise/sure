@@ -17,11 +17,11 @@ Sure has **two separate AI systems** that operate independently. Understanding t
 
 ### 1. Chat Assistant (conversational)
 
-The interactive chat where users ask questions about their finances. Routes through one of two backends, or is turned off:
+The interactive chat where users ask questions about their finances. Routes through one of two backends, or is turned off, as each family's assistant type says:
 
 - **Builtin** (default): Uses the LLM provider selected by `LLM_PROVIDER`: the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN` / `OPENAI_URI_BASE` / `OPENAI_MODEL`, the default) or the [native Anthropic provider](#anthropic-native). Calls Sure's function tools directly (get_accounts, get_transactions, etc.).
-- **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. Set `ASSISTANT_TYPE=external` as a global override, or configure each family's assistant type in Settings.
-- **None in app** (`mcp_only`): Removes the in-app chat for the household: the right-hand chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat. Bring your own agent and connect it through [MCP](mcp.md), which keeps working. Set `ASSISTANT_TYPE=mcp_only` to remove the chat for every family.
+- **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. Choose it as the family's assistant type in Settings.
+- **None in app** (`mcp_only`): Removes the in-app chat for the household: the right-hand chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat. Bring your own agent and connect it through [MCP](mcp.md), which keeps working.
 
 ### 2. Auto-Categorization and Merchant Detection (background)
 
@@ -29,11 +29,11 @@ Background jobs that classify transactions and detect merchants. These use the L
 
 ### What this means in practice
 
-| Setting | Chat assistant | Auto-categorization |
+| Assistant type | Chat assistant | Auto-categorization |
 |---------|---------------|---------------------|
-| `ASSISTANT_TYPE=builtin` (default) | Uses the LLM provider | Uses the LLM provider |
-| `ASSISTANT_TYPE=external` | Uses external agent | Still uses the LLM provider |
-| `ASSISTANT_TYPE=mcp_only` | None in app; connect your own agent via MCP | Unchanged; uses the configured categorization provider |
+| Builtin (default) | Uses the LLM provider | Uses the LLM provider |
+| External | Uses external agent | Still uses the LLM provider |
+| None in app (`mcp_only`) | None in app; connect your own agent via MCP | Unchanged; uses the configured categorization provider |
 
 If you use an external agent for chat, you still need an LLM provider configured (`OPENAI_ACCESS_TOKEN` or `ANTHROPIC_API_KEY`) for auto-categorization and merchant detection to work. The two systems are fully independent.
 
@@ -99,7 +99,7 @@ routes:
   categorize: [gpu/qwen3-8b, anthropic/claude-haiku-4-5]
 
 settings:
-  vector_store_backend: pgvector
+  vector_store_backend: pgvector   # with qdrant, QDRANT_URL and QDRANT_API_KEY stay environment variables
 ```
 
 Presets live in [`config/ai/presets`](../../config/ai/presets): `openai`, `anthropic`,
@@ -132,7 +132,21 @@ in a later release.
 
 Settings saved on the Self-Hosting page before this version were moved into the database
 by a migration, from the saved values alone; the environment of the container running
-the migration isn't read.
+the migration isn't read. Each AI worker then loads them again at startup, with its own
+AI environment variables over them, as a save on the page does. A saved value the database
+refuses (old releases didn't check URLs) is reported in the log and **Settings → Debug logs**,
+and leaves AI as it was until it's fixed on the page.
+
+**Upgrading: variables no longer read.** These are ignored whatever configures AI, and an
+AI worker names any it finds at startup:
+
+| Variable | Instead |
+| --- | --- |
+| `ASSISTANT_TYPE` | Each family's assistant type, in **Settings → Self-Hosting → AI Assistant** |
+| `CATEGORIZATION_CONFIDENCE_THRESHOLD`, `CATEGORIZATION_SHADOW_RATE` | Each family's values on the same page |
+| `AI_HEALTH_PROBE_TIMEOUT` | The AI check timeout in **Settings → Self-Hosting** |
+| `AI_HEALTH_PROBE_CACHE_TTL` | None: results are kept for 60 seconds |
+| `LLM_MAX_HISTORY_TOKENS`, `LLM_SYSTEM_PROMPT_RESERVE` | The model's `context_window` and `max_output_tokens` |
 
 ## Quickstart: OpenAI Token
 
@@ -586,7 +600,7 @@ This is useful when:
 - You want to keep LLM credentials and logic outside Sure entirely
 
 > [!IMPORTANT]
-> **Set `ASSISTANT_TYPE=external` to route all users to the external agent.** Without it, routing falls back to each family's `assistant_type` DB column (configurable per-family in the Settings UI), then defaults to `"builtin"`. If you want a global override that applies to every family regardless of their UI setting, set the env var. If you only want specific families to use the external agent, skip the env var and configure it per-family in Settings.
+> **Choose "External" as each family's assistant type to route its users to the external agent.** Without it, routing falls back to each family's `assistant_type` DB column (configurable per-family in the Settings UI), then defaults to `"builtin"`. If you want a global override that applies to every family regardless of their UI setting, set the env var. If you only want specific families to use the external agent, skip the env var and configure it per-family in Settings.
 
 > [!NOTE]
 > The external assistant handles **chat only**. Auto-categorization and merchant detection still use the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN`). See [Architecture: Two AI Pipelines](#architecture-two-ai-pipelines) for details.
@@ -613,7 +627,6 @@ Configure via the UI or environment variables:
 
 **Environment variables:**
 ```bash
-ASSISTANT_TYPE=external                          # Global override (or set per-family in UI)
 EXTERNAL_ASSISTANT_URL=https://your-agent/v1/chat/completions
 EXTERNAL_ASSISTANT_TOKEN=your-api-token
 EXTERNAL_ASSISTANT_AGENT_ID=main                 # Optional, defaults to "main"
@@ -684,7 +697,6 @@ curl -X POST https://your-sure-instance/mcp \
 [OpenClaw](https://github.com/openclaw/openclaw) is an AI agent gateway that exposes agents as OpenAI-compatible endpoints. If your agent runs behind OpenClaw, configure it like this:
 
 ```bash
-ASSISTANT_TYPE=external
 EXTERNAL_ASSISTANT_URL=http://your-openclaw-host:18789/v1/chat/completions
 EXTERNAL_ASSISTANT_TOKEN=your-gateway-token
 EXTERNAL_ASSISTANT_AGENT_ID=your-agent-name
@@ -794,7 +806,6 @@ Use `EXTERNAL_ASSISTANT_ALLOWED_EMAILS` to restrict which users can use the exte
 
 ```yaml
 x-rails-env: &rails_env
-  ASSISTANT_TYPE: external
   EXTERNAL_ASSISTANT_URL: https://your-agent/v1/chat/completions
   EXTERNAL_ASSISTANT_TOKEN: your-api-token
   MCP_API_TOKEN: your-mcp-token          # For agent callback
@@ -1241,9 +1252,8 @@ context_window - max_response_tokens - system_prompt_reserve
 The defaults are conservative:
 - `LLM_CONTEXT_WINDOW=2048`
 - `LLM_MAX_RESPONSE_TOKENS=512`
-- `LLM_SYSTEM_PROMPT_RESERVE=256`
 
-That leaves `1280` input tokens. On local or custom models, the fixed prompt can already exceed that budget once you include Sure's instructions, category taxonomy, and schema payloads.
+That leaves about `1500` input tokens. On local or custom models, the fixed prompt can already exceed that budget once you include Sure's instructions, category taxonomy, and schema payloads.
 
 **Fix:**
 ```bash
@@ -1319,12 +1329,7 @@ Restart `web` and `worker` after changing the environment variables, and make su
 
 **Check in order:**
 
-1. **Is external routing active?** Sure uses external mode when `ASSISTANT_TYPE=external` is set as an env var, OR when the family's `assistant_type` is set to "external" in Settings. Check what the pod sees:
-   ```bash
-   kubectl exec deploy/sure-web -c rails -- env | grep ASSISTANT_TYPE
-   kubectl exec deploy/sure-worker -c sidekiq -- env | grep ASSISTANT_TYPE
-   ```
-   If the env var is unset, check the family setting in the database or Settings UI.
+1. **Is external routing active?** Sure uses external mode when the family's assistant type is "External" in **Settings → Self-Hosting → AI Assistant**.
 
 2. **Can Sure reach the agent?** Test from inside the worker pod (use `sh -c` so the env var expands inside the pod, not locally):
    ```bash
@@ -1737,11 +1742,11 @@ endpoint**.
 
 Each result shows how long ago it was checked, and is kept for 60 seconds by
 default from the end of the run; after that the tab shows it as not checked until the checks run again.
-Set `AI_HEALTH_PROBE_CACHE_TTL` to keep results longer, and
-`AI_HEALTH_PROBE_TIMEOUT` to change the default five-second request timeout.
+Set the AI check timeout in **Settings → Self-Hosting** to change the default
+five-second request timeout.
 Five seconds is too short for a model running on CPU, such as llama.cpp without
 a GPU: the function-calling check can take 20 seconds there and shows as a
-timeout, so set `AI_HEALTH_PROBE_TIMEOUT=60` or more. The PDF checks give the
+timeout, so set the AI check timeout to 60 or more. The PDF checks give the
 model the same output limit an import does (`LLM_MAX_RESPONSE_TOKENS`, or
 `ANTHROPIC_MAX_TOKENS`), so a reasoning model has room to answer. Failed checks
 are written as system-wide entries in **Settings → Debug logs** and to
@@ -1825,15 +1830,9 @@ docker compose -f compose.example.ai.yml exec web bin/rails runner \
 
 Restart Sure after changing environment values so the new settings are present
 in both web and worker processes. If the embedding live check times out, raise
-the health-check probe timeout in the service environment:
-
-```bash
-AI_HEALTH_PROBE_TIMEOUT=180
-```
-
-If normal AI chat calls also time out, raise `OPENAI_REQUEST_TIMEOUT`
-separately; it controls OpenAI-compatible LLM requests, not the health-check
-probe budget.
+the AI check timeout in **Settings → Self-Hosting** (to 180, say). If normal
+embedding calls also time out, raise the embedding endpoint's own timeout; the
+AI check timeout bounds only the live checks.
 
 You can also check the adapter from the Rails console:
 
@@ -1885,7 +1884,6 @@ The External assistant delegates chat to a remote OpenAI-compatible agent gatewa
 Configure it in **Settings → Self-Hosting → AI Assistant**, or with:
 
 ```bash
-ASSISTANT_TYPE=external
 EXTERNAL_ASSISTANT_URL=https://your-agent-host/v1/chat/completions
 EXTERNAL_ASSISTANT_TOKEN=your-gateway-token # pipelock:ignore
 EXTERNAL_ASSISTANT_MODEL=openclaw/main

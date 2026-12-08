@@ -69,7 +69,6 @@ uk:
         external_status: Кінцева точка зовнішнього помічника
         external_configured: Налаштовано
         external_not_configured: Не налаштовано. Введіть URL-адресу та токен нижче або встановіть змінні середовища EXTERNAL_ASSISTANT_URL та EXTERNAL_ASSISTANT_TOKEN.
-        env_notice: "Тип помічника заблоковано на '%{type}' через змінну середовища ASSISTANT_TYPE."
         env_configured_external: Успішно налаштовано через змінні середовища.
         url_label: URL-адреса кінцевої точки
         url_placeholder: "https://your-agent-host/v1/chat"

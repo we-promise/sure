@@ -1,11 +1,7 @@
 <div class="space-y-4">
   <div>
     <h2 class="font-medium mb-1"><%= t(".title") %></h2>
-    <% if ENV["ASSISTANT_TYPE"].present? %>
-      <p class="text-sm text-secondary"><%= t(".env_notice", type: ENV["ASSISTANT_TYPE"]) %></p>
-    <% else %>
-      <p class="text-secondary text-sm mb-4"><%= t(".description") %></p>
-    <% end %>
+    <p class="text-secondary text-sm mb-4"><%= t(".description") %></p>
   </div>
 
   <% effective_type = Current.family.effective_assistant_type %>
@@ -28,8 +24,7 @@
                       effective_type
                     ),
                     { label: t(".type_label") },
-                    { disabled: ENV["ASSISTANT_TYPE"].present?,
-                      data: { "auto-submit-form-target": "auto" } } %>
+                    { data: { "auto-submit-form-target": "auto" } } %>
   <% end %>
   <% if effective_type == "mcp_only" %>
     <p class="text-sm text-secondary"><%= t(".mcp_only_help") %></p>
@@ -56,13 +51,13 @@
       <% end %>
     </div>
 
-    <% if ENV["EXTERNAL_ASSISTANT_URL"].present? && ENV["EXTERNAL_ASSISTANT_TOKEN"].present? %>
+    <% if Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_URL") && Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_TOKEN") %>
       <p class="text-sm text-secondary"><%= t(".env_configured_external") %></p>
     <% end %>
 
     <%# The endpoint and token are instance-wide Setting values. %>
     <% if local_assigns[:manages_instance_settings] %>
-      <% if Assistant::External.configured? && !ENV["EXTERNAL_ASSISTANT_URL"].present? %>
+      <% if Assistant::External.configured? && !Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_URL") %>
         <div class="flex items-center justify-between p-3 rounded-lg border border-primary">
           <div>
             <p class="text-sm font-medium text-primary"><%= t(".disconnect_title") %></p>
@@ -97,7 +92,7 @@
                             autocapitalize: "none",
                             spellcheck: "false",
                             inputmode: "url",
-                            disabled: ENV["EXTERNAL_ASSISTANT_URL"].present?,
+                            disabled: Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_URL"),
                             data: { "auto-submit-form-target": "auto" } %>
         <p class="text-xs text-secondary mt-1"><%= t(".url_help") %></p>
 
@@ -109,7 +104,7 @@
                                 autocapitalize: "none",
                                 spellcheck: "false",
                                 inputmode: "text",
-                                disabled: ENV["EXTERNAL_ASSISTANT_TOKEN"].present?,
+                                disabled: Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_TOKEN"),
                                 data: { "auto-submit-form-target": "auto" } %>
         <p class="text-xs text-secondary mt-1"><%= t(".token_help") %></p>
 
@@ -118,7 +113,7 @@
         <%= form.select :external_assistant_model,
                         options_for_select(model_options, selected_model),
                         { label: t(".agent_id_label"), include_blank: false },
-                        { aria: { required: true }, disabled: ENV["EXTERNAL_ASSISTANT_MODEL"].present? || model_options.empty?,
+                        { aria: { required: true }, disabled: Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_MODEL") || model_options.empty?,
                           data: { "auto-submit-form-target": "auto" } } %>
         <p class="text-xs text-secondary mt-1"><%= t(".agent_id_help") %></p>
         <% if @external_assistant_catalog_error.present? %>

@@ -11,14 +11,6 @@ class Family::AiSettingsTest < ActiveSupport::TestCase
     assert_not @family.chat_mode_external?
   end
 
-  test "ASSISTANT_TYPE still overrides the family's assistant type" do
-    @family.update!(assistant_type: "builtin")
-
-    with_env_overrides("ASSISTANT_TYPE" => "external") do
-      assert @family.chat_mode_external?
-    end
-  end
-
   test "the settings' constants and validations are still Family's" do
     assert_equal %w[builtin external mcp_only], Family::ASSISTANT_TYPES
 

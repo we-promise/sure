@@ -1,9 +1,7 @@
 <%
-  locked = ENV["CATEGORIZATION_PROVIDER"].present?
+  locked = Ai::LegacyEnvConfig.set?("CATEGORIZATION_PROVIDER")
   effective = effective_categorization_provider
   jev_active = effective == "jev"
-  threshold_locked = ENV["CATEGORIZATION_CONFIDENCE_THRESHOLD"].present?
-  shadow_locked = ENV["CATEGORIZATION_SHADOW_RATE"].present?
 %>
 
 <div class="space-y-3">
@@ -13,7 +11,7 @@
       <%= render DS::Pill.new(label: t(".preview_pill")) %>
     </div>
     <% if locked %>
-      <p class="text-sm text-secondary"><%= t(".env_notice", type: ENV["CATEGORIZATION_PROVIDER"]) %></p>
+      <p class="text-sm text-secondary"><%= t(".env_notice", type: effective) %></p>
     <% else %>
       <p class="text-secondary text-sm"><%= t(".description") %></p>
     <% end %>
@@ -83,13 +81,9 @@
                             in: 0..1,
                             step: 0.05,
                             value: Current.family.effective_categorization_confidence_threshold,
-                            disabled: threshold_locked,
                             data: { "auto-submit-form-target": "auto" } %>
     <% end %>
     <p class="text-xs text-secondary"><%= t(".confidence_threshold_help") %></p>
-    <% if threshold_locked %>
-      <p class="text-xs text-secondary"><%= t(".confidence_threshold_env_notice") %></p>
-    <% end %>
 
     <%# Names the host actually configured. Saying "sent to TypeSafe" would be
         wrong whenever a gateway is in front of it — the descriptions transit
@@ -118,13 +112,9 @@
                           in: 0..1,
                           step: 0.05,
                           value: Current.family.effective_categorization_shadow_rate,
-                          disabled: shadow_locked,
                           data: { "auto-submit-form-target": "auto" } %>
   <% end %>
   <p class="text-xs text-warning"><%= t(".shadow_rate_help") %></p>
-  <% if shadow_locked %>
-    <p class="text-xs text-secondary"><%= t(".shadow_rate_env_notice") %></p>
-  <% end %>
 
   <%= render "settings/hostings/categorization_shadow_results" %>
 </div>

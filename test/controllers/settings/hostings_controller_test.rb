@@ -11,7 +11,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     users(:family_admin).update!(role: :super_admin)
     sign_in users(:family_admin)
     # The host's categorization variables would lock the settings these tests save.
-    @categorization_env = %w[CATEGORIZATION_CONFIDENCE_THRESHOLD CATEGORIZATION_SHADOW_RATE].to_h { [ _1, ENV.delete(_1) ] }
 
     @provider = mock
     Provider::Registry.stubs(:get_provider).with(:twelve_data).returns(@provider)
@@ -33,7 +32,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
-    @categorization_env&.each { |name, value| ENV[name] = value if value }
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
     %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
@@ -1206,18 +1204,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "ignores assistant type update when ASSISTANT_TYPE env is set" do
-    with_self_hosting do
-      with_env_overrides("ASSISTANT_TYPE" => "external") do
-        patch settings_hosting_url, params: { family: { assistant_type: "external" } }
-
-        assert_redirected_to settings_hosting_url
-        # DB value should NOT change when env override is active
-        assert_equal "builtin", users(:family_admin).family.reload.assistant_type
-      end
-    end
-  end
-
   test "can turn the in-app assistant off" do
     with_self_hosting do
       patch settings_hosting_url, params: { family: { assistant_type: "mcp_only" } }
@@ -1650,29 +1636,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   ensure
     Setting.openai_request_timeout = nil
-  end
-
-  test "shows environment backed health check timeout when field is disabled" do
-    with_self_hosting do
-      Setting.ai_health_probe_timeout = 30
-
-      with_env_overrides("AI_HEALTH_PROBE_TIMEOUT" => "45") do
-        get settings_hosting_url
-
-        assert_response :success
-        assert_select "input[name='setting[ai_health_probe_timeout]'][value='45'][disabled='disabled']"
-      end
-
-      # A non-positive env value is ignored by the probes, so it must not lock the field either.
-      with_env_overrides("AI_HEALTH_PROBE_TIMEOUT" => "0") do
-        get settings_hosting_url
-
-        assert_response :success
-        assert_select "input[name='setting[ai_health_probe_timeout]'][value='30']:not([disabled])"
-      end
-    end
-  ensure
-    Setting.ai_health_probe_timeout = nil
   end
 
   test "can clear data only when admin" do

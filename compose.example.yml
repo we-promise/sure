@@ -80,6 +80,10 @@ x-rails-env: &rails_env
   # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
   LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
   LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
+  # AI configuration (deprecated form). These variables still work: the worker loads them
+  # into the database at boot, and every process reads it from there. The newer form is
+  # one AI config file on the worker: see AI_CONFIG under `worker:` below, and
+  # `bin/rails ai:export_config` to turn what you have into one (docs/hosting/ai.md).
   # NOTE: enabling OpenAI will incur costs when you use AI-related features in the app (chat, rules).  Make sure you have set appropriate spend limits on your account before adding this.
   OPENAI_ACCESS_TOKEN: ${OPENAI_ACCESS_TOKEN}
   OPENAI_MODEL: ${OPENAI_MODEL:-}
@@ -87,12 +91,6 @@ x-rails-env: &rails_env
   LLM_CONTEXT_WINDOW: ${LLM_CONTEXT_WINDOW:-}
   OPENAI_REQUEST_TIMEOUT: ${OPENAI_REQUEST_TIMEOUT:-60}
   OPENAI_SUPPORTS_STREAMING: ${OPENAI_SUPPORTS_STREAMING:-true}
-  # Health-check probes (System Health → AI Status → "Run checks") bound each
-  # probe call. Distinct from OPENAI_REQUEST_TIMEOUT, which bounds real LLM
-  # calls the app makes; the probe default is 5s. AI_HEALTH_PROBE_CACHE_TTL
-  # controls how long probe results are cached (default 60s).
-  AI_HEALTH_PROBE_TIMEOUT: ${AI_HEALTH_PROBE_TIMEOUT:-}
-  AI_HEALTH_PROBE_CACHE_TTL: ${AI_HEALTH_PROBE_CACHE_TTL:-}
   # Seconds the chat waits for an assistant response before showing a "no response"
   # error. This covers the whole turn, so its worst case is a sum:
   #   (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) * OPENAI_REQUEST_TIMEOUT
@@ -134,6 +132,10 @@ services:
     command: bundle exec sidekiq
     volumes:
       - app-storage:/rails/storage
+      # The AI config file, instead of the deprecated AI variables above: write it with
+      # `bin/rails ai:export_config > ai.yml` (or start from config/ai.example.yml), keep its
+      # keys as ${VAR} placeholders set here, and uncomment this line and AI_CONFIG below.
+      # - ./ai.yml:/rails/config/ai.yml:ro
     restart: unless-stopped
     depends_on:
       db:
@@ -145,6 +147,7 @@ services:
       - 1.1.1.1
     environment:
       <<: *rails_env
+      # AI_CONFIG: /rails/config/ai.yml
     networks:
       - sure_net
 

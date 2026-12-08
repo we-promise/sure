@@ -387,7 +387,7 @@ class Settings::HostingsController < ApplicationController
     Setting.external_assistant_token = nil
     Setting.external_assistant_model = nil
     Setting.external_assistant_agent_id = nil
-    Current.family.update!(assistant_type: "builtin") unless ENV["ASSISTANT_TYPE"].present?
+    Current.family.update!(assistant_type: "builtin")
     redirect_to settings_hosting_path, notice: t(".external_assistant_disconnected")
   rescue => e
     Rails.logger.error("[External Assistant] Disconnect failed: #{e.message}")
@@ -460,7 +460,7 @@ class Settings::HostingsController < ApplicationController
           model = nil
           reselect = true
         end
-      elsif connection_changed && model.present? && ENV["EXTERNAL_ASSISTANT_MODEL"].blank?
+      elsif connection_changed && model.present? && !Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_MODEL")
         available = begin
           external_assistant_model_ids(url, token)
         rescue Setting::ValidationError
@@ -508,7 +508,7 @@ class Settings::HostingsController < ApplicationController
     # that submits it is only rendered for opted-in users.
     def update_categorization_provider
       return unless hosting_params.key?(:categorization_provider)
-      return if ENV["CATEGORIZATION_PROVIDER"].present?
+      return if Ai::LegacyEnvConfig.set?("CATEGORIZATION_PROVIDER")
       return unless preview_features_enabled?
 
       provider = hosting_params[:categorization_provider].to_s
@@ -527,14 +527,14 @@ class Settings::HostingsController < ApplicationController
 
       updates = {}
 
-      if params[:family][:categorization_confidence_threshold].present? && ENV["CATEGORIZATION_CONFIDENCE_THRESHOLD"].blank?
+      if params[:family][:categorization_confidence_threshold].present?
         updates[:categorization_confidence_threshold] = unit_interval!(
           params[:family][:categorization_confidence_threshold],
           t("settings.hostings.categorization_provider_selector.confidence_threshold_label")
         )
       end
 
-      if params[:family][:categorization_shadow_rate].present? && ENV["CATEGORIZATION_SHADOW_RATE"].blank?
+      if params[:family][:categorization_shadow_rate].present?
         updates[:categorization_shadow_rate] = unit_interval!(
           params[:family][:categorization_shadow_rate],
           t("settings.hostings.categorization_provider_selector.shadow_rate_label")
@@ -557,7 +557,6 @@ class Settings::HostingsController < ApplicationController
 
     def update_assistant_type
       return unless params[:family].present? && params[:family][:assistant_type].present?
-      return if ENV["ASSISTANT_TYPE"].present?
 
       assistant_type = params[:family][:assistant_type]
       Current.family.update!(assistant_type: assistant_type) if Family::ASSISTANT_TYPES.include?(assistant_type)

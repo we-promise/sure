@@ -50,8 +50,6 @@ pl:
           z powrotem na asystenta wbudowanego.
         disconnect_title: Połączenie zewnętrzne
         env_configured_external: Pomyślnie skonfigurowano przez zmienne środowiskowe.
-        env_notice: Typ asystenta jest zablokowany na '%{type}' przez zmienną środowiskową
-          ASSISTANT_TYPE.
         external_configured: Skonfigurowany
         external_not_configured: Nieskonfigurowany. Wprowadź poniżej URL i token albo
           ustaw zmienne środowiskowe EXTERNAL_ASSISTANT_URL i EXTERNAL_ASSISTANT_TOKEN.

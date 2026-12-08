@@ -8,7 +8,6 @@ class Ai::ConfigReloadJob < ApplicationJob
   def perform
     return if Ai::ConfigFile.path || Setting.ai_config_source == "config_file"
 
-    source = Ai::LegacyEnvConfig.configured_by_env? ? :legacy_env : :ui
-    Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source:)
+    Ai::ConfigFile.load_settings!
   end
 end

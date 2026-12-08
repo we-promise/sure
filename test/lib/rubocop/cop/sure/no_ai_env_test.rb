@@ -19,7 +19,6 @@ class RuboCop::Cop::Sure::NoAiEnvTest < ActiveSupport::TestCase
   test "leaves other variables alone" do
     [
       'ENV["LANGFUSE_PUBLIC_KEY"]',
-      'ENV["AI_DEBUG_MODE"]',
       'ENV["HTTPS_PROXY"]',
       'ENV["RAILS_AI_MAX_THREADS"]',
       "ENV[name]",

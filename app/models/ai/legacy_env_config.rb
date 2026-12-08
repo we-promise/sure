@@ -48,6 +48,12 @@ class Ai::LegacyEnvConfig
   # ignored when the UI or the AI config file does.
   VARIABLE_PREFIXES = %w[OPENAI_ ANTHROPIC_ LLM_ JEV_ EMBEDDING_ VECTOR_STORE_ EXTERNAL_ASSISTANT_ ASSISTANT_].freeze
   OTHER_VARIABLES = %w[CATEGORIZATION_PROVIDER AI_RESPONSE_TIMEOUT].freeze
+  # Old AI variables nothing reads any more, whatever configures AI (upgrade notes in
+  # docs/hosting/ai.md).
+  DROPPED_VARIABLES = %w[
+    ASSISTANT_TYPE CATEGORIZATION_CONFIDENCE_THRESHOLD CATEGORIZATION_SHADOW_RATE AI_HEALTH_PROBE_TIMEOUT
+    AI_HEALTH_PROBE_CACHE_TTL LLM_MAX_HISTORY_TOKENS LLM_SYSTEM_PROMPT_RESERVE
+  ].freeze
 
   # The settings the hostings page saves and this reads, so the data migration knows an install
   # was configured in the UI.
@@ -67,8 +73,15 @@ class Ai::LegacyEnvConfig
   def self.configured_by_env?(env = ENV) = TRIGGER_VARIABLES.any? { env[_1].present? }
 
   def self.variables_set(env = ENV)
-    env.keys.select { |name| name.start_with?(*VARIABLE_PREFIXES) || OTHER_VARIABLES.include?(name) }.select { env[_1].present? }.sort
+    names = env.keys.select { |name| name.start_with?(*VARIABLE_PREFIXES) || OTHER_VARIABLES.include?(name) }
+    (names - DROPPED_VARIABLES).select { env[_1].present? }.sort
   end
+
+  def self.dropped_variables_set(env = ENV) = DROPPED_VARIABLES.select { env[_1].present? }
+
+  # Whether `name` is set here or, as the deprecated source, on the AI worker that loaded it: the
+  # web need not have the worker's environment.
+  def self.set?(name) = ENV[name].present? || Setting.ai_legacy_env_variables.include?(name)
 
   # Which model categorizes every family's transactions: CATEGORIZATION_PROVIDER, then the
   # instance's setting, else the LLM.

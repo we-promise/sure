@@ -88,7 +88,6 @@ es:
         external_status: Punto de conexión del asistente externo
         external_configured: Configurado
         external_not_configured: No configurado. Introduce la URL y el token a continuación, o define las variables de entorno EXTERNAL_ASSISTANT_URL y EXTERNAL_ASSISTANT_TOKEN.
-        env_notice: El tipo de asistente está fijado en '%{type}' mediante la variable de entorno ASSISTANT_TYPE.
         env_configured_external: Configurado correctamente mediante variables de entorno.
         url_label: URL del punto de conexión (Endpoint)
         url_placeholder: https://tu-agente-host/v1/chat
@@ -169,10 +168,8 @@ es:
         data_retention_proxied: Las descripciones e importes de las transacciones y los nombres de tus categorías se envían a %{host}, que los reenvía a TypeSafe. Revisa las políticas de retención de ambos proveedores antes de activarlo con datos reales.
         confidence_threshold_label: Confianza mínima (0–1)
         confidence_threshold_help: Por debajo de esta confianza no se aplica la categoría y la transacción queda sin categorizar, para que una ejecución posterior lo vuelva a intentar. No se descarta nada. Pon 0 para aplicar todas las respuestas.
-        confidence_threshold_env_notice: Bloqueado por la variable de entorno CATEGORIZATION_CONFIDENCE_THRESHOLD.
         shadow_rate_label: Tasa de comparación en la sombra (0–1)
         shadow_rate_help: Ejecuta el proveedor que NO has seleccionado junto al que sí, y registra en qué discrepan sin cambiar ninguna categoría. Duplica el gasto de API en cada categorización que muestrea. Pon 0 para desactivarlo.
-        shadow_rate_env_notice: Bloqueado por la variable de entorno CATEGORIZATION_SHADOW_RATE.
       categorization_shadow_results:
         shadow_results_heading: Comparación en la sombra
         shadow_results_empty: Aún no hay comparaciones registradas. Pon una tasa de comparación en la sombra mayor que 0 y ejecuta la categorización para obtener algunas.
@@ -223,7 +220,7 @@ es:
         ai_response_timeout_label: Tiempo de espera de respuesta en segundos (opcional)
         ai_response_timeout_help: "Predeterminado: 90. Solo se aplica al monitor de turno completo del chat, así que dimensiona este valor como una suma: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × tiempo de espera de solicitud, más el tiempo de ejecución de herramientas y cola. AI_RESPONSE_TIMEOUT sobrescribe este campo."
         ai_health_probe_timeout_label: Tiempo de espera de la comprobación en segundos (opcional)
-        ai_health_probe_timeout_help: 'Por defecto: 5. Solo se aplica a las comprobaciones de IA en vivo de Ajustes → Estado del sistema, nunca a las llamadas reales a la IA. Súbelo si las comprobaciones de PDF dan un tiempo de espera agotado con un modelo en la nube. AI_HEALTH_PROBE_TIMEOUT tiene prioridad sobre este campo.'
+        ai_health_probe_timeout_help: 'Por defecto: 5. Solo se aplica a las comprobaciones de IA en vivo de Ajustes → Estado del sistema, nunca a las llamadas reales a la IA. Súbelo si las comprobaciones de PDF dan un tiempo de espera agotado con un modelo en la nube.'
         title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance

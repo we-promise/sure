@@ -42,7 +42,8 @@ class ComposeExamplesTest < ActiveSupport::TestCase
   end
 
   test "the AI example's OpenClaw profile answers chat directly, in a session per chat" do
-    as_example("compose.example.ai.yml", "ASSISTANT_TYPE" => "external", "EXTERNAL_ASSISTANT_TOKEN" => "gateway-token") do
+    as_example("compose.example.ai.yml", "EXTERNAL_ASSISTANT_TOKEN" => "gateway-token") do
+      @user.family.update!(assistant_type: "external")
       endpoint = Ai.plan(:chat, family: @user.family, user: @user).route.endpoint
       assert endpoint.agent?
       assert_nil Ai::Transport::Http.proxy_for(endpoint.base_url), "openclaw is on NO_PROXY, so Pipelock's tunnel limit doesn't cut a slow first turn"

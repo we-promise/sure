@@ -63,19 +63,14 @@ class AiHealth
     # Seconds each probe request is allowed to run. Single source of truth:
     # both the probes (instance methods below) and AiHealth's System Health
     # reporting resolve the effective timeout through here so the two can
-    # never drift. Precedence: AI_HEALTH_PROBE_TIMEOUT > the Self-Hosting
-    # setting > DEFAULT_TIMEOUT, with non-positive values treated as unset.
+    # never drift. The Self-Hosting setting, else DEFAULT_TIMEOUT.
     def self.timeout
-      seconds = ENV["AI_HEALTH_PROBE_TIMEOUT"].to_s.strip.to_i
-      seconds = Setting.ai_health_probe_timeout.to_i unless seconds.positive?
+      seconds = Setting.ai_health_probe_timeout.to_i
       seconds.positive? ? seconds : DEFAULT_TIMEOUT
     end
 
-    # How long a result is kept (AI_HEALTH_PROBE_CACHE_TTL): the page shows "not checked" after.
-    def self.cache_ttl
-      seconds = ENV.fetch("AI_HEALTH_PROBE_CACHE_TTL", DEFAULT_CACHE_TTL.to_i).to_i
-      seconds.positive? ? seconds.seconds : DEFAULT_CACHE_TTL
-    end
+    # How long a result is kept: the page shows "not checked" after.
+    def self.cache_ttl = DEFAULT_CACHE_TTL
 
     # run: probe now, and keep the results for #store!. Otherwise each check answers with its
     # stored result, or not_checked, and no AI request is made.

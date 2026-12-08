@@ -113,6 +113,10 @@ x-rails-env: &rails_env
   HTTP_PROXY: "http://pipelock:8888"
   # Skip proxy for internal Docker network services (including ollama for local LLM calls)
   NO_PROXY: "db,redis,pipelock,ollama,openclaw,localhost,127.0.0.1"
+  # AI configuration (deprecated form). These variables still work: the worker loads them
+  # into the database at boot, and every process reads it from there. The newer form is
+  # one AI config file on the worker: see AI_CONFIG under `worker:` below, and
+  # `bin/rails ai:export_config` to turn what you have into one (docs/hosting/ai.md).
   # Ollama using OpenAI API compatible endpoints
   OPENAI_ACCESS_TOKEN: token-can-be-any-value-for-ollama
   OPENAI_MODEL: llama3.1:8b # Note: Use tool-enabled model
@@ -134,15 +138,10 @@ x-rails-env: &rails_env
   # tool-call limit error rather than a timeout.
   OPENAI_REQUEST_TIMEOUT: ${OPENAI_REQUEST_TIMEOUT:-300}
   OPENAI_SUPPORTS_STREAMING: ${OPENAI_SUPPORTS_STREAMING:-true}
-  # Health-check probes (System Health → AI Status → "Run checks") bound each
-  # probe call. Distinct from OPENAI_REQUEST_TIMEOUT, which bounds real LLM
-  # calls the app makes; the probe default is 5s. AI_HEALTH_PROBE_CACHE_TTL
-  # controls how long probe results are cached (default 60s).
-  AI_HEALTH_PROBE_TIMEOUT: ${AI_HEALTH_PROBE_TIMEOUT:-}
-  AI_HEALTH_PROBE_CACHE_TTL: ${AI_HEALTH_PROBE_CACHE_TTL:-}
   ASSISTANT_MAX_TOOL_CALL_ITERATIONS: ${ASSISTANT_MAX_TOOL_CALL_ITERATIONS:-2}
   AI_RESPONSE_TIMEOUT: ${AI_RESPONSE_TIMEOUT:-1200}
-  # Vector store — pgvector keeps all data local (requires pgvector/pgvector Docker image for db)
+  # Vector store — pgvector keeps all data local (requires pgvector/pgvector Docker image for db).
+  # For qdrant, QDRANT_URL and QDRANT_API_KEY stay environment variables, with either form.
   VECTOR_STORE_PROVIDER: pgvector
   EMBEDDING_URI_BASE: http://ollama:11434/v1
   EMBEDDING_MODEL: mxbai-embed-large
@@ -151,9 +150,8 @@ x-rails-env: &rails_env
   #  OPENAI_ACCESS_TOKEN: ${OPENAI_ACCESS_TOKEN}
   # External AI Assistant — delegates chat to a remote AI agent (e.g., OpenClaw).
   # The agent calls back to Sure's /mcp endpoint for financial data.
-  # Set EXTERNAL_ASSISTANT_URL + TOKEN to activate, then either set ASSISTANT_TYPE=external
-  # here (forces all families) or choose "External" in Settings > Self-Hosting > AI Assistant.
-  ASSISTANT_TYPE: ${ASSISTANT_TYPE:-}
+  # Set EXTERNAL_ASSISTANT_URL + TOKEN to activate, then choose "External" for each family in
+  # Settings > Self-Hosting > AI Assistant.
   EXTERNAL_ASSISTANT_URL: ${EXTERNAL_ASSISTANT_URL:-http://openclaw:18789/v1/chat/completions}
   EXTERNAL_ASSISTANT_TOKEN: ${EXTERNAL_ASSISTANT_TOKEN:-}
   EXTERNAL_ASSISTANT_AGENT_ID: ${EXTERNAL_ASSISTANT_AGENT_ID:-main}
@@ -373,6 +371,10 @@ services:
     command: bundle exec sidekiq
     volumes:
       - app-storage:/rails/storage
+      # The AI config file, instead of the deprecated AI variables above: write it with
+      # `bin/rails ai:export_config > ai.yml` (or start from config/ai.example.yml), keep its
+      # keys as ${VAR} placeholders set here, and uncomment this line and AI_CONFIG below.
+      # - ./ai.yml:/rails/config/ai.yml:ro
     restart: unless-stopped
     depends_on:
       db:
@@ -386,6 +388,7 @@ services:
       - 1.1.1.1
     environment:
       <<: *rails_env
+      # AI_CONFIG: /rails/config/ai.yml
     networks:
       - sure_net
 
