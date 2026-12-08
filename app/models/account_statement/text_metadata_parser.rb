@@ -358,25 +358,38 @@ class AccountStatement::TextMetadataParser
         next unless match
 
         rest = line[match.end(0)..]
-        next unless only_label_details?(rest[0...(rest =~ AMOUNT_PATTERN)])
+        details = label_details(rest[0...(rest =~ AMOUNT_PATTERN)])
+        next unless only_label_details?(details)
 
         amount = amounts_in(rest).first
-        return amount if amount
+        return with_label_currency(amount, details) if amount
         next if line.scan(BALANCE_LABEL_PATTERN).size > 1
 
         following = lines[(index + 1)..].find { |candidate| candidate.strip.present? }
         amount = following && amounts_in(following).first
-        return amount if amount
+        return with_label_currency(amount, details) if amount
       end
       nil
     end
 
-    # Between a label and its amount: the date it is stated for, punctuation,
-    # a currency code or a CR/DR marker.
-    def only_label_details?(text)
-      text.sub(LABEL_DATE, "").scan(/[[:alnum:]]+/).all? do |word|
+    # The text between a label and its amount without the date the balance is
+    # stated for ("(01.04.2026)", "on 3 Sep 21").
+    def label_details(text)
+      text.tr("()", "  ").sub(LABEL_DATE, "").sub(/\A[\s.:]*(?:on|at|as at)?[\s.:]*#{TWO_DIGIT_YEAR}/i, "")
+    end
+
+    # Between a label and its amount: punctuation, a currency code or a CR/DR
+    # marker.
+    def only_label_details?(details)
+      details.scan(/[[:alnum:]]+/).all? do |word|
         SIDES.key?(word.downcase) || (word.match?(/\A[A-Z]{3}\z/) && self.class.resolve_currency(word, nil).present?)
       end
+    end
+
+    # A currency code after the label ("Opening balance (ZAR): 15,149.45") is
+    # the currency of an amount that prints none.
+    def with_label_currency(amount, details)
+      amount.currency ? amount : amount.with(currency: details[/\b[A-Z]{3}\b/])
     end
 
     def amounts_in(text)

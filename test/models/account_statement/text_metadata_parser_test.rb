@@ -474,6 +474,43 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1254.76"), result.closing_balance
   end
 
+  test "does not read a label currency code as the statement's currency" do
+    same_line = "Opening balance (ZAR): 100.00\nClosing balance (ZAR): 200.00\n"
+    next_line = "Opening balance (ZAR)\n100.00\nClosing balance (ZAR)\n200.00\n"
+
+    assert_nil balances(AccountStatement::TextMetadataParser.parse(same_line), currency: "EUR")
+    assert_nil balances(AccountStatement::TextMetadataParser.parse(next_line), currency: "EUR")
+    assert_equal "ZAR", balances(AccountStatement::TextMetadataParser.parse(next_line), currency: "ZAR").currency
+  end
+
+  test "reads a balance whose label date is in brackets" do
+    text = "Opening balance (01.04.2026) £1,234.56\nClosing balance (30.04.2026) £2,000.00\n"
+
+    result = balances(AccountStatement::TextMetadataParser.parse(text), currency: "GBP")
+
+    assert_equal BigDecimal("1234.56"), result.opening_balance
+    assert_equal BigDecimal("2000.00"), result.closing_balance
+  end
+
+  test "reads a balance whose label is dated with a two-digit year" do
+    text = "Opening balance on 3 Sep 21 $1,250.00\nClosing balance on 1 Oct 21 $2,000.00\n"
+
+    result = card_balances(text, classification: "asset")
+
+    assert_equal BigDecimal("1250.00"), result.opening_balance
+    assert_equal BigDecimal("2000.00"), result.closing_balance
+  end
+
+  test "skips a transaction after a balance label dated with a two-digit year" do
+    text = <<~TEXT
+      OPENING BALANCE 3 Sep 21 $1,000.00
+      CLOSING BALANCE 3 Sep 21 TFR $0.20
+      CLOSING BALANCE 1 Oct 21 $2,000.00
+    TEXT
+
+    assert_equal BigDecimal("2000.00"), card_balances(text, classification: "asset").closing_balance
+  end
+
   TWO_DIGIT_YEAR_TEXT = <<~TEXT
     Period  3 Sep 21 - 1 Oct 21
     OPENING BALANCE  $1,250.00
