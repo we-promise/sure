@@ -559,16 +559,72 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
     assert_equal :internal, @family_scope.classify_ids([ in_leg.id ])[in_leg.id]
   end
 
-  # Entry#split! does not copy the activity label to the children it makes,
-  # so a child with no label of its own reads its parent's, in both forms.
   test "a split child without a label of its own takes its parent's in both forms" do
     dividend = create_labelled_transaction(account: @brokerage, label: "Dividend", amount: -100)
     labelled, unlabelled = dividend.split!([ { name: "Part one", amount: -60 }, { name: "Part two", amount: -40 } ])
     labelled.entryable.update!(investment_activity_label: "Fee")
+    unlabelled.entryable.update!(investment_activity_label: nil)
 
     assert_equal :income, @brokerage_scope.classify(unlabelled.reload)
     assert_equal :fee, @brokerage_scope.classify(labelled.reload), "a child's own label still wins"
     assert_equal({ labelled.id => :fee, unlabelled.id => :income }, @brokerage_scope.classify_ids([ labelled.id, unlabelled.id ]))
+  end
+
+  # A cash-only trade (qty 0) has no quantity sign to read, so its direction
+  # comes from the amount, as a transaction's does. A qty-0 Fee or Interest
+  # trade can be relabelled Withdrawal, Contribution or Transfer from the
+  # activity-label badge.
+  test "a zero-quantity external trade takes its direction from the amount" do
+    withdrawal = cash_only_trade(label: "Withdrawal", amount: 500)
+    contribution = cash_only_trade(label: "Contribution", amount: -500)
+    in_kind = create_portfolio_trade(account: @brokerage, qty: -10, price: 0, label: "Withdrawal")
+
+    sql = @family_scope.classify_ids([ withdrawal.id, contribution.id, in_kind.id ])
+
+    assert_equal :external_outflow, @family_scope.classify(withdrawal)
+    assert_equal :external_outflow, sql[withdrawal.id]
+    assert_equal :external_inflow, @family_scope.classify(contribution)
+    assert_equal :external_inflow, sql[contribution.id]
+    assert_equal :external_outflow, @family_scope.classify(in_kind)
+    assert_equal :external_outflow, sql[in_kind.id]
+  end
+
+  # The legs are in two accounts in scope, so only the security tells them
+  # apart from a pair: dropping the security from the match makes them
+  # internal.
+  test "a zero-quantity Transfer trade with no opposite leg in scope takes its direction from the amount" do
+    out_leg = cash_only_trade(label: "Transfer", amount: 500)
+    in_leg = cash_only_trade(label: "Transfer", amount: -500, security: create_portfolio_security, account: @ira)
+
+    sql = @family_scope.classify_ids([ out_leg.id, in_leg.id ])
+
+    assert_equal :external_outflow, @family_scope.classify(out_leg)
+    assert_equal :external_outflow, sql[out_leg.id]
+    assert_equal :external_inflow, @family_scope.classify(in_leg)
+    assert_equal :external_inflow, sql[in_leg.id]
+  end
+
+  # Zero is not negative, so a zero-quantity external trade with a zero amount reads as an outflow on both paths.
+  test "a zero-quantity external trade with a zero amount is an outflow" do
+    zero = cash_only_trade(label: "Withdrawal", amount: 0)
+
+    assert_equal :external_outflow, @family_scope.classify(zero)
+    assert_equal :external_outflow, @family_scope.classify_ids([ zero.id ])[zero.id]
+  end
+
+  # The opposite-leg match pairs on qty = -qty, which two qty-0 legs of the
+  # same security and day satisfy; they stay one internal movement.
+  test "two zero-quantity Transfer trades of one security on one day in scope are internal" do
+    security = create_portfolio_security
+    out_leg = cash_only_trade(label: "Transfer", amount: 500, security: security)
+    in_leg = cash_only_trade(label: "Transfer", amount: -500, security: security, account: @ira)
+
+    sql = @family_scope.classify_ids([ out_leg.id, in_leg.id ])
+
+    [ out_leg, in_leg ].each do |entry|
+      assert_equal :internal, @family_scope.classify(entry)
+      assert_equal :internal, sql[entry.id]
+    end
   end
 
   test "every activity label has a rule" do
@@ -805,6 +861,12 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
   end
 
   private
+    # A cash-only trade: qty 0 and price 0, with the money on the entry's
+    # amount (positive is money out).
+    def cash_only_trade(label:, amount:, account: @brokerage, security: create_portfolio_security)
+      create_portfolio_trade(account: account, security: security, qty: 0, price: 0, label: label).tap { |entry| entry.update!(amount: amount) }
+    end
+
     # One entry per contract row plus the shapes each provider writes, at
     # every position the classifier branches on.
     def build_corpus
