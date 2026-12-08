@@ -142,57 +142,6 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_includes recurring.errors[:occurrence_count], "must be greater than or equal to 0"
   end
 
-  test "identify_patterns_for creates recurring transactions for patterns with 3+ occurrences" do
-    # Create a series of transactions with same merchant and amount on similar days
-    # Use dates within the last 3 months: today, 1 month ago, 2 months ago
-    [ 0, 1, 2 ].each do |months_ago|
-      transaction = Transaction.create!(
-        merchant: @merchant,
-        category: categories(:food_and_drink)
-      )
-      @account.entries.create!(
-        date: months_ago.months.ago.beginning_of_month + 5.days,
-        amount: 15.99,
-        currency: "USD",
-        name: "Netflix Subscription",
-        entryable: transaction
-      )
-    end
-
-    assert_difference "@family.recurring_transactions.count", 1 do
-      RecurringTransaction.identify_patterns_for!(@family)
-    end
-
-    recurring = @family.recurring_transactions.last
-    assert_equal @merchant, recurring.merchant
-    assert_equal @account, recurring.account
-    assert_equal 15.99, recurring.amount
-    assert_equal "USD", recurring.currency
-    assert_equal "suggested", recurring.status
-    assert_equal 3, recurring.occurrence_count
-  end
-
-  test "identify_patterns_for does not create recurring transaction for less than 3 occurrences" do
-    # Create only 2 transactions
-    2.times do |i|
-      transaction = Transaction.create!(
-        merchant: @merchant,
-        category: categories(:food_and_drink)
-      )
-      @account.entries.create!(
-        date: (i + 1).months.ago.beginning_of_month + 5.days,
-        amount: 15.99,
-        currency: "USD",
-        name: "Netflix Subscription",
-        entryable: transaction
-      )
-    end
-
-    assert_no_difference "@family.recurring_transactions.count" do
-      RecurringTransaction.identify_patterns_for!(@family)
-    end
-  end
-
   test "calculate_next_expected_date handles end of month correctly" do
     recurring = @family.recurring_transactions.create!(
       account: @account,
@@ -447,56 +396,6 @@ class RecurringTransactionTest < ActiveSupport::TestCase
 
     assert_not recurring.valid?
     assert_includes recurring.errors[:base], "Either merchant or name must be present"
-  end
-
-  test "both merchant-based and name-based patterns can coexist" do
-    # Skip when schema enforces NOT NULL merchant_id (branch-specific behavior)
-    unless RecurringTransaction.columns_hash["merchant_id"].null
-      skip "merchant_id is NOT NULL in this schema; name-based patterns disabled"
-    end
-
-    # Create merchant-based pattern
-    [ 0, 1, 2 ].each do |months_ago|
-      transaction = Transaction.create!(
-        merchant: @merchant,
-        category: categories(:food_and_drink)
-      )
-      @account.entries.create!(
-        date: months_ago.months.ago.beginning_of_month + 5.days,
-        amount: 15.99,
-        currency: "USD",
-        name: "Netflix Subscription",
-        entryable: transaction
-      )
-    end
-
-    # Create name-based pattern (no merchant)
-    [ 0, 1, 2 ].each do |months_ago|
-      transaction = Transaction.create!(
-        category: categories(:one)
-      )
-      @account.entries.create!(
-        date: months_ago.months.ago.beginning_of_month + 1.days,
-        amount: 1200.00,
-        currency: "USD",
-        name: "Monthly Rent",
-        entryable: transaction
-      )
-    end
-
-    assert_difference "@family.recurring_transactions.count", 2 do
-      RecurringTransaction.identify_patterns_for!(@family)
-    end
-
-    # Verify both types exist
-    merchant_based = @family.recurring_transactions.where.not(merchant_id: nil).first
-    name_based = @family.recurring_transactions.where(merchant_id: nil).first
-
-    assert merchant_based.present?
-    assert_equal @merchant, merchant_based.merchant
-
-    assert name_based.present?
-    assert_equal "Monthly Rent", name_based.name
   end
 
   # Manual recurring transaction tests
@@ -1265,52 +1164,6 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     member_results = @family.recurring_transactions.accessible_by(member)
     assert_includes member_results, shared_recurring
     assert_not_includes member_results, unshared_recurring
-  end
-
-  test "identifier creates per-account patterns for same merchant on different accounts" do
-    account_a = accounts(:depository)
-    account_b = accounts(:credit_card)
-
-    # Create pattern on account A
-    [ 0, 1, 2 ].each do |months_ago|
-      transaction = Transaction.create!(
-        merchant: @merchant,
-        category: categories(:food_and_drink)
-      )
-      account_a.entries.create!(
-        date: months_ago.months.ago.beginning_of_month + 5.days,
-        amount: 15.99,
-        currency: "USD",
-        name: "Netflix Subscription",
-        entryable: transaction
-      )
-    end
-
-    # Create same pattern on account B
-    [ 0, 1, 2 ].each do |months_ago|
-      transaction = Transaction.create!(
-        merchant: @merchant,
-        category: categories(:food_and_drink)
-      )
-      account_b.entries.create!(
-        date: months_ago.months.ago.beginning_of_month + 5.days,
-        amount: 15.99,
-        currency: "USD",
-        name: "Netflix Subscription",
-        entryable: transaction
-      )
-    end
-
-    assert_difference "@family.recurring_transactions.count", 2 do
-      RecurringTransaction.identify_patterns_for!(@family)
-    end
-
-    recurring_a = @family.recurring_transactions.find_by(account: account_a, merchant: @merchant, amount: 15.99)
-    recurring_b = @family.recurring_transactions.find_by(account: account_b, merchant: @merchant, amount: 15.99)
-
-    assert recurring_a.present?
-    assert recurring_b.present?
-    assert_not_equal recurring_a, recurring_b
   end
 
   # ----- Recurring transfers (issue #895 / discussion #1224) -----

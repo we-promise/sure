@@ -1,13 +1,6 @@
 ---
 vi:
   pages:
-    feedback:
-      title: Phản hồi
-      heading: Để lại phản hồi
-      description: Hãy cho chúng tôi biết nếu bạn có bất kỳ phản hồi cụ thể nào. Bạn có thể đính kèm liên kết đến video hoặc ảnh chụp màn hình.
-      feature_request: Gửi yêu cầu tính năng
-      bug_report: Báo cáo lỗi
-      discuss: "Thảo luận về %{product} với người khác"
     intro:
       not_authorized: "Trang giới thiệu chỉ dành cho khách."
       welcome: "Chào mừng!"

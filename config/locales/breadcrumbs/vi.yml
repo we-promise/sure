@@ -9,7 +9,6 @@ vi:
     api_keys: Khóa API
     appearance: Giao diện
     appearances: Giao diện
-    bank_sync: Đồng bộ ngân hàng
     binance_items: Binance
     brex_items: Brex
     budget_categories: Danh mục ngân sách
@@ -54,14 +53,11 @@ vi:
     onboardings: Khởi đầu
     other_assets: Tài sản khác
     other_liabilities: Nợ khác
-    payments: Thanh toán
     pending_duplicate_merges: Xem xét trùng lặp
-    plaid_items: Plaid
     preferences: Tùy chọn
     profile: Thông tin hồ sơ
     profiles: Thông tin hồ sơ
     properties: Bất động sản
-    providers: Nhà cung cấp dịch vụ
     recurring_transactions: Định kỳ
     registrations: Đăng ký
     reports: Báo cáo

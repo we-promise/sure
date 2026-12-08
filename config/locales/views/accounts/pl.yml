@@ -25,18 +25,6 @@ pl:
       unlink_provider: Odłącz od dostawcy
     chart:
       data_not_available: Dane niedostępne dla wybranego okresu
-    confirm_unlink:
-      confirm_button: Potwierdź i odłącz
-      description_html: Zaraz odłączysz <strong>%{account_name}</strong> od <strong>%{provider_name}</strong>.
-        Konto zostanie przekształcone w konto ręczne.
-      title: Odłączyć konto od dostawcy?
-      warning_can_delete: Po odłączeniu będzie można usunąć konto, jeśli zajdzie taka
-        potrzeba
-      warning_manual_updates: Trzeba będzie ręcznie dodawać transakcje i aktualizować
-        salda
-      warning_no_sync: Konto nie będzie już synchronizować się automatycznie z dostawcą
-      warning_title: Co to oznacza
-      warning_transactions_kept: Wszystkie istniejące transakcje i salda zostaną zachowane
     create:
       success: Utworzono konto %{type}
     destroy:
@@ -81,19 +69,10 @@ pl:
         select: Wybierz
       import_accounts: Importuj konta
       method_selector:
-        connected_entry: Połącz konto
-        connected_entry_eu: Połącz konto z UE
-        link_with_provider: Połącz z %{provider}
-        lunchflow_entry: Połącz konto Lunch Flow
         manual_entry: Wprowadź saldo konta
         title: Jak chcesz je dodać?
       title: Co chcesz dodać?
     not_authorized: Nie masz uprawnień do zarządzania tym kontem
-    select_provider:
-      already_linked: Konto jest już połączone z dostawcą
-      description: Wybierz dostawcę, którego chcesz użyć do połączenia %{account_name}
-      no_providers: Obecnie nie skonfigurowano żadnych dostawców
-      title: Wybierz dostawcę do połączenia
     set_default:
       depository_only: Tylko konta gotówkowe i karty kredytowe mogą być ustawione
         jako domyślne.
@@ -217,11 +196,6 @@ pl:
       other_liability: Inne zobowiązania
       property: Nieruchomości
       vehicle: Pojazdy
-    unlink:
-      error: 'Nie udało się odłączyć konta: %{error}'
-      generic_error: Wystąpił nieoczekiwany błąd. Spróbuj ponownie.
-      not_linked: Konto nie jest połączone z dostawcą
-      success: Konto zostało pomyślnie odłączone. Teraz jest kontem ręcznym.
     update:
       success: Zaktualizowano konto %{type}
   email_confirmations:

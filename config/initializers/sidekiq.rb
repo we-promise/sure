@@ -1,5 +1,4 @@
 require "sidekiq/web"
-require Rails.root.join("lib/job_usage_tracking")
 
 # Optional second authentication layer for /sidekiq. The route itself only
 # exists for signed-in super admins (see SuperAdminConstraint in routes.rb);
@@ -63,10 +62,6 @@ end
 
 Sidekiq.configure_server do |config|
   config.redis = redis_config
-  config.server_middleware do |chain|
-    chain.add JobUsageTracking
-  end
-
   # The web reads this worker's gates (Ai::Gate::State): each heartbeat, every 10 s, refreshes them.
   config.on(:beat) { Ai::Sequencer.publish_gates }
 

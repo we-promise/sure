@@ -9,7 +9,6 @@ tr:
     api_keys: API Anahtarları
     appearance: Görünüm
     appearances: Görünüm
-    bank_sync: Banka Senkronizasyonu
     binance_items: Binance
     brex_items: Brex
     budget_categories: Bütçe kategorileri
@@ -55,14 +54,11 @@ tr:
     onboardings: Kurulum
     other_assets: Diğer varlıklar
     other_liabilities: Diğer borçlar
-    payments: Ödemeler
     pending_duplicate_merges: Kopya inceleme
-    plaid_items: Plaid
     preferences: Tercihler
     profile: Profil Bilgisi
     profiles: Profil Bilgisi
     properties: Mülkler
-    providers: Sağlayıcılar
     recurring_transactions: Yinelenen
     registrations: Hesap oluştur
     reports: Raporlar
@@ -87,7 +83,6 @@ tr:
     valuations: Değerlemeler
     vehicles: Araçlar
     changelog: Yenilikler
-    feedback: Geri bildirim
     monobank_items: Monobank
     plan: Plan
     redbark_items: Redbark

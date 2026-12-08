@@ -7,14 +7,6 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:sure_support_staff)
   end
 
-  test "index leaves the expiring trial summary to hosted system health" do
-    get admin_users_url
-
-    assert_response :success
-    assert_no_match I18n.t("admin.system_health.hosted_usage.summary.trials_expiring_soon_count", raise: true), response.body
-    assert_select "select[name='trial_status'] option[value='expiring_soon']"
-  end
-
   test "index groups users by family sorted by transaction count" do
     family_with_more = users(:family_admin).family
     family_with_fewer = users(:empty).family
@@ -33,28 +25,6 @@ class Admin::UsersControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil fewer_idx
     assert_operator more_idx, :<, fewer_idx,
       "Family with more transactions should appear before family with fewer"
-  end
-
-  test "index shows subscription status for families" do
-    family = users(:family_admin).family
-    family.subscription&.destroy
-    Subscription.create!(
-      family_id: family.id,
-      status: :active,
-      stripe_id: "cus_test_#{family.id}"
-    )
-
-    get admin_users_url
-    assert_response :success
-    assert_match(/Active/, response.body, "Page should show subscription status for families with active subscriptions")
-  end
-
-  test "index shows no subscription label for families without subscription" do
-    users(:family_admin).family.subscription&.destroy
-
-    get admin_users_url
-    assert_response :success
-    assert_match(/No subscription/, response.body, "Page should show 'No subscription' for families without one")
   end
 
   test "index renders auth type pills for local and sso users" do

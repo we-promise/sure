@@ -7,36 +7,6 @@ class Family::AutoMerchantDetectorTest < ActiveSupport::TestCase
     @family = families(:dylan_family)
     @account = @family.accounts.create!(name: "Rule test", balance: 100, currency: "USD", accountable: Depository.new)
     use_ai_routes
-    Setting.stubs(:brand_fetch_client_id).returns("123")
-    Setting.stubs(:brand_fetch_logo_size).returns(40)
-  end
-
-  test "auto detects transaction merchants" do
-    txn1 = create_transaction(account: @account, name: "McDonalds").transaction
-    txn2 = create_transaction(account: @account, name: "Chipotle").transaction
-    txn3 = create_transaction(account: @account, name: "generic").transaction
-
-    provider_response = { merchants: [
-      { transaction_id: txn1.id, business_name: "McDonalds", business_url: "mcdonalds.com" },
-      { transaction_id: txn2.id, business_name: "Chipotle", business_url: "chipotle.com" },
-      { transaction_id: txn3.id, business_name: nil, business_url: nil }
-    ] }
-
-    stub_ai(:detect_merchants, returns: provider_response)
-
-    assert_difference "DataEnrichment.count", 2 do
-      detect(@family, [ txn1.id, txn2.id, txn3.id ])
-    end
-
-    assert_equal "McDonalds", txn1.reload.merchant.name
-    assert_equal "Chipotle", txn2.reload.merchant.name
-    assert_equal "https://cdn.brandfetch.io/mcdonalds.com/icon/fallback/lettermark/w/40/h/40?c=123", txn1.reload.merchant.logo_url
-    assert_equal "https://cdn.brandfetch.io/chipotle.com/icon/fallback/lettermark/w/40/h/40?c=123", txn2.reload.merchant.logo_url
-    assert_nil txn3.reload.merchant
-
-    # After auto-detection, only successfully detected transactions are locked
-    # txn3 remains enrichable since it didn't get a merchant (allows retry)
-    assert_equal 1, @account.transactions.reload.enrichable(:merchant_id).count
   end
 
   test "an invalid AI merchant name leaves that transaction unassigned without failing the batch" do
@@ -205,21 +175,6 @@ class Family::AutoMerchantDetectorTest < ActiveSupport::TestCase
     merchant.reload
     assert_equal "https://www.coffeeshop.com", merchant.website_url
     assert_equal provider_logo, merchant.logo_url
-  end
-
-  test "enhancing a provider merchant without a logo builds the logo from the website's domain" do
-    merchant = ProviderMerchant.create!(source: "plaid", name: "Book Store")
-    txn = create_transaction(account: @account, name: "BOOK STORE 42", merchant: merchant).transaction
-
-    provider_response = { merchants: [
-      { transaction_id: txn.id, business_name: "Book Store", business_url: "https://www.bookstore.com" }
-    ] }
-
-    stub_ai(:detect_merchants, returns: provider_response)
-
-    detect(@family, [ txn.id ])
-
-    assert_equal "https://cdn.brandfetch.io/bookstore.com/icon/fallback/lettermark/w/40/h/40?c=123", merchant.reload.logo_url
   end
 
   test "sends the transactions and the family's merchants through the detect_merchants prompt" do
@@ -403,6 +358,33 @@ class Family::AutoMerchantDetectorTest < ActiveSupport::TestCase
     assert_equal [ 0, 0, "failed" ], rule_run.reload.values_at(:transactions_awaiting_ai, :transactions_modified, :status)
     assert_includes rule_run.error_message.to_s, "no_family_consent"
     assert_equal 0, Ai::GenerationRun.count
+  end
+
+  test "auto detects transaction merchants" do
+    txn1 = create_transaction(account: @account, name: "McDonalds").transaction
+    txn2 = create_transaction(account: @account, name: "Chipotle").transaction
+    txn3 = create_transaction(account: @account, name: "generic").transaction
+
+    provider_response = { merchants: [
+      { transaction_id: txn1.id, business_name: "McDonalds", business_url: "mcdonalds.com" },
+      { transaction_id: txn2.id, business_name: "Chipotle", business_url: "chipotle.com" },
+      { transaction_id: txn3.id, business_name: nil, business_url: nil }
+    ] }
+
+    stub_ai(:detect_merchants, returns: provider_response)
+
+    assert_difference "DataEnrichment.count", 2 do
+      detect(@family, [ txn1.id, txn2.id, txn3.id ])
+    end
+
+    assert_equal "McDonalds", txn1.reload.merchant.name
+    assert_equal "Chipotle", txn2.reload.merchant.name
+    assert_nil txn1.reload.merchant.logo_url
+    assert_nil txn3.reload.merchant
+
+    # After auto-detection, only successfully detected transactions are locked
+    # txn3 remains enrichable since it didn't get a merchant (allows retry)
+    assert_equal 1, @account.transactions.reload.enrichable(:merchant_id).count
   end
 
   private

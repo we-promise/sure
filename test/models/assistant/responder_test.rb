@@ -26,8 +26,7 @@ class Assistant::ResponderTest < ActiveSupport::TestCase
     )
   end
 
-  test "an actual provider attempt captures daily use even when the provider fails" do
-    Usage.expects(:capture).with("ai_assistant_served_daily").once
+  test "propagates a provider failure" do
     @llm.expects(:chat_response).raises(IOError)
     assert_raises(IOError) { @responder.respond }
   end

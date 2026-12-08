@@ -1,6 +1,7 @@
 class DataEnrichment < ApplicationRecord
   belongs_to :enrichable, polymorphic: true
 
+  # Keep legacy source values for enrichments stored before account linking was removed.
   # sorted
   enum :source, {
     ai: "ai",

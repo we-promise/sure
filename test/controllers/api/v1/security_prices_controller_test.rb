@@ -406,23 +406,6 @@ class Api::V1::SecurityPricesControllerTest < ActionDispatch::IntegrationTest
     assert_empty security.prices
   end
 
-  # A linked account's holdings come from its provider, and its (reverse) sync
-  # keeps them, so a holding there is enough.
-  test "a linked account's holding is enough, with no trade" do
-    linked = @family.accounts.create!(name: "Linked", owner: @user, accountable: Investment.new, balance: 200, currency: "AUD")
-    AccountProvider.create!(account: linked, provider: lunchflow_accounts(:investment_account))
-    security = offline_security_held_without_trade(linked)
-    Account.any_instance.expects(:sync_later).once
-
-    with_self_hosting do
-      post api_v1_security_prices_url, params: { security_id: security.id, prices: [ close(1.day.ago, "21") ] },
-           headers: api_headers(write_key), as: :json
-    end
-
-    assert_response :ok
-    assert_equal [ BigDecimal("21") ], security.prices.pluck(:price)
-  end
-
   # The sync the import queues, run for real: the trade-backed holding is
   # rebuilt at the imported close rather than purged.
   test "the queued sync revalues the position at the imported close" do

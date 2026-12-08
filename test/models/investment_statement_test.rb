@@ -736,32 +736,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 5, @statement.total_interest
   end
 
-  test "dividends and interest count the transaction shapes providers write" do
-    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
-    account = create_investment_account(balance: 500)
-
-    create_income_trade(account: account, label: "Dividend", amount: 50, date: period.start_date)
-    create_income_transaction(account: account, label: "Dividend", amount: 12.5, date: period.start_date, extra_shape: :flat)
-    create_income_transaction(account: account, label: "Interest", amount: 4, date: period.start_date, extra_shape: :none)
-    # PlaidAccount::Investments::TransactionsProcessor writes a dividend as
-    # a qty-0 trade with amount 0 * price, so its cash is not recoverable
-    # here (its `price` is a per-share figure, not the payment). It is
-    # income with amount 0 until the processor is fixed; the 62.5 below
-    # deliberately excludes it.
-    create_plaid_dividend_trade(account: account, date: period.start_date)
-    # Pending income is not counted until it posts
-    create_labelled_transaction(account: account, label: "Dividend", amount: -99, date: period.start_date, extra: { "plaid" => { "pending" => true } })
-    # A labelled transaction outside the period is not counted
-    create_income_transaction(account: account, label: "Dividend", amount: 999, date: period.start_date - 1.day, extra_shape: :flat)
-
-    totals = @statement.totals(period: period)
-
-    assert_equal Money.new(62.5, "USD"), totals.dividends
-    assert_equal Money.new(4, "USD"), totals.interest
-    assert_equal Money.new(66.5, "USD"), totals.total_income
-    assert_equal Money.new(0, "USD"), totals.contributions
-  end
-
   test "income nets by sign, so a charge or reversal labelled as income reduces it" do
     # Portfolio::FlowClassifier decides income by label, not sign, and says to
     # sum signed amounts: a margin-interest charge labelled "Interest" is money
@@ -1071,74 +1045,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 3, totals.trades_count
   end
 
-  # With its Cash account linked, Trade Republic books each trade's cash on
-  # that account and links it to the Portfolio account as a confirmed
-  # transfer. The Cash account is part of the broker, so these are trade
-  # settlements, not money added or taken out.
-  test "Trade Republic buys and sales settled on its Cash account are neither contributions nor withdrawals" do
-    portfolio, cash = create_split_trade_republic_connection
-    sync_trade_republic(portfolio, [
-      trade_republic_order(id: "evt_buy", quantity: "2.0", signed_amount: -1024.92, date: "2026-07-15"),
-      trade_republic_order(id: "evt_sell", quantity: "-1.0", signed_amount: 529.0, date: "2026-07-20")
-    ])
-    sync_trade_republic(cash, [])
-    assert_equal 2, Transfer.confirmed.count, "precondition: both settlements are linked to the portfolio"
-
-    totals = InvestmentStatement.new(@family.reload).totals(period: july_2026)
-
-    assert_equal Money.new(0, "EUR"), totals.contributions
-    assert_equal Money.new(0, "EUR"), totals.withdrawals
-    assert_equal 2, totals.trades_count
-    assert_equal Money.new(1024.92, "EUR"), totals.buys
-  end
-
-  # The money enters the broker once, when it reaches the Cash account from
-  # the user's bank. The buy it then funds moves it within the broker. Income
-  # Trade Republic books on the Cash account is the portfolio's income, and
-  # spending from it is not read as a withdrawal, as on any other cash row.
-  test "a bank deposit into Trade Republic Cash counts once, not again when it buys shares" do
-    portfolio, cash = create_split_trade_republic_connection
-    bank = @family.accounts.create!(name: "Bank", balance: 5000, currency: "EUR", accountable: Depository.new)
-    bank_leg = create_labelled_transaction(account: bank, label: nil, amount: 2000, date: Date.new(2026, 7, 10))
-
-    sync_trade_republic(portfolio, [ trade_republic_order(id: "evt_buy", quantity: "2.0", signed_amount: -800, date: "2026-07-15") ])
-    sync_trade_republic(cash, [
-      { id: "evt_deposit", timestamp: "2026-07-10T10:00:00Z", category: "PAYMENT_RECEIVED", detail: { amount: "2000.00", currency: "EUR" } },
-      { id: "evt_dividend", timestamp: "2026-07-18T10:00:00Z", category: "DIVIDEND", detail: { amount: "12.50", currency: "EUR" } },
-      { id: "evt_card", timestamp: "2026-07-19T10:00:00Z", category: "POC_CREATED", eventType: "CARD_TRANSACTION", title: "Bakery", detail: { amount: "4.20", currency: "EUR" } }
-    ])
-    cash_account = cash.current_account
-    deposit = cash_account.entries.find_by!(external_id: "trade_republic_event_evt_deposit")
-    # As auto-matching suggests it and the user then confirms it.
-    Transfer.create!(inflow_transaction: deposit.entryable, outflow_transaction: bank_leg.entryable).confirm!
-
-    totals = InvestmentStatement.new(@family.reload).totals(period: july_2026)
-
-    assert_equal Money.new(2000, "EUR"), totals.contributions
-    assert_equal Money.new(0, "EUR"), totals.withdrawals
-    assert_equal Money.new(800, "EUR"), totals.buys
-    assert_equal Money.new(12.5, "EUR"), totals.dividends
-  end
-
-  # Only a broker that settles trades on a cash account of its own is read
-  # with it. A bank connection holding both a checking and a brokerage
-  # account keeps them apart, so a deposit from that checking account is
-  # still a contribution.
-  test "a checking account on the same connection as a brokerage account stays off the card" do
-    item = PlaidItem.create!(family: @family, plaid_id: "item_#{SecureRandom.hex(4)}", access_token: "token", name: "Bank")
-    brokerage = create_investment_account(balance: 1000)
-    checking = @family.accounts.create!(name: "Checking", balance: 5000, currency: "USD", accountable: Depository.new)
-    { brokerage => "investment", checking => "depository" }.each do |account, type|
-      plaid_account = item.plaid_accounts.create!(name: account.name, plaid_id: SecureRandom.hex(4), plaid_type: type, currency: "USD", current_balance: account.balance)
-      AccountProvider.create!(account: account, provider: plaid_account)
-    end
-    create_linked_transfer(family: @family, from: checking, to: brokerage, amount: 500, date: Date.current)
-
-    totals = @statement.totals(period: Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month))
-
-    assert_equal Money.new(500, "USD"), totals.contributions
-  end
-
   # Transfer checks the signs of its legs only when it is saved, so a leg
   # whose amount later changes sign (a provider re-sync writes it again) can
   # become another transfer's leg on the other side. The leg is still one
@@ -1178,52 +1084,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     totals = @statement.totals(period: period)
     assert_equal Money.new(0, "USD"), totals.contributions, "both legs flipped"
     assert_equal Money.new(0, "USD"), totals.withdrawals, "both legs flipped"
-  end
-
-  # A re-sync that inverts a settlement's sign writes the Cash leg and its
-  # Portfolio counterpart (always the Cash leg's negation) together, and
-  # #link_settlement_counterpart! leaves an existing link as it is.
-  test "a Trade Republic settlement whose amounts were negated together is still internal" do
-    portfolio, cash = create_split_trade_republic_connection
-    sync_trade_republic(portfolio, [ trade_republic_order(id: "evt_buy", quantity: "2.0", signed_amount: -500, date: "2026-07-15") ])
-    sync_trade_republic(cash, [])
-    transfer = Transfer.confirmed.sole
-    [ transfer.inflow_transaction.entry, transfer.outflow_transaction.entry ].each { |entry| entry.update!(amount: -entry.amount) }
-
-    totals = InvestmentStatement.new(@family.reload).totals(period: july_2026)
-
-    assert_equal Money.new(0, "EUR"), totals.contributions
-    assert_equal Money.new(0, "EUR"), totals.withdrawals
-  end
-
-  # Trade Republic Cash has an IBAN and a card, and many users run it as
-  # their current account. A card bill or a loan instalment paid from it is
-  # spending, as the card purchases on it are; a transfer to the user's bank
-  # still takes money out of the broker.
-  test "credit card and loan payments from Trade Republic Cash are not withdrawals" do
-    portfolio, cash = create_split_trade_republic_connection
-    sync_trade_republic(portfolio, [])
-    sync_trade_republic(cash, [])
-    cash_account = cash.current_account
-    card = @family.accounts.create!(name: "Card", balance: 1000, currency: "EUR", accountable: CreditCard.new)
-    loan = @family.accounts.create!(name: "Loan", balance: 10000, currency: "EUR", accountable: Loan.new)
-    bank = @family.accounts.create!(name: "Bank", balance: 1000, currency: "EUR", accountable: Depository.new)
-    date = Date.new(2026, 7, 20)
-    create_linked_transfer(family: @family, from: cash_account, to: card, amount: 800, date: date)
-    create_linked_transfer(family: @family, from: cash_account, to: loan, amount: 400, date: date)
-    create_linked_transfer(family: @family, from: cash_account, to: bank, amount: 300, date: date)
-    assert_equal %w[cc_payment funds_movement loan_payment],
-      cash_account.entries.where(entryable_type: "Transaction").map { |entry| entry.entryable.kind }.sort, "precondition: the kinds Transfer::Creator gives"
-
-    totals = InvestmentStatement.new(@family.reload).totals(period: july_2026)
-
-    assert_equal Money.new(300, "EUR"), totals.withdrawals
-    assert_equal Money.new(0, "EUR"), totals.contributions
-
-    # A label the user sets still decides.
-    cash_account.entries.joins("JOIN transactions ON transactions.id = entries.entryable_id")
-      .find_by!(transactions: { kind: "cc_payment" }).entryable.update!(investment_activity_label: "Withdrawal")
-    assert_equal Money.new(1100, "EUR"), InvestmentStatement.new(@family.reload).totals(period: july_2026).withdrawals
   end
 
   # Only the settlement account is read as a current account. A credit card
@@ -1770,30 +1630,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_every_grouping_and_level_sums_to 1500
   end
 
-  # 1,000 EUR at 1.1 is 1,100 USD, less a 550 USD position: 550 USD of cash.
-  # Subtracting before converting gives 495; reading cash_balance gives 0. The
-  # position is provider-held, since a manual holding in another currency than
-  # its account's is not a current holding.
-  test "account cash is the residual, converted per account" do
-    account = create_investment_account(balance: 1000, cash_balance: 0, currency: "EUR")
-    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.1)
-    item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    provider = AccountProvider.create!(account: account, provider: item.coinstats_accounts.create!(name: "Brokerage", currency: "EUR"))
-    stock = create_classified_security(asset_class: "equity", asset_sub_class: "stock")
-    Holding.create!(account: account, security: stock, date: Date.current, qty: 1, price: 550, amount: 550, currency: "USD",
-                    account_provider: provider)
-
-    liquidity = @statement.allocation_by("asset_class").find { |s| s.id == "liquidity" }
-    cash_sub = @statement.allocation_children("asset_class", "liquidity").find { |s| s.id == "cash" }
-    position = @statement.allocation_children("asset_sub_class", "cash", parent: "liquidity").find { |s| s.id == "cash" }
-
-    [ liquidity, cash_sub, position ].each_with_index do |segment, level|
-      assert_in_delta 550, segment&.amount&.amount.to_f, 0.0001, "level #{level}"
-    end
-
-    assert_in_delta 1100, @statement.allocation_by("account").sole.amount.amount, 0.0001
-  end
-
   # The security grouping's Cash row, the kind grouping's cash and the Cash
   # sub-class are one figure. The third account sits below its holdings, so a
   # global residual (1,300) would disagree with the per-account rule (1,500).
@@ -1975,23 +1811,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       assert_in_delta 100.0, segments.sum(&:weight), 0.01, "#{by} weights must sum to 100"
       assert_empty @statement.allocation_children(by, segments.first.id), "#{by} invented a child level"
     end
-  end
-
-  # The currency grouping is the currency a position is priced in, not the
-  # currency of the account holding it; account cash is the account's currency.
-  # Only a provider's import keeps a row priced in another currency current, so
-  # the account is provider-linked.
-  test "a position priced in another currency than its account groups under its own currency" do
-    account = create_investment_account(balance: 1600, cash_balance: 500, currency: "USD")
-    item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    provider = AccountProvider.create!(account: account, provider: item.coinstats_accounts.create!(name: "Brokerage", currency: "USD"))
-    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.1)
-    asml = create_classified_security(ticker: "ASML1")
-    Holding.create!(account: account, security: asml, date: Date.current, qty: 2, price: 500, amount: 1000, currency: "EUR",
-                    account_provider: provider)
-
-    assert_equal [ [ "EUR", 1100.0 ], [ "USD", 500.0 ] ],
-                 @statement.allocation_by("currency").map { |s| [ s.id, s.amount.amount.to_f.round(2) ] }
   end
 
   # Same per-row rule as the classification ladder: a negative amount is corrupt
@@ -2249,43 +2068,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_not full.day_change_partial?, "every position has a snapshot"
   end
 
-  # A provider can report one security in two currencies in the same account on
-  # the same day, and both rows are current. Each compares against its own
-  # currency's previous snapshot, as Holding#day_change does, and the portfolio
-  # day change counts both. Read through the real current_holdings, not a stub,
-  # so a selection that kept one row per account and security would fail here.
-  test "a security held in two currencies in one account keeps a day change per currency" do
-    account = create_investment_account(balance: 10_000)
-    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    provider = AccountProvider.create!(account: account, provider: coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD"))
-    security = Security.create!(ticker: "DUAL", name: "Dual listed")
-    ExchangeRate.create!(from_currency: "CAD", to_currency: "USD", date: Date.current, rate: 0.5)
-    # The USD snapshot is older than the CAD one, so a lookup that ignored
-    # currency would hand the USD row the newer CAD snapshot.
-    { "USD" => [ 100, 130, 2 ], "CAD" => [ 200, 210, 1 ] }.each do |currency, (before, now, days_ago)|
-      Holding.create!(account: account, account_provider: provider, security: security, date: days_ago.days.ago.to_date, qty: 1, price: before, amount: before, currency: currency)
-        .update_columns(updated_at: days_ago.days.ago) # imported that day, not today
-      Holding.create!(account: account, account_provider: provider, security: security, date: Date.current, qty: 1, price: now, amount: now, currency: currency)
-    end
-
-    current = @statement.current_holdings.sort_by(&:currency)
-    assert_equal %w[CAD USD], current.map(&:currency), "both currencies' rows are current"
-
-    changes = current.to_h { |holding| [ holding.currency, @statement.holding_day_change(holding) ] }
-
-    assert_equal Money.new(100, "USD"), changes["USD"].previous
-    assert_equal Money.new(30, "USD"), changes["USD"].value
-    assert_equal Money.new(200, "CAD"), changes["CAD"].previous
-    assert_equal Money.new(10, "CAD"), changes["CAD"].value
-    current.each do |holding|
-      assert_equal holding.day_change.value, @statement.holding_day_change(holding).value, "#{holding.currency} must match Holding#day_change"
-    end
-
-    # 130 + 210 CAD at 0.5 against 100 + 200 CAD at 0.5
-    assert_equal Money.new(235), @statement.day_change.current
-    assert_equal Money.new(200), @statement.day_change.previous
-  end
-
   test "holdings table rows with the same figure keep a fixed order in both directions" do
     account = create_investment_account(balance: 10_000)
     %w[Beta Alpha Gamma].each_with_index do |name, i|
@@ -2491,28 +2273,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     today = @statement.data_quality_issues(as_of: Date.current).select { |i| i.kind == :stale_price }
     assert_equal [ [ "MASK", as_of + 3.days ], [ "RCNT", as_of + 3.days ] ], today.map { |i| [ i.security.ticker, i.detail ] },
       "asked about today, the same statement reads the newer prices"
-  end
-
-  # A provider that syncs holdings writes the position's price on the
-  # holding itself (SimpleFIN, Plaid), often for a security with no price
-  # rows of its own. That holding's date is a real quote date.
-  test "data_quality_issues counts a provider-priced position's own date as a price" do
-    Security.stubs(:providers).returns([ mock("securities_provider") ])
-    account = create_investment_account(balance: 5000)
-    as_of = Date.current
-    item = account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    provider_account = item.coinstats_accounts.create!(name: "Provider", currency: "USD")
-    account_provider = account.account_providers.create!(provider: provider_account)
-    synced = Security.create!(ticker: "SYNC", name: "Synced by the provider")
-    manual = Security.create!(ticker: "MANU", name: "No price at all")
-    Holding.create!(account: account, security: synced, date: as_of, qty: 1, price: 123.45, amount: 123.45, currency: "USD",
-                    cost_basis: 8, cost_basis_locked: true, account_provider: account_provider)
-    Holding.create!(account: create_investment_account(balance: 5000), security: manual, date: as_of, qty: 1, price: 10,
-                    amount: 10, currency: "USD", cost_basis: 8, cost_basis_locked: true)
-
-    stale = @statement.data_quality_issues(as_of: as_of).select { |i| i.kind == :stale_price }.map { |i| i.security.ticker }
-
-    assert_equal %w[MANU], stale, "a holding the calculator priced is not a quote; the provider's is"
   end
 
   # A security with no healthy provider is flagged as such; with no prices
@@ -2854,27 +2614,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
 
     def july_2026
       Period.custom(start_date: Date.new(2026, 7, 1), end_date: Date.new(2026, 7, 31))
-    end
-
-    # A Trade Republic connection with its Portfolio and Cash accounts both
-    # linked, as account setup creates them. Returns the provider accounts.
-    def create_split_trade_republic_connection
-      @family.update!(currency: "EUR")
-      item = TradeRepublicItem.create!(family: @family, name: "Trade Republic", currency: "EUR", phone_number: "+4917000#{rand(10**6)}")
-      %w[portfolio cash].map do |kind|
-        provider_account = item.trade_republic_accounts.create!(
-          name: kind, kind: kind, trade_republic_account_id: "#{kind}:DESTMT", currency: "EUR", raw_timeline_payload: []
-        )
-        provider_account.ensure_account_provider!(Account.create_from_trade_republic_account(provider_account))
-        provider_account.reload
-      end
-    end
-
-    # The Cash account also reads the Portfolio's order executions, to book
-    # their settlements, so the Portfolio syncs first.
-    def sync_trade_republic(provider_account, events)
-      provider_account.update!(raw_timeline_payload: events)
-      TradeRepublicAccount::ActivitiesProcessor.new(provider_account.reload).process
     end
 
     def trade_republic_order(id:, quantity:, signed_amount:, date:)

@@ -68,25 +68,6 @@ pl:
           agenta.
         url_label: URL endpointu
         url_placeholder: https://your-agent-host/v1/chat
-      brand_fetch_settings:
-        description: Wprowadź Client ID otrzymany od Brandfetch
-        env_configured_message: Skonfigurowano identyfikator klienta Brandfetch przez
-          zmienną środowiskową BRAND_FETCH_CLIENT_ID.
-        high_res_description: Gdy włączone, logotypy będą pobierane w rozdzielczości
-          120x120 zamiast 40x40. Zapewnia to ostrzejsze obrazy na ekranach o wysokim
-          DPI.
-        high_res_label: Włącz logotypy o wysokiej rozdzielczości
-        label: Client ID
-        placeholder: Wprowadź tutaj swój Client ID
-        setup_step_1_html: Wejdź na <a href="https://brandfetch.com/developers" target="_blank"
-          rel="noopener noreferrer" class="underline">brandfetch.com</a> i załóż darmowe
-          konto Brandfetch Developer.
-        setup_step_2_html: Przejdź do strony <a href="https://developers.brandfetch.com/dashboard/logo-api"
-          target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.
-        setup_step_3: Kliknij ikonę oka w sekcji "Your Client ID", aby odsłonić identyfikator
-          klienta, i wklej go poniżej.
-        show_details: "(pokaż szczegóły)"
-        title: Ustawienia Brandfetch
       clear_cache:
         cache_cleared: Pamięć podręczna danych została wyczyszczona. Zakończenie operacji
           może zająć chwilę.
@@ -323,12 +304,6 @@ pl:
         auto_sync_time_description: Określ godzinę dnia, o której ma odbywać się automatyczna
           synchronizacja.
         auto_sync_time_label: Czas synchronizacji (HH:MM)
-        env_configured_message: To ustawienie jest wyłączone, ponieważ ustawiono zmienną
-          środowiskową dostawcy (SIMPLEFIN_INCLUDE_PENDING lub PLAID_INCLUDE_PENDING).
-          Usuń ją, aby włączyć to ustawienie.
-        include_pending_description: Gdy włączone, transakcje oczekujące (niezaksięgowane)
-          będą importowane i automatycznie uzgadniane po zaksięgowaniu. Wyłącz, jeśli
-          Twój bank dostarcza niewiarygodne dane oczekujące.
         include_pending_label: Uwzględniaj transakcje oczekujące
       tiingo_settings:
         description: Wprowadź token API otrzymany od Tiingo. Darmowy plan obsługuje

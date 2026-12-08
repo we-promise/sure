@@ -81,17 +81,3 @@ nl:
             title: Koppel uw agent wanneer u er klaar voor bent.
             body: Hiermee blijft AI ingeschakeld voor uw account. Als uw huishouden is ingesteld voor externe chat, gebruiken gesprekken uw externe assistent in plaats van de ingebouwde assistent van %{product_name}, in dezelfde chatomgeving. %{product_name} blijft importeren, categoriseren en de andere processen afhandelen als centrale registratie van uw gegevens. Uw agent kan er via MCP of sure-cli mee werken; koppel hem via Instellingen → MCP. Deze keuze stelt de chatdienst niet in en maakt geen koppeling aan, wijzigt er geen en verwijdert er geen.
       submit: Volgende
-    trial:
-      title: "Probeer Sure 45 dagen"
-      data_deletion: "Gegevens worden daarna verwijderd"
-      description_html: "Vanaf vandaag kunt u het product uitgebreid testen.<br/>Als het product u bevalt, host het zelf of draag bij om het hier te blijven gebruiken."
-      try_button: "Probeer Sure 45 dagen"
-      continue_trial: "Proefperiode voortzetten"
-      upgrade: "Upgraden"
-      how_it_works: "Hoe het werkt"
-      today: "Vandaag"
-      today_description: "U krijgt 45 dagen gratis toegang tot Sure op onze AWS."
-      in_40_days: "Over 40 dagen (%{date})"
-      in_40_days_description: "We sturen u een herinnering om uw gegevens te exporteren."
-      in_45_days: "Over 45 dagen (%{date})"
-      in_45_days_description: "We verwijderen uw gegevens — draag bij om Sure hier te blijven gebruiken!"

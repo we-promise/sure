@@ -8,16 +8,13 @@ vi:
       ai_prompts_label: Câu lệnh AI
       auto_matches_label: Tự động khớp lệnh chuyển khoản
       api_key_label: Khóa API
-      payment_label: Thanh toán
       categories_label: Danh mục
-      feedback_label: Phản hồi
       general_section_title: Chung
       imports_label: Nhập dữ liệu
       exports_label: Xuất dữ liệu
       llm_usage_label: Sử dụng LLM
       logout: Đăng xuất
       merchants_label: Nhà cung cấp
-      providers_label: Nhà cung cấp dịch vụ
       guides_label: Hướng dẫn
       other_section_title: Thêm
       preferences_label: Tùy chọn
@@ -31,10 +28,8 @@ vi:
       tags_label: Nhãn
       transactions_section_title: Giao dịch
       users_label: Người dùng
-      whats_new_label: Có gì mới
       api_keys_label: Khóa API
       appearance_label: Giao diện
-      bank_sync_label: Đồng bộ ngân hàng
       debug_label: Gỡ lỗi
     settings_nav_link_large:
       next: Tiếp theo

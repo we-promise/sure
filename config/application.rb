@@ -66,15 +66,6 @@ module Sure
       theme: [ "light", "dark" ] # available in view as params[:theme]
     }
 
-    # Enable Skylight instrumentation for ActiveJob (background workers)
-    # Developers can opt-in to Skylight locally by setting SKYLIGHT_ENABLED=true
-    if defined?(Skylight) && config.respond_to?(:skylight)
-      config.skylight.probes << "active_job"
-      if ENV["SKYLIGHT_ENABLED"] == "true"
-        config.skylight.environments += [ "development" ]
-      end
-    end
-
     # Rack::Attack's own Railtie (lib/rack/attack/railtie.rb in the gem)
     # already inserts it into the middleware stack — this explicit `use` was
     # a second, redundant insertion (confirmed via `bin/rails middleware`,
@@ -96,12 +87,6 @@ module Sure
     # Handle OmniAuth/OIDC errors gracefully (must be before OmniAuth middleware)
     require_relative "../app/middleware/omniauth_error_handler"
     config.middleware.use OmniauthErrorHandler
-
-    # Bound a FinanceKit batch upload before Rails reads and parses it; see
-    # the class comment for why the controller's own size check is too late.
-    # Ahead of Rack::MethodOverride, the first middleware that reads a body.
-    require_relative "../app/middleware/financekit_body_limit"
-    config.middleware.insert_before Rack::MethodOverride, FinancekitBodyLimit
 
     # Far-future caching for digest-stamped assets only. Outside
     # ActionDispatch::Static, which is absent when public_file_server is

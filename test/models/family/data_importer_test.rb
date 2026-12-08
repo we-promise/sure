@@ -7,6 +7,30 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     @family = families(:empty)
   end
 
+  test "imports a legacy account that used Brandfetch" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-account-1",
+          name: "Test Checking",
+          balance: "1500.00",
+          currency: "USD",
+          institution_domain: "tbank.ru",
+          logo_selection: "brandfetch",
+          accountable_type: "Depository",
+          accountable: { subtype: "checking" }
+        }
+      }
+    ])
+
+    account_id = Family::DataImporter.new(@family, ndjson).import![:account_ids].first
+    account = Account.find(account_id)
+
+    assert account.logo_automatic?
+    assert_nil account.logo_url
+  end
+
   test "imports accounts with accountable data" do
     ndjson = build_ndjson([
       {
@@ -244,30 +268,6 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal({ "monarch" => { "transaction_id" => "1" } }, entry.transaction.extra)
     assert entry.import_locked?
     assert_nil entry.external_id
-  end
-
-  test "restores the Brandfetch logo choice so no fetched icon replaces it" do
-    ndjson = build_ndjson([
-      {
-        type: "Account",
-        data: {
-          id: "old-account-1",
-          name: "Test Checking",
-          balance: "1500.00",
-          currency: "USD",
-          institution_domain: "tbank.ru",
-          logo_selection: "brandfetch",
-          accountable_type: "Depository",
-          accountable: { subtype: "checking" }
-        }
-      }
-    ])
-
-    account_id = Family::DataImporter.new(@family, ndjson).import![:account_ids].first
-    account = Account.find(account_id)
-
-    assert account.reload.logo_brandfetch?
-    assert_not account.logo_auto_fetchable?
   end
 
   test "an unknown logo selection imports as the automatic one" do

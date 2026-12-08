@@ -49,10 +49,8 @@ de:
       enable_category_matcher_label: Kategoriezuordnung aktivieren
       exclude_from_reports: Aus allen Berichten ausschließen
       institution_domain_hint: "Wird verwendet, um das Symbol der Institution zu finden."
-      institution_domain_missing_logo_key_hint: "Wird verwendet, um das Symbol der Institution zu finden. Brandfetch-Logos sind nicht verfügbar, weil keine Brandfetch-Client-ID eingerichtet ist."
-      institution_domain_settings_link: "In den Self-Hosting-Einstellungen hinzufügen"
       logo_label: "Symbol"
-      logo_hint: "Oder lade ein eigenes Bild hoch (PNG, JPEG, GIF, WebP oder ICO, bis 1 MB). Es ersetzt das Brandfetch-Logo."
+      logo_hint: "Oder lade ein eigenes Bild hoch (PNG, JPEG, GIF, WebP oder ICO, bis 1 MB)."
       cost_basis_method_label: "Methode für den Einstandspreis"
       cost_basis_method_hint: "Legt fest, welchen gekauften Anteilen ein Verkauf zugeordnet wird. Eine Änderung berechnet frühere realisierte Gewinne und den durchschnittlichen Einstandspreis deines Bestands neu. Bei einem Verkauf von Anteilen mit unbekanntem Einstandspreis wird der Gewinn als unbekannt angezeigt."
       cost_basis_methods:
@@ -73,10 +71,6 @@ de:
     new:
       import_accounts: Konten importieren
       method_selector:
-        connected_entry: Konto verknüpfen
-        connected_entry_eu: EU-Konto verknüpfen
-        link_with_provider: "Mit %{provider} verknüpfen"
-        lunchflow_entry: Lunch-Flow-Konto verknüpfen
         manual_entry: Kontostand manuell eingeben
         title: Wie möchtest du es hinzufügen
       title: Was möchtest du hinzufügen
@@ -204,26 +198,6 @@ de:
       tax_deferred: Beiträge abzugsfähig, Besteuerung bei Auszahlung
       tax_exempt: Beiträge nach Steuer, Gewinne nicht besteuert
       tax_advantaged: Besondere Steuervorteile unter Bedingungen
-    confirm_unlink:
-      title: Konto vom Provider trennen?
-      description_html: Du bist dabei, <strong>%{account_name}</strong> von <strong>%{provider_name}</strong> zu trennen. Das Konto wird danach manuell geführt.
-      warning_title: Was das bedeutet
-      warning_no_sync: Das Konto wird nicht mehr automatisch mit dem Provider synchronisiert
-      warning_manual_updates: Du musst Buchungen und Salden selbst pflegen
-      warning_transactions_kept: Bestehende Buchungen und Salden bleiben erhalten
-      warning_can_delete: Nach dem Trennen kannst du das Konto bei Bedarf löschen
-      confirm_button: Bestätigen und trennen
-      warning_wallet_connection: "Alle Konten dieser Apple-Wallet-Verbindung werden getrennt. Ihre Transaktionen und Kontostände bleiben erhalten. Über die Sure-App für iOS kannst du sie mit einer neuen Wallet-Einrichtung wieder verbinden."
-    unlink:
-      success: "Konto erfolgreich getrennt. Es ist jetzt ein manuelles Konto."
-      not_linked: "Konto ist mit keinem Provider verknüpft"
-      error: "Konto konnte nicht getrennt werden: %{error}"
-      generic_error: Ein unerwarteter Fehler ist aufgetreten. Versuch es noch einmal.
-    select_provider:
-      title: Provider zum Verknüpfen auswählen
-      description: Wähle den Anbieter, mit dem %{account_name} verknüpft werden soll
-      already_linked: "Konto ist bereits mit einem Provider verknüpft"
-      no_providers: "Derzeit sind keine Provider konfiguriert"
     not_authorized: Du darfst dieses Konto nicht verwalten
     types_plural:
       credit_card: Kreditkarten
@@ -251,7 +225,6 @@ de:
       projected: "Voraussichtlicher Kontostand"
     logo_caption:
       appstore: "Aus dem App Store"
-      brandfetch: "Von Brandfetch"
       duckduckgo: "Von DuckDuckGo"
       google: "Von Google"
       googleplay: "Aus Google Play"
@@ -272,7 +245,6 @@ de:
       size: "%{size} px"
       sources:
         appstore: "App Store"
-        brandfetch: "Brandfetch"
         duckduckgo: "DuckDuckGo"
         google: "Google"
         googleplay: "Google Play"

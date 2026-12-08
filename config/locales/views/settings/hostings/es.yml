@@ -117,18 +117,6 @@ es:
         confirm_disconnect:
           title: ¿Desconectar asistente externo?
           body: Esto eliminará la URL guardada, el token y el ID del agente, y cambiará al asistente integrado. Podrás volver a conectarlo más tarde introduciendo nuevas credenciales.
-      brand_fetch_settings:
-        description: Introduce el ID de Cliente proporcionado por Brandfetch
-        env_configured_message: Has configurado correctamente tu Client ID de Brandfetch mediante la variable de entorno BRAND_FETCH_CLIENT_ID.
-        show_details: (ver detalles)
-        setup_step_1_html: Visita <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> y crea una cuenta gratuita de desarrollador de Brandfetch.
-        setup_step_2_html: Ve a la página <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.
-        setup_step_3: Pulsa el icono del ojo en la sección "Your Client ID" para revelar tu Client ID y pégalo abajo.
-        label: ID de Cliente
-        placeholder: Introduce tu ID de Cliente aquí
-        title: Configuración de Brandfetch
-        high_res_label: Activar logotipos de alta resolución
-        high_res_description: Cuando está habilitado, los logotipos se obtendrán a una resolución de 120x120 en lugar de 40x40. Esto ofrece imágenes más nítidas en pantallas de alta densidad de píxeles (DPI).
       llm_provider_selector:
         title: Proveedor de IA
         description: Elige qué LLM se usa para el chat de IA, la detección de comercios y el procesamiento de PDF. La categorización de transacciones se configura aparte, más abajo.
@@ -364,5 +352,3 @@ es:
         market_data_sync_time_label: Hora de importación de datos de mercado (HH:MM)
         market_data_sync_time_description: Indica a qué hora del día debe ejecutarse la importación diaria de precios de valores; por ejemplo, poco después del cierre de tu bolsa principal.
         include_pending_label: Incluir transacciones pendientes
-        include_pending_description: Cuando está habilitado, las transacciones pendientes (no liquidadas) se importarán y se conciliarán automáticamente cuando se confirmen. Desactívalo si tu banco proporciona datos pendientes poco fiables.
-        env_configured_message: Este ajuste está desactivado porque hay una variable de entorno del proveedor (SIMPLEFIN_INCLUDE_PENDING o PLAID_INCLUDE_PENDING) definida. Elimínala para habilitar este ajuste aquí.

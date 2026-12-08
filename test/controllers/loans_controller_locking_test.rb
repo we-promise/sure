@@ -18,7 +18,6 @@ class LoansControllerLockingTest < ActionDispatch::IntegrationTest
 
   teardown do
     @account&.destroy!
-    @plaid_account&.destroy!
     @user&.destroy!
   end
 
@@ -87,43 +86,6 @@ class LoansControllerLockingTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_path(@account)
     assert_equal 90_000, @account.reload.balance
     assert_equal expected, @account.loan.variable_rate_schedule
-  end
-
-  test "a linked loan rolls back a rejected balance edit and saves its anchor on retry" do
-    @plaid_account = PlaidAccount.create!(
-      plaid_item: plaid_items(:one), plaid_id: SecureRandom.uuid, name: "Linked loan", currency: "USD",
-      current_balance: 100_000, plaid_type: "loan", plaid_subtype: "mortgage"
-    )
-    @account.account_providers.create!(provider: @plaid_account)
-    assert @account.reload.linked?
-    snapshot = @account.loan.rate_schedule_snapshot
-
-    assert_no_difference "Entry.count" do
-      with_concurrent_account_update(balance: 90_000, currency: "EUR") do
-        patch loan_path(@account), params: { account: { balance: 100_000, accountable_attributes: {
-          rate_schedule_snapshot: snapshot, rate_changes: [ { effective_date: "", rate: "9" } ]
-        } } }
-      end
-    end
-
-    assert_response :unprocessable_entity
-    assert_equal 90_000, @account.reload.balance
-    assert_empty @account.valuations.current_anchor
-    snapshot = css_select("input[name='account[accountable_attributes][rate_schedule_snapshot]']").first["value"]
-
-    patch loan_path(@account), params: { account: { name: "Linked edit", balance: 100_000, accountable_attributes: {
-      rate_schedule_snapshot: snapshot,
-      rate_changes: [ { effective_date: "2026-01-01", rate: "7" }, { effective_date: "2026-02-01", rate: "8" } ]
-    } } }
-
-    assert_redirected_to account_path(@account)
-    assert_equal 100_000, @account.reload.balance
-    assert_equal "Linked edit", @account.name
-    assert_equal 1, @account.valuations.current_anchor.count
-    anchor = @account.valuations.current_anchor.first.entry
-    assert_equal 100_000, anchor.amount
-    assert_equal "EUR", anchor.currency
-    assert_equal({ "2026-01-01" => "7", "2026-02-01" => "8" }, @account.loan.variable_rate_schedule)
   end
 
   test "all rejected update forms render after account and loan locks are released" do

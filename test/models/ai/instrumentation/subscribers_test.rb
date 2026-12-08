@@ -14,15 +14,6 @@ class Ai::Instrumentation::SubscribersTest < ActiveSupport::TestCase
     end
   end
 
-  test "metadata mode shuts its tracer provider down at exit, so the last batch is exported" do
-    provider = mock("tracer provider")
-    Ai::Instrumentation::MetadataTracing.expects(:enable).with(endpoint: "https://otlp.example.test/v1/traces", headers: nil).returns(provider)
-    provider.expects(:shutdown)
-    Ai::Instrumentation.expects(:at_exit).yields
-
-    Ai::Instrumentation.start_tracing!(env: { "OTLP_ENDPOINT" => "https://otlp.example.test/v1/traces" })
-  end
-
   test "Langfuse content is scrubbed of the endpoint's own secrets, whatever their shape" do
     log = []
     subscriber = Ai::Instrumentation::LangfuseSubscriber.new(client: FakeLangfuse.new(log))
@@ -66,12 +57,6 @@ class Ai::Instrumentation::SubscribersTest < ActiveSupport::TestCase
                                                    secrets: [ "tenant-opaque-123", "tenant-opaque-123-region-eu" ])
 
     assert_equal "tenant [REDACTED]", scrubbed
-  end
-
-  test "a literal + in a header value stays; %2B decodes to +" do
-    assert_equal({ "Authorization" => "Basic ab+c/d==" },
-                 Ai::Instrumentation::MetadataTracing.parse_headers("Authorization=Basic ab+c/d=="))
-    assert_equal({ "x-team" => "a+b" }, Ai::Instrumentation::MetadataTracing.parse_headers("x-team=a%2Bb"))
   end
 
   private

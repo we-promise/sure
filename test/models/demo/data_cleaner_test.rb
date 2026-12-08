@@ -7,21 +7,6 @@ class Demo::DataCleanerTest < ActiveSupport::TestCase
     Provider::Registry.stubs(:plaid_provider_for_region).returns(nil)
   end
 
-  # The generator gives its demo family a fake Stripe subscription, and a
-  # family cancels its subscription at Stripe before it goes. The cancel always
-  # failed, so `rake demo_data:default SKIP_CLEAR=0` could never remove the
-  # demo family it had created itself.
-  test "clears a family with a Stripe subscription without calling Stripe" do
-    family = Family.create!(name: "Demo Family")
-    family.start_subscription!(Subscription::DEMO_STRIPE_ID)
-    Provider::Registry.expects(:get_provider).with(:stripe).never
-
-    clear!
-
-    assert_equal 0, Family.count
-    assert_equal 0, Subscription.count
-  end
-
   test "clears the last active super admin" do
     admin = users(:family_admin)
     User.where(role: "super_admin").where.not(id: admin.id).update_all(role: "admin")
@@ -61,19 +46,6 @@ class Demo::DataCleanerTest < ActiveSupport::TestCase
     assert_equal families, Family.count
     assert_equal exchange_rates, ExchangeRate.count
     assert_equal "yahoo_finance", Setting.exchange_rate_provider
-  end
-
-  # The guards are disarmed before any family goes. A reset that fails after
-  # that must not leave subscriptions cancelled and the super admin demoted.
-  test "a failed reset rolls back what it already did" do
-    subscription = subscriptions(:active)
-    super_admin = User.find_by!(role: "super_admin")
-    Family.any_instance.stubs(:destroy!).raises(ActiveRecord::RecordNotDestroyed.new("Failed to destroy Family"))
-
-    assert_raises(ActiveRecord::RecordNotDestroyed) { clear! }
-
-    assert_equal "active", subscription.reload.status
-    assert_equal "super_admin", super_admin.reload.role
   end
 
   test "a failed destroy names the guard that aborted it" do

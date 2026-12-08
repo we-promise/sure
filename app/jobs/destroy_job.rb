@@ -52,7 +52,7 @@ class DestroyJob < ApplicationJob
     # so this is the only trace of why the record is still there.
     def report_failure(model, error)
       Rails.logger.error("DestroyJob failed for #{model.class.name} #{model.try(:id)}: #{error.class}: #{error.message}")
-      Sentry.capture_exception(error) { |scope| scope.set_tags(record_type: model.class.name, record_id: model.try(:id)) } if defined?(Sentry)
+      Rails.error.report(error, context: { record_type: model.class.name, record_id: model.try(:id) })
 
       DebugLogEntry.capture(
         category: "background_jobs",

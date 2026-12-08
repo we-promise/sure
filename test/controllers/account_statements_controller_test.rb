@@ -376,21 +376,6 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert statement.unmatched?
   end
 
-  test "unlinks statement back to inbox" do
-    statement = AccountStatement.create_from_upload!(
-      family: @account.family,
-      account: @account,
-      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
-    )
-
-    patch unlink_account_statement_url(statement)
-
-    assert_redirected_to account_statement_url(statement)
-    statement.reload
-    assert_nil statement.account
-    assert statement.unmatched?
-  end
-
   test "rejects suggestion" do
     statement = AccountStatement.create_from_upload!(
       family: @account.family,

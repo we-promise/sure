@@ -557,19 +557,10 @@ namespace :evals do
           "#{key[0..7]}...#{key[-4..-1]}"
         end
 
-        # Determine region
-        region = if ENV["LANGFUSE_HOST"].present?
-          "custom (#{ENV['LANGFUSE_HOST']})"
-        elsif ENV["LANGFUSE_REGION"].present?
-          ENV["LANGFUSE_REGION"]
-        else
-          "eu (default)"
-        end
-
         puts "✓ Langfuse credentials configured"
         puts "  🔑 Public Key: #{obfuscate_key.call(public_key)}"
         puts "  🔐 Secret Key: #{obfuscate_key.call(secret_key)}"
-        puts "  🌍 Region: #{region}"
+        puts "  🌍 Host: #{ENV['LANGFUSE_HOST']}"
 
         # Try to list datasets to verify connection
         response = client.list_datasets(limit: 1)
@@ -619,7 +610,7 @@ namespace :evals do
         puts "  Langfuse dataset name: #{result[:dataset_name]}"
         puts "  Items exported: #{result[:items_exported]}"
         puts
-        puts "View in Langfuse: https://cloud.langfuse.com/project/datasets"
+        puts "View in Langfuse: #{ENV['LANGFUSE_HOST']}/project/datasets"
       rescue Eval::Langfuse::Client::ConfigurationError => e
         puts "✗ #{e.message}"
         exit 1
@@ -688,8 +679,8 @@ namespace :evals do
         puts "  Avg Latency: #{result[:metrics][:avg_latency_ms]}ms"
         puts
         puts "View in Langfuse:"
-        puts "  Dataset: https://cloud.langfuse.com/project/datasets"
-        puts "  Traces: https://cloud.langfuse.com/project/traces"
+        puts "  Dataset: #{ENV['LANGFUSE_HOST']}/project/datasets"
+        puts "  Traces: #{ENV['LANGFUSE_HOST']}/project/traces"
       rescue Eval::Langfuse::Client::ConfigurationError => e
         puts "✗ #{e.message}"
         exit 1

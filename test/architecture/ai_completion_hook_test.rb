@@ -139,8 +139,6 @@ class AiCompletionHookTest < ActiveJob::TestCase
   # ask again and never end. Each real requester answers one item once, with a stubbed model.
   test "each real requester asks once, finishes once and leaves no run" do
     Ai::Requesters.unstub(:fetch)
-    Setting.stubs(:brand_fetch_client_id).returns("test_client_id")
-    Setting.stubs(:brand_fetch_logo_size).returns(40)
     user = users(:family_admin)
     account = @family.accounts.create!(name: "Hook test", balance: 100, currency: "USD", accountable: Depository.new)
     @family.categories.create!(name: "Hook category")

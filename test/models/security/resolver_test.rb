@@ -161,39 +161,6 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "binance_public", resolved.price_provider
   end
 
-  test "resolved provider match copies name but not logo_url from the search result" do
-    # Name is backfilled directly from the search match (it's already known
-    # at resolve time and some providers, e.g. TwelveData on lower plan
-    # tiers, gate /profile entirely — without this the name would never
-    # populate). logo_url deliberately stays untouched: it's sourced from
-    # fetch_security_info/Brandfetch instead, so those paths still run
-    # exactly as before on first sync.
-    match = Security.new(
-      ticker: "BTCUSD",
-      exchange_operating_mic: "BNCX",
-      country_code: nil,
-      name: "BTC",
-      logo_url: "https://cdn.brandfetch.io/crypto/BTC/icon/fallback/lettermark/w/120/h/120?c=test",
-      price_provider: "binance_public"
-    )
-
-    Security.expects(:search_provider)
-            .with("BTCUSD", exchange_operating_mic: "BNCX", country_code: "US", technical_failure: anything)
-            .returns([ match ])
-
-    Setting.stubs(:enabled_securities_providers).returns([ "binance_public" ])
-
-    resolved = Security::Resolver.new(
-      "BTCUSD",
-      exchange_operating_mic: "BNCX",
-      country_code: "US",
-      price_provider: "binance_public"
-    ).resolve
-
-    assert_equal "BTC", resolved.reload.name, "Resolver should copy name from the search match"
-    assert_nil resolved.logo_url, "Resolver must not copy logo_url from the search match"
-  end
-
   test "does not overwrite an existing (e.g. user-edited) name on re-resolve" do
     # country_code intentionally mismatches the resolver call below, so
     # exact_match_from_db (which requires an exact country match) misses and
@@ -656,6 +623,38 @@ class Security::ResolverTest < ActiveSupport::TestCase
     placeholder.reload
     assert_nil placeholder.exchange_operating_mic
     assert_equal "resolution_pending", placeholder.offline_reason
+  end
+
+  test "resolved provider match copies name but not logo_url from the search result" do
+    # Name is backfilled directly from the search match (it's already known
+    # at resolve time and some providers, e.g. TwelveData on lower plan
+    # tiers, gate /profile entirely — without this the name would never
+    # populate). logo_url deliberately stays untouched: it's sourced from
+    # fetch_security_info instead.
+    match = Security.new(
+      ticker: "BTCUSD",
+      exchange_operating_mic: "BNCX",
+      country_code: nil,
+      name: "BTC",
+      logo_url: "https://logos.example.test/BTC.png",
+      price_provider: "binance_public"
+    )
+
+    Security.expects(:search_provider)
+            .with("BTCUSD", exchange_operating_mic: "BNCX", country_code: "US", technical_failure: anything)
+            .returns([ match ])
+
+    Setting.stubs(:enabled_securities_providers).returns([ "binance_public" ])
+
+    resolved = Security::Resolver.new(
+      "BTCUSD",
+      exchange_operating_mic: "BNCX",
+      country_code: "US",
+      price_provider: "binance_public"
+    ).resolve
+
+    assert_equal "BTC", resolved.reload.name, "Resolver should copy name from the search match"
+    assert_nil resolved.logo_url, "Resolver must not copy logo_url from the search match"
   end
 
   private

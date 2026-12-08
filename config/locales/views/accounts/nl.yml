@@ -31,7 +31,6 @@ nl:
       success: "%{type} account aangemaakt"
     logo_caption:
       appstore: "Uit de App Store"
-      brandfetch: "Van Brandfetch"
       duckduckgo: "Van DuckDuckGo"
       google: "Van Google"
       googleplay: "Van Google Play"
@@ -52,7 +51,6 @@ nl:
       size: "%{size} px"
       sources:
         appstore: "App Store"
-        brandfetch: "Brandfetch"
         duckduckgo: "DuckDuckGo"
         google: "Google"
         googleplay: "Google Play"
@@ -80,10 +78,8 @@ nl:
       institution_domain_label: "Domein instelling"
       institution_domain_placeholder: "bijv. chase.com"
       institution_domain_hint: "Wordt gebruikt om het pictogram van de instelling te vinden."
-      institution_domain_missing_logo_key_hint: "Wordt gebruikt om het pictogram van de instelling te vinden. Brandfetch-logo's zijn niet beschikbaar omdat er geen Brandfetch-client-ID is ingesteld."
-      institution_domain_settings_link: "Voeg er een toe in de instellingen voor zelfhosting"
       logo_label: "Pictogram"
-      logo_hint: "Of upload uw eigen PNG-, JPEG-, GIF-, WebP- of ICO-afbeelding van maximaal 1 MB. Deze vervangt het Brandfetch-logo."
+      logo_hint: "Of upload uw eigen PNG-, JPEG-, GIF-, WebP- of ICO-afbeelding van maximaal 1 MB."
       notes_label: "Notities"
       notes_placeholder: "Sla aanvullende informatie op zoals rekeningnummers, sorteercodes, IBAN, routenummers, enz."
       exclude_from_reports: "Uitsluiten van alle rapporten"
@@ -110,10 +106,6 @@ nl:
         next: "Volgende"
         previous: "Vorige"
       method_selector:
-        connected_entry: "Account koppelen"
-        connected_entry_eu: "EU-account koppelen"
-        link_with_provider: "Koppel met %{provider}"
-        lunchflow_entry: "Lunch Flow-account koppelen"
         manual_entry: "Accountsaldo invoeren"
         title: "Hoe wilt u het toevoegen?"
       title: "Wat wilt u toevoegen?"
@@ -238,26 +230,6 @@ nl:
       eu: "Europa"
       in: "India"
       generic: "Algemeen"
-    confirm_unlink:
-      title: "Account ontkoppelen van provider?"
-      description_html: "U staat op het punt om <strong>%{account_name}</strong> te ontkoppelen van <strong>%{provider_name}</strong>. Dit zal het omzetten naar een handmatig account."
-      warning_title: "Wat dit betekent"
-      warning_wallet_connection: "Alle accounts in deze Apple Wallet-koppeling worden ontkoppeld. Hun transacties en saldi blijven behouden. U kunt opnieuw koppelen via de Sure-app voor iOS met een nieuwe Wallet-configuratie."
-      warning_no_sync: "Het account zal niet langer automatisch synchroniseren met uw provider"
-      warning_manual_updates: "U moet handmatig transacties toevoegen en saldi bijwerken"
-      warning_transactions_kept: "Alle bestaande transacties en saldi blijven behouden"
-      warning_can_delete: "Na het ontkoppelen kunt u het account indien nodig verwijderen"
-      confirm_button: "Bevestigen en ontkoppelen"
-    unlink:
-      success: "Account succesvol ontkoppeld. Het is nu een handmatig account."
-      not_linked: "Account is niet gekoppeld aan een provider"
-      error: "Het ontkoppelen is mislukt: %{error}"
-      generic_error: "Er is een onverwachte fout opgetreden. Probeer het opnieuw."
-    select_provider:
-      title: "Selecteer een provider om te koppelen"
-      description: "Kies welke provider u wilt gebruiken om %{account_name} te koppelen"
-      already_linked: "Account is al gekoppeld aan een provider"
-      no_providers: "Er zijn momenteel geen providers geconfigureerd"
   email_confirmations:
     new:
       invalid_token: "Ongeldige of verlopen bevestigingslink."

@@ -7,9 +7,6 @@ id:
       resize_left_sidebar: Ubah ukuran bilah samping rekening
       resize_right_sidebar: Ubah ukuran bilah samping asisten
       skip_to_main: Lewati ke konten utama
-      release_highlight:
-        title: Yang baru
-        done: Mengerti
       nav:
         assistant: Asisten
         bills: Tagihan
@@ -38,7 +35,3 @@ id:
         download_failed: Unduhan gagal. Silakan coba lagi.
         download_location: File berada di folder Unduhan Anda.
         order_save_failed: "Tidak dapat memastikan urutan baru telah tersimpan. Periksa koneksi Anda lalu muat ulang halaman untuk melihat urutan tersimpan."
-    trial:
-      open_demo: Buka demo
-      data_deleted_in_days: Data akan dihapus dalam %{days} hari
-      contribute: Berkontribusi

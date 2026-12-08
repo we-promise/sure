@@ -82,18 +82,6 @@ hu:
         confirm_disconnect:
           title: Bontod a külső asszisztens kapcsolatát?
           body: Ez eltávolítja a mentett URL-t, tokent és ügynökazonosítót, és visszavált a beépített asszisztensre. Később újra csatlakozhatsz új hitelesítő adatok megadásával.
-      brand_fetch_settings:
-        description: Add meg a Brandfetch által biztosított kliens-azonosítót
-        env_configured_message: Sikeresen konfiguráltad a Brandfetch kliens-azonosítódat a BRAND_FETCH_CLIENT_ID környezeti változón keresztül.
-        show_details: "(részletek megjelenítése)"
-        setup_step_1_html: 'Látogass el a <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> oldalra, és hozz létre egy ingyenes Brandfetch fejlesztői fiókot.'
-        setup_step_2_html: 'Menj a <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a> oldalra.'
-        setup_step_3: 'Kattints a szem ikonra a „Your Client ID" rész alatt, hogy megjelenítsd a kliens-azonosítódat, majd illeszd be alább.'
-        label: Kliens-azonosító
-        placeholder: Add meg ide a kliens-azonosítódat
-        title: Brandfetch beállítások
-        high_res_label: Nagy felbontású logók engedélyezése
-        high_res_description: Ha engedélyezve van, a logók 120x120 felbontásban kerülnek lekérésre 40x40 helyett. Ez élesebb képeket biztosít nagy felbontású kijelzőkön.
       llm_provider_selector:
         max_items_per_call_label: Maximális elemek kötegenként (nem kötelező)
         max_items_per_call_help: "Felső korlát az automatikus kategorizálási / kereskedő-felismerési kötegeknél. Alapértelmezett: 25. OpenAI-kompatibilis szolgáltatóknál a nagyobb kötegek automatikusan felosztódnak a kontextusablakba féréshez."
@@ -198,5 +186,3 @@ hu:
         auto_sync_time_label: Szinkronizálási idő (ÓÓ:PP)
         auto_sync_time_description: Add meg a nap azon időpontját, amikor az automatikus szinkronizálásnak meg kell történnie.
         include_pending_label: Függőben lévő tranzakciók belefoglalása
-        include_pending_description: Ha engedélyezve van, a függőben lévő (nem teljesített) tranzakciók importálódnak, és automatikusan egyeztetődnek, amikor könyvelődnek. Tiltsd le, ha a bankod megbízhatatlan függőben lévő adatokat szolgáltat.
-        env_configured_message: Ez a beállítás le van tiltva, mert be van állítva egy szolgáltatói környezeti változó (SIMPLEFIN_INCLUDE_PENDING vagy PLAID_INCLUDE_PENDING). Távolítsd el ezt a beállítás engedélyezéséhez.

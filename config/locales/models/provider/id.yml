@@ -1,8 +1,6 @@
 ---
 id:
   providers:
-    truelayer:
-      description: Hubungkan ke bank Inggris Raya Anda melalui TrueLayer
     property_valuation:
       not_configured: Penyedia data properti ini belum dikonfigurasi.
       missing_fields: Harap berikan nama dan alamat AS lengkap (jalan, kota, negara bagian, dan kode pos).

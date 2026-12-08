@@ -81,17 +81,3 @@ nb:
             title: Koble til agenten din når du er klar.
             body: Dette holder AI slått på for kontoen din. Når husholdningen din er satt opp for ekstern chat, bruker samtalene den eksterne assistenten din i stedet for den innebygde assistenten i %{product_name}, i det samme chatgrensesnittet. %{product_name} håndterer fortsatt import, kategorisering og andre prosesser som hovedregister for dataene dine. Agenten din kan samhandle med den via MCP eller sure-cli; for å koble den til, gå til Innstillinger → MCP. Dette valget setter ikke opp chattjenesten og oppretter, endrer eller fjerner ingen tilkobling.
       submit: Neste
-    trial:
-      title: Prøv Sure i 45 dager
-      data_deletion: Data slettes deretter
-      description_html: Fra i dag kan du teste produktet grundig.<br/>Hvis du liker det, kan du hoste det selv eller bidra for å fortsette å bruke det her.
-      try_button: Prøv Sure i 45 dager
-      continue_trial: Fortsett prøveperioden
-      upgrade: Oppgrader
-      how_it_works: Slik fungerer det
-      today: I dag
-      today_description: Du får gratis tilgang til Sure i 45 dager på vår AWS.
-      in_40_days: Om 40 dager (%{date})
-      in_40_days_description: Vi varsler deg for å minne deg på å eksportere dataene dine.
-      in_45_days: Om 45 dager (%{date})
-      in_45_days_description: Vi sletter dataene dine — bidra for å fortsette å bruke Sure her!

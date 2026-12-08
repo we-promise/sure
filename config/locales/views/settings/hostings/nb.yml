@@ -142,18 +142,6 @@ nb:
             - "Sure finner tilgjengelige agenter via /v1/models når endepunktet og tokenet er lagret."
             - "Den eksterne tjenesten velger modellen bak hver agent. Sure velger bare agentruten."
             - "Feil med autentisering, endepunkt eller agent kommer fra den eksterne tjenesten. Sjekk loggene der hvis en forespørsel mislykkes."
-      brand_fetch_settings:
-        description: Skriv inn klient-ID-en du har fått fra Brandfetch
-        env_configured_message: Brandfetch-klient-ID-en er konfigurert via miljøvariabelen BRAND_FETCH_CLIENT_ID.
-        show_details: "(vis detaljer)"
-        setup_step_1_html: Gå til <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> og opprett en gratis Brandfetch Developer-konto.
-        setup_step_2_html: Gå til siden <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.
-        setup_step_3: Trykk på øyeikonet under «Your Client ID» for å vise klient-ID-en, og lim den inn nedenfor.
-        label: Klient-ID
-        placeholder: Skriv inn klient-ID-en her
-        title: Brandfetch-innstillinger
-        high_res_label: Aktiver logoer med høy oppløsning
-        high_res_description: Når dette er aktivert, hentes logoer i 120x120-oppløsning i stedet for 40x40. Det gir skarpere bilder på skjermer med høy DPI.
       llm_provider_selector:
         title: AI-leverandør
         description: "Velg hvilken LLM som driver AI-chatten, forhandlergjenkjenning og PDF-behandling. Kategorisering av transaksjoner konfigureres separat nedenfor."
@@ -309,8 +297,6 @@ nb:
         auto_sync_time_label: Synkroniseringstidspunkt (HH:MM)
         auto_sync_time_description: Angi klokkeslettet da automatisk synkronisering skal kjøres.
         include_pending_label: Inkluder reserverte transaksjoner
-        include_pending_description: Når dette er aktivert, importeres reserverte (ikke bokførte) transaksjoner og avstemmes automatisk når de bokføres. Deaktiver hvis banken din leverer upålitelige data om reserverte transaksjoner.
-        env_configured_message: Denne innstillingen er deaktivert fordi en miljøvariabel for leverandøren (SIMPLEFIN_INCLUDE_PENDING eller PLAID_INCLUDE_PENDING) er satt. Fjern den for å aktivere innstillingen.
         market_data_sync_label: "Aktiver daglig import av markedsdata"
         market_data_sync_description: "Når dette er aktivert, importeres verdipapirkurser automatisk én gang om dagen (mandag–fredag) på angitt klokkeslett."
         market_data_sync_time_label: "Tidspunkt for import av markedsdata (HH:MM)"

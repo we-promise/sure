@@ -10,7 +10,6 @@ class TransfersControllerConcurrencyTest < ActionDispatch::IntegrationTest
 
   setup do
     @family = Family.create!(name: "Transfer Fee Race", currency: "USD")
-    @family.create_subscription!(status: "trialing", trial_ends_at: 1.week.from_now)
     @user = @family.users.create!(
       email: "fee-race-#{SecureRandom.hex(4)}@example.com", password: user_password_test,
       first_name: "Fee", last_name: "Race", role: :admin, onboarded_at: Time.current

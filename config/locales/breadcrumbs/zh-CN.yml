@@ -9,7 +9,6 @@ zh-CN:
     api_keys: API 密钥
     appearance: 外观
     appearances: 外观
-    bank_sync: 银行同步
     binance_items: Binance
     brex_items: Brex
     budget_categories: 预算分类
@@ -31,7 +30,6 @@ zh-CN:
     exports: 导出
     family_exports: 导出
     family_merchants: 商户
-    feedback: 反馈
     guides: 指南
     holdings: 持仓
     home: 主页
@@ -59,15 +57,12 @@ zh-CN:
     onboardings: 入门
     other_assets: 其他资产
     other_liabilities: 其他负债
-    payments: 付款
     pending_duplicate_merges: 重复项审核
-    plaid_items: Plaid
     plan: 计划
     preferences: 偏好设置
     profile: 个人资料
     profiles: 个人资料
     properties: 房产
-    providers: 提供商
     recurring_transactions: 循环交易
     redbark_items: Redbark
     registrations: 注册

@@ -202,20 +202,4 @@ class ActiveRecordEncryptionInitializerTest < ActiveSupport::TestCase
     )
     assert_equal invite_code, InviteCode.find_by(token: "legacy-token-xyz")
   end
-
-  test "reads a legacy plaintext jsonb value as its original Hash, not a String" do
-    skip "Encryption not configured" unless SnaptradeAccount.encryption_ready?
-
-    account = snaptrade_accounts(:fidelity_401k)
-    payload = { "account_category" => "DEPOSIT" }
-    # jsonb columns need an explicit ::jsonb cast; a bare bind param would be
-    # sent as text and rejected by the column type.
-    ActiveRecord::Base.connection.execute(
-      ActiveRecord::Base.sanitize_sql([ "UPDATE snaptrade_accounts SET raw_payload = ?::jsonb WHERE id = ?", payload.to_json, account.id ])
-    )
-
-    reloaded = account.reload.raw_payload
-    assert_kind_of Hash, reloaded, "jsonb payload must deserialize to a Hash, not raw JSON text"
-    assert_equal "DEPOSIT", reloaded["account_category"]
-  end
 end

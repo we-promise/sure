@@ -40,17 +40,9 @@ fr:
         outflows: Sorties
         weight: Poids
       cashflow_preview:
-        feedback_loading: Chargement du formulaire de retour…
-        feedback_privacy: Votre réponse est envoyée à PostHog. Décrivez le problème sans numéros de compte, soldes ni autres informations financières privées.
-        feedback_prompt: Comparez ce graphique avec l'original ci-dessus et dites-nous s'il est différent, en dehors du tri.
-        feedback_submit: Envoyer le retour
-        feedback_thanks: Merci de nous aider à améliorer le graphique !
-        feedback_title: Retour sur le graphique des flux de trésorerie
-        feedback_unavailable: Les retours ne sont pas disponibles pour le moment. Veuillez réessayer plus tard.
         group_by_account: Compte
         group_by_category: Catégorie
         group_by_label: Afficher les flux par
-        negative: Quelque chose ne va pas
         node_labels:
           cash_flow: "Flux de trésorerie"
           surplus: "Excédent"
@@ -58,7 +50,6 @@ fr:
           invested: Investi
         opt_in_description: Comparez un diagramme de Sankey expérimental avec le graphique ci-dessus. Vous pouvez le désactiver à tout moment.
         opt_in_title: Afficher le nouveau graphique
-        positive: Ça semble correct
         preview: Aperçu
         preview_tooltip: Ce graphique remplacera la visualisation ci-dessus, car il utilise une nouvelle API partagée avec le client mobile Swift.
         sort_ascending: Plus petits d'abord
@@ -161,13 +152,6 @@ fr:
         label: Ajuster la taille
         tall: Grand
         width_label: Largeur
-    feedback:
-      bug_report: Déposer un rapport de bug
-      description: Faites-nous savoir si vous avez des commentaires spécifiques. N'hésitez pas à inclure des liens vers des vidéos ou des captures d'écran.
-      discuss: Discutez de %{product} avec d'autres personnes
-      feature_request: Rédiger une demande de fonctionnalité
-      heading: Laisser des commentaires
-      title: Commentaires
     intro:
       coming_soon: Expérience d'introduction à venir
       description: Nous construisons un parcours d'intégration plus riche pour en savoir plus sur vos objectifs, vos étapes et vos besoins quotidiens. Pour l’instant, rendez-vous dans la barre latérale de discussion pour démarrer une conversation avec Sure et dites-nous où vous en êtes dans votre parcours financier.

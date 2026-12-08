@@ -1,13 +1,6 @@
 ---
 pt-BR:
   pages:
-    feedback:
-      title: Feedback
-      heading: Enviar feedback
-      description: Conte para nós se você tiver algum feedback específico. Fique à vontade para incluir links de vídeos ou capturas de tela.
-      feature_request: Sugerir um recurso
-      bug_report: Relatar um bug
-      discuss: Converse sobre o %{product} com outras pessoas
     intro:
       not_authorized: A introdução está disponível apenas para usuários convidados.
       welcome: Boas-vindas!
@@ -52,15 +45,6 @@ pt-BR:
         group_by_label: Mostrar fluxos por
         group_by_category: Categoria
         group_by_account: Conta
-        feedback_prompt: Compare este gráfico com o original acima e diga se ele parece diferente em algo além da ordenação.
-        positive: Parece certo
-        negative: Algo parece errado
-        feedback_title: Feedback sobre o gráfico de fluxo de caixa
-        feedback_loading: Carregando formulário de feedback…
-        feedback_unavailable: O feedback não está disponível no momento. Tente novamente mais tarde.
-        feedback_thanks: Obrigado por ajudar a melhorar o gráfico!
-        feedback_privacy: Sua resposta é enviada ao PostHog. Descreva o problema sem números de conta, saldos ou outros dados financeiros privados.
-        feedback_submit: Enviar feedback
         sort_label: Ordenar fluxos
         sort_auto: Automática
         sort_ascending: Menores primeiro

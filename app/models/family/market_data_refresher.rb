@@ -58,7 +58,7 @@ class Family::MarketDataRefresher
     end
 
     def report_failure(error, provider:, **metadata)
-      Sentry.capture_exception(error)
+      Rails.error.report(error)
       report_provider_error("#{error.class}: #{error.message}", provider: provider, **metadata)
     end
 

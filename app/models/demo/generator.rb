@@ -1,25 +1,6 @@
 require "securerandom"
 
 class Demo::Generator
-  # Alias the canonical sentinel from Subscription so callers that already
-  # reference Demo::Generator::DEMO_STRIPE_SUBSCRIPTION_ID keep working.
-  DEMO_STRIPE_SUBSCRIPTION_ID = Subscription::DEMO_STRIPE_ID
-
-  # Organic Maps' published donation addresses (organicmaps.app/donate): real,
-  # public and modest. Every sync re-reads a wallet from its chain, so a made-up
-  # address would drop to zero on the demo user's first sync.
-  ONCHAIN_DEMO_WALLETS = [
-    { chain: "bitcoin", address: "bc1qxnn9j9z5xywqz5sdqxaq327vw0x22nhsxc67ld", tokens: [] },
-    { chain: "ethereum", address: "0xC36A638DD2274BDe6097DFD62B3EB5Aa8A67Ec54", tokens: [
-      { symbol: "USDC", name: "USD Coin", decimals: 6, contract: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" },
-      { symbol: "USDT", name: "Tether USD", decimals: 6, contract: "0xdAC17F958D2ee523a2206206994597C13D831ec7" }
-    ] },
-    { chain: "solana", address: "9Fcm6Gw5PsivSCcpxCh9GVfj9jcPgQ8Q5mZJhsEuRHJV", tokens: [
-      { symbol: "USDC", name: "USD Coin", decimals: 6, contract: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" },
-      { symbol: "USDT", name: "Tether USD", decimals: 6, contract: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB" }
-    ] }
-  ].freeze
-
   # @param seed [Integer, String, nil] Seed value used to initialise the internal PRNG. If nil, the ENV variable DEMO_DATA_SEED will
   #   be honoured and default to a random seed when not present.
   #
@@ -59,7 +40,7 @@ class Demo::Generator
       end
 
       puts "👥 Creating empty family..."
-      create_family_and_users!("Demo Family", "user@example.com", onboarded: true, subscribed: true)
+      create_family_and_users!("Demo Family", "user@example.com", onboarded: true)
 
       puts "✅ Empty demo data loaded successfully!"
     end
@@ -74,7 +55,7 @@ class Demo::Generator
       end
 
       puts "👥 Creating new user family..."
-      create_family_and_users!("Demo Family", "user@example.com", onboarded: false, subscribed: false)
+      create_family_and_users!("Demo Family", "user@example.com", onboarded: false)
 
       puts "✅ New user demo data loaded successfully!"
     end
@@ -114,7 +95,7 @@ class Demo::Generator
 
     with_timing(__method__, max_seconds: 1000) do
       puts "👥 Creating demo family..."
-      family = create_family_and_users!("Demo Family", email, onboarded: true, subscribed: true)
+      family = create_family_and_users!("Demo Family", email, onboarded: true)
 
       puts "📊 Creating realistic financial data..."
       create_realistic_categories!(family)
@@ -128,11 +109,6 @@ class Demo::Generator
 
       puts "🎯 Seeding goals..."
       generate_goals!(family)
-
-      # Only the demo family: every family with these wallets reads the same
-      # addresses from the public explorers on each sync.
-      puts "👛 Linking public on-chain wallets..."
-      link_onchain_demo_wallets!(family)
 
       puts "🔑 Creating monitoring API key..."
       create_monitoring_api_key!(family)
@@ -183,7 +159,7 @@ class Demo::Generator
       raise ActiveRecord::RecordNotFound, "No admin user with email #{email} found in family ##{family.id}"
     end
 
-    def create_family_and_users!(family_name, email, onboarded:, subscribed:)
+    def create_family_and_users!(family_name, email, onboarded:)
       family = Family.create!(
         name: family_name,
         currency: "USD",
@@ -192,8 +168,6 @@ class Demo::Generator
         timezone: "America/New_York",
         date_format: "%m-%d-%Y"
       )
-
-      family.start_subscription!(DEMO_STRIPE_SUBSCRIPTION_ID) if subscribed
 
       # Admin user
       family.users.create!(
@@ -389,9 +363,6 @@ class Demo::Generator
 
       @personal_loc  = family.accounts.create!(accountable: OtherLiability.new, name: "Personal Line of Credit", balance: 0, currency: "USD")
 
-      @financekit_generator = Demo::FinancekitGenerator.new(family, seed: seed)
-      @financekit_generator.create_accounts!
-
       # Other asset (USD)
       @jewelry = family.accounts.create!(accountable: OtherAsset.new, name: "Jewelry Collection", balance: 0, currency: "USD")
     end
@@ -446,9 +417,6 @@ class Demo::Generator
 
       puts "   🔒 Generating crypto & misc asset transactions..."
       generate_crypto_and_misc_assets!
-
-      puts "   👛 Generating Apple Wallet transactions..."
-      @financekit_generator.create_transactions!
 
       puts "   ✅ Reconciling balances to target snapshot..."
       reconcile_balances!(family)
@@ -1100,24 +1068,6 @@ class Demo::Generator
       family.accounts.each do |account|
         sync = Sync.create!(syncable: account)
         sync.perform
-      end
-    end
-
-    # Linked the way a user links them, from an empty snapshot instead of a chain
-    # read, so generating stays offline. The item sync the linker queues fills in
-    # the real balances, history and prices.
-    #
-    # One transaction: jobs are enqueued after commit, so the sync the first link
-    # queues starts with every wallet linked rather than with the first alone.
-    def link_onchain_demo_wallets!(family)
-      item = family.onchain_wallet_item!
-      item.transaction do
-        ONCHAIN_DEMO_WALLETS.each do |wallet|
-          chain = Onchain::Chains.find!(wallet[:chain])
-          assets = [ chain.native_asset(quantity: 0) ] + wallet[:tokens].map { |token| chain.token_asset(**token, quantity: 0) }
-          OnchainWalletItem::WalletLinker.new(item, chain: chain.key, address: Onchain::Chains.canonical_address(chain.key, wallet[:address]))
-            .link(snapshot: Onchain::Snapshot.new(assets: assets, movements: []), selected_keys: assets.map { |asset| OnchainWalletItem::TokenReview.key_for(asset) })
-        end
       end
     end
 

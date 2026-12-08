@@ -47,10 +47,8 @@ nb:
       enable_category_matcher_label: Aktiver automatisk kategorisering
       enable_category_matcher_hint: Når dette er aktivert, brukes leverandørens foreslåtte kategori på importerte transaksjoner. Deaktiver for å la nye transaksjoner være ukategoriserte.
       institution_domain_hint: "Brukes til å finne ikonet til institusjonen."
-      institution_domain_missing_logo_key_hint: "Brukes til å finne ikonet til institusjonen. Brandfetch-logoer er ikke tilgjengelige fordi ingen Brandfetch-klient-ID er konfigurert."
-      institution_domain_settings_link: "Legg til en under innstillingene for selvhosting"
       logo_label: "Ikon"
-      logo_hint: "Eller last opp ditt eget PNG-, JPEG-, GIF-, WebP- eller ICO-bilde på opptil 1 MB. Det erstatter Brandfetch-logoen."
+      logo_hint: "Eller last opp ditt eget PNG-, JPEG-, GIF-, WebP- eller ICO-bilde på opptil 1 MB."
       cost_basis_method_label: "Metode for kostpris"
       cost_basis_method_hint: "Hvordan et salg knyttes til aksjene det kom fra. Hvis du endrer dette, beregnes tidligere realiserte gevinster og gjennomsnittlig kostpris for det du eier, på nytt. Ved salg av aksjer med ukjent kostnad vises gevinsten som ukjent."
       cost_basis_methods:
@@ -69,12 +67,8 @@ nb:
     new:
       import_accounts: Importer kontoer
       method_selector:
-        connected_entry: Koble til konto
-        connected_entry_eu: Koble til EU-konto
-        link_with_provider: Koble til %{provider}
         manual_entry: Angi kontosaldo
         title: Hvordan vil du legge den til?
-        lunchflow_entry: Koble til Lunch Flow-konto
       title: Hva vil du legge til?
       container:
         select: Velg
@@ -212,26 +206,6 @@ nb:
       eu: Europa
       in: India
       generic: Generelt
-    confirm_unlink:
-      title: Koble kontoen fra leverandøren?
-      description_html: Du er i ferd med å koble <strong>%{account_name}</strong> fra <strong>%{provider_name}</strong>. Kontoen blir da gjort om til en manuell konto.
-      warning_title: Hva dette betyr
-      warning_no_sync: Kontoen synkroniseres ikke lenger automatisk med leverandøren din
-      warning_manual_updates: Du må legge til transaksjoner og oppdatere saldoer manuelt
-      warning_transactions_kept: Alle eksisterende transaksjoner og saldoer beholdes
-      warning_can_delete: Etter frakoblingen kan du slette kontoen om nødvendig
-      confirm_button: Bekreft og koble fra
-      warning_wallet_connection: "Alle kontoene i denne Apple Wallet-tilkoblingen blir koblet fra. Transaksjonene og saldoene deres beholdes. Du kan koble til på nytt via Sure-appen for iOS med et nytt Wallet-oppsett."
-    unlink:
-      success: Kontoen er koblet fra. Den er nå en manuell konto.
-      not_linked: Kontoen er ikke koblet til en leverandør
-      error: 'Kunne ikke koble fra kontoen: %{error}'
-      generic_error: Det oppstod en uventet feil. Prøv igjen.
-    select_provider:
-      title: Velg en leverandør å koble til
-      description: Velg hvilken leverandør du vil bruke for å koble til %{account_name}
-      already_linked: Kontoen er allerede koblet til en leverandør
-      no_providers: Ingen leverandører er konfigurert ennå
     reconciliation_indicator:
       matched: "Alle transaksjoner er avstemt"
       needs_attention: "Transaksjoner må avstemmes"
@@ -248,7 +222,6 @@ nb:
       projected: "Forventet saldo"
     logo_caption:
       appstore: "Fra App Store"
-      brandfetch: "Fra Brandfetch"
       duckduckgo: "Fra DuckDuckGo"
       google: "Fra Google"
       googleplay: "Fra Google Play"
@@ -269,7 +242,6 @@ nb:
       size: "%{size} px"
       sources:
         appstore: "App Store"
-        brandfetch: "Brandfetch"
         duckduckgo: "DuckDuckGo"
         google: "Google"
         googleplay: "Google Play"

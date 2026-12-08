@@ -66,20 +66,6 @@ class Account::LogoFetcherTest < ActiveSupport::TestCase
     assert_equal "T-Bank", @account.logo.blob.metadata["logo_name"]
   end
 
-  test "a picked icon yields to a newer choice made while it downloaded" do
-    stub_request(:get, YANDEX_URL).to_return(status: 200, body: png(120))
-    fetcher = Account::LogoFetcher.new(@account)
-    fetcher.stubs(:icon_for).with do
-      Account.find(@account.id).update!(logo_selection: "brandfetch")
-      true
-    end.returns(Account::LogoFetcher::Icon.new(key: "yandex", source: "yandex", name: nil, body: png(120), size: 120,
-                                               content_type: "image/png", extension: "png"))
-
-    assert_not fetcher.fetch(source: "yandex")
-    assert_not @account.reload.logo.attached?
-    assert @account.logo_brandfetch?
-  end
-
   test "a picked icon replaces an automatic one attached while it downloaded" do
     fetcher = Account::LogoFetcher.new(@account)
     fetcher.stubs(:icon_for).with do
@@ -187,19 +173,6 @@ class Account::LogoFetcherTest < ActiveSupport::TestCase
     assert_equal "tbank.ru.ico", @account.logo.filename.to_s
     assert_equal "duckduckgo", @account.logo_source
     assert @account.logo_auto?
-  end
-
-  test "attaches the chosen source and stops preferring Brandfetch" do
-    @account.update_columns(logo_selection: "brandfetch")
-    stub_request(:get, YANDEX_URL).to_return(status: 200, body: png(120))
-
-    assert Account::LogoFetcher.new(@account).fetch(source: "yandex")
-
-    @account.reload
-    assert_equal "yandex", @account.logo_source
-    assert_not @account.logo_auto?
-    assert @account.logo_automatic?
-    assert_not_requested :get, GOOGLE_URL
   end
 
   test "follows the favicon service redirect" do

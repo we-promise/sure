@@ -2,65 +2,6 @@
 id:
   admin:
     system_health:
-      hosted_usage:
-        loading: "Memuat penggunaan terkelola…"
-        title: "Penggunaan terkelola"
-        snapshot: "Cuplikan basis data baca-saja per %{time}"
-        summary:
-          trial_households_count: "Keluarga uji coba (30 hari terakhir)"
-          trial_members_count: "Akun anggota uji coba saat ini"
-          trials_expiring_soon_count: "Uji coba berakhir dalam 7 hari ke depan"
-          cleanup_eligible_count: "Keluarga memenuhi syarat pembersihan"
-          active_supporter_households_count: "Keluarga pendukung aktif (lokal)"
-          supporter_subscription_count: "Baris langganan tertaut Stripe"
-        summary_help: "Total uji coba mencakup langganan yang tercatat dalam 30 hari terakhir. Total uji coba yang segera berakhir, pembersihan, dan pendukung mencakup semua baris aktif yang cocok, tanpa batas tabel."
-        limitations_title: "Apa yang dapat dijelaskan oleh angka-angka ini"
-        limitations: "Tabel saat ini tidak menyimpan riwayat uji coba, pembayaran, atau aktivitas sesi secara lengkap. Pembuatan langganan dapat mencerminkan hasil impor. Akun anggota bukan orang unik yang terverifikasi. Tampilan ini tidak mengubah data keluarga atau langganan apa pun. Pengaturan ulang demo bersama menghapus keluarga dan sesi lama, sehingga riwayat pengunjung tidak dapat direkonstruksi."
-        trials:
-          title: "Keluarga uji coba terbaru"
-          description: "Langganan yang tercatat sejak %{date} yang masih memiliki tanggal berakhir uji coba, termasuk uji coba yang dikonversi. Menampilkan hingga %{limit} keluarga."
-          sessions_help: "Sesi adalah catatan masuk yang tersimpan untuk pengguna aktif, bukan pengguna yang sedang online atau kunjungan. Keluar akan menghapus catatan tersebut. Waktu pembuatan terbaru bukan waktu terakhir terlihat."
-          empty: "Tidak ada keluarga uji coba yang tercatat dalam rentang ini"
-        cleanup:
-          title: "Kelayakan pembersihan"
-          description: "Sesuai cakupan pembersihan yang ada: langganan berstatus dijeda atau uji coba yang berakhir lebih dari 14 hari lalu, atau tanpa langganan dan keluarga berusia lebih dari 45 + 14 hari. Menampilkan hingga %{limit} keluarga."
-          eligibility_help: "Login terbaru tidak mencegah kecocokan. Kelayakan tidak memastikan penghapusan; 90 hari adalah retensi arsip, bukan ambang batas pembersihan uji coba."
-          disabled: "Pembersihan uji coba terjadwal dinonaktifkan di luar mode terkelola. Ini hanya kecocokan cakupan."
-          empty: "Tidak ada keluarga yang cocok dengan cakupan pembersihan"
-          reasons:
-            expired_trial_grace_elapsed: "Uji coba berakhir; masa tenggang 14 hari berlalu"
-            no_subscription_grace_elapsed: "Tanpa langganan; 45 + 14 hari berlalu"
-        supporters:
-          title: "Status pendukung lokal"
-          description: "Baris langganan lokal saat ini dengan ID pelanggan dan ID langganan berformat Stripe; langganan demo sintetis dikecualikan. Status tidak memverifikasi pembayaran yang diterima atau tanggal pembayaran pertama. Tidak ada permintaan Stripe yang dikirim."
-          empty: "Tidak ada baris langganan tertaut Stripe"
-        columns:
-          household: "ID Keluarga"
-          recorded_at: "Langganan tercatat"
-          trial_ends_at: "Uji coba berakhir"
-          status: "Status saat ini"
-          members: "Akun anggota"
-          retained_sessions: "Sesi masuk tersimpan"
-          recent_sessions: "Sesi tersimpan dibuat dalam 30 hari terakhir"
-          latest_session: "Masuk tersimpan terbaru"
-          cleanup_eligible: "Layak dibersihkan"
-          cleanup_reason: "Alasan"
-          subscription_rows: "Baris langganan"
-        statuses:
-          unknown: "Tidak diketahui"
-          incomplete: "Belum lengkap"
-          incomplete_expired: "Belum lengkap, kedaluwarsa"
-          trialing: "Uji coba"
-          active: "Aktif"
-          past_due: "Lewat jatuh tempo"
-          canceled: "Dibatalkan"
-          unpaid: "Belum dibayar"
-          paused: "Dijeda"
-          no_subscription: "Tanpa langganan"
-        not_recorded: "Tidak tercatat"
-        eligible: "Layak"
-        not_eligible: "Tidak layak"
-        synthetic_demo: "Demo sintetis"
       push_notifications:
         send_test: "Kirim notifikasi push uji coba"
         queueing: "Mengantrekan…"
@@ -111,41 +52,11 @@ id:
           configured: Terkonfigurasi
           not_configured: Belum dikonfigurasi
           incomplete: Konfigurasi belum lengkap
-          disabled: Dinonaktifkan pada proses ini
-          not_checked: Belum diverifikasi
-        notes:
-          environment_disabled: "Integrasi yang dimuat dinonaktifkan untuk lingkungan Rails ini."
-          explicitly_disabled: "SKYLIGHT_ENABLED secara eksplisit menonaktifkan instrumentasi."
-          self_hosted_checkout_disabled: "Checkout langganan dan portal penagihan dinonaktifkan dalam mode self-hosted. Webhook Stripe tetap dapat dikonfigurasi; ID harga checkout tidak diperlukan di sini."
-          browser_analytics_disabled: "Analitik browser dinonaktifkan untuk lingkungan ini. Ini tidak menonaktifkan klien server yang dikonfigurasi terpisah."
-          shared_feedback_configured: "Umpan balik self-hosted memiliki proyek bawaan terpisah dan diaktifkan oleh konfigurasinya. Ini tidak memerlukan POSTHOG_KEY operator. Pilihan keluar browser dan ketersediaan SDK tidak diperiksa."
-          shared_feedback_disabled: "Proyek umpan balik self-hosted terpisah dinonaktifkan oleh pengaturan umpan balik atau lingkungannya. Ini tidak menonaktifkan analitik milik operator."
-          production_only: "Integrasi ini hanya digunakan di produksi menurut konfigurasi aplikasi saat ini."
         services:
           langfuse:
             title: Langfuse
             description: "Pelacakan AI dan pelaporan evaluasi opsional. Tidak ada trace atau permintaan evaluasi yang dikirim oleh pemeriksaan ini."
-            guidance: "Atur LANGFUSE_PUBLIC_KEY dan LANGFUSE_SECRET_KEY bersama-sama. LANGFUSE_HOST bersifat opsional. Mulai ulang layanan terkait setelah mengubah pengaturan ini."
-          sentry:
-            title: Sentry
-            description: "Pelaporan kesalahan dan kinerja opsional. Initializer saat ini mengaktifkan pelaporan hanya di produksi."
-            guidance: "Atur SENTRY_DSN dan mulai ulang layanan terkait. Ini memeriksa konfigurasi SDK yang dimuat tanpa menangkap kesalahan atau mengirim event."
-          skylight:
-            title: Skylight
-            description: "Instrumentasi kinerja aplikasi opsional. Keberadaan konfigurasi tidak memastikan agen sedang berjalan atau melapor."
-            guidance: "Atur SKYLIGHT_AUTHENTICATION dan pastikan Skylight dimuat di lingkungan Rails yang dituju. SKYLIGHT_ENABLED=false menonaktifkan instrumentasi; flag saja tidak memuat gem. Mulai ulang setelah perubahan."
-          stripe:
-            title: Stripe
-            description: "Penagihan langganan dan webhook pembayaran opsional. Pemeriksaan ini tidak membuat klien Stripe, memvalidasi kredensial, atau mengirim permintaan pembayaran."
-            guidance: "Atur STRIPE_SECRET_KEY dan STRIPE_WEBHOOK_SECRET bersama-sama. Checkout langganan terkelola juga memerlukan STRIPE_MONTHLY_PRICE_ID dan STRIPE_ANNUAL_PRICE_ID."
-          posthog:
-            title: PostHog
-            description: "Analitik milik operator opsional, menggunakan konfigurasi yang dimuat saat boot. Terkonfigurasi tidak berarti pengguna telah menyetujui analitik."
-            guidance: "Atur POSTHOG_KEY dan POSTHOG_HOST yang tidak kosong, atau biarkan host tidak diatur untuk menggunakan bawaan. Analitik browser memerlukan produksi atau POSTHOG_DEVELOPMENT_ENABLED di pengembangan. POSTHOG_FEEDBACK_ENABLED mengatur umpan balik self-hosted terpisah, bukan analitik operator."
-          logtail:
-            title: Logtail
-            description: "Penerusan log produksi opsional. Saat belum dikonfigurasi, aplikasi tetap mencatat ke output standar."
-            guidance: "Atur LOGTAIL_API_KEY dan LOGTAIL_INGESTING_HOST bersama-sama lalu mulai ulang layanan terkait. Tidak ada log uji coba yang dikirim oleh pemeriksaan ini."
+            guidance: "Atur LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, dan LANGFUSE_HOST untuk instans Langfuse Anda sendiri. Mulai ulang layanan terkait setelah mengubah pengaturan ini."
       configuration:
         description: "Konfigurasi yang terlihat oleh proses web ini. Pemeriksaan ini tidak mengirim email, menghubungi penyedia, atau mengunggah maupun mengunduh file. Terkonfigurasi berarti pengaturan tersedia, bukan berarti pengiriman, akses penyedia, atau akses penyimpanan telah diverifikasi."
         statuses:
@@ -219,7 +130,6 @@ id:
       show:
         title: Kesehatan sistem
         tabs:
-          hosted_usage: "Penggunaan"
           background_jobs: "Pekerjaan"
           ai: "AI"
           configuration: "Konfigurasi"

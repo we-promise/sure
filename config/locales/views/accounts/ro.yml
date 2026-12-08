@@ -27,10 +27,6 @@ ro:
     new:
       import_accounts: Importă conturi
       method_selector:
-        connected_entry: Conectează cont
-        connected_entry_eu: Conectează cont UE
-        link_with_provider: "Conectează cu %{provider}"
-        lunchflow_entry: Conectează cont Lunch Flow
         manual_entry: Introdu soldul contului
         title: Cum dorești să adaugi?
       title: Ce dorești să adaugi?

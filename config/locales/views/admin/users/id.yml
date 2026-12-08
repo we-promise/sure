@@ -7,23 +7,16 @@ id:
         description: "Kelola peran pengguna, keanggotaan keluarga/grup, dan penghapusan akun untuk instans Anda. Super admin dapat mengakses pengaturan penyedia SSO dan manajemen pengguna."
         section_title: "Keluarga / Grup"
         you: "(Anda)"
-        trial_ends_at: "Uji coba berakhir"
         not_available: "t/a"
         no_users: "Tidak ada pengguna yang ditemukan."
         unnamed_family: "Keluarga/Grup Tanpa Nama"
-        no_subscription: "Tanpa langganan"
         family_summary: "%{members} anggota · %{accounts} rekening · %{transactions} transaksi"
         filters:
           role: "Peran"
           role_all: "Semua peran"
-          trial_status: "Status uji coba"
-          trial_all: "Semua"
-          trial_expiring_soon: "Berakhir dalam 7 hari"
-          trial_trialing: "Dalam uji coba"
           submit: "Filter"
         table:
           user: "Pengguna"
-          trial_ends_at: "Uji coba berakhir"
           family_accounts: "Rekening keluarga"
           family_transactions: "Transaksi keluarga"
           last_login: "Masuk terakhir"
@@ -113,6 +106,5 @@ id:
         submit: "Hapus pengguna secara permanen"
     families:
       destroy:
-        family_has_active_subscription: "Keluarga/grup memiliki langganan aktif dan tidak dapat dihapus hingga langganan dibatalkan."
         family_has_users: "Keluarga/grup masih memiliki pengguna dan tidak dapat dihapus."
         success: "Keluarga/grup berhasil dihapus."

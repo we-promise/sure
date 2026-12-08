@@ -20,7 +20,7 @@ class Portfolio::SectionRegistry
   KEYS = %w[holdings accounts].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
-  CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
+  CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, { account_providers: :provider } ].freeze
 
   attr_reader :statement, :period, :as_of, :user, :sort, :dir, :extra_sections
 

@@ -115,18 +115,6 @@ id:
         confirm_disconnect:
           title: Putuskan koneksi asisten eksternal?
           body: Tindakan ini akan menghapus URL, token, dan ID agen yang tersimpan, lalu beralih ke asisten bawaan. Anda dapat menghubungkannya kembali nanti dengan memasukkan kredensial baru.
-      brand_fetch_settings:
-        description: Masukkan Client ID yang diberikan oleh Brandfetch
-        env_configured_message: Anda berhasil mengonfigurasi Client ID Brandfetch melalui variabel lingkungan BRAND_FETCH_CLIENT_ID.
-        show_details: "(lihat detail)"
-        setup_step_1_html: 'Kunjungi <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> dan buat akun Brandfetch Developer gratis.'
-        setup_step_2_html: 'Buka halaman <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.'
-        setup_step_3: 'Ketuk ikon mata di bagian "Your Client ID" untuk menampilkan Client ID Anda dan tempel di bawah ini.'
-        label: Client ID
-        placeholder: Masukkan Client ID Anda di sini
-        title: Pengaturan Brandfetch
-        high_res_label: Aktifkan logo beresolusi tinggi
-        high_res_description: Jika diaktifkan, logo akan diambil pada resolusi 120x120 alih-alih 40x40. Ini menghasilkan gambar yang lebih tajam pada layar ber-DPI tinggi.
       llm_provider_selector:
         title: Penyedia AI
         description: Pilih LLM mana yang menggerakkan obrolan AI, deteksi merchant, dan pemrosesan PDF. Kategorisasi transaksi dikonfigurasi secara terpisah di bawah ini.
@@ -365,8 +353,6 @@ id:
         market_data_sync_time_label: Waktu impor data pasar (HH:MM)
         market_data_sync_time_description: Tentukan waktu dalam sehari saat impor harga sekuritas harian harus berjalan — misalnya sesaat setelah bursa utama Anda tutup.
         include_pending_label: Sertakan transaksi tertunda
-        include_pending_description: Jika diaktifkan, transaksi tertunda (belum kliring) akan diimpor dan direkonsiliasi secara otomatis saat sudah tercatat. Nonaktifkan jika bank Anda menyediakan data transaksi tertunda yang tidak akurat.
-        env_configured_message: Pengaturan ini dinonaktifkan karena variabel lingkungan penyedia (SIMPLEFIN_INCLUDE_PENDING atau PLAID_INCLUDE_PENDING) telah diatur. Hapus variabel tersebut untuk mengaktifkan pengaturan ini.
         page_cache_days_label: "Simpan halaman cache selama (hari)"
         page_cache_days_description: "Laporan disiapkan lebih awal setelah setiap sinkronisasi dan disimpan selama jumlah hari ini jika tidak ada yang membukanya. Default: %{default_days}. PAGE_CACHE_DAYS menimpa kolom ini."
         page_cache_cooldown_minutes_label: "Bangun ulang halaman cache paling sering setiap (menit)"

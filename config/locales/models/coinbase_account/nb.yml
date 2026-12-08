@@ -1,5 +1,0 @@
----
-nb:
-  coinbase:
-    processor:
-      paid_via: Betalt med %{method}

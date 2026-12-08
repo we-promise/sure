@@ -61,8 +61,6 @@ class Setting < RailsSettings::Base
   field :external_assistant_token, type: :string
   field :external_assistant_model, type: :string
   field :external_assistant_agent_id, type: :string
-  field :brand_fetch_client_id, type: :string, default: ENV["BRAND_FETCH_CLIENT_ID"]
-  field :brand_fetch_high_res_logos, type: :boolean, default: ENV.fetch("BRAND_FETCH_HIGH_RES_LOGOS", "false") == "true"
 
   # Set by `bin/rails security:backfill_encryption` once every model/field it
   # covers has been re-encrypted with zero failures. Read at boot (see
@@ -73,43 +71,6 @@ class Setting < RailsSettings::Base
   # backfill task's model coverage doesn't get silently skipped for installs
   # that completed a backfill under an older, narrower version.
   field :encryption_backfill_completed_version, type: :integer, default: 0
-
-  BRAND_FETCH_LOGO_SIZE_STANDARD = 40
-  BRAND_FETCH_LOGO_SIZE_HIGH_RES = 120
-  # Matches both legacy single-segment URLs (`/apple.com/icon/...`) and
-  # explicit type-routed URLs introduced 2026 (`/crypto/BTC/icon/...`,
-  # `/domain/apple.com/icon/...`). `[^?]+` reaches across the extra slash
-  # so transform_brand_fetch_url can rewrite the size params on both shapes.
-  BRAND_FETCH_URL_PATTERN = %r{(https://cdn\.brandfetch\.io/[^?]+/icon/fallback/lettermark/)w/\d+/h/\d+(\?c=.+)}
-
-  def self.brand_fetch_logo_size
-    brand_fetch_high_res_logos ? BRAND_FETCH_LOGO_SIZE_HIGH_RES : BRAND_FETCH_LOGO_SIZE_STANDARD
-  end
-
-  # Transforms a stored Brandfetch URL to use the current logo size and client
-  # id. Stored URLs keep the client id they were generated with, so without
-  # this a changed id in Self-Hosting settings would leave them broken.
-  def self.transform_brand_fetch_url(url)
-    return url unless url.present? && url.match?(BRAND_FETCH_URL_PATTERN)
-
-    size = brand_fetch_logo_size
-    url = url.gsub(BRAND_FETCH_URL_PATTERN, "\\1w/#{size}/h/#{size}\\2")
-
-    client_id = brand_fetch_client_id
-    return url if client_id.blank?
-
-    url.sub(/\?c=[^&]*/) { "?c=#{client_id}" }
-  end
-
-  def self.brand_fetch_icon_url(identifier, fallback: "lettermark", namespace: nil, width: nil, height: nil)
-    return nil if identifier.blank? || brand_fetch_client_id.blank?
-
-    w = width || brand_fetch_logo_size
-    h = height || brand_fetch_logo_size
-    path = [ namespace, identifier ].compact_blank.join("/")
-
-    "https://cdn.brandfetch.io/#{path}/icon/fallback/#{fallback}/w/#{w}/h/#{h}?c=#{brand_fetch_client_id}"
-  end
 
   # Provider selection
   field :exchange_rate_provider, type: :string, default: ENV.fetch("EXCHANGE_RATE_PROVIDER", "twelve_data")
@@ -132,10 +93,6 @@ class Setting < RailsSettings::Base
   field :realie_api_key, type: :string, default: ENV["REALIE_API_KEY"]
   field :chimnie_api_key, type: :string, default: ENV["CHIMNIE_API_KEY"]
   field :terrascoutx_api_key, type: :string, default: ENV["TERRASCOUTX_API_KEY"]
-
-  # Instance-wide Plaid credentials; provider configuration handles ENV fallback.
-  field :plaid_secret, type: :string
-  field :plaid_eu_secret, type: :string
 
   # Transparent encryption for API key fields.  The `field` macro defines the
   # raw getter/setter on the class.  By prepending this module we intercept
@@ -160,8 +117,6 @@ class Setting < RailsSettings::Base
       anthropic_access_token
       jev_api_key
       external_assistant_token
-      plaid_secret
-      plaid_eu_secret
     ].freeze
 
     ENCRYPTED_FIELDS.each do |field_name|
@@ -250,14 +205,6 @@ class Setting < RailsSettings::Base
     end
   end
 
-  # Sync settings - check both provider env vars for default
-  # Only defaults to true if neither provider explicitly disables pending
-  SYNCS_INCLUDE_PENDING_DEFAULT = begin
-    simplefin = ENV.fetch("SIMPLEFIN_INCLUDE_PENDING", "1") == "1"
-    plaid = ENV.fetch("PLAID_INCLUDE_PENDING", "1") == "1"
-    simplefin && plaid
-  end
-  field :syncs_include_pending, type: :boolean, default: SYNCS_INCLUDE_PENDING_DEFAULT
   field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "1") == "1"
   field :auto_sync_time, type: :string, default: ENV.fetch("AUTO_SYNC_TIME", "02:22")
   field :auto_sync_timezone, type: :string, default: ENV.fetch("AUTO_SYNC_TIMEZONE", "UTC")

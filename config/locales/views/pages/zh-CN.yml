@@ -1,13 +1,6 @@
 ---
 zh-CN:
   pages:
-    feedback:
-      title: 反馈
-      heading: 提交反馈
-      description: 如果您有任何具体反馈，请告诉我们。欢迎附上视频或截图链接。
-      feature_request: 提交功能请求
-      bug_report: 提交错误报告
-      discuss: 与他人讨论 %{product}
     intro:
       not_authorized: 引导介绍仅对访客用户开放。
       welcome: 欢迎！
@@ -119,15 +112,6 @@ zh-CN:
         group_by_label: 资金流分组方式
         group_by_category: 分类
         group_by_account: 账户
-        feedback_prompt: 请对比此图表与上方的原始图表，若除了排序之外有任何异常，请告诉我们。
-        positive: 看起来正确
-        negative: 看起来有异常
-        feedback_title: 现金流图表反馈
-        feedback_loading: 正在加载反馈表单…
-        feedback_unavailable: 当前无法提交反馈。请稍后重试。
-        feedback_thanks: 感谢您帮助我们改进图表！
-        feedback_privacy: 您的反馈将发送至 PostHog。描述问题时请勿包含账号、余额或其他私密财务信息。
-        feedback_submit: 发送反馈
         sort_label: 资金流排序
         sort_auto: 自动
         sort_ascending: 金额从小到大

@@ -81,17 +81,3 @@ hu:
             title: Csatlakoztasd az ügynöködet, amikor készen állsz.
             body: "Így az MI bekapcsolva marad a fiókodban. Ha a háztartásod külső csevegésre van beállítva, a beszélgetések a beállított külső asszisztensedet használják a(z) %{product_name} beépített asszisztense helyett, ugyanabban a csevegőfelületben. A(z) %{product_name} továbbra is kezeli az importálást, a kategorizálást és a többi folyamatot, az adataid elsődleges nyilvántartásaként. Az ügynököd MCP-n vagy a sure-cli-n keresztül dolgozhat vele; a csatlakoztatáshoz lásd: Beállítások → MCP. Ez a választás nem állítja be a csevegési szolgáltatást, és nem hoz létre, nem módosít és nem töröl egyetlen kapcsolatot sem."
       submit: Tovább
-    trial:
-      title: Próbáld ki a Sure-t 45 napig
-      data_deletion: Ezután az adatok törlődnek
-      description_html: Ma kezdve alaposan megismerheted a terméket.<br/>Ha megtetszik, üzemeltesd saját magad, vagy járulj hozzá a fejlesztéshez, hogy tovább használhasd.
-      try_button: Próbáld ki a Sure-t 45 napig
-      continue_trial: Próbaidőszak folytatása
-      upgrade: Frissítés
-      how_it_works: Hogyan működik ez
-      today: Ma
-      today_description: 45 napig ingyenesen hozzáférsz a Sure-höz az AWS-ünkön.
-      in_40_days: 40 nap múlva (%{date})
-      in_40_days_description: Értesítünk, hogy exportáld az adataidat.
-      in_45_days: 45 nap múlva (%{date})
-      in_45_days_description: Töröljük az adataidat – járulj hozzá a fejlesztéshez, hogy tovább használhasd a Sure-t!

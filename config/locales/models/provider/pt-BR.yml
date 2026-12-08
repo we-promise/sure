@@ -1,8 +1,6 @@
 ---
 pt-BR:
   providers:
-    truelayer:
-      description: Conecte-se ao seu banco do Reino Unido pelo TrueLayer
     property_valuation:
       not_configured: Este provedor de dados de imóveis não está configurado.
       missing_fields: Informe um nome e um endereço completo nos EUA (rua, cidade, estado e ZIP code).

@@ -10,16 +10,13 @@ en:
       classifier_label: Classifier
       background_jobs_label: Background jobs
       api_key_label: API Keys
-      payment_label: Payment
       categories_label: Categories
-      feedback_label: Feedback
       general_section_title: General
       imports_label: Imports
       exports_label: Exports
       llm_usage_label: LLM Usage
       logout: Logout
       merchants_label: Merchants
-      providers_label: Providers
       guides_label: Guides
       other_section_title: More
       preferences_label: Preferences
@@ -35,10 +32,8 @@ en:
       tags_label: Tags
       transactions_section_title: Transactions
       users_label: Users
-      whats_new_label: What's new
       api_keys_label: API Keys
       appearance_label: Appearance
-      bank_sync_label: Bank sync
       debug_label: Debug
     settings_search:
       aria_label: Search settings

@@ -12,7 +12,6 @@ de:
     api_keys: API-Keys
     appearance: Darstellung
     appearances: Darstellung
-    bank_sync: Bank-Sync
     binance_items: Binance
     brex_items: Brex
     budget_categories: Budgetkategorien
@@ -33,7 +32,6 @@ de:
     enable_banking_items: Enable Banking
     family_exports: Exporte
     family_merchants: Händler
-    feedback: Feedback
     guides: Anleitungen
     holdings: Bestände
     hostings: Self-Hosting
@@ -58,16 +56,13 @@ de:
     onboardings: Einrichtung
     other_assets: Sonstige Vermögenswerte
     other_liabilities: Sonstige Verbindlichkeiten
-    payments: Zahlungen
     pending_duplicate_merges: Duplikatprüfung
-    plaid_items: Plaid
     plan: Plan
     portfolio: Portfolio
     preferences: Einstellungen
     profile: Profil
     profiles: Profil
     properties: Immobilien
-    providers: Anbieter
     recurring_transactions: Wiederkehrend
     redbark_items: Redbark
     registrations: Registrieren

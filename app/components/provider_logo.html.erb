@@ -9,7 +9,4 @@
           class_name: class_names("w-full h-full", rounded? ? "rounded-full" : "rounded-lg")
         ) %>
   <% end %>
-  <% if (url = brand_url) %>
-    <%= helpers.image_tag url, class: "absolute inset-0 w-full h-full bg-container", alt: "", loading: "lazy", data: ProviderLogo::REMOVE_ON_ERROR %>
-  <% end %>
 <% end %>

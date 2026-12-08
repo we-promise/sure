@@ -83,22 +83,3 @@ fr:
             title: Connectez votre agent quand vous serez prêt.
             body: L'IA reste activée pour votre compte. Lorsque votre foyer est configuré pour le chat externe, les conversations utilisent votre assistant externe au lieu de l'assistant intégré de %{product_name}, dans la même interface de chat. %{product_name} continue de gérer les importations, la catégorisation et les autres processus en tant que source de référence de vos données. Votre agent peut interagir avec lui via MCP ou sure-cli ; pour le connecter, allez dans Paramètres → MCP. Ce choix ne configure pas le service de chat et ne crée, ne modifie ni ne supprime aucune connexion.
       submit: Suivant
-    trial:
-      continue_trial: Continuer l'essai
-      data_deletion: Les données seront supprimées ensuite
-      description_html: À partir d'aujourd'hui, vous pouvez tester le produit en profondeur.<br/>Si
-        vous l'aimez, hébergez-le vous-même ou contribuez pour continuer à l'utiliser
-        ici.
-      how_it_works: Comment ça fonctionne
-      in_40_days: Dans 40 jours (%{date})
-      in_40_days_description: Nous vous notifierons pour vous rappeler d'exporter
-        vos données.
-      in_45_days: Dans 45 jours (%{date})
-      in_45_days_description: Nous supprimons vos données — contribuez pour continuer
-        à utiliser Sure ici !
-      title: Essayez Sure pendant 45 jours
-      today: Aujourd'hui
-      today_description: Vous aurez un accès gratuit à Sure pendant 45 jours sur notre
-        AWS.
-      try_button: Essayer Sure pendant 45 jours
-      upgrade: Mettre à niveau

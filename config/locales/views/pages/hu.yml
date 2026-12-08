@@ -1,13 +1,6 @@
 ---
 hu:
   pages:
-    feedback:
-      title: Visszajelzés
-      heading: Visszajelzés küldése
-      description: Oszd meg velünk, ha konkrét visszajelzésed van. Nyugodtan csatolhatsz videóhivatkozásokat vagy képernyőképeket.
-      feature_request: Funkcióigény beküldése
-      bug_report: Hibajelentés
-      discuss: "%{product} megbeszélése másokkal"
     intro:
       not_authorized: "Az intro csak vendégfelhasználók számára érhető el."
       welcome: "Üdvözöllek!"

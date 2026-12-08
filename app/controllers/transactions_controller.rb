@@ -36,7 +36,7 @@ class TransactionsController < ApplicationController
                        .includes(
                          { entry: :account },
                          :category, { merchant: { logo_attachment: :blob } }, :tags,
-                         # Union of #2643 counterpart UI + Skylight category-menu N+1:
+                         # Union of counterpart UI + category-menu N+1:
                          # - outflow rows need inflow_transaction (to_account) for both
                          #   counterpart display and Transfer#categorizable?/#payment?
                          # - inflow rows need outflow_transaction (from_account) for

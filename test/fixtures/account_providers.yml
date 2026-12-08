@@ -1,0 +1,5 @@
+# A link without an adapter, for testing generic linked-account behavior.
+connected:
+  account: connected
+  provider_type: Depository
+  provider_id: <%= ActiveRecord::FixtureSet.identify(:fixture_connection, :uuid) %>

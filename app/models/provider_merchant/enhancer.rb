@@ -54,8 +54,7 @@ class ProviderMerchant::Enhancer
       # Provider merchants are shared, so another family's run may save a website at the same time:
       # the row lock (with_lock reloads under it) lets one write it, and the other keeps that website
       # and still merges its own family's duplicates with it. Together, so a merge that fails leaves
-      # the website unset and the merchant in the retry's batch. ProviderMerchant generates the
-      # Brandfetch logo itself, keeping a provider-supplied one.
+      # the website unset and the merchant in the retry's batch.
       saved = nil
       merchant.with_lock do
         saved = merchant.website_url.presence

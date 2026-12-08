@@ -10,16 +10,13 @@ es:
       classifier_label: Clasificador
       background_jobs_label: Tareas en segundo plano
       api_key_label: Clave API
-      payment_label: Pago
       categories_label: Categorías
-      feedback_label: Comentarios
       general_section_title: General
       imports_label: Importaciones
       exports_label: Exportaciones
       llm_usage_label: Uso de LLM
       logout: Cerrar sesión
       merchants_label: Comerciantes
-      providers_label: Proveedores
       guides_label: Guías
       other_section_title: Más
       preferences_label: Preferencias
@@ -35,10 +32,8 @@ es:
       tags_label: Etiquetas
       transactions_section_title: Transacciones
       users_label: Usuarios
-      whats_new_label: Novedades
       api_keys_label: Clave API
       appearance_label: Apariencia
-      bank_sync_label: Sincronización Bancaria
       debug_label: Depuración
     settings_nav_link_large:
       next: Siguiente

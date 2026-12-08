@@ -62,15 +62,6 @@ de:
         group_by_label: "Flüsse anzeigen nach"
         group_by_category: "Kategorie"
         group_by_account: "Konto"
-        feedback_prompt: "Vergleiche dieses Diagramm mit dem Original oben und sag uns, ob es außer in der Sortierung anders aussieht."
-        positive: "Sieht richtig aus"
-        negative: "Da stimmt etwas nicht"
-        feedback_title: "Feedback zum Cashflow-Diagramm"
-        feedback_loading: "Feedback-Formular wird geladen …"
-        feedback_unavailable: "Feedback ist gerade nicht möglich. Versuch es später noch einmal."
-        feedback_thanks: "Danke, dass du hilfst, das Diagramm zu verbessern!"
-        feedback_privacy: "Deine Antwort geht an PostHog. Beschreibe das Problem ohne Kontonummern, Salden oder andere private Finanzdaten."
-        feedback_submit: "Feedback senden"
         sort_label: "Flüsse sortieren"
         sort_auto: "Automatisch"
         sort_ascending: "Kleinste zuerst"
@@ -168,13 +159,6 @@ de:
         label: Größe anpassen
         tall: Hoch
         width_label: Breite
-    feedback:
-      bug_report: Fehler melden
-      description: Sag uns, was dir auffällt. Links zu Videos oder Screenshots sind willkommen.
-      discuss: "%{product} mit anderen besprechen"
-      feature_request: Funktion vorschlagen
-      heading: Feedback geben
-      title: Feedback
     intro:
       coming_soon: Die Einführung kommt bald
       description: 'Wir bauen gerade einen ausführlicheren Einstieg, der deine Ziele, Meilensteine und den Alltag kennenlernt. Bis dahin: Öffne die Chat-Leiste und erzähl Sure, wo du finanziell gerade stehst.'

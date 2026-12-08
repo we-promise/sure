@@ -672,7 +672,7 @@ export default class extends Controller {
       .append("div")
       // Shared visual contract + this chart's positioning class; opacity is
       // toggled via inline style below.
-      .attr("class", `${CHART_TOOLTIP_CLASSES} top-0 ph-no-capture`)
+      .attr("class", `${CHART_TOOLTIP_CLASSES} top-0`)
       .style("opacity", 0)
       .style("pointer-events", "none");
   }

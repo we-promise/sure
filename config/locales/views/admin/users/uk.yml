@@ -7,23 +7,16 @@ uk:
         description: "Керуйте ролями користувачів для вашого екземпляра. Суперадміністратори можуть отримувати доступ до налаштувань постачальника SSO та керування користувачами."
         section_title: "Сім'ї / Групи"
         you: "(Ви)"
-        trial_ends_at: "Пробний період закінчується"
         not_available: "недоступно"
         no_users: "Користувачів не знайдено."
         unnamed_family: "Безіменна сім'я/група"
-        no_subscription: "Немає підписки"
         family_summary: "%{members} учасників · %{accounts} рахунків · %{transactions} транзакцій"
         filters:
           role: "Роль"
           role_all: "Всі ролі"
-          trial_status: "Статус пробного періоду"
-          trial_all: "Всі"
-          trial_expiring_soon: "Закінчується через 7 днів"
-          trial_trialing: "На пробному періоді"
           submit: "Фільтрувати"
         table:
           user: "Користувач"
-          trial_ends_at: "Пробний період закінчується"
           family_accounts: "Сімейні рахунки"
           family_transactions: "Сімейні транзакції"
           last_login: "Останній вхід"
@@ -114,6 +107,5 @@ uk:
         submit: Остаточно видалити користувача
     families:
       destroy:
-        family_has_active_subscription: Сім'я/група має активну підписку, тому її не можна видалити, доки підписку не скасовано.
         family_has_users: У сім'ї/групі ще є користувачі, тому її не можна видалити.
         success: Сім'ю/групу успішно видалено.

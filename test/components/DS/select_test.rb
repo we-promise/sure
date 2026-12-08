@@ -1,6 +1,16 @@
 require "test_helper"
 
 class DS::SelectTest < ViewComponent::TestCase
+  test "the logo variant shows the selected item's logo on the closed trigger" do
+    account = accounts(:depository)
+    account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "bank.png")
+
+    render_select(variant: :logo, items: [ account ], selected: account.id)
+
+    assert_selector "button[data-select-target=button] [data-select-logo] img[src*='bank.png']"
+    assert_selector "button[data-select-target=button]", text: account.name
+  end
+
   test "child? is true for an item whose object has a present parent_id" do
     select = DS::Select.new(
       form: nil,
@@ -45,17 +55,6 @@ class DS::SelectTest < ViewComponent::TestCase
     blank_item = select.items.first
     assert_nil blank_item[:object]
     assert_not select.child?(blank_item)
-  end
-
-  test "the logo variant shows the selected item's logo on the closed trigger" do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client")
-    account = accounts(:depository)
-    account.update!(institution_domain: "example-bank.com")
-
-    render_select(variant: :logo, items: [ account ], selected: account.id)
-
-    assert_selector "button[data-select-target=button] [data-select-logo] img[src*='example-bank.com']"
-    assert_selector "button[data-select-target=button]", text: account.name
   end
 
   test "the logo variant falls back to a lettermark on the closed trigger" do

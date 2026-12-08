@@ -35,21 +35,12 @@ class Family::FinancialDataReset
     taggings
     merchants
     family_merchant_associations
-    provider_items
     syncs
     active_storage_attachments
   ].freeze
-  STATUS_COUNT_KEYS = (COUNT_KEYS - %i[syncs]) + %i[plaid_items]
+  STATUS_COUNT_KEYS = (COUNT_KEYS - %i[syncs])
 
   Result = Struct.new(:user, :family, :dry_run, :before_counts, :deleted_counts, :after_counts, keyword_init: true)
-
-  class << self
-    # The same associations the family sync runs, so a provider is reset as
-    # soon as it is synced.
-    def provider_item_associations
-      Family::Syncer.syncable_item_associations
-    end
-  end
 
   attr_reader :user, :family
 
@@ -136,8 +127,6 @@ class Family::FinancialDataReset
       scope(:categories).destroy_all
       scope(:tags).destroy_all
       scope(:merchants).destroy_all
-      delete_provider_items!
-      family.financekit_account_lineages.destroy_all
       scope(:accounts).destroy_all
     end
 
@@ -163,45 +152,9 @@ class Family::FinancialDataReset
         .find_each(&:purge)
     end
 
-    def delete_provider_items!
-      provider_item_associations.each do |association|
-        reflection = family.class.reflect_on_association(association)
-        item_class = reflection&.klass
-        next unless item_class
-
-        item_scope = provider_item_scope(association)
-        item_ids = item_scope.select(:id)
-        Sync.for_family(family).where(syncable_type: item_class.name, syncable_id: item_ids).delete_all
-
-        item_class.reflect_on_all_associations(:has_many).each do |reflection|
-          next if reflection.options[:through].present?
-          next unless reflection.name.to_s.end_with?("_accounts")
-
-          provider_accounts_scope = reflection.klass.where(reflection.foreign_key => item_ids)
-          provider_account_ids = provider_accounts_scope.select(:id)
-          legacy_account_column = legacy_account_provider_column(reflection.klass)
-          if legacy_account_column
-            scope(:accounts)
-              .where(legacy_account_column => provider_account_ids)
-              .update_all(legacy_account_column => nil)
-          end
-          AccountProvider.where(
-            account_id: account_ids,
-            provider_type: reflection.klass.name,
-            provider_id: provider_account_ids
-          ).delete_all
-          provider_accounts_scope.delete_all
-        end
-
-        item_scope.destroy_all
-      end
-    end
-
     def counts
       COUNT_KEYS.index_with do |key|
         case key
-        when :provider_items
-          provider_item_associations.sum { |association| provider_item_scope(association).count }
         when :active_storage_attachments
           active_storage_attachments_count
         else
@@ -212,10 +165,6 @@ class Family::FinancialDataReset
 
     def deleted_counts(before_counts, after_counts)
       COUNT_KEYS.index_with { |key| before_counts.fetch(key, 0) - after_counts.fetch(key, 0) }
-    end
-
-    def provider_item_associations
-      self.class.provider_item_associations.select { |association| family.respond_to?(association) }
     end
 
     def scope(key)
@@ -285,37 +234,16 @@ class Family::FinancialDataReset
     end
 
     def active_storage_attachment_scopes
-      scopes = [
+      [
         attachment_scope(Account, account_ids),
         attachment_scope(AccountStatement, scope(:account_statements).select(:id)),
         attachment_scope(FamilyExport, scope(:family_exports).select(:id)),
         attachment_scope(Import, scope(:imports).select(:id)),
         attachment_scope(Transaction, scope(:transactions).select(:id))
       ]
-
-      provider_item_associations.filter_map do |association|
-        reflection = family.class.reflect_on_association(association)
-        attachment_scope(reflection.klass, provider_item_scope(association).select(:id)) if reflection&.klass
-      end + scopes
     end
 
     def attachment_scope(record_class, record_ids)
       ActiveStorage::Attachment.where(record_type: record_class.name, record_id: record_ids)
-    end
-
-    def provider_item_scope(association)
-      item_class = family.class.reflect_on_association(association)&.klass
-      return family.public_send(association).none unless item_class
-
-      if item_class.column_names.include?("family_id")
-        item_class.where(family_id: family.id)
-      else
-        family.public_send(association)
-      end
-    end
-
-    def legacy_account_provider_column(provider_account_class)
-      column_name = "#{provider_account_class.model_name.singular}_id"
-      column_name if Account.column_names.include?(column_name)
     end
 end

@@ -77,7 +77,7 @@ module ActiveRecordEncryptionConfig
   # older, narrower version back into "not complete" until they re-run the
   # task - otherwise the legacy-plaintext fallback would get disabled for
   # models the install's last backfill never actually covered.
-  CURRENT_BACKFILL_VERSION = 13
+  CURRENT_BACKFILL_VERSION = 14
 
   # Single source of truth for which models/fields security:backfill_encryption
   # covers, keyed by the same symbol the task's `results` hash uses. Model
@@ -89,13 +89,11 @@ module ActiveRecordEncryptionConfig
   #
   # test/lib/tasks/security_backfill_test.rb asserts this stays in exact sync
   # with each model's real `encrypts` declarations, so a future field added
-  # to a model's `encrypts` list without a matching manifest update (the
-  # SnaptradeAccount#raw_balances_payload gap, previously) fails CI instead
-  # of silently shipping a field the backfill - and thus the legacy-plaintext
-  # fallback gating - never actually covers. It also requires every model that
-  # declares `encrypts` to appear here, so a whole provider can't be left out
-  # (Fio, Monobank and Coinspot, previously). Bump CURRENT_BACKFILL_VERSION
-  # whenever this changes. Session is deliberately excluded: its backfill
+  # to a model's `encrypts` list without a matching manifest update fails CI
+  # instead of silently shipping a field the backfill - and thus the
+  # legacy-plaintext fallback gating - never actually covers. It also requires
+  # every model that declares `encrypts` to appear here. Bump
+  # CURRENT_BACKFILL_VERSION whenever coverage grows. Session is deliberately excluded: its backfill
   # (lib/tasks/security_backfill.rake#backfill_sessions) also hashes
   # ip_address into ip_address_digest, which isn't a 1:1 encrypted copy of an
   # existing field the way every entry below is. otp_backup_codes is not
@@ -106,61 +104,7 @@ module ActiveRecordEncryptionConfig
     invitations: [ "Invitation", %i[token email] ],
     invite_codes: [ "InviteCode", %i[token] ],
     mobile_devices: [ "MobileDevice", %i[device_id] ],
-    plaid_items: [ "PlaidItem", %i[access_token raw_payload raw_institution_payload] ],
-    simplefin_items: [ "SimplefinItem", %i[access_url raw_payload raw_institution_payload] ],
-    lunchflow_items: [ "LunchflowItem", %i[api_key raw_payload raw_institution_payload] ],
-    enable_banking_items: [ "EnableBankingItem", %i[client_certificate session_id raw_payload raw_institution_payload last_psu_ip] ],
-    truelayer_items: [ "TruelayerItem", %i[client_secret access_token refresh_token raw_payload raw_institution_payload] ],
-    fio_items: [ "FioItem", %i[token raw_payload raw_institution_payload] ],
-    akahu_items: [ "AkahuItem", %i[app_token user_token raw_payload raw_institution_payload] ],
-    binance_items: [ "BinanceItem", %i[api_key api_secret raw_payload] ],
-    brex_items: [ "BrexItem", %i[token raw_payload raw_institution_payload] ],
-    coinbase_items: [ "CoinbaseItem", %i[api_key api_secret raw_payload raw_institution_payload] ],
-    coinspot_items: [ "CoinspotItem", %i[api_key api_secret raw_payload] ],
-    coinstats_items: [ "CoinstatsItem", %i[api_key raw_payload raw_institution_payload] ],
-    ibkr_items: [ "IbkrItem", %i[query_id token raw_payload] ],
-    indexa_capital_items: [ "IndexaCapitalItem", %i[password api_token username document raw_payload raw_institution_payload] ],
-    kraken_items: [ "KrakenItem", %i[api_key api_secret raw_payload] ],
-    mercury_items: [ "MercuryItem", %i[token raw_payload raw_institution_payload] ],
-    monobank_items: [ "MonobankItem", %i[access_token raw_payload raw_institution_payload] ],
-    onchain_wallet_items: [ "OnchainWalletItem", %i[etherscan_api_key] ],
-    questrade_items: [ "QuestradeItem", %i[refresh_token raw_payload raw_institution_payload] ],
-    redbark_items: [ "RedbarkItem", %i[api_key raw_payload raw_institution_payload] ],
-    snaptrade_items: [ "SnaptradeItem", %i[client_id consumer_key snaptrade_user_secret oauth_access_token oauth_refresh_token raw_payload raw_institution_payload] ],
-    sharesight_items: [ "SharesightItem", %i[client_id client_secret] ],
-    sophtron_items: [ "SophtronItem", %i[user_id access_key raw_payload raw_institution_payload raw_customer_payload raw_job_payload] ],
-    trade_republic_items: [ "TradeRepublicItem", %i[phone_number session_blob pending_login_state] ],
-    trading212_items: [ "Trading212Item", %i[api_key api_secret raw_instruments_payload] ],
-    up_items: [ "UpItem", %i[access_token raw_payload raw_institution_payload] ],
-    wise_items: [ "WiseItem", %i[token raw_payload sca_private_key] ],
     web_push_subscriptions: [ "WebPushSubscription", %i[endpoint p256dh auth] ],
-    plaid_accounts: [ "PlaidAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload raw_liabilities_payload] ],
-    simplefin_accounts: [ "SimplefinAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload] ],
-    lunchflow_accounts: [ "LunchflowAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload] ],
-    enable_banking_accounts: [ "EnableBankingAccount", %i[raw_payload raw_transactions_payload iban] ],
-    truelayer_accounts: [ "TruelayerAccount", %i[raw_payload raw_transactions_payload] ],
-    fio_accounts: [ "FioAccount", %i[raw_payload raw_transactions_payload iban] ],
-    snaptrade_accounts: [ "SnaptradeAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload raw_activities_payload raw_balances_payload account_number] ],
-    coinbase_accounts: [ "CoinbaseAccount", %i[raw_payload raw_transactions_payload] ],
-    coinspot_accounts: [ "CoinspotAccount", %i[raw_payload raw_transactions_payload] ],
-    coinstats_accounts: [ "CoinstatsAccount", %i[raw_payload raw_transactions_payload] ],
-    mercury_accounts: [ "MercuryAccount", %i[raw_payload raw_transactions_payload] ],
-    monobank_accounts: [ "MonobankAccount", %i[raw_payload raw_transactions_payload] ],
-    akahu_accounts: [ "AkahuAccount", %i[raw_payload raw_transactions_payload formatted_account] ],
-    binance_accounts: [ "BinanceAccount", %i[raw_payload raw_transactions_payload] ],
-    brex_accounts: [ "BrexAccount", %i[raw_payload raw_transactions_payload] ],
-    ibkr_accounts: [ "IbkrAccount", %i[raw_holdings_payload raw_activities_payload raw_cash_report_payload raw_equity_summary_payload] ],
-    indexa_capital_accounts: [ "IndexaCapitalAccount", %i[raw_payload raw_holdings_payload raw_activities_payload] ],
-    kraken_accounts: [ "KrakenAccount", %i[raw_payload raw_transactions_payload] ],
-    onchain_wallet_accounts: [ "OnchainWalletAccount", %i[raw_payload raw_movements_payload] ],
-    questrade_accounts: [ "QuestradeAccount", %i[raw_payload raw_holdings_payload raw_activities_payload raw_balances_payload] ],
-    redbark_accounts: [ "RedbarkAccount", %i[raw_payload raw_transactions_payload raw_account_details_payload] ],
-    sharesight_accounts: [ "SharesightAccount", %i[raw_payload raw_holdings_payload raw_trades_payload raw_payouts_payload raw_cash_transactions_payload] ],
-    sophtron_accounts: [ "SophtronAccount", %i[raw_payload raw_transactions_payload] ],
-    trade_republic_accounts: [ "TradeRepublicAccount", %i[raw_positions_payload raw_timeline_payload] ],
-    trading212_accounts: [ "Trading212Account", %i[raw_positions_payload raw_orders_payload raw_dividends_payload raw_transactions_payload] ],
-    up_accounts: [ "UpAccount", %i[raw_payload raw_transactions_payload] ],
-    wise_accounts: [ "WiseAccount", %i[raw_payload raw_transactions_payload] ],
     api_keys: [ "ApiKey", %i[display_key] ],
     sso_providers: [ "SsoProvider", %i[client_secret] ],
     sso_identity_blocks: [ "SsoIdentityBlock", %i[identity_label uid legacy_digest_key] ],

@@ -743,37 +743,6 @@ class FamilyTest < ActiveSupport::TestCase
       "different users must not share a memoized InvestmentStatement (family sharing scoping)"
   end
 
-  test "requests transaction refreshes for syncable Plaid items" do
-    family = families(:dylan_family)
-
-    assert_enqueued_with job: PlaidTransactionsRefreshAllJob, args: [ family, { source: "TestSync" } ] do
-      family.request_plaid_transactions_refreshes_later(source: "TestSync")
-    end
-  end
-
-  test "records a sanitized diagnostic and returns when Plaid refresh orchestration cannot be enqueued" do
-    family = families(:dylan_family)
-
-    PlaidTransactionsRefreshAllJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
-
-    assert_difference "DebugLogEntry.count", 1 do
-      assert_nil family.request_plaid_transactions_refreshes_later(source: "TestSync")
-    end
-
-    debug_entry = DebugLogEntry.order(:created_at).last
-    assert_equal "TestSync", debug_entry.source
-    assert_equal "RedisClient::Error", debug_entry.metadata["error_class"]
-  end
-
-  test "does not raise when both Plaid refresh enqueue and diagnostic capture fail" do
-    family = families(:dylan_family)
-
-    PlaidTransactionsRefreshAllJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
-    DebugLogEntry.stubs(:capture).raises(ActiveRecord::ConnectionNotEstablished, "DB unavailable")
-
-    assert_nil family.request_plaid_transactions_refreshes_later(source: "TestSync")
-  end
-
   # The host's AI variables, and the settings that take their defaults from them at boot, cleared
   # first, so the host's own configuration can't change the plan.
   def with_ai_env(env, &)

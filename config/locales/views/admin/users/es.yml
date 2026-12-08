@@ -7,23 +7,16 @@ es:
         description: Gestiona los roles de usuario para tu instancia. Los superadministradores pueden acceder a la configuración del proveedor de SSO y a la gestión de usuarios.
         section_title: Usuarios
         you: (Tú)
-        trial_ends_at: La prueba finaliza
         not_available: n/a
         no_users: No se han encontrado usuarios.
         unnamed_family: Familia/grupo sin nombre
-        no_subscription: Sin suscripción
         family_summary: '%{members} miembros · %{accounts} cuentas · %{transactions} transacciones'
         filters:
           role: Rol
           role_all: Todos los roles
-          trial_status: Estado de la prueba
-          trial_all: Todos
-          trial_expiring_soon: Caduca en 7 días
-          trial_trialing: En periodo de prueba
           submit: Filtrar
         table:
           user: Usuario
-          trial_ends_at: La prueba finaliza
           family_accounts: Cuentas familiares
           family_transactions: Transacciones familiares
           last_login: Último inicio de sesión
@@ -114,6 +107,5 @@ es:
         submit: Eliminar usuario definitivamente
     families:
       destroy:
-        family_has_active_subscription: La familia/grupo tiene una suscripción activa y no se puede eliminar hasta que se cancele.
         family_has_users: La familia/grupo todavía tiene usuarios y no se puede eliminar.
         success: Familia/grupo eliminada correctamente.

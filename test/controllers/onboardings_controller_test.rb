@@ -130,14 +130,14 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/onboarding/tools"
   end
 
-  test "saving tools and built-in AI turns the assistant on and goes to the trial" do
+  test "saving tools and built-in AI turns the assistant on and finishes onboarding" do
     @user.update!(ai_enabled: false)
 
     patch tools_onboarding_url, params: { user: {
       onboarding_tools: %w[ynab other], onboarding_other_tool: "Spreadsheet", onboarding_ai_mode: "builtin"
     } }
 
-    assert_redirected_to trial_onboarding_url
+    assert_redirected_to root_url
     @user.reload
     assert_equal %w[ynab other], @user.onboarding_tools
     assert_equal "Spreadsheet", @user.onboarding_other_tool
@@ -295,11 +295,6 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "should get trial" do
-    get trial_onboarding_url
-    assert_response :success
-  end
-
   test "preferences page shows currency formatting example" do
     get preferences_onboarding_url
     assert_response :success
@@ -386,9 +381,6 @@ end
 
     get tools_onboarding_url
     assert_response :success
-
-    get trial_onboarding_url
-    assert_response :success
   end
 
   test "onboarding pages require authentication" do
@@ -401,9 +393,6 @@ end
   assert_redirected_to new_session_url
 
   get tools_onboarding_url
-  assert_redirected_to new_session_url
-
-  get trial_onboarding_url
   assert_redirected_to new_session_url
 end
 

@@ -239,25 +239,6 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
-  def test_trade_republic_activity_labels_exist_for_each_locale
-    required_labels = %w[
-      contribution withdrawal interest dividend card_payment cash_withdrawal
-      card_fee card_refund tax_refund round_up
-    ]
-
-    Dir[File.expand_path("../config/locales/views/trade_republic_items/*.yml", __dir__)].sort.each do |file|
-      locale = File.basename(file, ".yml")
-      translations = YAML.load_file(file, aliases: true).fetch(locale)
-      labels = translations.dig("trade_republic_items", "activities", "labels")
-
-      assert labels.is_a?(Hash), "#{file} must define trade_republic_items.activities.labels"
-      assert_empty required_labels - labels.keys,
-                   "#{file} is missing Trade Republic activity labels"
-      assert translations.dig("trade_republic_items", "trade_republic_item", "data_quality", "pending_trade_details").present?,
-             "#{file} is missing trade_republic_item.data_quality.pending_trade_details"
-    end
-  end
-
   # Each settings page keeps its strings in views/settings/<page>/<locale>.yml.
   # The shared views/settings/<locale>.yml holds only what spans pages (the nav,
   # search, avatar field), the same sections as en.yml, so a page's strings in
@@ -274,33 +255,6 @@ class I18nTest < ActiveSupport::TestCase
       assert_empty translations["settings"].keys - shared_sections,
                    "#{file} holds page sections; move them to views/settings/<page>/#{locale}.yml"
     end
-  end
-
-  # A provider card shows the plain "Synced ... ago" status when it has no
-  # summary to add. Fallbacks would show that line in English on a card whose
-  # summary line is translated, so a locale that translates one translates both.
-  def test_provider_card_status_exists_beside_status_with_summary
-    missing = []
-
-    Dir[File.expand_path("../config/locales/views/*_items/en.yml", __dir__)].sort.each do |en_file|
-      en_tree = YAML.load_file(en_file, aliases: true).fetch("en")
-      card_paths = hash_paths(en_tree).select { |path| en_tree.dig(*path).key?("status") && en_tree.dig(*path).key?("status_with_summary") }
-      next if card_paths.empty?
-
-      Dir[File.join(File.dirname(en_file), "*.yml")].sort.each do |file|
-        locale = File.basename(file, ".yml")
-        tree = YAML.load_file(file, aliases: true)&.fetch(locale, nil) || {}
-
-        card_paths.each do |path|
-          card = tree.dig(*path)
-          next unless card.is_a?(Hash) && card.key?("status_with_summary")
-
-          missing << "#{file}: #{path.join(".")}.status" unless card.key?("status")
-        end
-      end
-    end
-
-    assert_empty missing, "status_with_summary is translated but status is not:\n#{missing.join("\n")}"
   end
 
   private

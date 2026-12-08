@@ -7,20 +7,14 @@ de:
         description: Benutzerrollen für deine Instanz verwalten. Super-Admins haben Zugriff auf SSO-Provider und Benutzerverwaltung.
         section_title: "Benutzer"
         you: "(du)"
-        trial_ends_at: "Testversion endet"
         not_available: "k. A."
         no_users: "Keine Benutzer gefunden."
         filters:
           role: "Rolle"
           role_all: "Alle Rollen"
-          trial_status: "Teststatus"
-          trial_all: "Alle"
-          trial_expiring_soon: "Läuft in 7 Tagen ab"
-          trial_trialing: "In Testphase"
           submit: "Filtern"
         table:
           user: "Benutzer"
-          trial_ends_at: "Testversion endet"
           family_accounts: "Familienkonten"
           family_transactions: "Familienbuchungen"
           last_login: "Letzte Anmeldung"
@@ -58,7 +52,6 @@ de:
           delete_all: Alle löschen
           expires: Läuft ab am %{date}
           pending_label: Eingeladen (offen)
-        no_subscription: Kein Abo
         unnamed_family: Familie/Gruppe ohne Namen
         family_monikers:
           family: "Familie"
@@ -114,6 +107,5 @@ de:
         submit: "Benutzer endgültig entfernen"
     families:
       destroy:
-        family_has_active_subscription: "Die Familie/Gruppe hat ein aktives Abo und kann erst gelöscht werden, wenn das Abo gekündigt ist."
         family_has_users: "Die Familie/Gruppe hat noch Benutzer und kann nicht gelöscht werden."
         success: "Familie/Gruppe wurde erfolgreich gelöscht."

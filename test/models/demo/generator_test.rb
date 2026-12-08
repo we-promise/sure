@@ -28,48 +28,6 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  test "default demo data links the public on-chain wallets without reading a chain" do
-    # WebMock refuses any request, so this also proves generation stays offline.
-    User.find_by!(email: "user@example.com").update!(email: "existing-user@example.com")
-    generator = Demo::Generator.new(seed: 42)
-    %i[create_realistic_categories! create_realistic_accounts! create_realistic_transactions!
-       generate_budget_auto_fill! create_sample_rules! generate_goals! create_monitoring_api_key!].each do |step|
-      generator.stubs(step)
-    end
-
-    generator.generate_default_data!(skip_clear: true)
-
-    item = User.find_by!(email: "user@example.com").family.onchain_wallet_item
-    expected = Demo::Generator::ONCHAIN_DEMO_WALLETS.map { |wallet| [ wallet[:chain], Onchain::Chains.canonical_address(wallet[:chain], wallet[:address]) ] }
-    assert_equal expected.sort, item.wallet_keys.sort
-    assert_equal %w[BTC ETH SOL USDC USDC USDT USDT], item.onchain_wallet_accounts.pluck(:symbol).sort
-    assert item.onchain_wallet_accounts.all? { |row| row.account&.accountable_type == "Crypto" }
-    assert_equal 1, item.syncs.count, "the item sync fills in the real balances"
-  end
-
-  test "production sample reset includes Wallet in the normal accounts and transactions phases" do
-    Rails.stubs(:env).returns(ActiveSupport::EnvironmentInquirer.new("production"))
-    generator = Demo::Generator.new(seed: 42)
-    stub_non_wallet_activity(generator)
-    @family.expects(:sync_later)
-
-    generator.generate_new_user_data_for!(@family, email: @admin_user.email)
-
-    assert_wallet_demo_activity
-  end
-
-  test "production default demo includes Wallet in the normal accounts and transactions phases" do
-    Rails.stubs(:env).returns(ActiveSupport::EnvironmentInquirer.new("production"))
-    generator = Demo::Generator.new(seed: 42)
-    generator.stubs(:create_family_and_users!).returns(@family)
-    generator.stubs(:create_monitoring_api_key!)
-    stub_non_wallet_activity(generator)
-
-    generator.generate_default_data!(skip_clear: true)
-
-    assert_wallet_demo_activity
-  end
-
   test "sample data generates loan payments before its transaction commits" do
     generator = Demo::Generator.new(seed: 42)
     stub_non_loan_activity(generator)
@@ -291,10 +249,7 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
          generate_budget_auto_fill! generate_goals! sync_family_accounts!].each do |step|
         generator.stubs(step)
       end
-      Demo::FinancekitGenerator.any_instance.stubs(:create_accounts!)
-      Demo::FinancekitGenerator.any_instance.stubs(:create_transactions!)
     end
-
     def assert_demo_loan_payments
       {
         "Home Mortgage" => "Mortgage Payment",
@@ -308,35 +263,6 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
         assert_equal due.size, payments.count, "#{name} should record every scheduled payment"
         assert_equal(-due.sum { |payment| payment.principal.amount }, payments.sum(:amount))
       end
-    end
-
-    # Exercise the actual account/transaction orchestration without generating
-    # years of unrelated spending, securities, budgets and goals in each test.
-    def stub_non_wallet_activity(generator)
-      %i[load_securities! generate_salary_history! generate_housing_transactions!
-         generate_food_transactions! generate_transportation_transactions!
-         generate_entertainment_transactions! generate_shopping_transactions!
-         generate_healthcare_transactions! generate_travel_transactions!
-         generate_personal_care_transactions! generate_investment_transactions!
-         generate_major_purchases! generate_transfers_and_payments! generate_loan_payments!
-         generate_regular_expenses! generate_legacy_transactions! generate_crypto_and_misc_assets!
-         generate_budget_auto_fill! generate_goals! sync_family_accounts!].each do |step|
-        generator.stubs(step)
-      end
-    end
-
-    def assert_wallet_demo_activity
-      item = @family.financekit_items.find_by!(enrollment_id: Demo::FinancekitGenerator::ENROLLMENT_ID)
-      assert_equal [ "Apple Card", "Apple Cash", "Nancy's Apple Cash" ], item.accounts.order(:name).pluck(:name)
-      assert item.accounts.all?(&:linked?)
-      assert item.accounts.all? { |account| account.entries.exists? }
-      assert item.last_imported_at
-      card = item.accounts.find_by!(name: "Apple Card")
-      checking = @family.accounts.find_by!(name: "Chase Premier Checking")
-      assert_equal checking, card.entries.find_by!(name: "Apple Card Payment").entryable.transfer.from_account
-      assert item.accounts.find_by!(name: "Apple Cash").entries.exists?(name: "Apple Card Daily Cash")
-      assert item.accounts.find_by!(name: "Nancy's Apple Cash").entries.exists?(name: "Movie Theater")
-      assert_not @family.accounts.exists?(name: "Wallet Demo Checking")
     end
 
     def create_user!(family, email)

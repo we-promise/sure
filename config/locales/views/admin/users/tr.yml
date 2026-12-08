@@ -10,16 +10,11 @@ tr:
           role: Rol
           role_all: Tüm roller
           submit: Filtrele
-          trial_all: Tümü
-          trial_expiring_soon: 7 gün içinde sona erecek
-          trial_status: Deneme durumu
-          trial_trialing: Deneme sürümünde
         invitations:
           delete: Sil
           delete_all: Tümünü Sil
           expires: "%{date} tarihinde sona erecek"
           pending_label: Davet edildi (beklemede)
-        no_subscription: Abonelik yok
         no_users: Kullanıcı bulunamadı.
         not_available: yok
         role_descriptions:
@@ -45,7 +40,6 @@ tr:
           never: Hiç
           role: Rol
           session_count: Oturum sayısı
-          trial_ends_at: Deneme bitişi
           user: Kullanıcı
           family: Aile / Grup
           keep_current_family: Mevcut aileyi/grubu koru
@@ -57,7 +51,6 @@ tr:
           password_placeholder: Mevcut şifreyi korumak için boş bırakın
           actions: İşlemler
         title: Kullanıcı Yönetimi
-        trial_ends_at: Deneme bitişi
         unnamed_family: İsimsiz Aile/Grup
         you: "(Siz)"
         family_monikers:
@@ -119,6 +112,5 @@ tr:
         submit: Kullanıcıyı kalıcı olarak kaldır
     families:
       destroy:
-        family_has_active_subscription: Aile/grubun aktif bir aboneliği var; abonelik iptal edilene kadar silinemez.
         family_has_users: Aile/grupta hâlâ kullanıcılar var ve silinemez.
         success: Aile/grup başarıyla silindi.

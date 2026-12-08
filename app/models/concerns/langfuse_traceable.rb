@@ -2,7 +2,7 @@ module LangfuseTraceable
   private
 
     def langfuse_client
-      return unless ENV["LANGFUSE_PUBLIC_KEY"].present? && ENV["LANGFUSE_SECRET_KEY"].present?
+      return unless LangfuseTracing.configured?
 
       Rails.configuration.x.langfuse
     end

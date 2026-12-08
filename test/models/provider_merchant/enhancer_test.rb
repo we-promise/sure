@@ -6,8 +6,6 @@ class ProviderMerchant::EnhancerTest < ActiveSupport::TestCase
   setup do
     @family = families(:dylan_family)
     @account = @family.accounts.create!(name: "Enhancer test", balance: 100, currency: "USD", accountable: Depository.new)
-    Setting.stubs(:brand_fetch_client_id).returns("test_client_id")
-    Setting.stubs(:brand_fetch_logo_size).returns(40)
     use_ai_routes
   end
 
@@ -27,17 +25,6 @@ class ProviderMerchant::EnhancerTest < ActiveSupport::TestCase
 
   def enhance = perform_enqueued_jobs { ProviderMerchant::Enhancer.enhance_later(@family) }
 
-  test "enhances provider merchants with their website and a logo" do
-    merchant = provider_merchant("Walmart")
-    requests = stub_websites("Walmart" => "walmart.com")
-
-    enhance
-
-    assert_equal "walmart.com", merchant.reload.website_url
-    assert_equal "https://cdn.brandfetch.io/walmart.com/icon/fallback/lettermark/w/40/h/40?c=test_client_id", merchant.logo_url
-    assert_includes requests.first.input, "Walmart"
-  end
-
   test "leaves merchants the model returns null for" do
     merchant = provider_merchant("Local Diner")
     stub_websites({})
@@ -56,19 +43,6 @@ class ProviderMerchant::EnhancerTest < ActiveSupport::TestCase
       enhancer.apply_ai(Ai::Result.new(value: { merchants: [ { merchant_id: merchant.id, business_url: "walmart.com" } ] }))
     end
     assert_nil merchant.reload.website_url
-  end
-
-  test "deduplicates merchants by website" do
-    lunchflow = provider_merchant("Walmart")
-    ai_merchant = ProviderMerchant.create!(source: "ai", name: "Walmart", website_url: "walmart.com",
-      logo_url: "https://cdn.brandfetch.io/walmart.com/icon/fallback/lettermark/w/40/h/40?c=test_client_id")
-    duplicate = create_transaction(account: @account, name: "Walmart purchase 2", merchant: ai_merchant).transaction
-    stub_websites("Walmart" => "walmart.com")
-
-    enhance
-
-    assert_equal "walmart.com", lunchflow.reload.website_url
-    assert_equal lunchflow.id, duplicate.reload.merchant_id
   end
 
   test "a website another run saved first still merges this family's duplicates" do
@@ -201,6 +175,29 @@ class ProviderMerchant::EnhancerTest < ActiveSupport::TestCase
     entry = DebugLogEntry.where(category: "merchant_enhancement").order(:created_at).last
     assert_equal "Ai::Error::Unavailable", entry.metadata["error_class"]
     assert_includes entry.metadata["error_message"], "no_family_consent"
+  end
+
+  test "enhances provider merchants with their website" do
+    merchant = provider_merchant("Walmart")
+    requests = stub_websites("Walmart" => "walmart.com")
+
+    enhance
+
+    assert_equal "walmart.com", merchant.reload.website_url
+    assert_nil merchant.logo_url
+    assert_includes requests.first.input, "Walmart"
+  end
+
+  test "deduplicates merchants by website" do
+    lunchflow = provider_merchant("Walmart")
+    ai_merchant = ProviderMerchant.create!(source: "ai", name: "Walmart", website_url: "walmart.com")
+    duplicate = create_transaction(account: @account, name: "Walmart purchase 2", merchant: ai_merchant).transaction
+    stub_websites("Walmart" => "walmart.com")
+
+    enhance
+
+    assert_equal "walmart.com", lunchflow.reload.website_url
+    assert_equal lunchflow.id, duplicate.reload.merchant_id
   end
 
   private

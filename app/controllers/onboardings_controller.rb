@@ -20,12 +20,9 @@ class OnboardingsController < ApplicationController
       ai_mode: tools_params[:onboarding_ai_mode],
       rendered_ai_mode: tools_params[:rendered_ai_mode]
     )
-    redirect_to self_hosted? ? root_path : trial_onboarding_path
+    redirect_to root_path
   rescue ActiveRecord::RecordInvalid
     redirect_to tools_onboarding_path, alert: @user.errors.full_messages.to_sentence
-  end
-
-  def trial
   end
 
   private

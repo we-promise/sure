@@ -10,11 +10,9 @@ tr:
       api_key_label: API Anahtarı
       api_keys_label: API Anahtarları
       appearance_label: Görünüm
-      bank_sync_label: Banka senkronizasyonu
       categories_label: Kategoriler
       debug_label: Hata Ayıklama
       exports_label: Dışa Aktarımlar
-      feedback_label: Geri Bildirim
       general_section_title: Genel
       guides_label: Rehberler
       imports_label: İçe Aktarımlar
@@ -23,10 +21,8 @@ tr:
       mcp_label: MCP
       merchants_label: Satıcılar
       other_section_title: Diğer
-      payment_label: Ödeme
       preferences_label: Tercihler
       profile_label: Hesap
-      providers_label: Sağlayıcılar
       recurring_transactions_label: Yinelenen
       rules_label: Kurallar
       security_label: Güvenlik
@@ -36,7 +32,6 @@ tr:
       tags_label: Etiketler
       transactions_section_title: İşlemler
       users_label: Kullanıcılar
-      whats_new_label: Yenilikler
       background_jobs_label: Arka plan işleri
       system_health_label: Sistem durumu
     settings_nav_link_large:

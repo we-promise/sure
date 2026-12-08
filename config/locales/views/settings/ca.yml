@@ -11,11 +11,9 @@ ca:
       api_keys_label: Clau API
       appearance_label: Aparença
       background_jobs_label: Tasques en segon pla
-      bank_sync_label: Sincronització bancària
       categories_label: Categories
       debug_label: Depuració
       exports_label: Exportacions
-      feedback_label: Feedback
       general_section_title: General
       guides_label: Guies
       imports_label: Importacions
@@ -24,10 +22,8 @@ ca:
       mcp_label: MCP
       merchants_label: Comerços
       other_section_title: Més
-      payment_label: Pagament
       preferences_label: Preferències
       profile_label: Informació del perfil
-      providers_label: Proveïdors
       recurring_transactions_label: Recurrent
       rules_label: Regles
       security_label: Seguretat
@@ -38,7 +34,6 @@ ca:
       tags_label: Etiquetes
       transactions_section_title: Transaccions
       users_label: Usuaris
-      whats_new_label: Novetats
     settings_nav_link_large:
       next: Següent
       previous: Enrere

@@ -22,8 +22,8 @@
 <div class="relative shrink-0">
   <% if url.present? %>
     <%# The ProviderLogo recipe: the initials sit under the image, and a logo the
-        browser cannot show (an upload whose file is gone, a dead favicon or
-        Brandfetch URL) removes itself to reveal them. %>
+        browser cannot show (an upload whose file is gone or a dead favicon)
+        removes itself to reveal them. %>
     <%= tag.span class: "relative block shrink-0 #{size_classes[size]}" do %>
       <%= render DS::FilledIcon.new(**initials, class_name: "absolute inset-0 w-full! h-full!") %>
       <%= image_tag url,

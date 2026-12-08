@@ -95,17 +95,3 @@ pt-BR:
             title: Conecte seu agente quando estiver pronto.
             body: Isso mantém a IA ativada para sua conta. Quando sua família estiver configurada para chat externo, as conversas usam o assistente externo configurado em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua cuidando das importações, da categorização e de outros processos do registro oficial dos seus dados. Seu agente pode interagir com ele pelo MCP ou pelo sure-cli; veja Configurações → MCP para conectar. Esta escolha não configura o backend do chat nem cria, altera ou remove nenhuma conexão.
       submit: Próximo
-    trial:
-      title: Experimente o Sure por 45 dias
-      data_deletion: Os dados serão excluídos depois
-      description_html: A partir de hoje você pode testar o produto a fundo.<br/>Se gostar, hospede você mesmo ou contribua para continuar usando aqui.
-      try_button: Experimentar Sure por 45 dias
-      continue_trial: Continuar teste
-      upgrade: Fazer upgrade
-      how_it_works: Como funciona
-      today: Hoje
-      today_description: Você terá acesso gratuito ao Sure por 45 dias em nosso AWS.
-      in_40_days: Em 40 dias (%{date})
-      in_40_days_description: Notificaremos você para lembrar de exportar seus dados.
-      in_45_days: Em 45 dias (%{date})
-      in_45_days_description: Excluímos seus dados — contribua para continuar usando o Sure aqui!

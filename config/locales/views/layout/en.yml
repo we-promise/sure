@@ -7,9 +7,6 @@ en:
       resize_left_sidebar: Resize the accounts sidebar
       resize_right_sidebar: Resize the assistant sidebar
       skip_to_main: Skip to main content
-      release_highlight:
-        title: What's new
-        done: Got it
       nav:
         assistant: Assistant
         bills: Bills
@@ -38,7 +35,3 @@ en:
         download_failed: Download failed. Please try again.
         download_location: The file is in your Downloads folder.
         order_save_failed: "Couldn't confirm that the new order was saved. Check your connection and reload the page to see the saved order."
-    trial:
-      open_demo: Open demo
-      data_deleted_in_days: Data deleted in %{days} days
-      contribute: Contribute

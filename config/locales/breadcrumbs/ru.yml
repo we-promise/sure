@@ -9,7 +9,6 @@ ru:
     api_keys: API-ключи
     appearance: Внешний вид
     appearances: Внешний вид
-    bank_sync: Синхронизация с банком
     binance_items: Binance
     brex_items: Brex
     budget_categories: Категории бюджета
@@ -55,14 +54,11 @@ ru:
     onboardings: Онбординг
     other_assets: Прочие активы
     other_liabilities: Прочие обязательства
-    payments: Оплата
     pending_duplicate_merges: Обзор дубликатов
-    plaid_items: Plaid
     preferences: Предпочтения
     profile: Информация профиля
     profiles: Информация профиля
     properties: Недвижимость
-    providers: Провайдеры
     recurring_transactions: Регулярные операции
     registrations: Регистрация
     reports: Отчёты
@@ -87,7 +83,6 @@ ru:
     valuations: Оценки
     vehicles: Транспортные средства
     changelog: Что нового
-    feedback: Обратная связь
     monobank_items: Monobank
     plan: Планирование
     redbark_items: Redbark

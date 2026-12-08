@@ -39,18 +39,6 @@ ca:
         url_help: L'URL complet de l'endpoint d'API del teu agent. El teu proveïdor d'agent te'l donarà.
         url_label: URL de l'endpoint
         url_placeholder: https://your-agent-host/v1/chat
-      brand_fetch_settings:
-        description: Introdueix el Client ID proporcionat per Brandfetch
-        env_configured_message: Has configurat correctament el teu Client ID de Brandfetch mitjançant la variable d'entorn BRAND_FETCH_CLIENT_ID.
-        high_res_description: Quan està activat, els logotips es recuperaran amb resolució 120×120 en lloc de 40×40. Això proporciona imatges més nítides en pantalles d'alta densitat.
-        high_res_label: Activa logotips d'alta resolució
-        label: Client ID
-        placeholder: Introdueix aquí el teu Client ID
-        setup_step_1_html: Visita <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> i crea un compte de desenvolupador gratuït de Brandfetch.
-        setup_step_2_html: Ves a la pàgina <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.
-        setup_step_3: Toca la icona de l'ull a la secció "Your Client ID" per revelar el teu Client ID i enganxa'l a sota.
-        show_details: "(mostra detalls)"
-        title: Configuració de Brandfetch
       clear_cache:
         cache_cleared: La memòria cau de dades s'ha netejat. Pot trigar uns instants a completar-se.
       disconnect_external_assistant:
@@ -168,8 +156,6 @@ ca:
         auto_sync_label: Activa la sincronització automàtica
         auto_sync_time_description: Especifica l'hora del dia en què s'ha de produir la sincronització automàtica.
         auto_sync_time_label: Hora de sincronització (HH:MM)
-        env_configured_message: Aquesta configuració està desactivada perquè una variable d'entorn del proveïdor (SIMPLEFIN_INCLUDE_PENDING o PLAID_INCLUDE_PENDING) està establerta. Elimina-la per activar aquesta opció.
-        include_pending_description: Quan està activat, les transaccions pendents (no liquidades) s'importaran i es conciliaran automàticament quan es comptabilitzin. Desactiva-ho si el teu banc proporciona dades pendents poc fiables.
         include_pending_label: Inclou transaccions pendents
       tiingo_settings:
         description: Introdueix el token d'API proporcionat per Tiingo. El nivell gratuït admet 50 símbols únics per hora amb més de 30 anys d'historial.

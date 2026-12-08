@@ -1167,15 +1167,6 @@ class UserTest < ActiveSupport::TestCase
     assert_nil @user.default_account_for_transactions
   end
 
-  test "default_account_for_transactions returns nil when account is linked" do
-    account = accounts(:depository)
-    @user.update!(default_account: account)
-    plaid_account = plaid_accounts(:one)
-    AccountProvider.create!(account: account, provider: plaid_account)
-    account.reload
-    assert_nil @user.default_account_for_transactions
-  end
-
   test "default_account_for_transactions returns nil when no default set" do
     assert_nil @user.default_account_for_transactions
   end
@@ -1193,127 +1184,6 @@ class UserTest < ActiveSupport::TestCase
     assert_equal new_family, user.family
     assert_nil user.default_account_id
     assert_nil user.default_account_for_transactions
-  end
-
-  test "transfer_to_family! moves owned account provider items and statements" do
-    user = users(:family_member)
-    source_family = user.family
-    new_family = Family.create!(name: "Transferred Provider Family")
-    account = Account.create!(family: source_family, owner: user, name: "Synced Checking", balance: 100, currency: "USD", accountable: Depository.new)
-    plaid_item = PlaidItem.create!(family: source_family, plaid_id: "item_transfer_#{SecureRandom.hex(4)}", access_token: "token", name: "Transfer Bank")
-    plaid_account = PlaidAccount.create!(plaid_item: plaid_item, plaid_id: "acct_transfer_#{SecureRandom.hex(4)}", name: "Transfer Checking", plaid_type: "depository", currency: "USD", current_balance: 100)
-    AccountProvider.create!(account: account, provider: plaid_account)
-    statement = AccountStatement.create_from_upload!(
-      family: source_family,
-      account: account,
-      file: uploaded_file(filename: "transfer-statement.csv", content_type: "text/csv", content: "date,amount\n2026-01-01,10\n")
-    )
-
-    user.transfer_to_family!(new_family, role: "admin")
-
-    assert_equal new_family, user.reload.family
-    assert_equal new_family, account.reload.family
-    assert_equal new_family, plaid_item.reload.family
-    assert_equal new_family, statement.reload.family
-
-    # The connection's owner has to follow it across, or it would be left
-    # pointing at a user in the family it just left.
-    assert_equal user, plaid_item.owner
-  end
-
-  test "transfer_to_family! moves unmapped FinanceKit items owned by the user" do
-    user = users(:family_member)
-    source_family = user.family
-    new_family = Family.create!(name: "Transferred FinanceKit Family")
-    user.update!(role: "admin", preferences: user.preferences.merge("preview_features_enabled" => true))
-    financekit_item = Financekit::Enrollment.create!(user, {
-      "enrollment_id" => SecureRandom.uuid,
-      "protocol_version" => Financekit::VERSION,
-      "consent" => {
-        "version" => 1,
-        "granted_at" => Time.current.iso8601,
-        "selected_source_account_ids" => [ SecureRandom.uuid ],
-        "upload_authorized" => true,
-        "family_visibility_acknowledged" => true,
-        "remote_processing_acknowledged" => true
-      }
-    }).item
-
-    user.transfer_to_family!(new_family, role: "admin")
-
-    assert_equal new_family, user.reload.family
-    assert_equal new_family, financekit_item.reload.family
-    assert financekit_item.pending_account_setup?
-    assert_not_equal source_family, financekit_item.family
-  end
-
-  test "transfer_to_family! rejects FinanceKit lineages mapped by another user" do
-    user = users(:family_member)
-    other_user = users(:family_admin)
-    source_family = user.family
-    new_family = Family.create!(name: "Rejected FinanceKit Family")
-    moved_account = Account.create!(family: source_family, owner: user, name: "Shared FinanceKit Checking",
-      balance: 100, currency: "USD", accountable: Depository.new(subtype: "checking"))
-    AccountShare.create!(account: moved_account, user: other_user, permission: "full_control")
-    other_user.update!(preferences: other_user.preferences.merge("preview_features_enabled" => true))
-    source_id = SecureRandom.uuid
-    financekit_item = Financekit::Enrollment.create!(other_user, {
-      "enrollment_id" => SecureRandom.uuid,
-      "protocol_version" => Financekit::VERSION,
-      "consent" => {
-        "version" => 1,
-        "granted_at" => Time.current.iso8601,
-        "selected_source_account_ids" => [ source_id ],
-        "upload_authorized" => true,
-        "family_visibility_acknowledged" => true,
-        "remote_processing_acknowledged" => true
-      }
-    }).item
-    FinancekitAccount.map!(financekit_item, source_id, {
-      "expected_version" => 0,
-      "action" => "link",
-      "account_id" => moved_account.id,
-      "name" => "Shared FinanceKit Checking",
-      "institution_name" => "Apple Wallet",
-      "currency" => "USD",
-      "accountable_type" => "Depository",
-      "subtype" => "checking",
-      "ledger_timezone" => "America/New_York"
-    })
-    financekit_item.activate!
-
-    error = assert_raises(ActiveRecord::RecordInvalid) do
-      user.transfer_to_family!(new_family, role: "admin")
-    end
-
-    assert_includes error.record.errors[:base], I18n.t("activerecord.errors.models.user.attributes.base.provider_item_has_other_accounts")
-    assert_equal source_family, user.reload.family
-    assert_equal source_family, moved_account.reload.family
-    assert_equal source_family, financekit_item.reload.family
-    assert_equal source_family, financekit_item.financekit_account_lineages.sole.reload.family
-  end
-
-  test "transfer_to_family! rejects provider items linked to accounts outside the transfer" do
-    user = users(:family_member)
-    other_user = users(:family_admin)
-    source_family = user.family
-    new_family = Family.create!(name: "Rejected Provider Family")
-    moved_account = Account.create!(family: source_family, owner: user, name: "Moved Synced", balance: 100, currency: "USD", accountable: Depository.new)
-    remaining_account = Account.create!(family: source_family, owner: other_user, name: "Remaining Synced", balance: 200, currency: "USD", accountable: Depository.new)
-    plaid_item = PlaidItem.create!(family: source_family, plaid_id: "item_reject_#{SecureRandom.hex(4)}", access_token: "token", name: "Shared Bank")
-    moved_plaid_account = PlaidAccount.create!(plaid_item: plaid_item, plaid_id: "acct_reject_moved_#{SecureRandom.hex(4)}", name: "Moved Checking", plaid_type: "depository", currency: "USD", current_balance: 100)
-    remaining_plaid_account = PlaidAccount.create!(plaid_item: plaid_item, plaid_id: "acct_reject_remaining_#{SecureRandom.hex(4)}", name: "Remaining Checking", plaid_type: "depository", currency: "USD", current_balance: 200)
-    AccountProvider.create!(account: moved_account, provider: moved_plaid_account)
-    AccountProvider.create!(account: remaining_account, provider: remaining_plaid_account)
-
-    error = assert_raises(ActiveRecord::RecordInvalid) do
-      user.transfer_to_family!(new_family, role: "admin")
-    end
-
-    assert_includes error.record.errors[:base], I18n.t("activerecord.errors.models.user.attributes.base.provider_item_has_other_accounts")
-    assert_equal source_family, user.reload.family
-    assert_equal source_family, moved_account.reload.family
-    assert_equal source_family, plaid_item.reload.family
   end
 
   # SSO-only user security tests
@@ -1391,37 +1261,6 @@ class UserTest < ActiveSupport::TestCase
 
     Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
     assert_not users(:family_admin).manages_instance_settings?
-  end
-
-  test "generated demo families do not revoke the only real family's instance settings access" do
-    Rails.configuration.stubs(:app_mode).returns("self_hosted".inquiry)
-    real_family = families(:dylan_family)
-    Family.where.not(id: real_family.id).each do |demo_family|
-      demo_family.start_subscription!(Subscription::DEMO_STRIPE_ID)
-    end
-
-    assert users(:family_admin).manages_instance_settings?
-    assert_not users(:family_member).manages_instance_settings?
-    assert_not users(:empty).manages_instance_settings?, "demo admins must not manage instance settings"
-
-    # Even a demo-only installation must not grant its public demo login access.
-    Family.stubs(:count).returns(1)
-    assert_not users(:empty).manages_instance_settings?
-    Family.unstub(:count)
-
-    # An unmarked household still counts, even if it calls itself Demo Family.
-    Family.create!(name: "Demo Family")
-    assert_not users(:family_admin).manages_instance_settings?
-  end
-
-  test "demo exclusion does not grant family admins instance access in managed mode" do
-    Family.where.not(id: families(:dylan_family).id).each do |demo_family|
-      demo_family.start_subscription!(Subscription::DEMO_STRIPE_ID)
-    end
-    Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
-
-    assert_not users(:family_admin).manages_instance_settings?
-    assert users(:sure_support_staff).manages_instance_settings?
   end
 
   # First user role assignment tests

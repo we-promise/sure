@@ -45,7 +45,6 @@ pt-BR:
       success: "Conta %{type} criada"
     logo_caption:
       appstore: Da App Store
-      brandfetch: Do Brandfetch
       duckduckgo: Do DuckDuckGo
       google: Do Google
       googleplay: Do Google Play
@@ -66,7 +65,6 @@ pt-BR:
       size: "%{size} px"
       sources:
         appstore: App Store
-        brandfetch: Brandfetch
         duckduckgo: DuckDuckGo
         google: Google
         googleplay: Google Play
@@ -94,10 +92,8 @@ pt-BR:
       institution_domain_label: Domínio da instituição
       institution_domain_placeholder: "ex.: bb.com.br"
       institution_domain_hint: Usado para encontrar o ícone da instituição.
-      institution_domain_missing_logo_key_hint: Usado para encontrar o ícone da instituição. Os logotipos do Brandfetch não estão disponíveis porque nenhum Client ID do Brandfetch está configurado.
-      institution_domain_settings_link: Adicione um nas configurações de auto-hospedagem
       logo_label: Ícone
-      logo_hint: Ou envie sua própria imagem PNG, JPEG, GIF, WebP ou ICO de até 1 MB. Ela substitui o logotipo do Brandfetch.
+      logo_hint: Ou envie sua própria imagem PNG, JPEG, GIF, WebP ou ICO de até 1 MB.
       notes_label: Observações
       notes_placeholder: Guarde informações adicionais, como número da conta, agência, IBAN, chave Pix etc.
       exclude_from_reports: Desconsiderar em todos os relatórios
@@ -129,10 +125,6 @@ pt-BR:
         next: Próximo
         previous: Anterior
       method_selector:
-        connected_entry: Vincular conta
-        connected_entry_eu: Vincular conta EU
-        link_with_provider: "Vincular com %{provider}"
-        lunchflow_entry: Vincular conta do Lunch Flow
         manual_entry: Inserir saldo da conta
         title: Como você gostaria de adicionar?
       title: O que você gostaria de adicionar?
@@ -265,27 +257,6 @@ pt-BR:
       eu: Europa
       in: Índia
       generic: Geral
-    confirm_unlink:
-      title: Desvincular conta do provedor?
-      description_html: "Você está prestes a desvincular <strong>%{account_name}</strong> de <strong>%{provider_name}</strong>. Isso a converterá em uma conta manual."
-      warning_title: O que isso significa
-      warning_wallet_connection: Todas as contas desta conexão com a Apple Wallet serão desvinculadas. As transações e os saldos serão preservados. Você pode reconectar pelo app do Sure para iOS com uma nova configuração da Wallet.
-      warning_no_sync: A conta não sincronizará mais automaticamente com seu provedor
-      warning_manual_updates: Você precisará adicionar transações e atualizar saldos manualmente
-      warning_transactions_kept: Todas as transações e saldos existentes serão preservados
-      warning_can_delete: Após desvincular, você poderá excluir a conta, se necessário
-      confirm_button: Confirmar e desvincular
-    unlink:
-      success: "Conta desvinculada com sucesso. Agora é uma conta manual."
-      not_linked: "A conta não está vinculada a um provedor"
-      error: "Falha ao desvincular conta: %{error}"
-      generic_error: "Ocorreu um erro inesperado. Por favor, tente novamente."
-    select_provider:
-      title: Selecione um provedor para vincular
-      description: "Escolha qual provedor você deseja usar para vincular %{account_name}"
-      already_linked: "A conta já está vinculada a um provedor"
-      no_providers: "Nenhum provedor configurado no momento"
-  
   email_confirmations:
     new:
       invalid_token: Link de confirmação inválido ou expirado.

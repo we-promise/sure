@@ -118,7 +118,7 @@ class LangfuseTracingTest < ActiveSupport::TestCase
 
   test "a finished root records its error level and output" do
     Rails.configuration.x.stubs(:langfuse).returns(@client)
-    with_env_overrides("LANGFUSE_PUBLIC_KEY" => "pk-test", "LANGFUSE_SECRET_KEY" => "sk-test") do
+    with_env_overrides("LANGFUSE_PUBLIC_KEY" => "pk-test", "LANGFUSE_SECRET_KEY" => "sk-test", "LANGFUSE_HOST" => "https://langfuse.test") do
       thing = TracedThing.new
       thing.finish_langfuse_trace(trace: thing.create_langfuse_trace(name: "chat", input: {}), output: { error: "LLM unavailable" }, level: "ERROR")
     end

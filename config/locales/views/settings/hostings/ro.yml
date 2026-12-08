@@ -26,11 +26,6 @@ ro:
           title: Ștergi cache-ul de date?
           body: "Ești sigur că vrei să ștergi cache-ul de date? Soldurile și pozițiile conturilor familiei tale vor fi recalculate, iar ratele de schimb și prețurile titlurilor de valoare pe care le folosesc vor fi reîncărcate. Se șterg doar soldurile și pozițiile familiei tale; ratele de schimb și prețurile titlurilor de valoare sunt comune tuturor familiilor de pe această instanță și se actualizează și pentru ele. Această acțiune nu poate fi anulată."
           body_without_provider: "Ești sigur că vrei să ștergi cache-ul de date? Soldurile și pozițiile conturilor familiei tale vor fi recalculate. Nu este configurat niciun furnizor de rate de schimb sau de prețuri ale titlurilor de valoare, așa că ratele de schimb și prețurile salvate se păstrează. Această acțiune nu poate fi anulată."
-      brand_fetch_settings:
-        description: Introdu ID-ul Clientului furnizat de Brandfetch
-        label: ID Client
-        placeholder: Introdu ID-ul tău de Client aici
-        title: Setări Brandfetch
       openai_settings:
         description: Introdu tokenul de acces și configurează opțional un furnizor personalizat compatibil cu OpenAI
         env_configured_message: Configurat cu succes prin variabile de mediu.

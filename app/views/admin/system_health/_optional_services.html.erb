@@ -18,9 +18,6 @@
 
       <div class="space-y-2 px-3 text-sm text-secondary">
         <p><%= t(".services.#{service.key}.description") %></p>
-        <% service.notes.each do |note| %>
-          <p><%= configuration_health_text(t(".notes.#{note}")) %></p>
-        <% end %>
         <% if service.settings.any? %>
           <p><%= configuration_health_text(t(".missing_settings", settings: service.settings.join(", "))) %></p>
         <% end %>

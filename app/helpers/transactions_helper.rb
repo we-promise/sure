@@ -143,7 +143,6 @@ module TransactionsHelper
   #   serves old rows, also for source builds without BUILD_COMMIT_SHA; skip_digest is on because the ERB
   #   dependency tracker cannot digest DS::* components (see
   #   account_sidebar_tabs)
-  # - the Brandfetch settings that shape logo URLs
   #
   # Add a file to TRANSACTION_ROW_SOURCES when the row starts rendering it.
   def transaction_row_cache_key(entry, view_ctx:, in_split_group:)
@@ -174,8 +173,6 @@ module TransactionsHelper
       can_reconcile_account?(entry.account),
       (manual_account?(entry.account) if transfer.present?),
       counterpart.present? && @accessible_account_ids&.include?(counterpart.id),
-      Setting.brand_fetch_logo_size,
-      Setting.brand_fetch_client_id.presence&.then { |id| Digest::SHA256.hexdigest(id) },
       entry.cache_key_with_version,
       transaction.cache_key_with_version,
       account_key.(entry.account),

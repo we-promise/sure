@@ -95,17 +95,3 @@ en:
             title: Connect your agent when you're ready.
             body: This keeps AI enabled for your account. When your household is configured for external chat, conversations use your configured external assistant instead of %{product_name}'s built-in assistant, in the same chat interface. %{product_name} still handles imports, categorization, and other system-of-record processes. Your agent can interact with it through MCP or sure-cli; see Settings → MCP to connect. This choice does not configure the chat backend or create, change, or remove any connection.
       submit: Next
-    trial:
-      title: Try Sure for 45 days
-      data_deletion: Data will be deleted then
-      description_html: Starting today you can give the product a good look.<br/>If you like it, self-host or contribute to continue using it here.
-      try_button: Try Sure for 45 days
-      continue_trial: Continue trial
-      upgrade: Upgrade
-      how_it_works: How things work here
-      today: Today
-      today_description: You'll get free access to Sure for 45 days on our AWS.
-      in_40_days: In 40 days (%{date})
-      in_40_days_description: We'll notify you to remind you to export your data.
-      in_45_days: In 45 days (%{date})
-      in_45_days_description: We delete your data — contribute to continue using Sure here!

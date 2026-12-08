@@ -120,7 +120,7 @@ class Rule::ConditionFilter::TransactionNameTest < ActiveSupport::TestCase
   end
 
   private
-    # PlaidEntry::Processor#process writes the name and the stored
+    # The Plaid importer wrote the name and the stored
     # original_description in one import_transaction call, so a combined name
     # never exists without the description that built it. Tests that skip the
     # description are describing a row production cannot produce.
@@ -133,7 +133,7 @@ class Rule::ConditionFilter::TransactionNameTest < ActiveSupport::TestCase
       entry = create_transaction(
         account: @account,
         name: name,
-        source: PlaidEntry::Processor::SOURCE,
+        source: "plaid",
         external_id: "ext-#{name.parameterize}"
       )
 

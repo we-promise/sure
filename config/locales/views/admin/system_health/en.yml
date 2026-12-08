@@ -2,65 +2,6 @@
 en:
   admin:
     system_health:
-      hosted_usage:
-        loading: "Loading hosted usage…"
-        title: "Hosted usage"
-        snapshot: "Read-only database snapshot as of %{time}"
-        summary:
-          trial_households_count: "Trial households (last 30 days)"
-          trial_members_count: "Current trial member accounts"
-          trials_expiring_soon_count: "Trials expiring in next 7 days"
-          cleanup_eligible_count: "Cleanup-eligible households"
-          active_supporter_households_count: "Active supporter households (local)"
-          supporter_subscription_count: "Stripe-linked subscription rows"
-        summary_help: "Trial totals cover subscriptions recorded in the last 30 days. Expiring-trial, cleanup and supporter totals cover all matching current rows, without the table limits."
-        limitations_title: "What these numbers can tell us"
-        limitations: "Current tables do not retain full trial, payment or session-activity history. Subscription creation can reflect imports. Member accounts are not verified unique people. This view changes no household or subscription data. Shared-demo resets remove old households and sessions, so visitor history cannot be reconstructed."
-        trials:
-          title: "Recent trial households"
-          description: "Subscriptions recorded since %{date} that retain a trial end date, including converted trials. Showing up to %{limit} households."
-          sessions_help: "Sessions are retained sign-in records for enabled users, not currently online users or visits. Signing out deletes a record. The latest creation time is not a last-seen time."
-          empty: "No trial households recorded in this window"
-        cleanup:
-          title: "Cleanup eligibility"
-          description: "Matches the existing cleanup scope: a paused or trialing subscription ended more than 14 days ago, or no subscription and a household older than 45 + 14 days. Showing up to %{limit} households."
-          eligibility_help: "Recent logins do not prevent a match. Eligibility does not confirm deletion; 90 days is archive retention, not the trial-cleanup threshold."
-          disabled: "Scheduled trial cleanup is disabled outside managed mode. These are scope matches only."
-          empty: "No households match the cleanup scope"
-          reasons:
-            expired_trial_grace_elapsed: "Trial ended; 14-day grace elapsed"
-            no_subscription_grace_elapsed: "No subscription; 45 + 14 days elapsed"
-        supporters:
-          title: "Local supporter status"
-          description: "Current local subscription rows with Stripe-shaped customer and subscription IDs; the synthetic demo subscription is excluded. Statuses do not verify payments received or first-payment dates. No Stripe request is made."
-          empty: "No Stripe-linked subscription rows"
-        columns:
-          household: "Household ID"
-          recorded_at: "Subscription recorded"
-          trial_ends_at: "Trial ends"
-          status: "Current status"
-          members: "Member accounts"
-          retained_sessions: "Retained sign-in sessions"
-          recent_sessions: "Retained sessions created in last 30 days"
-          latest_session: "Latest retained sign-in"
-          cleanup_eligible: "Cleanup eligible"
-          cleanup_reason: "Reason"
-          subscription_rows: "Subscription rows"
-        statuses:
-          unknown: "Unknown"
-          incomplete: "Incomplete"
-          incomplete_expired: "Incomplete, expired"
-          trialing: "Trialing"
-          active: "Active"
-          past_due: "Past due"
-          canceled: "Canceled"
-          unpaid: "Unpaid"
-          paused: "Paused"
-          no_subscription: "No subscription"
-        not_recorded: "Not recorded"
-        eligible: "Eligible"
-        not_eligible: "Not eligible"
-        synthetic_demo: "Synthetic demo"
       push_notifications:
         send_test: "Send test push notification"
         queueing: "Queueing…"
@@ -113,41 +54,11 @@ en:
           configured: Configured
           not_configured: Not configured
           incomplete: Incomplete configuration
-          disabled: Disabled in this process
-          not_checked: Not verified
-        notes:
-          environment_disabled: "The loaded integration is disabled for this Rails environment."
-          explicitly_disabled: "SKYLIGHT_ENABLED explicitly disables instrumentation."
-          self_hosted_checkout_disabled: "Subscription checkout and the billing portal are disabled in self-hosted mode. Stripe webhooks can still be configured; checkout price IDs are not required here."
-          browser_analytics_disabled: "Browser analytics are disabled for this environment. This does not disable the separately configured server client."
-          shared_feedback_configured: "Self-hosted feedback has a separate bundled project and is enabled by its configuration. It does not require an operator POSTHOG_KEY. Browser opt-out and SDK availability are not checked."
-          shared_feedback_disabled: "The separate self-hosted feedback project is disabled by its feedback or environment setting. This does not disable operator-owned analytics."
-          production_only: "This integration is used only in production by the application's current configuration."
         services:
           langfuse:
             title: Langfuse
             description: "Optional AI tracing and evaluation reporting. No traces or evaluation requests are sent by this check."
-            guidance: "Set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY together. LANGFUSE_HOST is optional. Restart the affected services after changing these settings."
-          sentry:
-            title: Sentry
-            description: "Optional error and performance reporting. The current initializer enables reporting only in production."
-            guidance: "Set SENTRY_DSN and restart the affected services. This checks the loaded SDK configuration without capturing an error or sending an event."
-          skylight:
-            title: Skylight
-            description: "Optional application performance instrumentation. Configuration presence does not confirm that the agent is running or reporting."
-            guidance: "Set SKYLIGHT_AUTHENTICATION and ensure Skylight is loaded in the intended Rails environment. SKYLIGHT_ENABLED=false disables instrumentation; the flag alone does not load the gem. Restart after changes."
-          stripe:
-            title: Stripe
-            description: "Optional subscription billing and payment webhooks. This check does not create a Stripe client, validate credentials, or make payment requests."
-            guidance: "Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET together. Managed subscription checkout also needs STRIPE_MONTHLY_PRICE_ID and STRIPE_ANNUAL_PRICE_ID."
-          posthog:
-            title: PostHog
-            description: "Optional operator-owned analytics, using the configuration loaded at boot. Configured does not mean that a user has consented to analytics."
-            guidance: "Set POSTHOG_KEY and a nonblank POSTHOG_HOST, or leave the host unset to use the default. Browser analytics require production or POSTHOG_DEVELOPMENT_ENABLED in development. POSTHOG_FEEDBACK_ENABLED controls separate self-hosted feedback, not operator analytics."
-          logtail:
-            title: Logtail
-            description: "Optional production log forwarding. When it is unconfigured, the application continues logging to standard output."
-            guidance: "Set LOGTAIL_API_KEY and LOGTAIL_INGESTING_HOST together and restart the affected services. No test log is emitted by this check."
+            guidance: "Set LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST (your own Langfuse server) together. Tracing stays off until all three are set. Restart the affected services after changing these settings."
       configuration:
         description: "Configuration visible to this web process. These checks do not send emails, contact providers, or upload or download files. Configured means settings are present, not that delivery, provider access, or storage access has been verified."
         statuses:
@@ -221,7 +132,6 @@ en:
       show:
         title: System health
         tabs:
-          hosted_usage: "Usage"
           background_jobs: "Jobs"
           ai: "AI"
           configuration: "Config"

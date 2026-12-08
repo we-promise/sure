@@ -25,17 +25,6 @@ tr:
       unlink_provider: Sağlayıcı ile bağlantıyı kes
     chart:
       data_not_available: Seçilen dönem için veri mevcut değil
-    confirm_unlink:
-      confirm_button: Onayla ve bağlantıyı kes
-      description_html: "<strong>%{account_name}</strong> hesabının <strong>%{provider_name}</strong>
-        ile bağlantısını kesmek üzeresiniz. Bu işlem hesabı manuel bir hesaba dönüştürecektir."
-      title: Hesabın sağlayıcı ile bağlantısı kesilsin mi?
-      warning_can_delete: Bağlantı kesildikten sonra, gerekirse hesabı silebilirsiniz
-      warning_manual_updates: İşlemleri ve bakiyeleri manuel olarak eklemeniz ve güncellemeniz
-        gerekecek
-      warning_no_sync: Hesap artık sağlayıcınızla otomatik olarak senkronize edilmeyecek
-      warning_title: Bunun anlamı
-      warning_transactions_kept: Mevcut tüm işlemler ve bakiyeler korunacaktır
     create:
       success: "%{type} hesabı oluşturuldu"
     destroy:
@@ -80,20 +69,10 @@ tr:
         previous: Önceki
       import_accounts: Hesapları içe aktar
       method_selector:
-        connected_entry: Hesabı bağla
-        connected_entry_eu: AB hesabı bağla
-        link_with_provider: "%{provider} ile bağla"
-        lunchflow_entry: Lunch Flow hesabı bağla
         manual_entry: Hesap bakiyesi gir
         title: Nasıl eklemek istersiniz?
       title: Ne eklemek istersiniz?
     not_authorized: Bu hesabı yönetme izniniz yok
-    select_provider:
-      already_linked: Hesap zaten bir sağlayıcıya bağlı
-      description: "%{account_name} hesabını bağlamak için kullanmak istediğiniz sağlayıcıyı
-        seçin"
-      no_providers: Şu anda yapılandırılmış sağlayıcı yok
-      title: Bağlamak için bir sağlayıcı seçin
     set_default:
       depository_only: Yalnızca nakit ve kredi kartı hesapları varsayılan olarak ayarlanabilir.
     health_status:
@@ -218,11 +197,6 @@ tr:
       other_liability: Diğer Borçlar
       property: Mülkler
       vehicle: Araçlar
-    unlink:
-      error: 'Hesap bağlantısı kesilemedi: %{error}'
-      generic_error: Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.
-      not_linked: Hesap bir sağlayıcıya bağlı değil
-      success: Hesap bağlantısı başarıyla kesildi. Artık manuel bir hesap.
     update:
       success: "%{type} hesabı güncellendi"
   email_confirmations:

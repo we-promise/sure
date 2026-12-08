@@ -6,53 +6,6 @@ class Family::SyncerTest < ActiveSupport::TestCase
     @family = families(:dylan_family)
   end
 
-  test "syncs provider items and manual accounts" do
-    family_sync = syncs(:family)
-    @family.akahu_items.create!(
-      name: "Test Akahu",
-      app_token: "app_token",
-      user_token: "user_token"
-    )
-
-    manual_accounts_count = @family.accounts.manual.count
-    syncer = Family::Syncer.new(@family)
-
-    Account.any_instance
-           .expects(:sync_later)
-           .with(parent_sync: family_sync, window_start_date: nil, window_end_date: nil)
-           .times(manual_accounts_count)
-
-    syncable_item_associations.each do |association|
-      association.klass.any_instance
-                 .expects(:sync_later)
-                 .with(parent_sync: family_sync, window_start_date: nil, window_end_date: nil)
-                 .times(@family.public_send(association.name).syncable.count)
-    end
-
-    syncer.perform_sync(family_sync)
-
-    assert_equal "completed", family_sync.reload.status
-  end
-
-  test "syncs ibkr items through reflective provider discovery" do
-    family_sync = syncs(:family)
-    syncer = Family::Syncer.new(@family)
-
-    assert_includes syncable_item_associations.map(&:name), :ibkr_items
-
-    Account.any_instance.stubs(:sync_later)
-    syncable_item_associations.reject { |association| association.name == :ibkr_items }.each do |association|
-      association.klass.any_instance.stubs(:sync_later)
-    end
-
-    IbkrItem.any_instance
-            .expects(:sync_later)
-            .with(parent_sync: family_sync, window_start_date: nil, window_end_date: nil)
-            .times(@family.ibkr_items.syncable.count)
-
-    syncer.perform_sync(family_sync)
-  end
-
   test "applies rules in one ordered run per family after sync" do
     syncer = Family::Syncer.new(@family)
 
@@ -60,22 +13,6 @@ class Family::SyncerTest < ActiveSupport::TestCase
       syncer.perform_post_sync
     end
     assert_no_enqueued_jobs(only: RuleJob)
-  end
-
-  # Issue #2925: merchants whose website arrived before Brandfetch was
-  # configured get their logo on the next sync.
-  test "backfills provider merchant logos after sync" do
-    @family.expects(:backfill_provider_merchant_logos).once
-
-    Family::Syncer.new(@family).perform_post_sync
-  end
-
-  test "a logo backfill failure does not stop rules from being applied" do
-    ProviderMerchant.stubs(:backfill_logos).raises(StandardError, "boom")
-
-    assert_enqueued_with(job: ApplyRulesJob, args: [ @family, { warm_reports: true } ]) do
-      Family::Syncer.new(@family).perform_post_sync
-    end
   end
 
   private

@@ -131,43 +131,6 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     assert_equal @trade.price, cache.get_price(@security.id, 1.day.ago.to_date).price
   end
 
-  test "a first entry moved at no price takes the latest earlier price when a holding is dated before the stored one" do
-    @account = families(:empty).accounts.create!(name: "Transfers only", balance: 0, currency: "USD", accountable: Investment.new)
-    moved_on = 5.days.ago.to_date
-    Security::Price.delete_all
-    provider_holding(@security, date: moved_on - 6, price: 30)
-    Security::Price.create!(security: @security, date: moved_on - 3, price: 40, currency: "USD")
-    create_movement(@security, qty: 10, date: moved_on)
-
-    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
-
-    assert_equal 40, cache.get_price(@security.id, moved_on).price
-  end
-
-  test "a stored price before the account's history outranks a holding price on the same day" do
-    @account = families(:empty).accounts.create!(name: "Transfers only", balance: 0, currency: "USD", accountable: Investment.new)
-    moved_on = 5.days.ago.to_date
-    Security::Price.delete_all
-    provider_holding(@security, date: moved_on - 3, price: 35)
-    Security::Price.create!(security: @security, date: moved_on - 3, price: 40, currency: "USD")
-    create_movement(@security, qty: 10, date: moved_on)
-
-    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
-
-    assert_equal 40, cache.get_price(@security.id, moved_on).price
-  end
-
-  test "a price filled in for a day moved at no price is found when its source is asked for" do
-    Security::Price.delete_all
-    Entry.delete_all
-    provider_holding(@security, date: 1.day.ago.to_date, price: 50)
-    create_movement(@security, qty: 10, date: Date.current)
-
-    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
-
-    assert_equal 50, cache.get_price(@security.id, Date.current, source: "holding").price
-  end
-
   test "a first entry moved at no price takes the stored price from before the account's history" do
     @account = families(:empty).accounts.create!(name: "Transfers only", balance: 0, currency: "USD", accountable: Investment.new)
     moved_on = 5.days.ago.to_date
@@ -341,19 +304,6 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     assert_equal 50, cache.get_price(@security.id, 1.day.ago.to_date).price, "carried across the recorded split"
   end
 
-  test "an earlier movement takes the provider's price on a recorded split's day, though the trade booking the split outranks it" do
-    Security::Price.destroy_all
-    Entry.delete_all
-    create_movement(@security, qty: 1, date: 4.days.ago.to_date)
-    create_movement(@security, qty: 1, date: 3.days.ago.to_date, label: "Other")
-    Security::Split.create!(security: @security, ex_date: 3.days.ago.to_date, numerator: 2, denominator: 1, source: "manual")
-    provider_holding(@security, date: 3.days.ago.to_date, price: 100)
-
-    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
-
-    assert_equal 200, cache.get_price(@security.id, 4.days.ago.to_date).price, "the provider's post-split price, carried back across the recorded split"
-  end
-
   test "an earlier movement takes a priced trade on a recorded split's day, though the trade booking the split wins their tie" do
     Security::Price.destroy_all
     Entry.delete_all
@@ -379,21 +329,6 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     cache = Holding::PortfolioCache.new(@account, use_holdings: true)
 
     assert_equal 90, cache.get_price(@security.id, 1.day.ago.to_date).price
-  end
-
-  # Before the materializer cleans up, a calculated row can share a day with
-  # the provider's snapshot in another currency; both rank the same.
-  test "a movement takes the provider's snapshot over a calculated row on the same day" do
-    Security::Price.destroy_all
-    Entry.delete_all
-    @account.holdings.create!(security: @security, date: 2.days.ago.to_date, qty: 1, price: 80, amount: 80, currency: "USD")
-    provider_holding(@security, date: 2.days.ago.to_date, price: 120, currency: "CAD")
-    ExchangeRate.create!(from_currency: "CAD", to_currency: "USD", date: 1.day.ago.to_date, rate: 0.5)
-    create_movement(@security, qty: 10, date: 1.day.ago.to_date)
-
-    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
-
-    assert_equal 60, cache.get_price(@security.id, 1.day.ago.to_date).price, "the provider's 120 CAD, not the calculated 80 USD"
   end
 
   # The reverse calculator prices today from holdings alone.
@@ -480,38 +415,6 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     assert_equal 95, cache.get_price(@security.id, Date.current, source: "holding")&.price
   end
 
-  # The first sync priced the movement from a later snapshot; a quote dated
-  # between the two arrived since.
-  test "calculated rows after a quote that arrived since give way to it" do
-    Security::Price.destroy_all
-    Entry.delete_all
-    create_movement(@security, qty: 10, date: 4.days.ago.to_date)
-    @account.holdings.create!(security: @security, date: 2.days.ago.to_date, qty: 10, price: 80, amount: 800, currency: "USD")
-    provider_holding(@security, date: 1.day.ago.to_date, price: 80)
-    Security::Price.create!(security: @security, date: 3.days.ago.to_date, price: 90, currency: "USD")
-
-    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
-
-    assert_equal 90, cache.get_price(@security.id, 4.days.ago.to_date).price
-    assert_nil cache.get_price(@security.id, 2.days.ago.to_date), "the earlier sync's 80 gives way, so the 90 carries forward"
-  end
-
-  test "a provider row with no units is not a price" do
-    Security::Price.destroy_all
-    Entry.delete_all
-    Security::Price.create!(security: @security, date: 5.days.ago.to_date, price: 90, currency: "USD")
-    @provider_link ||= begin
-      item = @account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-      AccountProvider.create!(account: @account, provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
-    end
-    @account.holdings.create!(security: @security, date: 2.days.ago.to_date, qty: 0, price: 0, amount: 0, currency: "USD", account_provider: @provider_link)
-    create_movement(@security, qty: 10, date: 1.day.ago.to_date)
-
-    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
-
-    assert_equal 90, cache.get_price(@security.id, 1.day.ago.to_date).price, "the stored 90, not the closure marker's 0"
-  end
-
   # No movement that day: the row is passed over only for being at no price.
   test "a calculated row at no price still answers a lookup for holding prices, at the day's price or else its own" do
     Security::Price.destroy_all
@@ -589,14 +492,6 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
   end
 
   private
-    # A holding the provider reported, not one a sync calculated
-    def provider_holding(security, date:, price:, currency: "USD")
-      @provider_link ||= begin
-        item = @account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-        AccountProvider.create!(account: @account, provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
-      end
-      @account.holdings.create!(security: security, date: date, qty: 1, price: price, amount: price, currency: currency, account_provider: @provider_link)
-    end
 
     # Units moved in or out at no price, as a journal or a stock-plan deposit is
     # recorded, or under another label, as a split booked as a trade is

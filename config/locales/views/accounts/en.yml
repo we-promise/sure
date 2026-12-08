@@ -45,7 +45,6 @@ en:
       success: "%{type} account created"
     logo_caption:
       appstore: From the App Store
-      brandfetch: From Brandfetch
       duckduckgo: From DuckDuckGo
       google: From Google
       googleplay: From Google Play
@@ -66,7 +65,6 @@ en:
       size: "%{size} px"
       sources:
         appstore: App Store
-        brandfetch: Brandfetch
         duckduckgo: DuckDuckGo
         google: Google
         googleplay: Google Play
@@ -94,10 +92,8 @@ en:
       institution_domain_label: Institution domain
       institution_domain_placeholder: e.g., chase.com
       institution_domain_hint: Used to find the institution's icon.
-      institution_domain_missing_logo_key_hint: Used to find the institution's icon. Brandfetch logos are not available because no Brandfetch client ID is configured.
-      institution_domain_settings_link: Add one in Self-Hosting settings
       logo_label: Icon
-      logo_hint: Or upload your own PNG, JPEG, GIF, WebP or ICO image up to 1 MB. It replaces the Brandfetch logo.
+      logo_hint: Or upload your own PNG, JPEG, GIF, WebP or ICO image up to 1 MB.
       notes_label: Notes
       notes_placeholder: Store additional information like account numbers, sort codes, IBAN, routing numbers, etc.
       exclude_from_reports: Exclude from all reports
@@ -129,10 +125,6 @@ en:
         next: Next
         previous: Previous
       method_selector:
-        connected_entry: Link account
-        connected_entry_eu: Link EU account
-        link_with_provider: "Link with %{provider}"
-        lunchflow_entry: Link Lunch Flow account
         manual_entry: Enter account balance
         title: How would you like to add it?
       title: What would you like to add?
@@ -265,27 +257,6 @@ en:
       eu: Europe
       in: India
       generic: General
-    confirm_unlink:
-      title: Unlink account from provider?
-      description_html: "You are about to unlink <strong>%{account_name}</strong> from <strong>%{provider_name}</strong>. This will convert it to a manual account."
-      warning_title: What this means
-      warning_wallet_connection: All accounts in this Apple Wallet connection will be unlinked. Their transactions and balances will be preserved. You can reconnect through the Sure iOS app with a new Wallet setup.
-      warning_no_sync: The account will no longer sync automatically with your provider
-      warning_manual_updates: You will need to add transactions and update balances manually
-      warning_transactions_kept: All existing transactions and balances will be preserved
-      warning_can_delete: After unlinking, you will be able to delete the account if needed
-      confirm_button: Confirm and unlink
-    unlink:
-      success: "Account unlinked successfully. It is now a manual account."
-      not_linked: "Account is not linked to a provider"
-      error: "Failed to unlink account: %{error}"
-      generic_error: "An unexpected error occurred. Please try again."
-    select_provider:
-      title: Select a provider to link
-      description: "Choose which provider you want to use to link %{account_name}"
-      already_linked: "Account is already linked to a provider"
-      no_providers: "No providers are currently configured"
-
   email_confirmations:
     new:
       invalid_token: Invalid or expired confirmation link.

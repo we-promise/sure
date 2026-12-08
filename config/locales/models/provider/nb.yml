@@ -17,8 +17,6 @@ nb:
         no_valuation: Realie returnerte ingen verdivurdering for denne eiendommen.
         not_found: Realie fant ingen eiendom som samsvarer med denne adressen.
         location_mismatch: Realie fant en eiendom i en annen by eller med en annen ZIP-kode. Dobbeltsjekk adressen.
-    truelayer:
-      description: "Koble til den britiske banken din via TrueLayer"
     chimnie:
       errors:
         invalid_uprn: "En UPRN er et tall på opptil 12 sifre. Sjekk UPRN-en og prøv igjen."

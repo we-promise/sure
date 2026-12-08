@@ -917,54 +917,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='configuration-storage'] h2", text: "Datei-Uploads und Speicher"
   end
 
-  test "optional services are at the bottom with neutral absent statuses and collapsed guidance" do
-    sign_in users(:sure_support_staff)
-    stub_healthy_sidekiq
-    get admin_system_health_url(tab: "configuration")
-
-    assert_response :success
-    assert_select "[data-testid='configuration-health'] > :last-child[data-testid='optional-services']" do
-      assert_select "h2", text: "Optional services"
-      assert_select "details:not([open])", count: 6
-      %w[Langfuse Sentry Skylight Stripe PostHog Logtail].each do |name|
-        assert_select "summary span", text: name
-      end
-      assert_select "input, form, button", count: 0
-    end
-  end
-
-  test "optional service rendering exposes no configured values and creates no clients" do
-    sign_in users(:sure_support_staff)
-    stub_healthy_sidekiq
-    Sentry.stubs(:configuration).returns(OpenStruct.new(dsn: "optional-sentry-secret", enabled_in_current_env?: true))
-    LangfuseTracing.expects(:new).never
-    Stripe::StripeClient.expects(:new).never
-    PostHog::Client.expects(:new).never
-    Sentry.expects(:capture_exception).never
-    Logtail::Logger.expects(:create_default_logger).never
-    posthog = Rails.configuration.x.posthog.clone
-    posthog.api_key = "optional-posthog-secret"
-    posthog.host = "https://optional-private-host.test"
-    Rails.configuration.x.stubs(:posthog).returns(posthog)
-
-    ClimateControl.modify(
-      "LANGFUSE_PUBLIC_KEY" => "optional-public-secret", "LANGFUSE_SECRET_KEY" => "optional-langfuse-secret",
-      "SKYLIGHT_AUTHENTICATION" => "optional-skylight-secret", "STRIPE_SECRET_KEY" => "optional-stripe-secret",
-      "STRIPE_WEBHOOK_SECRET" => "optional-webhook-secret", "STRIPE_MONTHLY_PRICE_ID" => "optional-monthly-secret",
-      "STRIPE_ANNUAL_PRICE_ID" => "optional-annual-secret", "LOGTAIL_API_KEY" => "optional-logtail-secret",
-      "LOGTAIL_INGESTING_HOST" => "optional-logtail-host"
-    ) do
-      get admin_system_health_url(tab: "configuration")
-    end
-
-    assert_response :success
-    assert_select "[data-testid='optional-services']" do |section|
-      assert_no_match(/optional-.*?(secret|host)/, section.first.to_html)
-      assert_select "[data-testid='optional-service-langfuse'] summary", text: /Configured/
-      assert_select "[data-testid='optional-service-stripe'] summary", text: /Configured/
-    end
-  end
-
   test "German optional service copy renders with setup guidance" do
     sign_in users(:sure_support_staff)
     stub_healthy_sidekiq
@@ -972,7 +924,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "[data-testid='optional-services'] h2", text: "Optionale Dienste"
-    assert_select "[data-testid='optional-service-stripe'] p", text: /STRIPE_WEBHOOK_SECRET/
+    assert_select "[data-testid='optional-service-langfuse'] p", text: /LANGFUSE_HOST/
   end
 
   test "configuration translations exist in German without English fallback" do

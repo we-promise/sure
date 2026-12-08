@@ -7,23 +7,16 @@ nb:
         description: Administrer brukerroller, medlemskap i husholdning/gruppe og fjerning av kontoer for instansen din. Superadministratorer har tilgang til innstillinger for SSO-leverandører og brukeradministrasjon.
         section_title: Husholdninger / grupper
         you: (Deg)
-        trial_ends_at: Prøveperioden slutter
         not_available: i/t
         no_users: Ingen brukere funnet.
         unnamed_family: Husholdning/gruppe uten navn
-        no_subscription: Intet abonnement
         family_summary: '%{members} medlemmer · %{accounts} kontoer · %{transactions} transaksjoner'
         filters:
           role: Rolle
           role_all: Alle roller
-          trial_status: Status for prøveperiode
-          trial_all: Alle
-          trial_expiring_soon: Utløper innen 7 dager
-          trial_trialing: I prøveperiode
           submit: Filtrer
         table:
           user: Bruker
-          trial_ends_at: Prøveperioden slutter
           family_accounts: Kontoer i husholdningen
           family_transactions: Transaksjoner i husholdningen
           last_login: Siste innlogging
@@ -113,6 +106,5 @@ nb:
         submit: Fjern bruker permanent
     families:
       destroy:
-        family_has_active_subscription: Husholdningen/gruppen har et aktivt abonnement og kan ikke slettes før abonnementet er sagt opp.
         family_has_users: Husholdningen/gruppen har fortsatt brukere og kan ikke slettes.
         success: Husholdningen/gruppen ble slettet.

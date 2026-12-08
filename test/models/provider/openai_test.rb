@@ -505,7 +505,7 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     tracing = LangfuseTracing.new(public_key: "pk-test", secret_key: "sk-test", host: "https://langfuse.test",
       processor: OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
     Rails.configuration.x.stubs(:langfuse).returns(tracing)
-    with_env_overrides("LANGFUSE_PUBLIC_KEY" => "pk-test", "LANGFUSE_SECRET_KEY" => "sk-test") do
+    with_env_overrides("LANGFUSE_PUBLIC_KEY" => "pk-test", "LANGFUSE_SECRET_KEY" => "sk-test", "LANGFUSE_HOST" => "https://langfuse.test") do
       @subject.send(:log_langfuse_generation, name: "chat_response", model: "gpt-4.1", input: "Hi", output: "Hello",
         usage: { "prompt_tokens" => 4, "completion_tokens" => 2 }, session_id: "chat-id", user_identifier: "hashed-id")
     end

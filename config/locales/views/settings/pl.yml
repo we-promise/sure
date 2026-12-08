@@ -11,11 +11,9 @@ pl:
       api_keys_label: Klucz API
       appearance_label: Wygląd
       background_jobs_label: Zadania w tle
-      bank_sync_label: Synchronizacja banku
       categories_label: Kategorie
       debug_label: Debug
       exports_label: Eksporty
-      feedback_label: Opinie
       general_section_title: Ogólne
       guides_label: Przewodniki
       imports_label: Importy
@@ -24,10 +22,8 @@ pl:
       mcp_label: MCP
       merchants_label: Sprzedawcy
       other_section_title: Więcej
-      payment_label: Płatności
       preferences_label: Preferencje
       profile_label: Informacje profilowe
-      providers_label: Dostawcy
       recurring_transactions_label: Cykliczne
       rules_label: Reguły
       security_label: Bezpieczeństwo
@@ -38,7 +34,6 @@ pl:
       tags_label: Tagi
       transactions_section_title: Transakcje
       users_label: Użytkownicy
-      whats_new_label: Co nowego
     settings_nav_link_large:
       next: Dalej
       previous: Wstecz

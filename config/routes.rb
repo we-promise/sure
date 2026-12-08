@@ -2,290 +2,8 @@ require "sidekiq/web"
 require "sidekiq/cron/web"
 
 Rails.application.routes.draw do
-  # Routes an account provider on the provider kit serves through ProviderItemsController.
-  concern :provider_items do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
   resources :web_push_subscriptions, only: [ :create, :show, :destroy ] do
     post :test_notification, on: :member
-  end
-
-  resources :questrade_items, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-  resources :indexa_capital_items, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-  resources :mercury_items, only: %i[create update destroy], concerns: :provider_items
-
-  resources :wise_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :select_profiles
-      post :link_profiles
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-      post :generate_sca_keypair
-    end
-  end
-
-  resources :brex_items, only: %i[create update destroy], concerns: :provider_items
-
-  resources :coinbase_items, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :binance_items, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
-    collection do
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :kraken_items, only: [ :create, :update, :destroy ] do
-    collection do
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :coinspot_items, only: [ :create, :update, :destroy ] do
-    collection do
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  # Self-custody / on-chain wallets
-  resources :onchain_wallet_items, only: [ :update, :destroy ] do
-    collection do
-      get :new_wallet
-      post :preview_wallet
-      post :link_wallet
-      post :enable_crypto_prices
-    end
-
-    member do
-      post :sync
-      get :manage
-      get :review_tokens
-      post :update_tokens
-      delete :disconnect_wallet
-      delete :disconnect_asset
-    end
-  end
-
-  resources :snaptrade_items, only: [ :index, :show, :destroy ] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-      get :callback
-      get :oauth_authorize
-      get :oauth_callback
-      get :oauth_device_authorize
-      post :start_oauth_device_flow
-      post :personal_key
-    end
-
-    member do
-      post :sync
-      get :connect
-      get :setup_accounts
-      post :complete_account_setup
-      get :connections
-      post :complete_oauth_device_flow
-      delete :delete_connection
-    end
-  end
-
-  resources :ibkr_items, only: [ :create, :update, :destroy ] do
-    collection do
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :trading212_items, only: [ :create, :update, :destroy ] do
-    collection do
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :sharesight_items, only: [ :create, :update, :destroy ] do
-    collection do
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  # Trade Republic routes (login steps are TR-specific: web login needs a
-  # two-phase initiate/confirm handshake with the Trade Republic app)
-  resources :trade_republic_items, only: [ :show, :create, :update, :destroy ] do
-    collection do
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      post :repair
-      get :setup_accounts
-      post :complete_account_setup
-      post :initiate_login
-      post :complete_login
-      post :poll_login
-      post :initiate_qr_login
-      post :poll_qr_login
-      post :cancel_qr_login
-    end
-  end
-
-  # CoinStats routes
-  resources :coinstats_items, only: [ :index, :new, :create, :update, :destroy ] do
-    collection do
-      post :link_wallet
-      post :link_exchange
-    end
-    member do
-      post :sync
-    end
-  end
-
-  resources :enable_banking_items, only: [ :new, :create, :update, :destroy ] do
-    collection do
-      get :callback
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-    member do
-      post :sync
-      get :select_bank
-      post :authorize
-      post :reauthorize
-      get :setup_accounts
-      post :complete_account_setup
-      post :new_connection
-    end
-  end
-  resources :truelayer_items, only: [ :create, :update, :destroy ] do
-    collection do
-      get :callback
-      post :connect
-      get :select_existing_account
-      post :link_existing_account
-    end
-    member do
-      post :sync
-      post :reauthorize
-      get :setup_accounts
-      post :complete_account_setup
-    end
   end
 
   get ".well-known/oauth-protected-resource(/*resource_path)",
@@ -356,15 +74,8 @@ Rails.application.routes.draw do
     end
   end
 
-  # Per-connection sync cadence; the connection is given as ?syncable_type=&syncable_id=
-  resource :sync_schedule, only: %i[edit update]
-
   get "exports/archive/:token", to: "archived_exports#show", as: :archived_export
 
-  get "changelog", to: "pages#changelog"
-  get "release_highlight", to: "release_highlights#show"
-  patch "release_highlight/dismiss", to: "release_highlights#dismiss"
-  get "feedback", to: "pages#feedback"
   get "dashboard/cash_flow", to: "cash_flows#show", as: :dashboard_cash_flow
   patch "dashboard/preferences", to: "pages#update_preferences"
   patch "dashboard/sections/:section_key/hidden", to: "pages#update_section_hidden", as: :dashboard_section_hidden
@@ -409,7 +120,6 @@ Rails.application.routes.draw do
       get :tools
       patch :tools, action: :update_tools
       get :goals, to: redirect("/onboarding/tools")
-      get :trial
     end
   end
 
@@ -427,7 +137,6 @@ Rails.application.routes.draw do
       delete :reset_market_data, on: :collection
       delete :disconnect_external_assistant, on: :collection
     end
-    resource :payment, only: :show
     resource :security, only: :show
     resources :webauthn_credentials, only: %i[create destroy] do
       post :options, on: :collection
@@ -450,21 +159,6 @@ Rails.application.routes.draw do
     end
     resource :llm_usage, only: :show
     resource :guides, only: :show
-    get "bank_sync", to: redirect("/settings/providers", status: 301)
-    resource :providers, only: %i[show update] do
-      collection do
-        post :sync_all
-        post ":provider_key/sync", action: :sync, as: :sync_provider
-        get ":provider_key/connect_form", action: :connect_form, as: :connect_form
-      end
-    end
-  end
-
-  resource :subscription, only: %i[new show create] do
-    collection do
-      get :upgrade
-      get :success
-    end
   end
 
   resources :tags, except: :show do
@@ -759,9 +453,6 @@ Rails.application.routes.draw do
       patch :reconcile_all
       patch :set_default
       patch :remove_default
-      get :select_provider
-      get :confirm_unlink
-      delete :unlink
       delete :clear_filter
     end
 
@@ -825,18 +516,6 @@ Rails.application.routes.draw do
   namespace :api do
     namespace :v1 do
       resource :version, only: :show
-      namespace :financekit do
-        get "capabilities", to: "connections#capabilities"
-        resources :connections, only: [ :create, :show, :destroy ] do
-          put "account_mappings/:source_id", to: "connections#mapping"
-          post :activate, to: "connections#activate"
-          post :credential, to: "connections#credential"
-          post :repair, to: "connections#repair"
-          resources :conflicts, only: [ :index, :update ]
-        end
-        post "publishers/:publisher_id/batches", to: "batches#create", as: :publisher_batches_upload
-        get "publishers/:publisher_id/batches/:batch_id", to: "batches#show", as: :publisher_batch_status
-      end
       # Authentication endpoints
       post "auth/signup", to: "auth#signup"
       post "auth/login", to: "auth#login"
@@ -896,7 +575,6 @@ Rails.application.routes.draw do
       resources :syncs, only: [ :index, :show ] do
         get :latest, on: :collection
       end
-      resources :provider_connections, only: [ :index ]
 
       resources :chats, only: [ :index, :show, :create, :update, :destroy ] do
         resources :messages, only: [ :create ] do
@@ -933,138 +611,6 @@ Rails.application.routes.draw do
       put :reject
       put :complete
     end
-  end
-
-  resources :plaid_items, only: %i[new edit create destroy] do
-    collection do
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-    end
-  end
-
-  resources :simplefin_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      post :balances
-      get :setup_accounts
-      post :complete_account_setup
-      post :dismiss_replacement_suggestion
-    end
-  end
-
-  resources :lunchflow_items, only: %i[create update destroy], concerns: :provider_items
-
-  resources :redbark_items, only: %i[create update destroy] do
-    collection do
-      get :select_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :akahu_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :up_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :monobank_items, only: %i[create update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :fio_items, only: %i[create update destroy] do
-    collection do
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  resources :sophtron_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :connect_institution
-      post :sync
-      post :toggle_manual_sync
-      post :balances
-      get :connection_status
-      post :submit_mfa
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
-
-  namespace :webhooks do
-    post "plaid"
-    post "plaid_eu"
-    post "stripe"
   end
 
   get "redis-configuration-error", to: "pages#redis_configuration_error"
@@ -1114,7 +660,6 @@ Rails.application.routes.draw do
     # so name it explicitly.
     resource :system_health, only: :show, controller: "system_health" do
       get :ai_status
-      get :hosted_usage
       post :run_ai_checks
       post :send_test_push
     end

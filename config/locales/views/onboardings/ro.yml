@@ -76,17 +76,3 @@ ro:
             title: Conectează-ți agentul când ești gata.
             body: Astfel AI rămâne activat pentru contul tău. Când gospodăria ta este configurată pentru chat extern, conversațiile folosesc asistentul tău extern în locul asistentului integrat al %{product_name}, în aceeași interfață de chat. %{product_name} continuă să se ocupe de importuri, categorizare și celelalte procese, ca evidență principală a datelor tale. Agentul tău poate interacționa cu el prin MCP sau sure-cli; pentru a-l conecta, mergi la Setări → MCP. Această alegere nu configurează serviciul de chat și nu creează, nu modifică și nu elimină nicio conexiune.
       submit: Următorul
-    trial:
-      title: Încearcă Sure timp de 45 de zile
-      data_deletion: Datele vor fi șterse după aceea
-      description_html: Începând de azi poți testa produsul în profunzime.<br/>Dacă îți place, găzduiește-l singur sau contribuie pentru a continua să-l folosești aici.
-      try_button: Încearcă Sure timp de 45 de zile
-      continue_trial: Continuă perioada de probă
-      upgrade: Actualizează
-      how_it_works: Cum funcționează
-      today: Astăzi
-      today_description: Vei avea acces gratuit la Sure timp de 45 de zile pe AWS-ul nostru.
-      in_40_days: În 40 de zile (%{date})
-      in_40_days_description: Te vom notifica să-ți amintim să-ți exporți datele.
-      in_45_days: În 45 de zile (%{date})
-      in_45_days_description: Îți ștergem datele — contribuie pentru a continua să folosești Sure aici!

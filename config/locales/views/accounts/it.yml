@@ -66,10 +66,6 @@ it:
         navigate: Naviga
         close: Chiudi
       method_selector:
-        connected_entry: Collega conto
-        connected_entry_eu: Collega conto EU
-        link_with_provider: "Collega con %{provider}"
-        lunchflow_entry: Collega conto Lunch Flow
         manual_entry: Inserisci saldo conto
         title: Come vuoi aggiungerlo?
       title: Cosa vuoi aggiungere?
@@ -183,26 +179,6 @@ it:
       eu: Europa
       in: India
       generic: Generale
-    confirm_unlink:
-      title: Scollegare il conto dal provider?
-      description_html: "Stai per scollegare <strong>%{account_name}</strong> da <strong>%{provider_name}</strong>. Questo lo convertirà in un conto manuale."
-      warning_title: Cosa significa
-      warning_no_sync: Il conto non si sincronizzerà più automaticamente con il tuo provider
-      warning_manual_updates: Dovrai aggiungere transazioni e aggiornare i saldi manualmente
-      warning_transactions_kept: Tutte le transazioni e i saldi esistenti verranno conservati
-      warning_can_delete: Dopo lo scollegamento, potrai eliminare il conto se necessario
-      confirm_button: Conferma e scollega
-    unlink:
-      success: "Conto scollegato con successo. È ora un conto manuale."
-      not_linked: "Il conto non è collegato a nessun provider"
-      error: "Impossibile scollegare il conto: %{error}"
-      generic_error: "Si è verificato un errore imprevisto. Riprova."
-    select_provider:
-      title: Seleziona un provider da collegare
-      description: "Scegli quale provider vuoi usare per collegare %{account_name}"
-      already_linked: "Il conto è già collegato a un provider"
-      no_providers: "Nessun provider attualmente configurato"
-
   email_confirmations:
     new:
       invalid_token: Link di conferma non valido o scaduto.

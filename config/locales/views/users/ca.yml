@@ -25,7 +25,6 @@ ca:
     user_menu:
       changelog: Registre de canvis
       contact: Contacte
-      feedback: Comentaris
       log_out: Tanca la sessió
       settings: Configuració
       version: Versió

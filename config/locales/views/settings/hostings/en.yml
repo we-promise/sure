@@ -119,18 +119,6 @@ en:
         title: Local model, one household
         description: For one household running a local model on its own hardware, with one worker process. Reads uploaded PDFs and indexes documents before categorizing transactions or detecting merchants, and lets chat and other waiting requests interrupt them on the local model; typing in the chat box holds that work back for a minute. Leave it off when many families or users share the AI, so background work keeps moving.
         env_configured_message: Set by the AI_LOCAL_CHAT_FIRST environment variable.
-      brand_fetch_settings:
-        description: Enter the Client ID provided by Brandfetch
-        env_configured_message: You have successfully configured your Brandfetch Client ID through the BRAND_FETCH_CLIENT_ID environment variable.
-        show_details: "(show details)"
-        setup_step_1_html: 'Visit <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> and create a free Brandfetch Developer account.'
-        setup_step_2_html: 'Go to the <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a> page.'
-        setup_step_3: 'Tap the eye icon under the "Your Client ID" section to reveal your Client ID and paste it below.'
-        label: Client ID
-        placeholder: Enter your Client ID here
-        title: Brandfetch Settings
-        high_res_label: Enable high-resolution logos
-        high_res_description: When enabled, logos will be retrieved at 120x120 resolution instead of 40x40. This provides sharper images on high-DPI displays.
       llm_provider_selector:
         title: AI Provider
         description: Choose which LLM powers AI chat, merchant detection and PDF processing. Transaction categorization is configured separately below.
@@ -383,5 +371,3 @@ en:
         page_cache_max_mb_label: Max cache size (MB)
         page_cache_max_mb_description: "The most cached pages may take together. When a new page would go over it, the pages opened longest ago are dropped first; a page bigger than the whole limit is shown but not kept. Using %{used} of %{limit}. Default: %{default_mb}. PAGE_CACHE_MAX_MB overrides this field."
         include_pending_label: Include pending transactions
-        include_pending_description: When enabled, pending (uncleared) transactions will be imported and automatically reconciled when they post. Disable if your bank provides unreliable pending data.
-        env_configured_message: This setting is disabled because a provider environment variable (SIMPLEFIN_INCLUDE_PENDING or PLAID_INCLUDE_PENDING) is set. Remove it to enable this setting.

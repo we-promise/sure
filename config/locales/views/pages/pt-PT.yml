@@ -1,13 +1,6 @@
 ---
 pt-PT:
   pages:
-    feedback:
-      title: Feedback
-      heading: Deixe o seu feedback
-      description: Informe-nos se tiver algum feedback específico. Sinta-se à vontade para incluir ligações para vídeos ou capturas de ecrã.
-      feature_request: Escreva um pedido de funcionalidade
-      bug_report: Comunique um erro
-      discuss: "Discuta %{product} com outras pessoas"
     intro:
       not_authorized: "A Introdução está disponível apenas para utilizadores convidados."
       welcome: "Bem-vindo(a)!"

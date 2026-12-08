@@ -118,18 +118,6 @@ pt-BR:
         confirm_disconnect:
           title: Desconectar o assistente externo?
           body: Isso removerá a URL, o token e o ID do agente salvos e passará a usar o assistente integrado. Você pode se reconectar depois informando novas credenciais.
-      brand_fetch_settings:
-        description: Insira o Client ID fornecido pelo Brandfetch
-        env_configured_message: Seu Client ID do Brandfetch foi configurado com sucesso através da variável de ambiente BRAND_FETCH_CLIENT_ID.
-        show_details: (mostrar detalhes)
-        setup_step_1_html: Acesse <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> e crie uma conta gratuita de desenvolvedor Brandfetch.
-        setup_step_2_html: Vá até a página <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.
-        setup_step_3: Toque no ícone de olho na seção "Your Client ID" para revelar seu Client ID e cole-o abaixo.
-        label: Client ID
-        placeholder: Insira seu Client ID aqui
-        title: Configurações do Brandfetch
-        high_res_label: Ativar logotipos em alta resolução
-        high_res_description: Quando ativado, os logotipos serão obtidos na resolução 120x120 em vez de 40x40. Isso gera imagens mais nítidas em telas de alta densidade (high-DPI).
       llm_provider_selector:
         title: Provedor de IA
         description: Escolha qual LLM alimenta o chat de IA, a detecção de estabelecimentos e o processamento de PDFs. A categorização de transações é configurada separadamente abaixo.
@@ -384,5 +372,3 @@ pt-BR:
         page_cache_max_mb_label: Tamanho máximo do cache (MB)
         page_cache_max_mb_description: "O espaço máximo que as páginas em cache podem ocupar juntas. Quando uma nova página ultrapassaria esse limite, as páginas abertas há mais tempo são descartadas primeiro; uma página maior que o limite inteiro é exibida, mas não é mantida. Em uso: %{used} de %{limit}. Padrão: %{default_mb}. PAGE_CACHE_MAX_MB tem prioridade sobre este campo."
         include_pending_label: Incluir transações pendentes
-        include_pending_description: Quando ativado, as transações pendentes (ainda não compensadas) serão importadas e conciliadas automaticamente quando forem lançadas. Desative se o seu banco fornece dados de pendentes pouco confiáveis.
-        env_configured_message: Esta configuração está desativada porque uma variável de ambiente do provedor (SIMPLEFIN_INCLUDE_PENDING ou PLAID_INCLUDE_PENDING) está definida. Remova-a para ativar esta configuração.

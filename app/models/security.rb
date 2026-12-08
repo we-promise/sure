@@ -1,4 +1,5 @@
 class Security < ApplicationRecord
+  include ExternalLogo
   include Provided, PlanRestrictionTracker
 
   # Transient attribute for search results -- not persisted
@@ -28,23 +29,6 @@ class Security < ApplicationRecord
   # Evaluated at runtime (not boot) so runtime-enabled providers are accepted.
   def self.valid_price_providers
     Provider::Registry.for_concept(:securities).provider_keys.map(&:to_s)
-  end
-
-  # Builds the Brandfetch crypto URL for a base asset (e.g. "BTC"). Returns
-  # nil when Brandfetch isn't configured.
-  # The symbol goes into a URL path segment, and it comes from provider data —
-  # an on-chain token can be called anything its deployer chose. A slash, a
-  # question mark or a hash would not merely break the link: they would point
-  # the path elsewhere on the CDN, or push the client id into a fragment where
-  # Brandfetch never sees it. Guarded here rather than at each call site, since
-  # six of them reach this method from four different providers.
-  SAFE_CRYPTO_SYMBOL = /\A[A-Za-z0-9][A-Za-z0-9.\-]{0,31}\z/
-
-  def self.brandfetch_crypto_url(base_asset)
-    return nil if base_asset.blank?
-    return nil unless base_asset.to_s.match?(SAFE_CRYPTO_SYMBOL)
-
-    Setting.brand_fetch_icon_url(base_asset, namespace: "crypto")
   end
 
   # Classification taxonomy: the six-class / twelve-sub-class scheme other
@@ -89,7 +73,6 @@ class Security < ApplicationRecord
   CLASSIFICATION_SOURCES = %w[provider manual ai default].freeze
 
   before_validation :upcase_symbols
-  before_save :generate_logo_url_from_brandfetch, if: :should_generate_logo?
   before_save :reset_first_provider_price_on_if_provider_changed
 
   has_many :trades, dependent: :nullify, class_name: "Trade"
@@ -201,23 +184,8 @@ class Security < ApplicationRecord
     Provider::BinancePublic.parse_ticker(ticker)&.dig(:base)
   end
 
-  # Single source of truth for which logo URL the UI should render.
-  # - Crypto keeps its dedicated Brandfetch-crypto shape.
-  # - When a website domain is known, Brandfetch (consistent client_id + size)
-  #   wins, falling back to any stored logo_url.
-  # - With no domain, a stored provider logo (e.g. T-Invest's CDN for MOEX
-  #   instruments) is authoritative and beats the ticker-only Brandfetch
-  #   lettermark placeholder.
-  # A stored Brandfetch logo_url is rewritten to the current size and client
-  # id, since holdings and the API render this value without transforming it.
   def display_logo_url
-    if crypto?
-      self.class.brandfetch_crypto_url(crypto_base_asset).presence || stored_logo_url
-    elsif website_url.present?
-      brandfetch_icon_url.presence || stored_logo_url
-    else
-      stored_logo_url || brandfetch_icon_url.presence
-    end
+    logo_url.presence
   end
 
   # Returns user-friendly exchange name for a MIC code
@@ -356,13 +324,6 @@ class Security < ApplicationRecord
     )
   end
 
-  def brandfetch_icon_url(width: nil, height: nil)
-    identifier = extract_domain(website_url) if website_url.present?
-    identifier ||= ticker
-
-    Setting.brand_fetch_icon_url(identifier, width: width, height: height)
-  end
-
   private
     def convert_quote(price, currency, rates)
       to = Money::Currency.new(currency).iso_code
@@ -378,19 +339,6 @@ class Security < ApplicationRecord
       price.exchange_to(to, date: date, custom_rate: rate)
     end
 
-
-    def stored_logo_url
-      Setting.transform_brand_fetch_url(logo_url).presence
-    end
-
-    def extract_domain(url)
-      uri = URI.parse(url)
-      host = uri.host || url
-      host.sub(/\Awww\./, "")
-    rescue URI::InvalidURIError
-      nil
-    end
-
     def upcase_symbols
       self.ticker = ticker.upcase
       # Only canonicalize a MIC being written. A stored legacy alias is upgraded by
@@ -398,24 +346,6 @@ class Security < ApplicationRecord
       # rewriting it on an unrelated save would collide with that twin.
       if exchange_operating_mic.present? && will_save_change_to_exchange_operating_mic?
         self.exchange_operating_mic = self.class.canonical_exchange_operating_mic(exchange_operating_mic)
-      end
-    end
-
-    def should_generate_logo?
-      return false if cash?
-      return false unless Setting.brand_fetch_client_id.present?
-
-      return true if logo_url.blank?
-      return false unless logo_url.include?("cdn.brandfetch.io")
-
-      website_url_changed? || ticker_changed?
-    end
-
-    def generate_logo_url_from_brandfetch
-      self.logo_url = if crypto?
-        self.class.brandfetch_crypto_url(crypto_base_asset)
-      else
-        brandfetch_icon_url
       end
     end
 

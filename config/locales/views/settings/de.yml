@@ -9,9 +9,7 @@ de:
       auto_matches_label: Automatischer Abgleich
       classifier_label: Automatische Zuordnung
       api_key_label: API-Schlüssel
-      payment_label: Zahlung
       categories_label: Kategorien
-      feedback_label: Feedback
       general_section_title: Allgemein
       imports_label: Importe
       exports_label: Exporte
@@ -27,15 +25,12 @@ de:
       self_hosting_label: Self-Hosting
       tags_label: Tags
       transactions_section_title: Transaktionen
-      whats_new_label: Was ist neu
       api_keys_label: API-Schlüssel
-      bank_sync_label: Banksynchronisierung
       appearance_label: Darstellung
       background_jobs_label: Hintergrundjobs
       debug_label: Debug
       llm_usage_label: LLM-Nutzung
       mcp_label: MCP
-      providers_label: Anbieter
       sso_providers_label: SSO-Anbieter
       statement_vault_label: Auszugsarchiv
       users_label: Benutzer

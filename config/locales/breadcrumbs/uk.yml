@@ -8,7 +8,6 @@ uk:
     api_keys: API-ключі
     appearance: Зовнішній вигляд
     appearances: Зовнішній вигляд
-    bank_sync: Синхронізація з банком
     binance_items: Binance
     brex_items: Brex
     budget_categories: Категорії бюджету
@@ -54,14 +53,11 @@ uk:
     onboardings: Онбординг
     other_assets: Інші активи
     other_liabilities: Інші зобов'язання
-    payments: Платежі
     pending_duplicate_merges: Перевірка дублікатів
-    plaid_items: Plaid
     preferences: Налаштування
     profile: Профіль
     profiles: Профіль
     properties: Нерухомість
-    providers: Постачальники
     questrade_items: Questrade
     recurring_transactions: Повторювані
     registrations: Реєстрація
@@ -87,7 +83,6 @@ uk:
     valuations: Оцінки
     vehicles: Транспорт
     changelog: Що нового
-    feedback: Відгук
     monobank_items: Monobank
     plan: План
     redbark_items: Redbark

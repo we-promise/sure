@@ -65,28 +65,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     assert_equal 12, fifo.average_cost
   end
 
-  test "a transfer-in sold under fifo leaves the remaining position's basis known, forward and reverse" do
-    travel_to TODAY do
-      %i[forward reverse].each do |strategy|
-        figures = %w[average fifo].map do |method|
-          setup_account(method: method)
-          security = priced_security("FIFT#{strategy.to_s[0]}#{method[0]}", 30)
-          trade(security, 10, 30, 2).entryable.update!(investment_activity_label: Trade::TRANSFER_LABEL)
-          trade(security, 10, 12, 3)
-          trade(security, -10, 30, 5)
-          if strategy == :reverse
-            link_account
-            @account.holdings.create!(security: security, date: d(10), qty: 10, price: 30, amount: 300, currency: "USD", account_provider: @account_provider)
-          end
-          materialize(strategy)
-          @account.holdings.find_by!(security: security, date: d(9)).cost_basis
-        end
-
-        assert_equal [ nil, 12 ], figures, "#{strategy}: average stays unknown until the position closes"
-      end
-    end
-  end
-
   # --- The Example from the lot cost basis proposal ---------------------------
   # 60 bought at $12, 40 at $20; 40 sold at $25.
 
@@ -124,31 +102,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
     assert_equal [ [ "first", 36 ], [ "second", 24 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }
     assert_equal BigDecimal("15.2"), book.average_cost
-  end
-
-  test "naming the $20 lot realizes $200 and leaves $12 avg, forward and reverse" do
-    travel_to TODAY do
-      %i[forward reverse].each do |strategy|
-        setup_account(method: "fifo")
-        @security = priced_security("NAM#{strategy.to_s[0]}", 30)
-        trade(@security, 60, 12, 2)
-        twenty = trade(@security, 40, 20, 4)
-        sale = trade(@security, -40, 25, 6)
-        if strategy == :reverse
-          link_account
-          @account.holdings.create!(security: @security, date: d(10), qty: 60, price: 30, amount: 1800, currency: "USD",
-            account_provider: @account_provider)
-        end
-        materialize(strategy)
-        assert_equal 520, gain(sale), "#{strategy}: oldest first without a name"
-
-        name_lot(sale, twenty)
-        materialize(strategy)
-
-        assert_equal 200, gain(sale), strategy
-        assert_equal 12, @account.holdings.find_by!(security: @security, date: d(9)).cost_basis, strategy
-      end
-    end
   end
 
   test "naming a lot larger than its open qty consumes the rest by the account method" do
@@ -585,96 +538,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
   # --- The avg-cost fallback on a fifo account --------------------------------
 
-  test "a linked fifo account's current row falls back to the open lots" do
-    travel_to TODAY do
-      linked_example(method: "average")
-      assert_nil current_row.cost_basis
-      assert_equal BigDecimal("15.2"), fallback_cost(current_row), "average: the pool, unchanged"
-
-      twenty, sale = linked_example(method: "fifo")
-      assert_nil current_row.cost_basis, "the provider gives no cost, so the fallback answers"
-      assert_in_delta BigDecimal("17.3333"), fallback_cost(current_row), BigDecimal("0.0001")
-
-      name_lot(sale, twenty)
-      materialize(:reverse)
-      assert_equal 12, fallback_cost(current_row)
-    end
-  end
-
-  test "a fifo row the lots cannot describe is unknown, not the pooled average" do
-    travel_to TODAY do
-      linked_example(method: "fifo")
-      earlier = @account.holdings.find_by!(security: @security, date: d(9))
-      earlier.update_columns(cost_basis: nil)
-      assert_nil fallback_cost(earlier), "an earlier row: the lots are today's"
-
-      lot = HoldingLot.derived.where(account: @account).where("qty > 0").first
-      lot.update_columns(qty: lot.qty - 1)
-      assert_nil fallback_cost(current_row), "lots out of partition"
-    end
-  end
-
-  test "a sold-off transfer-in no longer blanks a fifo fallback" do
-    travel_to TODAY do
-      figures = %w[average fifo].map do |method|
-        setup_account(method: method)
-        link_account
-        @security = priced_security("LFT#{method[0]}", 30)
-        trade(@security, 10, 30, 2).entryable.update!(investment_activity_label: Trade::TRANSFER_LABEL)
-        trade(@security, 10, 12, 3)
-        trade(@security, -10, 30, 5)
-        @account.holdings.create!(security: @security, date: d(10), qty: 10, price: 30, amount: 300, currency: "USD",
-          account_provider: @account_provider)
-        materialize(:reverse)
-        fallback_cost(current_row)
-      end
-
-      assert_equal [ nil, 12 ], figures
-    end
-  end
-
-  test "an open transfer-in lot with no cost leaves the fifo fallback unknown" do
-    travel_to TODAY do
-      setup_account(method: "fifo")
-      link_account
-      @security = priced_security("LFU", 30)
-      trade(@security, 10, 30, 2).entryable.update!(investment_activity_label: Trade::TRANSFER_LABEL)
-      trade(@security, 10, 12, 3)
-      @account.holdings.create!(security: @security, date: d(10), qty: 20, price: 30, amount: 600, currency: "USD",
-        account_provider: @account_provider)
-      materialize(:reverse)
-
-      assert_nil fallback_cost(current_row)
-    end
-  end
-
-  test "units held before the first trade stay out of the fifo fallback, as they stay out of the book" do
-    travel_to TODAY do
-      build_reverse_fixture(pre_history: 5)
-      materialize(:reverse)
-      assert HoldingLot.opening.where(account: @account).sole.qty.positive?, "1 of the 5 is still open"
-
-      assert_equal 150, fallback_cost(current_row)
-      assert_equal 150, @account.holdings.find_by!(security: @security, date: d(9)).cost_basis, "the calculators' figure"
-    end
-  end
-
-  test "a clamped fifo position stays unknown" do
-    travel_to TODAY do
-      setup_account(method: "fifo")
-      link_account
-      @security = priced_security("LFK", 30)
-      trade(@security, 5, 100, 2)
-      trade(@security, 5, 150, 3)
-      @account.holdings.create!(security: @security, date: d(10), qty: 3, price: 30, amount: 90, currency: "USD",
-        account_provider: @account_provider)
-      materialize(:reverse)
-      assert HoldingLot.where(account: @account, clamped: true).exists?
-
-      assert_nil fallback_cost(current_row)
-    end
-  end
-
   test "realized gain reads the persisted consumption, not the post-sale snapshot" do
     travel_to TODAY do
       setup_account(method: "fifo")
@@ -717,18 +580,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
-  test "a sale that consumes the opening lot has an unknown basis" do
-    travel_to TODAY do
-      build_reverse_fixture(pre_history: 2)
-      materialize(:reverse)
-
-      trade = Trade.find(@sale.entryable_id)
-      assert_nil trade.realized_gain_loss
-      assert_equal [ [ nil, 2 ], [ @first.id, 2 ] ],
-        HoldingLotDisposal.where(sale_entry: @sale).map { |d| [ d.lot_source_entry_id, d.qty ] }.sort_by { |id, _| id.to_s }
-    end
-  end
-
   test "a materialization scoped to one security restates only that security's disposals" do
     travel_to TODAY do
       setup_account(method: "fifo")
@@ -749,49 +600,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
   # --- The partition guard ----------------------------------------------------
 
-  # The snapshot is the open lots' mean after the sale, not what the sale
-  # consumed, so under fifo a sale its lot records do not cover has an unknown
-  # gain rather than one priced off the snapshot.
-  test "unlink, forward sync, then read: lots out of partition leave a fifo gain unknown" do
-    travel_to TODAY do
-      # 6 units before the trades: the sale takes 4 of them, and 2 stay open.
-      build_reverse_fixture(pre_history: 6)
-      materialize(:reverse)
-      assert_nil Trade.find(@sale.entryable_id).realized_gain_loss
-      @account_provider.destroy!
-      materialize(:forward)
-
-      assert_equal 16, @account.holdings.find_by!(security: @security, date: d(10)).qty
-      assert_equal 18, HoldingLot.where(security: @security).sum(:qty), "the retained opening lot's 2"
-      assert_equal 400, HoldingLotDisposal.where(sale_entry: @sale).sum("qty * unit_cost"), "the forward run's record"
-
-      assert_nil gain(@sale), "not the snapshot's $650, which is not what the sale consumed"
-    end
-  end
-
-  test "lots in partition are read" do
-    travel_to TODAY do
-      build_reverse_fixture(pre_history: 0)
-      materialize(:reverse)
-
-      assert_equal 16, HoldingLot.where(security: @security).sum(:qty)
-      assert_equal 650, @account.holdings.find_by!(security: @security, date: d(5)).avg_cost.amount * 4
-      assert_equal 4 * 300 - 400, gain(@sale), "the lot record, not the snapshot's $650"
-    end
-  end
-
-  test "lots short of the holding leave a fifo gain unknown" do
-    travel_to TODAY do
-      build_reverse_fixture(pre_history: 0)
-      materialize(:reverse)
-      lot = HoldingLot.where(security: @security).where("qty >= 2").order(:id).first
-      lot.update_columns(qty: lot.qty - 2)
-
-      assert_equal 14, HoldingLot.where(security: @security).sum(:qty), "2 short of the holding's 16"
-      assert_nil gain(@sale), "neither the lot record's $400 nor the snapshot's $650"
-    end
-  end
-
   private
     def d(day)
       Date.new(2024, 6, day)
@@ -801,12 +609,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
       @family = families(:empty)
       @account = @family.accounts.create!(name: "Lots", balance: 20000, cash_balance: 20000, currency: "USD",
         accountable: Investment.new, cost_basis_method: method)
-    end
-
-    def link_account
-      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-      coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
-      @account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
     end
 
     def priced_security(ticker, price)
@@ -838,20 +640,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
       [ gain(sale), @account.holdings.find_by!(security: @security, date: d(10)).avg_cost.amount ]
     end
 
-    # A linked fifo account holding `pre_history` units from before its first
-    # imported trade: 10 bought at $100, 10 at $200, then 4 sold at $300.
-    def build_reverse_fixture(pre_history:)
-      setup_account(method: "fifo")
-      link_account
-      @security = priced_security("FIFR", 30)
-      @first = trade(@security, 10, 100, 3)
-      trade(@security, 10, 200, 4)
-      @sale = trade(@security, -4, 300, 5)
-      qty = 16 + pre_history
-      @account.holdings.create!(security: @security, date: d(10), qty: qty, price: 30, amount: qty * 30, currency: "USD",
-        account_provider: @account_provider)
-    end
-
     def materialize(strategy)
       Holding::Materializer.new(@account.reload, strategy: strategy).materialize_holdings
     end
@@ -878,21 +666,6 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
     def avg_cost_on(date)
       @account.holdings.find_by!(security: @security, date: date).avg_cost.amount
-    end
-
-    # The Example on a linked account whose provider holds the remaining 60
-    # and gives no cost for them.
-    def linked_example(method:)
-      setup_account(method: method)
-      link_account
-      @security = priced_security("LFX#{method[0]}", 30)
-      trade(@security, 60, 12, 2)
-      twenty = trade(@security, 40, 20, 4)
-      sale = trade(@security, -40, 25, 6)
-      @account.holdings.create!(security: @security, date: d(10), qty: 60, price: 30, amount: 1800, currency: "USD",
-        account_provider: @account_provider)
-      materialize(:reverse)
-      [ twenty, sale ]
     end
 
     def current_row

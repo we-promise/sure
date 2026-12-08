@@ -263,19 +263,6 @@ class Holding::LotBookTest < ActiveSupport::TestCase
     end
   end
 
-  test "materialize writes identical holdings with lots on the reverse strategy" do
-    travel_to Time.zone.local(2024, 6, 10, 12) do
-      build_reverse_fixture
-
-      reference = dump_after(:reverse, reference: true) { seed_provider_rows }
-      actual = dump_after(:reverse, reference: false) { seed_provider_rows }
-
-      assert_equal reference, actual
-      assert_fixture_not_vacuous(actual)
-      assert(actual.any? { |row| row[4] == "provider" }, "a provider-only position is in the dump")
-    end
-  end
-
   test "locked manual row keeps its value through re-materialization with lots present" do
     travel_to Time.zone.local(2024, 6, 10, 12) do
       build_forward_fixture
@@ -311,21 +298,6 @@ class Holding::LotBookTest < ActiveSupport::TestCase
       assert_equal [ [ rebuy.id, d(7), 8, 15 ] ], lots.map { |lot| [ lot.source_id, lot.acquired_on, lot.qty, lot.unit_cost ] },
         "the transfer lot and the first buy closed with the sell-out; only the rebuy is open"
       assert_not_includes lots.map(&:source_id), transfer_entry.id
-    end
-  end
-
-  test "the reverse calculator books a lot per acquisition, a transfer-in included" do
-    travel_to Time.zone.local(2024, 6, 10, 12) do
-      build_reverse_fixture
-      seed_provider_rows
-      transfer, buy = @account.entries.where(entryable_id: Trade.where(security: @gapped).select(:id)).order(:date).to_a
-
-      calculator = Holding::ReverseCalculator.new(@account, portfolio_snapshot: Holding::PortfolioSnapshot.new(@account))
-      calculator.calculate
-
-      lots = calculator.instance_variable_get(:@lot_books)[@gapped.id].lots
-      assert_equal [ [ transfer.id, d(2), 5, nil ], [ buy.id, d(4), 5, 150 ] ],
-        lots.map { |lot| [ lot.source_id, lot.acquired_on, lot.qty, lot.unit_cost ] }
     end
   end
 
@@ -499,27 +471,6 @@ class Holding::LotBookTest < ActiveSupport::TestCase
         security: @parcels, date: d(5), qty: 100, price: 30, amount: 3000, currency: "USD",
         cost_basis: 99, cost_basis_source: "manual", cost_basis_locked: true
       )
-    end
-
-    # A linked account: a provider-only position with no trades, a position
-    # with units held before its first imported trade, and a gapped import
-    # whose trades net to more than the provider reports.
-    def build_reverse_fixture
-      setup_account
-      @provider_only = priced_security("LOTE", 30)
-      @opening = priced_security("LOTF", 30)
-      @gapped = priced_security("LOTG", 30)
-
-      trade(@opening, 10, 100, 3)
-      trade(@opening, -4, 30, 5)
-      trade(@opening, 2, 110, 7)
-
-      trade(@gapped, 5, 30, 2, label: Trade::TRANSFER_LABEL)
-      trade(@gapped, 5, 150, 4)
-
-      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-      coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
-      @account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
     end
 
     def seed_provider_rows

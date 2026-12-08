@@ -31,7 +31,6 @@ zh-CN:
       success: 已创建 %{type} 账户
     logo_caption:
       appstore: 来自 App Store
-      brandfetch: 来自 Brandfetch
       duckduckgo: 来自 DuckDuckGo
       google: 来自 Google
       googleplay: 来自 Google Play
@@ -52,7 +51,6 @@ zh-CN:
       size: "%{size} 像素"
       sources:
         appstore: App Store
-        brandfetch: Brandfetch
         duckduckgo: DuckDuckGo
         google: Google
         googleplay: Google Play
@@ -80,10 +78,8 @@ zh-CN:
       institution_domain_label: 金融机构域名
       institution_domain_placeholder: 例如：chase.com
       institution_domain_hint: 用于查找金融机构的图标。
-      institution_domain_missing_logo_key_hint: 用于查找金融机构的图标。由于未配置 Brandfetch 客户端 ID，Brandfetch 图标不可用。
-      institution_domain_settings_link: 在自托管设置中添加
       logo_label: 图标
-      logo_hint: 或上传您自己的 PNG、JPEG、GIF、WebP 或 ICO 格式图片（最大 1 MB），将替换 Brandfetch 图标。
+      logo_hint: 或上传您自己的 PNG、JPEG、GIF、WebP 或 ICO 格式图片（最大 1 MB）。
       notes_label: 备注
       notes_placeholder: 存储其他信息，例如账号、排序码、IBAN、路由号码等。
       exclude_from_reports: 从所有报表中排除
@@ -121,10 +117,6 @@ zh-CN:
         next: 下一步
         previous: 上一步
       method_selector:
-        connected_entry: 连接账户
-        connected_entry_eu: 连接欧盟账户
-        link_with_provider: 连接 %{provider}
-        lunchflow_entry: 连接 Lunch Flow 账户
         manual_entry: 手动输入账户余额
         title: 您希望如何添加？
       title: 您想添加什么？
@@ -253,26 +245,6 @@ zh-CN:
       eu: 欧洲
       in: 印度
       generic: 通用
-    confirm_unlink:
-      title: 取消与提供商的连接？
-      description_html: 您即将把 <strong>%{account_name}</strong> 与 <strong>%{provider_name}</strong> 取消连接。这将把它转换为手动账户。
-      warning_title: 这意味着什么
-      warning_wallet_connection: 此 Apple Wallet 连接中的所有账户都将被取消关联。它们的交易和余额将被保留。您可以通过 Sure iOS 应用中的新 Wallet 设置重新连接。
-      warning_no_sync: 该账户将不再自动与您的提供商同步
-      warning_manual_updates: 您需要手动添加交易并更新余额
-      warning_transactions_kept: 所有现有交易和余额都将保留
-      warning_can_delete: 取消连接后，如有需要您可以删除该账户
-      confirm_button: 确认并取消连接
-    unlink:
-      success: 账户已成功取消连接，现已成为手动账户。
-      not_linked: 该账户未连接到任何提供商
-      error: 取消连接账户失败：%{error}
-      generic_error: 发生意外错误，请稍后再试。
-    select_provider:
-      title: 选择要连接的提供商
-      description: 请选择您要用来连接 %{account_name} 的提供商
-      already_linked: 该账户已连接到提供商
-      no_providers: 当前没有可用的提供商
     reconciliation_indicator:
       matched: 所有交易已核对
       needs_attention: 有交易需要核对

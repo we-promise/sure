@@ -531,20 +531,6 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal opening_balance_date, account.valuations.opening_anchor.first.entry.date
   end
 
-  test "a provider-created loan keeps the default opening date" do
-    item = SimplefinItem.create!(family: @family, name: "SF Conn", access_url: "https://example.com/access")
-    simplefin_account = SimplefinAccount.create!(
-      simplefin_item: item, name: "My Loan", account_id: "acct_424",
-      currency: "USD", account_type: "loan", current_balance: 5_000
-    )
-
-    account = Account.create_from_simplefin_account(simplefin_account, "Loan")
-
-    assert_nil account.accountable.start_date
-    assert_equal 2.years.ago.to_date, account.valuations.opening_anchor.first.entry.date
-    assert_equal 1, account.entries.valuations.count
-  end
-
   test "create_and_sync uses provided opening balance date" do
     Account.any_instance.stubs(:sync_later)
     opening_date = Time.zone.today
@@ -945,77 +931,6 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal "read_write", account.account_shares.find_by(user: @member).permission
   end
 
-  test "current_holdings prefers latest provider snapshot holdings across currencies" do
-    account = @family.accounts.create!(
-      owner: @admin,
-      name: "Linked Brokerage",
-      balance: 1000,
-      currency: "USD",
-      accountable: Investment.new
-    )
-
-    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")
-    account_provider = AccountProvider.create!(account: account, provider: coinstats_account)
-
-    eur_security = Security.create!(ticker: "ASML", name: "ASML")
-    chf_security = Security.create!(ticker: "NOVN", name: "Novartis")
-
-    provider_holding = account.holdings.create!(
-      security: eur_security,
-      date: Date.current,
-      qty: 2,
-      price: 500,
-      amount: 1000,
-      currency: "EUR",
-      account_provider: account_provider,
-      cost_basis: 450
-    )
-
-    account.holdings.create!(
-      security: eur_security,
-      date: Date.current,
-      qty: 2,
-      price: 540,
-      amount: 1080,
-      currency: "USD"
-    )
-
-    second_provider_holding = account.holdings.create!(
-      security: chf_security,
-      date: Date.current,
-      qty: 3,
-      price: 90,
-      amount: 270,
-      currency: "CHF",
-      account_provider: account_provider,
-      cost_basis: 80
-    )
-
-    assert_equal [ provider_holding.id, second_provider_holding.id ].sort, account.current_holdings.pluck(:id).sort
-    assert_equal %w[CHF EUR], account.current_holdings.pluck(:currency).sort
-  end
-
-  test "a closed provider cannot hide an earlier active provider snapshot" do
-    account = accounts(:investment)
-    account.holdings.delete_all
-    item = @family.simplefin_items.create!(name: "Snapshot providers", access_url: "https://example.com/access")
-    closed = item.simplefin_accounts.create!(name: "Closed", account_id: "closed", currency: "USD", account_type: "investment", current_balance: 0, raw_holdings_payload: [])
-    active_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    active = active_item.coinstats_accounts.create!(name: "Active", currency: "USD")
-    closed_link = account.account_providers.create!(provider: closed)
-    active_link = account.account_providers.create!(provider: active)
-    account.holdings.create!(account_provider: closed_link, security: securities(:aapl), date: Date.current,
-      qty: 0, amount: 0, price: 100, currency: "USD")
-    holding = account.holdings.create!(account_provider: active_link, security: securities(:aapl), date: Date.yesterday,
-      qty: 2, amount: 200, price: 100, currency: "USD")
-
-    assert_equal [ holding.id ], account.current_holdings.pluck(:id)
-
-    holding.update!(account_provider: nil)
-    assert_empty account.current_holdings
-  end
-
   test "on account destroyed cascade transfer destroyed" do
     outflow_account = @family.accounts.create!({
       owner: @admin,
@@ -1356,50 +1271,6 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal posted_date, account.history_start_date
   end
 
-  test "history_start_date on linked investment account resolves to provider activity ignoring default anchor" do
-    account = @family.accounts.create!(
-      owner: @admin,
-      name: "Linked Investment Account",
-      balance: 0,
-      currency: "USD",
-      accountable: Investment.new,
-      plaid_account: plaid_accounts(:one)
-    )
-    assert account.linked?
-
-    default_anchor_date = 2.years.ago.to_date
-    account.set_opening_anchor_balance(balance: 0, date: default_anchor_date)
-
-    recent_trade_date = 14.days.ago.to_date
-    account.entries.create!(
-      name: "Recent Provider Trade",
-      date: recent_trade_date,
-      amount: 100,
-      currency: "USD",
-      source: "plaid",
-      entryable: Transaction.new
-    )
-
-    assert_equal recent_trade_date, account.history_start_date
-  end
-
-  test "history_start_date on linked investment account returns nil when no provider activity exists" do
-    account = @family.accounts.create!(
-      owner: @admin,
-      name: "Fresh Linked Investment",
-      balance: 0,
-      currency: "USD",
-      accountable: Investment.new,
-      plaid_account: plaid_accounts(:one)
-    )
-    assert account.linked?
-
-    default_anchor_date = 2.years.ago.to_date
-    account.set_opening_anchor_balance(balance: 0, date: default_anchor_date)
-
-    assert_nil account.history_start_date
-  end
-
   test "annotatable_by includes owned and annotate-tier shares but not read-only ones" do
     member = users(:family_member)
     ids = Account.annotatable_by(member).pluck(:id)
@@ -1437,21 +1308,6 @@ class AccountTest < ActiveSupport::TestCase
     assert_nil @account.read_attribute(:institution_domain)
   end
 
-  test "logo_url builds a Brandfetch URL from a legacy unnormalized domain" do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    @account.update_column(:institution_domain, "https://www.tbank.ru/")
-
-    assert_match %r{\Ahttps://cdn\.brandfetch\.io/tbank\.ru/icon/}, @account.logo_url
-  end
-
-  test "an uploaded logo wins over the Brandfetch icon" do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    @account.update!(institution_domain: "tbank.ru")
-    @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "logo.png")
-
-    assert_equal Rails.application.routes.url_helpers.rails_blob_path(@account.logo, only_path: true), @account.logo_url
-  end
-
   test "logo must be a small raster image" do
     @account.logo = { io: file_fixture("test.txt").open, filename: "logo.txt" }
     assert_not @account.valid?
@@ -1462,48 +1318,10 @@ class AccountTest < ActiveSupport::TestCase
     assert @account.errors.added?(:logo, :too_large, max_size: 1)
   end
 
-  test "choosing Brandfetch shows it while keeping the stored logo" do
-    @account.update!(institution_domain: "tbank.ru", logo_selection: "brandfetch")
-    @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "logo.png")
-
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    assert_match %r{\Ahttps://cdn\.brandfetch\.io/tbank\.ru/}, @account.logo_url
-    assert @account.logo.attached?
-
-    Setting.stubs(:brand_fetch_client_id).returns(nil)
-    assert_equal Rails.application.routes.url_helpers.rails_blob_path(@account.logo, only_path: true), @account.logo_url
-  end
-
-  test "choose_logo switches between Brandfetch and the stored logo without deleting it" do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    @account.update!(institution_domain: "tbank.ru")
-    @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "mine.png")
-    Account::LogoFetcher.any_instance.expects(:fetch).never
-
-    assert @account.choose_logo("brandfetch")
-    assert @account.reload.logo_brandfetch?
-
-    assert @account.choose_logo("stored")
-    assert @account.reload.logo_automatic?
-    assert @account.logo.attached?
-  end
-
   test "choose_logo downloads a picked icon by its key" do
     Account::LogoFetcher.any_instance.expects(:fetch).with(source: "appstore:123").returns(true)
 
     assert @account.choose_logo("appstore:123")
-  end
-
-  test "removing the stored logo brings back the fallback" do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    @account.update!(institution_domain: "tbank.ru")
-    @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "mine.png")
-    assert_equal @account.stored_logo_url, @account.logo_url
-
-    @account.choose_logo("remove")
-
-    assert_equal @account.brandfetch_logo_url, @account.reload.logo_url
-    assert_equal @account.fallback_logo_url, @account.logo_url
   end
 
   test "clearing the domain drops an automatic icon but keeps an uploaded one" do
@@ -1538,16 +1356,6 @@ class AccountTest < ActiveSupport::TestCase
     assert @account.update(name: "Renamed")
   end
 
-  test "clearing the domain keeps the automatic icon when the provider supplies one" do
-    @account.update!(institution_domain: "tbank.ru")
-    @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "tbank.ru.png",
-                         metadata: { "logo_source" => "google", "logo_key" => "google", "logo_auto" => true })
-    @account.stubs(:provider).returns(stub(institution_domain: "tbank.ru"))
-
-    assert_enqueued_with(job: AccountLogoFetchJob) { @account.update!(institution_domain: "") }
-    assert @account.reload.logo.attached?
-  end
-
   test "uploading or removing a logo touches the account" do
     @account.update_columns(updated_at: 1.day.ago)
     @account.update!(logo: { io: file_fixture("square-placeholder.png").open, filename: "mine.png", content_type: "image/png" })
@@ -1559,41 +1367,11 @@ class AccountTest < ActiveSupport::TestCase
   end
 
   test "choose_logo removes the stored logo" do
-    @account.update!(logo_selection: "brandfetch")
     @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "mine.png")
 
     assert @account.choose_logo("remove")
     assert_not @account.reload.logo.attached?
     assert @account.logo_automatic?
-  end
-
-  test "only empty or automatically picked logos are fetched automatically" do
-    @account.update!(institution_domain: "tbank.ru")
-    assert @account.logo_auto_fetchable?
-
-    @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "mine.png")
-    assert_not @account.logo_auto_fetchable?, "an uploaded logo stays"
-
-    @account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "tbank.ru.png",
-                         metadata: { "logo_source" => "google", "logo_auto" => true })
-    assert @account.logo_auto_fetchable?
-
-    @account.update!(logo_selection: "brandfetch")
-    assert_not @account.logo_auto_fetchable?, "a chosen Brandfetch logo stays"
-
-    @account.update!(logo_selection: "automatic", institution_domain: nil)
-    assert_not @account.logo_auto_fetchable?
-  end
-
-  test "setting or changing the institution domain fetches a logo in the background" do
-    assert_enqueued_with(job: AccountLogoFetchJob, args: [ @account ]) do
-      @account.update!(institution_domain: "tbank.ru")
-    end
-
-    assert_no_enqueued_jobs(only: AccountLogoFetchJob) do
-      @account.update!(name: "Renamed")
-      @account.update!(institution_domain: nil)
-    end
   end
 
   private

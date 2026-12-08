@@ -212,8 +212,7 @@ class Security::Resolver
       # symbol, so without this the name would never populate at all. Only
       # fills a blank name — never overwrites an existing (possibly
       # user-edited) one. Deliberately does NOT copy logo_url: that stays
-      # sourced from fetch_security_info/Brandfetch so existing coverage for
-      # those paths is unaffected.
+      # sourced from fetch_security_info.
       security.name = match.name if match.name.present? && security.name.blank?
 
       # Set provider when explicitly provided (user selection) or when the

@@ -95,17 +95,3 @@ id:
             title: Hubungkan agen Anda saat Anda siap.
             body: Ini membuat AI tetap aktif untuk akun Anda. Jika keluarga Anda dikonfigurasi untuk obrolan eksternal, percakapan akan menggunakan asisten eksternal Anda, bukan asisten bawaan %{product_name}, di antarmuka obrolan yang sama. %{product_name} tetap menangani impor, kategorisasi, dan proses lainnya sebagai catatan utama data Anda. Agen Anda dapat berinteraksi dengannya melalui MCP atau sure-cli; untuk menghubungkannya, buka Pengaturan → MCP. Pilihan ini tidak mengonfigurasi layanan obrolan dan tidak membuat, mengubah, atau menghapus koneksi apa pun.
       submit: Berikutnya
-    trial:
-      title: Coba Sure selama 45 hari
-      data_deletion: Data akan dihapus setelah periode berakhir
-      description_html: Mulai hari ini Anda dapat mencoba produk ini secara menyeluruh.<br/>Jika Anda menyukainya, host sendiri atau berkontribusi untuk terus menggunakannya di sini.
-      try_button: Coba Sure selama 45 hari
-      continue_trial: Lanjutkan uji coba
-      upgrade: Tingkatkan
-      how_it_works: Cara kerja uji coba
-      today: Hari ini
-      today_description: Anda mendapatkan akses gratis ke Sure selama 45 hari di AWS kami.
-      in_40_days: Dalam 40 hari (%{date})
-      in_40_days_description: Kami akan memberi tahu Anda agar tidak lupa mengekspor data Anda.
-      in_45_days: Dalam 45 hari (%{date})
-      in_45_days_description: Kami akan menghapus data Anda — berkontribusilah untuk terus menggunakan Sure di sini!

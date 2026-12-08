@@ -9,9 +9,6 @@ gem "rails", "~> 8.1.0"
 gem "pg", "~> 1.5"
 gem "redis", "~> 5.4"
 
-# Bech32/Bech32m encoding for watch-only Bitcoin addresses.
-gem "bech32", "1.5.1"
-
 # Deployment
 gem "puma", ">= 7.2.1"
 gem "bootsnap", require: false
@@ -43,18 +40,7 @@ gem "sidekiq-cron"
 gem "sidekiq-unique-jobs"
 
 # Monitoring
-gem "vernier"
 gem "rack-mini-profiler"
-gem "sentry-ruby"
-gem "sentry-rails"
-gem "sentry-sidekiq"
-gem "posthog-rails", "~> 3.26.0", require: false
-gem "logtail-rails"
-if ENV["SKYLIGHT_ENABLED"] == "true"
-  gem "skylight", group: :development, require: false
-else
-  gem "skylight", group: :production
-end
 
 # Active Storage
 gem "aws-sdk-s3", "~> 1.208.0", require: false
@@ -80,7 +66,6 @@ gem "faraday"
 gem "faraday-retry"
 gem "faraday-multipart"
 gem "inline_svg"
-gem "octokit"
 gem "pagy"
 gem "rails-i18n"
 gem "rails-settings-cached"
@@ -88,8 +73,6 @@ gem "tzinfo-data", platforms: %i[mswin mswin64 mingw x64_mingw jruby]
 gem "csv"
 gem "rchardet" # Character encoding detection
 gem "redcarpet"
-gem "stripe"
-gem "plaid"
 gem "httparty"
 gem "rotp", "~> 6.3"
 gem "rqrcode", "~> 3.0"

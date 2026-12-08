@@ -1,4 +1,5 @@
 class Merchant < ApplicationRecord
+  include ExternalLogo
   TYPES = %w[FamilyMerchant ProviderMerchant].freeze
 
   # Merchant name key for i18n

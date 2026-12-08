@@ -146,19 +146,6 @@ class Provider::MoexPublicTest < ActiveSupport::TestCase
   #          Security info
   # ================================
 
-  test "fetch_security_info maps kind and omits an exchange website" do
-    @provider.stubs(:resolve_instrument).returns(bond_instrument)
-
-    response = @provider.fetch_security_info(symbol: "SU26238RMFS4", exchange_operating_mic: "MISX")
-
-    assert response.success?
-    assert_equal "bond", response.data.kind
-    assert_equal "MISX", response.data.exchange_operating_mic
-    # No issuer website: moex.com is the exchange, not the issuer, and would make
-    # Brandfetch render the exchange logo for every instrument.
-    assert_nil response.data.links
-  end
-
   # ================================
   #        Security prices
   # ================================
@@ -402,6 +389,18 @@ class Provider::MoexPublicTest < ActiveSupport::TestCase
   # ================================
   #            Helpers
   # ================================
+
+  test "fetch_security_info maps kind and omits an exchange website" do
+    @provider.stubs(:resolve_instrument).returns(bond_instrument)
+
+    response = @provider.fetch_security_info(symbol: "SU26238RMFS4", exchange_operating_mic: "MISX")
+
+    assert response.success?
+    assert_equal "bond", response.data.kind
+    assert_equal "MISX", response.data.exchange_operating_mic
+    # No issuer website: moex.com is the exchange, not the issuer.
+    assert_nil response.data.links
+  end
 
   private
 

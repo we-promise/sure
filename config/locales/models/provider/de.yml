@@ -17,8 +17,6 @@ de:
       errors:
         no_valuation: RentCast hat für diese Adresse keine Wertschätzung geliefert.
         not_found: RentCast hat unter dieser Adresse keine Immobilie gefunden.
-    truelayer:
-      description: "Verbinde deine britische Bank über TrueLayer"
     chimnie:
       errors:
         invalid_uprn: "Eine UPRN ist eine Zahl mit bis zu 12 Ziffern. Prüfe die UPRN und versuche es erneut."

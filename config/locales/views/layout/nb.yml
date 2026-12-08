@@ -17,9 +17,6 @@ nb:
       insights: Innsikt
       resize_left_sidebar: Endre størrelse på kontosidepanelet
       resize_right_sidebar: Endre størrelse på assistentpanelet
-      release_highlight:
-        title: Nyheter
-        done: Skjønner
     auth:
       existing_account: Har du allerede en konto?
       no_account: Ny hos %{product_name}?
@@ -38,7 +35,3 @@ nb:
         download_failed: Nedlastingen mislyktes. Prøv igjen.
         download_location: Filen ligger i mappen Nedlastinger.
         order_save_failed: "Kunne ikke bekrefte at den nye rekkefølgen ble lagret. Sjekk tilkoblingen og last inn siden på nytt for å se den lagrede rekkefølgen."
-    trial:
-      open_demo: Åpen demo
-      data_deleted_in_days: Data slettes om %{days} dager
-      contribute: Bidra

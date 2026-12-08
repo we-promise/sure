@@ -114,8 +114,7 @@ class Provider::MoexPublic < Provider
         symbol: instrument[:secid],
         name: instrument[:name],
         # Deliberately no website: moex.com is the exchange, not the issuer, so
-        # persisting it as website_url makes Brandfetch render the exchange logo
-        # for every instrument and shadows the real per-issuer brand logo.
+        # persisting it as website_url would attribute the exchange to every instrument.
         links: nil,
         logo_url: nil,
         description: nil,

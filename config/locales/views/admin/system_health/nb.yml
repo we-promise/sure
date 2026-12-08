@@ -51,7 +51,6 @@ nb:
         tabs:
           background_jobs: "Jobber"
           ai: "AI"
-          hosted_usage: "Bruk"
           configuration: "Konfigurasjon"
         alert:
           title: Bakgrunnsjobbene kjører ikke
@@ -261,65 +260,6 @@ nb:
             title: Anbefalt lokalt oppsett
             description: Kjør LLM-en gjennom ditt lokale OpenAI-kompatible endepunkt, lagre dokumentvektorer i pgvector, og pek embedding-innstillingene mot et OpenAI-kompatibelt embedding-endepunkt. PostgreSQL-imaget må inkludere vector-utvidelsen, og embedding-dimensjonene må samsvare med den valgte modellen.
           loading: "Kjører sanntidssjekker…"
-      hosted_usage:
-        loading: "Laster inn bruk av hostet tjeneste…"
-        title: "Bruk av hostet tjeneste"
-        snapshot: "Skrivebeskyttet øyeblikksbilde av databasen per %{time}"
-        summary:
-          trial_households_count: "Husholdninger i prøveperiode (siste 30 dager)"
-          trial_members_count: "Nåværende medlemskontoer i prøveperiode"
-          trials_expiring_soon_count: "Prøveperioder som utløper innen 7 dager"
-          cleanup_eligible_count: "Husholdninger som kvalifiserer for opprydding"
-          active_supporter_households_count: "Aktive supporterhusholdninger (lokalt)"
-          supporter_subscription_count: "Abonnementsrader koblet til Stripe"
-        summary_help: "Prøvetallene omfatter abonnementer registrert de siste 30 dagene. Tallene for utløpende prøveperioder, opprydding og supportere omfatter alle gjeldende rader som samsvarer, uten tabellgrensene."
-        limitations_title: "Hva disse tallene kan fortelle oss"
-        limitations: "De nåværende tabellene beholder ikke full historikk over prøveperioder, betalinger eller øktaktivitet. Opprettelse av abonnementer kan skyldes importer. Medlemskontoer er ikke bekreftet som unike personer. Denne visningen endrer ingen husholdnings- eller abonnementsdata. Når den delte demoen tilbakestilles, fjernes gamle husholdninger og økter, så besøkshistorikken kan ikke gjenskapes."
-        trials:
-          title: "Nylige husholdninger i prøveperiode"
-          description: "Abonnementer registrert siden %{date} som fortsatt har en sluttdato for prøveperioden, inkludert konverterte prøveperioder. Viser opptil %{limit} husholdninger."
-          sessions_help: "Økter er lagrede påloggingsposter for aktiverte brukere, ikke brukere som er pålogget nå eller besøk. Utlogging sletter en post. Siste opprettelsestidspunkt er ikke det samme som sist sett."
-          empty: "Ingen husholdninger i prøveperiode er registrert i dette tidsrommet"
-        cleanup:
-          title: "Kvalifisering for opprydding"
-          description: "Samsvarer med det eksisterende omfanget for opprydding: et abonnement på pause eller i prøveperiode som ble avsluttet for mer enn 14 dager siden, eller ingen abonnement og en husholdning som er eldre enn 45 + 14 dager. Viser opptil %{limit} husholdninger."
-          eligibility_help: "Nylige pålogginger hindrer ikke treff. At en husholdning kvalifiserer, betyr ikke at den blir slettet; 90 dager er oppbevaringstiden for arkivet, ikke terskelen for opprydding av prøveperioder."
-          disabled: "Planlagt opprydding av prøveperioder er deaktivert utenfor administrert modus. Dette er bare treff på omfanget."
-          empty: "Ingen husholdninger samsvarer med omfanget for opprydding"
-          reasons:
-            expired_trial_grace_elapsed: "Prøveperioden er avsluttet; 14 dagers karenstid er over"
-            no_subscription_grace_elapsed: "Ingen abonnement; 45 + 14 dager er gått"
-        supporters:
-          title: "Lokal supporterstatus"
-          description: "Gjeldende lokale abonnementsrader med kunde- og abonnements-ID-er i Stripe-format; det syntetiske demoabonnementet er utelatt. Statusene bekrefter ikke mottatte betalinger eller datoer for første betaling. Det sendes ingen forespørsel til Stripe."
-          empty: "Ingen abonnementsrader koblet til Stripe"
-        columns:
-          household: "Husholdnings-ID"
-          recorded_at: "Abonnement registrert"
-          trial_ends_at: "Prøveperioden slutter"
-          status: "Nåværende status"
-          members: "Medlemskontoer"
-          retained_sessions: "Lagrede påloggingsøkter"
-          recent_sessions: "Lagrede økter opprettet siste 30 dager"
-          latest_session: "Siste lagrede pålogging"
-          cleanup_eligible: "Kvalifiserer for opprydding"
-          cleanup_reason: "Årsak"
-          subscription_rows: "Abonnementsrader"
-        statuses:
-          unknown: "Ukjent"
-          incomplete: "Ufullstendig"
-          incomplete_expired: "Ufullstendig, utløpt"
-          trialing: "I prøveperiode"
-          active: "Aktiv"
-          past_due: "Forfalt"
-          canceled: "Kansellert"
-          unpaid: "Ubetalt"
-          paused: "På pause"
-          no_subscription: "Ingen abonnement"
-        not_recorded: "Ikke registrert"
-        eligible: "Kvalifiserer"
-        not_eligible: "Kvalifiserer ikke"
-        synthetic_demo: "Syntetisk demo"
       optional_services:
         title: "Valgfrie tjenester"
         description: "Valgfrie integrasjoner for operatøren. Tjenester som ikke er konfigurert, vises bare til informasjon. Disse sjekkene ser bare på innstillingene; de tester ikke tilkoblingen, sender ikke testhendelser og endrer ikke samtykke til analyse. Utvid en tjeneste for å se detaljer om oppsettet."
@@ -328,41 +268,11 @@ nb:
           configured: "Konfigurert"
           not_configured: "Ikke konfigurert"
           incomplete: "Ufullstendig konfigurasjon"
-          disabled: "Deaktivert i denne prosessen"
-          not_checked: "Ikke bekreftet"
-        notes:
-          environment_disabled: "Den innlastede integrasjonen er deaktivert for dette Rails-miljøet."
-          explicitly_disabled: "SKYLIGHT_ENABLED deaktiverer instrumenteringen eksplisitt."
-          self_hosted_checkout_disabled: "Betaling av abonnement og faktureringsportalen er deaktivert i selvhostet modus. Stripe-webhooks kan fortsatt konfigureres; pris-ID-er for betaling trengs ikke her."
-          browser_analytics_disabled: "Nettleseranalyse er deaktivert for dette miljøet. Dette deaktiverer ikke serverklienten, som konfigureres separat."
-          shared_feedback_configured: "Tilbakemeldinger i selvhostet modus har et eget, medfølgende prosjekt og aktiveres av sin egen konfigurasjon. Det krever ikke en POSTHOG_KEY fra operatøren. Reservasjon i nettleseren og tilgjengeligheten til SDK-et sjekkes ikke."
-          shared_feedback_disabled: "Det separate prosjektet for tilbakemeldinger i selvhostet modus er deaktivert av innstillingen for tilbakemeldinger eller av miljøinnstillingen. Dette deaktiverer ikke analyse som eies av operatøren."
-          production_only: "Med applikasjonens nåværende konfigurasjon brukes denne integrasjonen bare i produksjon."
         services:
           langfuse:
             title: "Langfuse"
             description: "Valgfri AI-sporing og evalueringsrapportering. Denne sjekken sender ingen sporinger eller evalueringsforespørsler."
-            guidance: "Sett LANGFUSE_PUBLIC_KEY og LANGFUSE_SECRET_KEY sammen. LANGFUSE_HOST er valgfri. Start de berørte tjenestene på nytt etter at du har endret disse innstillingene."
-          sentry:
-            title: "Sentry"
-            description: "Valgfri rapportering av feil og ytelse. Den nåværende initialiseringen aktiverer rapportering bare i produksjon."
-            guidance: "Sett SENTRY_DSN og start de berørte tjenestene på nytt. Dette sjekker den innlastede SDK-konfigurasjonen uten å fange opp en feil eller sende en hendelse."
-          skylight:
-            title: "Skylight"
-            description: "Valgfri ytelsesinstrumentering av applikasjonen. At konfigurasjonen finnes, bekrefter ikke at agenten kjører eller rapporterer."
-            guidance: "Sett SKYLIGHT_AUTHENTICATION og sørg for at Skylight lastes inn i riktig Rails-miljø. SKYLIGHT_ENABLED=false deaktiverer instrumenteringen; flagget alene laster ikke inn gemmen. Start på nytt etter endringer."
-          stripe:
-            title: "Stripe"
-            description: "Valgfri abonnementsfakturering og betalings-webhooks. Denne sjekken oppretter ingen Stripe-klient, validerer ikke legitimasjon og gjør ingen betalingsforespørsler."
-            guidance: "Sett STRIPE_SECRET_KEY og STRIPE_WEBHOOK_SECRET sammen. Betaling av abonnement i administrert modus krever også STRIPE_MONTHLY_PRICE_ID og STRIPE_ANNUAL_PRICE_ID."
-          posthog:
-            title: "PostHog"
-            description: "Valgfri analyse som eies av operatøren, med konfigurasjonen som ble lastet inn ved oppstart. Konfigurert betyr ikke at en bruker har samtykket til analyse."
-            guidance: "Sett POSTHOG_KEY og en POSTHOG_HOST som ikke er tom, eller la verten være usatt for å bruke standardverdien. Nettleseranalyse krever produksjon, eller POSTHOG_DEVELOPMENT_ENABLED i utvikling. POSTHOG_FEEDBACK_ENABLED styrer de separate tilbakemeldingene i selvhostet modus, ikke analysen til operatøren."
-          logtail:
-            title: "Logtail"
-            description: "Valgfri videresending av produksjonslogger. Når den ikke er konfigurert, fortsetter applikasjonen å logge til standard utdata."
-            guidance: "Sett LOGTAIL_API_KEY og LOGTAIL_INGESTING_HOST sammen, og start de berørte tjenestene på nytt. Denne sjekken sender ingen testlogg."
+            guidance: "Sett LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY og LANGFUSE_HOST for din egen Langfuse-instans. Start de berørte tjenestene på nytt etter endringer."
       configuration:
         description: "Konfigurasjon som er synlig for denne webprosessen. Disse sjekkene sender ikke e-post, kontakter ikke leverandører og laster ikke opp eller ned filer. Konfigurert betyr at innstillingene finnes, ikke at levering, leverandørtilgang eller lagringstilgang er bekreftet."
         statuses:

@@ -69,13 +69,10 @@ class Security::Price::Importer
     unless prev_price_value.present?
       Rails.logger.error("Could not find a start price for #{security.ticker} on or before #{fill_start_date}")
 
-      Sentry.capture_exception(MissingStartPriceError.new("Could not determine start price for ticker")) do |scope|
-        scope.set_tags(security_id: security.id)
-        scope.set_context("security", {
-          id: security.id,
-          start_date: fill_start_date
-        })
-      end
+      Rails.error.report(
+        MissingStartPriceError.new("Could not determine start price for ticker"),
+        context: { security_id: security.id, start_date: fill_start_date }
+      )
 
       return 0
     end

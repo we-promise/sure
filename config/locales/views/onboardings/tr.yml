@@ -83,20 +83,3 @@ tr:
             title: Hazır olduğunuzda ajanınızı bağlayın.
             body: Bu, hesabınız için yapay zekayı açık tutar. Haneniz harici sohbet için yapılandırıldığında, konuşmalar aynı sohbet arayüzünde %{product_name} uygulamasının yerleşik asistanı yerine harici asistanınızı kullanır. %{product_name}, verilerinizin ana kaydı olarak içe aktarmaları, kategorizasyonu ve diğer süreçleri yürütmeye devam eder. Ajanınız onunla MCP veya sure-cli üzerinden etkileşime girebilir; bağlamak için Ayarlar → MCP bölümüne gidin. Bu seçim sohbet hizmetini yapılandırmaz ve herhangi bir bağlantı oluşturmaz, değiştirmez veya kaldırmaz.
       submit: Sonraki
-    trial:
-      continue_trial: Denemeye devam et
-      data_deletion: Veriler daha sonra silinecek
-      description_html: Bugünden itibaren ürünü detaylı test edebilirsiniz.<br/>Beğenirseniz,
-        kendiniz barındırın veya burada kullanmaya devam etmek için katkıda bulunun.
-      how_it_works: Nasıl çalışır
-      in_40_days: 40 gün içinde (%{date})
-      in_40_days_description: Verilerinizi dışa aktarmanızı hatırlatmak için sizi
-        bilgilendireceğiz.
-      in_45_days: 45 gün içinde (%{date})
-      in_45_days_description: Verilerinizi siliyoruz — Sure'u burada kullanmaya devam
-        etmek için katkıda bulunun!
-      title: Sure'u 45 gün deneyin
-      today: Bugün
-      today_description: AWS'mizde Sure'a 45 gün ücretsiz erişim elde edeceksiniz.
-      try_button: Sure'u 45 gün dene
-      upgrade: Yükselt

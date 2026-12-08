@@ -1,13 +1,6 @@
 ---
 zh-TW:
   pages:
-    feedback:
-      title: 意見回饋
-      heading: 留下意見回饋
-      description: 如果您有任何具體的意見，歡迎告訴我們。附上影片或截圖的連結也沒問題。
-      feature_request: 提出功能建議
-      bug_report: 回報問題
-      discuss: 和其他人討論 %{product}
     intro:
       not_authorized: 簡介只開放給訪客使用者。
       welcome: 歡迎！

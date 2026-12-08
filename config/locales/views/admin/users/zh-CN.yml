@@ -7,23 +7,16 @@ zh-CN:
         description: "管理您实例中的用户角色、家庭/群组归属以及账户移除。超级管理员可以访问 SSO 提供商设置和用户管理。"
         section_title: "家庭 / 群组"
         you: "（您）"
-        trial_ends_at: "试用结束于"
         not_available: "不适用"
         no_users: "未找到用户。"
         unnamed_family: "未命名家庭/群组"
-        no_subscription: "无订阅"
         family_summary: "%{members} 名成员 · %{accounts} 个账户 · %{transactions} 笔交易"
         filters:
           role: "角色"
           role_all: "所有角色"
-          trial_status: "试用状态"
-          trial_all: "全部"
-          trial_expiring_soon: "7 天内到期"
-          trial_trialing: "试用中"
           submit: "筛选"
         table:
           user: "用户"
-          trial_ends_at: "试用结束"
           family_accounts: "家庭账户"
           family_transactions: "家庭交易"
           last_login: "上次登录"
@@ -113,6 +106,5 @@ zh-CN:
         submit: "永久移除用户"
     families:
       destroy:
-        family_has_active_subscription: "家庭/群组拥有有效订阅，在取消订阅之前无法删除。"
         family_has_users: "家庭/群组仍包含用户，无法删除。"
         success: "家庭/群组删除成功。"

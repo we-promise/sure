@@ -7,9 +7,6 @@ nl:
       resize_left_sidebar: "Grootte van de accountzijbalk aanpassen"
       resize_right_sidebar: "Grootte van de assistentzijbalk aanpassen"
       skip_to_main: "Ga naar hoofdinhoud"
-      release_highlight:
-        title: "Wat is er nieuw"
-        done: "Begrepen"
       nav:
         assistant: "Assistent"
         bills: "Vaste lasten"
@@ -36,7 +33,3 @@ nl:
         download_complete: "Download voltooid"
         download_failed: "Download mislukt. Probeer het opnieuw."
         download_location: "Het bestand staat in uw map Downloads."
-    trial:
-      open_demo: "Open demo"
-      data_deleted_in_days: "Gegevens worden over %{days} dagen verwijderd"
-      contribute: "Bijdragen"

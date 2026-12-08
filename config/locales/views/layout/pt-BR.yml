@@ -7,9 +7,6 @@ pt-BR:
       resize_left_sidebar: Redimensionar a barra lateral de contas
       resize_right_sidebar: Redimensionar a barra lateral do assistente
       skip_to_main: Pular para o conteúdo principal
-      release_highlight:
-        title: Novidades
-        done: Entendi
       nav:
         assistant: Assistente
         bills: Contas a pagar
@@ -43,7 +40,3 @@ pt-BR:
         download_failed: Falha no download. Tente novamente.
         download_location: O arquivo está na sua pasta Downloads.
         order_save_failed: Não foi possível confirmar se a nova ordenação foi salva. Verifique sua conexão e recarregue a página para ver a ordenação salva.
-    trial:
-      open_demo: Demo aberta
-      data_deleted_in_days: Os dados serão excluídos em %{days} dias
-      contribute: Contribuir

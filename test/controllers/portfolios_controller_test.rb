@@ -242,22 +242,6 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_select "#portfolio-accounts a.focus-ring p.truncate", minimum: 2
   end
 
-  # Each card's logo falls back to its provider's, read through
-  # AccountProvider#provider, so the provider records are loaded with the
-  # accounts rather than once per card.
-  test "the accounts grid loads provider-linked accounts without a query per card" do
-    link_investment_account(0)
-    one = provider_queries { get portfolio_path }
-
-    link_investment_account(1)
-    link_investment_account(2)
-    three = provider_queries { get portfolio_path }
-
-    assert_response :success
-    assert_select "#portfolio-accounts a", minimum: 3
-    assert_equal one, three, "loading the linked accounts' providers grew with the number of cards"
-  end
-
   test "the investment accounts are queried once per page" do
     queries = capture_sql_queries { get portfolio_path }
 
@@ -473,18 +457,6 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
     def disable_preview(user)
       user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => false))
-    end
-
-    def link_investment_account(index)
-      account = @family.accounts.create!(name: "Linked brokerage #{index}", balance: 1_000, currency: "USD",
-                                         accountable: Investment.new, owner: @user)
-      provider = LunchflowAccount.create!(lunchflow_item: lunchflow_items(:one), account_id: "lf_portfolio_#{index}",
-                                          name: account.name, currency: "USD")
-      AccountProvider.create!(account: account, provider: provider)
-    end
-
-    def provider_queries(&block)
-      capture_sql_queries(&block).count { |sql| sql.include?(%(FROM "lunchflow_accounts")) }
     end
 
     def statement_avg_cost(ticker)

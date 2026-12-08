@@ -7,23 +7,16 @@ nl:
         description: "Beheer gebruikersrollen voor uw instantie. Superbeheerders hebben toegang tot SSO-providerinstellingen en gebruikersbeheer."
         section_title: "Gebruikers"
         you: "(U)"
-        trial_ends_at: "Proefperiode eindigt"
         not_available: "n/a"
         no_users: "Geen gebruikers gevonden."
         unnamed_family: "Naamloos huishouden/groep"
-        no_subscription: "Geen abonnement"
         family_summary: "%{members} leden · %{accounts} accounts · %{transactions} transacties"
         filters:
           role: "Rol"
           role_all: "Alle rollen"
-          trial_status: "Status proefperiode"
-          trial_all: "Alles"
-          trial_expiring_soon: "Verloopt binnen 7 dagen"
-          trial_trialing: "In proefperiode"
           submit: "Filteren"
         table:
           user: "Gebruiker"
-          trial_ends_at: "Proefperiode eindigt"
           family_accounts: "Accounts van huishouden"
           family_transactions: "Transacties van huishouden"
           last_login: "Laatste login"
@@ -114,6 +107,5 @@ nl:
         submit: "Gebruiker definitief verwijderen"
     families:
       destroy:
-        family_has_active_subscription: "Huishouden/groep heeft een actief abonnement en kan pas worden verwijderd nadat het abonnement is opgezegd."
         family_has_users: "Huishouden/groep heeft nog gebruikers en kan niet worden verwijderd."
         success: "Huishouden/groep succesvol verwijderd."

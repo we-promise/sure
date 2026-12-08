@@ -1,8 +1,6 @@
 ---
 es:
   providers:
-    truelayer:
-      description: Conecta tu banco del Reino Unido a través de TrueLayer
     property_valuation:
       not_configured: Este proveedor de datos de propiedades no está configurado.
       missing_fields: Proporciona un nombre y una dirección completa de EE. UU. (calle, ciudad, estado y código postal).

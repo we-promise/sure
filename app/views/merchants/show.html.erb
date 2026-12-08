@@ -4,7 +4,7 @@
   <header class="flex items-center justify-between gap-4 text-primary">
     <div class="flex items-center gap-3 min-w-0">
       <% if @merchant.logo_url.present? %>
-        <%= image_tag Setting.transform_brand_fetch_url(@merchant.logo_url), class: "w-9 h-9 rounded-full border border-secondary", alt: "" %>
+        <%= image_tag @merchant.logo_url, class: "w-9 h-9 rounded-full border border-secondary", alt: "" %>
       <% else %>
         <%= render DS::FilledIcon.new(variant: :text, text: @merchant.name, hex_color: @merchant.color, size: "lg", rounded: true) %>
       <% end %>

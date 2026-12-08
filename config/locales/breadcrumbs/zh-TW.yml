@@ -9,7 +9,6 @@ zh-TW:
     api_keys: API 金鑰
     appearance: 外觀
     appearances: 外觀
-    bank_sync: 銀行同步
     binance_items: Binance
     brex_items: Brex
     budget_categories: 預算分類
@@ -30,7 +29,6 @@ zh-TW:
     exports: 匯出
     family_exports: 匯出
     family_merchants: 商家管理
-    feedback: 意見回饋
     guides: 使用指南
     holdings: 持股
     home: 首頁
@@ -57,15 +55,12 @@ zh-TW:
     onboardings: 新手導覽
     other_assets: 其他資產
     other_liabilities: 其他負債
-    payments: 付款
     pending_duplicate_merges: 重複交易檢視
-    plaid_items: Plaid
     plan: 規劃
     preferences: 偏好設定
     profile: 個人資料
     profiles: 個人資料
     properties: 不動產
-    providers: 供應商
     recurring_transactions: 定期交易
     redbark_items: Redbark
     registrations: 註冊

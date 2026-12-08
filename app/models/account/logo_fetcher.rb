@@ -1,6 +1,5 @@
 # Finds an institution's icon and stores it as the account's own logo.
-# Brandfetch refuses server-side downloads and bank sites block bots, so the
-# icons come from services that already collected them: favicon services
+# Bank sites block bots, so the icons come from services that already collected them: favicon services
 # (the sites' touch and manifest icons) and the institution's mobile apps in
 # the App Store, Google Play and RuStore, matched by the developer's website
 # (or, in RuStore, by the package name).
@@ -112,8 +111,7 @@ class Account::LogoFetcher
       [ account.logo.attachment&.blob_id, account.logo_selection, account.logo_auto? ]
     end
 
-    # A pick yields to an icon uploaded or picked meanwhile, to a Brandfetch
-    # switch and to the removal of a chosen icon, which only a user does. It
+    # A pick yields to an icon uploaded or picked meanwhile and to the removal of a chosen icon, which only a user does. It
     # does not yield to an automatic fetch attaching or dropping its own icon:
     # removing an automatic icon only goes back to the automatic default.
     def changed_since?(logo_before, auto:)

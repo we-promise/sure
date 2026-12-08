@@ -30,15 +30,6 @@ ca:
         title: Nou diagrama de Sankey
         preview: Experimental
         preview_tooltip: Aquest diagrama substituirà la visualització de dalt, ja que utilitza una nova API compartida amb el client mòbil en Swift.
-        feedback_prompt: Compara aquest diagrama amb l'original de dalt i digues-nos si es veu diferent, a part de l'ordenació.
-        positive: Sembla correcte
-        negative: Hi ha alguna cosa malament
-        feedback_title: Comentaris sobre el diagrama de flux de caixa
-        feedback_loading: Carregant el formulari de comentaris…
-        feedback_unavailable: Ara mateix no es poden enviar comentaris. Torna-ho a provar més tard.
-        feedback_thanks: Gràcies per ajudar-nos a millorar el diagrama!
-        feedback_privacy: La teva resposta s'envia a PostHog. Descriu el problema sense números de compte, saldos ni altres dades financeres privades.
-        feedback_submit: Envia els comentaris
       cashflow_sankey:
         add_transaction: Afegeix una transacció
         no_data_description: Afegeix transaccions per mostrar dades de flux de caixa
@@ -119,14 +110,6 @@ ca:
         period_scope_hint: Mostra el mes que triïs aquí, independentment del període del tauler de la part superior.
         no_data: No hi ha dades de despesa per a aquest mes
         previous_comparison_days: (1-%{end_day})
-    feedback:
-      bug_report: Informa d'un error
-      description: Fes-nos saber si tens cap comentari específic. No dubtis a incloure
-        enllaços a vídeos o captures de pantalla.
-      discuss: Comenta %{product} amb d'altres
-      feature_request: Sol·licita una funcionalitat
-      heading: Deixa un comentari
-      title: Comentaris
     intro:
       coming_soon: Experiència d'introducció properament
       description: Estem creant una experiència d'inici més rica per conèixer els

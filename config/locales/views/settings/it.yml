@@ -8,16 +8,13 @@ it:
       ai_prompts_label: Prompt AI
       auto_matches_label: Corrispondenze automatiche
       api_key_label: Chiave API
-      payment_label: Pagamento
       categories_label: Categorie
-      feedback_label: Feedback
       general_section_title: Generali
       imports_label: Importazioni
       exports_label: Esportazioni
       llm_usage_label: Utilizzo LLM
       logout: Disconnetti
       merchants_label: Esercenti
-      providers_label: Provider
       guides_label: Guide
       other_section_title: Altro
       preferences_label: Preferenze
@@ -32,10 +29,8 @@ it:
       tags_label: Etichette
       transactions_section_title: Transazioni
       users_label: Utenti
-      whats_new_label: Novità
       api_keys_label: Chiave API
       appearance_label: Aspetto
-      bank_sync_label: Sincronizzazione bancaria
       debug_label: Debug
     settings_nav_link_large:
       next: Avanti

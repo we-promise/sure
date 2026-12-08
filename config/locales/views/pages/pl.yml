@@ -122,14 +122,6 @@ pl:
         label: Dostosuj rozmiar
         tall: Wysoki
         width_label: Szerokość
-    feedback:
-      bug_report: Zgłoś błąd
-      description: Daj nam znać, jeśli masz konkretne uwagi. Możesz dołączyć linki
-        do filmów lub zrzutów ekranu.
-      discuss: Porozmawiaj o %{product} z innymi
-      feature_request: Zgłoś propozycję funkcji
-      heading: Zostaw opinię
-      title: Opinia
     intro:
       coming_soon: Wprowadzenie już wkrótce
       description: Pracujemy nad bogatszym wprowadzeniem, które pozna Twoje cele,

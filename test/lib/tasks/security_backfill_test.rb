@@ -13,128 +13,8 @@ class SecurityBackfillTest < ActiveSupport::TestCase
   #   ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=test \
   #   bin/rails test test/lib/tasks/security_backfill_test.rb
   setup do
-    skip "Encryption not configured" unless LunchflowAccount.encryption_ready?
+    skip "Encryption not configured" unless User.encryption_ready?
     RakeTaskTestHelper.prepare("security:backfill_encryption")
-  end
-
-  # Lunchflow is a representative provider model, chosen arbitrarily: the bug
-  # this guards against applies identically to every json/jsonb encrypts
-  # column the task touches (the Plaid/SimpleFin/Enable Banking/... raw
-  # payload columns), via the shared safe_read_field helper.
-  test "backfill preserves jsonb payload structure and string fields" do
-    item = LunchflowItem.new(family: families(:dylan_family), name: "Backfill Test", api_key: "seed")
-    item.save!(validate: false)
-    account = item.lunchflow_accounts.create!(
-      name: "Backfill Test Account", currency: "GBP", account_id: "backfill-test-1")
-
-    payload = [ { "id" => "tx-1", "amount" => -4.5, "currency" => "GBP", "date" => "2026-07-01" } ]
-
-    # Simulate rows written before encryption was enabled: bypass the encrypted
-    # setters and write plaintext values directly to the columns.
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE lunchflow_accounts SET raw_transactions_payload = ?::jsonb WHERE id = ?",
-      payload.to_json, account.id ]))
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE lunchflow_items SET api_key = ? WHERE id = ?", "plaintext-key", item.id ]))
-
-    capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "false") }
-
-    account.reload
-    assert_kind_of Array, account.raw_transactions_payload,
-      "jsonb payload must decrypt to its original structure, not the JSON text"
-    assert_equal "tx-1", account.raw_transactions_payload.first["id"]
-    assert_equal "plaintext-key", item.reload.api_key
-
-    # The stored value is ciphertext, not plaintext jsonb
-    at_rest = account.read_attribute_before_type_cast(:raw_transactions_payload).to_s
-    refute_includes at_rest, "tx-1"
-  end
-
-  test "backfill encrypts provider account identifiers stored as plaintext" do
-    eb_item = EnableBankingItem.create!(
-      family: families(:dylan_family), name: "Backfill EB", country_code: "FI", application_id: "app", client_certificate: "cert"
-    )
-    eb_account = EnableBankingAccount.create!(enable_banking_item: eb_item, name: "Checking", uid: "uid_backfill", currency: "EUR")
-    akahu_account = AkahuAccount.create!(
-      akahu_item: AkahuItem.create!(family: families(:dylan_family), name: "Backfill Akahu", app_token: "app", user_token: "user"),
-      name: "Everyday", account_id: "acc_backfill", currency: "NZD"
-    )
-
-    # Plaintext values, as left by an install that synced before these columns were encrypted
-    connection = ActiveRecord::Base.connection
-    connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE enable_banking_items SET last_psu_ip = ? WHERE id = ?", "203.0.113.7", eb_item.id ]))
-    connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE enable_banking_accounts SET iban = ? WHERE id = ?", "FI2112345600000785", eb_account.id ])) # pipelock:ignore IBAN
-    connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE akahu_accounts SET formatted_account = ? WHERE id = ?", "12-3456-7654321-00", akahu_account.id ]))
-
-    capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "false") }
-
-    assert_equal "203.0.113.7", eb_item.reload.last_psu_ip
-    assert_equal "12-3456-7654321-00", akahu_account.reload.formatted_account
-    assert_equal "FI2112345600000785", eb_account.reload.iban # pipelock:ignore IBAN
-    refute_includes eb_account.read_attribute_before_type_cast(:iban).to_s, "12345600000785"
-    refute_includes eb_item.read_attribute_before_type_cast(:last_psu_ip).to_s, "203.0.113.7"
-    refute_includes akahu_account.read_attribute_before_type_cast(:formatted_account).to_s, "7654321"
-  end
-
-  # The backfill loads a batch, then encrypts each row. DataCleanerJob may
-  # clear last_psu_ip in between; writing the value read before that would
-  # put the IP back. The filter block runs on the loaded record before the
-  # write, so it stands in for that concurrent clear.
-  test "backfill does not restore a value cleared after the batch was loaded" do
-    eb_item = EnableBankingItem.create!(
-      family: families(:dylan_family), name: "Backfill EB race", country_code: "FI", application_id: "app", client_certificate: "cert"
-    )
-    connection = ActiveRecord::Base.connection
-    connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE enable_banking_items SET last_psu_ip = ? WHERE id = ?", "203.0.113.9", eb_item.id ]))
-
-    backfill_model(EnableBankingItem.where(id: eb_item.id), %i[last_psu_ip], 500, false) do |record|
-      record.class.where(id: record.id).update_all(last_psu_ip: nil)
-      true
-    end
-
-    assert_nil eb_item.reload.read_attribute_before_type_cast(:last_psu_ip)
-  end
-
-  # A plaintext column next to already-encrypted payloads on the same row must
-  # still be converted.
-  test "backfill encrypts a plaintext SnapTrade account number" do
-    account = snaptrade_accounts(:fidelity_401k)
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE snaptrade_accounts SET account_number = ? WHERE id = ?", "5544332211", account.id ]))
-
-    capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "false") }
-
-    assert_equal "5544332211", account.reload.account_number
-    at_rest = ActiveRecord::Base.connection.select_value(
-      SnaptradeAccount.where(id: account.id).select(:account_number).to_sql)
-    refute_includes at_rest.to_s, "5544332211",
-      "account_number must be stored as ciphertext after the backfill"
-  end
-
-  # Several payload columns default to {} — Rails presence checks treat empty
-  # Hash/Array as absent, so the backfill must gate on nil-ness or empty
-  # payloads stay plaintext and raise on every read once keys are live.
-  test "backfill encrypts empty json payloads" do
-    item = LunchflowItem.new(family: families(:dylan_family), name: "Backfill Empty Test", api_key: "seed")
-    item.save!(validate: false)
-    account = item.lunchflow_accounts.create!(
-      name: "Backfill Empty Test Account", currency: "GBP", account_id: "backfill-test-2")
-
-    # Plaintext empty payload, as left by a pre-encryption install
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE lunchflow_accounts SET raw_payload = ?::jsonb WHERE id = ?", "{}", account.id ]))
-
-    capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "false") }
-
-    account.reload
-    assert_equal({}, account.raw_payload,
-      "an empty payload must decrypt cleanly after the backfill, not remain plaintext")
-    assert_match(/"p":/, account.read_attribute_before_type_cast(:raw_payload).to_s,
-      "the stored value must be an encryption envelope, not plaintext {}")
   end
 
   # The task finds encrypted models at runtime. Compare that against the
@@ -148,7 +28,7 @@ class SecurityBackfillTest < ActiveSupport::TestCase
         declared[model.base_class.table_name].concat(names.scan(/\w+/))
       end
     end
-    assert_operator declared.size, :>=, 50, "the encrypts scan found too few models"
+    assert_operator declared.size, :>=, 9, "the encrypts scan found too few models"
 
     output = run_backfill(dry_run: true)
     results = output["results"]
@@ -194,45 +74,6 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     end
   end
 
-  test "backfill leaves converted values readable on a rerun" do
-    item = kraken_items(:one)
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE kraken_items SET api_secret = ? WHERE id = ?", "plaintext-secret", item.id ]))
-
-    run_backfill(dry_run: false)
-    output = run_backfill(dry_run: false)
-
-    assert_equal "plaintext-secret", item.reload.api_secret
-    assert_equal 0, output.dig("results", "kraken_items", "failed_count")
-  end
-
-  # Ciphertext under keys the app no longer has (keys changed, or data
-  # encrypted with keys derived from SECRET_KEY_BASE) reads back as the raw
-  # envelope. Encrypting that again would make the original unrecoverable.
-  test "backfill refuses ciphertext that no configured key decrypts" do
-    item = kraken_items(:one)
-    foreign_key = ActiveRecord::Encryption::DerivedSecretKeyProvider.new(SecureRandom.hex(32))
-    foreign_text = ActiveRecord::Encryption.encryptor.encrypt("lost-secret", key_provider: foreign_key)
-    foreign_json = ActiveRecord::Encryption.encryptor.encrypt({ "lost" => true }.to_json, key_provider: foreign_key)
-    other = kraken_items(:requires_update)
-    # Rails stores encrypted json/jsonb values as a JSON object envelope.
-    KrakenItem.where(id: item.id).update_all([ "api_secret = ?", foreign_text ])
-    KrakenItem.where(id: other.id).update_all([ "raw_payload = ?::jsonb", foreign_json ])
-
-    preview = run_backfill(dry_run: true)
-    assert_equal 2, preview.dig("results", "kraken_items", "failed_count"),
-      "the dry run must report the rows the real run refuses"
-
-    result = run_backfill(dry_run: false)
-    assert_equal false, result["ok"]
-    assert_equal 2, result["failed_count"]
-    assert_equal 2, result.dig("results", "kraken_items", "failed_count")
-    connection = ActiveRecord::Base.connection
-    assert_equal foreign_text, connection.select_value(KrakenItem.where(id: item.id).select(:api_secret).to_sql)
-    assert_equal JSON.parse(foreign_json),
-      JSON.parse(connection.select_value(KrakenItem.where(id: other.id).select("raw_payload::text").to_sql))
-  end
-
   test "backfill encrypts session user agents and hashes legacy IP addresses" do
     session = sessions(:one)
     ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
@@ -248,20 +89,6 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     assert_equal Digest::SHA256.hexdigest("198.51.100.4"), session.ip_address_digest
     assert_equal 0, results.dig("sessions", "failed_count")
     assert_equal 0, results.dig("session_ip_digests", "failed_count")
-  end
-
-  # Encryptor#encrypted? only checks for a "p" key; a plaintext payload of
-  # that shape must still be converted, not refused.
-  test "backfill converts plaintext json that only resembles an envelope" do
-    item = kraken_items(:one)
-    payload = { "p" => nil, "h" => "header" }
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE kraken_items SET raw_payload = ?::jsonb WHERE id = ?", payload.to_json, item.id ]))
-
-    output = run_backfill(dry_run: false)
-
-    assert_equal 0, output.dig("results", "kraken_items", "failed_count")
-    assert_equal payload, item.reload.raw_payload
   end
 
   test "a clean non-dry-run completion marks the backfill flag complete" do
@@ -280,96 +107,11 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     assert_equal 0, Setting.encryption_backfill_completed_version
   end
 
-  test "a run with failures does not mark the backfill flag complete" do
-    Setting.encryption_backfill_completed_version = 0
-
-    item = LunchflowItem.new(family: families(:dylan_family), name: "Backfill Failure Test", api_key: "seed")
-    item.save!(validate: false)
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE lunchflow_items SET api_key = ? WHERE id = ?", "plaintext-key", item.id ]))
-
-    # Force the write phase of this record's backfill to fail so failed_count > 0.
-    LunchflowItem.any_instance.stubs(:api_key=).raises(StandardError, "simulated failure")
-
-    invoke_backfill("500", "false")
-
-    assert_equal 0, Setting.encryption_backfill_completed_version
-  end
-
-  # Regression test for a gap jjmata flagged: the task computed per-model
-  # success correctly (enough to gate the completion flag above) but printed
-  # a hardcoded ok: true and always exited zero regardless, so an operator or
-  # deployment script checking only the exit code - not hand-parsing the JSON
-  # - would believe a partially-failed backfill fully succeeded.
-  test "a run with failures reports ok: false and exits non-zero" do
-    item = LunchflowItem.new(family: families(:dylan_family), name: "Backfill Exit Status Test", api_key: "seed")
-    item.save!(validate: false)
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE lunchflow_items SET api_key = ? WHERE id = ?", "plaintext-key", item.id ]))
-
-    LunchflowItem.any_instance.stubs(:api_key=).raises(StandardError, "simulated failure")
-
-    out, _err, exit_status = invoke_backfill("500", "false")
-
-    assert_equal 1, exit_status, "a failed backfill must exit non-zero so automation can detect it"
-    assert_equal false, JSON.parse(out.lines.last)["ok"], "a failed backfill must report ok: false, not a blanket success"
-  end
-
   test "a clean run reports ok: true and exits zero" do
     out, _err, exit_status = invoke_backfill("500", "true")
 
     assert_nil exit_status, "a successful (or dry) run must not exit the process"
     assert_equal true, JSON.parse(out.lines.last)["ok"]
-  end
-
-  # Regression test for a gap CodeRabbit flagged: without invalidating the flag
-  # up front, a *previously completed* backfill's flag would survive a later
-  # failed run untouched, letting ActiveRecordEncryptionConfig.backfill_completed?
-  # keep reporting "complete" while this run's still-plaintext rows sit unencrypted.
-  test "a run with failures invalidates a previously-set completion flag" do
-    Setting.encryption_backfill_completed_version = ActiveRecordEncryptionConfig::CURRENT_BACKFILL_VERSION
-
-    item = LunchflowItem.new(family: families(:dylan_family), name: "Backfill Reinvalidate Test", api_key: "seed")
-    item.save!(validate: false)
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE lunchflow_items SET api_key = ? WHERE id = ?", "plaintext-key", item.id ]))
-
-    LunchflowItem.any_instance.stubs(:api_key=).raises(StandardError, "simulated failure")
-
-    invoke_backfill("500", "false")
-
-    assert_equal 0, Setting.encryption_backfill_completed_version
-  end
-
-  # Regression test for a gap Codex flagged: SnaptradeAccount#raw_balances_payload
-  # is an encrypted column (app/models/snaptrade_account.rb) but was missing from
-  # this task's field list, so upgraded installs with plaintext balance data would
-  # get marked "backfill complete" while that column was still readable-but-raw -
-  # and once support_unencrypted_data turns off, reads of it raise.
-  test "backfills SnaptradeAccount#raw_balances_payload" do
-    account = snaptrade_accounts(:fidelity_401k)
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE snaptrade_accounts SET raw_balances_payload = ?::jsonb WHERE id = ?",
-      [ { "currency" => "USD", "cash" => 1500.0 } ].to_json, account.id ]))
-
-    capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "false") }
-
-    account.reload
-    assert_kind_of Array, account.raw_balances_payload
-    assert_equal "USD", account.raw_balances_payload.first["currency"]
-    at_rest = account.read_attribute_before_type_cast(:raw_balances_payload).to_s
-    refute_includes at_rest, "1500.0"
-  end
-
-  test "backfills plaintext FioAccount IBAN" do
-    account = fio_accounts(:checking)
-    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
-      "UPDATE fio_accounts SET iban = ? WHERE id = ?", "CZ-PLAINTEXT-IBAN", account.id ]))
-
-    capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "false") }
-
-    assert_equal "CZ-PLAINTEXT-IBAN", account.reload.iban
-    refute_includes account.read_attribute_before_type_cast(:iban).to_s, "CZ-PLAINTEXT-IBAN"
   end
 
   # An API key created before encryption was turned on has to keep working
@@ -406,7 +148,8 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     10 => "0bcaa72ed675acde5d5ae2ce72305bf73375c0faa5580fe80e3985e88aa4f9e4",
     11 => "e706a4aba7b25ef1ec3d9dacbd6ca489e4abe577b54875ac377a48138890b450",
     12 => "4122d5a8520c242fb5bad505511319806da13ed45996b47df2cb2ee34a4c041f",
-    13 => "72593348d2ae17c23317f826de2e65b983356766c09fa3bcf92af01c26d54aa0"
+    13 => "72593348d2ae17c23317f826de2e65b983356766c09fa3bcf92af01c26d54aa0",
+    14 => "67408fc464b5bd8148f176b2e88628c0c190a2313158ec29a0e9011ee504150f"
   }.freeze
 
   test "backfill manifest changes come with a CURRENT_BACKFILL_VERSION bump" do
@@ -416,35 +159,11 @@ class SecurityBackfillTest < ActiveSupport::TestCase
       "BACKFILL_MANIFEST changed - bump CURRENT_BACKFILL_VERSION and record the new digest (#{digest})"
   end
 
-  test "covers every provider item and account model, not just the original subset" do
-    out, _err = capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "true") }
-    results = JSON.parse(out.lines.last)["results"]
-
-    # Sanity check for models that were missing from this task's coverage
-    # entirely before this change (would leave plaintext data with no
-    # remediation path even after the encryption_ready? gating bug is fixed).
-    %w[
-      akahu_items binance_items brex_items coinbase_items coinspot_items coinstats_items
-      fio_items ibkr_items indexa_capital_items kraken_items mercury_items monobank_items
-      onchain_wallet_items questrade_items redbark_items snaptrade_items
-      sophtron_items trade_republic_items trading212_items up_items wise_items
-      akahu_accounts binance_accounts brex_accounts coinspot_accounts fio_accounts ibkr_accounts
-      indexa_capital_accounts kraken_accounts monobank_accounts onchain_wallet_accounts
-      questrade_accounts redbark_accounts sophtron_accounts trade_republic_accounts
-      trading212_accounts up_accounts wise_accounts
-      api_keys sso_providers sso_identity_blocks
-    ].each do |key|
-      assert results.key?(key), "expected security:backfill_encryption to cover #{key}"
-    end
-  end
-
   # Regression test for a gap jjmata flagged: the previous test above only
   # checked that a `results` key exists for each of a hand-picked subset of
   # models, not that the *fields* backfilled for a model exactly match what
   # it actually `encrypts` - so a new encrypted field added to a model
-  # without a matching manifest update (exactly the SnaptradeAccount#
-  # raw_balances_payload gap fixed elsewhere in this file) would stay green
-  # here forever. This asserts exact parity for every model in the manifest.
+  # without a matching manifest update would stay green here forever. This asserts exact parity for every model in the manifest.
   test "backfill manifest exactly matches each model's encrypted attributes" do
     ActiveRecordEncryptionConfig::BACKFILL_MANIFEST.each do |key, (model_class_name, fields)|
       model_class = model_class_name.constantize

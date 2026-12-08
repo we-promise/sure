@@ -12,7 +12,6 @@ nb:
     api_keys: API-nøkler
     appearance: Utseende
     appearances: Utseende
-    bank_sync: Banksynkronisering
     binance_items: Binance
     brex_items: Brex
     budget_categories: Budsjettkategorier
@@ -32,7 +31,6 @@ nb:
     enable_banking_items: Enable Banking
     family_exports: Eksporter
     family_merchants: Forhandlere
-    feedback: Tilbakemelding
     guides: Veiledninger
     holdings: Beholdninger
     hostings: Selvhosting
@@ -58,15 +56,12 @@ nb:
     onboardings: Kom i gang
     other_assets: Andre eiendeler
     other_liabilities: Annen gjeld
-    payments: Betalinger
     pending_duplicate_merges: Duplikatgjennomgang
-    plaid_items: Plaid
     plan: Plan
     preferences: Preferanser
     profile: Profilinformasjon
     profiles: Profilinformasjon
     properties: Eiendommer
-    providers: Leverandører
     recurring_transactions: Faste transaksjoner
     redbark_items: Redbark
     registrations: Registrering

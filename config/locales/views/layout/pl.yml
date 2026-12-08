@@ -13,9 +13,6 @@ pl:
         reports: Raporty
         transactions: Transakcje
       privacy_mode: Przełącz tryb prywatności
-      release_highlight:
-        done: Rozumiem
-        title: Co nowego
       resize_left_sidebar: Zmień szerokość panelu kont
       resize_right_sidebar: Zmień szerokość panelu asystenta
       skip_to_main: Przejdź do głównej treści
@@ -32,7 +29,3 @@ pl:
       footer:
         privacy_policy: Polityka prywatności
         terms_of_service: Warunki korzystania
-    trial:
-      contribute: Wesprzyj
-      data_deleted_in_days: Dane zostaną usunięte za %{days} dni
-      open_demo: Otwórz demo

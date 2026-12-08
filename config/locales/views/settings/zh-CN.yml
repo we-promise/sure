@@ -13,16 +13,13 @@ zh-CN:
       ai_prompts_label: AI 提示词
       auto_matches_label: 自动匹配
       api_key_label: API 密钥
-      payment_label: 付款
       categories_label: 分类
-      feedback_label: 反馈
       general_section_title: 常规
       imports_label: 导入
       exports_label: 导出
       llm_usage_label: LLM 用量
       logout: 退出登录
       merchants_label: 商户
-      providers_label: 提供商
       guides_label: 指南
       other_section_title: 更多
       preferences_label: 偏好设置
@@ -36,10 +33,8 @@ zh-CN:
       tags_label: 标签
       transactions_section_title: 交易
       users_label: 用户
-      whats_new_label: 有什么新内容
       api_keys_label: API 密钥
       appearance_label: 外观
-      bank_sync_label: 银行同步
       debug_label: 调试
       classifier_label: 分类器
       background_jobs_label: 后台任务

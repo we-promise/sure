@@ -25,17 +25,6 @@ ca:
       excluded_from_reports_indicator: Exclòs dels informes
     chart:
       data_not_available: Dades no disponibles per al període seleccionat
-    confirm_unlink:
-      confirm_button: Confirma i desenllaça
-      description_html: Estàs a punt de desenllaçar <strong>%{account_name}</strong>
-        de <strong>%{provider_name}</strong>. Això el convertirà en un compte manual.
-      title: Vols desenllaçar el compte del proveïdor?
-      warning_can_delete: Després de desenllaçar-lo, podràs eliminar el compte si
-        és necessari
-      warning_manual_updates: Hauràs d'afegir transaccions i actualitzar saldos manualment
-      warning_no_sync: El compte ja no es sincronitzarà automàticament amb el teu proveïdor
-      warning_title: Això significa
-      warning_transactions_kept: Totes les transaccions i saldos existents es conservaran
     create:
       success: Compte %{type} creat
     destroy:
@@ -79,19 +68,10 @@ ca:
         previous: Anterior
       import_accounts: Importa comptes
       method_selector:
-        connected_entry: Enllaça el compte
-        connected_entry_eu: Enllaça el compte de la UE
-        link_with_provider: Enllaça amb %{provider}
-        lunchflow_entry: Enllaça compte de Lunch Flow
         manual_entry: Introdueix el saldo del compte
         title: Com vols afegir-lo?
       title: Què vols afegir?
     not_authorized: No tens permís per gestionar aquest compte
-    select_provider:
-      already_linked: Aquest compte ja està enllaçat a un proveïdor
-      description: Tria quin proveïdor vols utilitzar per enllaçar %{account_name}
-      no_providers: Actualment no hi ha cap proveïdor configurat
-      title: Selecciona un proveïdor per enllaçar
     set_default:
       depository_only: Només els comptes d'efectiu i de targeta de crèdit es poden
         establir com a predeterminats.
@@ -218,11 +198,6 @@ ca:
       other_liability: Altres passius
       property: Propietats
       vehicle: Vehicles
-    unlink:
-      error: 'No s''ha pogut desenllaçar el compte: %{error}'
-      generic_error: S'ha produït un error inesperat. Torna-ho a intentar.
-      not_linked: El compte no està enllaçat a cap proveïdor
-      success: El compte s'ha desenllaçat correctament. Ara és un compte manual.
     update:
       success: Compte %{type} actualitzat
   email_confirmations:

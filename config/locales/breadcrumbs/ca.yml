@@ -9,7 +9,6 @@ ca:
     api_keys: Claus API
     appearance: Aparença
     appearances: Aparença
-    bank_sync: Sincronització bancària
     binance_items: Binance
     brex_items: Brex
     budget_categories: Categories del pressupost
@@ -54,14 +53,11 @@ ca:
     onboardings: Configuració inicial
     other_assets: Altres actius
     other_liabilities: Altres passius
-    payments: Pagaments
     pending_duplicate_merges: Revisió de duplicats
-    plaid_items: Plaid
     preferences: Preferències
     profile: Informació del perfil
     profiles: Informació del perfil
     properties: Propietats
-    providers: Proveïdors
     recurring_transactions: Recurrents
     registrations: Registre
     reports: Informes
@@ -86,7 +82,6 @@ ca:
     valuations: Valoracions
     vehicles: Vehicles
     changelog: Novetats
-    feedback: Comentaris
     mcp: Servidor MCP
     monobank_items: Monobank
     plan: Pla

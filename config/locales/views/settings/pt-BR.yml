@@ -10,16 +10,13 @@ pt-BR:
       classifier_label: Classificador
       background_jobs_label: Tarefas em segundo plano
       api_key_label: Chaves de API
-      payment_label: Pagamento
       categories_label: Categorias
-      feedback_label: Feedback
       general_section_title: Geral
       imports_label: Importações
       exports_label: Exportações
       llm_usage_label: Uso de LLM
       logout: Sair
       merchants_label: Estabelecimentos
-      providers_label: Provedores
       guides_label: Guias
       other_section_title: Mais
       preferences_label: Preferências
@@ -35,10 +32,8 @@ pt-BR:
       tags_label: Tags
       transactions_section_title: Transações
       users_label: Usuários
-      whats_new_label: Novidades
       api_keys_label: Chaves de API
       appearance_label: Aparência
-      bank_sync_label: Sincronização bancária
       debug_label: Depuração
     settings_search:
       aria_label: Buscar configurações

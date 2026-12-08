@@ -1,17 +1,7 @@
-<%# locals: (period:, legacy_data:) %>
-<% feedback = feedback_config(:sankey) %>
-<% if feedback[:api_key].present? %>
-  <%= render "shared/posthog_bootstrap" %>
-<% end %>
-<section id="cashflow-preview" class="mt-4 space-y-4 ph-no-capture group/sankey-preview"
+<%# locals: (period:) %>
+<section id="cashflow-preview" class="mt-4 space-y-4"
   data-controller="sankey-preview"
-  data-sankey-preview-sure-version-value="<%= Sure.version.to_s %>"
-  data-sankey-preview-legacy-data-value="<%= legacy_data.to_json %>"
-  data-sankey-preview-self-hosted-value="<%= self_hosted? %>"
-  data-sankey-preview-feedback-key-value="<%= feedback[:api_key] %>"
-  data-sankey-preview-feedback-host-value="<%= feedback[:host] %>"
-  data-sankey-preview-survey-id-value="<%= feedback[:survey_id] %>"
-  data-action="cash-flow:state->sankey-preview#update posthog:ready@document->sankey-preview#trackDisplay visibilitychange@document->sankey-preview#trackDisplay turbo:before-cache@document->sankey-preview#clear turbo:morph@document->sankey-preview#resume keydown->sankey-preview#stopKeydown">
+  data-action="cash-flow:state->sankey-preview#update turbo:before-cache@document->sankey-preview#clear keydown->sankey-preview#stopKeydown">
   <header class="px-4 flex flex-wrap items-center justify-between gap-2">
     <div class="flex flex-wrap items-center gap-2">
       <h3 class="font-medium text-primary"><%= t("pages.dashboard.cashflow_preview.title") %></h3>
@@ -21,8 +11,8 @@
       data: { action: "sankey-preview#expand", sankey_preview_target: "expandButton" }) %>
   </header>
   <%# A morph refresh (the sync toast's) puts the server markup back inside, loading state and all,
-      with the controllers still connected, so the graph is fetched again and tracking resumes. %>
-  <div data-controller="cash-flow" data-sankey-preview-target="display" class="ph-no-capture"
+      with the controllers still connected, so the graph is fetched again. %>
+  <div data-controller="cash-flow"
     data-action="turbo:before-cache@document->cash-flow#clear turbo:morph@document->cash-flow#load"
     data-cash-flow-url-value="<%= dashboard_cash_flow_path(start_date: period.start_date.iso8601, end_date: period.end_date.iso8601) %>"
     data-cash-flow-group-by-value="<%= Current.user.cashflow_sankey_group_by %>">
@@ -59,33 +49,4 @@
     </div>
     <p data-cash-flow-target="empty" hidden class="p-4 text-secondary"><%= t("pages.dashboard.cashflow_sankey.no_data_title") %></p>
   </div>
-  <div class="px-4 space-y-2 ph-no-capture">
-    <p class="text-sm text-secondary"><%= t("pages.dashboard.cashflow_preview.feedback_prompt") %></p>
-    <div class="flex items-center justify-end gap-2">
-      <%= render DS::Button.new(icon: "thumbs-down", text: t("pages.dashboard.cashflow_preview.negative"), variant: :outline,
-        class: "group-data-[sankey-comparison=mismatch]/sankey-preview:bg-destructive/10 group-data-[sankey-comparison=mismatch]/sankey-preview:text-destructive group-data-[sankey-comparison=mismatch]/sankey-preview:border-destructive group-data-[sankey-comparison=mismatch]/sankey-preview:hover:bg-destructive/20 group-data-[sankey-comparison=mismatch]/sankey-preview:[&_svg]:text-destructive",
-        data: { action: "sankey-preview#feedback", sankey_preview_rating_param: "negative" }) %>
-      <%= render DS::Button.new(icon: "thumbs-up", text: t("pages.dashboard.cashflow_preview.positive"), variant: :outline,
-        class: "group-data-[sankey-comparison=match]/sankey-preview:bg-success/10 group-data-[sankey-comparison=match]/sankey-preview:text-success group-data-[sankey-comparison=match]/sankey-preview:border-success group-data-[sankey-comparison=match]/sankey-preview:hover:bg-success/20 group-data-[sankey-comparison=match]/sankey-preview:[&_svg]:text-success",
-        data: { action: "sankey-preview#feedback", sankey_preview_rating_param: "positive" }) %>
-    </div>
-  </div>
-  <%= render DS::Dialog.new(id: "cashflow-preview-feedback-dialog", auto_open: false, disable_frame: true,
-    data: { sankey_preview_target: "feedbackDialog", action: "close->sankey-preview#dismiss" }) do |dialog| %>
-    <% dialog.with_header(title: t("pages.dashboard.cashflow_preview.feedback_title")) %>
-    <% dialog.with_body do %>
-      <p role="status" data-sankey-preview-target="status"
-        data-loading="<%= t("pages.dashboard.cashflow_preview.feedback_loading") %>"
-        data-unavailable="<%= t("pages.dashboard.cashflow_preview.feedback_unavailable") %>"
-        data-thanks="<%= t("pages.dashboard.cashflow_preview.feedback_thanks") %>"></p>
-      <form hidden data-sankey-preview-target="form" data-action="submit->sankey-preview#submit" class="space-y-4 ph-no-capture">
-        <label for="cashflow-preview-feedback" class="block text-sm font-medium" data-feedback-question></label>
-        <textarea id="cashflow-preview-feedback" name="feedback" rows="4" maxlength="2000"
-          aria-describedby="cashflow-preview-feedback-privacy"
-          class="w-full rounded-lg border border-primary bg-container text-primary ph-no-capture"></textarea>
-        <p id="cashflow-preview-feedback-privacy" class="text-xs text-secondary"><%= t("pages.dashboard.cashflow_preview.feedback_privacy") %></p>
-        <%= render DS::Button.new(text: t("pages.dashboard.cashflow_preview.feedback_submit"), type: :submit) %>
-      </form>
-    <% end %>
-  <% end %>
 </section>

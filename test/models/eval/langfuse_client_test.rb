@@ -40,7 +40,7 @@ class Eval::LangfuseClientTest < ActiveSupport::TestCase
     tracing.expects(:trace).returns(observation)
     tracing.expects(:flush).returns(OpenTelemetry::SDK::Trace::Export::FAILURE)
     LangfuseTracing.stubs(:new).returns(tracing)
-    client = Eval::Langfuse::Client.new(public_key: "pk-test", secret_key: "sk-test")
+    client = Eval::Langfuse::Client.new(public_key: "pk-test", secret_key: "sk-test", host: "https://langfuse.test")
     client.create_experiment_item(name: "eval", input: "input", output: "result", expected_output: "expected",
       experiment_id: "experiment-id", experiment_name: "run", dataset_id: "dataset-id", item_id: "item-id")
     assert_raises(Eval::Langfuse::Client::ApiError) { client.flush_experiment_items }
@@ -51,7 +51,7 @@ class Eval::LangfuseClientTest < ActiveSupport::TestCase
     tracing = LangfuseTracing.new(public_key: "pk-test", secret_key: "sk-test", host: "https://langfuse.test",
       processor: OpenTelemetry::SDK::Trace::Export::BatchSpanProcessor.new(exporter, start_thread_on_boot: false))
     LangfuseTracing.stubs(:new).returns(tracing)
-    client = Eval::Langfuse::Client.new(public_key: "pk-test", secret_key: "sk-test")
+    client = Eval::Langfuse::Client.new(public_key: "pk-test", secret_key: "sk-test", host: "https://langfuse.test")
 
     25.times do |index|
       client.create_experiment_item(name: "eval", input: "input", output: "result", expected_output: "expected",

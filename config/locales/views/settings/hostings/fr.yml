@@ -64,18 +64,6 @@ fr:
         url_help: L'URL complète du endpoint de l'API de votre agent. Votre fournisseur d'agent vous la fournira.
         url_label: URL du endpoint
         url_placeholder: https://your-agent-host/v1/chat
-      brand_fetch_settings:
-        description: Saisissez l'ID client fourni par Brandfetch
-        env_configured_message: Vous avez configuré avec succès votre ID client Brandfetch via la variable d'environnement BRAND_FETCH_CLIENT_ID.
-        high_res_description: Lorsque cette option est activée, les logos seront récupérés en résolution 120x120 au lieu de 40x40. Cela offre des images plus nettes sur les écrans à haute densité de pixels.
-        high_res_label: Activer les logos haute résolution
-        label: ID client
-        placeholder: Entrez votre ID client ici
-        setup_step_1_html: Visitez <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> et créez un compte de développeur Brandfetch gratuit.
-        setup_step_2_html: Accédez à la page <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">API du logo</a>.
-        setup_step_3: Appuyez sur l'icône en forme d'œil sous la section « Votre ID client » pour révéler votre ID client et collez-le ci-dessous.
-        show_details: "(afficher les détails)"
-        title: Paramètres Brandfetch
       categorization_provider_selector:
         confidence_threshold_env_notice: Verrouillé par la variable d'environnement CATEGORIZATION_CONFIDENCE_THRESHOLD.
         confidence_threshold_help: En dessous de ce niveau de confiance, la catégorie n'est pas appliquée et la transaction reste non catégorisée, pour qu'une exécution ultérieure puisse réessayer. Rien n'est supprimé. Indiquez 0 pour appliquer toutes les réponses.
@@ -296,8 +284,6 @@ fr:
         auto_sync_label: Activer la synchronisation automatique
         auto_sync_time_description: Spécifiez l'heure à laquelle la synchronisation automatique doit se produire.
         auto_sync_time_label: Heure de synchronisation (HH:MM)
-        env_configured_message: Ce paramètre est désactivé car une variable d'environnement du fournisseur (SIMPLEFIN_INCLUDE_PENDING ou PLAID_INCLUDE_PENDING) est définie. Supprimez-la pour activer ce paramètre.
-        include_pending_description: Lorsque cette option est activée, les transactions en attente (non confirmées) seront importées et automatiquement réconciliées lors de leur validation. Désactivez si votre banque fournit des données de transactions en attente peu fiables.
         include_pending_label: Inclure les transactions en attente
         market_data_sync_description: Lorsque cette option est activée, les cours des titres sont importés automatiquement une fois par jour (du lundi au vendredi) à l'heure indiquée.
         market_data_sync_label: Activer l'import quotidien des données de marché

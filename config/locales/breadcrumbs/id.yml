@@ -9,7 +9,6 @@ id:
     api_keys: Kunci API
     appearance: Tampilan
     appearances: Tampilan
-    bank_sync: Sinkronisasi Bank
     binance_items: Binance
     brex_items: Brex
     budget_categories: Kategori anggaran
@@ -31,7 +30,6 @@ id:
     exports: Ekspor
     family_exports: Ekspor
     family_merchants: Merchant
-    feedback: Umpan balik
     guides: Panduan
     holdings: Kepemilikan
     home: Beranda
@@ -59,15 +57,12 @@ id:
     onboardings: Onboarding
     other_assets: Aset lainnya
     other_liabilities: Liabilitas lainnya
-    payments: Pembayaran
     pending_duplicate_merges: Tinjauan duplikat
-    plaid_items: Plaid
     plan: Rencana
     preferences: Preferensi
     profile: Info Profil
     profiles: Info Profil
     properties: Properti
-    providers: Penyedia
     recurring_transactions: Transaksi berulang
     redbark_items: Redbark
     registrations: Daftar

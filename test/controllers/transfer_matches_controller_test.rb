@@ -8,6 +8,31 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     sign_in @user = users(:family_admin)
   end
 
+  test "new shows the transaction being matched with its account logo" do
+    accounts(:credit_card).logo.attach(io: file_fixture("square-placeholder.png").open, filename: "card.png")
+    inflow = create_transaction(amount: -100, account: accounts(:credit_card))
+
+    get new_transaction_transfer_match_path(inflow)
+
+    assert_response :success
+    assert_select "button[disabled][data-select-target=button] img[src*='card.png']"
+    assert_select "select[name='transfer_match[entry_id]']", count: 0
+  end
+
+  test "new shows account logos and preselects the closest candidate and first account" do
+    accounts(:investment).logo.attach(io: file_fixture("square-placeholder.png").open, filename: "broker.png")
+
+    outflow_entry = create_transaction(amount: 100, account: accounts(:depository))
+    inflow = create_transaction(amount: -100, account: accounts(:investment), name: "Broker inflow")
+
+    get new_transaction_transfer_match_path(outflow_entry)
+
+    assert_response :success
+    assert_select "[role=option][data-value=?] img[src*='broker.png']", inflow.id
+    assert_select "input[type=hidden][name='transfer_match[matched_entry_id]'][value=?]", inflow.id
+    assert_select "input[type=hidden][name='transfer_match[target_account_id]']:not([value=''])"
+  end
+
   test "new only offers candidates from accounts the user can write to" do
     loan = accounts(:loan)
     loan.update!(owner: users(:family_member))
@@ -23,21 +48,6 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[role=option][data-value=?]", visible_inflow.id
     assert_select "[role=option][data-value=?]", hidden_inflow.id, count: 0
-  end
-
-  test "new shows account logos and preselects the closest candidate and first account" do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client")
-    accounts(:investment).update!(institution_domain: "example-broker.com")
-
-    outflow_entry = create_transaction(amount: 100, account: accounts(:depository))
-    inflow = create_transaction(amount: -100, account: accounts(:investment), name: "Broker inflow")
-
-    get new_transaction_transfer_match_path(outflow_entry)
-
-    assert_response :success
-    assert_select "[role=option][data-value=?] img[src*='example-broker.com']", inflow.id
-    assert_select "input[type=hidden][name='transfer_match[matched_entry_id]'][value=?]", inflow.id
-    assert_select "input[type=hidden][name='transfer_match[target_account_id]']:not([value=''])"
   end
 
   test "new preselects an unrejected candidate over a closer rejected one" do
@@ -169,18 +179,6 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_equal "open", pledge.reload.status
-  end
-
-  test "new shows the transaction being matched with its account logo" do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client")
-    accounts(:credit_card).update!(institution_domain: "example-card.com")
-    inflow = create_transaction(amount: -100, account: accounts(:credit_card))
-
-    get new_transaction_transfer_match_path(inflow)
-
-    assert_response :success
-    assert_select "button[disabled][data-select-target=button] img[src*='example-card.com']"
-    assert_select "select[name='transfer_match[entry_id]']", count: 0
   end
 
   test "destroy dismisses the transfer hint by rejecting its pairs" do

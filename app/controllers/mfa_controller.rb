@@ -1,5 +1,5 @@
 class MfaController < ApplicationController
-  include WebauthnRelyingParty, DemoMfaRestriction
+  include WebauthnRelyingParty
 
   layout :determine_layout
   skip_authentication only: [ :verify, :verify_code, :webauthn_options, :verify_webauthn ]
@@ -9,7 +9,6 @@ class MfaController < ApplicationController
   # protect. One predicate on purpose: passed as separate `only:` and `if:`
   # options, each would skip the check on its own.
   skip_forgery_protection if: :code_submit_without_pending_sign_in?
-  before_action :require_mfa_enrollment_allowed, only: [ :new, :create ]
   before_action :require_local_password, only: [ :new, :create, :disable ]
 
   def new

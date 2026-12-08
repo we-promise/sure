@@ -1,13 +1,6 @@
 ---
 id:
   pages:
-    feedback:
-      title: Umpan balik
-      heading: Berikan umpan balik
-      description: Beri tahu kami jika Anda memiliki umpan balik khusus. Jangan ragu untuk menyertakan tautan ke video atau tangkapan layar.
-      feature_request: Tulis permintaan fitur
-      bug_report: Laporkan bug
-      discuss: "Diskusikan %{product} dengan pengguna lain"
     intro:
       not_authorized: "Pengantar hanya tersedia untuk pengguna tamu."
       welcome: "Selamat datang!"
@@ -100,15 +93,6 @@ id:
         group_by_label: "Tampilkan arus berdasarkan"
         group_by_category: "Kategori"
         group_by_account: "Rekening"
-        feedback_prompt: "Bandingkan grafik ini dengan grafik asli di atas dan beri tahu kami jika terlihat berbeda selain dari pengurutannya."
-        positive: "Terlihat benar"
-        negative: "Ada yang tidak sesuai"
-        feedback_title: "Umpan balik grafik arus kas"
-        feedback_loading: "Memuat formulir umpan balik…"
-        feedback_unavailable: "Umpan balik tidak tersedia saat ini. Silakan coba lagi nanti."
-        feedback_thanks: "Terima kasih telah membantu meningkatkan grafik ini!"
-        feedback_privacy: "Tanggapan Anda dikirim ke PostHog. Jelaskan masalahnya tanpa menyertakan nomor rekening, saldo, atau detail keuangan pribadi lainnya."
-        feedback_submit: "Kirim umpan balik"
         sort_label: "Urutkan arus"
         sort_auto: "Otomatis"
         sort_ascending: "Terkecil lebih dulu"

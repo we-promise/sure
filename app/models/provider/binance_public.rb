@@ -136,12 +136,7 @@ class Provider::BinancePublic < Provider
         Security.new(
           symbol: "#{base}#{display_currency}",
           name: base,
-          # Brandfetch /crypto/{base} URL — unknown coins (rare) will 400 and
-          # render as a broken img in the dropdown; same tradeoff as stocks
-          # with obscure tickers. `::Security` reaches the AR model —
-          # unqualified `Security` here resolves to the Data value-object
-          # from SecurityConcept.
-          logo_url: ::Security.brandfetch_crypto_url(base),
+          logo_url: nil,
           exchange_operating_mic: BINANCE_MIC,
           country_code: nil,
           currency: display_currency
@@ -155,9 +150,6 @@ class Provider::BinancePublic < Provider
       parsed = parse_ticker(symbol)
       raise Error, "Unsupported Binance ticker: #{symbol}" if parsed.nil?
 
-      # logo_url is intentionally nil — crypto logos are set at save time by
-      # Security#generate_logo_url_from_brandfetch via the /crypto/{base}
-      # route, not returned from this provider.
       links = parsed[:binance_pair] ? "https://www.binance.com/en/trade/#{parsed[:binance_pair]}" : nil
 
       SecurityInfo.new(
@@ -315,7 +307,7 @@ class Provider::BinancePublic < Provider
       Security.new(
         symbol: "#{base}USD",
         name: base,
-        logo_url: ::Security.brandfetch_crypto_url(base),
+        logo_url: nil,
         exchange_operating_mic: BINANCE_MIC,
         country_code: nil,
         currency: "USD"

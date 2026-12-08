@@ -1,11 +1,6 @@
 class Eval::Langfuse::Client
   extend SslConfigurable
 
-  BASE_URLS = {
-    us: "https://us.cloud.langfuse.com/api/public",
-    eu: "https://cloud.langfuse.com/api/public"
-  }.freeze
-
   # OpenSSL 3.x version threshold for CRL workaround
   # See: https://github.com/ruby/openssl/issues/619
   OPENSSL_3_VERSION = 0x30000000
@@ -37,10 +32,11 @@ class Eval::Langfuse::Client
     end
   end
 
-  def initialize(public_key: nil, secret_key: nil, region: nil, host: nil)
+  def initialize(public_key: nil, secret_key: nil, host: nil)
     @public_key = public_key || ENV["LANGFUSE_PUBLIC_KEY"]
     @secret_key = secret_key || ENV["LANGFUSE_SECRET_KEY"]
-    @base_url = determine_base_url(region, host)
+    @host = (host.presence || ENV["LANGFUSE_HOST"]).to_s.chomp("/")
+    @base_url = "#{@host}/api/public"
 
     validate_configuration!
   end
@@ -125,34 +121,18 @@ class Eval::Langfuse::Client
   end
 
   def configured?
-    @public_key.present? && @secret_key.present?
+    @public_key.present? && @secret_key.present? && @host.present?
   end
 
   private
-
-    def determine_base_url(region, host)
-      # Priority: explicit host > LANGFUSE_HOST env > region > LANGFUSE_REGION env > default (eu)
-      if host.present?
-        host.chomp("/") + "/api/public"
-      elsif ENV["LANGFUSE_HOST"].present?
-        ENV["LANGFUSE_HOST"].chomp("/") + "/api/public"
-      elsif region.present?
-        BASE_URLS[region.to_sym] || BASE_URLS[:eu]
-      elsif ENV["LANGFUSE_REGION"].present?
-        BASE_URLS[ENV["LANGFUSE_REGION"].to_sym] || BASE_URLS[:eu]
-      else
-        # Default to EU as it's more common
-        BASE_URLS[:eu]
-      end
-    end
 
     def validate_configuration!
       return if configured?
 
       raise ConfigurationError, <<~MSG
-      Langfuse credentials not configured.
-      Set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY environment variables,
-      or pass public_key and secret_key to the client.
+      Langfuse not configured.
+      Set LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST environment variables,
+      or pass public_key, secret_key and host to the client.
     MSG
     end
 

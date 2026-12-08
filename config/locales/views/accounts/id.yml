@@ -55,10 +55,8 @@ id:
       enable_category_matcher_label: Aktifkan pencocok kategori
       enable_category_matcher_hint: Saat diaktifkan, kategori yang disarankan penyedia akan diterapkan pada transaksi yang diimpor. Nonaktifkan untuk membiarkan transaksi baru tanpa kategori.
       institution_domain_hint: "Digunakan untuk menemukan ikon institusi."
-      institution_domain_missing_logo_key_hint: "Digunakan untuk menemukan ikon institusi. Logo Brandfetch tidak tersedia karena tidak ada ID klien Brandfetch yang dikonfigurasi."
-      institution_domain_settings_link: "Tambahkan di pengaturan Self-Hosting"
       logo_label: "Ikon"
-      logo_hint: "Atau unggah gambar PNG, JPEG, GIF, WebP, atau ICO Anda sendiri hingga 1 MB. Ini menggantikan logo Brandfetch."
+      logo_hint: "Atau unggah gambar PNG, JPEG, GIF, WebP, atau ICO Anda sendiri hingga 1 MB."
       cost_basis_method_label: "Metode dasar biaya"
       cost_basis_method_hint: "Cara penjualan dicocokkan dengan saham asalnya. Mengubahnya akan menghitung ulang keuntungan terealisasi sebelumnya dan biaya rata-rata kepemilikan Anda. Penjualan saham yang biayanya tidak diketahui menampilkan keuntungannya sebagai tidak diketahui."
       cost_basis_methods:
@@ -85,10 +83,6 @@ id:
         next: Berikutnya
         previous: Sebelumnya
       method_selector:
-        connected_entry: Hubungkan rekening
-        connected_entry_eu: Hubungkan rekening UE
-        link_with_provider: "Hubungkan dengan %{provider}"
-        lunchflow_entry: Hubungkan rekening Lunch Flow
         manual_entry: Masukkan saldo rekening
         title: Bagaimana Anda ingin menambahkannya?
       title: Apa yang ingin Anda tambahkan?
@@ -217,26 +211,6 @@ id:
       eu: Eropa
       in: India
       generic: Umum
-    confirm_unlink:
-      title: Putuskan tautan rekening dari penyedia?
-      description_html: "Anda akan memutuskan tautan <strong>%{account_name}</strong> dari <strong>%{provider_name}</strong>. Tindakan ini akan mengubahnya menjadi rekening manual."
-      warning_title: Artinya bagi rekening Anda
-      warning_wallet_connection: Semua rekening dalam koneksi Apple Wallet ini akan diputuskan tautannya. Transaksi dan saldonya akan tetap disimpan. Anda dapat menghubungkannya kembali melalui aplikasi iOS Sure dengan penyiapan Wallet baru.
-      warning_no_sync: Rekening tidak akan lagi disinkronkan secara otomatis dengan penyedia Anda
-      warning_manual_updates: Anda perlu menambahkan transaksi dan memperbarui saldo secara manual
-      warning_transactions_kept: Semua transaksi dan saldo yang ada akan tetap disimpan
-      warning_can_delete: Setelah tautan diputuskan, Anda dapat menghapus rekening tersebut jika diperlukan
-      confirm_button: Konfirmasi dan putuskan tautan
-    unlink:
-      success: "Tautan rekening berhasil diputuskan. Rekening ini sekarang menjadi rekening manual."
-      not_linked: "Rekening tidak terhubung ke penyedia"
-      error: "Gagal memutuskan tautan rekening: %{error}"
-      generic_error: "Terjadi kesalahan tak terduga. Silakan coba lagi."
-    select_provider:
-      title: Pilih penyedia untuk dihubungkan
-      description: "Pilih penyedia yang ingin Anda gunakan untuk menghubungkan %{account_name}"
-      already_linked: "Rekening sudah terhubung ke penyedia"
-      no_providers: "Belum ada penyedia yang dikonfigurasi saat ini"
     reconciliation_indicator:
       matched: "Semua transaksi terekonsiliasi"
       needs_attention: "Transaksi perlu rekonsiliasi"
@@ -253,7 +227,6 @@ id:
       projected: "Proyeksi saldo"
     logo_caption:
       appstore: "Dari App Store"
-      brandfetch: "Dari Brandfetch"
       duckduckgo: "Dari DuckDuckGo"
       google: "Dari Google"
       googleplay: "Dari Google Play"
@@ -274,7 +247,6 @@ id:
       size: "%{size} px"
       sources:
         appstore: "App Store"
-        brandfetch: "Brandfetch"
         duckduckgo: "DuckDuckGo"
         google: "Google"
         googleplay: "Google Play"

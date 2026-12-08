@@ -1,13 +1,6 @@
 ---
 it:
   pages:
-    feedback:
-      title: Feedback
-      heading: Lascia un feedback
-      description: Facci sapere se hai feedback specifici. Puoi includere link a video o screenshot.
-      feature_request: Scrivi una richiesta di funzionalità
-      bug_report: Segnala un bug
-      discuss: "Discuti di %{product} con altri"
     intro:
       not_authorized: "L'introduzione è disponibile solo per gli utenti ospite."
       welcome: "Benvenuto!"

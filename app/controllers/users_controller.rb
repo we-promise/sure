@@ -90,8 +90,6 @@ class UsersController < ApplicationController
         redirect_to settings_preferences_path, notice: notice
       when "tools", "goals"
         redirect_to tools_onboarding_path
-      when "trial"
-        redirect_to trial_onboarding_path
       when "appearance"
         redirect_to settings_appearance_path, notice: notice
       when "ai_prompts"

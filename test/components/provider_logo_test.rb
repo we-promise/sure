@@ -1,41 +1,8 @@
 require "test_helper"
 
 class ProviderLogoTest < ViewComponent::TestCase
-  setup do
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    Setting.stubs(:brand_fetch_logo_size).returns(40)
-  end
-
-  test "lays the brand icon over the fallback when the provider has a domain" do
-    stub_metadata(domain: "example.com", logo_icon: "wallet", logo_text: "EX", logo_color: "#6b7280")
-
-    render_inline(ProviderLogo.new(provider_key: :example))
-
-    assert_selector "img[src='https://cdn.brandfetch.io/example.com/icon/fallback/404/w/40/h/40?c=test-client-id']"
-    assert_selector "img[data-controller='image-fallback'][data-action='error->image-fallback#remove']"
-    assert_no_selector "img[onerror]"
-    assert_selector "span[aria-hidden='true'] + img"
-  end
-
-  test "Apple Wallet uses the standard Apple domain logo" do
-    render_inline(ProviderLogo.new(provider_key: :financekit))
-
-    assert_selector "img[src='https://cdn.brandfetch.io/apple.com/icon/fallback/404/w/40/h/40?c=test-client-id']"
-    assert_selector "span[aria-hidden='true'] + img"
-  end
-
-  test "renders only the fallback when the provider has no domain" do
+  test "renders only the fallback" do
     stub_metadata(logo_icon: "wallet", logo_text: "EX", logo_color: "#6b7280")
-
-    render_inline(ProviderLogo.new(provider_key: :example))
-
-    assert_no_selector "img"
-    assert_selector "[aria-hidden='true'] svg"
-  end
-
-  test "renders only the fallback when Brandfetch is not configured" do
-    Setting.stubs(:brand_fetch_client_id).returns(nil)
-    stub_metadata(domain: "example.com", logo_icon: "wallet", logo_text: "EX", logo_color: "#6b7280")
 
     render_inline(ProviderLogo.new(provider_key: :example))
 
@@ -67,7 +34,7 @@ class ProviderLogoTest < ViewComponent::TestCase
     render_inline(ProviderLogo.new(provider_key: :example, class_name: "w-9 h-9 rounded-lg"))
 
     assert_selector "span.w-9.h-9.rounded-lg > span[aria-hidden='true']"
-    assert_selector "span.w-9.h-9.rounded-lg > img"
+    assert_no_selector "img"
   end
 
   private

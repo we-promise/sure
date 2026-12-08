@@ -4,6 +4,12 @@ require "base64"
 require "json"
 
 class LangfuseTracing
+  REQUIRED_ENV = %w[LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_HOST].freeze
+
+  def self.configured?(env: ENV)
+    REQUIRED_ENV.all? { |name| env[name].present? }
+  end
+
   def initialize(public_key:, secret_key:, host:, processor: nil, auto_flush: true)
     @provider = OpenTelemetry::SDK::Trace::TracerProvider.new
     @provider.add_span_processor(processor || OpenTelemetry::SDK::Trace::Export::BatchSpanProcessor.new(

@@ -9,16 +9,13 @@ zh-TW:
       auto_matches_label: 自動配對
       background_jobs_label: 背景工作
       api_key_label: API 金鑰
-      payment_label: 付款
       categories_label: 分類管理
-      feedback_label: 意見回饋
       general_section_title: 一般
       imports_label: 匯入紀錄
       exports_label: 匯出
       llm_usage_label: LLM 使用量
       logout: 登出
       merchants_label: 商家管理
-      providers_label: 供應商
       guides_label: 使用指南
       other_section_title: 更多
       preferences_label: 偏好設定
@@ -33,10 +30,8 @@ zh-TW:
       tags_label: 標籤
       transactions_section_title: 交易
       users_label: 使用者
-      whats_new_label: 更新日誌
       api_keys_label: API 金鑰
       appearance_label: 外觀
-      bank_sync_label: 銀行同步
       debug_label: 偵錯
     settings_nav_link_large:
       next: 下一步

@@ -9,16 +9,13 @@ uk:
       auto_matches_label: Автоматичне зіставлення
       background_jobs_label: Фонові завдання
       api_key_label: Ключі API
-      payment_label: Оплата
       categories_label: Категорії
-      feedback_label: Зворотний зв'язок
       general_section_title: Загальні
       imports_label: Імпорт
       exports_label: Експорт
       llm_usage_label: Використання LLM
       logout: Вийти
       merchants_label: Продавці
-      providers_label: Постачальники
       guides_label: Посібники
       other_section_title: Більше
       preferences_label: Уподобання
@@ -33,10 +30,8 @@ uk:
       tags_label: Теги
       transactions_section_title: Транзакції
       users_label: Користувачі
-      whats_new_label: Що нового
       api_keys_label: Ключі API
       appearance_label: Зовнішній вигляд
-      bank_sync_label: Синхронізація з банком
       debug_label: Відладка
       system_health_label: Стан системи
     settings_nav_link_large:

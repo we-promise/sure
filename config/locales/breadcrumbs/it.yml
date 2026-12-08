@@ -9,7 +9,6 @@ it:
     api_keys: Chiavi API
     appearance: Aspetto
     appearances: Aspetto
-    bank_sync: Sincronizzazione bancaria
     binance_items: Binance
     brex_items: Brex
     budget_categories: Categorie budget
@@ -55,15 +54,12 @@ it:
     onboardings: Configurazione iniziale
     other_assets: Altri asset
     other_liabilities: Altre passività
-    payments: Pagamenti
     pending_duplicate_merges: Revisione duplicati
-    plaid_items: Plaid
     plan: Piano
     preferences: Preferenze
     profile: Informazioni profilo
     profiles: Informazioni profilo
     properties: Proprietà
-    providers: Provider
     recurring_transactions: Ricorrenti
     registrations: Registrazione
     reports: Rapporti

@@ -9,7 +9,6 @@ class HoldingsController < ApplicationController
     # Every row shows its average cost; load them together, not per row.
     @current_holdings = @account.current_holdings.includes(:security).to_a
     Holding.preload_avg_costs(@current_holdings)
-    @trade_republic_categories = trade_republic_categories_for(@account)
   end
 
   def show
@@ -181,25 +180,6 @@ class HoldingsController < ApplicationController
 
   private
 
-    def trade_republic_categories_for(account)
-      provider = account.account_providers.includes(:provider).map(&:provider).find do |candidate|
-        candidate.is_a?(TradeRepublicAccount) && candidate.portfolio?
-      end
-      return if provider.blank?
-
-      values = provider.positions.group_by { |position| position["category"].presence || "brokerage" }
-      TradeRepublicClientCategories::ALL.index_with do |category|
-        positions = values.fetch(category, [])
-        {
-          count: positions.size,
-          value: positions.sum do |position|
-            quantity = position["quantity"].presence&.to_d || BigDecimal("0")
-            price = position["price"].presence&.to_d || BigDecimal("0")
-            quantity * price
-          end
-        }
-      end
-    end
     def set_holding
       @holding = Current.family.holdings
                    .joins(:account)

@@ -3,8 +3,6 @@ pl:
   admin:
     families:
       destroy:
-        family_has_active_subscription: Rodzina/grupa ma aktywną subskrypcję i nie
-          można jej usunąć, dopóki subskrypcja nie zostanie anulowana.
         family_has_users: Rodzina/grupa nadal ma użytkowników i nie można jej usunąć.
         success: Rodzina/grupa została usunięta.
     users:
@@ -55,16 +53,11 @@ pl:
           role: Rola
           role_all: Wszystkie role
           submit: Filtruj
-          trial_all: Wszystkie
-          trial_expiring_soon: Wygasa za 7 dni
-          trial_status: Status okresu próbnego
-          trial_trialing: W okresie próbnym
         invitations:
           delete: Usuń
           delete_all: Usuń wszystkie
           expires: Wygasa %{date}
           pending_label: Zaproszony (oczekuje)
-        no_subscription: Brak subskrypcji
         no_users: Nie znaleziono użytkowników.
         not_available: brak danych
         remove: Usuń użytkownika
@@ -107,10 +100,8 @@ pl:
           role: Rola
           session_count: Liczba sesji
           set_password: Ustaw nowe hasło
-          trial_ends_at: Koniec okresu próbnego
           user: Użytkownik
         title: Zarządzanie użytkownikami
-        trial_ends_at: Koniec okresu próbnego
         unnamed_family: Nienazwana rodzina/grupa
         unused_families:
           delete: Usuń nieużywaną rodzinę

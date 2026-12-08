@@ -1,21 +1,5 @@
 class Family < ApplicationRecord
-  has_many :financekit_items, dependent: :destroy
-  has_many :financekit_account_lineages, dependent: :destroy
-  has_many :financekit_conflicts, dependent: :destroy
-
-  include FioConnectable
-  include Syncable, AutoTransferMatchable, Subscribeable, VectorSearchable
-  include PlaidConnectable, SimplefinConnectable, LunchflowConnectable, AkahuConnectable, EnableBankingConnectable, TruelayerConnectable
-  include CoinbaseConnectable, BinanceConnectable, KrakenConnectable, CoinspotConnectable, CoinstatsConnectable, SnaptradeConnectable, MercuryConnectable, BrexConnectable, SophtronConnectable
-  include IndexaCapitalConnectable, IbkrConnectable, WiseConnectable
-  include UpConnectable
-  include MonobankConnectable
-  include Trading212Connectable
-  include TradeRepublicConnectable
-  include QuestradeConnectable
-  include RedbarkConnectable
-  include OnchainWalletConnectable
-  include SharesightConnectable
+  include Syncable, AutoTransferMatchable, VectorSearchable
   include AiPromptable
   include AiSettings
 
@@ -205,21 +189,6 @@ class Family < ApplicationRecord
     nil
   end
 
-  # Callers should still enqueue the normal family sync immediately. Plaid's
-  # refresh is asynchronous, and its polling chain schedules a distinct item
-  # sync after the cursor advances (or after the bounded polling fallback), so
-  # fresh transactions are imported even if the baseline family sync runs first.
-  def request_plaid_transactions_refreshes_later(source:)
-    enqueued_job = PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
-    return enqueued_job if enqueued_job
-
-    capture_plaid_refresh_enqueue_failure(source:, error_class: "ActiveJob::EnqueueError")
-    nil
-  rescue => error
-    capture_plaid_refresh_enqueue_failure(source:, error_class: error.class.name)
-    nil
-  end
-
   def custom_enabled_currencies?
     enabled_currencies.present?
   end
@@ -241,24 +210,6 @@ class Family < ApplicationRecord
   def secondary_enabled_currency_objects(extra: [])
     enabled_currency_objects(extra:).reject { |currency| currency.iso_code == primary_currency_code }
   end
-
-  def capture_plaid_refresh_enqueue_failure(source:, error_class:)
-    DebugLogEntry.capture(
-      category: "provider_sync",
-      level: "warn",
-      message: "Plaid transaction refresh could not be enqueued; continuing with normal sync",
-      source: source,
-      provider_key: "plaid",
-      family: self,
-      metadata: { error_class: error_class }
-    )
-  rescue => logging_error
-    Rails.logger.warn(
-      "Plaid refresh enqueue diagnostic failed: #{logging_error.class.name}"
-    )
-  end
-  private :capture_plaid_refresh_enqueue_failure
-
 
   def moniker_label
     case moniker.presence
@@ -350,19 +301,6 @@ class Family < ApplicationRecord
   def assigned_merchants
     merchant_ids = transactions.where.not(merchant_id: nil).pluck(:merchant_id).uniq
     Merchant.where(id: merchant_ids)
-  end
-
-  # Generates missing Brandfetch logos for provider merchants that have a
-  # website, so records that got their website before Brandfetch was configured
-  # self-heal (issue #2925). Returns the number of logos generated.
-  #
-  # Logos are cosmetic: a failure here must not fail the callers (post-sync
-  # rule application).
-  def backfill_provider_merchant_logos
-    ProviderMerchant.where(id: transactions.select(:merchant_id)).backfill_logos
-  rescue StandardError => e
-    Rails.logger.error("Failed to backfill provider merchant logos for family #{id}: #{e.message}")
-    0
   end
 
   def available_merchants

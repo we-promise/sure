@@ -8,16 +8,13 @@ hu:
       ai_prompts_label: MI promptok
       auto_matches_label: Automatikus egyeztetés
       api_key_label: API-kulcs
-      payment_label: Fizetés
       categories_label: Kategóriák
-      feedback_label: Visszajelzés
       general_section_title: Általános
       imports_label: Importálások
       exports_label: Exportálások
       llm_usage_label: LLM-használat
       logout: Kijelentkezés
       merchants_label: Kereskedők
-      providers_label: Szolgáltatók
       guides_label: Útmutatók
       other_section_title: Egyéb
       preferences_label: Preferenciák
@@ -31,10 +28,8 @@ hu:
       tags_label: Címkék
       transactions_section_title: Tranzakciók
       users_label: Felhasználók
-      whats_new_label: Újdonságok
       api_keys_label: API-kulcs
       appearance_label: Megjelenés
-      bank_sync_label: Banki szinkronizálás
     settings_nav_link_large:
       next: Következő
       previous: Vissza

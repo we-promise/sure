@@ -31,5 +31,3 @@ fr:
         no_valuation: TerraScoutX n'a renvoyé aucune valeur pour ce bien.
         location_mismatch: TerraScoutX a trouvé un bien avec un autre numéro de rue ou un autre code postal. Vérifiez l'adresse.
         insecure_url: TERRASCOUTX_URL doit utiliser https://.
-    truelayer:
-      description: Connectez-vous à votre banque britannique via TrueLayer

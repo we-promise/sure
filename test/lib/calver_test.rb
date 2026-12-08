@@ -18,7 +18,7 @@ class CalverTest < ActiveSupport::TestCase
     assert_equal Calver.new("2026.10.28"), Calver.from_release_tag("v2026.10.28")
   end
 
-  test "retains legacy release tags used in release highlights history" do
+  test "accepts pre-CalVer release tags" do
     [ "0.7.5", "0.7.5-hotfix.1", "0.7.6-alpha.10" ].each do |tag|
       version = Calver.from_release_tag("v#{tag}")
 

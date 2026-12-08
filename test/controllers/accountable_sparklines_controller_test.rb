@@ -146,25 +146,6 @@ class AccountableSparklinesControllerTest < ActionDispatch::IntegrationTest
     assert_includes requested_account_ids, accounts(:connected).id
   end
 
-  test "linked investment sparkline does not load full account records" do
-    AccountProvider.create!(
-      account: accounts(:investment),
-      provider: snaptrade_accounts(:fidelity_401k)
-    )
-
-    Rails.cache.clear
-
-    queries = capture_sql_queries do
-      get accountable_sparkline_url("investment")
-    end
-
-    assert_response :success
-    assert_match(/SELECT .*"accounts"\."id".*"account_providers"\."id" FROM "accounts"/, queries.join("\n"))
-    assert_empty queries.grep(/SELECT "accounts"\.\* FROM "accounts"/)
-    assert_empty queries.grep(/SELECT 1 AS one FROM "accounts".*JOIN "account_providers"/)
-    assert_empty queries.grep(/SELECT (DISTINCT )?"accounts"\."id" FROM "accounts" .*"accounts"\."accountable_type" =/)
-  end
-
   test "sparkline skips accounts excluded from reports" do
     accounts(:connected).update!(exclude_from_reports: true)
 

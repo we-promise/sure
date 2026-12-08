@@ -112,18 +112,6 @@ nl:
         confirm_disconnect:
           title: "Externe assistent loskoppelen?"
           body: "Hiermee worden de opgeslagen URL, het token en de agent-ID verwijderd en wordt overgeschakeld naar de ingebouwde assistent. U kunt later opnieuw koppelen door nieuwe inloggegevens in te voeren."
-      brand_fetch_settings:
-        description: "Voer het Client ID in dat door Brandfetch is verstrekt"
-        env_configured_message: "U heeft uw Brandfetch Client ID succesvol geconfigureerd via de omgevingsvariabele BRAND_FETCH_CLIENT_ID."
-        show_details: "(details tonen)"
-        setup_step_1_html: "Ga naar <a href=\"https://brandfetch.com/developers\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"underline\">brandfetch.com</a> en maak een gratis Brandfetch Developer-account aan."
-        setup_step_2_html: "Ga naar de pagina <a href=\"https://developers.brandfetch.com/dashboard/logo-api\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"underline\">Logo API</a>."
-        setup_step_3: "Tik op het oogpictogram onder het onderdeel \"Your Client ID\" om uw Client ID te tonen en plak het hieronder."
-        label: "Client ID"
-        placeholder: "Voer hier uw Client ID in"
-        title: "Brandfetch instellingen"
-        high_res_label: "Logo's in hoge resolutie inschakelen"
-        high_res_description: "Indien ingeschakeld, worden logo's opgehaald in een resolutie van 120x120 in plaats van 40x40. Dit geeft scherpere afbeeldingen op schermen met een hoge DPI."
       llm_provider_selector:
         title: "AI-provider"
         description: "Kies welk LLM de AI-chat, handelaarherkenning en PDF-verwerking aandrijft. Het categoriseren van transacties wordt hieronder apart geconfigureerd."
@@ -361,5 +349,3 @@ nl:
         market_data_sync_time_label: "Tijdstip import marktgegevens (UU:MM)"
         market_data_sync_time_description: "Geef het tijdstip op waarop de dagelijkse import van effectenprijzen moet worden uitgevoerd, bijvoorbeeld kort nadat uw belangrijkste beurs sluit."
         include_pending_label: "Transacties in afwachting opnemen"
-        include_pending_description: "Wanneer ingeschakeld, worden transacties in afwachting (niet-vereffende) geïmporteerd en automatisch afgestemd wanneer ze worden geboekt. Schakel uit als uw bank onbetrouwbare transacties in afwachting levert."
-        env_configured_message: "Deze instelling is uitgeschakeld omdat een provider omgevingsvariabele (SIMPLEFIN_INCLUDE_PENDING of PLAID_INCLUDE_PENDING) is ingesteld. Verwijder deze om deze instelling in te schakelen."

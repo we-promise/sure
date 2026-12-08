@@ -1,13 +1,6 @@
 ---
 en:
   pages:
-    feedback:
-      title: Feedback
-      heading: Leave feedback
-      description: Let us know if you have any specific feedback. Feel free to include links to videos or screenshots.
-      feature_request: Write a feature request
-      bug_report: File a bug report
-      discuss: "Discuss %{product} with others"
     intro:
       not_authorized: "Intro is only available to guest users."
       welcome: "Welcome!"
@@ -100,15 +93,6 @@ en:
         group_by_label: "Show flows by"
         group_by_category: "Category"
         group_by_account: "Account"
-        feedback_prompt: "Compare this chart with the original above and let us know if it looks different other than sorting."
-        positive: "Looks right"
-        negative: "Something looks wrong"
-        feedback_title: "Cash flow chart feedback"
-        feedback_loading: "Loading feedback form…"
-        feedback_unavailable: "Feedback isn't available right now. Please try again later."
-        feedback_thanks: "Thanks for helping improve the chart!"
-        feedback_privacy: "Your response is sent to PostHog. Describe the issue without account numbers, balances, or other private financial details."
-        feedback_submit: "Send feedback"
         sort_label: "Sort flows"
         sort_auto: "Auto"
         sort_ascending: "Smallest first"

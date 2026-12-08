@@ -946,40 +946,9 @@ class InvestmentStatement
       user ? scope.included_in_finances_for(user) : scope
     end
 
-    # The accounts #totals reads: the investment accounts, plus the cash
-    # account a broker settles their trades on when it keeps the cash in an
-    # account of its own. Trade Republic does: its Cash account is a
-    # depository account, and each trade's settlement there is linked to the
-    # Portfolio or Crypto account as a confirmed transfer
-    # (TradeRepublicAccount.settlement_account_ids_for). Taken as one scope,
-    # those settlements are internal, like a buy paid from an investment
-    # account's own cash, and money is counted where it enters or leaves the
-    # broker: a transfer between the Cash account and the user's bank. As on
-    # every account the totals read, a cash row counts only when it records
-    # a flow (Totals#recorded_flow_sql), so card payments and other unlinked
-    # rows on the Cash account are neither. Nor is a credit card or loan
-    # payment made from it: Totals is told which accounts settle trades, and
-    # leaves those payments out there (see Totals#recorded_flow_sql). Income
-    # the broker books there (dividends, interest) is read with it. The Cash
-    # account passes the same report and visibility filters as the investment
-    # accounts. A user who does not have it in their finances therefore gets
-    # the investment accounts alone, on which each settlement counts as a
-    # contribution or a withdrawal again.
-    #
-    # Only a provider that books trade settlements this way is followed, not
-    # every account of the same connection: a bank connection with a checking
-    # and a brokerage account would otherwise make every deposit from that
-    # checking account internal, and it would never be counted.
+    # The accounts #totals reads.
     def totals_account_ids
-      @totals_account_ids ||= (investment_account_ids + settlement_account_ids).uniq
-    end
-
-    def settlement_account_ids
-      @settlement_account_ids ||= if investment_account_ids.empty?
-        []
-      else
-        report_accounts.where(id: TradeRepublicAccount.settlement_account_ids_for(investment_account_ids)).pluck(:id)
-      end
+      investment_account_ids
     end
 
     def totals_query(account_ids:, date_range:)
@@ -987,9 +956,7 @@ class InvestmentStatement
         return Totals.new(family, account_ids: account_ids, date_range: date_range).call
       end
 
-      # Which of those accounts settle trades changes what Totals counts
-      # (see Totals#recorded_flow_sql), so it is part of the key too.
-      account_ids_hash = Digest::MD5.hexdigest("#{account_ids.sort.join(",")}|#{settlement_account_ids.sort.join(",")}")
+      account_ids_hash = Digest::MD5.hexdigest(account_ids.sort.join(","))
 
       Rails.cache.fetch([
         "investment_statement", "totals_query/v3", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, family.currency,
@@ -997,7 +964,7 @@ class InvestmentStatement
         # A rate stored later can complete totals that left an amount out.
         ExchangeRate.updated_at_version,
         transfers_version(account_ids)
-      ]) { Totals.new(family, account_ids: account_ids, settlement_account_ids: settlement_account_ids, date_range: date_range).call }
+      ]) { Totals.new(family, account_ids: account_ids, date_range: date_range).call }
     end
 
     # Contributions and withdrawals depend on which transactions a confirmed

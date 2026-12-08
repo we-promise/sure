@@ -81,17 +81,3 @@ zh-TW:
             title: 準備好後再連線您的代理程式。
             body: 這會為您的帳號保持 AI 開啟。當您的家庭設定為外部聊天時，對話會在同一個聊天介面中使用您設定的外部助手，而不是 %{product_name} 的內建助手。%{product_name} 仍作為您資料的主要記錄系統，負責匯入、分類及其他流程。您的代理程式可以透過 MCP 或 sure-cli 與其互動；如需連線，請前往「設定 → MCP」。這項選擇不會設定聊天服務，也不會建立、變更或移除任何連線。
       submit: 下一步
-    trial:
-      title: 試用 Sure 45 天
-      data_deletion: 到時候資料會被刪除
-      description_html: 從今天開始，您可以深入體驗產品。<br/>如果您喜歡，可以自行代管，或是參與貢獻，繼續在這裡使用。
-      try_button: 試用 Sure 45 天
-      continue_trial: 繼續試用
-      upgrade: 升級
-      how_it_works: 運作方式
-      today: 今天
-      today_description: 您可以在我們的 AWS 上免費使用 Sure 45 天。
-      in_40_days: 40 天後（%{date}）
-      in_40_days_description: 我們會提醒您匯出資料。
-      in_45_days: 45 天後（%{date}）
-      in_45_days_description: 我們會刪除您的資料。想繼續在這裡使用 Sure，歡迎參與貢獻！

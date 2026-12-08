@@ -110,10 +110,6 @@ module AccountsHelper
       # (this partial renders with skip_digest: true, so the template digest
       # would not otherwise reflect the change).
       Current.user&.always_expanded_account_groups&.sort,
-      # Brandfetch logo URLs carry the client id and the logo size, so
-      # changing either in Settings must bust the cached sidebar too.
-      Digest::SHA256.hexdigest(Setting.brand_fetch_client_id.to_s),
-      Setting.brand_fetch_logo_size,
       # Changing the account order, or dragging an account in the manual
       # order, must re-render the sidebar right away rather than after the
       # 12h expiry.
@@ -124,9 +120,7 @@ module AccountsHelper
 
   # Where the icon shown for the account comes from, for the account form.
   def account_logo_caption(account)
-    key = if account.logo_brandfetch? && account.brandfetch_logo_url then "brandfetch"
-    elsif account.stored_logo_url then account.logo_source || "uploaded"
-    elsif account.brandfetch_logo_url then "brandfetch"
+    key = if account.stored_logo_url then account.logo_source || "uploaded"
     else "none"
     end
 
@@ -136,8 +130,7 @@ module AccountsHelper
 
   LogoOption = Data.define(:source, :src, :label, :detail, :title, :current)
 
-  # Tiles of the logo picker: the icons found for the domain, the stored logo
-  # while Brandfetch is shown instead, and Brandfetch when configured.
+  # Tiles of the logo picker: the icons found for the domain.
   # `source` is what Account#choose_logo receives when the form is saved.
   def account_logo_options(account, candidates)
     shows_stored = account.logo_automatic?
@@ -151,16 +144,6 @@ module AccountsHelper
         title: icon.name,
         current: shows_stored && account.stored_logo?(icon.key, body: icon.body)
       )
-    end
-
-    if !shows_stored && account.stored_logo_url
-      options.unshift(LogoOption.new(source: "stored", src: account.stored_logo_url, label: t("accounts.logo_options.stored"),
-                                     detail: nil, title: nil, current: false))
-    end
-
-    if account.brandfetch_logo_url
-      options << LogoOption.new(source: "brandfetch", src: account.brandfetch_logo_url, label: t("accounts.logo_options.sources.brandfetch"),
-                                detail: nil, title: nil, current: !shows_stored || !account.logo.attached?)
     end
 
     options

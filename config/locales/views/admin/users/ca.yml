@@ -12,16 +12,11 @@ ca:
           role: Rol
           role_all: Tots els rols
           submit: Filtra
-          trial_all: Tots
-          trial_expiring_soon: Caduca en 7 dies
-          trial_status: Estat de la prova
-          trial_trialing: En prova
         invitations:
           delete: Elimina
           delete_all: Elimina-ho tot
           expires: Caduca %{date}
           pending_label: Convidat (pendent)
-        no_subscription: Sense subscripció
         no_users: No s'han trobat usuaris.
         not_available: n/d
         role_descriptions:
@@ -47,7 +42,6 @@ ca:
           never: Mai
           role: Rol
           session_count: Nombre de sessions
-          trial_ends_at: Fi de la prova
           user: Usuari
           family: Família / Grup
           keep_current_family: Mantén la família/grup actual
@@ -59,7 +53,6 @@ ca:
           password_placeholder: Deixa-ho en blanc per mantenir l'actual
           actions: Accions
         title: Gestió d'usuaris
-        trial_ends_at: Fi de la prova
         unnamed_family: Família/grup sense nom
         you: "(Tu)"
         family_monikers:
@@ -121,6 +114,5 @@ ca:
         submit: Elimina l'usuari permanentment
     families:
       destroy:
-        family_has_active_subscription: La família/grup té una subscripció activa i no es pot eliminar fins que no es cancel·li la subscripció.
         family_has_users: La família/grup encara té usuaris i no es pot eliminar.
         success: Família/grup eliminada correctament.

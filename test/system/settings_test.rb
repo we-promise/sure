@@ -9,8 +9,6 @@ class SettingsTest < ApplicationSystemTestCase
       [ "Accounts", accounts_path ]
     ]
 
-    @settings_links << [ "Bank sync", settings_providers_path ] if @user.admin?
-
     @settings_links += [
       [ "Preferences", settings_preferences_path ],
       [ "Profile Info", settings_profile_path ],
@@ -19,9 +17,7 @@ class SettingsTest < ApplicationSystemTestCase
       [ "Tags", tags_path ],
       [ "Rules", rules_path ],
       [ "Merchants", family_merchants_path ],
-      [ "Guides", settings_guides_path ],
-      [ "What's new", changelog_path ],
-      [ "Feedback", feedback_path ]
+      [ "Guides", settings_guides_path ]
     ]
 
     # Add admin settings if user is admin

@@ -2,65 +2,6 @@
 pt-BR:
   admin:
     system_health:
-      hosted_usage:
-        loading: Carregando uso do serviço hospedado…
-        title: Uso do serviço hospedado
-        snapshot: Instantâneo do banco de dados (somente leitura) de %{time}
-        summary:
-          trial_households_count: Famílias em teste (últimos 30 dias)
-          trial_members_count: Contas de membros atualmente em teste
-          trials_expiring_soon_count: Testes que expiram nos próximos 7 dias
-          cleanup_eligible_count: Famílias elegíveis para limpeza
-          active_supporter_households_count: Famílias apoiadoras ativas (local)
-          supporter_subscription_count: Registros de assinatura vinculados ao Stripe
-        summary_help: Os totais de teste abrangem as assinaturas registradas nos últimos 30 dias. Os totais de testes expirando, de limpeza e de apoiadores abrangem todos os registros atuais correspondentes, sem os limites das tabelas.
-        limitations_title: O que estes números podem nos dizer
-        limitations: As tabelas atuais não armazenam o histórico completo de testes, pagamentos ou atividade de sessões. A criação de assinaturas pode refletir importações. Contas de membros não são pessoas únicas verificadas. Esta tela não altera nenhum dado de família ou de assinatura. As redefinições da demo compartilhada removem famílias e sessões antigas, então o histórico de visitantes não pode ser reconstruído.
-        trials:
-          title: Famílias em teste recentes
-          description: Assinaturas registradas desde %{date} que mantêm uma data de fim do teste, incluindo testes convertidos. Mostrando até %{limit} famílias.
-          sessions_help: As sessões são registros de login armazenados de usuários habilitados, não usuários online no momento nem visitas. Sair da conta exclui um registro. O horário de criação mais recente não indica quando o usuário foi visto pela última vez.
-          empty: Nenhuma família em teste registrada neste período
-        cleanup:
-          title: Elegibilidade para limpeza
-          description: "Corresponde ao escopo de limpeza existente: uma assinatura pausada ou em teste encerrada há mais de 14 dias, ou nenhuma assinatura e uma família criada há mais de 45 + 14 dias. Mostrando até %{limit} famílias."
-          eligibility_help: Logins recentes não impedem a correspondência. A elegibilidade não confirma a exclusão; 90 dias é o prazo de retenção do arquivo, não o limite para a limpeza de testes.
-          disabled: A limpeza agendada de testes fica desativada fora do modo gerenciado. Estas são apenas correspondências de escopo.
-          empty: Nenhuma família corresponde ao escopo de limpeza
-          reasons:
-            expired_trial_grace_elapsed: Teste encerrado; carência de 14 dias esgotada
-            no_subscription_grace_elapsed: Sem assinatura; 45 + 14 dias decorridos
-        supporters:
-          title: Status local dos apoiadores
-          description: Registros de assinatura locais atuais com IDs de cliente e de assinatura no formato do Stripe; a assinatura sintética da demo fica de fora. Os status não confirmam pagamentos recebidos nem datas do primeiro pagamento. Nenhuma requisição é feita ao Stripe.
-          empty: Nenhum registro de assinatura vinculado ao Stripe
-        columns:
-          household: ID da família
-          recorded_at: Registro da assinatura
-          trial_ends_at: Fim do teste
-          status: Status atual
-          members: Contas de membros
-          retained_sessions: Sessões de login armazenadas
-          recent_sessions: Sessões armazenadas criadas nos últimos 30 dias
-          latest_session: Último login armazenado
-          cleanup_eligible: Elegível para limpeza
-          cleanup_reason: Motivo
-          subscription_rows: Registros de assinatura
-        statuses:
-          unknown: Desconhecida
-          incomplete: Incompleta
-          incomplete_expired: Incompleta, expirada
-          trialing: Em teste
-          active: Ativa
-          past_due: Em atraso
-          canceled: Cancelada
-          unpaid: Não paga
-          paused: Pausada
-          no_subscription: Sem assinatura
-        not_recorded: Não registrado
-        eligible: Elegível
-        not_eligible: Não elegível
-        synthetic_demo: Demo sintética
       push_notifications:
         send_test: Enviar notificação push de teste
         queueing: Enfileirando…
@@ -113,41 +54,11 @@ pt-BR:
           configured: Configurado
           not_configured: Não configurado
           incomplete: Configuração incompleta
-          disabled: Desativado neste processo
-          not_checked: Não verificado
-        notes:
-          environment_disabled: A integração carregada está desativada neste ambiente Rails.
-          explicitly_disabled: SKYLIGHT_ENABLED desativa explicitamente a instrumentação.
-          self_hosted_checkout_disabled: O checkout de assinaturas e o portal de cobrança ficam desativados no modo auto-hospedado. Os webhooks do Stripe ainda podem ser configurados; os IDs de preço do checkout não são necessários aqui.
-          browser_analytics_disabled: A análise de dados no navegador está desativada neste ambiente. Isso não desativa o cliente de servidor configurado separadamente.
-          shared_feedback_configured: O feedback auto-hospedado tem um projeto próprio incluído e é ativado pela configuração dele. Ele não exige uma POSTHOG_KEY do operador. A recusa (opt-out) no navegador e a disponibilidade do SDK não são verificadas.
-          shared_feedback_disabled: O projeto separado de feedback auto-hospedado está desativado pela configuração de feedback ou de ambiente. Isso não desativa a análise de dados do próprio operador.
-          production_only: Pela configuração atual da aplicação, esta integração só é usada em produção.
         services:
           langfuse:
             title: Langfuse
             description: Rastreamento de IA e relatórios de avaliação opcionais. Esta verificação não envia rastros nem requisições de avaliação.
-            guidance: Defina LANGFUSE_PUBLIC_KEY e LANGFUSE_SECRET_KEY juntas. LANGFUSE_HOST é opcional. Reinicie os serviços afetados depois de alterar essas configurações.
-          sentry:
-            title: Sentry
-            description: Relatórios opcionais de erros e desempenho. O inicializador atual ativa os relatórios apenas em produção.
-            guidance: Defina SENTRY_DSN e reinicie os serviços afetados. Esta verificação analisa a configuração do SDK carregado sem capturar erros nem enviar eventos.
-          skylight:
-            title: Skylight
-            description: Instrumentação opcional de desempenho da aplicação. A presença da configuração não confirma que o agente está em execução ou enviando dados.
-            guidance: Defina SKYLIGHT_AUTHENTICATION e confirme que o Skylight está carregado no ambiente Rails desejado. SKYLIGHT_ENABLED=false desativa a instrumentação; a flag sozinha não carrega a gem. Reinicie após as alterações.
-          stripe:
-            title: Stripe
-            description: Cobrança de assinaturas e webhooks de pagamento opcionais. Esta verificação não cria um cliente do Stripe, não valida credenciais nem faz requisições de pagamento.
-            guidance: Defina STRIPE_SECRET_KEY e STRIPE_WEBHOOK_SECRET juntas. O checkout de assinaturas gerenciadas também precisa de STRIPE_MONTHLY_PRICE_ID e STRIPE_ANNUAL_PRICE_ID.
-          posthog:
-            title: PostHog
-            description: Análise de dados opcional do próprio operador, usando a configuração carregada na inicialização. Estar configurado não significa que um usuário consentiu com a análise de dados.
-            guidance: Defina POSTHOG_KEY e um POSTHOG_HOST não vazio, ou deixe o host sem definir para usar o padrão. A análise de dados no navegador exige produção ou POSTHOG_DEVELOPMENT_ENABLED em desenvolvimento. POSTHOG_FEEDBACK_ENABLED controla o feedback auto-hospedado separado, não a análise de dados do operador.
-          logtail:
-            title: Logtail
-            description: Encaminhamento opcional de logs de produção. Quando não está configurado, a aplicação continua registrando os logs na saída padrão.
-            guidance: Defina LOGTAIL_API_KEY e LOGTAIL_INGESTING_HOST juntas e reinicie os serviços afetados. Esta verificação não emite nenhum log de teste.
+            guidance: "Defina LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY e LANGFUSE_HOST para sua própria instância do Langfuse. Reinicie os serviços afetados após alterar essas configurações."
       configuration:
         description: Configuração visível para este processo web. Estas verificações não enviam e-mails, não contatam provedores nem enviam ou baixam arquivos. Configurado significa que as configurações estão presentes, não que o envio, o acesso aos provedores ou o acesso ao armazenamento foram verificados.
         statuses:
@@ -221,7 +132,6 @@ pt-BR:
       show:
         title: Saúde do sistema
         tabs:
-          hosted_usage: Uso
           background_jobs: Tarefas
           ai: IA
           configuration: Configuração

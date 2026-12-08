@@ -69,10 +69,6 @@ zh-TW:
         navigate: 前往
         close: 關閉
       method_selector:
-        connected_entry: 連結帳戶
-        connected_entry_eu: 連結歐盟 (EU) 帳戶
-        link_with_provider: 與 %{provider} 連結
-        lunchflow_entry: 連結 Lunch Flow 帳戶
         manual_entry: 輸入帳戶餘額
         title: 您想如何新增？
       title: 您想新增什麼內容？
@@ -186,25 +182,6 @@ zh-TW:
       eu: 歐洲
       in: 印度
       generic: 一般
-    confirm_unlink:
-      title: 解除帳戶與供應商的連結？
-      description_html: 您即將解除 <strong>%{account_name}</strong> 與 <strong>%{provider_name}</strong> 的連結。解除後這個帳戶會改為手動管理。
-      warning_title: 這代表什麼
-      warning_no_sync: 帳戶將不再與您的供應商自動同步
-      warning_manual_updates: 您將需要手動新增交易並更新餘額
-      warning_transactions_kept: 所有現有的交易和餘額紀錄將會保留
-      warning_can_delete: 解除連結後，您就可以視需要刪除這個帳戶
-      confirm_button: 確認並解除連結
-    unlink:
-      success: 帳戶連結已成功解除。此帳戶現在改為手動管理。
-      not_linked: 帳戶未與任何供應商連結
-      error: 解除連結失敗：%{error}
-      generic_error: 發生未預期的錯誤。請再試一次。
-    select_provider:
-      title: 選擇要連結的供應商
-      description: 選擇您想用來連結 %{account_name} 的供應商
-      already_linked: 帳戶已經與供應商連結
-      no_providers: 目前未設定任何供應商
   email_confirmations:
     new:
       invalid_token: 無效或已過期的驗證連結。

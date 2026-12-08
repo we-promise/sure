@@ -1,13 +1,6 @@
 ---
 es:
   pages:
-    feedback:
-      title: Comentarios
-      heading: Deja tus comentarios
-      description: Cuéntanos si tienes algún comentario concreto. No dudes en incluir enlaces a vídeos o capturas de pantalla.
-      feature_request: Escribir una petición de funcionalidad
-      bug_report: Informar de un error
-      discuss: Comenta %{product} con otras personas
     intro:
       not_authorized: La introducción solo está disponible para usuarios invitados.
       welcome: ¡Bienvenido!
@@ -100,15 +93,6 @@ es:
         group_by_label: Mostrar flujos por
         group_by_category: Categoría
         group_by_account: Cuenta
-        feedback_prompt: Compara este gráfico con el original de arriba y avísanos si se ve distinto, aparte del orden.
-        positive: Se ve bien
-        negative: Algo no cuadra
-        feedback_title: Comentarios sobre el gráfico de flujo de caja
-        feedback_loading: Cargando el formulario de comentarios…
-        feedback_unavailable: Los comentarios no están disponibles ahora mismo. Inténtalo de nuevo más tarde.
-        feedback_thanks: "¡Gracias por ayudar a mejorar el gráfico!"
-        feedback_privacy: Tu respuesta se envía a PostHog. Describe el problema sin números de cuenta, saldos ni otros datos financieros privados.
-        feedback_submit: Enviar comentarios
         sort_label: Ordenar flujos
         sort_auto: Automático
         sort_ascending: De menor a mayor
