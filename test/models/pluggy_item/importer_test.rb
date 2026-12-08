@@ -168,9 +168,10 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
 
     reserved = @pluggy_item.pluggy_accounts.find_by!(account_id: "reserved-res-1")
-    assert_equal "Cofrinho da virada", reserved.name
+    assert_equal "#{@pluggy_item.name} · Cofrinho da virada", reserved.name
     assert_equal 50.5, reserved.current_balance
-    assert_equal "depository", reserved.suggested_setup_account_type
+    assert_equal "Depository", reserved.suggested_accountable_type
+    assert_equal "savings", reserved.suggested_depository_subtype
     assert_not @pluggy_item.pluggy_accounts.exists?(account_id: "reserved-res-empty"), "an empty, unnamed reservation is not an account"
     assert_equal 100.0, @pluggy_item.pluggy_accounts.find_by!(account_id: "acc-mp").current_balance, "the bank account keeps its available balance"
 

@@ -55,28 +55,24 @@ class PluggyAccount < ProviderAccount
     accountable_type == "Loan" ? -balance : balance
   end
 
-  # Default account-type option for the "Set up your Pluggy accounts" wizard.
-  # Maps Pluggy's raw `account_type` (e.g. "credit_card", "depository",
-  # "investment", "loan", "real_estate", "mortgage") to one of the option
-  # strings PluggyItemsController#complete_account_setup reads and
-  # infer_accountable_type understands — depository / credit_card / loan /
-  # investment / other_asset — so each wizard row's <select> pre-selects a
-  # sane value. Tolerant substring match so unknown upstream types still get a
-  # default instead of blocking setup.
-  def suggested_setup_account_type
-    s = account_type.to_s.downcase
-    return "credit_card" if s.include?("credit")
-    return "loan"        if s.include?("loan") || s.include?("mortgage")
-    return "investment"  if s.include?("invest")
-    return "other_asset" if s.include?("real_estate") || s.include?("property") || s.include?("asset")
-    "depository"
+  # The account type the setup wizard starts this account on, from Pluggy's
+  # own type: CREDIT is a credit card and BANK a bank account. The match is
+  # loose, so a type Pluggy adds later still gets a default.
+  def suggested_accountable_type
+    type = account_type.to_s.downcase
+    return "CreditCard" if type.include?("credit")
+    return "Loan" if type.include?("loan") || type.include?("mortgage")
+    return "Investment" if type.include?("invest")
+
+    "Depository"
   end
 
   # The depository subtype Pluggy's own subtype names: "savings" for a
-  # SAVINGS_ACCOUNT, "checking" for a CHECKING_ACCOUNT, nil otherwise.
+  # SAVINGS_ACCOUNT and for money a bank account sets aside, "checking" for
+  # a CHECKING_ACCOUNT, nil otherwise.
   def suggested_depository_subtype
     case (raw_payload.presence || {})["subtype"].to_s.upcase
-    when "SAVINGS_ACCOUNT" then "savings"
+    when "SAVINGS_ACCOUNT", "RESERVED_BALANCE" then "savings"
     when "CHECKING_ACCOUNT" then "checking"
     end
   end

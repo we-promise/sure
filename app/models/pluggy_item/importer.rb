@@ -313,8 +313,9 @@ class PluggyItem::Importer
     # is reported under the account's bankData.reservedBalances, and on Open
     # Finance it is not part of the account's `balance`, which is only what is
     # available (docs.pluggy.ai, accounts). Each reserved balance with a name or
-    # money in it becomes an account of its own, set up as savings, whose
-    # balance is the reserved amount. Pluggy reports no movements for them. One
+    # money in it becomes an account of its own, offered in the setup wizard
+    # as savings, whose balance is the reserved amount. Pluggy reports no
+    # movements for them. One
     # no longer reported under its account is set to zero rather than left at
     # its last amount; nothing is zeroed when the account itself is missing,
     # or the login needs the user (an expired consent lists no accounts).
@@ -346,7 +347,9 @@ class PluggyItem::Importer
 
       {
         "id" => account_id,
-        "name" => reserved["name"].presence || I18n.t("pluggy_items.reserved_balance_name", account: acc["name"]),
+        # Named after the connection, which names the bank even when Pluggy
+        # reports none.
+        "name" => "#{@pluggy_item.name} · #{reserved['name'].presence || I18n.t('pluggy_items.reserved_balance_name', account: acc['name'])}",
         "type" => "BANK",
         "subtype" => "RESERVED_BALANCE",
         "balance" => amount,
