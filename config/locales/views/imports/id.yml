@@ -146,7 +146,7 @@ id:
         no_security_provider_warning: Penyedia harga sekuritas belum dikonfigurasi. Impor perdagangan Anda tetap berfungsi, tetapi Sure tidak akan mengisi riwayat harga secara otomatis. Buka pengaturan untuk mengonfigurasinya.
         date_format_label: Format tanggal
         apply_configuration: Terapkan konfigurasi
-        activity_hint: "Baris bertanda Dividen, Bunga, atau Biaya diimpor menggunakan kolom jumlah sebagai nilainya. Baris Beli dan Jual tetap menggunakan kuantitas dan harga, dan labelnya menentukan arah transaksi. Pengaturan tanda kuantitas hanya berlaku untuk baris tanpa label aktivitas."
+        activity_hint: "Baris bertanda Dividend, Interest, atau Fee diimpor menggunakan kolom jumlah sebagai nilainya. Baris Buy dan Sell tetap menggunakan kuantitas dan harga, dan labelnya menentukan arah transaksi. Pengaturan tanda kuantitas hanya berlaku untuk baris tanpa label aktivitas."
         activity_label: "Jenis aktivitas"
         amount_label: "Jumlah"
       category_import:
