@@ -27,59 +27,49 @@
 
     <% holdings = investment_statement.top_holdings(limit: 5) %>
     <% if holdings.any? %>
-      <div class="bg-container-inset rounded-xl p-1 mx-4 overflow-x-auto">
-        <div class="rounded-lg shadow-border-xs bg-container overflow-hidden">
-        <table class="w-full">
-          <thead class="bg-container-inset">
-            <tr class="uppercase text-xs font-medium text-secondary">
-              <th class="px-4 py-2 text-left font-medium"><%= t(".holding") %></th>
-              <th class="px-4 py-2 text-right font-medium"><%= t(".weight") %></th>
-              <th class="px-4 py-2 text-right font-medium"><%= t(".value") %></th>
-              <th class="px-4 py-2 text-right font-medium"><%= t(".return") %></th>
-            </tr>
-          </thead>
-          <tbody class="font-medium text-sm">
-            <% holdings.each_with_index do |holding, idx| %>
-              <tr class="<%= idx < holdings.size - 1 ? "table-divider" : "" %>">
-                <td class="p-4">
-                  <div class="flex items-center gap-3">
-                    <% if holding.security.logo_url.present? %>
-                      <img src="<%= holding.security.logo_url %>" alt="<%= holding.ticker %>" class="w-8 h-8 rounded-full border border-secondary">
-                    <% else %>
-                      <div class="w-8 h-8 rounded-full bg-container-inset flex items-center justify-center text-xs font-medium text-secondary">
-                        <%= holding.ticker.to_s.first(2).presence || "—" %>
-                      </div>
-                    <% end %>
-                    <div class="max-w-32">
-                      <p class="font-medium truncate"><%= holding.ticker %></p>
-                      <p class="text-xs text-secondary"><%= truncate(holding.name, length: 20) %></p>
-                    </div>
-                  </div>
-                </td>
-
-                <td class="p-4 text-right text-secondary privacy-sensitive">
-                  <%= number_to_percentage(holding.weight || 0, precision: 1) %>
-                </td>
-
-                <td class="p-4 text-right privacy-sensitive">
-                  <%= format_money(holding.amount_money) %>
-                </td>
-
-                <td class="p-4 text-right">
-                  <% if holding.trend %>
-                    <span class="privacy-sensitive" style="color: <%= holding.trend.color %>">
-                      <%= holding.trend.percent_formatted %>
-                    </span>
-                  <% else %>
-                    <span class="text-secondary">-</span>
-                  <% end %>
-                </td>
-              </tr>
+      <%= render DS::Table.new(rows: holdings, inset: true, label: t(".top_holdings_label"), class: "@container mx-4") do |table| %>
+        <% table.with_column(t(".holding"), row_header: true) do |holding| %>
+          <div class="flex items-center gap-3">
+            <% if holding.security.logo_url.present? %>
+              <img src="<%= holding.security.logo_url %>" alt="<%= holding.ticker %>" class="w-8 h-8 shrink-0 rounded-full border border-secondary">
+            <% else %>
+              <div class="w-8 h-8 shrink-0 rounded-full bg-container-inset flex items-center justify-center text-xs font-medium text-secondary">
+                <%= holding.ticker.to_s.first(2).presence || "—" %>
+              </div>
             <% end %>
-          </tbody>
-        </table>
-        </div>
-      </div>
+            <div class="max-w-32">
+              <p class="font-medium truncate"><%= holding.ticker %></p>
+              <p class="text-xs text-secondary">
+                <%= truncate(holding.name, length: 20) %>
+                <span class="@md:hidden whitespace-nowrap privacy-sensitive">· <span class="sr-only"><%= t(".weight") %></span> <%= number_to_percentage(holding.weight || 0, precision: 1) %></span>
+              </p>
+            </div>
+          </div>
+        <% end %>
+        <% table.with_column(t(".weight"), numeric: true, hide_below: :md, class: "font-medium text-secondary privacy-sensitive") do |holding| %>
+          <%= number_to_percentage(holding.weight || 0, precision: 1) %>
+        <% end %>
+        <% table.with_column(t(".value"), numeric: true, class: "font-medium privacy-sensitive") do |holding| %>
+          <%= format_money(holding.amount_money) %>
+          <p class="@md:hidden text-xs">
+            <span class="sr-only"><%= t(".return") %></span>
+            <% if holding.trend %>
+              <span style="color: <%= holding.trend.color %>"><%= holding.trend.percent_formatted %></span>
+            <% else %>
+              <span class="text-secondary">-</span>
+            <% end %>
+          </p>
+        <% end %>
+        <% table.with_column(t(".return"), numeric: true, hide_below: :md, class: "font-medium") do |holding| %>
+          <% if holding.trend %>
+            <span class="privacy-sensitive" style="color: <%= holding.trend.color %>">
+              <%= holding.trend.percent_formatted %>
+            </span>
+          <% else %>
+            <span class="text-secondary">-</span>
+          <% end %>
+        <% end %>
+      <% end %>
     <% end %>
 
     <%# Investment Activity Summary %>

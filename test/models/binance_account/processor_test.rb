@@ -87,6 +87,160 @@ class BinanceAccount::ProcessorTest < ActiveSupport::TestCase
     assert_in_delta 1000.0, @account.balance, 0.01
   end
 
+  test "imports spot trades quoted in EUR and USDC" do
+    @family.update!(currency: "USD")
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ] })
+
+    provider = mock
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    provider.stubs(:get_all_p2p_trades).returns([])
+    provider.stubs(:get_futures_trades).returns([])
+    provider.stubs(:get_spot_trades).returns([])
+    provider.stubs(:get_historical_price).with("EURUSDT", anything).returns("1.1")
+
+    trade = ->(id) {
+      { "id" => id, "time" => 1.hour.ago.to_i * 1000, "qty" => "0.01", "price" => "10000.0", "quoteQty" => "100.0",
+        "commission" => "0", "commissionAsset" => "BTC", "isBuyer" => true }
+    }
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "BTCEUR" }.returns([ trade.call(7) ])
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "BTCUSDC" }.returns([ trade.call(8) ])
+
+    Security.create!(ticker: "CRYPTO:BTC", name: "Bitcoin", price_provider: "binance_public")
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert_equal(-110, @account.entries.find_by!(external_id: "binance_spot_BTCEUR_7").amount)
+    assert_equal(-100, @account.entries.find_by!(external_id: "binance_spot_BTCUSDC_8").amount)
+  end
+
+  test "retries an unconverted trade from its ID after its window has passed" do
+    @family.update!(currency: "USD")
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ] })
+
+    provider = mock
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    provider.stubs(:get_all_p2p_trades).returns([])
+    provider.stubs(:get_futures_trades).returns([])
+    provider.stubs(:get_spot_trades).returns([])
+    eur_trade = { "id" => 7, "time" => 1.hour.ago.to_i * 1000, "qty" => "0.01", "price" => "10000.0", "quoteQty" => "100.0",
+                  "commission" => "0", "commissionAsset" => "BTC", "isBuyer" => true }
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "BTCEUR" }.returns([ eur_trade ])
+    provider.stubs(:get_historical_price).returns(nil)
+    provider.stubs(:get_spot_price).returns(nil)
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    Security.create!(ticker: "CRYPTO:BTC", name: "Bitcoin", price_provider: "binance_public")
+
+    BinanceAccount::Processor.new(@ba).process
+
+    payload = @ba.reload.raw_transactions_payload
+    assert_not @account.entries.exists?(external_id: "binance_spot_BTCEUR_7")
+    assert_nil payload.dig("spot", "BTCEUR")
+    assert_equal 7, payload.dig("retry_from_ids", "spot", "BTCEUR")
+    assert DebugLogEntry.where(provider_key: "binance").exists?
+
+    # Days later, the default 24-hour window no longer covers the trade.
+    travel 3.days
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "BTCEUR" }.returns([])
+    provider.expects(:get_spot_trades).with("BTCEUR", limit: 1000, from_id: 7, start_time: nil, end_time: nil).returns([ eur_trade ])
+    provider.stubs(:get_historical_price).with("EURUSDT", anything).returns("1.1")
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert_equal(-110, @account.entries.find_by!(external_id: "binance_spot_BTCEUR_7").amount)
+    payload = @ba.reload.raw_transactions_payload
+    assert_equal [ 7 ], payload.dig("spot", "BTCEUR").map { |trade| trade["id"] }
+    assert_empty payload.dig("retry_from_ids", "spot")
+  end
+
+  test "an unconverted trade stops only its pair, whose symbol stays probed" do
+    @family.update!(currency: "USD")
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "ETH", "total" => "1" }, { "symbol" => "SOL", "total" => "1" } ] })
+
+    provider = mock
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    provider.stubs(:get_all_p2p_trades).returns([])
+    provider.stubs(:get_futures_trades).returns([])
+    provider.stubs(:get_spot_trades).returns([])
+    trade = ->(id) {
+      { "id" => id, "time" => 1.hour.ago.to_i * 1000, "qty" => "1", "price" => "0.05", "quoteQty" => "0.05",
+        "commission" => "0", "commissionAsset" => "USDT", "isBuyer" => true }
+    }
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "ETHBTC" }.returns([ trade.call(5) ])
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "SOLUSDT" }.returns([ trade.call(9) ], [])
+    provider.stubs(:get_historical_price).returns(nil)
+    provider.stubs(:get_spot_price).returns(nil)
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert @account.entries.exists?(external_id: "binance_spot_SOLUSDT_9")
+    assert_not @account.entries.exists?(external_id: "binance_spot_ETHBTC_5")
+    assert_equal [ 9 ], @ba.reload.raw_transactions_payload.dig("spot", "SOLUSDT").map { |t| t["id"] }
+
+    # Both assets have since left the wallet; the pending pair is still retried.
+    @ba.update!(raw_payload: { "assets" => [] })
+    provider.expects(:get_spot_trades).with("ETHBTC", limit: 1000, from_id: 5, start_time: nil, end_time: nil).returns([]).once
+
+    BinanceAccount::Processor.new(@ba).process
+  end
+
+  test "keeps a retry ID when another pair aborts the batch" do
+    @family.update!(currency: "USD")
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "ETH", "total" => "1" }, { "symbol" => "SOL", "total" => "1" } ] })
+
+    provider = mock
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    provider.stubs(:get_all_p2p_trades).returns([])
+    provider.stubs(:get_futures_trades).returns([])
+    provider.stubs(:get_spot_trades).returns([])
+    trade = ->(id) {
+      { "id" => id, "time" => 1.hour.ago.to_i * 1000, "qty" => "1", "price" => "0.05", "quoteQty" => "0.05",
+        "commission" => "0", "commissionAsset" => "USDT", "isBuyer" => true }
+    }
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "ETHBTC" }.returns([ trade.call(5) ])
+    provider.stubs(:get_spot_trades).with { |pair, **| pair == "SOLUSDT" }.returns([ trade.call(9) ], [])
+    provider.stubs(:get_historical_price).returns(nil)
+    provider.stubs(:get_spot_price).returns(nil)
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    BinanceAccount::Processor.any_instance.stubs(:commission_in_usd).raises(StandardError, "boom")
+
+    error = assert_raises(StandardError) { BinanceAccount::Processor.new(@ba).process }
+    assert_equal "boom", error.message
+
+    payload = @ba.reload.raw_transactions_payload
+    assert_equal 5, payload.dig("retry_from_ids", "spot", "ETHBTC")
+    assert_equal 9, payload.dig("retry_from_ids", "spot", "SOLUSDT"), "the trade that aborted the batch has no retry ID"
+    assert_nil payload["spot"], "the trade cache advanced past an aborted batch"
+  end
+
+  test "finishes P2P backfill when time advances during the final request" do
+    travel_to Time.utc(2026, 11, 4, 12) do
+      @family.update!(currency: "USD")
+      @item.update!(sync_start_date: 31.days.ago)
+      provider = mock
+      @item.stubs(:binance_provider).returns(provider)
+      @ba.stubs(:binance_item).returns(@item)
+      start_time = @item.sync_start_date.to_i * 1000
+      finish_time = Time.current.to_i * 1000
+      first_end = start_time + 30.days.to_i * 1000
+
+      provider.expects(:get_all_p2p_trades).with(start_timestamp: start_time, end_timestamp: first_end).returns([])
+      provider.expects(:get_all_p2p_trades).with do |start_timestamp:, end_timestamp:|
+        matches = start_timestamp == first_end + 1 && end_timestamp == finish_time
+        travel 2.seconds if matches
+        matches
+      end.returns([])
+
+      BinanceAccount::Processor.new(@ba).process
+
+      assert_equal [], @ba.reload.raw_transactions_payload["p2p"]
+    end
+  end
+
   test "processes futures trades correctly" do
     @family.update!(currency: "USD")
     @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ] })
