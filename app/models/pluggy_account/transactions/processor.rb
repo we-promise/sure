@@ -10,68 +10,46 @@ class PluggyAccount::Transactions::Processor
     @pluggy_account = pluggy_account
   end
 
+  # Imports every row of the snapshot. A row Pluggy sends without an id, an
+  # amount or a date can never be imported, so it is skipped and counted
+  # apart from the failures: it would otherwise fail the account on every
+  # sync. A row that raises is a failure, and is read again next sync.
   def process
     unless pluggy_account.raw_transactions_payload.present?
-      Rails.logger.info "PluggyAccount::Transactions::Processor - No transactions in raw_transactions_payload for pluggy_account #{pluggy_account.id}"
-      return { success: true, total: 0, imported: 0, failed: 0, errors: [] }
+      return { success: true, total: 0, imported: 0, skipped: 0, failed: 0, errors: [] }
     end
 
     transactions = pluggy_account.raw_transactions_payload
     transactions = transactions.reject { |transaction| transaction.is_a?(Hash) && pending?(transaction.with_indifferent_access) } unless pending_enabled?
-    total_count = transactions.count
-    Rails.logger.info "PluggyAccount::Transactions::Processor - Processing #{total_count} transactions for pluggy_account #{pluggy_account.id}"
 
     imported_count = 0
-    failed_count = 0
+    skipped_ids = []
     errors = []
 
-    # Each entry is processed inside a transaction, but to avoid locking up the DB when
-    # there are hundreds or thousands of transactions, we process them individually.
+    # Each row is imported in its own database transaction, so a large
+    # snapshot does not hold one open.
     transactions.each_with_index do |transaction_data, index|
-      begin
-        result = process_transaction(transaction_data)
+      transaction_id = transaction_data.try(:[], "id") || transaction_data.try(:[], :id) || "unknown"
 
-        if result.nil?
-          # Transaction was skipped (e.g., no linked account or blank external_id)
-          failed_count += 1
-          transaction_id = transaction_data.try(:[], :id) || transaction_data.try(:[], "id") || "unknown"
-          errors << { index: index, transaction_id: transaction_id, error: "Skipped" }
-        else
-          imported_count += 1
-        end
-      rescue ArgumentError => e
-        # Validation error - log and continue
-        failed_count += 1
-        transaction_id = transaction_data.try(:[], :id) || transaction_data.try(:[], "id") || "unknown"
-        error_message = "Validation error: #{e.message}"
-        Rails.logger.error "PluggyAccount::Transactions::Processor - #{error_message} (transaction #{transaction_id})"
-        errors << { index: index, transaction_id: transaction_id, error: error_message }
-      rescue => e
-        # Unexpected error - log with full context and continue
-        failed_count += 1
-        transaction_id = transaction_data.try(:[], :id) || transaction_data.try(:[], "id") || "unknown"
-        error_message = "#{e.class}: #{e.message}"
-        Rails.logger.error "PluggyAccount::Transactions::Processor - Error processing transaction #{transaction_id}: #{error_message}"
-        Rails.logger.error e.backtrace.join("\n")
-        errors << { index: index, transaction_id: transaction_id, error: error_message }
+      if process_transaction(transaction_data)
+        imported_count += 1
+      else
+        skipped_ids << transaction_id
       end
+    rescue => e
+      Rails.logger.error "PluggyAccount::Transactions::Processor - Error processing transaction #{transaction_id}: #{e.class}: #{e.message}"
+      errors << { index: index, transaction_id: transaction_id, error: "#{e.class}: #{e.message}" }
     end
 
-    result = {
-      success: failed_count == 0,
-      total: total_count,
+    {
+      success: errors.empty?,
+      total: transactions.count,
       imported: imported_count,
-      failed: failed_count,
+      skipped: skipped_ids.count,
+      skipped_ids: skipped_ids,
+      failed: errors.count,
       errors: errors
     }
-
-    if failed_count > 0
-      Rails.logger.warn "PluggyAccount::Transactions::Processor - Completed with #{failed_count} failures out of #{total_count} transactions"
-    else
-      Rails.logger.info "PluggyAccount::Transactions::Processor - Successfully processed #{imported_count} transactions"
-    end
-
-    result
   end
 
   private
@@ -104,7 +82,8 @@ class PluggyAccount::Transactions::Processor
       date = parse_date(data[:date] || data[:transaction_date] || data[:posted_at])
       return nil if date.nil?
 
-      name = data[:name] || data[:description] || data[:merchant_name] || "Transaction"
+      # Pluggy sends some rows with an empty description.
+      name = data[:description].presence || merchant_name(data).presence || I18n.t("pluggy_items.transaction_default_name")
       currency = fx ? account.currency : extract_currency(data, fallback: account.currency)
 
       # Build provider-specific metadata for transaction.extra
@@ -173,17 +152,19 @@ class PluggyAccount::Transactions::Processor
 
     def build_extra_metadata(data)
       data = data.with_indifferent_access
-      merchant = data[:merchant]
-      merchant = merchant[:name] if merchant.is_a?(Hash)
-
       {
         "pluggy" => {
           "id" => data[:id]&.to_s,
           "pending" => pending?(data),
-          "merchant" => merchant,
+          "merchant" => merchant_name(data),
           "category" => data[:category]
         }.compact
       }
+    end
+
+    def merchant_name(data)
+      merchant = data[:merchant]
+      merchant.is_a?(Hash) ? merchant[:name] : merchant
     end
 
     # The operation's currency and amount when it differs from the account's
