@@ -10,7 +10,7 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     recorded = []
     fake_adapter = Object.new
     fake_adapter.define_singleton_method(:import_holding) { |**opts| recorded << opts; true }
-    fake_account = OpenStruct.new(currency: "BRL", holdings: [])
+    fake_account = OpenStruct.new(currency: "BRL", holdings: Holding.none)
 
     acct = pluggy_accounts(:one)
     acct.stubs(:current_account).returns(fake_account)
@@ -36,7 +36,7 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     recorded = []
     fake_adapter = Object.new
     fake_adapter.define_singleton_method(:import_holding) { |**opts| recorded << opts; true }
-    fake_account = OpenStruct.new(currency: "BRL", holdings: [])
+    fake_account = OpenStruct.new(currency: "BRL", holdings: Holding.none)
 
     acct = pluggy_accounts(:one)
     acct.stubs(:current_account).returns(fake_account)
@@ -65,7 +65,7 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     fake_adapter = mock("adapter")
     fake_adapter.expects(:import_holding).never
     acct = pluggy_accounts(:one)
-    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: Holding.none))
     acct.stubs(:raw_holdings_payload).returns([ { "quantity" => 100, "value" => 10 } ])
     PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
     assert_nothing_raised { PluggyAccount::Investments::HoldingsProcessor.new(acct).process }
@@ -75,7 +75,7 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     fake_adapter = mock("adapter")
     fake_adapter.expects(:import_holding).never
     acct = pluggy_accounts(:one)
-    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: Holding.none))
     acct.stubs(:raw_holdings_payload).returns([
       { "id" => "noprice", "code" => "ZZZZ", "quantity" => 5, "currencyCode" => "BRL" }
     ])
@@ -89,7 +89,7 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     fake_adapter = Object.new
     fake_adapter.define_singleton_method(:import_holding) { |**opts| recorded << opts; true }
     acct = pluggy_accounts(:one)
-    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: Holding.none))
     acct.stubs(:raw_holdings_payload).returns([
       { "id" => "only-amount", "amount" => 500, "currencyCode" => "BRL" },
       { "id" => "no-value", "quantity" => 4, "amount" => 200, "currencyCode" => "BRL" },
@@ -110,7 +110,7 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     fake_adapter = Object.new
     fake_adapter.define_singleton_method(:import_holding) { |**| raise ActiveRecord::RecordInvalid }
     acct = pluggy_accounts(:one)
-    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: []))
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: Holding.none))
     acct.stubs(:raw_holdings_payload).returns([ { "id" => "bad", "quantity" => 1, "value" => 10, "currencyCode" => "BRL" } ])
     PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
     PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
@@ -120,5 +120,41 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
       failed = PluggyAccount::Investments::HoldingsProcessor.new(acct).process
     end
     assert_equal 1, failed
+  end
+
+  test "a position Pluggy no longer reports is removed from today, keeping its history and other providers' holdings" do
+    account = accounts(:investment)
+    acct = pluggy_accounts(:one)
+    provider = AccountProvider.create!(account: account, provider: acct)
+    account.holdings.delete_all
+    today = Date.current
+    booked_today = account.holdings.create!(security: securities(:aapl), date: today, qty: 10, price: 100, amount: 1000, currency: "USD", account_provider: provider)
+    history = account.holdings.create!(security: securities(:aapl), date: today - 1, qty: 10, price: 99, amount: 990, currency: "USD", account_provider: provider)
+    manual = account.holdings.create!(security: securities(:msft), date: today, qty: 1, price: 400, amount: 400, currency: "USD")
+    acct.update!(raw_holdings_payload: [])
+
+    assert_equal 0, PluggyAccount::Investments::HoldingsProcessor.new(acct.reload, date: today).process
+
+    assert_not Holding.exists?(booked_today.id), "redeemed since this morning's sync"
+    assert Holding.exists?(history.id)
+    assert Holding.exists?(manual.id)
+  end
+
+  test "a position reported only by its amount keeps the units it was last booked with" do
+    account = accounts(:investment)
+    acct = pluggy_accounts(:one)
+    provider = AccountProvider.create!(account: account, provider: acct)
+    account.holdings.delete_all
+    account.holdings.create!(security: securities(:aapl), date: Date.current - 1, qty: 1000, price: 1, amount: 1000, currency: "BRL", account_provider: provider)
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_holding) { |**opts| recorded << opts; true }
+    acct.update!(raw_holdings_payload: [ { "id" => "cdb-1", "amount" => 1100, "currencyCode" => "BRL" } ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    PluggyAccount::Investments::HoldingsProcessor.new(acct.reload).process
+
+    assert_equal [ 1000, 1.1 ], [ recorded.first[:quantity].to_d, recorded.first[:price].to_d ]
   end
 end

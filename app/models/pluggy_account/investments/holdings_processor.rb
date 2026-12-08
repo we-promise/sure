@@ -12,13 +12,17 @@ class PluggyAccount::Investments::HoldingsProcessor
     @date = date
   end
 
-  # How many positions failed to import; each is logged for support.
+  # How many positions failed to import; each is logged for support. Once
+  # all of them import, a position booked earlier the same day that Pluggy
+  # no longer reports is removed, so it is not counted in today's total.
   def process
-    holdings = @pluggy_account.raw_holdings_payload || []
-    return 0 if holdings.blank?
+    holdings = @pluggy_account.raw_holdings_payload
+    return 0 if holdings.nil?
 
-    holdings.count do |holding_data|
-      process_holding(holding_data.with_indifferent_access)
+    held_security_ids = []
+    failed = holdings.count do |holding_data|
+      security = process_holding(holding_data.with_indifferent_access)
+      held_security_ids << security.id if security
       false
     rescue => e
       Rails.logger.error "PluggyAccount::Investments::HoldingsProcessor - #{e.class}: #{e.message}"
@@ -34,6 +38,8 @@ class PluggyAccount::Investments::HoldingsProcessor
       )
       true
     end
+    remove_positions_no_longer_held(held_security_ids) if failed.zero?
+    failed
   end
 
   private
@@ -46,6 +52,16 @@ class PluggyAccount::Investments::HoldingsProcessor
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
+    # Today's rows only: earlier days are the position's history, and other
+    # providers' holdings on the same account are not Pluggy's to remove.
+    def remove_positions_no_longer_held(security_ids)
+      provider_id = @pluggy_account.account_provider&.id
+      return unless provider_id
+
+      account.holdings.where(date: @date, account_provider_id: provider_id).where.not(security_id: security_ids).delete_all
+    end
+
+    # The security the position was booked under, or nil when it was skipped.
     def process_holding(data)
       # Pluggy uses `code`/`isin` for tickered securities. Fixed-income holdings
       # (CDB/LCI/LCA) carry neither, so fall back to the per-holding `id` as a
@@ -57,7 +73,7 @@ class PluggyAccount::Investments::HoldingsProcessor
       security = resolve_security(ticker, data)
       return unless security
 
-      quantity, price, amount = position_terms(data)
+      quantity, price, amount = position_terms(data, security)
       return if amount.nil?
 
       import_adapter.import_holding(
@@ -71,15 +87,18 @@ class PluggyAccount::Investments::HoldingsProcessor
         source: "pluggy",
         delete_future_holdings: false
       )
+      security
     end
 
     # Units, unit price and value of a position. Pluggy never sends a `price`
     # field: the unit price is `value` (quantity * value == amount), with
     # `price` kept as a fallback for any other payload. Either of quantity and
     # value may be missing while the amount is there; the position is still
-    # imported, the missing figure derived from the others, and as one unit
-    # at its amount when both are missing. Nil when nothing gives its value.
-    def position_terms(data)
+    # imported, the missing figure derived from the others. When both are
+    # missing it keeps the units it was last booked with, so its unit price
+    # stays comparable with the earlier ones FixedIncomePricer reads, and is
+    # one unit at its amount when it has none. Nil when nothing gives its value.
+    def position_terms(data, security)
       quantity = parse_decimal(data[:quantity])
       price = parse_decimal(data[:value]) || parse_decimal(data[:price])
       amount = parse_decimal(data[:amount])
@@ -92,12 +111,21 @@ class PluggyAccount::Investments::HoldingsProcessor
       quantity = nil if quantity&.zero?
       price = nil if price&.zero?
       if quantity.nil? && price.nil?
-        quantity, price = 1, amount
+        quantity = units_last_booked(security) || 1
+        price = amount / quantity
       elsif quantity.nil?
         quantity = amount / price
       elsif price.nil?
         price = amount / quantity
       end
       [ quantity, price, amount ]
+    end
+
+    def units_last_booked(security)
+      provider_id = @pluggy_account.account_provider&.id
+      return unless provider_id
+
+      account.holdings.where(security: security, account_provider_id: provider_id)
+        .where(date: ...@date).where("qty > 0").order(date: :desc).pick(:qty)
     end
 end
