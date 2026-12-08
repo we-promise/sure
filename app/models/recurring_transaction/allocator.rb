@@ -26,6 +26,9 @@ class RecurringTransaction
     # and the other side already pays a bill. Both sides are the same money.
     class SplitCounterpartAllocatedError < OverAllocationError; end
     class MissingRateError < StandardError; end
+    # The person rejected the entry for this series after the matcher read its
+    # rejections.
+    class RejectedPairError < StandardError; end
 
     # Postgres keeps single-key and two-key advisory locks in separate spaces,
     # so this cannot collide with the single-key family locks the jobs take.
@@ -166,6 +169,13 @@ class RecurringTransaction
     def allocate_matched!(entry:, state:, confidence:, signals:)
       occurrence.with_lock do
         with_entry_lock(entry) do
+          # The matcher reads rejections before it takes these locks; an Unlink
+          # or "Not this one" committed since then takes the same entry lock,
+          # so it is visible here.
+          if RecurringMatchRejection.exists?(recurring_transaction_id: occurrence.recurring_transaction_id, entry_id: entry.id)
+            raise RejectedPairError
+          end
+
           # A payment the series' bank reference identified is the bill's own
           # whatever it amounted to, so it is recorded at what was really paid
           # instead of being capped at what the cycle still needed.
