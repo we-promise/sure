@@ -32,12 +32,12 @@ With a commercial plan, you can connect a bank without copying Item IDs:
 1. In **Settings → Bank sync → Pluggy**, enter your client ID and secret.
 2. Click **Open Pluggy Connect**, choose your bank and log in. The connection is created when the widget finishes.
 
-When such a connection's login fails or its consent expires, open it in **Settings → Bank sync → Pluggy** and click **Reconnect**: you log in again through Pluggy Connect on the same connection, and it syncs. Deleting a Pluggy Connect connection also deletes its item at Pluggy, which wipes the stored bank login and revokes the consent. Meu Pluggy items are never deleted at Pluggy.
+When such a connection's login fails or its consent expires, open it in **Settings → Bank sync → Pluggy** and click **Reconnect**: you log in again through Pluggy Connect on the same connection, and it syncs. Deleting a Pluggy Connect connection also asks Pluggy to delete its item, which wipes the stored bank login and revokes the consent. This is best effort: the connection is removed in Sure even when Pluggy cannot be reached, and a connection deleted before its first sync was never read as a Pluggy Connect item, so nothing is sent. Check the Pluggy dashboard, and delete the item there if it is still listed. Meu Pluggy items are never deleted at Pluggy.
 
 ## After the first sync
 
 - **Accounts are created automatically** on a connection's first sync, with their type detected from Pluggy's: checking accounts, credit cards and loans. Accounts Pluggy reports later wait for **Set Up New Accounts** on the connection's card, where you choose their type or skip them.
-- **Transactions** are read in full on the first sync, then from 60 days before the last sync, so card purchases that stay pending until their bill closes are updated. A card purchase already on a bill counts as posted. Pending transactions follow the instance's "include pending transactions" setting (`PLUGGY_INCLUDE_PENDING=0` or `1` overrides it).
+- **Transactions** are read in full on the first sync, then from 60 days before the last time the account's transactions were all read and imported, so card purchases that stay pending until their bill closes are updated. A card purchase already on a bill counts as posted. Pending transactions follow the instance's "include pending transactions" setting (`PLUGGY_INCLUDE_PENDING=0` or `1` overrides it).
 - **Foreign card purchases** are booked in the card's currency, at the amount the bill charges, with the original amount kept on the transaction.
 - **Accounts Pluggy stops listing** are removed if nothing is linked to them; a linked one keeps its history.
 
@@ -60,7 +60,7 @@ Doesn't, or only partly:
 
 - **Investments** show only the balance Pluggy reports for the bank's investment account, not their positions.
 - **Meu Pluggy doesn't tell Sure which bank a connection is**: its API reports Meu Pluggy itself as the institution. Sure can't name the connection after the bank on its own, as it does for Pluggy Connect; type the bank's name in the connection's **Connection name** field.
-- **A credit card payment can show up before the account that paid it.** Pluggy refreshes each account on its own, and a bank can post the card's credit before the checking account's debit (Nubank does, by a day or more). Until both are in, the card's "Pagamento recebido" is an uncategorized inflow, counted as income. The sync that brings the debit matches the two as a credit card payment, so leave it as it is: don't categorize it or match it by hand meanwhile.
+- **A credit card payment can show up before the account that paid it.** Pluggy refreshes each account on its own, and a bank can post the card's credit before the checking account's debit (Nubank does, by a day or more). Until both are in, the card's "Pagamento recebido" is an uncategorized inflow, counted as income. The sync that brings the debit suggests the two as a credit card payment; open it and click **Confirm match**, and only then does the credit stop counting as income. Meanwhile leave it as it is: don't categorize it or match it by hand.
 - **Accounts without a name in Pluggy can't be linked.** Set a name on Pluggy's side and sync again.
 - **No webhooks**: changes reach Sure on its next sync, not as they happen.
 

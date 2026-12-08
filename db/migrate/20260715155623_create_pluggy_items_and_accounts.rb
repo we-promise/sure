@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class CreatePluggyItemsAndAccounts < ActiveRecord::Migration[7.2]
+class CreatePluggyItemsAndAccounts < ActiveRecord::Migration[8.1]
   def change
     # Create provider items table (stores per-family connection credentials)
     create_table :pluggy_items, id: :uuid do |t|

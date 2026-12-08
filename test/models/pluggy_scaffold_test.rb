@@ -12,8 +12,14 @@ class PluggyScaffoldTest < ActiveSupport::TestCase
   end
 
   test "pluggy config defaults are present" do
-    assert_equal "https://api.pluggy.ai", Rails.configuration.x.pluggy.base_url
-    assert Rails.configuration.x.pluggy.include_pending
+    original = Rails.configuration.x.pluggy
+    with_env_overrides("PLUGGY_API_BASE_URL" => nil, "PLUGGY_INCLUDE_PENDING" => nil) do
+      load Rails.root.join("config/initializers/pluggy_config.rb")
+      assert_equal "https://api.pluggy.ai", Rails.configuration.x.pluggy.base_url
+      assert Rails.configuration.x.pluggy.include_pending
+    end
+  ensure
+    Rails.configuration.x.pluggy = original
   end
 
   test "family exposes pluggy connectable" do
