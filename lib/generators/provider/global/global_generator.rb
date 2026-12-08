@@ -107,7 +107,10 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
 
   # The adapter's declaration names Family's has_many for the items, which
   # ProviderConnectionStatus reads, so Family gets it unless both are skipped.
+  # Destroy leaves Family and the concern as they are, like the other existing
+  # files, so it never adds an include whose concern is missing.
   def update_family_model
+    return if behavior == :revoke
     return if options[:skip_models] && options[:skip_adapter]
 
     connectable_concern_path = "app/models/family/#{file_name}_connectable.rb"

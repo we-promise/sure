@@ -35,11 +35,11 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
 
   # Runs the whole generator in dir, against a copy of the app's Family model made
   # on the first run, and returns what it printed.
-  def run_generator(dir, *options, name: "acmeglobal")
+  def run_generator(dir, *options, name: "acmeglobal", behavior: :invoke)
     family_path = File.join(dir, "app/models/family.rb")
     FileUtils.mkdir_p(File.dirname(family_path))
     FileUtils.cp(Rails.root.join("app/models/family.rb"), family_path) unless File.exist?(family_path)
-    capture_io { Dir.chdir(dir) { Provider::GlobalGenerator.start([ name, "api_key:string:secret", *options ], destination_root: dir) } }.first
+    capture_io { Dir.chdir(dir) { Provider::GlobalGenerator.start([ name, "api_key:string:secret", *options ], destination_root: dir, behavior: behavior) } }.first
   end
 
   def generated(dir, path)
@@ -100,6 +100,30 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  # Destroy on an app with neither the include nor the concern must not add an
+  # include whose concern does not exist.
+  test "destroying a scaffold made before the declaration leaves Family alone" do
+    Dir.mktmpdir do |dir|
+      output = run_generator(dir, "--skip-migration", behavior: :revoke)
+
+      assert_equal Rails.root.join("app/models/family.rb").read, generated(dir, "app/models/family.rb")
+      assert_not File.exist?(File.join(dir, "app/models/family/acmeglobal_connectable.rb"))
+      assert_not_includes output, "Added AcmeglobalConnectable to Family model"
+    end
+  end
+
+  test "destroying a current scaffold keeps Family's include and its concern" do
+    Dir.mktmpdir do |dir|
+      run_generator(dir, "--skip-migration")
+      family = generated(dir, "app/models/family.rb")
+
+      run_generator(dir, "--skip-migration", behavior: :revoke)
+
+      assert_equal family, generated(dir, "app/models/family.rb")
+      assert File.exist?(File.join(dir, "app/models/family/acmeglobal_connectable.rb"))
+    end
+  end
+
   test "--pretend leaves Family unchanged and says it would modify it" do
     Dir.mktmpdir do |dir|
       output = run_generator(dir, "--pretend")
@@ -131,14 +155,17 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  test "an include counts wherever the concern sits in its list, and a comment does not" do
+  test "an include counts wherever the concern sits in its list, qualified or on a continuation line, and a comment does not" do
     [ "AcmeglobalConnectable", "AcmeglobalConnectable, PlaidConnectable", "PlaidConnectable, AcmeglobalConnectable",
-      "PlaidConnectable, AcmeglobalConnectable, Syncable" ].each do |modules|
+      "PlaidConnectable, AcmeglobalConnectable, Syncable", "Family::AcmeglobalConnectable", "::Family::AcmeglobalConnectable",
+      "PlaidConnectable,\n          AcmeglobalConnectable", "PlaidConnectable,\n          Family::AcmeglobalConnectable" ].each do |modules|
       assert Provider::FamilyGenerator.family_includes?("  include #{modules}\n", "AcmeglobalConnectable"), modules
     end
     [ "  # include AcmeglobalConnectable\n", "  include PlaidConnectable # AcmeglobalConnectable\n",
       "  include IndexaAcmeglobalConnectable\n", "  include AcmeglobalConnectable::Other\n",
-      "  include PlaidConnectable, AcmeglobalConnectable::Other\n" ].each do |source|
+      "  include PlaidConnectable, AcmeglobalConnectable::Other\n", "  include Other::AcmeglobalConnectable\n",
+      "  include OtherFamily::AcmeglobalConnectable\n", "  include Family::IndexaAcmeglobalConnectable\n",
+      "  include PlaidConnectable\n  AcmeglobalConnectable\n" ].each do |source|
       assert_not Provider::FamilyGenerator.family_includes?(source, "AcmeglobalConnectable"), source
     end
   end

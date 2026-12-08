@@ -810,6 +810,30 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  # A second include inserted after the class line would run the concern's
+  # included block ahead of callbacks declared above the original include.
+  test "a rerun recognises Family::GocardlessConnectable and leaves Family unchanged" do
+    assert_rerun_leaves_family_unchanged("  has_many :users\n  include Family::GocardlessConnectable\n")
+  end
+
+  test "a rerun recognises the concern on a continuation line of an include list" do
+    assert_rerun_leaves_family_unchanged("  has_many :users\n  include Syncable,\n          GocardlessConnectable\n")
+  end
+
+  def assert_rerun_leaves_family_unchanged(body)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "app/models/family.rb")
+      FileUtils.mkdir_p(File.dirname(path))
+      source = "class Family < ApplicationRecord\n#{body}end\n"
+      File.write(path, source)
+
+      output = Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model }.first }
+
+      assert_equal source, File.read(path)
+      assert_includes output, "Family model already includes GocardlessConnectable"
+    end
+  end
+
   # Family already includes EnableBankingConnectable, which is not BankingConnectable.
   test "includes a concern whose name ends another Family include" do
     Dir.mktmpdir do |dir|
