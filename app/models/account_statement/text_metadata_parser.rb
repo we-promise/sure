@@ -150,8 +150,8 @@ class AccountStatement::TextMetadataParser
   # "liability", or nil when there is none) and a statement in `currency`:
   # the summary table when it adds up for that account (for either, with
   # none), otherwise the labelled balances, whichever first has both balances
-  # in `currency`. A pair printed with no currency at all is read in
-  # `currency`, when there is one. A marked balance is its absolute value,
+  # in `currency`. A labelled pair printed with no currency at all is read
+  # in `currency`, when there is one. A marked balance is its absolute value,
   # negative for CR on a liability or DR on an asset, unsigned with no
   # account.
   def self.balances_for(readings, classification:, currency:)
@@ -163,7 +163,7 @@ class AccountStatement::TextMetadataParser
 
     candidates.each do |source, pair|
       tokens = AccountStatement::BALANCE_FIELDS.map { |field| pair.dig(field, "currency") }
-      currencies = if tokens.all?(&:blank?)
+      currencies = if source == "labels" && tokens.all?(&:blank?)
         [ currency.presence&.to_s&.upcase ]
       else
         tokens.map { |token| resolve_currency(token, currency) }
