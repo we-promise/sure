@@ -43,9 +43,11 @@ class Ai::Config
       override = ActiveSupport::IsolatedExecutionState[:ai_config] || @override
       return override if override
 
-      stamp = Current.stamp ||= version
+      stamp = Current.stamp ||= version || :unreadable
+      return Current.unstamped_snapshot ||= from_tables.tap(&:apply_prices) if stamp == :unreadable
+
       lock.synchronize do
-        unless @snapshot && stamp && @snapshot_stamp == stamp
+        unless @snapshot && @snapshot_stamp == stamp
           @snapshot = from_tables
           @snapshot_stamp = stamp
           @snapshot.apply_prices
@@ -70,12 +72,12 @@ class Ai::Config
 
     # Tells every process its snapshot is out of date.
     def expire
-      Current.stamp = nil
+      Current.stamp = Current.unstamped_snapshot = nil
       stamp = SecureRandom.hex(8)
       Ai::SharedState.write(VERSION_KEY, stamp, expires_in: VERSION_TTL)
       stamp
     rescue StandardError => e
-      # Without a shared stamp each process reads the tables on every request: slower, never stale.
+      # Without a shared stamp each process reads the tables once per request or job: slower, never stale.
       Rails.logger.warn("[Ai::Config] could not bump the version stamp: #{e.class}")
       nil
     end
@@ -99,7 +101,7 @@ class Ai::Config
     private
       def lock = @lock ||= Monitor.new
 
-      # nil when the shared store can't be read: the snapshot is then rebuilt every time.
+      # nil when the shared store can't be read: each request or job then builds its own snapshot.
       def version
         Ai::SharedState.read(VERSION_KEY) || expire
       rescue StandardError => e

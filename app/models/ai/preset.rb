@@ -1,7 +1,7 @@
 # A provider's starting configuration, one YAML file in config/ai/presets: the endpoint's fields,
 # the models it serves (each filled from model_defaults), the routes the UI starts an admin with,
 # and what the provider needs beyond an endpoint's fields: its JSON-schema dialect and the PDF
-# size it takes inline. Adding a provider is adding a file and a fixture, with no Ruby.
+# size it takes inline. Adding a provider is adding a file, with no Ruby.
 #
 # The config file names a preset and overrides any field (Ai::ConfigFile#merge_preset).
 class Ai::Preset < Data.define(:key, :name, :fields, :models, :model_defaults, :default_routes, :schema_dialect, :pdf_limits)

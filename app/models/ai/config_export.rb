@@ -28,10 +28,7 @@ module Ai::ConfigExport
       Ai::Config::Endpoint.new(name: entry["name"], **(preset&.fields).to_h.symbolize_keys, protocol: entry["protocol"], preset: entry["preset"]), []
     )
     prefix = entry["name"].upcase.gsub(/[^A-Z0-9]+/, "_")
-    if entry["api_key"]
-      secrets["AI_KEY_#{prefix}"] = entry["api_key"]
-      entry = entry.merge("api_key" => "${AI_KEY_#{prefix}}")
-    end
+    entry = entry.merge("api_key" => placeholder(secrets, "AI_KEY_#{prefix}", entry["api_key"])) if entry["api_key"]
     headers = entry["extra_headers"].to_h { |name, value| [ name, placeholder(secrets, "AI_HEADER_#{prefix}_#{name.upcase.gsub(/[^A-Z0-9]+/, "_")}", value) ] }
     entry = entry.merge("extra_headers" => headers)
 
@@ -52,9 +49,11 @@ module Ai::ConfigExport
     overrides.empty? ? entry["model"] : { "model" => entry["model"], **overrides }
   end
 
-  # A header whose value holds {session_id} is a template, not a secret.
+  # A header whose value holds {session_id} is a template, not a secret. Endpoint names that differ
+  # only in punctuation (a-b, a_b) would name one variable, so that's refused.
   def placeholder(secrets, variable, value)
     return value if value.include?("{session_id}")
+    raise Ai::Config::Structure::Invalid, "two secrets would both be ${#{variable}}: rename one endpoint" if secrets.key?(variable)
 
     secrets[variable] = value
     "${#{variable}}"

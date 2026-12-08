@@ -37,8 +37,6 @@ class Ai::LegacyEnvConfig
   # An external assistant's first turn on a new session can take minutes on a local model.
   EXTERNAL_ASSISTANT_TIMEOUT = 900
   CATEGORIZATION_PROVIDERS = %w[llm jev].freeze
-  CHAT_TURN_SECONDS = Ai::Config::DEFAULT_TURN_SECONDS
-  CHAT_MIN_TURN_SECONDS = Ai::Config::MIN_TURN_SECONDS
 
   # The variables that name an endpoint or its key. Any of them set makes the deprecated ENV the
   # configuration's source on an AI worker without AI_CONFIG; tuning variables alone don't.
@@ -109,8 +107,8 @@ class Ai::LegacyEnvConfig
   # A chat turn's bounds: at most this many seconds (AI_RESPONSE_TIMEOUT, then the setting,
   # default 90, never under 30).
   def self.chat_turn_seconds(inputs = Inputs.live)
-    configured = inputs.positive("AI_RESPONSE_TIMEOUT", :ai_response_timeout) || CHAT_TURN_SECONDS
-    [ configured, CHAT_MIN_TURN_SECONDS ].max
+    configured = inputs.positive("AI_RESPONSE_TIMEOUT", :ai_response_timeout) || Ai::Config::DEFAULT_TURN_SECONDS
+    [ configured, Ai::Config::MIN_TURN_SECONDS ].max
   end
 
   def initialize(inputs = Inputs.live)

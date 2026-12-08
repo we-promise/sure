@@ -34,6 +34,14 @@ class Ai::ConfigTest < ActiveSupport::TestCase
     assert_equal 4_096, Ai::Config.current.model("gpu", "qwen3-8b").context_window
   end
 
+  test "without a readable stamp, the tables are read once per request" do
+    Ai::SharedState.stubs(:read).raises(Redis::CannotConnectError)
+    first = Ai::Config.current
+
+    Ai::Config.expects(:from_tables).never
+    assert_same first, Ai::Config.current
+  end
+
   test "a lost stamp makes a new one, so every process rebuilds" do
     first = Ai::Config.current
     Ai::SharedState.store.clear

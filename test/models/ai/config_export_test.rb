@@ -25,6 +25,14 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     end
   end
 
+  test "two endpoints whose secrets would share a variable are refused" do
+    endpoints = %w[team-a team_a].map { ai_endpoint(name: _1, base_url: "https://#{_1}.example.test/v1", api_key: "key-#{_1}") }
+    config = Ai::Config.new(endpoints:)
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigExport.call(config) }
+    assert_match "${AI_KEY_TEAM_A}", error.message
+  end
+
   test "the fixtures export and load back unchanged" do
     yaml, secrets = Ai::ConfigExport.call
     file = Tempfile.new([ "ai", ".yml" ]).tap { _1.write(yaml) && _1.close }

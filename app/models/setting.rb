@@ -64,7 +64,6 @@ class Setting < RailsSettings::Base
   # by Ai::ConfigLoader: where it came from (ui, config_file or legacy_env), the digest of what it
   # loaded, the store documents go to (openai, pgvector or qdrant; nil without an `embed` route),
   # and the bound on a chat turn's rounds of tool calls.
-  AI_CONFIG_SOURCES = %w[ui config_file legacy_env].freeze
   field :ai_config_source, type: :string, default: "ui"
   field :ai_config_digest, type: :string
   field :vector_store_backend, type: :string
