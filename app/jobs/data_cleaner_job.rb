@@ -7,6 +7,7 @@ class DataCleanerJob < ApplicationJob
     clean_stale_enable_banking_psu_ips
     clean_abandoned_ai_generation_runs
     clean_old_ai_suggestions
+    clean_old_ai_comparisons
   end
 
   private
@@ -24,6 +25,14 @@ class DataCleanerJob < ApplicationJob
       deleted_count = RecurringTransaction::Suggestion.where(created_at: ...7.days.ago).delete_all
 
       Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} old AI bill suggestions") if deleted_count > 0
+    end
+
+    # Shadow-mode results are a diagnostic, kept a fixed 90 days whatever DEBUG_LOG_RETENTION_DAYS
+    # says, so the agreement rate follows the routes as they are now, not every route ever shadowed.
+    def clean_old_ai_comparisons
+      deleted_count = Ai::Comparison.where(created_at: ...90.days.ago).delete_all
+
+      Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} old AI shadow comparisons") if deleted_count > 0
     end
 
     def clean_old_merchant_associations
