@@ -111,4 +111,21 @@ class PluggyAccount::DataHelpersTest < ActiveSupport::TestCase
     result = @helper.extract_currency({ "currency" => { "code" => "GBP" } })
     assert_equal "GBP", result
   end
+
+  test "parse_date reads a moment in the family's time zone and a date with no time as written" do
+    helper = Class.new { include PluggyAccount::DataHelpers }.new
+
+    Time.use_zone("America/Sao_Paulo") do
+      {
+        "2026-12-06T03:00:00.000Z" => Date.new(2026, 12, 6),  # the local day's first instant
+        "2026-12-06T02:59:59.999Z" => Date.new(2026, 12, 5),  # the local day's last instant
+        "2026-12-06T00:10:04.001Z" => Date.new(2026, 12, 5),  # 21:10 the evening before
+        "2026-12-06T00:00:00.001Z" => Date.new(2026, 12, 6),  # a date with no time
+        "2026-12-06T00:00:00.000Z" => Date.new(2026, 12, 6),
+        "2026-12-06" => Date.new(2026, 12, 6)
+      }.each do |value, expected|
+        assert_equal expected, helper.send(:parse_date, value), value
+      end
+    end
+  end
 end

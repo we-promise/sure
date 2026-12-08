@@ -3,6 +3,8 @@
 module PluggyAccount::DataHelpers
   extend ActiveSupport::Concern
 
+  DATE_WITHOUT_TIME = /\A\d{4}-\d{2}-\d{2}T00:00:00(\.\d+)?Z\z/
+
   private
 
     # Convert SDK objects to hashes via JSON round-trip
@@ -46,7 +48,13 @@ module PluggyAccount::DataHelpers
       when Date
         date_value
       when String
-        # Use Time.zone.parse for external timestamps (Rails timezone guidelines)
+        # Most rows carry the moment it happened, or the local day's first or
+        # last instant ("…T03:00:00.000Z" in São Paulo), and are read in the
+        # family's time zone. A date with no time comes as UTC midnight
+        # ("2026-02-18T00:00:00.001Z"): read in a zone west of UTC it would
+        # fall on the day before, so it is taken as written.
+        return Date.iso8601(date_value[0, 10]) if date_value.match?(DATE_WITHOUT_TIME)
+
         Time.zone.parse(date_value)&.to_date
       when Time, DateTime, ActiveSupport::TimeWithZone
         date_value.to_date
