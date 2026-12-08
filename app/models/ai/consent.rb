@@ -3,7 +3,8 @@
 # data without anyone starting it, so it needs the family's consent (Family#ai_consented?).
 #
 # Uploading a PDF for import is itself the request for AI, so reading it needs no switch,
-# and neither does the search copy a job makes of that upload (`embed` with no user).
+# and neither does the search copy a job makes of that upload (`embed` with no user). A `:family`
+# feature asked with no family (an eval's dataset, a health probe) sends no household's data.
 module Ai::Consent
   ASKED_BY_UPLOAD = %i[extract_pdf].freeze
 
@@ -11,7 +12,7 @@ module Ai::Consent
   def self.denial(feature, family:, user:)
     case Ai::Routes.fetch(feature)[:consent]
     when :user then :user_disabled unless switch_on?(feature, user)
-    when :family then :no_family_consent unless family&.ai_consented?
+    when :family then :no_family_consent unless family.nil? || family.ai_consented?
     end
   end
 
