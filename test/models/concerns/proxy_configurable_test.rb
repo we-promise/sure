@@ -83,7 +83,7 @@ class ProxyConfigurableTest < ActiveSupport::TestCase
     assert_equal [ "proxy.internal", 8888, nil, nil ], ProxyConfigurable.net_http_args("https://agent.example.test", env:)
   end
 
-  test "an https:// proxy is warned about and goes direct, since Net::HTTP can't reach a proxy over TLS" do
+  test "an https:// proxy is warned about and goes direct, since Net::HTTP can't tunnel HTTPS through it" do
     Rails.logger.expects(:warn).with { |message| message.match?(%r{https:// proxy}) && !message.include?("secret") && !message.include?("proxy.internal") }
     assert_nil ProxyConfigurable.url_for("https://agent.example.test", env: { "HTTPS_PROXY" => "https://user:secret@proxy.internal:443" })
 

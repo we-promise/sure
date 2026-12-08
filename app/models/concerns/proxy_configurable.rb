@@ -55,7 +55,7 @@ module ProxyConfigurable
 
       proxy = "http://#{proxy}" unless proxy.match?(%r{\A[a-z][a-z\d+.-]*://}i)
       if proxy.match?(%r{\Ahttps://}i)
-        Rails.logger.warn("[ProxyConfigurable] https:// proxy URL ignored: Net::HTTP can't reach a proxy over TLS; use http://")
+        Rails.logger.warn("[ProxyConfigurable] https:// proxy URL ignored: Net::HTTP can't tunnel HTTPS through it; use http://")
         return
       end
       return proxy if parse(proxy)&.host.present?

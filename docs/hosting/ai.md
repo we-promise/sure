@@ -1166,10 +1166,10 @@ For agent discovery, Langfuse exports and Trade Republic login and session calls
 without a scheme (`proxy.internal:8888`) is read as `http://`. A proxy value Sure can't read is
 logged as a warning (`Invalid proxy URL ignored`) and ignored, so the call goes direct, outside
 the proxy. An `https://` proxy value is not supported for these calls, because Ruby's Net::HTTP
-can't reach a proxy over TLS: it is logged as a warning and ignored the same way, so use
+can't tunnel HTTPS requests through it: it is logged as a warning and ignored the same way, so use
 `http://`. If outbound traffic must go through the proxy, check the logs for those warnings after
-changing the value. The other clients need the scheme: give `http://proxy.internal:8888`.
-Without it, the external assistant's chat calls go direct without a warning.
+changing the value. The external assistant's chat calls need the scheme: give
+`http://proxy.internal:8888`. Without it, they go direct without a warning.
 
 This covers the OpenAI and OpenAI-compatible clients, the external assistant and its agent
 discovery, the AI health probes, Langfuse exports, and Trade Republic login and session calls.
