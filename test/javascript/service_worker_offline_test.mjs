@@ -286,7 +286,7 @@ test("a probe in flight across a back/forward restore does not reset the new pro
     if (outcome === "network error") probes[0].fail();
     else probes[0].answer(outcome);
     await settle();
-    tick(15_000);
+    fire("online");
     assert.equal(probes.length, 2, `${outcome}: the new probe still runs alone`);
     assert.equal(state.reloads, 0, `${outcome}`);
   }
