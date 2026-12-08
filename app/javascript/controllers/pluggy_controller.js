@@ -20,6 +20,10 @@ export default class extends Controller {
   };
 
   disconnect() {
+    // A launch still waiting for its token or the script sees a new
+    // generation and stops before it opens a widget for a removed panel.
+    this._generation = (this._generation || 0) + 1;
+    this._busy = false;
     this._handler?.destroy?.();
     this._handler = null;
   }
@@ -101,18 +105,28 @@ export default class extends Controller {
     return this.launch(event, { reconnecting: true });
   }
 
+  // One widget at a time: a click while one is opening or open does nothing,
+  // until the widget closes or the launch fails.
   async launch(event, { reconnecting }) {
     event?.preventDefault();
+    if (this._busy) return;
+
+    this._busy = true;
+    const generation = this._generation || 0;
+    const stale = () => generation !== (this._generation || 0);
     this.clearError();
 
     try {
       const accessToken = await this.fetchConnectToken(reconnecting);
+      if (stale()) return;
       await this.waitForPluggy();
+      if (stale()) return;
 
       const options = {
         connectToken: accessToken,
         onSuccess: reconnecting ? this.handleReconnected : this.handleSuccess,
         onError: this.handleError,
+        onClose: this.handleClose,
         includeSandbox: this.includeSandboxValue,
       };
       if (reconnecting) options.updateItem = this.updateItemValue;
@@ -121,6 +135,8 @@ export default class extends Controller {
       // failure instead of leaving the button silently doing nothing.
       await this._handler.init();
     } catch (error) {
+      if (stale()) return;
+      this._busy = false;
       this.showError(error);
     }
   }
@@ -186,6 +202,11 @@ export default class extends Controller {
 
   handleError = (error) => {
     this.showError(error);
+  };
+
+  handleClose = () => {
+    this._busy = false;
+    this._handler = null;
   };
 
   // Shows the server's own message when there is one. What the widget or
