@@ -10,4 +10,9 @@ namespace :ai do
     File.write(path, guide.sub(/#{Regexp.escape(start_marker)}.*?#{Regexp.escape(end_marker)}/m) { table })
     puts "Updated #{path.relative_path_from(Rails.root)}"
   end
+
+  desc "Print the AI configuration as an AI config file (AI_CONFIG), keys as ${AI_KEY_<ENDPOINT>} placeholders"
+  task export_config: :environment do
+    puts Ai::ConfigExport.yaml
+  end
 end

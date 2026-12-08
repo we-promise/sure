@@ -1,0 +1,72 @@
+# The AI configuration in the tables, written as an AI config file (`bin/rails ai:export_config`).
+# Loading the file back gives the same configuration. No secret is written in clear: each key
+# becomes ${AI_KEY_<ENDPOINT>} and each extra header's value ${AI_HEADER_<ENDPOINT>_<HEADER>}, and
+# a comment at the top lists the variables to set. Fields at what the file would get without them
+# (the defaults, or the endpoint's preset) are left out.
+module Ai::ConfigExport
+  KEPT = %w[name protocol preset models].freeze
+
+  module_function
+
+  # [yaml, { variable => value }]: the file, and what each of its variables must hold to load it
+  # back.
+  def call(config = Ai::Config.from_tables)
+    secrets = {}
+    structure = Ai::Config::Structure.from_config(config)
+    structure["endpoints"] = structure["endpoints"].map { compact_endpoint(_1, secrets) }
+    structure["routes"] = structure["routes"].transform_values { |entries| entries.map { compact_route(_1) } }
+    structure["settings"] = structure["settings"].compact
+
+    [ header(secrets.keys) + structure.to_yaml.delete_prefix("---\n"), secrets ]
+  end
+
+  def yaml(config = Ai::Config.from_tables) = call(config).first
+
+  def compact_endpoint(entry, secrets)
+    preset = Ai::Preset.find(entry["preset"])
+    defaults = Ai::Config::Structure.endpoint_hash(
+      Ai::Config::Endpoint.new(name: entry["name"], **(preset&.fields).to_h.symbolize_keys, protocol: entry["protocol"], preset: entry["preset"]), []
+    )
+    prefix = entry["name"].upcase.gsub(/[^A-Z0-9]+/, "_")
+    if entry["api_key"]
+      secrets["AI_KEY_#{prefix}"] = entry["api_key"]
+      entry = entry.merge("api_key" => "${AI_KEY_#{prefix}}")
+    end
+    headers = entry["extra_headers"].to_h { |name, value| [ name, placeholder(secrets, "AI_HEADER_#{prefix}_#{name.upcase.gsub(/[^A-Z0-9]+/, "_")}", value) ] }
+    entry = entry.merge("extra_headers" => headers)
+
+    compacted = entry.reject { |key, value| (!KEPT.include?(key) || value.nil?) && defaults[key] == value }
+    # Always written, even empty: without models: the file would get the preset's.
+    compacted.merge("models" => entry["models"].map { compact_model(_1, preset) })
+  end
+
+  # A field left out of the file is filled from the preset's model_defaults, then the model's own.
+  def compact_model(entry, preset)
+    model = Ai::Config::Model.new(endpoint: nil, name: entry["name"], **(preset&.model_defaults).to_h.symbolize_keys)
+    defaults = Ai::Config::Structure.endpoint_hash(Ai::Config::Endpoint.new(name: "x", protocol: :compatible), [ model ])["models"].first
+    entry.reject { |key, value| key != "name" && defaults[key] == value }
+  end
+
+  def compact_route(entry)
+    overrides = entry.except("model").compact
+    overrides.empty? ? entry["model"] : { "model" => entry["model"], **overrides }
+  end
+
+  # A header whose value holds {session_id} is a template, not a secret.
+  def placeholder(secrets, variable, value)
+    return value if value.include?("{session_id}")
+
+    secrets[variable] = value
+    "${#{variable}}"
+  end
+
+  def header(variables)
+    lines = [ "# Sure's AI configuration, written by `bin/rails ai:export_config`. Mount it as AI_CONFIG",
+              "# on each worker that runs the AI capsules." ]
+    if variables.any?
+      lines << "# Set these variables on those workers, from your secret store:"
+      lines.concat(variables.map { "#   #{_1}" })
+    end
+    lines.join("\n") + "\n"
+  end
+end
