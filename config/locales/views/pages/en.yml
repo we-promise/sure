@@ -158,6 +158,7 @@ en:
         weight: "Weight"
         value: "Value"
         return: "Return"
+        top_holdings_label: "Top holdings"
         period_activity: "%{period} Activity"
         contributions: "Contributions"
         withdrawals: "Withdrawals"
