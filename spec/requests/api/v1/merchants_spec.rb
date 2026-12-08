@@ -55,9 +55,9 @@ RSpec.describe 'API V1 Merchants', type: :request do
       tags 'Merchants'
       description 'Send a JSON `merchant` object to create one family merchant (201 with ' \
                   'MerchantDetail; 422 if the name is taken or the color is not a hex color; ' \
-                  '400 if the object is missing or malformed). Or upload a CSV `file` as ' \
+                  '400 if the object is empty or malformed). Or upload a CSV `file` as ' \
                   'multipart/form-data to import several (201 with MerchantImportResult). ' \
-                  'If both are sent, the file is imported.'
+                  'If both are sent, the file is imported; if neither is, 422 missing_file.'
       security [ { apiKeyAuth: [] } ]
       consumes 'application/json', 'multipart/form-data'
       produces 'application/json'
@@ -116,7 +116,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '400', 'merchant object missing or malformed' do
+      response '400', 'merchant object empty or malformed' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:body) { { merchant: 'Corner Cafe' } }
         run_test!

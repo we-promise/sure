@@ -78,7 +78,7 @@ class ProviderMerchant < Merchant
   def customized_by?(attributes)
     name_changed = attributes[:name].present? && attributes[:name] != name
     website_changed = attributes.key?(:website_url) &&
-      attributes[:website_url].to_s.strip != website_url.to_s
+      attributes[:website_url].to_s.strip != website_url.to_s.strip
 
     name_changed || website_changed
   end
