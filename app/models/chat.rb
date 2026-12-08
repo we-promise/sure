@@ -154,14 +154,18 @@ class Chat < ApplicationRecord
 
   # The system prompt for a turn on `route`. A new household gets the intro (app/prompts/chat_intro);
   # anyone else the family's override or the route's folder (app/prompts/chat_system), with the
-  # session context after it, so an override keeps the date and currency.
+  # session context after it, so an override keeps the date and currency: chat_system's, when the
+  # route's folder has none.
   def instructions_for(route)
     locale = user.locale.presence || user.family.locale.presence
+    locals = prompt_locals
     if user.ui_layout_intro?
-      Ai::Prompt.for(:chat_intro, default: "chat_intro", route: nil, family: user.family, locale:, locals: prompt_locals).instructions
+      Ai::Prompt.for(:chat_intro, default: "chat_intro", route: nil, family: user.family, locale:, locals:).instructions
     else
-      prompt = Ai::Prompt.for(:chat, default: "chat_system", route:, family: user.family, locale:, locals: prompt_locals)
-      "#{prompt.instructions}\n#{prompt.context}"
+      prompt = Ai::Prompt.for(:chat, default: "chat_system", route:, family: user.family, locale:, locals:)
+      context = prompt.context
+      context ||= Ai::Prompt.for(:chat, default: "chat_system", route: nil, family: nil, locale:, locals:).context if user.family.ai_prompt(:chat_system)
+      "#{prompt.instructions}\n#{context}"
     end
   end
 
