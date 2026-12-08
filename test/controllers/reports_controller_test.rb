@@ -745,6 +745,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "renaming a merchant marks the cached report stale" do
+    travel_to Date.new(2026, 11, 15).noon
     merchant = @family.merchants.create!(name: "Corner Bakery")
     create_transaction(date: Date.current, amount: 12, merchant: merchant)
 
@@ -759,6 +760,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "renaming a provider merchant marks the cached report stale" do
+    travel_to Date.new(2026, 11, 15).noon
     merchant = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
     create_transaction(date: Date.current, amount: 12, merchant: merchant)
 
@@ -766,6 +768,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "unlinking a provider merchant marks the cached report stale" do
+    travel_to Date.new(2026, 11, 15).noon
     merchant = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
     create_transaction(date: Date.current, amount: 12, merchant: merchant)
 
@@ -773,6 +776,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "merging a provider merchant into a family merchant marks the cached report stale" do
+    travel_to Date.new(2026, 11, 15).noon
     source = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
     target = @family.merchants.create!(name: "Village Bakery")
     create_transaction(date: Date.current, amount: 12, merchant: source)
@@ -787,6 +791,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   # older merchant nothing pointed at, the set of merchants keeps its size
   # and its latest updated_at, but not its members.
   test "merging into a merchant no transaction used marks the cached report stale" do
+    travel_to Date.new(2026, 11, 15).noon
     source = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
     target = @family.merchants.create!(name: "Village Bakery")
     [ source, target ].each { |merchant| merchant.update_columns(updated_at: 1.year.ago) }
@@ -798,8 +803,8 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "renaming a merchant within the same second marks the cached report stale" do
-    # Later than every fixture merchant, so this one holds the latest updated_at.
-    built_at = 1.day.from_now.change(usec: 100_000)
+    travel_to Date.new(2026, 11, 15).noon
+    built_at = Time.current.change(usec: 100_000)
     merchant = @family.merchants.create!(name: "Corner Bakery")
     merchant.update_columns(updated_at: built_at)
     create_transaction(date: Date.current, amount: 12, merchant: merchant)
@@ -2651,6 +2656,8 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
       yield
     end
 
+    # Callers pin the clock to noon: a travel across midnight or into a new
+    # year changes the report's cache key on its own.
     def assert_merchant_change_marks_report_stale
       with_memory_cache do
         get reports_path(period_type: :ytd)
