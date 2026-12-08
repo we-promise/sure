@@ -42,8 +42,4 @@ class Api::V1::BalanceSheetController < Api::V1::BaseController
         end
       }
     end
-
-    def ensure_read_scope
-      authorize_scope!(:read)
-    end
 end

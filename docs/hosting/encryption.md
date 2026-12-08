@@ -23,18 +23,33 @@ credentials if you configured them there (Rails uses the top-level
 in the `active_record_encryption` block), or, for an install that never
 set `SECRET_KEY_BASE`, in the default of the `compose.yml` it was started
 with. If that file was already
-replaced, read the value from the old container instead. This works without
-a Compose file and also while the container is stopped:
+replaced, read the value from the old `web` container instead. Run this in
+your Sure directory, adding the `-f` and `-p` options you normally pass to
+`docker compose`. It works whether the container is running or stopped:
 
 ```sh
-docker ps -a --filter "name=web" --format "{{.Names}}"   # find the web container
-read -r WEB_CONTAINER   # paste its name
-docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$WEB_CONTAINER" | grep '^SECRET_KEY_BASE='
+WEB_CONTAINER=$(SECRET_KEY_BASE=unused docker compose ps -aq web | head -n 1)
+if [ -n "$WEB_CONTAINER" ]; then
+  docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$WEB_CONTAINER" | grep '^SECRET_KEY_BASE='
+else
+  echo "No web container found for this Compose project"
+fi
 ```
 
-`docker compose exec web printenv SECRET_KEY_BASE` does not help here: it
-reads the new `compose.yml` first and stops with the same "Set
-SECRET_KEY_BASE" error.
+`SECRET_KEY_BASE=unused` is there only so that Compose can load the new
+`compose.yml`, which refuses to load without a value. That is also why a plain
+`docker compose exec web printenv SECRET_KEY_BASE` stops with the "Set
+SECRET_KEY_BASE" error. The command prints the value stored in the container,
+not `unused`; never put `unused` into `.env`.
+
+The container keeps the value it was created with. Starting the app with a
+different key replaces the container, and `docker compose down` removes it, so
+read the value before either. If no container is found, check the directory and
+the options. Without a Compose file, find the container's name with
+`docker ps -a --filter "name=web" --format "{{.Names}}"` (other projects on
+the host can have a `web` container too, so pick the one that belongs to Sure)
+and use that name in place of `"$WEB_CONTAINER"` in the `docker inspect`
+command.
 
 ## 1. Set new keys
 
@@ -101,6 +116,29 @@ bin/rails "security:rotate_setting_secrets[0]"     # writes
 unset OLD_SECRET_KEY_BASE
 ```
 
+Re-enter any key the task lists under `not_decryptable`.
+
+## Upgrading Plaid instance credentials
+
+Plaid and Plaid EU instance secrets now use the same declared encrypted settings
+as AI and market-data keys. Their provider forms and environment variables are
+unchanged. The required database migration moves existing `dynamic:plaid_secret`
+and `dynamic:plaid_eu_secret` rows to the declared setting names and encrypts their
+values with the existing settings key derived from `SECRET_KEY_BASE`.
+
+Stop old web and worker processes before upgrading, keep `SECRET_KEY_BASE`
+unchanged, and take a protected database backup. Run normal database migrations
+before starting the new web and worker processes. The default Docker web
+entrypoint runs `db:prepare`; custom deployments must include that step too.
+This conversion is mandatory, not an optional backfill task.
+
+A conflict between legacy and declared rows, an unexpected legacy format, or an
+encryption failure stops the migration and preserves the original rows. Resolve
+the reported issue before retrying; do not skip the migration. Missing/empty
+credentials remain empty and ENV-only credentials are not copied to the database.
+After conversion, the existing `security:rotate_setting_secrets` task covers both
+Plaid secrets. The migration is irreversible: it does not recreate plaintext
+credentials for a downgrade.
 Re-enter any key the task lists under `not_decryptable`. Then start the
 app (web and worker) and check a login and a provider sync.
 
