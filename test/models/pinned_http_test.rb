@@ -80,13 +80,15 @@ class PinnedHttpTest < ActiveSupport::TestCase
   end
 
   test "request_options pins address, disables redirects, and keeps proxy for https" do
-    options = PinnedHttp.request_options("https://example.com/client.json", address: "93.184.216.34", timeout: 5)
+    with_proxy_env do
+      options = PinnedHttp.request_options("https://example.com/client.json", address: "93.184.216.34", timeout: 5)
 
-    assert_equal false, options[:follow_redirects]
-    assert_equal PinnedHttp::ConnectionAdapter, options[:connection_adapter]
-    assert_equal({ ipaddr: "93.184.216.34" }, options[:connection_adapter_options])
-    assert_equal 5, options[:timeout]
-    assert_not options.key?(:http_proxyaddr)
+      assert_equal false, options[:follow_redirects]
+      assert_equal PinnedHttp::ConnectionAdapter, options[:connection_adapter]
+      assert_equal({ ipaddr: "93.184.216.34" }, options[:connection_adapter_options])
+      assert_equal 5, options[:timeout]
+      assert_not options.key?(:http_proxyaddr)
+    end
   end
 
   test "request_options bypasses proxy for plain http" do
@@ -97,20 +99,14 @@ class PinnedHttpTest < ActiveSupport::TestCase
   end
 
   test "request_options applies HTTPS_PROXY and respects NO_PROXY for https" do
-    original_https_proxy = ENV["HTTPS_PROXY"]
-    original_no_proxy = ENV["NO_PROXY"]
-    ENV["HTTPS_PROXY"] = "http://pipelock:8888"
-    ENV["NO_PROXY"] = "internal.example.com"
+    with_proxy_env("HTTPS_PROXY" => "http://pipelock:8888", "NO_PROXY" => "internal.example.com") do
+      proxied = PinnedHttp.request_options("https://example.com/client.json", address: "93.184.216.34")
+      assert_equal "pipelock", proxied[:http_proxyaddr]
+      assert_equal 8888, proxied[:http_proxyport]
 
-    proxied = PinnedHttp.request_options("https://example.com/client.json", address: "93.184.216.34")
-    assert_equal "pipelock", proxied[:http_proxyaddr]
-    assert_equal 8888, proxied[:http_proxyport]
-
-    bypassed = PinnedHttp.request_options("https://internal.example.com/client.json", address: "93.184.216.34")
-    assert_not bypassed.key?(:http_proxyaddr)
-  ensure
-    ENV["HTTPS_PROXY"] = original_https_proxy
-    ENV["NO_PROXY"] = original_no_proxy
+      bypassed = PinnedHttp.request_options("https://internal.example.com/client.json", address: "93.184.216.34")
+      assert_not bypassed.key?(:http_proxyaddr)
+    end
   end
 
   test "ConnectionAdapter pins Net::HTTP#ipaddr while preserving hostname" do
@@ -180,4 +176,16 @@ class PinnedHttpTest < ActiveSupport::TestCase
       PinnedHttp.get("https://example.com/client.json", resolver: resolver, client: client, timeout: 5)
     end
   end
+
+  private
+
+    def with_proxy_env(overrides = {})
+      keys = %w[HTTPS_PROXY https_proxy NO_PROXY no_proxy]
+      originals = keys.index_with { |key| ENV[key] }
+      keys.each { |key| ENV.delete(key) }
+      overrides.each { |key, value| ENV[key] = value }
+      yield
+    ensure
+      originals.each { |key, value| ENV[key] = value }
+    end
 end
