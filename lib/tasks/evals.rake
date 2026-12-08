@@ -380,7 +380,13 @@ namespace :evals do
       end
       config.filter_sensitive_data("<JEV_API_KEY>") { Ai::LegacyEnvConfig::Jev.api_key } # pipelock:ignore
       # A gateway's session or routing cookie isn't needed to replay and isn't ours to publish.
-      config.before_record { |interaction| interaction.response.headers.delete("Set-Cookie") }
+      # Nor is the recorder's OpenAI organization and project.
+      config.before_record do |interaction|
+        interaction.response.headers.delete("Set-Cookie")
+        %w[Openai-Organization Openai-Project].each do |header|
+          interaction.response.headers[header] &&= [ "<redacted>" ]
+        end
+      end
     end
     VCR.use_cassette(name, record: recording ? :all : :none, drop_unused_requests: recording, match_requests_on: %i[method uri], &block)
   end
@@ -422,6 +428,17 @@ namespace :evals do
     puts "  Model: #{model}"
     puts "  Current Accuracy: #{current_accuracy}%"
 
+    # Answers a dataset marks as never acceptable (a website for a private person, say) fail the
+    # run whatever the accuracy. Printed before any other verdict, so a run that also regressed
+    # still names them.
+    hard_failures = result.metrics["hard_failures"].to_i
+    if hard_failures > 0
+      puts
+      puts "HARD FAILURES!"
+      puts "#{hard_failures} sample(s) answered where only null is acceptable: " \
+           "#{Array(result.metrics["hard_failure_samples"]).join(", ")}"
+    end
+
     if baseline_run
       baseline_accuracy = baseline_run.metrics["accuracy"] || 0
       puts "  Baseline Accuracy: #{baseline_accuracy}%"
@@ -444,6 +461,8 @@ namespace :evals do
       puts "Accuracy #{current_accuracy}% is below required #{threshold}%"
       exit 1
     end
+
+    exit 1 if hard_failures > 0
 
     puts
     puts "CI Regression Test PASSED"
