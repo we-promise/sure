@@ -112,4 +112,37 @@ class PluggyItem::AutoSetupTest < ActiveSupport::TestCase
     @pluggy_item.unstub(:unlinked_pluggy_accounts)
     bad_pa.unstub(:suggested_setup_account_type)
   end
+
+  test "accounts belong to whoever connected the bank and follow the household's sharing default" do
+    @pluggy_item.update!(owner: users(:family_member))
+    @pluggy_item.family.update!(default_account_sharing: "shared")
+    pluggy_account = @pluggy_item.pluggy_accounts.create!(account_id: "own-1", name: "Conta", currency: "BRL", account_type: "BANK", current_balance: 10)
+
+    PluggyItem::AutoSetup.new(@pluggy_item).call
+
+    account = pluggy_account.reload.account
+    assert_equal users(:family_member), account.owner
+    assert account.account_shares.exists?(user: users(:family_admin))
+  end
+
+  test "a private household gets no shares" do
+    @pluggy_item.family.update!(default_account_sharing: "private")
+    pluggy_account = @pluggy_item.pluggy_accounts.create!(account_id: "priv-1", name: "Conta", currency: "BRL", account_type: "BANK", current_balance: 10)
+
+    PluggyItem::AutoSetup.new(@pluggy_item).call
+
+    assert_empty pluggy_account.reload.account.account_shares
+  end
+
+  test "a failed link rolls back its account and is logged for support" do
+    pluggy_account = @pluggy_item.pluggy_accounts.create!(account_id: "link-1", name: "Conta", currency: "BRL", account_type: "BANK", current_balance: 10)
+    @pluggy_item.stubs(:unlinked_pluggy_accounts).returns([ pluggy_account ])
+    pluggy_account.stubs(:ensure_account_provider!).raises(ActiveRecord::RecordInvalid)
+
+    assert_no_difference -> { @pluggy_item.family.accounts.count } do
+      assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+        PluggyItem::AutoSetup.new(@pluggy_item).call
+      end
+    end
+  end
 end

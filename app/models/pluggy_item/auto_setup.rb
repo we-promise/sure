@@ -22,9 +22,8 @@
 # - Uses pluggy_item.family (not Current.family) — this runs in a syncer/job
 #   context with no controller auth.
 # - Idempotent: skips any PluggyAccount that already has an AccountProvider.
-# - Per-account rescue (warn-and-continue) mirrors the existing pattern at
-#   simplefin_account/processor.rb for ensure_account_provider! failures, so a
-#   single bad row cannot abort the parent sync.
+# - Per-account rescue (warn-and-continue), so a single bad row cannot abort
+#   the parent sync; the account it skipped waits for the setup wizard.
 class PluggyItem::AutoSetup
   # Map the wizard-type buckets returned by PluggyAccount#suggested_setup_account_type
   # to the accountable class *names* Account#delegated_type accepts (mirrors the
@@ -58,6 +57,15 @@ class PluggyItem::AutoSetup
         Rails.logger.warn(
           "PluggyItem::AutoSetup - failed for pluggy_account #{pluggy_account.id} on item #{pluggy_item.id}: #{e.class} - #{e.message}"
         )
+        DebugLogEntry.capture(
+          category: "provider_sync_error",
+          level: "warn",
+          message: "Pluggy could not create an account for pluggy_account #{pluggy_account.id}; it waits for the setup wizard",
+          source: self.class.name,
+          provider_key: "pluggy",
+          family: pluggy_item.family,
+          metadata: { pluggy_item_id: pluggy_item.id, pluggy_account_id: pluggy_account.id, error_class: e.class.name, error: e.message }
+        )
       end
     end
 
@@ -65,12 +73,22 @@ class PluggyItem::AutoSetup
       return if pluggy_account.account_provider.present?
 
       accountable_name = ACCOUNTABLE_CLASS_NAMES.fetch(pluggy_account.suggested_setup_account_type, "Depository")
-      account = pluggy_item.family.accounts.create!(
-        name: pluggy_account.name,
-        balance: pluggy_account.balance_for(accountable_name),
-        currency: pluggy_account.currency.presence || pluggy_item.family.currency,
-        accountable: accountable_name == "Depository" ? Depository.new(subtype: pluggy_account.suggested_depository_subtype) : accountable_name.constantize.new
-      )
-      pluggy_account.ensure_account_provider!(account)
+      family = pluggy_item.family
+
+      # One transaction per account: a failed link rolls back its account, so
+      # a later setup does not create a second one, and leaves the others.
+      Account.transaction do
+        # The sync runs without Current.user, so the owner comes from the
+        # connection, not Account#assign_default_owner's first admin.
+        account = family.accounts.create!(
+          owner: pluggy_item.owner,
+          name: pluggy_account.name,
+          balance: pluggy_account.balance_for(accountable_name),
+          currency: pluggy_account.currency.presence || family.currency,
+          accountable: accountable_name == "Depository" ? Depository.new(subtype: pluggy_account.suggested_depository_subtype) : accountable_name.constantize.new
+        )
+        account.auto_share_with_family! if family.share_all_by_default?
+        pluggy_account.ensure_account_provider!(account)
+      end
     end
 end
