@@ -289,6 +289,27 @@ class Holding::ForwardCalculatorTest < ActiveSupport::TestCase
     assert_nil current.cost_basis
   end
 
+  # The holdings index keys on currency, so one date can hold a lock in the
+  # account's currency and another in a foreign one. The account-currency figure
+  # is the user's own number; the foreign one is only as good as the rate.
+  test "an account-currency lock wins over a same-date lock in another currency" do
+    load_prices
+    lock_date = 1.day.ago.to_date
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: lock_date, rate: 2.0)
+
+    create_trade(@voo, qty: 10, date: 2.days.ago.to_date, price: 480, account: @account)
+    @account.holdings.create!(security: @voo, date: lock_date, qty: 10, price: 490, amount: 4900, currency: "USD",
+                              cost_basis: 300, cost_basis_source: "manual", cost_basis_locked: true)
+    @account.holdings.create!(security: @voo, date: lock_date, qty: 10, price: 245, amount: 2450, currency: "EUR",
+                              cost_basis: 100, cost_basis_source: "manual", cost_basis_locked: true)
+
+    calculated = Holding::ForwardCalculator.new(@account).calculate
+    current = calculated.find { |h| h.security_id == @voo.id && h.date == Date.current }
+
+    # 300 USD as stated, not the EUR lock's 100 at 2.0 = 200
+    assert_equal BigDecimal("300"), current.cost_basis
+  end
+
   # A rate the trade carries itself (IBKR's fx_rate_to_base) is a rate for its
   # day, so the basis is known even when the rates table has a gap.
   test "a foreign purchase converts at the rate it carries when the table has none" do
