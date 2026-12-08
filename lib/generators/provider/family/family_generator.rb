@@ -224,10 +224,11 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
   # connectable_module itself, optionally as Family::, anywhere in its list,
   # including on a continuation line after a comma: not a longer module ending in
   # it (IndexaCapitalConnectable is not CapitalConnectable), a constant nested in
-  # it, nor a comment. Not recognised: a parenthesised include(...), or a
-  # comment inside a list that continues onto the next line.
+  # it, nor a comment. A parenthesised include(...) counts when its first module
+  # is on the same line as the parenthesis. Not recognised: a comment inside a
+  # list that continues onto the next line.
   def self.family_includes?(content, connectable_module)
-    content.match?(/^[ \t]*include[ \t]+(?:[\w:]+[ \t]*,\s*)*(?:(?:::)?Family::)?#{Regexp.escape(connectable_module)}\b(?!::)/)
+    content.match?(/^[ \t]*include(?:[ \t]+|[ \t]*\([ \t]*)(?:[\w:]+[ \t]*,\s*)*(?:(?:::)?Family::)?#{Regexp.escape(connectable_module)}\b(?!::)/)
   end
 
   # The Family model's source with `include <connectable_module>` on a new line after

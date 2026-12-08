@@ -820,6 +820,10 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     assert_rerun_leaves_family_unchanged("  has_many :users\n  include Syncable,\n          GocardlessConnectable\n")
   end
 
+  test "a rerun recognises a parenthesised include and leaves Family unchanged" do
+    assert_rerun_leaves_family_unchanged("  has_many :users\n  include(Syncable, GocardlessConnectable)\n")
+  end
+
   def assert_rerun_leaves_family_unchanged(body)
     Dir.mktmpdir do |dir|
       path = File.join(dir, "app/models/family.rb")

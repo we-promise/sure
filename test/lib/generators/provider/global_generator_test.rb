@@ -155,17 +155,22 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  test "an include counts wherever the concern sits in its list, qualified or on a continuation line, and a comment does not" do
+  test "an include counts wherever the concern sits in its list, qualified, parenthesised or on a continuation line, and a comment does not" do
     [ "AcmeglobalConnectable", "AcmeglobalConnectable, PlaidConnectable", "PlaidConnectable, AcmeglobalConnectable",
       "PlaidConnectable, AcmeglobalConnectable, Syncable", "Family::AcmeglobalConnectable", "::Family::AcmeglobalConnectable",
       "PlaidConnectable,\n          AcmeglobalConnectable", "PlaidConnectable,\n          Family::AcmeglobalConnectable" ].each do |modules|
       assert Provider::FamilyGenerator.family_includes?("  include #{modules}\n", "AcmeglobalConnectable"), modules
     end
+    [ "  include(AcmeglobalConnectable)\n", "  include( AcmeglobalConnectable )\n",
+      "  include(Syncable, Family::AcmeglobalConnectable)\n" ].each do |source|
+      assert Provider::FamilyGenerator.family_includes?(source, "AcmeglobalConnectable"), source
+    end
     [ "  # include AcmeglobalConnectable\n", "  include PlaidConnectable # AcmeglobalConnectable\n",
       "  include IndexaAcmeglobalConnectable\n", "  include AcmeglobalConnectable::Other\n",
       "  include PlaidConnectable, AcmeglobalConnectable::Other\n", "  include Other::AcmeglobalConnectable\n",
       "  include OtherFamily::AcmeglobalConnectable\n", "  include Family::IndexaAcmeglobalConnectable\n",
-      "  include PlaidConnectable\n  AcmeglobalConnectable\n" ].each do |source|
+      "  include PlaidConnectable\n  AcmeglobalConnectable\n", "  # include(AcmeglobalConnectable)\n",
+      "  include(IndexaAcmeglobalConnectable)\n", "  include(PlaidConnectable) # AcmeglobalConnectable\n" ].each do |source|
       assert_not Provider::FamilyGenerator.family_includes?(source, "AcmeglobalConnectable"), source
     end
   end
