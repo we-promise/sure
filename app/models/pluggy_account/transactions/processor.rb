@@ -2,7 +2,6 @@
 
 class PluggyAccount::Transactions::Processor
   include PluggyAccount::DataHelpers
-  include PluggyTransactionHash
 
   attr_reader :pluggy_account
 

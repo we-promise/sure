@@ -105,7 +105,6 @@ class PluggyAccount < ProviderAccount
   end
 
   def upsert_from_pluggy!(account_data)
-    # Convert SDK object to hash if needed
     data = sdk_object_to_hash(account_data).with_indifferent_access
 
     update!(
@@ -153,6 +152,6 @@ class PluggyAccount < ProviderAccount
     end
 
     def log_invalid_currency(currency_value)
-      Rails.logger.warn("Invalid currency code '#{currency_value}' for Pluggy account #{id}, defaulting to USD")
+      Rails.logger.warn("Invalid currency code '#{currency_value}' for Pluggy account #{id}")
     end
 end

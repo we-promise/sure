@@ -14,9 +14,8 @@ class Provider::PluggyAdapter < Provider::Base
                         accounts_index: ->(items) { items.ordered.with_attached_logo.includes(:syncs, :pluggy_accounts) }
                       }
 
-  # Define which account types this provider supports
+  # The account types a Pluggy account can be set up as.
   def self.supported_account_types
-    # Banking providers typically support these account types
     %w[Depository CreditCard Loan Investment]
   end
 
