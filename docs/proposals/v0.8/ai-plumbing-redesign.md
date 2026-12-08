@@ -3000,7 +3000,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    instance pages, and the family's consent page. Split by feature, each part replaces something
    whole and is a place to stop (call by @josh-sanders, 2026-11-23). 7a comes first; 7b and 7c
    each need only 7a, and are stacked in that order; 7d needs 7b and 7c.
-   - **7a. Config tables and the config file.** The tables (`ai_endpoints`, `ai_models`,
+   - **7a. Config tables and the config file** (delivery plan:
+     [`pr-7a-config-tables.md`](pr-7a-config-tables.md)). The tables (`ai_endpoints`, `ai_models`,
      `ai_routes`), presets, `Ai::ConfigFile` and `AI_CONFIG`, `ai:export_config`, the data
      migration of UI-stored settings, the version stamp, and the source rule. `Ai::Config` now
      reads the tables, and `Ai::LegacyEnvConfig` loads its structure into them as a deprecated
