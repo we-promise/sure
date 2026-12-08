@@ -166,10 +166,12 @@ There is one source at a time, `Setting.ai_config_source`:
 
 ## Known limits and follow-ups
 
-- RubyLLM can't unset a price, so a price an admin clears on a model applies until the process
-  restarts. To raise upstream.
+- RubyLLM can't unset a price. A cleared rate goes back to the registry's (`Ai::PriceOverrides`).
+  For a model the registry doesn't list, its calls record N/A until the process restarts.
 - The "different AI config" worker health message is 8a's. 7a records the digest in
   `Setting.ai_config_digest` only.
-- OCR requests still refuse an endpoint's static headers (`RubyLLM.ocr` has no hook).
+- OCR requests still refuse an endpoint's static headers. #6278 (under tracker #6277) removes the
+  refusal and the embed subclass once a ruby_llm release ships `request_headers`
+  (crmne/ruby_llm#1720).
 - The hostings AI sections still edit the old `Setting` fields; 7b replaces them with pages over
   the tables.
