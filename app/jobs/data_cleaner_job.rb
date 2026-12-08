@@ -27,8 +27,8 @@ class DataCleanerJob < ApplicationJob
       Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} old AI bill suggestions") if deleted_count > 0
     end
 
-    # Shadow-mode results are a diagnostic, kept as long as debug logs, so the agreement rate
-    # follows the routes as they are now rather than every route ever shadowed.
+    # Shadow-mode results are a diagnostic, kept a fixed 90 days whatever DEBUG_LOG_RETENTION_DAYS
+    # says, so the agreement rate follows the routes as they are now, not every route ever shadowed.
     def clean_old_ai_comparisons
       deleted_count = Ai::Comparison.where(created_at: ...90.days.ago).delete_all
 
