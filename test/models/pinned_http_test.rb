@@ -96,6 +96,23 @@ class PinnedHttpTest < ActiveSupport::TestCase
     assert_nil options[:http_proxyaddr]
   end
 
+  test "request_options applies HTTPS_PROXY and respects NO_PROXY for https" do
+    original_https_proxy = ENV["HTTPS_PROXY"]
+    original_no_proxy = ENV["NO_PROXY"]
+    ENV["HTTPS_PROXY"] = "http://pipelock:8888"
+    ENV["NO_PROXY"] = "internal.example.com"
+
+    proxied = PinnedHttp.request_options("https://example.com/client.json", address: "93.184.216.34")
+    assert_equal "pipelock", proxied[:http_proxyaddr]
+    assert_equal 8888, proxied[:http_proxyport]
+
+    bypassed = PinnedHttp.request_options("https://internal.example.com/client.json", address: "93.184.216.34")
+    assert_not bypassed.key?(:http_proxyaddr)
+  ensure
+    ENV["HTTPS_PROXY"] = original_https_proxy
+    ENV["NO_PROXY"] = original_no_proxy
+  end
+
   test "ConnectionAdapter pins Net::HTTP#ipaddr while preserving hostname" do
     http = PinnedHttp::ConnectionAdapter.new(
       URI("https://example.com/client.json"),

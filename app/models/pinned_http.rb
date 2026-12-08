@@ -109,12 +109,24 @@ module PinnedHttp
 
   # Builds HTTParty request options pinned to a single checked +address+.
   def request_options(url, address:, **extra)
+    uri = URI.parse(url.to_s)
     options = {
       follow_redirects: false,
       connection_adapter: ConnectionAdapter,
       connection_adapter_options: { ipaddr: address }
     }.merge(extra)
-    options[:http_proxyaddr] = nil if URI.parse(url.to_s).scheme == "http"
+
+    if uri.scheme == "http"
+      options[:http_proxyaddr] = nil
+    elsif uri.scheme == "https" && !options.key?(:http_proxyaddr) && (proxy = uri.find_proxy)
+      # Net::HTTP's :ENV proxy lookup builds a URI::HTTP and ignores HTTPS_PROXY,
+      # so resolve HTTPS_PROXY (and NO_PROXY) explicitly via URI::HTTPS#find_proxy.
+      options[:http_proxyaddr] = proxy.hostname
+      options[:http_proxyport] = proxy.port
+      options[:http_proxyuser] = URI.decode_www_form_component(proxy.user) if proxy.user
+      options[:http_proxypass] = URI.decode_www_form_component(proxy.password) if proxy.password
+    end
+
     options
   end
 
