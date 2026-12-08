@@ -157,4 +157,38 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
 
     assert_equal [ 1000, 1.1 ], [ recorded.first[:quantity].to_d, recorded.first[:price].to_d ]
   end
+
+  test "a position Pluggy still reports with no value keeps today's row and is logged" do
+    account = accounts(:investment)
+    acct = pluggy_accounts(:one)
+    provider = AccountProvider.create!(account: account, provider: acct)
+    account.holdings.delete_all
+    booked = account.holdings.create!(security: securities(:aapl), date: Date.current, qty: 10, price: 100, amount: 1000, currency: "USD", account_provider: provider)
+    acct.update!(raw_holdings_payload: [ { "id" => "cdb-1", "currencyCode" => "USD" } ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    failed = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy", level: "warn").count }, +1 do
+      failed = PluggyAccount::Investments::HoldingsProcessor.new(acct.reload).process
+    end
+
+    assert_equal 0, failed
+    assert Holding.exists?(booked.id)
+  end
+
+  test "a position the user moved to another security is kept by the cleanup" do
+    account = accounts(:investment)
+    acct = pluggy_accounts(:one)
+    provider = AccountProvider.create!(account: account, provider: acct)
+    account.holdings.delete_all
+    remapped = account.holdings.create!(security: securities(:msft), provider_security: securities(:aapl), date: Date.current, qty: 10, price: 100,
+                                        amount: 1000, currency: "USD", account_provider: provider, security_locked: true)
+    acct.update!(raw_holdings_payload: [ { "id" => "k1", "code" => "AAPL", "quantity" => 10, "value" => 110, "amount" => 1100, "currencyCode" => "USD" } ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    assert_equal 0, PluggyAccount::Investments::HoldingsProcessor.new(acct.reload).process
+
+    assert_equal [ remapped.id ], account.holdings.where(date: Date.current).pluck(:id)
+    assert_equal 1100, remapped.reload.amount
+  end
 end

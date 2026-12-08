@@ -14,15 +14,23 @@ class PluggyAccount::Investments::HoldingsProcessor
 
   # How many positions failed to import; each is logged for support. Once
   # all of them import, a position booked earlier the same day that Pluggy
-  # no longer reports is removed, so it is not counted in today's total.
+  # no longer reports is removed, so it is not counted in today's total. One
+  # Pluggy still reports but gives no value for keeps that row, and so its
+  # last value, and is logged: counting it as a failure would hold the
+  # whole balance back for as long as Pluggy sends it so.
   def process
     holdings = @pluggy_account.raw_holdings_payload
     return 0 if holdings.nil?
 
-    held_security_ids = []
+    booked_ids = []
+    unvalued_security_ids = []
     failed = holdings.count do |holding_data|
-      security = process_holding(holding_data.with_indifferent_access)
-      held_security_ids << security.id if security
+      outcome, record = process_holding(holding_data.with_indifferent_access)
+      booked_ids << record.id if outcome == :booked && record.respond_to?(:id)
+      if outcome == :unvalued
+        unvalued_security_ids << record.id
+        log_unvalued(holding_data)
+      end
       false
     rescue => e
       Rails.logger.error "PluggyAccount::Investments::HoldingsProcessor - #{e.class}: #{e.message}"
@@ -38,7 +46,7 @@ class PluggyAccount::Investments::HoldingsProcessor
       )
       true
     end
-    remove_positions_no_longer_held(held_security_ids) if failed.zero?
+    remove_positions_no_longer_held(booked_ids, unvalued_security_ids) if failed.zero?
     failed
   end
 
@@ -54,14 +62,36 @@ class PluggyAccount::Investments::HoldingsProcessor
 
     # Today's rows only: earlier days are the position's history, and other
     # providers' holdings on the same account are not Pluggy's to remove.
-    def remove_positions_no_longer_held(security_ids)
+    # Rows are kept by id, as the import adapter returned them, so a position
+    # whose security the user remapped is kept under the security it now
+    # has; an unvalued one is kept by the security Pluggy names, either way.
+    def remove_positions_no_longer_held(booked_ids, unvalued_security_ids)
       provider_id = @pluggy_account.account_provider&.id
       return unless provider_id
 
-      account.holdings.where(date: @date, account_provider_id: provider_id).where.not(security_id: security_ids).delete_all
+      today = account.holdings.where(date: @date, account_provider_id: provider_id)
+      kept = today.where(id: booked_ids)
+        .or(today.where(security_id: unvalued_security_ids))
+        .or(today.where(provider_security_id: unvalued_security_ids))
+      today.where.not(id: kept.select(:id)).delete_all
     end
 
-    # The security the position was booked under, or nil when it was skipped.
+    def log_unvalued(holding_data)
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Pluggy reported investment #{holding_data['id']} on account #{@pluggy_account.id} with no value; its last value is kept",
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: @pluggy_account.pluggy_item.family,
+        account_provider: @pluggy_account.account_provider,
+        metadata: { pluggy_account_id: @pluggy_account.id, investment_id: holding_data["id"] }
+      )
+    end
+
+    # [:booked, the holding row] for a position imported, [:unvalued,
+    # security] for one Pluggy gives no value for, nil for one it names no
+    # security for.
     def process_holding(data)
       # Pluggy uses `code`/`isin` for tickered securities. Fixed-income holdings
       # (CDB/LCI/LCA) carry neither, so fall back to the per-holding `id` as a
@@ -74,9 +104,9 @@ class PluggyAccount::Investments::HoldingsProcessor
       return unless security
 
       quantity, price, amount = position_terms(data, security)
-      return if amount.nil?
+      return [ :unvalued, security ] if amount.nil?
 
-      import_adapter.import_holding(
+      holding = import_adapter.import_holding(
         security: security,
         quantity: quantity,
         amount: amount,
@@ -87,7 +117,7 @@ class PluggyAccount::Investments::HoldingsProcessor
         source: "pluggy",
         delete_future_holdings: false
       )
-      security
+      [ :booked, holding ]
     end
 
     # Units, unit price and value of a position. Pluggy never sends a `price`
