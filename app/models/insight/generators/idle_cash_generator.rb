@@ -44,7 +44,7 @@ class Insight::Generators::IdleCashGenerator < Insight::Generator
         .immediate_assets_on(Account.liquidity_today_for(family))
         .where(currency: family.currency)
         .where("balance >= ?", MIN_BALANCE)
-        .where.not(id: Entry.where("date >= ?", IDLE_DAYS.days.ago.to_date).select(:account_id))
+        .where.not(id: Entry.excluding_scheduled.where("entries.date >= ?", IDLE_DAYS.days.ago.to_date).select(:account_id))
         .order(balance: :desc)
     end
 end
