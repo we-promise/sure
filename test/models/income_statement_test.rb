@@ -358,8 +358,8 @@ class IncomeStatementTest < ActiveSupport::TestCase
     expense_period_total = IncomeStatement::PeriodTotal.new("expense", 900, @family.currency, [])
     income_period_total = IncomeStatement::PeriodTotal.new("income", 1000, @family.currency, [])
 
-    income_statement.expects(:build_period_total).with(classification: "expense", period: period).once.returns(expense_period_total)
-    income_statement.expects(:build_period_total).with(classification: "income", period: period).once.returns(income_period_total)
+    income_statement.expects(:build_period_total).with(classification: "expense", period: period, tag_ids: nil).once.returns(expense_period_total)
+    income_statement.expects(:build_period_total).with(classification: "income", period: period, tag_ids: nil).once.returns(income_period_total)
 
     income_statement.net_category_totals(period: period)
     income_statement.expense_totals(period: period)
@@ -375,6 +375,18 @@ class IncomeStatementTest < ActiveSupport::TestCase
 
     assert_equal expected_total_income, income_totals.total
     assert_equal expected_total_income, income_totals.category_totals.find { |ct| ct.category.id == @income_category.id }.total
+  end
+
+  test "a split Sweep In transaction stays out of income" do
+    sweep = create_transaction(account: @checking_account, amount: -500, category: @income_category)
+    sweep.transaction.update!(investment_activity_label: "Sweep In")
+
+    before = IncomeStatement.new(@family).income_totals(period: Period.last_30_days).total
+    sweep.split!([ { name: "Part 1", amount: -300, category_id: @income_category.id }, { name: "Part 2", amount: -200, category_id: @income_category.id } ])
+    after = IncomeStatement.new(@family).income_totals(period: Period.last_30_days).total
+
+    assert_equal 1000, before
+    assert_equal before, after
   end
 
   test "totals_for scopes totals to a period and optional account ids" do
