@@ -75,9 +75,10 @@ class AutoMatchesController < ApplicationController
           status == "confirmed" ? transfer.confirm! : transfer.reject!
           updated_count += 1
         end
-      rescue ActiveRecord::RecordNotFound
-        # Already rejected (destroyed) by a concurrent action; skip it and
-        # keep going through the rest of the selection.
+      rescue ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid
+        # Already rejected (destroyed) by a concurrent action, or a resplit
+        # left its legs no longer offsetting; skip it and keep going through
+        # the rest of the selection.
         next
       end
     end
