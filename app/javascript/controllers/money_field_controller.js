@@ -111,6 +111,8 @@ export default class extends Controller {
     // Enter in the field, which unlike a submit-button click doesn't blur
     // it first.
     this.updateValidity = this.updateValidity.bind(this);
+    this.normalizeDroppedGlyphs = this.normalizeDroppedGlyphs.bind(this);
+    this.amountTarget.addEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.addEventListener("input", this.updateValidity);
     this.updateValidity();
 
@@ -127,6 +129,7 @@ export default class extends Controller {
   disconnect() {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
+    this.amountTarget.removeEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.removeEventListener("input", this.updateValidity);
     this.amountTarget.removeEventListener("keydown", this.settleOnEnter);
     this.#cancelPendingCollapse();
@@ -206,7 +209,9 @@ export default class extends Controller {
       this.#showHint(this.rejectedCharacterHintValue);
       return;
     }
-    if (typedOrDropped && inserted !== raw) {
+    // A drop is left to the browser, which puts the text where it was
+    // dropped; its glyphs are mapped once it is in (normalizeDroppedGlyphs).
+    if (event.inputType === "insertText" && inserted !== raw) {
       event.preventDefault();
       const input = event.target;
       const start = input.selectionStart ?? input.value.length;
@@ -231,6 +236,19 @@ export default class extends Controller {
 
     event.preventDefault();
     this.#showHint(this.secondSeparatorHintValue);
+  }
+
+  // Dropped text went in where it was dropped (see guardSeparator); its
+  // operator glyphs (×, ÷, −, x) are now mapped to the operators they mean.
+  // Each glyph is one character, so the cursor stays where it was.
+  normalizeDroppedGlyphs(event) {
+    if (event.inputType !== "insertFromDrop") return;
+    const input = this.amountTarget;
+    const normalized = normalizeOperators(input.value);
+    if (normalized === input.value) return;
+    const { selectionStart, selectionEnd } = input;
+    input.value = normalized;
+    input.setSelectionRange(selectionStart, selectionEnd);
   }
 
   handleCurrencyChange(e) {
@@ -336,9 +354,13 @@ export default class extends Controller {
     const end = input.selectionEnd ?? input.value.length;
     // A field holding an expression ("12.50+4.30", "2*(3+", "(25)") takes a
     // paste at the cursor or over the selection, wherever that is, the way
-    // typing it would; only a plain amount is replaced as a whole.
+    // typing it would, and so does a paste right after a sign, an operator
+    // or an opening bracket ("-|" + "25" is -25). Only a plain amount with
+    // nothing such before the cursor, or the whole text selected, is replaced.
+    const afterOperator = /[+\-*/×÷−–(]\s*$/.test(input.value.slice(0, start));
     const replacesAll =
-      (start === 0 && end === input.value.length) || !this.#holdsExpression(input.value);
+      (start === 0 && end === input.value.length) ||
+      (!this.#holdsExpression(input.value) && !afterOperator);
     if (!replacesAll) {
       const number = pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read);
       input.setRangeText(this.#withDecimal(number, pasted.decimal), start, end, "end");

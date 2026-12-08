@@ -158,6 +158,9 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
 
     amount.fill_in with: ""
     choose_currency "JPY"
+    # Picking the currency can move focus to the select (Firefox does), which
+    # closes the row and its example; back in the amount it shows again.
+    amount.click
     assert_selector "[data-money-field-target='amount'][placeholder='e.g. 1250+430']"
   end
 
