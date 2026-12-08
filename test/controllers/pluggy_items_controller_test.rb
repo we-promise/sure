@@ -175,6 +175,35 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "own_secret", someone_else.reload.client_secret
   end
 
+  test "destroy keeps the connection and its account links while Pluggy cannot be reached" do
+    @own_item.update!(raw_institution_payload: { "id" => 201 })
+    pluggy_account = @own_item.pluggy_accounts.create!(account_id: "acc-1", name: "Conta", currency: "BRL", account_type: "BANK")
+    pluggy_account.ensure_account_provider!(accounts(:depository))
+    Provider::Pluggy.expects(:delete_item).raises(Provider::Pluggy::Error.new("busy", :rate_limited))
+
+    assert_no_difference [ "PluggyItem.count", "AccountProvider.count" ] do
+      delete pluggy_item_url(@own_item)
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("pluggy_items.destroy.pluggy_unreachable"), flash[:alert]
+    assert_not @own_item.reload.scheduled_for_deletion
+  end
+
+  test "destroy deletes the item at Pluggy, then unlinks and removes the connection" do
+    @own_item.update!(raw_institution_payload: { "id" => 201 })
+    pluggy_account = @own_item.pluggy_accounts.create!(account_id: "acc-1", name: "Conta", currency: "BRL", account_type: "BANK")
+    pluggy_account.ensure_account_provider!(accounts(:depository))
+    Provider::Pluggy.expects(:delete_item).with(item_id: "item-nubank", client_id: "own_client", client_secret: "own_secret").returns(true)
+
+    assert_difference "AccountProvider.count", -1 do
+      delete pluggy_item_url(@own_item)
+    end
+
+    assert_redirected_to accounts_path
+    assert @own_item.reload.scheduled_for_deletion
+  end
+
   test "connect_token creates a widget token with the posted credentials" do
     Provider::Pluggy.expects(:connect_token)
       .with(has_entries(client_id: "client", client_secret: "secret", client_user_id: "pluggy_#{@family.id}"))

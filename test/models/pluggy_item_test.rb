@@ -38,16 +38,33 @@ class PluggyItemTest < ActiveSupport::TestCase
     PluggyItem.create!(family: families(:dylan_family), name: "Novo", client_id: "c", client_secret: "s", pluggy_item_id: "item-new").destroy!
   end
 
-  test "a connection whose item Pluggy cannot delete for now is kept to delete again" do
+  test "deleting the item at Pluggy answers false while Pluggy cannot be reached" do
     item = pluggy_items(:one)
     item.update!(raw_institution_payload: { "id" => 201 })
     [ Provider::Pluggy::Error.new("busy", :rate_limited), Provider::Pluggy::Error.new("502", :fetch_failed), SocketError.new("offline") ].each do |error|
       Provider::Pluggy.expects(:delete_item).raises(error)
-      DebugLogEntry.expects(:capture).with { |attributes| attributes[:provider_key] == "pluggy" && attributes[:level] == "warn" }
+      DebugLogEntry.expects(:capture).with { |attributes| attributes[:provider_key] == "pluggy" && attributes[:metadata][:transient] }
 
-      assert_not item.destroy
-      assert PluggyItem.exists?(item.id)
+      assert_not item.delete_upstream_item
     end
+  end
+
+  test "deleting the item at Pluggy answers true when it is already gone" do
+    item = pluggy_items(:one)
+    item.update!(raw_institution_payload: { "id" => 201 })
+    Provider::Pluggy.expects(:delete_item).raises(Provider::Pluggy::Error.new("gone", :not_found))
+
+    assert item.delete_upstream_item
+  end
+
+  test "a connection deleted with its family goes even when Pluggy cannot be reached" do
+    item = pluggy_items(:one)
+    item.update!(raw_institution_payload: { "id" => 201 })
+    Provider::Pluggy.expects(:delete_item).raises(SocketError.new("offline"))
+
+    item.destroy!
+
+    assert_not PluggyItem.exists?(item.id)
   end
 
   test "a connection is destroyed when Pluggy refuses its delete for good" do
