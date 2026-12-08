@@ -1,0 +1,9 @@
+# Cohere's strict mode refuses nullable objects and an integer `minimum`, so Sure leaves them out
+# of the schemas it sends (Ai::Schema::Dialect); `auto` then falls to `none` less often.
+name: Cohere
+protocol: compatible
+base_url: https://api.cohere.ai/compatibility/v1
+location: cloud
+schema_dialect: cohere
+model_defaults:
+  capabilities: [tools, streaming, structured_output]

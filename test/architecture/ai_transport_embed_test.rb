@@ -82,14 +82,23 @@ class AiTransportEmbedTest < ActiveSupport::TestCase
     assert_equal [ "nomic-embed-text" ], requests.map { _1.model.name }.uniq
   end
 
-  test "an endpoint with static headers is refused before the texts are sent without them" do
-    stub = stub_request(:post, URL)
-    endpoint = ai_endpoint(name: "embed", base_url: "http://embed.local:8081/v1", location: :local, extra_headers: { "X-Gateway" => "docs" })
+  test "an endpoint's static headers go with its embedding requests, and its session headers don't" do
+    stub = stub_request(:post, URL).with(headers: { "X-Gateway" => "docs" })
+                                   .to_return(status: 200, headers: JSON_HEADERS, body: rows([ 0.1, 0.2, 0.3 ]).to_json)
+    endpoint = ai_endpoint(name: "embed", base_url: "http://embed.local:8081/v1", location: :local,
+                           extra_headers: { "X-Gateway" => "docs", "X-Session" => "{session_id}" })
     model = ai_model(name: "nomic-embed-text", endpoint:, capabilities: %i[embedding], embedding_dimensions: 3)
     request = Ai::Transport::Base::EmbedRequest.new(feature: :embed, family: @family, model:, texts: %w[secret])
 
-    assert_raises(Ai::Error::Refused) { Ai::Transport.for(endpoint).embed(request) }
-    assert_not_requested stub
+    assert_equal [ [ 0.1, 0.2, 0.3 ] ], Ai::Transport.for(endpoint).embed(request).vectors
+    assert_requested(stub)
+    assert_requested(:post, URL) { |sent| !sent.headers.key?("X-Session") }
+
+    plain = ai_endpoint(name: "embed2", base_url: "http://embed.local:8081/v1", location: :local)
+    WebMock.reset!
+    bare = stub_request(:post, URL).to_return(status: 200, headers: JSON_HEADERS, body: rows([ 0.1, 0.2, 0.3 ]).to_json)
+    Ai::Transport.for(plain).embed(Ai::Transport::Base::EmbedRequest.new(feature: :embed, family: @family, model: ai_model(name: "nomic-embed-text", endpoint: plain, capabilities: %i[embedding], embedding_dimensions: 3), texts: %w[x]))
+    assert_requested(:post, URL) { |sent| !sent.headers.key?("X-Gateway") }
   end
 
   private

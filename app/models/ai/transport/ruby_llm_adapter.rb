@@ -115,7 +115,7 @@ module Ai::Transport::RubyLlmAdapter
     def complete_json(request, schema: true, response_format: nil, effort: nil, provider_options: {})
       chat = ruby_llm_chat(request.model, timeout: within_budget(endpoint.timeout_seconds)).with_instructions(request.instructions)
       chat.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
-      chat.with_schema(name: request.schema_name, schema: request.schema, strict: true) if schema
+      chat.with_schema(name: request.schema_name, schema: Ai::Schema::Dialect.apply(request.schema, endpoint.schema_dialect), strict: true) if schema
       chat.with_thinking(effort:) if effort
       options = provider_options.merge(response_format ? { response_format: } : {})
       chat.with_provider_options(options) if options.any?
@@ -170,12 +170,11 @@ module Ai::Transport::RubyLlmAdapter
       llm.around_join(&KEEP_QUEUED_ID)
       turn = tracked_turn(llm)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
-      budget = request.history_tokens
       if (window = request.model.context_window)
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
-        budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
+        budget = window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
+        drop_old_turns(llm, budget:)
       end
-      drop_old_turns(llm, budget:) if budget
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)

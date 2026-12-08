@@ -1,0 +1,10 @@
+# A self-hosted server speaking Jev's protocol. No calibrated_confidence until the admin has
+# checked it.
+name: Jev (self-hosted)
+protocol: jev
+location: local
+timeout_seconds: 60
+max_retries: 3
+parallel_requests: 1          # one GPU; raise it to match the server's own parallel slots
+model_defaults:
+  capabilities: [judge]

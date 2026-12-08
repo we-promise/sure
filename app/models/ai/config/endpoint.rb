@@ -1,6 +1,6 @@
 # One connection a transport talks to: protocol, URL, key and tuning. Transports take these
 # values and never read ENV, Setting or ActiveRecord themselves. Ai::Config holds them, built by
-# Ai::LegacyEnvConfig from the current settings.
+# Ai::Config.from_tables from the ai_endpoints rows (AiEndpoint#to_config).
 #
 # - vector_store: the endpoint offers OpenAI-style vector stores, which the `embed` route uses.
 # - agent: the endpoint is an external assistant, which serves only `chat`, for families whose
@@ -49,21 +49,29 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
           parallel_requests:, exact_base_url: exact_base_url ? true : false, streaming: streaming ? true : false)
   end
 
-  # What a provider takes inline as a PDF, by preset. A bigger file is read through its text
-  # layer or page images instead. Anthropic's 32 MB is the whole request, and the PDF goes
-  # base64-encoded (a third larger), so its raw bytes leave room for the encoding and the JSON.
-  PDF_LIMITS = {
-    anthropic: { bytes: 24_379_392, pages: 100 },
-    openai: { bytes: 32.megabytes, pages: 100 }
-  }.freeze
+  # What the provider takes inline as a PDF ({ bytes:, pages: }), from its preset. A bigger file is
+  # read through its text layer or page images instead.
+  def pdf_limits = Ai::Preset.find(preset)&.pdf_limits
 
-  def pdf_limits = PDF_LIMITS[preset]
+  # How the provider's strict mode reads a JSON schema (Ai::Schema::Dialect), from its preset.
+  def schema_dialect = Ai::Preset.find(preset)&.schema_dialect
 
   # http is a server on a private network; https, or no URL (the provider's own), is cloud.
   def self.location_for(url)
     url.present? && URI.parse(url.to_s).scheme == "http" ? :local : :cloud
   rescue URI::InvalidURIError
     :cloud
+  end
+
+  # The RubyLLM provider a call to this endpoint goes through, which is also what prices its
+  # models (Ai::Config#apply_prices). OpenRouter keeps its own provider: only it round-trips
+  # reasoning_details (Gemini's thought signatures). Every other compatible server is :openai. Jev
+  # isn't priced.
+  def ruby_llm_provider
+    case protocol
+    when :anthropic then :anthropic
+    when :compatible then preset == :openrouter ? :openrouter : :openai
+    end
   end
 
   def local? = location == :local
