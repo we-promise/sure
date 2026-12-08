@@ -16,8 +16,7 @@ module Ai::ConfigLoader
   def load!(structure = nil, source:)
     # A savepoint inside a caller's transaction (the data migration), so a structure the tables
     # refuse leaves nothing behind even when the caller carries on.
-    written = ActiveRecord::Base.transaction(requires_new: true) do
-      ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(?)", LOCK_KEY ]))
+    written = with_lock do
       canonical = Ai::Config::Structure.from_config(Ai::Config::Structure.to_config(block_given? ? yield : structure, source:))
       digest = Digest::SHA256.hexdigest(JSON.generate(canonical))
       next false if Setting.stored(:ai_config_digest) == digest && Setting.stored(:ai_config_source) == source.to_s
@@ -33,6 +32,16 @@ module Ai::ConfigLoader
     written
   rescue ActiveRecord::RecordInvalid => e
     raise Ai::Config::Structure::Invalid, "#{e.record.class.model_name.human} #{e.record.try(:name) || e.record.try(:feature)}: #{e.record.errors.full_messages.to_sentence}"
+  end
+
+  # Runs the block in a transaction holding the loader's lock. The hostings page saves its AI
+  # settings under it too, since a load writes some of them back (ai_response_timeout): a reload
+  # can't then read before a save and write after it.
+  def with_lock
+    ActiveRecord::Base.transaction(requires_new: true) do
+      ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(?)", LOCK_KEY ]))
+      yield
+    end
   end
 
   def write_tables(canonical)

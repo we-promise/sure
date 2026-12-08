@@ -408,7 +408,7 @@ class Settings::HostingsController < ApplicationController
         return redirect_to settings_hosting_path, alert: t("settings.hostings.ai_config_file_owned")
       end
 
-      yield
+      ai ? Ai::ConfigLoader.with_lock { yield } : yield
       Ai::ConfigReloadJob.perform_later if ai && Ai::Config.current.source != :config_file
     end
 

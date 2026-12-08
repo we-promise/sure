@@ -1014,6 +1014,24 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     Ai::Config.override = nil
   end
 
+  # A reload writes ai_response_timeout back, so a save outside the lock could land between a
+  # reload's read and its write and be undone.
+  test "an AI settings save holds the config loader's lock while it writes" do
+    held = nil
+    Setting.stubs(:ai_response_timeout=).with do |value|
+      held = ActiveRecord::Base.connection.select_value(<<~SQL.squish).positive? if value == 180
+        SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid()
+          AND classid = 0 AND objid = #{Ai::ConfigLoader::LOCK_KEY}
+      SQL
+      true
+    end
+
+    with_self_hosting do
+      assert_enqueued_with(job: Ai::ConfigReloadJob) { patch settings_hosting_url, params: { setting: { ai_response_timeout: "180" } } }
+    end
+    assert held, "the save wrote the timeout without the loader's lock"
+  end
+
   test "under the deprecated AI ENV, the page names the export" do
     Ai::Config.override = ai_config_from(:legacy_env)
 

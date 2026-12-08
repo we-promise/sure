@@ -25,6 +25,20 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a key and header with quotes and backslashes come back byte for byte through the export and its env file" do
+    key, header = %q(sk-"quoted"\path\n), %q(Bearer a\"b c#d $x)
+    endpoint = ai_endpoint(name: "gw", base_url: "https://gw.example.test/v1", api_key: key, extra_headers: { "X-Auth" => header })
+    yaml, secrets = Ai::ConfigExport.call(Ai::Config.new(endpoints: [ endpoint ]))
+
+    Dir.mktmpdir do |dir|
+      written = Dotenv.parse(Ai::ConfigExport.write_secrets(secrets, File.join(dir, "secrets.env")))
+      File.write(File.join(dir, "ai.yml"), yaml)
+      parsed = with_env_overrides(written) { Ai::ConfigFile.parse(File.join(dir, "ai.yml")) }["endpoints"].sole
+
+      assert_equal [ key, header ], [ parsed["api_key"], parsed["extra_headers"]["X-Auth"] ]
+    end
+  end
+
   test "two endpoints whose secrets would share a variable are refused" do
     endpoints = %w[team-a team_a].map { ai_endpoint(name: _1, base_url: "https://#{_1}.example.test/v1", api_key: "key-#{_1}") }
     config = Ai::Config.new(endpoints:)
