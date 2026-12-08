@@ -8,26 +8,23 @@
 # its credential fields as `<key>_items/_credential_fields` (locals `form:`,
 # `item:`, `editing:`), rendered inside each form. Messages come from the
 # provider's own keys under `i18n_scope`, by default `<key>_items.provider_panel`.
-# `variant: :classic` reproduces Mercury's panel, whose disconnect buttons carry
-# no aria-label.
 class ProviderItem::PanelComponent < ApplicationComponent
   renders_one :setup_steps
 
   attr_reader :items, :new_item, :item, :error_message, :connection_details_partial, :expanded_item_id
 
-  def initialize(items: [], new_item: nil, item: nil, error_message: nil, i18n_scope: nil, variant: :kit, connection_details_partial: nil, expanded_item_id: nil)
+  def initialize(items: [], new_item: nil, item: nil, error_message: nil, i18n_scope: nil, connection_details_partial: nil, expanded_item_id: nil)
     @items = items
     @new_item = new_item
     @item = item
     @error_message = error_message
     @i18n_scope = i18n_scope
-    @variant = variant
     @connection_details_partial = connection_details_partial
     @expanded_item_id = expanded_item_id
   end
 
   def disconnect_aria(item)
-    { label: panel_t("disconnect_label", name: item.name) } unless @variant == :classic
+    { label: panel_t("disconnect_label", name: item.name) }
   end
 
   def provider_key

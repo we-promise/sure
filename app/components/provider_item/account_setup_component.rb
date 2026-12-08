@@ -6,14 +6,10 @@
 # ({ provider_account.id => { account_type:, depository_subtype: } }).
 # Messages come from the provider's own `<key>_items.setup_accounts.*` and
 # `<key>_items.subtype_select.*` keys.
-#
-# `variant: :classic` reproduces the markup Lunch Flow's and Mercury's setup
-# pages have: subtype selects hidden by an inline style rather than the
-# `hidden` class (the account-type selector clears both).
 class ProviderItem::AccountSetupComponent < ApplicationComponent
   attr_reader :item, :provider_accounts, :api_error, :account_type_options, :account_type_options_by_account, :displayable_account_type_options, :subtype_options, :empty_state_description
 
-  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {}, empty_state_description: nil, variant: :kit)
+  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {}, empty_state_description: nil)
     @item = item
     @provider_accounts = provider_accounts
     @api_error = api_error
@@ -23,15 +19,10 @@ class ProviderItem::AccountSetupComponent < ApplicationComponent
     @subtype_options = subtype_options
     @empty_state_description = empty_state_description
     @defaults = defaults
-    @variant = variant
   end
 
   def account_type_options_for(provider_account)
     account_type_options_by_account.fetch(provider_account.id, account_type_options)
-  end
-
-  def classic?
-    @variant == :classic
   end
 
   def provider_key
