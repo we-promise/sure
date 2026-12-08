@@ -83,9 +83,11 @@ class PluggyItemsController < ProviderItemsController
     def copy_credentials_from_own_connection(item, from: params.dig(:pluggy_item, :credentials_from))
       return if from.blank?
 
-      source = Current.family.pluggy_items.active.with_credentials.owned_by(Current.user).find_by(id: from)
+      source = Current.family.pluggy_items.credential_sources_for(Current.user).find_by(id: from)
       return unless source
 
+      # Kept so a form sent back with an error still shows the choice.
+      item.credentials_from = source.id
       item.client_id = source.client_id
       item.client_secret = source.client_secret
     end

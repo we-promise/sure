@@ -45,6 +45,10 @@ class PluggyItem < ProviderItem
   has_many :pluggy_accounts, dependent: :destroy
 
   before_destroy :delete_upstream_item
+  # The connector read for the old Item ID says nothing about the new one:
+  # until the next import reads it, the connection is neither reconnectable
+  # nor deleted at Pluggy with the connection.
+  before_update -> { self.raw_institution_payload = nil }, if: :will_save_change_to_pluggy_item_id?
   has_many :accounts, through: :pluggy_accounts
 
   scope :active, -> { where(scheduled_for_deletion: false) }
@@ -52,6 +56,8 @@ class PluggyItem < ProviderItem
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
   scope :with_credentials, -> { where.not(client_id: [ nil, *BLANK_TOKEN_SENTINELS ]).where.not(client_secret: [ nil, *BLANK_TOKEN_SENTINELS ]) }
+  # The connections a user may copy the client id and secret from.
+  scope :credential_sources_for, ->(user) { active.with_credentials.owned_by(user) }
 
   # The family's credentialed connection with this id, or its only one.
   def self.resolve_for(family:, pluggy_item_id: nil)
