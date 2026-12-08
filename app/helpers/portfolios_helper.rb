@@ -31,12 +31,14 @@ module PortfoliosHelper
   end
 
   # A KPI card's hint. Ordinarily just `label`; when an account has been
-  # withheld for want of an exchange rate, it also says so, because a partial
-  # figure that does not announce itself reads as a whole one.
-  def kpi_hint(label, unconvertible_count)
-    return label if unconvertible_count.to_i.zero?
-
-    "#{label} · #{t('portfolios.kpi_row.unconvertible_accounts', count: unconvertible_count)}"
+  # withheld for want of an exchange rate, or because units it transferred out
+  # had no price, it also says so, because a partial figure that does not
+  # announce itself reads as a whole one.
+  def kpi_hint(label, unconvertible_count, unpriced_count = 0)
+    parts = [ label ]
+    parts << t("portfolios.kpi_row.unconvertible_accounts", count: unconvertible_count) unless unconvertible_count.to_i.zero?
+    parts << t("portfolios.kpi_row.unpriced_journal_accounts", count: unpriced_count) unless unpriced_count.to_i.zero?
+    parts.join(" · ")
   end
 
   # The day change card's hint, only when some positions are left out of it.

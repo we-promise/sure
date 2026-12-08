@@ -41,6 +41,9 @@ en:
       unconvertible_accounts:
         one: excludes 1 account with no exchange rate
         other: excludes %{count} accounts with no exchange rate
+      unpriced_journal_accounts:
+        one: excludes 1 account with an unpriced transfer out
+        other: excludes %{count} accounts with an unpriced transfer out
       unrealized_missing_cost_basis:
         one: excludes 1 position with no cost basis
         other: excludes %{count} positions with no cost basis
