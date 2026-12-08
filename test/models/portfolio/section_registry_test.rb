@@ -47,6 +47,7 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
   # differs from every default, so a figure that fell back to one would show.
   test "the KPI row and the value chart read the registry's period" do
     period = Period.custom(start_date: 10.days.ago.to_date, end_date: 3.days.ago.to_date)
+    accounts(:investment).balances.create!(date: period.start_date, balance: 100, cash_balance: 100, currency: "USD")
     # The fixture's figures are the same for any period, so these three are
     # pinned by the argument they are asked with rather than by their value.
     trend = Trend.new(current: Money.new(110, "USD"), previous: Money.new(100, "USD"))

@@ -106,6 +106,12 @@ class Portfolio::DailyReturns
       .transform_values { |date| date.to_date.iso8601 }
   end
 
+  # Signed value of external security journals recognised in the period.
+  def net_security_transfers
+    sql = "SELECT SUM(security_transfer_flow) FROM (#{query}) AS daily"
+    decimal(ActiveRecord::Base.connection.select_value(bind_and_splice(sql)))
+  end
+
   # Every day in the period, with its raw components. Empty when no accounts.
   def rows
     @rows ||= begin
@@ -899,6 +905,7 @@ class Portfolio::DailyReturns
           (COALESCE(f.journal_unpriced, false) OR COALESCE(cj.carry_incomplete, false)
            OR COALESCE(cj.carry_rate_missing, false)) AS journal_unpriced,
           COALESCE(f.external_flow, 0) + COALESCE(cj.carried_flow, 0) AS external_flow,
+          COALESCE(f.journal_flow, 0) + COALESCE(cj.carried_flow, 0) AS security_transfer_flow,
           COALESCE(f.income, 0) AS income,
           COALESCE(f.fees, 0) + COALESCE(f.trade_fees, 0) AS fees
         FROM balances_by_date b

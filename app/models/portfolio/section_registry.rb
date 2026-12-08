@@ -86,7 +86,7 @@ class Portfolio::SectionRegistry
           key: "value_chart",
           title: "portfolios.sections.value_chart",
           partial: "portfolios/value_chart",
-          locals: shared_locals.merge(series: (statement.value_series(period: period) unless value_unavailable?)),
+          locals: shared_locals.merge(series: statement.value_series(period: period, require_valued_balance: true)),
           visible: true,
           collapsible: true
         },
@@ -131,7 +131,7 @@ class Portfolio::SectionRegistry
 
     # True when no investment account converts into the family currency.
     # Every figure built from converted balances is then a zero that reads as
-    # a real one, so the value chart and every KPI card but the period return
+    # a real one, so the KPI cards based on these accounts
     # show "not enough data" instead.
     def value_unavailable?
       return @value_unavailable if defined?(@value_unavailable)

@@ -2,6 +2,7 @@ require "test_helper"
 
 class PortfoliosControllerTest < ActionDispatch::IntegrationTest
   include SqlQueryCapture
+  include PortfolioReturnsTestHelper
 
   setup do
     @user = users(:family_admin)
@@ -257,6 +258,36 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_no_match ApplicationController.helpers.format_money(Money.new(0, @family.currency)), chart.text
     assert_select "#portfolioValueChart", 0
     assert_includes chart.text, I18n.t("portfolios.value_chart.no_data")
+  end
+
+  test "the value chart retains a closed broker's history when the active brokers have no exchange rate" do
+    move_investments_to_currency_without_rate("JPY")
+    broker = @family.accounts.create!(name: "Former broker", balance: 500, currency: "USD", accountable: Investment.new, owner: @user)
+    day = 5.days.ago.to_date
+    lay_balance account: broker, date: day, opening: 500, closing: 500
+    broker.update!(status: "disabled", disabled_at: day + 2.days)
+
+    get portfolio_path(period: "last_7_days")
+
+    assert_response :success
+    chart = css_select("#portfolioValueChart").first
+    assert chart
+    points = JSON.parse(chart["data-time-series-chart-data-value"]).fetch("values")
+    point = points.find { |value| value.fetch("date") == day.iso8601 }
+    assert_equal 500, point.fetch("value").fetch("amount").to_d
+    assert_equal I18n.t("portfolios.kpi_row.no_data"), kpi_card_figure("value")
+  end
+
+  test "the net contributions card counts securities transferred into the portfolio" do
+    account = accounts(:investment)
+    period = Period.last_7_days
+    before = InvestmentStatement.new(@family, user: @user).net_contributions(period: period)
+    security_journal account: account, date: 2.days.ago.to_date, qty: 5, price: 100
+
+    get portfolio_path(period: "last_7_days")
+
+    assert_response :success
+    assert_equal ApplicationController.helpers.format_money(before + Money.new(500, account.currency)), kpi_card_figure("net_contributions")
   end
 
   test "the value chart still draws when only some accounts convert" do

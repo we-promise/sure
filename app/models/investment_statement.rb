@@ -33,7 +33,15 @@ class InvestmentStatement
   # Net contributions (contributions - withdrawals)
   def net_contributions(period: Period.current_month)
     t = totals(period: period)
-    t.contributions - t.withdrawals
+    cash = t.contributions - t.withdrawals
+    journals = Trade.joins(:entry).where(investment_activity_label: Portfolio::FlowClassifier::TRANSFER_LABEL)
+      .where(entries: { account_id: totals_account_ids, amount: 0, date: ..period.end_date })
+    return cash unless journals.exists?
+
+    # An earlier journal can first acquire a price in this period. The daily
+    # returns query handles that carry, in-scope pairs, splits and dated FX.
+    flows = Portfolio::DailyReturns.new(account_ids: totals_account_ids, currency: family.currency, period: period)
+    cash + Money.new(flows.net_security_transfers, family.currency)
   end
 
   # Total portfolio value across all investment accounts. A balance stored as
@@ -445,8 +453,12 @@ class InvestmentStatement
   # history up to its cut-off date. The last point therefore diverges from
   # #portfolio_value (visible accounts only) whenever a disabled account still
   # carries a non-zero balance. See HistoricalScope for the rationale.
-  def value_series(period: Period.last_30_days)
-    fetch_series(:value, period) { |builder| builder.balance_series }
+  def value_series(period: Period.last_30_days, require_valued_balance: false)
+    if require_valued_balance
+      fetch_series(:valued_balance, period) { |builder| builder.balance_series(require_valued_balance: true) }
+    else
+      fetch_series(:value, period) { |builder| builder.balance_series }
+    end
   end
 
   # Holdings-only value (portfolio value minus cash) over the period.
