@@ -373,7 +373,7 @@ class Security::ClassificationIngestionTest < ActiveSupport::TestCase
 
   # Same for a caller that did not ask for a classification: the importers
   # must still ask on their next pass. The answer it fetched is still applied.
-  test "a caller that has not opted in leaves no record, even when it fetches" do
+  test "a metadata-only fetch that supplies just a sector leaves classification open" do
     @security.update!(name: nil, logo_url: nil, website_url: nil)
     provider = capable_provider("provider")
     provider.stubs(:class).returns(Provider::Eodhd)

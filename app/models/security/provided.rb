@@ -358,8 +358,9 @@ module Security::Provided
   # not for classification: `HoldingsController#sync_prices`, a POST behind
   # `require_holding_write_permission!` for one holding (`#show` makes no
   # provider call at all), and `Family::MarketDataRefresher`, a family's
-  # market data refresh. When their fetch runs for missing metadata, its
-  # classification is still applied, but it is not stamped.
+  # market data refresh. When a metadata fetch supplies an asset classification,
+  # record when the provider supplied it. A sector alone leaves
+  # the security eligible for a later classification lookup.
   def import_provider_details(clear_cache: false, include_classification: false)
     # Resolved once: each call re-reads the enabled providers and the registry.
     provider = price_data_provider
@@ -417,7 +418,8 @@ module Security::Provided
           # request. A market data reset (`clear_cache`) or a change of
           # provider asks again. A lock set while the provider answered
           # rejects the answer instead, and closes the gate on its own.
-          if wants_classification && !classification_locked?
+          classified = stored && attrs[:classification_source] == "provider"
+          if classified || (wants_classification && !classification_locked?)
             log_refused_classification(provider, errors.full_messages) unless stored
             update_columns(classification_fetched_at: Time.current, classification_fetched_from: classification_provider_key)
           end
