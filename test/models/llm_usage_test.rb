@@ -211,7 +211,7 @@ class LlmUsageTest < ActiveSupport::TestCase
     assert_equal 5.00, LlmUsage.find_pricing("openai", "gpt-4o-2024-05-13")[:prompt]
     assert_equal 150.00, LlmUsage.find_pricing("openai", "o1-pro-2025-03-19")[:prompt]
     assert_equal 1.75, LlmUsage.find_pricing("openai", "gpt-5.3-codex")[:prompt]
-    assert_equal 4.00, LlmUsage.find_pricing("openai", "gpt-5.6")[:prompt]
+    assert_equal 5.00, LlmUsage.find_pricing("openai", "gpt-5.6")[:prompt]
     assert_equal 12.50, LlmUsage.find_pricing("openai", "gpt-5.6-cyber")[:prompt]
   end
 
@@ -225,7 +225,7 @@ class LlmUsageTest < ActiveSupport::TestCase
     "gpt-6-astra" => [ 15.0, 27.5 ],
     "gpt-6.1-terra" => [ 1.5, 2.75 ],
     "gpt-6-luna" => [ 0.15, 0.275 ],
-    "gpt-5.6-sol" => [ 6.0, 11.0 ],
+    "gpt-5.6-sol" => [ 8.0, 14.5 ],
     "gpt-5.6-terra" => [ 3.2, 5.8 ],
     "gpt-5.6-luna" => [ 0.32, 0.58 ],
     "gpt-5.5" => [ 8.0, 14.5 ],
@@ -264,10 +264,10 @@ class LlmUsageTest < ActiveSupport::TestCase
   end
 
   test "GPT-5.6 long-context pricing starts strictly above 272000 input tokens" do
-    assert_in_delta 3.088, LlmUsage.calculate_cost(
+    assert_in_delta 4.36, LlmUsage.calculate_cost(
       model: "gpt-5.6-sol", prompt_tokens: 272_000, completion_tokens: 100_000
     ), 0.000001
-    assert_in_delta 5.176008, LlmUsage.calculate_cost(
+    assert_in_delta 7.220010, LlmUsage.calculate_cost(
       model: "gpt-5.6-sol", prompt_tokens: 272_001, completion_tokens: 100_000
     ), 0.000001
   end
@@ -279,11 +279,11 @@ class LlmUsageTest < ActiveSupport::TestCase
   end
 
   test "calculate_cost returns Google pricing for Gemini 4 Argon" do
-    # gemini-4-argon promotional pricing: $2.00 prompt / $10.00 completion per 1M tokens
+    # gemini-4-argon pricing: $4.00 prompt / $20.00 completion per 1M tokens
     %w[gemini-4-argon google/gemini-4-argon].each do |model|
       cost = LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000_000, completion_tokens: 100_000)
-      # 1M * $2.00 + 100k * $10.00 = $2.00 + $1.00 = $3.00
-      assert_in_delta 3.00, cost, 0.0001
+      # 1M * $4.00 + 100k * $20.00 = $4.00 + $2.00 = $6.00
+      assert_in_delta 6.00, cost, 0.0001
     end
   end
 

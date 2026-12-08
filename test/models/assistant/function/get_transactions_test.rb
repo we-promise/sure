@@ -22,6 +22,23 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     assert_equal @transaction.entry.notes, transaction[:notes]
   end
 
+  test "total_income leaves an excluded transaction out but still lists it" do
+    excluded = Entry.create!(
+      account: accounts(:depository),
+      name: "Excluded refund 4491",
+      date: Date.current,
+      amount: -200,
+      currency: "USD",
+      excluded: true,
+      entryable: Transaction.new
+    )
+
+    result = @function.call("page" => 1, "order" => "asc", "search" => excluded.name)
+
+    assert_equal Money.new(0, "USD").format, result[:total_income]
+    assert_equal [ excluded.entryable_id ], result[:transactions].map { |item| item[:id] }
+  end
+
   test "excludes transactions from inaccessible accounts" do
     hidden_entry = Entry.create!(
       account: accounts(:investment),
@@ -113,6 +130,24 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     assert_equal amounts.sort.reverse, amounts
   end
 
+  # The schema sets additionalProperties: false; a non-strict provider can still
+  # send other keys, and Transaction::Search must not receive them.
+  test "refuses arguments its schema does not declare" do
+    parent = Entry.create!(account: accounts(:depository), name: "Split parent", date: Date.current, amount: 100,
+      currency: "USD", entryable: Transaction.new)
+    parent.split!([ { name: "Part one", amount: 60 }, { name: "Part two", amount: 40 } ])
+
+    [ { "include_split_parents" => true }, { "exclude_split_parents" => false }, { "min_amount" => "50" },
+      { "excluded" => true, "nature" => "outflow" } ].each do |args|
+      error = assert_raises(ArgumentError, args.inspect) { @function.call(args) }
+      assert_match(/Unknown arguments: #{args.keys.join(", ")}/, error.message)
+    end
+
+    names = @function.call("search" => "Part").fetch(:transactions).map { |t| t[:name] }
+    assert_includes names, "Part one"
+    assert_not_includes names, "Split parent"
+  end
+
   test "filters by type" do
     result = @function.call("types" => [ "income" ])
 
@@ -157,6 +192,21 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
       .fetch(:transactions).find { |item| item[:id] == @transaction.id }
 
     assert_not settled.key?(:pending), "an absent key must mean not pending"
+  end
+
+  test "reports the investment activity label only when one is set" do
+    @transaction.update!(investment_activity_label: "Dividend")
+
+    row = @function.call("search" => @transaction.entry.name)
+      .fetch(:transactions).find { |item| item[:id] == @transaction.id }
+
+    assert_equal "Dividend", row[:investment_activity_label]
+
+    @transaction.update!(investment_activity_label: nil)
+    unlabeled = @function.call("search" => @transaction.entry.name)
+      .fetch(:transactions).find { |item| item[:id] == @transaction.id }
+
+    assert_not unlabeled.key?(:investment_activity_label), "an absent key must mean no label"
   end
 
   test "names the account on the other side of a transfer" do

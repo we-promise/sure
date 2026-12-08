@@ -1,5 +1,7 @@
 <%# locals: (fio_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(fio_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(fio_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -36,8 +38,10 @@
               </div>
             <% else %>
               <p class="text-secondary">
-                <% if fio_item.last_synced_at %>
+                <% if fio_item.last_synced_at && whole_connection_visible %>
                   <%= t(".status_with_summary", timestamp: time_ago_in_words(fio_item.last_synced_at), summary: fio_item.sync_status_summary) %>
+                <% elsif fio_item.last_synced_at %>
+                  <%= t(".status", timestamp: time_ago_in_words(fio_item.last_synced_at)) %>
                 <% else %>
                   <%= t(".status_never") %>
                 <% end %>
@@ -77,7 +81,7 @@
            else
              fio_item.latest_sync_record&.sync_stats || {}
            end %>
-        <%= render ProviderSyncSummary.new(stats: stats, provider_item: fio_item, show_account_details: visible_accounts.size == fio_item.accounts.size) %>
+        <%= render ProviderSyncSummary.new(stats: stats, provider_item: fio_item, show_account_details: whole_connection_visible, show_account_counts: whole_connection_visible) %>
 
         <% if fio_item.requires_update? %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
@@ -91,7 +95,7 @@
               frame: "_top"
             ) %>
           </div>
-        <% elsif fio_item.unlinked_accounts_count > 0 %>
+        <% elsif Current.user&.admin? && fio_item.unlinked_accounts_count > 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
             <p class="text-secondary text-sm"><%= t(".setup_description") %></p>
@@ -103,7 +107,7 @@
               frame: :modal
             ) %>
           </div>
-        <% elsif fio_item.total_accounts_count.zero? %>
+        <% elsif Current.user&.admin? && fio_item.total_accounts_count.zero? %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>

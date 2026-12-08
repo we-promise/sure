@@ -19,11 +19,16 @@ id:
         save: Simpan
         tags_label: Tag
         transactions_section: Transaksi
+        no_change: "(tidak ada perubahan)"
+        reconciled_status_hint: "Hanya berlaku untuk rekening yang dimasukkan secara manual (tanpa sinkronisasi bank)."
+        reconciled_status_label: "Status rekonsiliasi"
+        transfer_fields_hint: "Untuk transfer, tanggal dan merchant tetap tidak berubah. Kategori hanya berlaku untuk arus keluar transfer yang mengizinkannya."
     unknown_name: Transaksi tidak diketahui
     selection_bar:
       duplicate: Duplikat
       edit: Edit
       selected: dipilih
+      reconcile: "Rekonsiliasi"
     form:
       details: Detail
       account: Rekening
@@ -57,6 +62,7 @@ id:
       tag_search_placeholder: Cari atau buat tag
       tags_label: Tag
       transfer: Transfer
+      tags_save_error: "Tag tidak dapat disimpan. Ubah lagi untuk mencoba ulang, atau muat ulang halaman."
     create:
       created: Transaksi berhasil dibuat
     update:
@@ -171,6 +177,8 @@ id:
       payment_confirmed: Pembayaran dikonfirmasi
       reject_match: Tolak kecocokan
       transfer_confirmed: Transfer dikonfirmasi
+      auto_matched_tooltip_html: "%{amount} di %{account} pada %{date}. Klik untuk meninjau."
+      auto_matched_tooltip_hidden: "Transaksi di rekening yang tidak dapat Anda lihat."
     transaction:
       pending: Tertunda
       pending_tooltip: Transaksi tertunda — mungkin berubah saat terposting
@@ -186,6 +194,9 @@ id:
       transfer_hint: Transfer?
       transfer_hint_dismiss: Bukan transfer
       transfer_hint_tooltip: Transaksi yang cocok di rekening lain terlihat seperti sisi lain dari suatu transfer — klik untuk mencocokkannya
+      scheduled: "Terjadwal"
+      scheduled_tooltip: "Bertanggal di masa depan — tidak akan memengaruhi saldo Anda sampai saat itu"
+      view_merchant: "Lihat merchant"
     merge_duplicate:
       success: Transaksi berhasil digabungkan
       failure: Tidak dapat menggabungkan transaksi
@@ -205,6 +216,9 @@ id:
       expenses: Pengeluaran
       inflow: Arus masuk
       outflow: Arus keluar
+      scheduled_count:
+        one: "termasuk %{count} terjadwal"
+        other: "termasuk %{count} terjadwal"
     header:
       edit_categories: Edit kategori
       edit_imports: Edit impor
@@ -278,6 +292,8 @@ id:
         merchant: Merchant
         ai: AI
         attachment: Lampiran
+        reconcile_status: "Rekonsiliasi"
+        reconcile_status_hint: "Hanya rekening manual yang disertakan."
     convert_to_trade:
       title: Konversi ke Transaksi Efek
       description: Konversikan transaksi ini menjadi transaksi efek beserta rincian efeknya
@@ -345,6 +361,7 @@ id:
           placeholder: '0'
         badge:
           balance_updates: Saldo tersinkronisasi
+          budget: "Anggaran: %{name}"
           expense: Pengeluaran
           income: Pemasukan
           on_or_after: pada atau setelah %{date}
@@ -383,6 +400,8 @@ id:
         status_filter: Status
         tag_filter: Tag
         type_filter: Jenis
+        loading: "Memuat filter..."
+        reconcile_status_filter: "Rekonsiliasi"
       search:
         equal_to: sama dengan
         greater_than: lebih besar dari
@@ -409,3 +428,36 @@ id:
         other: "File (%{count})"
       browse_to_add: "Jelajahi untuk menambahkan file"
       max_reached: "Batas maksimum file tercapai (%{count}/%{max}). Hapus file yang ada untuk mengunggah yang baru."
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: "1 transaksi yang dibagi tidak dihapus: sebagian darinya tertaut sebagai transfer. Hapus transfer tersebut terlebih dahulu."
+          other: "%{count} transaksi yang dibagi tidak dihapus: sebagian dari masing-masing tertaut sebagai transfer. Hapus transfer-transfer tersebut terlebih dahulu."
+    category_provenance:
+      title: "Kategorisasi otomatis"
+      assigned: "Ditetapkan \"%{category}\" oleh %{source} %{time_ago} lalu."
+      changed_afterwards: "Kategori diubah setelahnya."
+      deleted_category: "kategori yang sudah tidak ada"
+      sources:
+        ai: "AI"
+        bayes: "pengklasifikasi Bayes lokal"
+      labels:
+        ai:
+          current: "AI"
+          history: "Riwayat AI"
+        bayes:
+          current: "Bayes"
+          history: "Riwayat Bayes"
+    reconcile:
+      success: "Ditandai sebagai %{status}"
+      failure: "Tidak dapat memperbarui status rekonsiliasi"
+      unavailable: "Rekonsiliasi tidak diaktifkan untuk keluarga ini"
+      not_manual_account: "Status rekonsiliasi hanya berlaku untuk rekening yang dimasukkan secara manual (tanpa sinkronisasi bank)"
+      statuses:
+        unreconciled: "Belum direkonsiliasi"
+        cleared: "Terkonfirmasi"
+        reconciled: "Terekonsiliasi"
+      badge:
+        unreconciled_tooltip: "Belum diperiksa terhadap laporan. Klik untuk menandai sebagai terkonfirmasi."
+        cleared_tooltip: "Terkonfirmasi pada laporan, belum sepenuhnya direkonsiliasi. Klik untuk menandai sebagai terekonsiliasi."
+        reconciled_tooltip: "Periode laporan sepenuhnya direkonsiliasi. Klik untuk mengatur ulang ke belum direkonsiliasi."

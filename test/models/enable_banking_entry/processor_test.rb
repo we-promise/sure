@@ -1433,6 +1433,24 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal merchant, processor.send(:merchant)
   end
 
+  test "names Wise card payments after the merchant in the second remittance line" do
+    data = {
+      credit_debit_indicator: "DBIT",
+      remittance_information: [ "CARD-1234567890", "Card transaction of 9.34 EUR issued by ACME SHOP AMSTERDAM" ],
+      bank_transaction_code: { code: "CARD" }
+    }
+
+    assert_equal "ACME SHOP AMSTERDAM", build_name(data)
+    assert_includes build_processor(data).send(:notes), "Card transaction of 9.34 EUR issued by ACME SHOP AMSTERDAM"
+  end
+
+  test "names Wise card payments with thousands separators in the amount" do
+    assert_equal "ACME TRAVEL", build_name(
+      credit_debit_indicator: "DBIT",
+      remittance_information: [ "CARD-42", "Card transaction of 1,234.56 USD issued by ACME TRAVEL" ]
+    )
+  end
+
   test "truncates remittance-derived merchant names before persisting" do
     long_name = "A" * 150
     truncated_name = "A" * 100

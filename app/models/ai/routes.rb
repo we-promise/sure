@@ -11,7 +11,10 @@ module Ai::Routes
                          sends: %i[chat_messages looked_up_financial_data stored_document_text] },
     bill_setup:        { lane: :interactive, needs: %i[structured_output],      consent: :user,
                          sends: %i[transaction_dates transaction_amounts transaction_names category_names bill_configuration] },
-    extract_pdf:       { lane: :prompt,      needs: %i[structured_output],      consent: :user,   # vision, documents, ocr: per way of reading
+    # A route entry reads (a model with structured output; vision or documents per way of reading)
+    # or transcribes (an OCR model, read before the text model extracts).
+    # An OCR model alone can't extract (`requires`): it only transcribes for the model that reads.
+    extract_pdf:       { lane: :prompt,      needs: { generation: %i[structured_output], ocr: %i[ocr] }, requires: :generation, consent: :user,
                          sends: %i[uploaded_document] },
     embed:             { lane: :prompt,      needs: %i[embedding],              consent: :user,
                          sends: %i[depends_on_vector_store] },
@@ -26,11 +29,29 @@ module Ai::Routes
                          sends: %i[merchant_names] }
   }.freeze
 
+  # Each lane's queue. Interactive work runs in the worker's `ai_chat` capsule, the
+  # other two in order in the `ai` capsule (config/sidekiq.yml).
+  QUEUES = { interactive: "ai_interactive", prompt: "ai_prompt", background: "ai_background" }.freeze
+
+  # The queues before lanes, which the `ai` capsule drains for one release, and the lane their jobs
+  # now run in. ai_low_priority held prompt work too (PDF imports, indexing), which mustn't meet
+  # the background lane's Busy mid-import, so its jobs wait in the prompt lane. Remove a release
+  # after the lanes ship.
+  LEGACY_QUEUES = { "ai_high_priority" => :interactive, "ai_low_priority" => :prompt }.freeze
+
   module_function
 
   def features = MATRIX.keys
 
   def fetch(feature) = MATRIX.fetch(feature.to_sym)
+
+  def queue_for(feature) = QUEUES.fetch(fetch(feature)[:lane])
+
+  # The queues only the worker's AI capsules poll (Ai::Capsule), the legacy ones included.
+  def ai_queues = QUEUES.values + LEGACY_QUEUES.keys
+
+  # The lane a job on `queue` runs in, or nil off the AI queues.
+  def lane_for_queue(queue) = QUEUES.key(queue.to_s) || LEGACY_QUEUES[queue.to_s]
 
   # The feature whose route and needs this one uses: a shadow's primary, or search's `embed`.
   def source_of(feature) = fetch(feature).values_at(:shadow_of, :route_of).compact.first || feature.to_sym

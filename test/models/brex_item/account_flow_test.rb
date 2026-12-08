@@ -90,7 +90,7 @@ class BrexItem::AccountFlowTest < ActiveSupport::TestCase
     flow = BrexItem::AccountFlow.new(family: @family, brex_item_id: SecureRandom.uuid)
 
     assert_raises BrexItem::AccountFlow::NoApiTokenError do
-      flow.import_accounts_from_api_if_needed
+      flow.import_accounts_from_api
     end
   end
 
@@ -184,7 +184,7 @@ class BrexItem::AccountFlowTest < ActiveSupport::TestCase
     flow = BrexItem::AccountFlow.new(family: @family, brex_item: brex_item)
 
     assert_difference -> { brex_item.brex_accounts.count }, 1 do
-      assert_nil flow.import_accounts_from_api_if_needed
+      assert_nil flow.import_accounts_from_api
     end
 
     brex_account = brex_item.brex_accounts.find_by!(account_id: "cash_import_1")
@@ -224,7 +224,7 @@ class BrexItem::AccountFlowTest < ActiveSupport::TestCase
     flow = BrexItem::AccountFlow.new(family: @family, brex_item: brex_item)
 
     assert_no_difference -> { brex_item.brex_accounts.count } do
-      assert_nil flow.import_accounts_from_api_if_needed
+      assert_nil flow.import_accounts_from_api
     end
 
     brex_account = brex_item.brex_accounts.find_by!(account_id: "cash_import_1")
@@ -372,6 +372,53 @@ class BrexItem::AccountFlowTest < ActiveSupport::TestCase
         flow.link_existing_account!(account: account, brex_account_id: "rollback_existing_cash_1")
       end
     end
+  end
+
+  test "an account whose transaction fails to commit is not counted as created" do
+    brex_account = @brex_item.brex_accounts.create!(
+      account_id: "setup_commit_fail_1",
+      account_kind: "cash",
+      name: "Setup Commit Fail",
+      currency: "USD",
+      current_balance: 100
+    )
+    Account.stubs(:create_and_sync).returns(accounts(:depository))
+    AccountProvider.stubs(:create!)
+    # The block runs, then the commit fails (as when the connection drops before COMMIT).
+    ActiveRecord::Base.stubs(:transaction).yields.raises(ActiveRecord::ConnectionFailed, "server closed the connection")
+    @brex_item.expects(:sync_later).never
+
+    result = BrexItem::AccountFlow.new(family: @family, brex_item: @brex_item).complete_setup!(
+      account_types: { brex_account.id => "Depository" },
+      account_subtypes: {}
+    )
+
+    assert_empty result.created_accounts
+    assert_equal 1, result.failed_count
+  end
+
+  # A preload that started before the token changed must not write the old
+  # token's accounts back after the update has dropped the cache.
+  test "accounts fetched under credentials changed mid-fetch are not cached" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    flow = BrexItem::AccountFlow.new(family: @family, brex_item: @brex_item)
+    item_id = @brex_item.id
+    # The token changes in another request: this one has already read the row,
+    # and a write on the raw connection leaves its query cache holding it.
+    flow.define_singleton_method(:fetch_accounts) do
+      BrexItem.find_by(id: item_id)
+      BrexItem.connection.raw_connection.exec_params(
+        "UPDATE brex_items SET token = $1 WHERE id = $2",
+        [ BrexItem.type_for_attribute(:token).serialize("rotated_token"), item_id ]
+      )
+      [ { id: "old_token_account", name: "Old token account" } ]
+    end
+
+    assert_equal true, ActiveRecord::Base.cache { flow.preload_payload[:has_accounts] }
+    assert_nil Rails.cache.read(BrexItem::AccountFlow.cache_key(@family, @brex_item))
+  ensure
+    Rails.cache = original_cache
   end
 
   test "complete setup result returns localized notice" do

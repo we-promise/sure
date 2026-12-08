@@ -77,6 +77,7 @@ vi:
       default_connection_name: Kết nối Mercury
       disconnect: Ngắt kết nối
       disconnect_confirm: "Ngắt kết nối %{name}?"
+      disconnect_label: "Ngắt kết nối %{name}"
       instructions:
         copy_token_html: "Sao chép <strong>toàn bộ mã thông báo</strong> (bao gồm tiền tố <code>secret-token:</code>) và thêm làm kết nối có tên bên dưới"
         create_token: Tạo mã thông báo API mới với quyền truy cập "Chỉ đọc"
@@ -118,7 +119,6 @@ vi:
       description: Chọn tài khoản Mercury để liên kết với tài khoản này. Giao dịch sẽ được đồng bộ và loại bỏ trùng lặp tự động.
       link_account: Liên kết tài khoản
       no_account_specified: Chưa chỉ định tài khoản
-      no_accounts_found: Không tìm thấy tài khoản Mercury. Vui lòng kiểm tra cấu hình mã thông báo API.
       no_api_token: Mã thông báo API Mercury chưa được cấu hình. Vui lòng cấu hình trong Cài đặt.
       no_credentials_configured: Vui lòng cấu hình mã thông báo API Mercury trước trong Cài đặt nhà cung cấp.
       no_name_placeholder: "(Không có tên)"
@@ -128,10 +128,10 @@ vi:
       account_already_linked: Tài khoản này đã được liên kết với nhà cung cấp
       api_error: "Lỗi API: %{message}"
       invalid_account_name: Không thể liên kết tài khoản không có tên
-      mercury_account_already_linked: Tài khoản Mercury này đã được liên kết với tài khoản khác
-      mercury_account_not_found: Không tìm thấy tài khoản Mercury
       missing_parameters: Thiếu tham số bắt buộc
       no_api_token: Không tìm thấy mã thông báo API Mercury. Vui lòng cấu hình trong Cài đặt nhà cung cấp.
+      provider_account_already_linked: Tài khoản Mercury này đã được liên kết với tài khoản khác
+      provider_account_not_found: Không tìm thấy tài khoản Mercury
       select_connection: Chọn kết nối Mercury trước khi liên kết tài khoản.
       success: "Đã liên kết thành công %{account_name} với Mercury"
     setup_accounts:
@@ -202,8 +202,3 @@ vi:
       success: Đã bắt đầu đồng bộ
     update:
       success: Kết nối Mercury đã được cập nhật
-    mercury_item_selection_error_payload:
-      select_connection: Chọn kết nối Mercury trước khi tải tài khoản.
-    render_mercury_item_selection_failure:
-      select_connection: Chọn kết nối Mercury trong Cài đặt nhà cung cấp.
-      no_credentials_configured: Vui lòng cấu hình mã thông báo API Mercury trước trong Cài đặt nhà cung cấp.

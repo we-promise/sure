@@ -28,6 +28,13 @@ module BrexItemsHelper
     )
   end
 
+  def brex_account_options(accounts)
+    accounts.map do |account|
+      display = brex_account_display(account)
+      ProviderItem::AccountSelectionComponent::Option.new(id: display.id, name: display.name, metadata: brex_account_metadata(display))
+    end
+  end
+
   def brex_account_metadata(display)
     parts = [
       t("brex_items.account_metadata.provider"),
@@ -39,17 +46,10 @@ module BrexItemsHelper
     parts.join(t("brex_items.account_metadata.separator"))
   end
 
-  def brex_item_render_locals(brex_item, sync_stats_map: nil, account_counts_map: nil, institutions_count_map: nil)
-    counts = (account_counts_map || {})[brex_item.id] || {}
-
-    {
-      brex_item: brex_item,
-      stats: (sync_stats_map || {})[brex_item.id] || brex_item.syncs.ordered.first&.sync_stats || {},
-      unlinked_count: counts[:unlinked] || brex_item.unlinked_accounts_count,
-      linked_count: counts[:linked] || brex_item.linked_accounts_count,
-      total_count: counts[:total] || brex_item.total_accounts_count,
-      institutions_count: (institutions_count_map || {})[brex_item.id] || brex_item.connected_institutions.size
-    }
+  def brex_account_setup_defaults(brex_accounts)
+    brex_accounts.to_h do |brex_account|
+      [ brex_account.id, { account_type: brex_account.card? ? "CreditCard" : "Depository", depository_subtype: default_brex_depository_subtype(brex_account.name) } ]
+    end
   end
 
   def default_brex_depository_subtype(account_name)

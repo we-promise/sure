@@ -26,8 +26,11 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Scan for security vulnerabilities in Ruby dependencies
+      - name: Scan Ruby application code for security vulnerabilities
         run: bin/brakeman --no-pager
+
+      - name: Audit Ruby dependencies against current advisories
+        run: bundle exec bundler-audit check --update
 
   scan_js:
     runs-on: ubuntu-24.04
@@ -126,7 +129,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -154,6 +157,9 @@ jobs:
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Network policy guard
+        run: ruby script/ci/deny_provider_http.rb
 
       - name: DB setup and smoke test
         run: |
@@ -236,7 +242,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -294,7 +300,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -329,6 +335,9 @@ jobs:
         with:
           ruby-version: .ruby-version
           bundler-cache: true
+
+      - name: Network policy guard
+        run: ruby script/ci/deny_provider_http.rb
 
       - name: DB setup and smoke test
         run: |

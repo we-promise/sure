@@ -1,0 +1,39 @@
+---
+nb:
+  settings:
+    debugs:
+      show:
+        page_title: "Feilsøking"
+        title: "Feilsøkingslogg"
+        subtitle: "Viktige driftshendelser for superadministratorer. Nyeste først."
+        empty: "Fant ingen feilsøkingshendelser."
+        missing_value: "-"
+        filters:
+          all: "Alle"
+          category: "Kategori"
+          level: "Nivå"
+          source: "Kilde"
+          provider: "Leverandør"
+          start_date: "Fra"
+          end_date: "Til"
+          family_id: "Husholdnings-ID"
+          account_id: "Konto-ID"
+          user_id: "Bruker-ID"
+          account_provider_id: "Kontoleverandør-ID"
+          submit: "Filtrer"
+          reset: "Tilbakestill"
+        table:
+          time: "Tid"
+          level: "Nivå"
+          category: "Kategori"
+          source: "Kilde"
+          message: "Melding"
+          context: "Kontekst"
+          metadata: "Metadata"
+          view_metadata: "Vis"
+        context:
+          provider: "provider=%{value}"
+          family: "family=%{value}"
+          account: "account=%{value}"
+          user: "user=%{value}"
+          account_provider: "account_provider=%{value}"

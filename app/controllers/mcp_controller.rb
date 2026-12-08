@@ -122,11 +122,20 @@ class McpController < ApplicationController
         return nil
       end
 
-      fn = fn_class.new(mcp_user)
       Usage.capture("mcp_call_served_daily")
-      result = fn.call(arguments)
 
-      { content: [ { type: "text", text: result.to_json } ] }
+      # A tool with an AI feature runs in the worker. One with no route keeps
+      # its own fallback (search_family_files' metadata search) on this thread.
+      if fn_class.ai_feature && Ai.available?(fn_class.ai_feature, family: mcp_user.family, user: mcp_user)
+        result = Ai::ToolJob.run(fn_class, mcp_user, arguments)
+      else
+        result = fn_class.new(mcp_user).call(arguments)
+      end
+
+      tool_error = result.delete("tool_error") if result.is_a?(Hash)
+      envelope = { content: [ { type: "text", text: result.to_json } ] }
+      envelope[:isError] = true if tool_error
+      envelope
     rescue => e
       Rails.logger.error "MCP tools/call error: #{e.class}: #{e.message}"
 
@@ -149,6 +158,9 @@ class McpController < ApplicationController
 
     def authenticate_via_doorkeeper(token)
       access_token = Doorkeeper::AccessToken.by_token(token)
+      # Presenting a refreshed token proves the client received it, so the
+      # refresh token it replaced is retired, as doorkeeper_authorize! would.
+      access_token&.revoke_previous_refresh_token!
       return false unless access_token&.accessible?
       return false unless access_token.scopes.include?(REQUIRED_SCOPE)
 

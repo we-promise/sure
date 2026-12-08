@@ -217,6 +217,30 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal categories(:income), transfer.outflow_transaction.reload.category
   end
 
+  test "confirm! on a transfer removed in the meantime raises and leaves the legs alone" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:loan))
+    stale = Transfer.find(transfer.id)
+    transfer.destroy!
+
+    assert_raises(ActiveRecord::RecordNotFound) { stale.confirm! }
+    assert_equal "standard", transfer.inflow_transaction.reload.kind
+    assert_equal "standard", transfer.outflow_transaction.reload.kind
+  end
+
+  test "destroy! on a copy loaded before a confirm resets the kinds the confirm set" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    # The unlink request loads both legs for its permission check.
+    stale = Transfer.find(transfer.id)
+    stale.from_account
+    stale.to_account
+    transfer.confirm!
+
+    stale.destroy!
+
+    assert_equal "standard", transfer.inflow_transaction.reload.kind
+    assert_equal "standard", transfer.outflow_transaction.reload.kind
+  end
+
   test "reject! leaves the kind of a pending transfer's transactions alone" do
     transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
     transfer.outflow_transaction.update!(kind: "one_time")
@@ -435,6 +459,21 @@ class TransferTest < ActiveSupport::TestCase
     entry2 = accounts(:credit_card).entries.create!(name: "Fee", date: Date.current, amount: 2, currency: "USD", entryable: Transaction.new(kind: "standard"))
     transfer.fee_transactions << entry1.entryable << entry2.entryable
     assert_equal 5, transfer.total_fee
+  end
+
+  test "with_edit_lock raises Removed for a transfer deleted meanwhile" do
+    transfer = transfers(:one)
+    Transfer.where(id: transfer.id).delete_all
+
+    ran = false
+    assert_raises(Transfer::Removed) { transfer.with_edit_lock { ran = true } }
+    assert_not ran
+  end
+
+  test "with_edit_lock bounds lock waits for the rest of its transaction" do
+    inside = transfers(:one).with_edit_lock { Transfer.connection.select_value("SHOW lock_timeout") }
+
+    assert_equal Transfer.edit_lock_timeout, inside
   end
 
   private

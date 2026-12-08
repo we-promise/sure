@@ -36,8 +36,8 @@ providers:
     chat-latest: { prompt: 5.0, completion: 30.0 }
     gpt-5.3-codex: { prompt: 1.75, completion: 14.0 }
     # GPT-5 models
-    # Sol promotion effective 2026-08-21, available at least through 2026-11-21.
-    gpt-5.6-sol: &gpt-5-6-sol { prompt: 4.0, completion: 20.0, long_context: { threshold: 272000, prompt: 8.0, completion: 30.0 } }
+    # Sol Standard rates checked against OpenAI on 2026-12-04; prior promotion was $4/$20.
+    gpt-5.6-sol: &gpt-5-6-sol { prompt: 5.0, completion: 30.0, long_context: { threshold: 272000, prompt: 10.0, completion: 45.0 } }
     # OpenAI routes the gpt-5.6 alias to GPT-5.6 Sol.
     gpt-5.6: *gpt-5-6-sol
     # Trusted-access cyber models; listed so they don't match the rows above.
@@ -83,7 +83,7 @@ providers:
   google:
     # Gemini 4 models
     # Gemini 4 Argon promotional pricing through 2026-11-30: $2.00 / $10.00 ($4.00 / $20.00 starting December 2026)
-    gemini-4-argon: { prompt: 2.0, completion: 10.0 }
+    gemini-4-argon: { prompt: 4.0, completion: 20.0 }
     # Gemini 3 models
     # Flash series promotion through 2026-12-31: $0.75 / $3.75 ($1.50 / $7.50 starting 2027)
     gemini-3.8-flash: { prompt: 0.75, completion: 3.75 }

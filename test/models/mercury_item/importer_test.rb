@@ -69,6 +69,130 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
   end
 
   # ---------------------------------------------------------------------------
+  # paging
+  # ---------------------------------------------------------------------------
+
+  test "fetches every page of an account's transactions" do
+    _account, mercury_account = create_linked_account("acc_pages")
+    use_paging_provider("acc_pages")
+    MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
+    expect_page("acc_pages", offset: 0, limit: 2, ids: %w[tx_1 tx_2])
+    expect_page("acc_pages", offset: 2, limit: 2, ids: %w[tx_3 tx_4])
+    expect_page("acc_pages", offset: 4, limit: 2, ids: %w[tx_5])
+
+    result = run_import
+
+    assert_equal 5, result[:transactions_imported]
+    assert_equal %w[tx_1 tx_2 tx_3 tx_4 tx_5], mercury_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+  end
+
+  test "stores a transaction repeated across pages once" do
+    _account, mercury_account = create_linked_account("acc_repeat")
+    use_paging_provider("acc_repeat")
+    MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
+    expect_page("acc_repeat", offset: 0, limit: 2, ids: %w[tx_1 tx_2])
+    expect_page("acc_repeat", offset: 2, limit: 2, ids: %w[tx_2])
+
+    run_import
+
+    assert_equal %w[tx_1 tx_2], mercury_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+  end
+
+  test "a full page followed by an empty one stops after the empty page" do
+    _account, mercury_account = create_linked_account("acc_full")
+    use_paging_provider("acc_full")
+    MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
+    expect_page("acc_full", offset: 0, limit: 2, ids: %w[tx_1 tx_2])
+    expect_page("acc_full", offset: 2, limit: 2, ids: [])
+
+    run_import
+
+    assert_equal %w[tx_1 tx_2], mercury_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+  end
+
+  test "a short first page makes one request at the documented page size" do
+    create_linked_account("acc_short")
+    use_paging_provider("acc_short")
+    expect_page("acc_short", offset: 0, limit: 1000, ids: %w[tx_1])
+
+    assert_equal 1, run_import[:transactions_imported]
+  end
+
+  test "a failed later page leaves the stored transactions unchanged" do
+    _account, mercury_account = create_linked_account("acc_fail", raw_transactions: [ tx_payload("tx_old") ])
+    use_paging_provider("acc_fail")
+    MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
+    expect_page("acc_fail", offset: 0, limit: 2, ids: %w[tx_1 tx_2])
+    @provider.expects(:get_account_transactions).with("acc_fail", has_entries(offset: 2, limit: 2))
+             .raises(Provider::Mercury::MercuryError.new("Rate limited", :rate_limited))
+
+    result = run_import
+
+    assert_not result[:success]
+    assert_equal 1, result[:transactions_failed]
+    assert_equal %w[tx_old], mercury_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+  end
+
+  [ "<html>", { error: "temporary failure" }, { transactions: nil }, { transactions: {} } ].each do |page|
+    test "rejects a malformed later page (#{page.inspect}) without storing earlier pages" do
+      _account, mercury_account = create_linked_account("acc_bad_page", raw_transactions: [ tx_payload("tx_old") ])
+      original_payload = mercury_account.reload.raw_transactions_payload
+      use_paging_provider("acc_bad_page")
+      MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
+      expect_page("acc_bad_page", offset: 0, limit: 2, ids: %w[tx_1 tx_2])
+      @provider.expects(:get_account_transactions).with("acc_bad_page", has_entries(offset: 2, limit: 2)).returns(page)
+
+      result = run_import
+
+      assert_not result[:success]
+      assert_equal 1, result[:transactions_failed]
+      assert_equal 0, result[:transactions_imported]
+      assert_equal original_payload, mercury_account.reload.raw_transactions_payload
+      entry = DebugLogEntry.where(account_provider: mercury_account.account_provider, category: "provider_sync_error").sole
+      assert_equal 2, entry.metadata["offset"]
+    end
+  end
+
+  test "paging stops at the page cap when every page is full of new transactions" do
+    _account, mercury_account = create_linked_account("acc_runaway")
+    use_paging_provider("acc_runaway")
+    MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(1)
+    pages = (1..MercuryItem::Importer::MAX_TRANSACTION_PAGES).map { |page| { transactions: [ tx_payload("tx_#{page}") ] } }
+    @provider.expects(:get_account_transactions).with("acc_runaway", anything)
+             .times(MercuryItem::Importer::MAX_TRANSACTION_PAGES)
+             .returns(*pages)
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync_warning").count }, 1 do
+      assert_not run_import[:success]
+    end
+    assert_empty mercury_account.reload.raw_transactions_payload
+
+    entry = DebugLogEntry.where(category: "provider_sync_warning").recent.first
+    assert_equal [ "mercury", "warn", mercury_account.account_provider ], [ entry.provider_key, entry.level, entry.account_provider ]
+    assert_equal(
+      { "mercury_item_id" => @item.id, "account_id" => "acc_runaway", "pages" => MercuryItem::Importer::MAX_TRANSACTION_PAGES, "page_size" => 1 },
+      entry.metadata
+    )
+  end
+
+  test "an API that ignores the offset stops after two requests" do
+    _account, mercury_account = create_linked_account("acc_no_offset")
+    use_paging_provider("acc_no_offset")
+    MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
+    @provider.expects(:get_account_transactions).with("acc_no_offset", anything).twice
+             .returns({ transactions: [ tx_payload("tx_1"), tx_payload("tx_2") ] })
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync_warning", source: MercuryItem::Importer.name).count }, 1 do
+      assert_not run_import[:success]
+    end
+
+    warning = DebugLogEntry.where(category: "provider_sync_warning", source: MercuryItem::Importer.name).sole
+    assert_equal "Stopped paging transactions: a full page repeated earlier ids; later transactions may not be fetched", warning.message
+    assert_equal 2, warning.metadata["offset"]
+    assert_empty mercury_account.reload.raw_transactions_payload
+  end
+
+  # ---------------------------------------------------------------------------
   # sync window
   # ---------------------------------------------------------------------------
 
@@ -123,6 +247,150 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  test "discovers credit account from /credit via HTTP without calling get_account" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_001", status: "active", currentBalance: -420.5, availableBalance: -420.5 }
+          ]
+        }.to_json
+      )
+    single_account_req = stub_request(:get, "https://api-sandbox.mercury.com/api/v1/account/cred_001")
+      .to_return(status: 404, body: "{}")
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_created]
+    assert_not_requested single_account_req
+
+    acct = @item.mercury_accounts.find_by!(account_id: "cred_001")
+    assert_equal "Mercury Credit", acct.name
+    assert_equal "credit", acct.institution_metadata["account_kind"]
+    assert_in_delta(-420.5, acct.current_balance, 0.01)
+  end
+
+  test "syncs linked credit card transactions without calling get_account" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+    account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 0, currency: "USD",
+      accountable: CreditCard.new
+    )
+    mercury_account = @item.mercury_accounts.create!(
+      name: "Mercury Credit", account_id: "cred_linked", currency: "USD", current_balance: 0
+    )
+    AccountProvider.create!(provider: mercury_account, account: account)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_linked", status: "active", currentBalance: -125.0, availableBalance: -125.0 }
+          ]
+        }.to_json
+      )
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/cred_linked/transactions})
+      .to_return(
+        status: 200,
+        body: {
+          transactions: [
+            {
+              id: "cc_tx_1",
+              amount: -125.0,
+              status: "sent",
+              kind: "creditCardTransaction",
+              counterpartyName: "AWS",
+              postedAt: Date.current.iso8601,
+              createdAt: Date.current.iso8601
+            }
+          ]
+        }.to_json
+      )
+    single_account_req = stub_request(:get, "https://api-sandbox.mercury.com/api/v1/account/cred_linked")
+      .to_return(status: 404, body: "{}")
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert result[:success]
+    assert_equal 1, result[:accounts_updated]
+    assert_equal 1, result[:transactions_imported]
+    assert_not_requested single_account_req
+    assert_in_delta(-125.0, mercury_account.reload.current_balance, 0.01)
+    assert_equal 1, mercury_account.raw_transactions_payload.size
+  end
+
+  test "does not create DebugLogEntry rows when /credit returns expected 403 or 404 across repeated syncs" do
+    [ 403, 404 ].each do |status|
+      real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+        .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+        .to_return(status: status, body: { errors: { message: "Unavailable" } }.to_json)
+
+      assert_no_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count } do
+        2.times do
+          result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+          assert result[:success]
+        end
+      end
+    end
+  end
+
+  test "captures warn DebugLogEntry when /credit returns unexpected 500 during depository sync" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").count }, 1 do
+      result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+      assert result[:success]
+      assert_equal 1, result[:accounts_created]
+    end
+  end
+
+  test "marks sync partial when /credit returns 500 for an item with a linked CreditCard" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+    _dep_account, dep_ma = create_linked_account("dep_ok")
+    cred_account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 100.0, currency: "USD", accountable: CreditCard.new
+    )
+    cred_ma = @item.mercury_accounts.create!(
+      name: "Mercury Credit", account_id: "cred_partial", currency: "USD", current_balance: -100.0
+    )
+    AccountProvider.create!(provider: cred_ma, account: cred_account)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_ok", "Checking", balance: 2_500.0) ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/dep_ok/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("dep_tx_1") ] }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/cred_partial/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("cred_tx_1") ] }.to_json)
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert_not result[:success]
+    assert_equal 1, result[:accounts_updated]
+    assert_equal 1, result[:accounts_failed]
+    assert_equal 2, result[:transactions_imported]
+    assert_in_delta 2_500.0, dep_ma.reload.current_balance, 0.01
+    assert_in_delta(-100.0, cred_ma.reload.current_balance, 0.01)
+  end
+
   private
 
     def run_import
@@ -140,6 +408,19 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
       )
       AccountProvider.create!(provider: mercury_account, account: account)
       [ account, mercury_account ]
+    end
+
+    # A provider without the setup's catch-all transactions stub, so a request
+    # no test expects fails it.
+    def use_paging_provider(account_id)
+      @provider = mock("mercury_provider")
+      @provider.stubs(:get_accounts).returns({ accounts: [ account_payload(account_id, "Checking") ] })
+    end
+
+    def expect_page(account_id, offset:, limit:, ids:)
+      @provider.expects(:get_account_transactions)
+               .with(account_id, has_entries(offset: offset, limit: limit))
+               .returns({ transactions: ids.map { |id| tx_payload(id) } })
     end
 
     def account_payload(id, name, balance: 1_000.0)

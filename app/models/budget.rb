@@ -26,6 +26,20 @@ class Budget < ApplicationRecord
            :total_rolled_over
 
   class << self
+    # The owners whose budgets `user` can read, as `user_id` values: nil (the
+    # household budget), the user's own personal budget and every owner who
+    # granted them a BudgetShare, read-only or read-write. viewable_by? is the
+    # same rule for one budget.
+    def visible_owner_ids(user)
+      [ nil, user.id, *BudgetShare.where(viewer_id: user.id).pluck(:owner_id) ]
+    end
+
+    # The family budget with this id that `user` can read, set to scope its rows
+    # by what they can see; nil when there is none.
+    def find_viewable(id, user:)
+      user.family.budgets.where(user_id: visible_owner_ids(user)).find_by(id:)&.tap { |budget| budget.current_user = user }
+    end
+
     def date_to_param(date)
       date.strftime(PARAM_DATE_FORMAT).downcase
     end
@@ -68,8 +82,7 @@ class Budget < ApplicationRecord
 
       Budget.transaction do
         budget_start, budget_end = period_for(start_date, family: family)
-
-        owner = (household || !family.personal_budgets?) ? nil : user
+        owner = owner_for(family, user: user, household: household)
 
         budget = Budget.find_or_create_by!(
           family: family,
@@ -89,7 +102,23 @@ class Budget < ApplicationRecord
       end
     end
 
+    # The budget find_or_bootstrap would return, if it already exists, read
+    # without writing a budget, budget line or rollover: for pages that only
+    # read one, like Reports. Read as `user`, as find_or_bootstrap does, so a
+    # household budget never falls back to every account when Current.user is
+    # unset (the assistant runs in a job).
+    def find_existing(family, start_date:, user: nil)
+      budget_start, budget_end = period_for(start_date, family: family)
+      family.budgets
+        .find_by(start_date: budget_start, end_date: budget_end, user: owner_for(family, user: user, household: false))
+        &.tap { |budget| budget.current_user = user }
+    end
+
     private
+      def owner_for(family, user:, household:)
+        (household || !family.personal_budgets?) ? nil : user
+      end
+
       def oldest_valid_budget_date(family)
         two_years_ago = 2.years.ago.beginning_of_month
         oldest_entry_date = family.oldest_entry_date.beginning_of_month
@@ -176,6 +205,16 @@ class Budget < ApplicationRecord
     end
 
     scope
+  end
+
+  # Drill-down rows use the same eligibility and account scope as the totals.
+  def reportable_transactions
+    income_statement.reportable_transactions(period:)
+  end
+
+  # The accounts reportable_transactions counts for this viewer; nil means all.
+  def reporting_account_ids
+    income_statement.included_account_ids
   end
 
   # --- Cash on hand, next to the plan ---
@@ -269,7 +308,7 @@ class Budget < ApplicationRecord
   # The household budget (user_id nil) is visible/editable by every family
   # member, matching pre-personal_budgets behavior. A personal budget is
   # only visible/editable by its owner, or by someone the owner shared it
-  # with via BudgetShare.
+  # with via BudgetShare. Budget.visible_owner_ids is the same rule as a list.
   def viewable_by?(user)
     return true if user_id.nil?
     return true if user_id == user.id

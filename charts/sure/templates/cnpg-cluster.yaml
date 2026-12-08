@@ -7,6 +7,9 @@ metadata:
     {{- include "sure.labels" . | nindent 4 }}
 spec:
   instances: {{ .Values.cnpg.cluster.instances | default 1 }}
+  {{- with .Values.cnpg.cluster.imageName }}
+  imageName: {{ . | quote }}
+  {{- end }}
   {{- if .Values.cnpg.cluster.minSyncReplicas }}
   minSyncReplicas: {{ .Values.cnpg.cluster.minSyncReplicas }}
   {{- end }}

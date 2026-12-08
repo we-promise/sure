@@ -265,6 +265,7 @@ zh-CN:
       credentials_invalid: Brex 凭据无效。
       failed: 同步失败。请重试或联系支持。
       import_failed: Brex 导入失败。
+      import_failed_with_error: "Brex 导入失败：%{error}"
       importing_accounts: 正在从 Brex 导入账户...
       processing_transactions: 正在处理交易...
       transactions_failed:

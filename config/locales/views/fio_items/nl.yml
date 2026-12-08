@@ -127,6 +127,7 @@ nl:
       syncing: "Synchroniseren"
       requires_update: "Nieuw token nodig"
       error: "Fout"
+      status: "%{timestamp} geleden gesynchroniseerd"
       status_with_summary: "%{timestamp} geleden gesynchroniseerd · %{summary}"
       status_never: "Nooit gesynchroniseerd"
       delete: "Verwijderen"

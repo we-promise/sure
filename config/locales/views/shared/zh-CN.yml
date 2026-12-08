@@ -19,6 +19,10 @@ zh-CN:
       operator_subtract: 减
       operator_multiply: 乘
       operator_divide: 除
+      operator_equals: 计算
+      calculator_show: 显示计算器
+      calculator_hide: 隐藏计算器
+      expression_placeholder: "例如 %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: 计算汇率
       convert_tab: 使用汇率换算

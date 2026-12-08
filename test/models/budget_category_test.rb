@@ -161,15 +161,20 @@ class BudgetCategoryTest < ActiveSupport::TestCase
   # so a parent's figure includes theirs too. Payments outside the budget
   # period belong to another month.
   test "bills_paid sums the period's bill payments, subcategories included" do
-    rent = create_bill(category: @parent_category, amount: 30, name: "Parent bill")
-    dinner_club = create_bill(category: @subcategory_with_limit, amount: 120, name: "Dinner club")
-    pay_bill(rent, date: @budget.start_date)
-    pay_bill(rent, date: @budget.start_date - 1.month)
-    pay_bill(dinner_club, date: @budget.start_date + 1)
+    # Exercise the first day of the budget: tomorrow's entries are scheduled,
+    # not spending already paid, even though they fall in this budget period.
+    travel_to @budget.start_date do
+      rent = create_bill(category: @parent_category, amount: 30, name: "Parent bill")
+      dinner_club = create_bill(category: @subcategory_with_limit, amount: 120, name: "Dinner club")
+      pay_bill(rent, date: @budget.start_date)
+      pay_bill(rent, date: @budget.start_date - 1.month)
+      pay_bill(dinner_club, date: @budget.start_date)
+      pay_bill(dinner_club, date: @budget.start_date + 1)
 
-    assert_equal 150, @parent_budget_category.bills_paid
-    assert_equal 120, @subcategory_with_limit_bc.bills_paid
-    assert_equal 0, @subcategory_inheriting_bc.bills_paid
+      assert_equal 150, @parent_budget_category.bills_paid
+      assert_equal 120, @subcategory_with_limit_bc.bills_paid
+      assert_equal 0, @subcategory_inheriting_bc.bills_paid
+    end
   end
 
   test "bills_paid loads the budget's payments once for all its categories" do

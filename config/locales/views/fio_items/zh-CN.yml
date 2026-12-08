@@ -127,6 +127,7 @@ zh-CN:
       syncing: 同步中
       requires_update: 需要新令牌
       error: 错误
+      status: 上次同步于 %{timestamp} 前
       status_with_summary: 上次同步于 %{timestamp} 前 · %{summary}
       status_never: 从未同步
       delete: 删除

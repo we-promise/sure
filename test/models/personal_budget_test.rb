@@ -101,6 +101,35 @@ class PersonalBudgetTest < ActiveSupport::TestCase
     assert_nil BudgetCategory.find_by(id: budget_category.id)
   end
 
+  test "find_existing returns the budget find_or_bootstrap resolves, without writing" do
+    @family.update!(personal_budgets: false)
+    shared = Budget.find_or_bootstrap(@family, start_date: @date, user: @user1)
+    @family.categories.create!(name: "Not budgeted yet", color: "#123456")
+
+    assert_no_difference [ "Budget.count", "BudgetCategory.count" ] do
+      assert_equal shared, Budget.find_existing(@family, start_date: @date + 3.days, user: @user2)
+    end
+
+    @family.update!(personal_budgets: true)
+    personal = Budget.find_or_bootstrap(@family, start_date: @date, user: @user1)
+
+    assert_equal personal, Budget.find_existing(@family, start_date: @date, user: @user1)
+    assert_nil Budget.find_existing(@family, start_date: @date, user: @user2)
+  end
+
+  test "find_existing returns nil and creates nothing for a month without a budget" do
+    assert_no_difference [ "Budget.count", "BudgetCategory.count" ] do
+      assert_nil Budget.find_existing(@family, start_date: @date, user: @user1)
+    end
+  end
+
+  test "find_existing reads the budget as the given user, like find_or_bootstrap" do
+    @family.update!(personal_budgets: false)
+    Budget.find_or_bootstrap(@family, start_date: @date, user: @user1)
+
+    assert_equal @user2, Budget.find_existing(@family, start_date: @date, user: @user2).current_user
+  end
+
   test "household and personal budgets coexist when household: true is explicitly requested" do
     @family.update!(personal_budgets: true)
 
@@ -162,6 +191,14 @@ class PersonalBudgetTest < ActiveSupport::TestCase
 
     assert personal_budget.viewable_by?(@user2)
     assert personal_budget.editable_by?(@user2)
+  end
+
+  test "visible_owner_ids lists the household, the user and every owner who shared with them" do
+    assert_equal [ nil, @user2.id ], Budget.visible_owner_ids(@user2)
+
+    BudgetShare.create!(owner: @user1, viewer: @user2, permission: "read_only")
+    assert_equal [ nil, @user2.id, @user1.id ], Budget.visible_owner_ids(@user2)
+    assert_equal [ nil, @user1.id ], Budget.visible_owner_ids(@user1)
   end
 
   test "household actual spending reflects the viewer's accessible accounts, personal reflects only the owner's own" do

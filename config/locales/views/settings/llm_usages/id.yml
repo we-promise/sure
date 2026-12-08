@@ -24,3 +24,21 @@ id:
         no_usage_data: "Tidak ada data penggunaan untuk periode yang dipilih"
         cost_estimates_title: "Tentang Estimasi Biaya"
         cost_estimates_description: "Biaya diperkirakan berdasarkan harga penyedia yang dipublikasikan dan terakhir diverifikasi pada %{date}. Biaya aktual dapat bervariasi. Harga dihitung per 1 juta token dan berbeda menurut model. Model kustom atau self-hosted akan menampilkan \"N/A\" dan tidak disertakan dalam total biaya."
+        total_calls: "Total Panggilan"
+        requests_in_calls:
+          one: "%{count} permintaan, termasuk percobaan ulang"
+          other: "%{count} permintaan, termasuk percobaan ulang"
+        avg_cost_per_call: "Rata-rata Biaya/Panggilan"
+        based_on_calls: "Berdasarkan %{with_cost} dari %{total} panggilan dengan data biaya"
+        recent_usage_scope: "Setiap panggilan menampilkan semua permintaannya, termasuk yang berada di luar tanggal yang dipilih, sehingga totalnya dapat berbeda dari total di atas yang hanya menghitung permintaan dalam rentang tersebut."
+        cancelled: "Dibatalkan"
+      requests:
+        summary:
+          one: "%{count} permintaan"
+          other: "%{count} permintaan"
+        request: "Permintaan %{number}"
+        tokens: "%{prompt}/%{completion} token"
+        status:
+          succeeded: "Berhasil"
+          failed: "Gagal"
+          cancelled: "Dibatalkan"

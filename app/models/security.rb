@@ -145,27 +145,6 @@ class Security < ApplicationRecord
     family.tags.where(id: taggings.select(:tag_id))
   end
 
-  # Moves this security's taggings onto `canonical` when the two are merged.
-  # A tag `canonical` already carries stays here and goes with this
-  # security's destroy!, as the unique index on taggings allows only one.
-  def move_taggings_to!(canonical)
-    transaction do
-      # The same row lock set_tags_for takes, on both securities in a stable
-      # order, so a concurrent tag edit on either waits for the move.
-      Security.where(id: [ id, canonical.id ]).order(:id).lock.load
-
-      taggings.where(<<~SQL, canonical.id).update_all(taggable_id: canonical.id)
-        NOT EXISTS (
-          SELECT 1 FROM taggings carried
-          WHERE carried.taggable_type = 'Security'
-            AND carried.taggable_id = ?
-            AND carried.tag_id = taggings.tag_id
-        )
-      SQL
-      taggings.reset
-    end
-  end
-
   # Replaces only `family`'s tags on this security.
   #
   # A wholesale replace would delete other families' taggings on the same
@@ -333,6 +312,25 @@ class Security < ApplicationRecord
     Money.new(@current_price.price, @current_price.currency)
   end
 
+  # The current price in `currency`. A quote comes in the listing's currency,
+  # which need not be the one a trade or position is carried in. Converted at
+  # the quote's own date, as the holdings are. nil when there is no price or no
+  # rate to convert it at, rather than the unconverted figure read as if it
+  # were in `currency`. Memoised per currency, a miss included, because a page
+  # asks for the same figure more than once and a missing rate is a provider
+  # call each time.
+  #
+  # A page listing several securities passes one `rates` hash to all of them,
+  # so quotes in the same currency on the same day share one rate lookup
+  # instead of each making its own.
+  def current_price_in(currency, rates: {})
+    @current_price_in ||= {}
+    return @current_price_in[currency] if @current_price_in.key?(currency)
+
+    price = current_price
+    @current_price_in[currency] = price && convert_quote(price, currency, rates)
+  end
+
   # Stores user-supplied closes for a security no provider tracks. See Security::ManualPriceImport.
   def import_manual_prices!(rows, accounts:)
     Security::ManualPriceImport.new(security: self, rows: rows, accounts: accounts).import!
@@ -366,6 +364,20 @@ class Security < ApplicationRecord
   end
 
   private
+    def convert_quote(price, currency, rates)
+      to = Money::Currency.new(currency).iso_code
+      return price if price.currency.iso_code == to
+
+      date = @current_price&.date || Date.current
+      key = [ price.currency.iso_code, to, date ]
+      rate = rates.fetch(key) do
+        rates[key] = ExchangeRate.find_or_fetch_rate(from: key.first, to: to, date: date)&.rate
+      end
+      return nil unless rate&.positive?
+
+      price.exchange_to(to, date: date, custom_rate: rate)
+    end
+
 
     def stored_logo_url
       Setting.transform_brand_fetch_url(logo_url).presence
@@ -417,5 +429,6 @@ class Security < ApplicationRecord
       return unless price_provider_changed?
       return if first_provider_price_on_changed?
       self.first_provider_price_on = nil
+      self.first_provider_price_source = nil
     end
 end

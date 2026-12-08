@@ -6,7 +6,7 @@
   <% connected_institution_options = sophtron_item.connected_institution_options %>
   <%# Institution names belong to every account on the connection, so they are
       shown only to a viewer who can see them all (#3630). %>
-  <% all_accounts_visible = visible_accounts.size == sophtron_item.accounts.size %>
+  <% all_accounts_visible = ProviderItem::CardComponent.whole_connection_visible?(sophtron_item, visible_accounts) %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
       <div class="flex items-center justify-between gap-2">
@@ -49,7 +49,7 @@
             <% else %>
               <p class="text-secondary">
                 <% if sophtron_item.last_synced_at %>
-                  <% if sophtron_item.sync_status_summary %>
+                  <% if all_accounts_visible && sophtron_item.sync_status_summary %>
                     <%= t(".status_with_summary", timestamp: time_ago_in_words(sophtron_item.last_synced_at), summary: sophtron_item.sync_status_summary) %>
                   <% else %>
                     <%= t(".status", timestamp: time_ago_in_words(sophtron_item.last_synced_at)) %>
@@ -122,7 +122,8 @@
            end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
-          provider_item: sophtron_item, show_account_details: visible_accounts.size == sophtron_item.accounts.size,
+          provider_item: sophtron_item, show_account_details: all_accounts_visible,
+          show_account_counts: all_accounts_visible,
           institutions_count: sophtron_item.connected_institutions.size
         ) %>
 
@@ -131,10 +132,12 @@
         <% linked_count = sophtron_item.linked_accounts_count %>
         <% total_count = sophtron_item.total_accounts_count %>
 
-        <% if unlinked_count > 0 %>
+        <% if Current.user&.admin? && unlinked_count > 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
-            <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% if all_accounts_visible %>
+              <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% end %>
             <%= render DS::Link.new(
               text: t(".setup_action"),
               icon: "settings",
@@ -143,7 +146,7 @@
               frame: :modal
             ) %>
           </div>
-        <% elsif sophtron_item.accounts.empty? && total_count == 0 %>
+        <% elsif Current.user&.admin? && sophtron_item.accounts.empty? && total_count == 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>

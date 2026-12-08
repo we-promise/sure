@@ -112,22 +112,11 @@ class OfflineStorageService {
         .toList();
   }
 
-  Future<void> updateTransactionSyncStatus({
+  Future<void> acknowledgeUpload({
     required String localId,
-    required SyncStatus syncStatus,
-    String? serverId,
-  }) async {
-    final existing = await getTransactionByLocalId(localId);
-    if (existing == null) return;
-
-    final updated = existing.copyWith(
-      syncStatus: syncStatus,
-      id: serverId ?? existing.id,
-      updatedAt: DateTime.now(),
-    );
-
-    await _dbHelper.updateTransaction(localId, updated.toDatabaseMap());
-  }
+    required String serverId,
+  }) =>
+      _dbHelper.acknowledgeUpload(localId, serverId);
 
   Future<void> deleteTransaction(String localId) async {
     await _dbHelper.deleteTransaction(localId);
@@ -257,6 +246,7 @@ class OfflineStorageService {
     final existing = await getTransactionByServerId(transaction.id!);
 
     if (existing != null) {
+      if (existing.syncStatus == SyncStatus.pendingDelete) return;
       // Update existing transaction, preserving its accountId if effectiveAccountId is empty
       final finalAccountId =
           effectiveAccountId.isEmpty ? existing.accountId : effectiveAccountId;
@@ -273,7 +263,8 @@ class OfflineStorageService {
         accountId: finalAccountId,
       );
       await _dbHelper.updateTransaction(
-          existing.localId, updated.toDatabaseMap());
+          existing.localId, updated.toDatabaseMap(),
+          preservePendingDelete: true);
     } else {
       // Insert new transaction
       if (effectiveAccountId.isEmpty) {
@@ -299,6 +290,10 @@ class OfflineStorageService {
         merchantName: transaction.merchantName,
         tagIds: transaction.tagIds,
         tagNames: transaction.tagNames,
+        amountDecimal: transaction.amountDecimal,
+        kind: transaction.kind,
+        excluded: transaction.excluded,
+        splitParent: transaction.splitParent,
         syncStatus: SyncStatus.synced,
       );
       await _dbHelper.insertTransaction(offlineTransaction.toDatabaseMap());

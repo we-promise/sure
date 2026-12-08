@@ -39,6 +39,7 @@ tr:
       setup_description: "%{total} hesaptan %{linked} tanesi bağlandı."
       setup_needed: Hesap kurulumu gerekiyor
       status_never: Hiç senkronize edilmedi
+      status: 'Senkronize edildi: %{timestamp} önce'
       status_with_summary: 'Senkronize edildi: %{timestamp} önce · %{summary}'
       syncing: Senkronize ediliyor
     complete_account_setup:

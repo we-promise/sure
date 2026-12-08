@@ -12,4 +12,14 @@ class Ai::Instrumentation::RedactorTest < ActiveSupport::TestCase
   test "a blank URL stays nil" do
     assert_nil Ai::Instrumentation::Redactor.url("")
   end
+
+  test "the redactor masks key shapes, authorization values and the endpoint's own key" do
+    text = "key sk-proj-abcdefghijkl Bearer abc.def.ghi123 api_key=hunter22hunter custom-secret-value"
+
+    scrubbed = Ai::Instrumentation::Redactor.scrub(text, secrets: [ "custom-secret-value" ])
+
+    %w[sk-proj-abcdefghijkl abc.def.ghi123 hunter22hunter custom-secret-value].each { assert_not_includes scrubbed, _1 }
+    assert_includes scrubbed, "Bearer [REDACTED]"
+    assert_includes scrubbed, "api_key=[REDACTED]"
+  end
 end

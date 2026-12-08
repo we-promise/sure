@@ -1,6 +1,39 @@
 ---
 en:
   lunchflow_items:
+    default_connection_name: Lunch Flow Connection
+    errors:
+      unexpected_error: An unexpected error occurred. Please try again later.
+    provider_connection:
+      default_description: Connect to your bank via Lunch Flow
+      default_name: Lunch Flow
+      description: "Connect using %{name}"
+      name: "Lunch Flow - %{name}"
+    syncer:
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      account_processing_failed:
+        one: "%{count} Lunch Flow account failed while processing."
+        other: "%{count} Lunch Flow accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Lunch Flow account sync could not be scheduled."
+        other: "%{count} Lunch Flow account syncs could not be scheduled."
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      calculating_balances: Calculating balances...
+      checking_account_configuration: Checking account configuration...
+      credentials_invalid: Invalid Lunch Flow API key or account permissions
+      failed: Sync failed. Please try again or contact support.
+      import_failed: Lunch Flow import failed.
+      importing_accounts: Importing accounts from Lunchflow...
+      processing_transactions: Processing transactions and holdings...
+      accounts_failed:
+        one: "Lunchflow import: %{count} account failed to update"
+        other: "Lunchflow import: %{count} accounts failed to update"
+      import_failed_with_error: "Lunchflow import: %{error}"
+      transactions_failed:
+        one: "Lunchflow import: transaction fetch failed for %{count} account"
+        other: "Lunchflow import: transaction fetch failed for %{count} accounts"
     api_error:
       title: Lunch Flow Connection Error
       unable_to_connect: Unable to connect to Lunch Flow
@@ -42,10 +75,13 @@ en:
       invalid_account_names:
         one: "Cannot link account with blank name"
         other: "Cannot link %{count} accounts with blank names"
+      invalid_account_type: Unsupported Lunch Flow account type
       link_failed: Failed to link accounts
       no_accounts_selected: Please select at least one account
+      no_api_token: Lunch Flow API key is not configured. Please configure it in Settings.
       partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
       partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: Choose a Lunch Flow connection before linking accounts.
       success:
         one: "Successfully linked %{count} account"
         other: "Successfully linked %{count} accounts"
@@ -85,9 +121,12 @@ en:
       description: Select the accounts you want to link to your %{product_name} account.
       link_accounts: Link selected accounts
       no_accounts_found: No accounts found. Please check your API key configuration.
-      no_api_key: Lunch Flow API key is not configured. Please configure it in Settings.
+      no_api_token: Lunch Flow API key is not configured. Please configure it in Settings.
+      no_credentials_configured: Please configure your Lunch Flow API key first in Provider Settings.
       no_name_placeholder: "(No name)"
+      select_connection: Choose a Lunch Flow connection in Provider Settings.
       title: Select Lunch Flow Accounts
+      unexpected_error: An unexpected error occurred. Please try again later.
     select_existing_account:
       account_already_linked: This account is already linked to a provider
       all_accounts_already_linked: All Lunch Flow accounts are already linked
@@ -97,17 +136,22 @@ en:
       description: Select a Lunch Flow account to link with this account. Transactions will be synced and deduplicated automatically.
       link_account: Link account
       no_account_specified: No account specified
-      no_accounts_found: No Lunch Flow accounts found. Please check your API key configuration.
-      no_api_key: Lunch Flow API key is not configured. Please configure it in Settings.
+      no_api_token: Lunch Flow API key is not configured. Please configure it in Settings.
+      no_credentials_configured: Please configure your Lunch Flow API key first in Provider Settings.
       no_name_placeholder: "(No name)"
+      select_connection: Choose a Lunch Flow connection in Provider Settings.
       title: "Link %{account_name} with Lunch Flow"
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_existing_account:
       account_already_linked: This account is already linked to a provider
       api_error: "API error: %{message}"
       invalid_account_name: Cannot link account with blank name
-      lunchflow_account_already_linked: This Lunch Flow account is already linked to another account
-      lunchflow_account_not_found: Lunch Flow account not found
       missing_parameters: Missing required parameters
+      no_account_specified: No account specified
+      no_api_token: Lunch Flow API key is not configured. Please configure it in Settings.
+      provider_account_already_linked: This Lunch Flow account is already linked to another account
+      provider_account_not_found: Lunch Flow account not found
+      select_connection: Choose a Lunch Flow connection before linking accounts.
       success: "Successfully linked %{account_name} with Lunch Flow"
     setup_accounts:
       account_type_label: "Account Type:"
@@ -115,7 +159,7 @@ en:
       api_error: "API error: %{message}"
       fetch_failed: "Failed to Fetch Accounts"
       no_accounts_to_setup: "No Accounts to Set Up"
-      no_api_key: "Lunch Flow API key is not configured. Please check your connection settings."
+      no_api_token: "Lunch Flow API key is not configured. Please check your connection settings."
       page_title: Set Up Lunch Flow Accounts
       account_types:
         skip: Skip this account
@@ -172,7 +216,10 @@ en:
     complete_account_setup:
       all_skipped: "All accounts were skipped. No accounts were created."
       creation_failed: "Failed to create accounts: %{error}"
+      creation_failed_count: "Failed to create %{count} account(s)."
       no_accounts: "No accounts to set up."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
       success: "Successfully created %{count} account(s)."
       unexpected_error: An unexpected error occurred
     sync:

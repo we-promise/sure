@@ -4,15 +4,49 @@ import parseAmountPaste from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
   formatAmountForDisplay,
+  fixedAmountText,
   formatUnroundedAmount,
   hasWholeNumberGrouping,
+  isAmountExpression,
+  normalizeOperators,
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
+
+// Whether the operator row was left open, per device. Shared by every money
+// field, so someone who wants a plain amount field keeps it closed everywhere.
+// The in-memory copy keeps the choice for this page when storage is blocked.
+const CALCULATOR_STORAGE_KEY = "moneyField.calculatorOpen";
+let calculatorOpen = readStoredCalculatorOpen();
+
+function readStoredCalculatorOpen() {
+  try {
+    return window.localStorage.getItem(CALCULATOR_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function storeCalculatorOpen(open) {
+  calculatorOpen = open;
+  try {
+    window.localStorage.setItem(CALCULATOR_STORAGE_KEY, String(open));
+  } catch {
+    // Private browsing or blocked storage: the in-memory copy still applies.
+  }
+}
+
+// A focusout caused by a pointer press waits this long after the release for
+// the click that follows it (on touch, the synthetic mouse events come later).
+const POINTER_CLICK_GRACE_MS = 700;
+
+// Ids for the operator rows, given out on the client so a field cloned from a
+// <template> (a repeated form row) does not share its row's id with others.
+let operatorsIdCount = 0;
 
 // Connects to data-controller="money-field"
 // when currency select change, update the input value with the correct placeholder and step
 export default class extends Controller {
-  static targets = ["amount", "currency", "symbol"];
+  static targets = ["amount", "currency", "symbol", "preview", "toggle", "operators"];
   static values = {
     precision: Number,
     step: String,
@@ -25,9 +59,18 @@ export default class extends Controller {
     delimiter: String,
     separatorCurrency: String,
     currencySource: String,
+    placeholder: String,
+    examplePlaceholder: String,
+    showLabel: String,
+    hideLabel: String,
   };
 
   requestSequence = 0;
+
+  // Whether a pointer is pressed, and when it was last released. Focus moves
+  // on the press, but the click lands on release, so a field that closes its
+  // row on focusout waits for that click before the layout below it shifts.
+  pointer = { pressed: false, releasedAt: 0 };
 
   connect() {
     // The amount field's displayed value can use a comma decimal, but the
@@ -64,12 +107,17 @@ export default class extends Controller {
     this.updateValidity = this.updateValidity.bind(this);
     this.amountTarget.addEventListener("input", this.updateValidity);
     this.updateValidity();
+
+    this.updatePreview();
+    this.focused = this.element.contains(document.activeElement);
+    this.#renderCalculator();
   }
 
   disconnect() {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.updateValidity);
+    this.#cancelPendingCollapse();
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -113,7 +161,8 @@ export default class extends Controller {
     );
   }
 
-  // Only guards plain typed characters (inputType "insertText"): paste has
+  // Apart from the character filter below, only guards plain typed
+  // characters (inputType "insertText"): paste has
   // its own handling (#pasteAmount, which replaces the whole value with an
   // already-clean parse), and IME composition/autofill are left alone so
   // this never fights a browser or assistive-tech input method. Scoped to
@@ -126,6 +175,27 @@ export default class extends Controller {
   // A whole-number field (precision 0) has no decimal point, so a repeated
   // separator there is thousands grouping ("150.000.000") and is allowed.
   guardSeparator(event) {
+    // Only digits, separators, operators and spaces make an amount or an
+    // expression; anything else typed or dropped in is not entered at all.
+    // The operator glyphs (×, ÷, −) and the letter x are entered as the
+    // operator they mean, never dropped: dropping the × or x from "12×4" or
+    // "12x4" would leave the amount 124.
+    const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
+    const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
+    const inserted = normalizeOperators(raw);
+    if (typedOrDropped && /[^\d.,+\-*/\s]/.test(inserted)) {
+      event.preventDefault();
+      return;
+    }
+    if (typedOrDropped && inserted !== raw) {
+      event.preventDefault();
+      const input = event.target;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      input.setRangeText(inserted, start, end, "end");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
     if (event.inputType !== "insertText" || !/[.,]/.test(event.data || "")) return;
     if (this.#fieldPrecision() === 0) return;
 
@@ -213,6 +283,8 @@ export default class extends Controller {
       // The new currency's step can change the rounding the bounds are
       // checked against, and assigning .value above fires no "input".
       this.updateValidity();
+      this.updatePreview();
+      this.#renderCalculator();
     }).catch(() => {
       // Catch prevents Unhandled Promise Rejection for network failures.
       // Silently ignored as they are unactionable by the user.
@@ -236,7 +308,7 @@ export default class extends Controller {
 
     event.preventDefault();
     this.amountTarget.value =
-      precision === null ? formatUnroundedAmount(parsed) : parsed.toFixed(precision);
+      precision === null ? formatUnroundedAmount(parsed) : fixedAmountText(parsed, precision, text);
 
     // auto_submit_form listens for "change" on number inputs while validation
     // and the goal form's suggestion listen for "input", and assigning .value
@@ -272,16 +344,23 @@ export default class extends Controller {
 
   // iOS/Android's decimal keypad (inputmode="decimal") has no +/-/*/÷ keys,
   // so typing an expression on a phone is only possible with a physical
-  // keyboard. These buttons (rendered in the template, hidden until the
-  // field has focus) insert an operator at the cursor position instead.
+  // keyboard. These buttons (the operator row the calculator button opens)
+  // insert an operator at the cursor position instead.
   // Bound to "mousedown"/"touchstart", not "click": those fire before the
   // input loses focus, so calling preventDefault() here stops the field
   // from blurring (which would otherwise dismiss the on-screen keyboard).
   // Also bound to "keydown.enter"/"keydown.space" for keyboard activation;
   // preventDefault there is harmless (DS::Button is type="button", and the
-  // only other default it'd stop is page scroll on Space).
+  // only other default it'd stop is page scroll on Space) and keeps the key
+  // from also activating the button as a click.
+  // And bound to "click" for assistive technology, which can activate a
+  // button with a click alone (detail 0). A click that follows a press has
+  // detail > 0 and is skipped, so the operator is inserted once.
   insertOperator(event) {
+    if (event.type === "click" && event.detail !== 0) return;
     event.preventDefault();
+    // Never change a disabled amount, whatever reached the button.
+    if (this.amountTarget.disabled) return;
     const operator = event.params.operator;
     const input = this.amountTarget;
 
@@ -296,6 +375,170 @@ export default class extends Controller {
     }
 
     input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  // "=" in the operator row: the same evaluation as leaving the field, run in
+  // place so the on-screen keyboard stays up. Bound like insertOperator.
+  // Bound to the press (like the operators, to keep focus in the field) and
+  // to click. A click after a press has detail > 0 and is skipped; a click
+  // with detail 0 comes from assistive technology or the keyboard alone.
+  evaluateNow(event) {
+    if (event.type === "click" && event.detail !== 0) return;
+    event.preventDefault();
+    if (this.amountTarget.disabled) return;
+    this.amountTarget.focus();
+    this.normalizeAmount();
+  }
+
+  // Shows the result of a typed expression next to the amount ("= 16.80").
+  // A single amount, an empty field or text that does not evaluate shows
+  // nothing; the invalid case is reported by updateValidity on submit.
+  updatePreview() {
+    if (!this.hasPreviewTarget) return;
+    // Leaving the field by a press evaluates the amount (see normalizeAmount),
+    // which would empty the preview and, in a narrow field, remove its line.
+    // Keep it until the press's click has landed; the collapse updates it.
+    if (!this.element.contains(document.activeElement) && this.#pointerPending()) return;
+
+    this.#renderPreview();
+  }
+
+  #renderPreview() {
+    if (!this.hasPreviewTarget) return;
+
+    // An expression still being typed ("12+4+", "12+4,") shows the result of
+    // its finished part, so the result does not blink out at each operator.
+    const raw = this.amountTarget.value.replace(/[\s+\-*/.,]+$/, "");
+    let text = "";
+    if (isAmountExpression(raw) && !this.#isUnreadAfterCurrencySwitch()) {
+      const result = evaluateAmountExpression(raw, this.#readOptions());
+      if (result !== null) {
+        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
+      }
+    }
+    this.previewTarget.textContent = text;
+  }
+
+  // Fades the input's left edge while the start of a long expression is
+  // scrolled out of view. Only a visual cue: the text stays scrollable and
+  // editable with the cursor, a click or a swipe.
+  updateOverflow = () => {
+    requestAnimationFrame(() => {
+      this.amountTarget.toggleAttribute("data-clipped", this.amountTarget.scrollLeft > 0);
+    });
+  };
+
+  // A press on the calculator button never takes focus: from the amount that
+  // would close the on-screen keyboard on a phone.
+  keepFocus(event) {
+    event.preventDefault();
+  }
+
+  // Toggles what is on screen, not only the stored choice: with the field
+  // unfocused the row is closed even when the choice is "open", and the
+  // button then opens it. A pointer press moves focus to the amount so the
+  // keyboard comes up; a keyboard press (detail 0) leaves focus on the button.
+  toggleCalculator(event) {
+    storeCalculatorOpen(!(calculatorOpen && this.focused));
+    if (event?.detail !== 0 && document.activeElement !== this.amountTarget) {
+      this.amountTarget.focus();
+    } else if (!this.element.contains(document.activeElement)) {
+      // A click alone (assistive technology, detail 0) from outside the
+      // field: focus the button, so the row it opens is not inert.
+      this.toggleTarget.focus();
+    }
+    this.focused = this.element.contains(document.activeElement);
+    this.#renderCalculator();
+  }
+
+  handleFocusIn() {
+    this.#cancelPendingCollapse();
+    this.focused = true;
+    this.#renderCalculator();
+    this.#renderPreview();
+  }
+
+  // Closing the row moves everything below the field up. When focus leaves
+  // because of a press elsewhere, wait for that press's click before closing,
+  // so the click is not lost to the shift. Keyboard focus changes close it
+  // right away.
+  handleFocusOut(event) {
+    if (event.relatedTarget && this.element.contains(event.relatedTarget)) return;
+
+    this.#cancelPendingCollapse();
+    const collapse = () => {
+      this.pendingCollapse = null;
+      if (this.element.contains(document.activeElement)) return;
+      this.focused = false;
+      this.#renderCalculator();
+      this.#renderPreview();
+      this.updateOverflow();
+    };
+
+    if (!this.#pointerPending()) {
+      collapse();
+      return;
+    }
+
+    const afterClick = () => {
+      document.removeEventListener("click", afterClick, true);
+      clearTimeout(fallback);
+      this.pendingCollapse = setTimeout(collapse, 0);
+      this.cancelCollapse = () => clearTimeout(this.pendingCollapse);
+    };
+    // No click after all (released elsewhere, or no click target): close once
+    // the press and its click grace time are over. A press that is still held
+    // keeps the row open; pointercancel and window blur end it.
+    const giveUp = () => {
+      if (this.#pointerPending()) {
+        fallback = setTimeout(giveUp, 250);
+      } else {
+        afterClick();
+      }
+    };
+    document.addEventListener("click", afterClick, true);
+    let fallback = setTimeout(giveUp, 1000);
+    this.cancelCollapse = () => {
+      document.removeEventListener("click", afterClick, true);
+      clearTimeout(fallback);
+      clearTimeout(this.pendingCollapse);
+    };
+  }
+
+  #pointerPending() {
+    return (
+      this.pointer.pressed ||
+      performance.now() - this.pointer.releasedAt < POINTER_CLICK_GRACE_MS
+    );
+  }
+
+  pointerPressed() {
+    this.pointer.pressed = true;
+  }
+
+  pointerReleased() {
+    this.pointer.pressed = false;
+    this.pointer.releasedAt = performance.now();
+  }
+
+  // A press whose release never arrives (the window lost focus meanwhile)
+  // must not keep the row waiting.
+  resetPointer() {
+    this.pointer.pressed = false;
+  }
+
+  // A Turbo morph puts the server's markup back (row closed and inert,
+  // default placeholder) without reconnecting the controller, so the state
+  // shown on screen is applied again.
+  refresh() {
+    this.#renderCalculator();
+    this.updatePreview();
+    this.updateOverflow();
+  }
+
+  #cancelPendingCollapse() {
+    this.cancelCollapse?.();
+    this.cancelCollapse = null;
   }
 
   // The value displayed on screen may use a comma decimal (see
@@ -319,7 +562,7 @@ export default class extends Controller {
     if (result === null) return;
 
     const canonical =
-      precision === null ? formatUnroundedAmount(result) : result.toFixed(precision);
+      precision === null ? formatUnroundedAmount(result) : fixedAmountText(result, precision, raw);
     event.formData.set(this.amountTarget.name, canonical);
   }
 
@@ -368,6 +611,37 @@ export default class extends Controller {
 
     this.unreadText = undefined;
     return false;
+  }
+
+  #renderCalculator() {
+    if (!this.hasOperatorsTarget) return;
+
+    this.operatorsId ??= `money-field-operators-${++operatorsIdCount}`;
+    this.operatorsTarget.id = this.operatorsId;
+    // A disabled amount (rendered so, or disabled later by its form) keeps
+    // the row closed, even when focus is on the currency select next to it.
+    const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
+    this.operatorsTarget.toggleAttribute("data-expanded", expanded);
+    this.operatorsTarget.inert = !expanded;
+    this.amountTarget.placeholder =
+      expanded && this.examplePlaceholderValue
+        ? this.examplePlaceholderValue.replace("%{example}", this.#exampleExpression())
+        : this.placeholderValue;
+
+    if (!this.hasToggleTarget) return;
+    this.toggleTarget.setAttribute("aria-controls", this.operatorsId);
+    this.toggleTarget.setAttribute("aria-expanded", String(expanded));
+    const label = expanded ? this.hideLabelValue : this.showLabelValue;
+    if (label) this.toggleTarget.setAttribute("aria-label", label);
+  }
+
+  // An expression this field accepts, in its current currency: whole numbers
+  // where the currency has no decimals, otherwise its decimal separator.
+  #exampleExpression() {
+    if (this.#fieldPrecision() === 0) return "1250+430";
+
+    const separator = this.separatorValue === "," ? "," : ".";
+    return `12${separator}50+4${separator}30`;
   }
 
   #currencySourceElement() {

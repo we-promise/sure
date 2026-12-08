@@ -72,7 +72,7 @@ class DatabaseHelper {
 
       return await openDatabase(
         path,
-        version: 3,
+        version: 5,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
       );
@@ -118,6 +118,10 @@ class DatabaseHelper {
           merchant_name TEXT,
           tag_ids TEXT DEFAULT '[]',
           tag_names TEXT DEFAULT '[]',
+          amount_decimal TEXT,
+          kind TEXT,
+          excluded INTEGER,
+          split_parent INTEGER,
           sync_status TEXT NOT NULL,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -212,6 +216,32 @@ class DatabaseHelper {
         await db.execute(
             "ALTER TABLE transactions ADD COLUMN tag_names TEXT DEFAULT '[]'");
       }
+    }
+    if (oldVersion < 4) {
+      // Exact amount, kind and split/excluded flags from the transactions
+      // index. Rows cached before this stay null until the next sync.
+      final columns = await db.rawQuery('PRAGMA table_info(transactions)');
+      final columnNames = columns.map((c) => c['name'] as String).toSet();
+      const added = {
+        'amount_decimal': 'TEXT',
+        'kind': 'TEXT',
+        'excluded': 'INTEGER',
+        'split_parent': 'INTEGER',
+      };
+      for (final column in added.entries) {
+        if (!columnNames.contains(column.key)) {
+          await db.execute(
+              'ALTER TABLE transactions ADD COLUMN ${column.key} ${column.value}');
+        }
+      }
+    }
+    if (oldVersion < 5) {
+      // An unacknowledged create has no server ID. A legacy 'failed' row
+      // with an ID is ambiguous; never issue a DELETE based on that alone.
+      await db.execute("""
+        UPDATE transactions SET sync_status = 'pending'
+        WHERE sync_status = 'failed' AND server_id IS NULL
+      """);
     }
   }
 
@@ -363,11 +393,48 @@ class DatabaseHelper {
     );
   }
 
+  // A download may already have cached the server row after its POST succeeded
+  // but the response was lost. Keep that copy (including any queued delete).
+  Future<void> acknowledgeUpload(String localId, String serverId) async {
+    final fields = {
+      'server_id': serverId,
+      'sync_status': 'synced',
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+    if (_useInMemoryStore) {
+      final row = _memoryTransactions[localId];
+      if (row == null || row['sync_status'] != 'pending') return;
+      if (_memoryTransactions.values
+          .any((r) => r['server_id'] == serverId && r['local_id'] != localId)) {
+        _memoryTransactions.remove(localId);
+      } else {
+        row.addAll(fields);
+      }
+      return;
+    }
+    final db = await database;
+    await db.transaction((txn) async {
+      final removed = await txn.delete('transactions',
+          where: """local_id = ? AND sync_status = 'pending' AND EXISTS
+            (SELECT 1 FROM transactions WHERE server_id = ? AND local_id != ?)""",
+          whereArgs: [localId, serverId, localId]);
+      if (removed == 0) {
+        await txn.update('transactions', fields,
+            where: "local_id = ? AND sync_status = 'pending'",
+            whereArgs: [localId]);
+      }
+    });
+  }
+
   Future<int> updateTransaction(
-      String localId, Map<String, dynamic> transaction) async {
+      String localId, Map<String, dynamic> transaction,
+      {bool preservePendingDelete = false}) async {
     if (_useInMemoryStore) {
       _ensureWebStoreReady();
-      if (!_memoryTransactions.containsKey(localId)) {
+      if (!_memoryTransactions.containsKey(localId) ||
+          (preservePendingDelete &&
+              _memoryTransactions[localId]!['sync_status'] ==
+                  'pending_delete')) {
         return 0;
       }
       final updated = Map<String, dynamic>.from(transaction);
@@ -379,7 +446,9 @@ class DatabaseHelper {
     return await db.update(
       'transactions',
       transaction,
-      where: 'local_id = ?',
+      where: preservePendingDelete
+          ? "local_id = ? AND sync_status != 'pending_delete'"
+          : 'local_id = ?',
       whereArgs: [localId],
     );
   }

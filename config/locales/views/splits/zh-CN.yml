@@ -41,6 +41,7 @@ zh-CN:
       description: 修改此交易的拆分条目。
       submit: 更新拆分
       not_split: 此交易未被拆分。
+      part_transferred: 此拆分交易的某一部分已关联为转账。请先移除该转账，然后再编辑或取消拆分。
     update:
       success: 拆分更新成功
     child:

@@ -131,6 +131,7 @@ uk:
       syncing: Синхронізація
       requires_update: Потрібен новий токен
       error: Помилка
+      status: Синхронізовано %{timestamp} тому
       status_with_summary: Синхронізовано %{timestamp} тому · %{summary}
       status_never: Ще не синхронізовано
       delete: Видалити
