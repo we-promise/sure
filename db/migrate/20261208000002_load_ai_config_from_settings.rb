@@ -1,0 +1,21 @@
+# Moves AI configured on the hostings page into the ai_* tables. It reads only the settings saved
+# in the UI, never this container's ENV: the container running migrations need not be the one AI
+# jobs run in, and several AI settings fall back to ENV when nothing is saved. An install
+# configured by the deprecated AI ENV is loaded by its AI workers at boot instead.
+class LoadAiConfigFromSettings < ActiveRecord::Migration[8.1]
+  def up
+    legacy = "Ai::LegacyEnvConfig".safe_constantize
+    unless legacy
+      say "Ai::LegacyEnvConfig is gone; AI settings saved in the UI before it are not moved"
+      return
+    end
+    return if AiEndpoint.exists?
+    return unless Setting.where(var: legacy::SETTING_FIELDS.map(&:to_s)).exists?
+
+    Ai::ConfigLoader.load!(legacy.structure(legacy::Inputs.stored), source: :ui)
+  end
+
+  def down
+    # The settings it read are still there.
+  end
+end
