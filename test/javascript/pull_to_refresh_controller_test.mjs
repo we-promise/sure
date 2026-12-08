@@ -46,6 +46,7 @@ function setup({ coarse = true, wide = false, scrollTop = 0, openDialog = false,
     window: {
       location: { href: "http://example.test/transactions" },
       matchMedia: (query) => ({ matches: (query === "(pointer: coarse)" && coarse) || (query === "(min-width: 1024px)" && wide) }),
+      getComputedStyle: (node) => ({ overflowX: node.overflowX ?? "visible" }),
     },
     Turbo: { visit: (url, options) => visits.push([url, options]) },
     Math,
@@ -388,6 +389,45 @@ test("a touch elsewhere on the page with no pull under way changes nothing", () 
 
   document.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 300 }, { clientX: 300, clientY: 20 }], target: {} });
   assert.equal(indicator.dataset.state, "refreshing", "a second finger while refreshing keeps the spinner");
+});
+
+test("a pull that starts inside a horizontal scroller that overflows does not refresh", () => {
+  for (const overflowX of ["auto", "scroll"]) {
+    const { element, indicator, visits, target, pull } = setup();
+    target.parentElement = { scrollTop: 0, scrollWidth: 500, clientWidth: 300, overflowX, parentElement: element };
+
+    pull(200);
+    element.dispatch("touchend", { touches: [] });
+
+    assert.equal(visits.length, 0, overflowX);
+    assert.equal(indicator.hidden, true, overflowX);
+  }
+});
+
+test("a horizontal container that fits, or clips its overflow, still pulls", () => {
+  for (const scroller of [
+    { scrollWidth: 300, clientWidth: 300, overflowX: "auto" },
+    { scrollWidth: 500, clientWidth: 300, overflowX: "hidden" },
+    { scrollWidth: 500, clientWidth: 300, overflowX: "visible" },
+  ]) {
+    const { element, visits, target, pull } = setup();
+    target.parentElement = { scrollTop: 0, ...scroller, parentElement: element };
+
+    pull(200);
+    element.dispatch("touchend", { touches: [] });
+
+    assert.equal(visits.length, 1, JSON.stringify(scroller));
+  }
+});
+
+test("the scroller itself overflowing sideways does not stop the pull", () => {
+  const { element, visits, pull } = setup();
+  Object.assign(element, { scrollWidth: 500, clientWidth: 300, overflowX: "auto" });
+
+  pull(200);
+  element.dispatch("touchend", { touches: [] });
+
+  assert.equal(visits.length, 1);
 });
 
 test("disconnecting removes every listener", () => {

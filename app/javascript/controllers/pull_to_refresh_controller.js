@@ -71,11 +71,12 @@ export default class extends Controller {
     // The indicator is phone-only (lg:hidden), so larger touch screens do not
     // pull either.
     if (window.matchMedia("(min-width: 1024px)").matches) return;
-    // Unsaved input would be lost, and a dialog or a nested scroller has a
-    // gesture of its own.
+    // Unsaved input would be lost, and a dialog, a sideways scroller or a
+    // nested scroller has a gesture of its own.
     if (document.querySelector("dialog[open]")) return;
     if (this.#isEditing(document.activeElement)) return;
     if (event.target.closest?.("[data-pull-to-refresh-ignore]")) return;
+    if (this.#inHorizontalScroller(event.target)) return;
 
     const touch = event.touches[0];
     this._startX = touch.clientX;
@@ -163,6 +164,23 @@ export default class extends Controller {
       node = node.parentElement
     ) {
       if (node.scrollTop > 0) return true;
+    }
+    return false;
+  }
+
+  // Only a container that actually overflows sideways counts, so a table that
+  // fits the phone's width still pulls.
+  #inHorizontalScroller(target) {
+    for (
+      let node = target;
+      node && node !== this.element;
+      node = node.parentElement
+    ) {
+      if (
+        node.scrollWidth > node.clientWidth &&
+        ["auto", "scroll"].includes(window.getComputedStyle(node).overflowX)
+      )
+        return true;
     }
     return false;
   }
