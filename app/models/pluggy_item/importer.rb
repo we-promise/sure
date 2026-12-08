@@ -183,9 +183,12 @@ class PluggyItem::Importer
         end
       return unless container
 
+      # The holdings snapshot is what makes an investment known, so it is
+      # saved only after the movements were read: a read cut short (a login
+      # Pluggy stops accepting) leaves the new ones to be read in full.
       known_investment_ids = Array(container.raw_holdings_payload).filter_map { |investment| investment["id"] if investment.is_a?(Hash) }
-      container.upsert_pluggy_holdings_snapshot!(investments_data)
       activities, complete, history_missing = investment_transactions(investments_data, container, known_investment_ids)
+      container.upsert_pluggy_holdings_snapshot!(investments_data)
       container.upsert_pluggy_activities_snapshot!(activities, complete: complete)
       # The investment is in the holdings snapshot now, so the next sync
       # would read it from the container's window: clearing the window has
@@ -226,7 +229,7 @@ class PluggyItem::Importer
         raise
       rescue Provider::Pluggy::Error => e
         complete = false
-        history_missing ||= date_from.nil? && window_from.present?
+        history_missing ||= date_from.nil?
         DebugLogEntry.capture(
           category: "provider_sync_error",
           level: "warn",

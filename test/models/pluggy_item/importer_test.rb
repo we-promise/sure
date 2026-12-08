@@ -264,6 +264,35 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
   end
 
+  test "a failed full read clears the window even before the account holds Pluggy trades" do
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ], last_activities_sync: 1.day.ago)
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.stubs(:get_accounts).returns([])
+    @provider.stubs(:get_investments).returns([ { "id" => "inv-1", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }, { "id" => "inv-2", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).raises(Provider::Pluggy::Error.new("down", :fetch_failed))
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_nil container.reload.last_activities_sync
+  end
+
+  test "a login Pluggy stops accepting while it reads movements leaves new investments unknown" do
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ])
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.stubs(:get_accounts).returns([])
+    @provider.stubs(:get_investments).returns([ { "id" => "inv-1", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }, { "id" => "inv-2", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ])
+    @provider.stubs(:get_investment_transactions).raises(Provider::Pluggy::AuthenticationError.new("401", :unauthorized))
+
+    assert_raises(Provider::Pluggy::AuthenticationError) do
+      PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    end
+
+    assert_equal [ "inv-1" ], container.reload.raw_holdings_payload.map { |investment| investment["id"] }
+  end
+
   test "a Meu Pluggy connection names no institution: Meu Pluggy is not the bank" do
     @pluggy_item.update!(institution_name: "MeuPluggy", institution_domain: "meu.pluggy.ai")
     @provider.expects(:get_item).returns("connector" => { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID, "name" => "MeuPluggy", "institutionUrl" => "https://meu.pluggy.ai" })
