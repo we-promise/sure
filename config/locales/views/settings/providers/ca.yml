@@ -57,7 +57,6 @@ ca:
         i les teves credencials s'emmagatzemen xifrades.
       empty_filter: Cap proveïdor coincideix amb el teu filtre.
       enable_banking_panel:
-        add_connection: Afegeix connexió
         application_id_label: ID d'aplicació
         application_id_placeholder_new: Introdueix l'ID d'aplicació
         application_id_placeholder_update: Introdueix el nou ID per actualitzar

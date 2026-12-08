@@ -440,9 +440,11 @@ class EnableBankingItem < ApplicationRecord
   end
 
   # Auth methods to offer as separate choices on the bank picker: only when the
-  # ASPSP has more than one (e.g. BPER's current-account and card areas).
+  # ASPSP has more than one (e.g. BPER's current-account and card areas). A
+  # method without a name can't be requested from /auth, so it is never offered
+  # as a choice; it stays reachable through automatic selection.
   def self.auth_method_choices(aspsp_data, psu_type)
-    methods = selectable_auth_methods(aspsp_data, psu_type)
+    methods = selectable_auth_methods(aspsp_data, psu_type).select { |m| m[:name].present? }
     methods.size > 1 ? methods : []
   end
 

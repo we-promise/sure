@@ -86,9 +86,10 @@ it:
       client_certificate_label: Certificato client (con chiave privata)
       client_certificate_placeholder: Incolla la chiave privata seguita dal certificato (formato PEM)
       submit: Aggiungi applicazione
-    new:
-      use_other_application: Usa un'altra applicazione
+    connection_actions:
+      use_other_application: "Usa un'altra applicazione"
       add_connection_hint: "Aggiungi connessione usa l'applicazione già configurata (App %{id})."
+    new:
       link_enable_banking_title: Collega Enable Banking
       session_expired: Sessione scaduta - è necessaria la riautorizzazione
       connected_bank: Banca connessa

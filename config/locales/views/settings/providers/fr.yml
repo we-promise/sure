@@ -74,7 +74,6 @@ fr:
       drawer_trust_statement_encryption_unconfigured: Accès en lecture seule. Sure ne peut jamais déplacer d'argent. Configurez des clés de chiffrement explicites avant de stocker des identifiants de fournisseurs en production.
       empty_filter: Aucun fournisseur ne correspond à votre filtre.
       enable_banking_panel:
-        add_connection: Ajouter une connexion
         application_id_label: Application ID
         application_id_placeholder_new: Saisissez l'identifiant de l'application
         application_id_placeholder_update: Saisissez le nouvel identifiant pour mettre à jour

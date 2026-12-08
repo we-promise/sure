@@ -104,9 +104,10 @@ en:
       client_certificate_label: Client Certificate (with Private Key)
       client_certificate_placeholder: Paste the private key followed by the certificate (PEM format)
       submit: Add application
-    new:
-      use_other_application: Use another application
+    connection_actions:
+      use_other_application: "Use another application"
       add_connection_hint: "Add Connection uses the application already configured (App %{id})."
+    new:
       link_enable_banking_title: Link Enable Banking
       session_expired: Session expired - re-authorization required
       connected_bank: Connected Bank

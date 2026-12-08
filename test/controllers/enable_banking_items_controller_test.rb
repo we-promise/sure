@@ -430,6 +430,35 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, new_application_enable_banking_items_path
   end
 
+  test "the provider panel shortens application ids when listing several applications" do
+    primary_id = "primary-app-#{SecureRandom.hex(8)}"
+    card_id = "card-app-#{SecureRandom.hex(8)}"
+    @item.update_columns(application_id: primary_id)
+    @family.enable_banking_items.create!(
+      name: "Card app", country_code: "IT", application_id: card_id,
+      client_certificate: OpenSSL::PKey::RSA.new(2048).to_pem
+    )
+
+    post sync_enable_banking_item_url(@item, source: "panel"), as: :turbo_stream
+
+    assert_not_includes response.body, primary_id
+    assert_not_includes response.body, card_id
+    assert_includes response.body, "App #{card_id.truncate(8, omission: "…")}"
+  end
+
+  test "select_bank case-folds the searchable data attribute" do
+    Provider::EnableBanking.any_instance.stubs(:get_aspsps).returns(
+      aspsps: [
+        { name: "Bank Straße", country: "DE", psu_types: [ "personal" ], auth_methods: [ { approach: "REDIRECT" } ] }
+      ]
+    )
+
+    get select_bank_enable_banking_item_url(@item)
+
+    assert_response :success
+    assert_equal "bank strasse", @response.body[/data-bank-search="([^"]*)"/, 1]
+  end
+
   test "create adds a second application next to an existing one" do
     assert_difference "@family.enable_banking_items.count", 1 do
       post enable_banking_items_url, params: {

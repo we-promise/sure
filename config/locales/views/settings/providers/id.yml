@@ -233,7 +233,6 @@ id:
         connect_bank: "Hubungkan bank"
         remove: "Hapus"
         remove_confirm: "Yakin ingin menghapus koneksi ini?"
-        add_connection: "Tambah Koneksi"
         syncing: "Menyinkronkan"
         select_country: "Pilih negara..."
         country_label: "Negara"

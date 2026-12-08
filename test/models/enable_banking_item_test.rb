@@ -133,6 +133,17 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_empty EnableBankingItem.auth_method_choices(aspsp, "personal")
   end
 
+  test "auth_method_choices leaves out methods without a name" do
+    aspsp = {
+      auth_methods: [
+        { name: "web", approach: "REDIRECT" },
+        { title: "Card area", approach: "REDIRECT" }
+      ]
+    }.with_indifferent_access
+
+    assert_empty EnableBankingItem.auth_method_choices(aspsp, "personal")
+  end
+
   test "begin_authorization! sends and stores the picked method, and reuses it on reconnect" do
     @item.save!
     @item.stubs(:fetch_aspsp_data).returns(BPER_ASPSP.deep_dup.with_indifferent_access)

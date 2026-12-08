@@ -188,7 +188,6 @@ pt-PT:
         connect_bank: "Ligar banco"
         remove: "Remover"
         remove_confirm: "Tem a certeza de que pretende remover esta ligação?"
-        add_connection: "Adicionar Ligação"
         syncing: "A sincronizar"
         select_country: "Selecione o país..."
         country_label: "País"

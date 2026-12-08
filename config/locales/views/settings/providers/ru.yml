@@ -63,7 +63,6 @@ ru:
         деньги, а ваши учетные данные хранятся в зашифрованном виде.
       empty_filter: Провайдеры, соответствующие фильтру, не найдены.
       enable_banking_panel:
-        add_connection: Добавить подключение
         application_id_label: ID приложения
         application_id_placeholder_new: Введите ID приложения
         application_id_placeholder_update: Введите новый ID для обновления
