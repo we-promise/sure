@@ -25,7 +25,6 @@ class CashFlowGroupByTest < ApplicationSystemTestCase
 
     chart.assert_selector "svg g[aria-label^='Group By Checking,'] path"
     assert_selector "#cashflow-preview button[aria-pressed='true']", text: "Account"
-    assert_nil find("#cashflow-preview")["data-sankey-comparison"].presence, "only the category view is compared with the legacy chart"
 
     visit root_path(start_date: @month.iso8601, end_date: Date.current.iso8601)
     find("#cashflow-preview [data-preview-sankey-chart-target='chart']", match: :first)

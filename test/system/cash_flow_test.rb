@@ -156,7 +156,7 @@ class CashFlowTest < ApplicationSystemTestCase
     assert_selector "#cashflow-preview svg text", text: "Flujo de caja"
     assert_selector "#cashflow-preview svg text", text: "Déficit"
     chart.find("svg text", text: "Déficit", match: :first).hover
-    assert_selector ".chart-tooltip.ph-no-capture", text: "Déficit"
+    assert_selector ".chart-tooltip.privacy-sensitive", text: "Déficit"
     assert_selector "#cashflow-preview svg text", text: "Sankey Groceries"
     account = @user.family.accounts.find_by!(name: "Sankey checking")
     create_transaction(account: account, amount: -1000, date: @month)
@@ -191,10 +191,8 @@ class CashFlowTest < ApplicationSystemTestCase
     sign_in @user
     assert_selector "#cashflow-preview svg .sankey-link"
 
-    # A family broadcast_refresh (e.g. at the end of a SimpleFIN sync) arrives
-    # as a refresh stream: Turbo morphs the page without caching it first, so
-    # turbo:before-cache never clears the chart, and the morph drops the
-    # tooltip it appended to the body.
+    # A refresh stream morphs the page without firing turbo:before-cache.
+    # The morph drops the chart tooltip appended to the body.
     page.execute_script(<<~JS)
       window.sankeyMorphs = 0;
       document.addEventListener("turbo:morph", () => { window.sankeyMorphs += 1; });
@@ -207,34 +205,13 @@ class CashFlowTest < ApplicationSystemTestCase
     assert_selector "#cashflow-preview svg:not([data-stale]) .sankey-link"
 
     find("#cashflow-preview g[aria-label^='Sankey Shopping,'] path", match: :first).hover
-    assert_selector ".chart-tooltip.ph-no-capture", text: "Sankey Shopping"
+    assert_selector ".chart-tooltip.privacy-sensitive", text: "Sankey Shopping"
   end
 
-  test "feedback buttons highlight the current comparison without analytics and reset on loading" do
-    add_refunded_subcategory
+  test "the preview has no feedback controls" do
     sign_in @user
-    visit root_path(start_date: @month.iso8601, end_date: Date.current.iso8601)
-    assert_selector "#cashflow-preview[data-sankey-comparison='mismatch']"
-    positive = "#cashflow-preview button[data-sankey-preview-rating-param='positive']"
-    negative = "#cashflow-preview button[data-sankey-preview-rating-param='negative']"
-    background = ->(selector) { page.evaluate_script("getComputedStyle(document.querySelector(#{selector.to_json})).backgroundColor") }
-    neutral = background.call(positive)
-    assert_not_equal neutral, background.call(negative)
-    page.execute_script(<<~JS)
-      const preview = document.querySelector('#cashflow-preview');
-      const graph = JSON.parse(preview.querySelector('[data-preview-sankey-chart-data-value]').getAttribute('data-preview-sankey-chart-data-value'));
-      preview.setAttribute('data-sankey-preview-legacy-data-value', JSON.stringify(graph));
-      preview.dispatchEvent(new CustomEvent('cash-flow:state', { detail: { state: 'content', ready: true, graph } }));
-    JS
-    assert_selector "#cashflow-preview[data-sankey-comparison='match']"
-    assert_not_equal neutral, background.call(positive)
-    assert_equal neutral, background.call(negative)
-    page.execute_script(<<~JS)
-      document.querySelector('#cashflow-preview').dispatchEvent(new CustomEvent('cash-flow:state', { detail: { state: 'loading', ready: false } }));
-    JS
-    assert_selector "#cashflow-preview[data-sankey-comparison='']"
-    assert_equal neutral, background.call(positive)
-    assert_equal neutral, background.call(negative)
+    assert_selector "#cashflow-preview svg .sankey-link"
+    assert_no_selector "#cashflow-preview button[data-sankey-preview-rating-param]"
   end
 
   private
@@ -250,11 +227,5 @@ class CashFlowTest < ApplicationSystemTestCase
       assert_selector "body" do
         page.evaluate_script("window.sankeyEvents.filter(e => e.event === #{event.to_json}).length") == count
       end
-    end
-
-    # A subcategory refunded beyond its spending nests under its parent in the
-    # new graph but links straight to Cash Flow in the original, so they differ.
-    def add_refunded_subcategory
-      create_transaction(account: @account, category: @child, amount: -80, date: @month)
     end
 end
