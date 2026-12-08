@@ -24,13 +24,29 @@ class SimplefinEntry::FidelityDividendTest < ActiveSupport::TestCase
     end
   end
 
+  test "terminal return security phrases remain dividends with or without cash suffix" do
+    [ "STRATEGIC REAL RETURN", "TOTAL RETURN", "TOTAL-RETURN", "REAL   RETURN" ].each_with_index do |security, index|
+      [ "", " (CASH)" ].each_with_index do |suffix, ending|
+        [ "-1", "1" ].each_with_index do |raw, sign|
+          entry = process("terminal_#{index}_#{ending}_#{sign}", raw, "DIVIDEND RECEIVED FIDELITY #{security}#{suffix}")
+          assert_equal BigDecimal("-1"), entry.amount
+          assert_equal "dividend", entry.transaction.extra.dig("simplefin", "amount_normalization")
+        end
+      end
+    end
+  end
+
   test "tax withholding and reversed or returned dividends use upstream signs" do
     [ "DIVIDEND TAX", "DIVIDEND WITHHOLDING", "DIVIDEND RECEIVED TAX",
       "DIVIDEND RECEIVED TAXES", "DIVIDEND RECEIVED SECURITY TAX WITHHELD",
       "DIVIDEND RECEIVED SECURITY NRA WITHHELD", "DIVIDEND RECEIVED WITHHOLDING",
       "DIVIDEND RECEIVED RETURN OF CAPITAL", "DIVIDEND RECEIVED SECURITY REVERSAL",
       "DIVIDEND RECEIVED SECURITY REFUND", "DIVIDEND RECEIVED SECURITY RETURN (CASH)",
-      "DIVIDEND RECEIVED SECURITY RETURNED (CASH)" ].each_with_index do |description, index|
+      "DIVIDEND RECEIVED SECURITY RETURNED (CASH)",
+      "DIVIDEND RECEIVED FIDELITY STRATEGIC REAL RETURN FUND RETURN (CASH)",
+      "DIVIDEND RECEIVED FIDELITY TOTAL RETURN FUND RETURNED (CASH)",
+      "DIVIDEND RECEIVED FIDELITY STRATEGIC REAL RETURN REVERSAL",
+      "DIVIDEND RECEIVED FIDELITY TOTAL RETURN REFUND" ].each_with_index do |description, index|
       [ "-1", "1" ].each_with_index do |raw, sign|
         entry = process("qualifier_#{index}_#{sign}", raw, description)
         assert_equal(-BigDecimal(raw), entry.amount)

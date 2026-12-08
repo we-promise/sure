@@ -16,6 +16,7 @@ class SimplefinEntry::Processor
   # Withheld tax, reversals and returns of capital are not ordinary dividends.
   DIVIDEND_TRANSACTION_QUALIFIERS = /\b(?:TAX(?:ES)?(?![-\s]+(?:FREE|EXEMPT)\b)|WITHHOLDING|WITHHELD)\b|\bRETURN\s+OF\s+CAPITAL\b/i
   DIVIDEND_AMOUNT_ADJUSTMENTS = /\b(?:REVERS|REFUND)|\bRETURN(?:ED)?(?:\s*\(CASH\))?\s*\z/i
+  DIVIDEND_SECURITY_RETURN_PHRASES = /\b(?:TOTAL|REAL)[-\s]+RETURN\b/i
   # simplefin_transaction is the raw hash fetched from SimpleFin API and converted to JSONB
   # @param import_adapter [Account::ProviderImportAdapter, nil] Optional shared adapter for accumulating skipped entries
   def initialize(simplefin_transaction, simplefin_account:, import_adapter: nil)
@@ -201,7 +202,7 @@ class SimplefinEntry::Processor
 
           # A return of capital or returned dividend is an action; RETURN inside
           # a security name is not. Do not maintain a catalogue of fund names.
-          !value.match?(DIVIDEND_AMOUNT_ADJUSTMENTS)
+          !value.gsub(DIVIDEND_SECURITY_RETURN_PHRASES, "").match?(DIVIDEND_AMOUNT_ADJUSTMENTS)
         end
       end
     end
