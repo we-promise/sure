@@ -1,0 +1,45 @@
+# Every feature routed, as AiTestHelper.test_config has it.
+chat_0:
+  feature: chat
+  position: 0
+  ai_model: gpt_mini
+
+chat_1:
+  feature: chat
+  position: 1
+  ai_model: openclaw
+
+bill_setup_0:
+  feature: bill_setup
+  position: 0
+  ai_model: gpt_mini
+
+extract_pdf_0:
+  feature: extract_pdf
+  position: 0
+  ai_model: gpt_mini
+
+embed_0:
+  feature: embed
+  position: 0
+  ai_model: nomic
+
+categorize_0:
+  feature: categorize
+  position: 0
+  ai_model: gpt_mini
+
+shadow_categorize_0:
+  feature: shadow_categorize
+  position: 0
+  ai_model: jev_latest
+
+detect_merchants_0:
+  feature: detect_merchants
+  position: 0
+  ai_model: gpt_mini
+
+enhance_merchants_0:
+  feature: enhance_merchants
+  position: 0
+  ai_model: gpt_mini

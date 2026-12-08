@@ -1,0 +1,24 @@
+gpt_mini:
+  ai_endpoint: openai
+  name: gpt-4.1-mini
+  capabilities: [tools, vision, documents, streaming, structured_output]
+
+qwen:
+  ai_endpoint: gpu
+  name: qwen3-8b
+  capabilities: [tools, streaming, structured_output]
+
+nomic:
+  ai_endpoint: embed
+  name: nomic-embed-text
+  capabilities: [embedding]
+  embedding_dimensions: 768
+
+jev_latest:
+  ai_endpoint: jev
+  name: jev-latest
+  capabilities: [judge, calibrated_confidence]
+
+openclaw:
+  ai_endpoint: agent
+  name: openclaw/main

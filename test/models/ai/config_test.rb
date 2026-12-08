@@ -21,15 +21,25 @@ class Ai::ConfigTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { ai_model(capabilities: [ :telepathy ]) }
   end
 
-  test "the snapshot is built once per request and rebuilt when an input changes" do
-    Ai::LegacyEnvConfig.expects(:build).twice.returns(Ai::Config.new, Ai::Config.new)
-
+  test "the snapshot is read from the tables once, and again only after a change is stamped" do
     first = Ai::Config.current
-    assert_same first, Ai::Config.current
+    Ai::Config.expects(:from_tables).never
+    assert_same first, Ai::Config.current, "the same request"
+    Ai::Config::Current.reset
+    assert_same first, Ai::Config.current, "another request, nothing changed"
 
-    with_env_overrides("OPENAI_MODEL" => "gpt-4.1-nano") do
-      assert_not_same first, Ai::Config.current
-    end
+    Ai::Config.unstub(:from_tables)
+    ai_models(:qwen).update!(context_window: 4_096)
+    assert_not_same first, Ai::Config.current
+    assert_equal 4_096, Ai::Config.current.model("gpu", "qwen3-8b").context_window
+  end
+
+  test "a lost stamp makes a new one, so every process rebuilds" do
+    first = Ai::Config.current
+    Ai::SharedState.store.clear
+    Ai::Config::Current.reset
+
+    assert_not_same first, Ai::Config.current
   end
 
   test "an endpoint refuses unknown protocols, locations and probe checks" do

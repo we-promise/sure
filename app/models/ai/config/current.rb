@@ -1,5 +1,4 @@
-# Holds the AI configuration snapshot for one request or job, rebuilt when one of its inputs
-# changes, so a value saved in the UI applies at once.
+# The AI configuration's version stamp for one request or job, so the stamp is read once each.
 class Ai::Config::Current < ActiveSupport::CurrentAttributes
-  attribute :config, :fingerprint
+  attribute :stamp
 end
