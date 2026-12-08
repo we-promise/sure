@@ -113,11 +113,15 @@ while the certificate is issued; the log shows `got cert` when it is done.
 - **`ALLOWED_HOSTS`**: if you set it, add your Tailscale name (for example
   `sure.<tailnet>.ts.net`), and `localhost` if you still use port 3000. See
   [Restricting who can reach your instance](docker.md#restricting-who-can-reach-your-instance).
-- **Email links**: emails are built outside a web request, so with the SSL
-  settings above their links use `http://`, and this setup only answers on
-  `https://`. Links in emails (such as password resets) therefore don't open
-  as-is; change `http://` to `https://` in the address bar. Keep `APP_DOMAIN`
-  a bare host name, without `https://`, since it is also used for host checks.
+- **Email links**: if you send email, set `APP_DOMAIN` to the Tailscale name,
+  for example `APP_DOMAIN=sure.<tailnet>.ts.net`, so links in emails point
+  there. Keep it a bare host name, without `https://`, since it is also used
+  for host checks, and make sure `compose.yml` passes it to both `web` and
+  `worker`; see [Sending email (SMTP)](docker.md#sending-email-smtp). Emails
+  are built outside a web request, so with the SSL settings above their links
+  still use `http://`, and this setup only answers on `https://`. Until
+  [#6289](https://github.com/we-promise/sure/issues/6289) is fixed, change
+  `http://` to `https://` in the address bar when you open one.
 - **Passkeys**: changing the name you reach Sure by affects registered
   passkeys. See [WebAuthn MFA Configuration](webauthn.md) first.
 - <a id="only-through-tailscale"></a>**Only through Tailscale**: to stop other
