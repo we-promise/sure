@@ -39,20 +39,7 @@ class Provider::Simplefin
   # carrier-grade NAT, IETF protocol assignments and benchmarking ranges.
   MANAGED_BLOCKED_NETWORKS = %w[100.64.0.0/10 192.0.0.0/24 198.18.0.0/15].map { |range| IPAddr.new(range) }.freeze
 
-  # Connects to the address that ensure_allowed_url! checked instead of
-  # resolving the host a second time, so DNS rebinding cannot swap in an
-  # internal address. TLS (SNI, certificate) and the Host header still use
-  # the hostname. Through an HTTP proxy, https requests are pinned too
-  # (Net::HTTP sends CONNECT to the pinned address); plain http requests
-  # skip the proxy (see guarded_request_options).
-  class PinnedConnectionAdapter < HTTParty::ConnectionAdapter
-    def connection
-      http = super
-      pinned_address = options.dig(:connection_adapter_options, :ipaddr)
-      http.ipaddr = pinned_address if pinned_address
-      http
-    end
-  end
+  PinnedConnectionAdapter = PinnedHttp::ConnectionAdapter
 
   def initialize
   end
@@ -180,13 +167,7 @@ class Provider::Simplefin
     # so plain http (self-hosted only) connects directly.
     def guarded_request_options(url, attempt: 0)
       addresses = ensure_allowed_url!(url)
-      options = {
-        follow_redirects: false,
-        connection_adapter: PinnedConnectionAdapter,
-        connection_adapter_options: { ipaddr: addresses[attempt % addresses.size] }
-      }
-      options[:http_proxyaddr] = nil if URI.parse(url.to_s).scheme == "http"
-      options
+      PinnedHttp.request_options(url, address: addresses[attempt % addresses.size])
     end
 
     # Link-local covers cloud metadata endpoints (169.254.169.254) and is
@@ -198,40 +179,35 @@ class Provider::Simplefin
     # IP literal host is checked. A failed lookup raises SocketError, so
     # with_retries retries it and reports :network_error, not :invalid_url.
     def ensure_allowed_url!(url, resolve: true)
-      uri = URI.parse(url.to_s)
-      raise SimplefinError.new("SimpleFIN URL must use http or https", :invalid_url) unless uri.is_a?(URI::HTTP) && uri.host.present?
-      raise SimplefinError.new("SimpleFIN URL must use https", :invalid_url) if managed_mode? && uri.scheme != "https"
-
-      addresses = resolve ? resolve_addresses(uri.hostname) : ip_literal_addresses(uri.hostname)
-      raise SocketError, "SimpleFIN host could not be resolved" if resolve && addresses.empty?
-
-      if addresses.any? { |address| disallowed_address?(address) }
-        raise SimplefinError.new("SimpleFIN URL points to a disallowed network address", :invalid_url)
+      schemes = managed_mode? ? %w[https] : %w[http https]
+      PinnedHttp.checked_addresses(
+        url,
+        schemes: schemes,
+        resolve: resolve,
+        resolver: method(:resolve_addresses),
+        allow_address: ->(address) { !disallowed_address?(address) }
+      )
+    rescue PinnedHttp::InvalidUrlError
+      uri = begin
+        URI.parse(url.to_s)
+      rescue URI::InvalidURIError
+        nil
       end
-
-      # IPv4-mapped IPv6 addresses connect as plain IPv4. Prefer IPv4: many
-      # self-hosted Docker setups have no IPv6 route.
-      addresses.map { |address| normalize_address(address) }.uniq
-        .sort_by.with_index { |address, index| [ IPAddr.new(address).ipv4? ? 0 : 1, index ] }
-    rescue URI::InvalidURIError
-      raise SimplefinError.new("SimpleFIN URL is invalid", :invalid_url)
+      if uri.nil?
+        raise SimplefinError.new("SimpleFIN URL is invalid", :invalid_url)
+      elsif managed_mode? && uri.is_a?(URI::HTTP) && uri.host.present? && uri.scheme != "https"
+        raise SimplefinError.new("SimpleFIN URL must use https", :invalid_url)
+      else
+        raise SimplefinError.new("SimpleFIN URL must use http or https", :invalid_url)
+      end
+    rescue PinnedHttp::DisallowedAddressError
+      raise SimplefinError.new("SimpleFIN URL points to a disallowed network address", :invalid_url)
+    rescue PinnedHttp::UnresolvableHostError => e
+      raise SocketError, e.message
     end
 
-    # Uses the system resolver, like the HTTP request itself (mDNS, hosts file).
     def resolve_addresses(host)
-      Addrinfo.getaddrinfo(host, nil, nil, :STREAM).map(&:ip_address).uniq
-    end
-
-    def normalize_address(address)
-      ip = IPAddr.new(address)
-      ip.ipv4_mapped? ? ip.native.to_s : address
-    end
-
-    def ip_literal_addresses(host)
-      IPAddr.new(host)
-      [ host ]
-    rescue IPAddr::InvalidAddressError
-      []
+      PinnedHttp.resolve_addresses(host)
     end
 
     def disallowed_address?(address)
