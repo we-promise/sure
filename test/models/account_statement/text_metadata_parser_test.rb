@@ -444,10 +444,12 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
   end
 
   test "does not read a balance label at the end of a longer word" do
-    [ "RENEWBALANCE", "RENEW BALANCE" ].each do |printed|
+    [ "RENEWBALANCE", "RENEW BALANCE", "Pending balance" ].each do |printed|
       assert_no_match AccountStatement::TextMetadataParser::CLOSING_PATTERN, printed
     end
-    assert_match AccountStatement::TextMetadataParser::CLOSING_PATTERN, "02DEC22 NEWBALANCE"
+    [ "02DEC22 NEWBALANCE", "02DEC22NEWBALANCE", "30.04.2026 Nouveau solde", "Monatsendsaldo" ].each do |printed|
+      assert_match AccountStatement::TextMetadataParser::CLOSING_PATTERN, printed
+    end
   end
 
   test "skips a balance label followed by other words before its amount" do

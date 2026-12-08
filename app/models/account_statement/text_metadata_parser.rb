@@ -99,10 +99,14 @@ class AccountStatement::TextMetadataParser
   ].freeze
 
   # Words may be split by spaces or dots, or not at all: some PDFs extract
-  # "Saldo.iniziale" or "OPENINGBALANCE". A label never starts inside a
-  # longer word ("RENEWBALANCE", "Pending balance").
+  # "Saldo.iniziale" or "OPENINGBALANCE". A label of several words never
+  # starts inside a longer word ("RENEWBALANCE", "Pending balance"); a
+  # one-word label may end a compound ("Monatsendsaldo").
   def self.label_pattern(labels)
-    Regexp.union(labels.map { |label| /(?<![[:alpha:]])#{label.split.map { |word| Regexp.escape(word) }.join('[\s.]*')}/i })
+    Regexp.union(labels.map do |label|
+      words = label.split.map { |word| Regexp.escape(word) }
+      /#{'(?<![[:alpha:]])' if words.size > 1}#{words.join('[\s.]*')}/i
+    end)
   end
 
   OPENING_PATTERN = label_pattern(OPENING_LABELS)
