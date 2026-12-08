@@ -30,8 +30,9 @@ class Assistant::Function::GetStatementCoverage < Assistant::Function
         every statement in it reconciles against the ledger, `mismatched` when one
         disagrees, and `unavailable` when nobody has entered the balances — which
         is the common case. An opening balance also matches the ledger's
-        end-of-day balance up to two days before the period start; a closing
-        balance matches it a day either side of the period end.
+        end-of-day balance on any day from two days before the period start to
+        the period start itself; a closing balance matches it a day either side
+        of the period end.
 
         Use it before asserting anything about a period: "no statement on record"
         is a legitimate and necessary answer, and is very different from "the
