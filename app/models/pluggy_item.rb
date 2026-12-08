@@ -47,8 +47,10 @@ class PluggyItem < ProviderItem
   before_destroy :delete_upstream_item
   # The connector read for the old Item ID says nothing about the new one:
   # until the next import reads it, the connection is neither reconnectable
-  # nor deleted at Pluggy with the connection.
-  before_update -> { self.raw_institution_payload = nil }, if: :will_save_change_to_pluggy_item_id?
+  # nor deleted at Pluggy with the connection. The column is written even
+  # when this copy loaded it empty, since an import may have saved the old
+  # item's connector since (PluggyItem::Importer#record_institution!).
+  before_update :forget_connector, if: :will_save_change_to_pluggy_item_id?
   has_many :accounts, through: :pluggy_accounts
 
   scope :active, -> { where(scheduled_for_deletion: false) }
@@ -275,11 +277,23 @@ class PluggyItem < ProviderItem
   end
 
   private
+    def forget_connector
+      raw_institution_payload_will_change!
+      self.raw_institution_payload = nil
+    end
+
+    # Pluggy failures that may pass: a later delete can still reach it.
+    TRANSIENT_DELETE_ERROR_TYPES = %i[rate_limited fetch_failed].freeze
+
     # Deleting a connection the widget created also deletes its item at
     # Pluggy, which wipes the stored bank login and revokes its consent. A Meu
     # Pluggy item belongs to the user's Meu Pluggy account and is left alone,
-    # as is an item whose connector was never read. A failure is logged and
-    # does not keep the connection.
+    # as is an item whose connector was never read. When Pluggy cannot be
+    # reached, or answers busy or with a server error, the connection is kept
+    # (DestroyJob logs it and lets the user delete it again), so its bank
+    # login is not left at Pluggy with nothing in Sure to remove it. Any
+    # other refusal, such as credentials Pluggy no longer accepts, cannot be
+    # retried: it is logged and the connection is deleted.
     def delete_upstream_item
       return unless reconnectable? && credentials_configured? && pluggy_item_id.present?
 
@@ -287,15 +301,17 @@ class PluggyItem < ProviderItem
     rescue ::Provider::Pluggy::Error, Timeout::Error, SocketError, SystemCallError, OpenSSL::SSL::SSLError => e
       return if e.is_a?(::Provider::Pluggy::Error) && e.error_type == :not_found
 
+      transient = !e.is_a?(::Provider::Pluggy::Error) || e.error_type.in?(TRANSIENT_DELETE_ERROR_TYPES)
       Rails.logger.warn("PluggyItem #{id} - could not delete item at Pluggy: #{e.class} (#{e.try(:error_type)})")
       DebugLogEntry.capture(
         category: "provider_sync_error",
         level: "warn",
-        message: "Could not delete Pluggy item for deleted connection #{id}",
+        message: transient ? "Could not delete Pluggy item for connection #{id}; the connection is kept to try again" : "Could not delete Pluggy item for deleted connection #{id}",
         source: self.class.name,
         provider_key: "pluggy",
         family: family,
         metadata: { pluggy_item_id: id, error_class: e.class.name, error_type: e.try(:error_type) }
       )
+      throw :abort if transient
     end
 end

@@ -46,6 +46,7 @@ class PluggyItem::Importer
 
     accounts_data.each do |acc|
       begin
+        ensure_same_item!(item_id)
         pluggy_account = PluggyAccount.upsert_from_pluggy!(acc, pluggy_item: @pluggy_item)
 
         transactions = @pluggy_provider.get_account_transactions(account_id: acc["id"], date_from: transactions_date_from(pluggy_account))
@@ -53,7 +54,7 @@ class PluggyItem::Importer
         result[:transactions] += transactions.size
 
         result[:imported] << pluggy_account.id
-      rescue Provider::Pluggy::AuthenticationError
+      rescue Provider::Pluggy::AuthenticationError, ItemChanged
         # Item-wide, not account-scoped: re-raise so the top-level rescue fires once.
         raise
       rescue => e
@@ -73,6 +74,7 @@ class PluggyItem::Importer
       end
     end
 
+    ensure_same_item!(item_id)
     result[:imported].concat(import_reserved_balances!(accounts_data, attention_reason))
     prune_accounts_no_longer_reported(accounts_data) unless attention_reason
     import_investments!(investments_data, container_id, attention_reason, result)
@@ -108,6 +110,13 @@ class PluggyItem::Importer
 
         @pluggy_item.update!(raw_institution_payload: connector, **institution_attributes(connector, accounts_data))
       end
+    end
+
+    # Checked again before each account write, so an edit saved after the
+    # connector stops the old item's accounts from being written under the
+    # new Item ID.
+    def ensure_same_item!(item_id)
+      raise ItemChanged, I18n.t("pluggy_items.errors.item_changed_during_sync") unless @pluggy_item.reload.pluggy_item_id == item_id
     end
 
     def record_bank_login_status!(item, attention_reason)

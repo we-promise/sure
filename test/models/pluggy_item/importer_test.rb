@@ -398,6 +398,25 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert_not @pluggy_item.reconnectable?
   end
 
+  test "an Item ID edit saved after the connector stops the old item's accounts" do
+    @pluggy_item.unstub(:pluggy_item_id)
+    @pluggy_item.update!(pluggy_item_id: "item-old")
+    @provider.expects(:get_item).returns("connector" => { "id" => 201, "name" => "Nubank" })
+    @provider.expects(:get_investments).returns([])
+    @provider.expects(:get_accounts).returns([ { "id" => "acc-old", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 } ])
+    PluggyItem.any_instance.stubs(:name_after_institution!).with do
+      PluggyItem.where(id: @pluggy_item.id).update_all(pluggy_item_id: "item-new")
+      true
+    end
+    @provider.expects(:get_account_transactions).never
+
+    assert_no_difference "PluggyAccount.count" do
+      assert_raises(PluggyItem::Importer::ItemChanged) do
+        PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+      end
+    end
+  end
+
   test "a sync with its own window reads every account from the window's start" do
     @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
     @provider.expects(:get_investments).returns([])
