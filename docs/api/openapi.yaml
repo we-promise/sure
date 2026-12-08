@@ -9190,7 +9190,8 @@ paths:
     - name: v
       in: query
       required: false
-      description: Blob checksum for stable cache identity
+      description: Checksum from the merchant logo URL. When supplied, it must match
+        the current upload.
       schema:
         type: string
     get:
@@ -9215,7 +9216,8 @@ paths:
         '403':
           description: read scope required
         '404':
-          description: merchant not visible or uploaded logo absent
+          description: merchant is not visible, the logo is missing or unreadable,
+            or the checksum is stale
         '429':
           description: API rate limit exceeded
   "/api/v1/provider_connections":
