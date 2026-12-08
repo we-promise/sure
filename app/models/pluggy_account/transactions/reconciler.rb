@@ -6,8 +6,9 @@
 # doubles the new one or keeps money that never moved. After a snapshot
 # imported in full, a Pluggy entry dated inside the window it covers whose id
 # it no longer lists is removed, unless the user worked on it: then it is
-# kept and logged for them to decide. Every removal is logged with its
-# Pluggy id.
+# kept and logged for them to decide. A category or merchant an automatic
+# categorizer set and locked is not the user's work. Every removal is logged
+# with its Pluggy id.
 class PluggyAccount::Transactions::Reconciler
   include PluggyAccount::DataHelpers
 
@@ -30,21 +31,40 @@ class PluggyAccount::Transactions::Reconciler
     gone = account.entries.where(source: "pluggy", entryable_type: "Transaction")
       .where("entries.date > ?", window_from)
       .where.not(external_id: reported_ids)
-      .includes(:child_entries, entryable: [ :taggings, :transfer_as_inflow, :transfer_as_outflow ])
 
-    gone.count do |entry|
-      if worked_on?(entry)
-        log(entry, "warn", "Pluggy no longer reports transaction #{entry.external_id} on account #{@pluggy_account.id}; kept because it was edited")
-        false
-      else
-        entry.destroy!
-        log(entry, "info", "Pluggy no longer reports transaction #{entry.external_id} on account #{@pluggy_account.id}; removed")
-        true
-      end
-    end
+    gone.count { |entry| remove_unless_worked_on(entry) }
   end
 
   private
+    # Locks owned by automatic categorizers and merchant detectors, by
+    # attribute: such a lock is theirs while a current enrichment from them
+    # holds the attribute's value (Transaction.enriched_from_sql). `kind` is
+    # locked by confirming a transfer, which is checked on its own.
+    AUTOMATIC_LOCK_SOURCES = {
+      "category_id" => Transaction::AUTO_CATEGORY_SOURCES,
+      "merchant_id" => %w[ai similar]
+    }.freeze
+    IGNORED_LOCKS = %w[kind].freeze
+
+    # The entry and its transaction are locked, and read again, before the
+    # check, so an edit saved since the candidates were listed is seen, and
+    # one saved meanwhile waits for the delete.
+    def remove_unless_worked_on(entry)
+      removed = Entry.transaction do
+        entry.lock!
+        entry.entryable.lock!
+        next false if worked_on?(entry)
+
+        entry.destroy!
+        true
+      end
+      if removed
+        log(entry, "info", "Pluggy no longer reports transaction #{entry.external_id} on account #{@pluggy_account.id}; removed")
+      else
+        log(entry, "warn", "Pluggy no longer reports transaction #{entry.external_id} on account #{@pluggy_account.id}; kept because it was edited")
+      end
+      removed
+    end
 
     # A suggested transfer match is Sure's, not the user's: only a confirmed
     # one counts.
@@ -52,8 +72,17 @@ class PluggyAccount::Transactions::Reconciler
       transaction = entry.entryable
       transfer = transaction.transfer_as_inflow || transaction.transfer_as_outflow
 
-      entry.protected_from_sync? || entry.notes.present? || entry.parent_entry_id.present? || entry.child_entries.any? ||
-        transaction.locked_attributes.present? || transaction.taggings.any? || transfer&.status == "confirmed"
+      entry.protected_from_sync? || entry.notes.present? || entry.locked_attributes.present? ||
+        entry.parent_entry_id.present? || entry.child_entries.exists? ||
+        transaction.taggings.exists? || transaction.attachments.attached? ||
+        transfer&.status == "confirmed" || user_locks?(transaction)
+    end
+
+    def user_locks?(transaction)
+      (transaction.locked_attributes.keys - IGNORED_LOCKS).any? do |attribute|
+        sources = AUTOMATIC_LOCK_SOURCES[attribute]
+        sources.nil? || !Transaction.where(id: transaction.id).where(Transaction.enriched_from_sql(attribute, *sources)).exists?
+      end
     end
 
     def log(entry, level, message)

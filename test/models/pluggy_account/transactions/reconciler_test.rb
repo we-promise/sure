@@ -48,6 +48,50 @@ class PluggyAccount::Transactions::ReconcilerTest < ActiveSupport::TestCase
     assert edited.all? { |e| Entry.exists?(e.id) }
   end
 
+  test "a receipt, an entry-level edit or a category the user chose keeps the entry" do
+    receipt = pluggy_entry("receipt", Date.new(2026, 12, 2))
+    receipt.entryable.attachments.attach(io: file_fixture("profile_image.png").open, filename: "recibo.png", content_type: "image/png")
+    renamed = pluggy_entry("renamed", Date.new(2026, 12, 3)).tap { |e| e.lock_attr!(:name) }
+    categorized = pluggy_entry("user-category", Date.new(2026, 12, 4))
+    categorized.entryable.update!(category: categories(:food_and_drink))
+    categorized.entryable.lock_attr!(:category_id)
+
+    assert_equal 0, reconcile
+    assert [ receipt, renamed, categorized ].all? { |e| Entry.exists?(e.id) }
+  end
+
+  test "a category or merchant an automatic categorizer set and locked does not keep the entry" do
+    ai = pluggy_entry("ai-category", Date.new(2026, 12, 4))
+    ai.entryable.enrich_attribute(:category_id, categories(:food_and_drink).id, source: "ai")
+    ai.entryable.lock_attr!(:category_id)
+    merchant = pluggy_entry("ai-merchant", Date.new(2026, 12, 5))
+    merchant.entryable.enrich_attribute(:merchant_id, merchants(:netflix).id, source: "ai")
+    merchant.entryable.lock_attr!(:merchant_id)
+
+    assert_equal 2, reconcile
+    assert_not Entry.exists?(ai.id)
+    assert_not Entry.exists?(merchant.id)
+  end
+
+  test "an AI category the user then changed is the user's" do
+    entry = pluggy_entry("changed", Date.new(2026, 12, 4))
+    entry.entryable.enrich_attribute(:category_id, categories(:food_and_drink).id, source: "ai")
+    entry.entryable.lock_attr!(:category_id)
+    entry.entryable.update!(category: categories(:income))
+
+    assert_equal 0, reconcile
+    assert Entry.exists?(entry.id)
+  end
+
+  test "an edit saved after the candidates were listed is seen before the delete" do
+    entry = pluggy_entry("old-id", Date.new(2026, 12, 6))
+    listed = Entry.find(entry.id)
+    Entry.where(id: entry.id).update_all(notes: "Conferido")
+
+    assert_not PluggyAccount::Transactions::Reconciler.new(@pluggy_account.reload).send(:remove_unless_worked_on, listed)
+    assert Entry.exists?(entry.id)
+  end
+
   test "nothing outside the window, from another source or with an empty snapshot is removed" do
     before_window = pluggy_entry("older", Date.new(2026, 10, 1))
     on_first_day = pluggy_entry("same-day", Date.new(2026, 11, 1))
