@@ -966,6 +966,51 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "saving an AI setting has an AI worker load it into the AI tables" do
+    with_self_hosting do
+      assert_enqueued_with(job: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { openai_uri_base: "https://api.example.com/v1", openai_model: "gpt-4" } }
+      end
+    end
+  end
+
+  test "saving another setting doesn't reload AI" do
+    with_self_hosting do
+      assert_no_enqueued_jobs(only: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { brand_fetch_client_id: "brand" } }
+      end
+    end
+  end
+
+  test "under the AI config file, AI settings can't be saved and the page says why" do
+    Ai::Config.override = ai_config_from(:config_file)
+
+    with_self_hosting do
+      assert_no_enqueued_jobs(only: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { openai_model: "gpt-4", brand_fetch_client_id: "brand" } }
+      end
+      assert_redirected_to settings_hosting_url
+      assert_equal I18n.t("settings.hostings.ai_config_file_owned"), flash[:alert]
+      assert_not_equal "gpt-4", Setting.openai_model
+
+      get settings_hosting_url
+      assert_includes response.body, I18n.t("settings.hostings.show.ai_config_file")
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
+  test "under the deprecated AI ENV, the page names the export" do
+    Ai::Config.override = ai_config_from(:legacy_env)
+
+    with_self_hosting do
+      get settings_hosting_url
+      assert_includes response.body, "bin/rails ai:export_config"
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
   test "cannot update openai uri base without model when self hosting is enabled" do
     with_self_hosting do
       Setting.openai_model = ""
@@ -1869,6 +1914,12 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def ai_config_from(source)
+      config = AiTestHelper.test_config
+      Ai::Config.new(endpoints: config.endpoints, models: config.models, routes: config.routes,
+                     vector_store_backend: config.vector_store_backend, source:)
+    end
+
     def enable_preview_features!
       @user = users(:family_admin)
       @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))

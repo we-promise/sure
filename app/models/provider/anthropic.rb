@@ -12,12 +12,8 @@ class Provider::Anthropic < Provider
   # `documents`.
   VISION_CAPABLE_MODEL_PREFIXES = %w[claude].freeze
 
-  def self.effective_model
-    # Use ENV[].presence rather than ENV.fetch(KEY, default) so the Setting
-    # lookup is only performed when the ENV var is actually absent — otherwise
-    # the default arg is evaluated eagerly on every call.
-    configured_model = ENV["ANTHROPIC_MODEL"].presence || Setting.anthropic_model
-    configured_model.presence || DEFAULT_MODEL
+  def self.effective_model(inputs = Ai::LegacyEnvConfig::Inputs.live)
+    inputs.value("ANTHROPIC_MODEL", :anthropic_model) || DEFAULT_MODEL
   end
 
   def self.configured?

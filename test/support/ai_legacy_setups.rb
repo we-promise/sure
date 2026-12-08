@@ -38,7 +38,7 @@ module AiLegacySetups
     "M5" => [ "OpenAI key, assistant type mcp_only", OPENAI.merge("ASSISTANT_TYPE" => "mcp_only"), {}, {} ]
   }.freeze
 
-  # Runs the block in the setup, against today's code and Ai::LegacyEnvConfig.
+  # Runs the block in the setup, against today's code and the ai_* tables it loads.
   def in_ai_setup(id, family:, &block)
     _label, env, settings, family_attributes = SETUPS.fetch(id)
     # Several AI settings take their defaults from the host's ENV when Setting loads, which clearing
@@ -50,7 +50,11 @@ module AiLegacySetups
     unset.each { Setting.stubs(_1).returns(nil) }
     settings.each { |field, value| Setting.public_send("#{field}=", value) }
     family.update!(family_attributes) if family_attributes.any?
-    with_env_overrides(CONTROLLED.index_with { nil }.merge(env), &block)
+    with_env_overrides(CONTROLLED.index_with { nil }.merge(env)) do
+      # What an AI worker does at boot: the setup's ENV and settings become the ai_* tables.
+      load_legacy_ai_config!
+      block.call
+    end
   ensure
     Setting.unstub(*unset) if unset&.any?
     settings.each_key { |field| Setting.public_send("#{field}=", nil) }

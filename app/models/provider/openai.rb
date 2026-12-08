@@ -38,9 +38,8 @@ class Provider::Openai < Provider
   # Returns the effective model that would be used by the provider.
   # Priority: explicit ENV > Setting > DEFAULT_MODEL. A blank ENV value is
   # treated as unset and falls through to the Setting.
-  def self.effective_model
-    configured_model = ENV["OPENAI_MODEL"].presence || Setting.openai_model
-    configured_model.presence || DEFAULT_MODEL
+  def self.effective_model(inputs = Ai::LegacyEnvConfig::Inputs.live)
+    inputs.value("OPENAI_MODEL", :openai_model) || DEFAULT_MODEL
   end
 
   def self.configured?
@@ -51,10 +50,9 @@ class Provider::Openai < Provider
   # Precedence matches other self-hosting settings: ENV > Setting > default.
   #
   # @return [Integer] timeout in seconds, at least MIN_REQUEST_TIMEOUT
-  def self.request_timeout
-    configured = ENV["OPENAI_REQUEST_TIMEOUT"].to_s.strip.to_i
-    configured = Setting.openai_request_timeout.to_i unless configured.positive?
-    return DEFAULT_REQUEST_TIMEOUT unless configured.positive?
+  def self.request_timeout(inputs = Ai::LegacyEnvConfig::Inputs.live)
+    configured = inputs.positive("OPENAI_REQUEST_TIMEOUT", :openai_request_timeout)
+    return DEFAULT_REQUEST_TIMEOUT unless configured
 
     [ configured, MIN_REQUEST_TIMEOUT ].max
   end
@@ -67,8 +65,8 @@ class Provider::Openai < Provider
   # log (raw value never logged) so chat never breaks from bad config.
   #
   # @return [Hash<String, String>] parsed headers, {} when unset or invalid
-  def self.extra_headers
-    raw = ENV["OPENAI_EXTRA_HEADERS"].presence
+  def self.extra_headers(inputs = Ai::LegacyEnvConfig::Inputs.live)
+    raw = inputs.env("OPENAI_EXTRA_HEADERS")
     return {} unless raw
 
     parsed = JSON.parse(raw)

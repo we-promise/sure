@@ -1,0 +1,112 @@
+require "test_helper"
+
+class Ai::ConfigFileTest < ActiveSupport::TestCase
+  include AiTestHelper
+
+  def write(text)
+    file = Tempfile.new([ "ai", ".yml" ])
+    file.write(text)
+    file.close
+    @files = [ *@files, file ]
+    file.path
+  end
+
+  teardown { @files&.each(&:unlink) }
+
+  test "config/ai.example.yml loads, with its key from the environment" do
+    with_env_overrides("ANTHROPIC_API_KEY" => "sk-ant-example") do
+      structure = Ai::ConfigFile.parse(Rails.root.join("config/ai.example.yml").to_s)
+      config = Ai::Config::Structure.to_config(structure, source: :config_file)
+
+      assert_equal "sk-ant-example", config.endpoints.find { _1.name == "anthropic" }.api_key
+      assert_equal %w[gpu/qwen3-8b], config.routes_for(:categorize).map { "#{_1.endpoint.name}/#{_1.model.name}" }.first(1)
+      assert_equal :pgvector, config.vector_store_backend
+    end
+  end
+
+  test "a preset fills what the entry leaves out, and the entry's fields win" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: jev
+          preset: jev
+          api_key: k
+          timeout_seconds: 45
+      routes:
+        categorize: [jev/jev-latest]
+    YAML
+
+    endpoint = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)).endpoints.first
+    preset = Ai::Preset.fetch(:jev)
+    assert_equal [ preset.fields["base_url"], 45, preset.fields["parallel_requests"] ],
+                 [ endpoint.base_url, endpoint.timeout_seconds, endpoint.parallel_requests ]
+  end
+
+  test "an entry's models replace the preset's, each taking the preset's model defaults" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: anthropic
+          preset: anthropic
+          api_key: k
+          models:
+            - name: claude-haiku-4-5
+              prices: { input: 0.8 }
+      routes:
+        categorize: [anthropic/claude-haiku-4-5]
+    YAML
+
+    config = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path))
+    model = config.models.sole
+    assert_equal "claude-haiku-4-5", model.name
+    assert_equal [ Ai::Preset.fetch(:anthropic).model_defaults["max_output_tokens"], [] ], [ model.max_output_tokens, model.capabilities ]
+    assert_equal({ input: 0.8 }, model.prices)
+  end
+
+  test "an unset ${VAR} names its line" do
+    path = write("endpoints:\n  - name: a\n    api_key: ${AI_CONFIG_TEST_UNSET}\n")
+
+    with_env_overrides("AI_CONFIG_TEST_UNSET" => nil) do
+      error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(path) }
+      assert_equal "line 3: ${AI_CONFIG_TEST_UNSET} is not set", error.message
+    end
+  end
+
+  test "a YAML error names its line, and an unknown key its entry" do
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(write("endpoints:\n  - name: [a\n")) }
+    assert_match(/line \d+/, error.message)
+
+    path = write("endpoints:\n  - name: a\n    protocol: compatible\n    colour: red\n")
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoint a: unknown key colour", error.message
+  end
+
+  test "boot loads the file as the config file's, and a file that doesn't load leaves the tables alone" do
+    path = write("endpoints:\n  - name: gpu\n    protocol: compatible\n    base_url: http://llm:8080/v1\n    location: local\n" \
+                 "    models: [{ name: qwen3-8b, capabilities: [structured_output] }]\nroutes:\n  categorize: [gpu/qwen3-8b]\n")
+    Ai::ModelRegistry.stubs(:refresh!)
+
+    with_env_overrides("AI_CONFIG" => path, "OPENAI_ACCESS_TOKEN" => "sk-ignored") do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+    end
+    assert_equal [ :config_file, %w[gpu] ], [ Ai::Config.current.source, Ai::Config.current.endpoints.map(&:name) ]
+
+    with_env_overrides("AI_CONFIG" => write("routes:\n  categorize: [gpu/missing]\n")) do
+      assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+    end
+    assert_equal %w[gpu], Ai::Config.current.endpoints.map(&:name)
+  end
+
+  test "boot without a file loads the deprecated ENV, and without either hands the tables to the UI" do
+    Ai::ModelRegistry.stubs(:refresh!)
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_ACCESS_TOKEN" => "sk-env")) do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      assert_equal :legacy_env, Ai::Config.current.source
+      assert_equal "sk-env", Ai::Config.current.endpoints.find { _1.name == "openai" }.api_key
+    end
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      assert_equal :ui, Ai::Config.current.source
+    end
+  end
+end

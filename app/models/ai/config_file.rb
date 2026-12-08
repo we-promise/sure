@@ -1,0 +1,101 @@
+# The AI config file (AI_CONFIG=/config/ai.yml): one YAML file holding the instance's whole AI
+# configuration, loaded into the ai_* tables at boot by each process that runs the AI capsules.
+# The format is Ai::Config::Structure's, with two conveniences:
+#
+# - `${VAR}` takes its value from the environment, so keys can come from Docker or Kubernetes
+#   secrets. With the deprecated ENV path, this is the only place AI secrets are read from ENV.
+# - An endpoint may name a `preset` (config/ai/presets): a field the entry sets replaces the
+#   preset's; `models:` replaces the preset's list, and each model takes the preset's
+#   model_defaults for what it leaves out. A preset's default_routes are the UI's: the file's
+#   `routes:` is the whole routing.
+#
+# See config/ai.example.yml. A file that doesn't load stops the boot, with an error naming the
+# line or entry at fault: a half-loaded AI configuration is worse than none.
+module Ai::ConfigFile
+  VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/
+
+  module_function
+
+  def path = ENV["AI_CONFIG"].presence
+
+  # Loads whichever configuration this AI worker owns into the tables: the config file, else the
+  # deprecated AI ENV; otherwise the tables are the UI's. Then brings RubyLLM's model registry up to
+  # date. Run once per process, at startup (config/initializers/sidekiq.rb).
+  def boot!(logger: Rails.logger)
+    old_variables = Ai::LegacyEnvConfig.variables_set
+    if (file = path)
+      warn_ignored(logger, old_variables)
+      Ai::ConfigLoader.load!(parse(file), source: :config_file)
+    elsif Ai::LegacyEnvConfig.configured_by_env?
+      logger.warn("[Ai::ConfigFile] AI is configured by deprecated environment variables (#{old_variables.join(", ")}). " \
+                  "Run `bin/rails ai:export_config > ai.yml` and mount it as AI_CONFIG, or remove them and set AI up in the UI.")
+      Ai::ConfigLoader.load!(Ai::LegacyEnvConfig.structure, source: :legacy_env)
+    else
+      warn_ignored(logger, old_variables)
+      unless Setting.ai_config_source == "ui"
+        Setting.ai_config_source = "ui"
+        Ai::Config.expire
+      end
+    end
+    Ai::ModelRegistry.refresh!
+  end
+
+  # The structure the file at `file` describes. Raises Ai::Config::Structure::Invalid.
+  def parse(file)
+    text = File.read(file)
+    data = YAML.safe_load(interpolate(text), aliases: true)
+    raise Ai::Config::Structure::Invalid, "#{file}: the file must be a mapping with endpoints: and routes:" unless data.is_a?(Hash)
+
+    structure(data)
+  rescue Psych::SyntaxError => e
+    raise Ai::Config::Structure::Invalid, "#{file}: line #{e.line}: #{e.problem}"
+  rescue Errno::ENOENT, Errno::EACCES => e
+    raise Ai::Config::Structure::Invalid, "#{file}: #{e.message}"
+  end
+
+  # The file's data with its presets merged in, as Ai::ConfigLoader takes it.
+  def structure(data)
+    endpoints = Array(data["endpoints"]).map { |entry| entry.is_a?(Hash) ? merge_preset(entry) : entry }
+    routes = data["routes"].to_h
+    settings = data["settings"].to_h.dup
+    settings["vector_store_backend"] = vector_store_backend(endpoints, routes, settings["vector_store_backend"])
+    { "endpoints" => endpoints, "routes" => routes, "settings" => settings }.merge(data.except("endpoints", "routes", "settings"))
+  end
+
+  def merge_preset(entry)
+    return entry if entry["preset"].blank?
+
+    preset = Ai::Preset.find(entry["preset"]) or raise Ai::Config::Structure::Invalid, "endpoint #{entry["name"]}: no preset #{entry["preset"]}"
+    models = entry.key?("models") ? Array(entry["models"]).map { |model| model.is_a?(Hash) ? preset.model_defaults.merge(model) : model } : preset.model_entries
+    preset.fields.merge(entry).merge("models" => models)
+  end
+
+  # OpenAI's vector store when the `embed` route's endpoint is one; otherwise the file's choice,
+  # pgvector by default, once something embeds.
+  def vector_store_backend(endpoints, routes, chosen)
+    embed = Array(routes["embed"]).first
+    return chosen.presence unless embed
+
+    endpoint_name = (embed.is_a?(Hash) ? embed["model"] : embed).to_s.split("/", 2).first
+    endpoint = endpoints.find { _1.is_a?(Hash) && _1["name"].to_s == endpoint_name }
+    endpoint&.dig("vector_store") ? "openai" : chosen.presence || "pgvector"
+  end
+
+  # ${VAR} from the environment; an unset variable is an error naming its line, not an empty key.
+  def interpolate(text)
+    text.each_line.with_index(1).map do |line, number|
+      next line if line.lstrip.start_with?("#")
+
+      line.gsub(VARIABLE) do
+        ENV[$1].presence || raise(Ai::Config::Structure::Invalid, "line #{number}: ${#{$1}} is not set")
+      end
+    end.join
+  end
+
+  def warn_ignored(logger, variables)
+    return if variables.empty?
+
+    logger.warn("[Ai::ConfigFile] These AI environment variables are ignored: #{variables.join(", ")}. " \
+                "AI is configured #{path ? "by AI_CONFIG" : "in the UI"}.")
+  end
+end

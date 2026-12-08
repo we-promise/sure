@@ -23,7 +23,10 @@ en:
         family_label: Disposable demo family
         save_family: Save demo family
         enabled_label: Enable daily demo family refresh
+      ai_config_file_owned: AI is set by the AI config file (AI_CONFIG), so its settings can't be changed here.
       show:
+        ai_config_file: "AI is set by the AI config file (AI_CONFIG). Changes to the AI settings below are refused: change the file and restart the AI workers."
+        ai_legacy_env: "AI is set by deprecated environment variables. Run `bin/rails ai:export_config > ai.yml` and mount the file as AI_CONFIG, or remove the variables and set AI up here."
         demo_refresh: Demo data refresh
         general: General Settings
         ai_assistant: AI Assistant

@@ -446,7 +446,10 @@ end
       def with_ai_configuration(settings: {}, env: {})
         previous = AI_SETTINGS.index_with { |name| Setting.public_send(name) }
         AI_SETTINGS.each { |name| Setting.public_send("#{name}=", settings.fetch(name, "")) }
-        with_env_overrides(**AI_ENV.merge(env)) { yield }
+        with_env_overrides(**AI_ENV.merge(env)) do
+          load_legacy_ai_config!
+          yield
+        end
       ensure
         previous&.each { |name, value| Setting.public_send("#{name}=", value) }
       end

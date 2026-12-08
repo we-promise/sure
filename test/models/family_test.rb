@@ -787,7 +787,7 @@ class FamilyTest < ActiveSupport::TestCase
   # first, so the host's own configuration can't change the plan.
   def with_ai_env(env, &)
     Ai::LegacyEnvConfig::SETTING_FIELDS.each { Setting.stubs(_1).returns(nil) }
-    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge(env), &)
+    with_legacy_ai_env(AiLegacySetups::CONTROLLED.index_with { nil }.merge(env), &)
   end
 
   # A path RubyLLM's judge can't reach (only …/v1/systemone and …/alpha/decisions are), which

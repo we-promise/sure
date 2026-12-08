@@ -458,7 +458,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
     VectorStore.expects(:embedding_access_token).returns("runtime-embedding-token")
     AiHealth::Probe.any_instance.expects(:embedding).with(
       endpoint: "http://ollama:11434/v1",
@@ -474,6 +473,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "mxbai-embed-large",
       "EMBEDDING_DIMENSIONS" => "1024"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
@@ -498,8 +498,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(false)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
-
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
       "ANTHROPIC_MODEL" => "claude-sonnet-4-6",
@@ -507,6 +505,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "mxbai-embed-large",
       "EMBEDDING_DIMENSIONS" => "1024"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
@@ -528,8 +527,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
-
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
       "ANTHROPIC_MODEL" => "claude-sonnet-4-6",
@@ -537,6 +534,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "gemini-embedding-2-preview",
       "EMBEDDING_DIMENSIONS" => "1024"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
@@ -559,8 +557,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     connection = stub("connection")
     connection.stubs(:table_exists?).with(VectorStore::Pgvector::TABLE_NAME).returns(true)
     connection.stubs(:extension_enabled?).with("vector").returns(true)
-    ActiveRecord::Base.stubs(:connection).returns(connection)
-
     with_ai_environment(
       "ANTHROPIC_ACCESS_TOKEN" => "anthropic-secret",
       "ANTHROPIC_MODEL" => "claude-sonnet-4-6",
@@ -568,6 +564,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
       "EMBEDDING_MODEL" => "gemini-embedding-2-preview",
       "EMBEDDING_DIMENSIONS" => "3072"
     ) do
+      ActiveRecord::Base.stubs(:connection).returns(connection)   # once the AI configuration is loaded
       get ai_status_admin_system_health_url
     end
 
@@ -1066,7 +1063,7 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     end
 
     def with_ai_environment(overrides = {}, &block)
-      ClimateControl.modify(AI_ENVIRONMENT.merge(overrides), &block)
+      with_legacy_ai_env(AI_ENVIRONMENT.merge(overrides), &block)
     end
 
     def stub_healthy_sidekiq

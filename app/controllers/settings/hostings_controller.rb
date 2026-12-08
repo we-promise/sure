@@ -20,12 +20,14 @@ class Settings::HostingsController < ApplicationController
   before_action :ensure_instance_settings_manager, only: [ :update, :disconnect_external_assistant ]
   before_action :ensure_super_admin_for_onboarding, only: :update
   before_action :ensure_super_admin, only: :reset_market_data
+  around_action :reload_ai_config, only: [ :update, :disconnect_external_assistant ]
 
   def show
     @breadcrumbs = [
       [ t("breadcrumbs.home"), root_path ],
       [ t("breadcrumbs.self_hosting"), nil ]
     ]
+    @ai_config_source = Ai::Config.current.source
 
     # Determine which providers are currently selected
     exchange_rate_provider = ENV["EXCHANGE_RATE_PROVIDER"].presence || Setting.exchange_rate_provider
@@ -394,6 +396,20 @@ class Settings::HostingsController < ApplicationController
 
   private
     # Strong parameters for the self-hosting settings form.
+    # The AI settings on this page are the deprecated ones: an AI worker loads them into the ai_*
+    # tables (Ai::ConfigReloadJob). Under the AI config file the file owns them, so they can't be
+    # saved here.
+    def reload_ai_config
+      ai = action_name == "disconnect_external_assistant" ||
+           hosting_params.keys.map(&:to_sym).intersect?(Ai::LegacyEnvConfig::SETTING_FIELDS)
+      if ai && Ai::Config.current.source == :config_file
+        return redirect_to settings_hosting_path, alert: t("settings.hostings.ai_config_file_owned")
+      end
+
+      yield
+      Ai::ConfigReloadJob.perform_later if ai
+    end
+
     def hosting_params
       return ActionController::Parameters.new unless params.key?(:setting)
       params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :categorization_provider, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :ai_local_chat_first, :chat_retention_days, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])

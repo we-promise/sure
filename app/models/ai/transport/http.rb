@@ -102,8 +102,15 @@ module Ai::Transport::Http
     end
 
     # Headers sent on every request. Values holding `{session_id}` are filled per chat request
-    # by Provider::Openai, so they're left out here.
+    # (session_headers), so they're left out here.
     def headers(endpoint) = endpoint.extra_headers.reject { |_, value| value.to_s.include?("{session_id}") }
+
+    # The endpoint's headers whose values hold {session_id}, filled with a chat's id, for that
+    # chat's requests (OPENAI_EXTRA_HEADERS' session-valued headers).
+    def session_headers(endpoint, session_id)
+      endpoint.extra_headers.select { |_, value| value.to_s.include?("{session_id}") }
+              .transform_values { |value| value.to_s.gsub("{session_id}") { session_id } }
+    end
 
     # The ruby-openai client for an endpoint, for what RubyLLM doesn't do: vector stores and the
     # models list. Its base follows compatible_base, as RubyLLM's does, so the models list and the chat calls
