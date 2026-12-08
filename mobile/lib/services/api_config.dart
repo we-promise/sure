@@ -78,17 +78,21 @@ class ApiConfig {
     };
   }
 
+  static Map<String, String> apiKeyHeaders(String apiKey) {
+    return {
+      ...customProxyHeaderMap,
+      'X-Sure-Client': clientCategory,
+      'X-Api-Key': apiKey,
+      'Accept': 'application/json',
+    };
+  }
+
   /// Returns the correct auth headers based on the current auth mode.
   /// In API key mode, uses X-Api-Key header.
   /// In token mode, uses Authorization: Bearer header.
   static Map<String, String> getAuthHeaders(String token) {
     if (_isApiKeyAuth && _apiKeyValue != null) {
-      return {
-        ...customProxyHeaderMap,
-        'X-Sure-Client': clientCategory,
-        'X-Api-Key': _apiKeyValue!,
-        'Accept': 'application/json',
-      };
+      return apiKeyHeaders(_apiKeyValue!);
     }
     return {
       ...customProxyHeaderMap,
