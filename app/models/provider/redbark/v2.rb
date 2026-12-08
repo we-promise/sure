@@ -20,10 +20,11 @@ class Provider::Redbark::V2 < Provider::Redbark
     results, truncated = paginate("list_accounts", "/accounts")
     raise Error.new("list_accounts returned a truncated account list", :truncated) if truncated
 
-    results.filter_map do |data|
-      Normalizer.account(data).tap do |account|
-        Rails.logger.warn("Redbark v2: skipped an account whose account id or connection id did not decode") unless account
-      end
+    # Skipping the row would hand the importer a partial list, and pruning would destroy the
+    # skipped account's row; fail the list instead, as a truncated one does.
+    results.map do |data|
+      Normalizer.account(data) ||
+        raise(Error.new("list_accounts returned an account whose account id or connection id did not decode", :invalid_response))
     end
   end
 

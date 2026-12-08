@@ -79,12 +79,21 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
     assert_requested :get, %r{api\.redbark\.com/v2/accounts}, times: Provider::Redbark::V2::MAX_PAGES
   end
 
-  test "list_accounts drops an account whose id does not round-trip" do
+  # A dropped row would leave a partial list for the importer to prune against.
+  test "list_accounts raises when an account id does not round-trip" do
     stub_request(:get, "#{BASE}/accounts?limit=100")
       .to_return(json(list([ account("acct_0YQJpYwUy3rd7jMxOt7hQG", CONN_B), account(ACCT_B, CONN_B) ])))
-    Rails.logger.expects(:warn).with(regexp_matches(/account id/)).once
 
-    assert_equal [ UUID_B ], @provider.list_accounts.map { |a| a[:id] }
+    error = assert_raises(Provider::Redbark::Error) { @provider.list_accounts }
+    assert_equal :invalid_response, error.error_type
+  end
+
+  test "list_accounts raises when a connection id does not round-trip" do
+    stub_request(:get, "#{BASE}/accounts?limit=100")
+      .to_return(json(list([ account(ACCT_B, "conn_0YQJpYwUy3rd7jMxOt7hQG"), account(ACCT_A, CONN_B) ])))
+
+    error = assert_raises(Provider::Redbark::Error) { @provider.list_accounts }
+    assert_equal :invalid_response, error.error_type
   end
 
   test "transactions send the encoded account and the window, and come back normalised" do
