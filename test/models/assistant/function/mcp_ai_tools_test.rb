@@ -1,5 +1,5 @@
 require "test_helper"
-require Rails.root.join("db/migrate/20261126000000_add_source_import_id_to_imports")
+require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
 
 # MCP's two AI-backed tools: declarations, the worker hand-off, and the durable
 # answer a retried import gets.
@@ -412,7 +412,7 @@ class McpAiToolsTest < ActiveSupport::TestCase
 
   private
     def migrate(direction)
-      ActiveRecord::Migration.suppress_messages { AddSourceImportIdToImports.new.migrate(direction) }
+      ActiveRecord::Migration.suppress_messages { ConsolidateAiPlumbing::AddSourceImportIdToImports.new.migrate(direction) }
       Import.reset_column_information
     end
 
