@@ -140,10 +140,12 @@ while the certificate is issued; the log shows `got cert` when it is done.
   ```
 
   Then set them in `.env` and run `docker compose up -d`, before changing
-  `APP_DOMAIN`:
+  `APP_DOMAIN`. If you already set `WEBAUTHN_RP_ID` and passkeys work, keep
+  your values.
 
-  - To keep existing passkeys (they then work only on `localhost`, not on the
-    Tailscale name): `WEBAUTHN_RP_ID=localhost` and
+  - To keep existing passkeys on a default install reached at
+    `http://localhost:3000` (they then work only there, not on the Tailscale
+    name): `WEBAUTHN_RP_ID=localhost` and
     `WEBAUTHN_ALLOWED_ORIGINS=http://localhost:3000`.
   - To use passkeys on the Tailscale name instead, and register them again
     there: `WEBAUTHN_RP_ID=sure.<tailnet>.ts.net` and
@@ -152,6 +154,9 @@ while the certificate is issued; the log shows `got cert` when it is done.
   See [WebAuthn MFA Configuration](webauthn.md).
 - <a id="only-through-tailscale"></a>**Only through Tailscale**: to stop other
   machines on your network, or the internet on a public server, from reaching
-  port 3000, change the `web` port mapping to
-  `127.0.0.1:${PORT:-3000}:3000`. The Tailscale container reaches Sure over
-  the Docker network and doesn't need the published port.
+  port 3000, replace the `web` port mapping with
+  `127.0.0.1:${PORT:-3000}:3000`, and remove the `[::]` mapping if you added
+  it for IPv6. The Tailscale container reaches Sure over the Docker network
+  and doesn't need the published port. On Linux this needs Docker Engine 28.0
+  or later: older releases let other machines on the same local network reach
+  ports published to `127.0.0.1`.
