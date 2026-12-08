@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sure_mobile/services/api_config.dart';
 import 'package:sure_mobile/services/auth_service.dart';
 
@@ -13,6 +16,27 @@ void main() {
 
   tearDown(() {
     ApiConfig.setBaseUrl(ApiConfig.defaultBaseUrl);
+  });
+
+  test('API-key sign-in sends the candidate key and client category', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    ApiConfig.setApiKeyAuth('previous-key');
+    addTearDown(ApiConfig.clearApiKeyAuth);
+    late http.Request request;
+    final result = await http.runWithClient(
+      () => AuthService().loginWithApiKey(apiKey: 'candidate-key'),
+      () => MockClient((incoming) async {
+        request = incoming;
+        return http.Response('{}', 200);
+      }),
+    );
+
+    expect(result['success'], isTrue);
+    expect(request.method, 'GET');
+    expect(request.url.path, '/api/v1/accounts');
+    expect(request.headers['X-Api-Key'], 'candidate-key');
+    expect(request.headers['X-Sure-Client'], kIsWeb ? 'other' : 'flutter_ios');
   });
 
   test('login handles string errors payloads without throwing', () async {
