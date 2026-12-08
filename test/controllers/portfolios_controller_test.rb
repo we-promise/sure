@@ -475,6 +475,23 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-portfolio-holding='AAPL'] [data-day-change-partial]", count: 0
   end
 
+  test "a partial day change counts only the positions it could cover" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    security = Security.create!(ticker: "HALF", name: "Half covered")
+    second_broker = @family.accounts.create!(name: "Second broker", balance: 900, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    yen_broker = @family.accounts.create!(name: "Brokerage JPY", balance: 150_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    Holding.create!(account: accounts(:investment), security: security, date: 1.day.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD")
+    Holding.create!(account: accounts(:investment), security: security, date: Date.current, qty: 1, price: 120, amount: 120, currency: "USD")
+    Holding.create!(account: second_broker, security: security, date: Date.current, qty: 9, price: 100, amount: 900, currency: "USD")
+    Holding.create!(account: yen_broker, security: security, date: Date.current, qty: 1, price: 150_000, amount: 150_000, currency: "JPY")
+
+    get portfolio_path
+    assert_response :success
+
+    assert_select "tr[data-portfolio-holding='HALF'] [data-day-change-partial]",
+      text: I18n.t("portfolios.holdings.day_change_partial", covered: 1, total: 2)
+  end
+
   test "the page's query count is bounded and does not grow with holdings" do
     build_portfolio(accounts: 10, securities: 6)
     baseline = capture_sql_queries { get portfolio_path }
