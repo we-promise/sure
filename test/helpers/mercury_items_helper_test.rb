@@ -24,4 +24,31 @@ class MercuryItemsHelperTest < ActionView::TestCase
 
     assert_equal [ "Mercury Credit" ], options.map(&:name)
   end
+
+  test "mercury_account_options extends id tail when last 4 chars collide" do
+    accounts = [
+      { id: "acct_aaaa1234", name: "Mercury Credit", status: "active", type: "credit" },
+      { id: "acct_bbbb1234", name: "Mercury Credit", status: "active", type: "credit" }
+    ]
+
+    options = mercury_account_options(accounts)
+    names = options.map(&:name)
+
+    assert_equal [ "acct_aaaa1234", "acct_bbbb1234" ], options.map(&:id)
+    assert_equal 2, names.uniq.size
+    assert_equal [ "Mercury Credit •••• a1234", "Mercury Credit •••• b1234" ], names
+  end
+
+  test "mercury_account_options falls back to id tail when last4 values collide" do
+    accounts = [
+      { id: "card_1111", name: "Mercury Credit", last4: "9012", status: "active", type: "credit" },
+      { id: "card_2222", name: "Mercury Credit", last4: "9012", status: "active", type: "credit" }
+    ]
+
+    options = mercury_account_options(accounts)
+    names = options.map(&:name)
+
+    assert_equal 2, names.uniq.size
+    assert_equal [ "Mercury Credit •••• 1111", "Mercury Credit •••• 2222" ], names
+  end
 end

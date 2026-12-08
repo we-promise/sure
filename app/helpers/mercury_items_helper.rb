@@ -15,8 +15,9 @@ module MercuryItemsHelper
 
       display_name = base_name
       if display_name.present? && name_counts[display_name].to_i > 1
-        suffix = account[:last4].presence || account[:id].to_s.last(4).presence
-        display_name = "#{display_name} •••• #{suffix}" if suffix
+        group = accounts.zip(resolved_names).filter_map { |acc, n| acc if n == display_name }
+        suffix = unique_account_suffix(account, group)
+        display_name = "#{display_name} •••• #{suffix}" if suffix.present?
       end
 
       ProviderItem::AccountSelectionComponent::Option.new(
@@ -25,6 +26,23 @@ module MercuryItemsHelper
         metadata: metadata
       )
     end
+  end
+
+  def unique_account_suffix(account, group)
+    last4 = account[:last4].presence
+    if last4 && group.count { |a| a[:last4].presence == last4 } == 1
+      return last4
+    end
+
+    id = account[:id].to_s
+    return nil if id.blank?
+
+    (4..id.length).each do |len|
+      tail = id.last(len)
+      return tail if group.count { |a| a[:id].to_s.last(len) == tail } == 1
+    end
+
+    id
   end
 
   # Every account starts on "Skip"; a depository subtype is preselected when the
