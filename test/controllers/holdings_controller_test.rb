@@ -52,6 +52,19 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(@holding, :shares)}", text: "10.374"
   end
 
+  # The quote is in the listing's currency; the value and cost beside it are in
+  # the holding's. Showing the quote alone put a foreign figure among them.
+  test "shows a quote in another currency converted to the holding's, with the quote beside it" do
+    Security.any_instance.stubs(:current_price).returns(Money.new(200, "EUR"))
+    ExchangeRate.create!(from_currency: "EUR", to_currency: @holding.currency, date: Date.current, rate: 1.1)
+
+    get holding_path(@holding)
+
+    price = css_select("##{dom_id(@holding, :current_market_price)}").text.squish
+    assert_includes price, Money.new(220, @holding.currency).format
+    assert_includes price, "(#{Money.new(200, "EUR").format})"
+  end
+
   test "shows the exact stored quantity for a small crypto holding in the holdings list" do
     account = accounts(:crypto)
     security = Security.create!(
@@ -226,7 +239,8 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
   test "cost basis editor keeps the equation operators readable" do
     get holding_path(@holding)
 
-    assert_select "form[data-controller=cost-basis-form] [aria-hidden]", count: 0
+    # Decorative icons (an svg in a labelled button) may be hidden; text may not.
+    assert_select "form[data-controller=cost-basis-form] [aria-hidden]:not(svg)", count: 0
   end
 
   test "cost basis editor in the holdings list uses its own field ids" do
@@ -255,6 +269,22 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_not @holding.cost_basis_locked?
     assert_equal 50.0, @holding.cost_basis.to_f
     assert_equal "manual", @holding.cost_basis_source
+  end
+
+  # Unlocking the latest row also releases the position's earlier locks, so the
+  # confirmation must say so before the user loses a figure set on another date.
+  test "unlock confirmation says earlier locks on the position are released too" do
+    @holding.update!(cost_basis: 50.0, cost_basis_source: "manual", cost_basis_locked: true)
+
+    { en: /earlier date/, nl: /eerdere datum/ }.each do |locale, earlier_locks|
+      users(:family_admin).update!(locale: locale.to_s)
+
+      get holding_path(@holding)
+
+      button = css_select("form[action='#{unlock_cost_basis_holding_path(@holding)}'] [data-turbo-confirm]").first
+      assert button, "the unlock button carries a confirmation"
+      assert_match earlier_locks, JSON.parse(button["data-turbo-confirm"])["body"]
+    end
   end
 
   test "reset_security restores the provider security and confirms it" do
@@ -485,12 +515,65 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal trades_on_remapped, @account.trades.where(security: remapped).count
   end
 
+  # The holding's account is linked but its provider sends no holdings, so its
+  # positions come from trades (#4302). Refreshing one security's prices must
+  # keep them.
+  test "sync_prices keeps trade-derived positions on a linked account without a provider snapshot" do
+    account, security = linked_account_with_trade(users(:family_admin).family)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    holding = account.current_holdings.find_by!(security: security)
+    Security.any_instance.stubs(:import_provider_prices).returns([ 1, nil ])
+    Security.any_instance.stubs(:import_provider_details)
+
+    post sync_prices_holding_path(holding)
+
+    assert_redirected_to account_path(account, tab: "holdings")
+    assert_equal 2, account.reload.current_holdings.find_by!(security: security).qty
+    assert_equal 10_000 - 2 * 200, account.cash_balance
+  end
+
+  test "remap_security keeps trade-derived positions on a linked account without a provider snapshot" do
+    account, security = linked_account_with_trade(users(:family_admin).family)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    holding = account.current_holdings.find_by!(security: security)
+    remapped = Security.create!(ticker: "RMPX", name: "Remapped", exchange_operating_mic: "XNAS")
+    (5.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: remapped, date: date, price: 200) }
+
+    patch remap_security_holding_path(holding), params: { security_id: "RMPX|XNAS" }
+
+    assert_redirected_to account_path(account, tab: "holdings")
+    assert_equal 2, account.reload.current_holdings.find_by!(security: remapped).qty
+    assert_equal 10_000 - 2 * 200, account.cash_balance
+  end
+
   private
     def assert_turbo_stream_redirect_to(url)
       assert_response :success
       assert_equal "text/vnd.turbo-stream.html", response.media_type
       assert_includes response.body, %(action="redirect")
       assert_includes response.body, %(target="#{ERB::Util.html_escape(url)}")
+    end
+
+    # A linked account whose provider sends no holdings, holding 2 shares
+    # bought five days ago at 200.
+    def linked_account_with_trade(family)
+      account = family.accounts.create!(
+        name: "Linked brokerage", balance: 10_000, cash_balance: 10_000, currency: "USD", accountable: Investment.new
+      )
+      item = family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      account.account_providers.create!(provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+      security = Security.create!(ticker: "TRDX", name: "Traded")
+      (5.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
+      account.entries.create!(
+        name: "Buy", date: 5.days.ago.to_date, amount: 400, currency: "USD",
+        entryable: Trade.new(qty: 2, price: 200, security: security, currency: "USD", investment_activity_label: "Buy")
+      )
+      account.entries.create!(
+        name: "Balance", date: 1.day.ago.to_date, amount: 10_000, currency: "USD",
+        entryable: Valuation.new(kind: "current_anchor")
+      )
+      account.auto_share_with_family!
+      [ account, security ]
     end
 
     def linked_remapped_holding

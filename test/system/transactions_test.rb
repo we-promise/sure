@@ -44,6 +44,67 @@ class TransactionsTest < ApplicationSystemTestCase
     end
   end
 
+  test "searching before opening the filter menu keeps the active filters" do
+    start_date = 2.days.ago.to_date
+    visit transactions_url(per_page: @page_size, q: { categories: [ categories(:food_and_drink).name ], start_date: start_date })
+
+    within "form#transactions-search" do
+      fill_in "Search transactions ...", with: "e"
+      find("#q_search").send_keys(:tab)
+    end
+
+    within "#transaction-search-filters" do
+      assert_text "\"e\""
+      assert_text categories(:food_and_drink).name
+      assert_text start_date.to_s
+    end
+    assert_selector "#" + dom_id(@transaction), count: 1
+    assert_no_selector "#" + dom_id(@user.family.entries.find_by!(name: "one"))
+  end
+
+  test "editing an existing search keeps the active filters and applies the new text" do
+    start_date = 2.days.ago.to_date
+    old_match = create_transaction("Coffee shop", Date.current, 20, category: categories(:food_and_drink))
+    new_match = create_transaction("Lunch spot", Date.current, 20, category: categories(:food_and_drink))
+    uncategorized = create_transaction("Lunch elsewhere", Date.current, 20)
+
+    visit transactions_url(per_page: @page_size, q: { search: "Coffee", categories: [ categories(:food_and_drink).name ], start_date: start_date })
+    assert_selector "#" + dom_id(old_match), count: 1
+
+    within "form#transactions-search" do
+      fill_in "Search transactions ...", with: "Lunch"
+      find("#q_search").send_keys(:tab)
+    end
+
+    within "#transaction-search-filters" do
+      assert_text "\"Lunch\""
+      assert_no_text "\"Coffee\""
+      assert_text categories(:food_and_drink).name
+      assert_text start_date.to_s
+    end
+    assert_selector "#" + dom_id(new_match), count: 1
+    assert_no_selector "#" + dom_id(old_match)
+    assert_no_selector "#" + dom_id(uncategorized)
+  end
+
+  test "unchecking a filter in the loaded menu removes it" do
+    visit transactions_url(per_page: @page_size, q: { categories: [ categories(:food_and_drink).name ] })
+    assert_no_selector "#" + dom_id(@uncategorized_transaction)
+
+    find("#transaction-filters-button").click
+
+    within "#transaction-filters-menu" do
+      click_button "Category"
+      uncheck(categories(:food_and_drink).name)
+      click_button "Apply"
+    end
+
+    assert_selector "#" + dom_id(@uncategorized_transaction), count: 1
+    within "#transaction-search-filters" do
+      assert_no_text categories(:food_and_drink).name
+    end
+  end
+
   test "can open filters and apply one or more" do
     find("#transaction-filters-button").click
 
@@ -140,6 +201,49 @@ class TransactionsTest < ApplicationSystemTestCase
     assert_text @transaction.name
   end
 
+  test "applying the filter menu keeps an account_ids filter from a drill-down link" do
+    other_account_transaction = create_transaction("card purchase", Date.current, 100, account: accounts(:credit_card))
+
+    visit transactions_url(per_page: @page_size, q: { account_ids: [ accounts(:depository).id ] })
+    assert_no_selector "#" + dom_id(other_account_transaction)
+
+    find("#transaction-filters-button").click
+
+    within "#transaction-filters-menu" do
+      click_button "Type"
+      check("Expense")
+      click_button "Apply"
+    end
+
+    within "#transaction-search-filters" do
+      assert_text "Expense"
+    end
+    assert_selector "#" + dom_id(@transaction)
+    assert_no_selector "#" + dom_id(other_account_transaction)
+  end
+
+  test "applying the filter menu keeps showing inactive accounts when asked to" do
+    inactive_account = accounts(:credit_card)
+    inactive_transaction = create_transaction("inactive card purchase", Date.current, 100, account: inactive_account)
+    inactive_account.update!(status: "disabled")
+
+    visit transactions_url(per_page: @page_size, q: { active_accounts_only: "false" })
+    assert_selector "#" + dom_id(inactive_transaction)
+
+    find("#transaction-filters-button").click
+
+    within "#transaction-filters-menu" do
+      click_button "Type"
+      check("Expense")
+      click_button "Apply"
+    end
+
+    within "#transaction-search-filters" do
+      assert_text "Expense"
+    end
+    assert_selector "#" + dom_id(inactive_transaction)
+  end
+
   test "keeps pending status beside the amount without crowding the name" do
     @user.update!(show_ai_sidebar: false)
     entry = create_transaction("Streaming subscription with a long merchant name", Date.current, 12.99)
@@ -197,6 +301,50 @@ class TransactionsTest < ApplicationSystemTestCase
       end
       assert_operator amount["height"], :<=, 24
     end
+  end
+
+  test "the Match? pill opens the suggested transfer with both transactions' names and amounts" do
+    @user.update!(show_ai_sidebar: false)
+    page.current_window.resize_to(1440, 900)
+    outflow = create_transaction("Card bill sent from checking", Date.current, 100)
+    inflow = create_transaction("Payment received, thank you", Date.current, -100, account: accounts(:credit_card))
+    Transfer.create!(outflow_transaction: outflow.entryable, inflow_transaction: inflow.entryable)
+    visit transactions_url(per_page: @page_size)
+
+    find("##{dom_id(outflow.entryable, :transfer_match)} [data-testid='transfer-match-pill']", visible: true).click
+
+    within "dialog[open]" do
+      [ outflow, inflow ].each do |entry|
+        row = find("dd", exact_text: entry.name).find(:xpath, "ancestor::div[contains(@class, 'space-y-3')][1]")
+        assert row.has_selector?("dd", exact_text: entry.name)
+        assert row.has_selector?("dd.privacy-sensitive", text: entry.amount_money.abs.format), "#{entry.name}'s amount is not beside it"
+      end
+    end
+  end
+
+  test "a long transaction name wraps inside the transfer drawer instead of being cut off" do
+    @user.update!(show_ai_sidebar: false)
+    page.current_window.resize_to(390, 900)
+    long_reference = "SUNDAY*QUALITYWINESLONDONGBR-REF-0001234567890ABCDEF0123456789GHIJKLMNOPQRSTUVWXYZ-TXN-9876543210"
+    outflow = create_transaction(long_reference, Date.current, 100)
+    inflow = create_transaction("Payment received", Date.current, -100, account: accounts(:credit_card))
+    Transfer.create!(outflow_transaction: outflow.entryable, inflow_transaction: inflow.entryable)
+    visit transactions_url(per_page: @page_size)
+
+    find("##{dom_id(outflow.entryable, :transfer_match)} [data-testid='transfer-match-pill']", visible: true).click
+
+    name = find("dialog[open] dd", exact_text: long_reference)
+    fit = name.evaluate_script(<<~JS)
+      (() => {
+        const drawer = this.closest("dialog").getBoundingClientRect();
+        const box = this.getBoundingClientRect();
+        return { cut: this.scrollWidth > this.clientWidth + 1, inside: box.left >= drawer.left && box.right <= drawer.right + 0.5,
+                 pageScrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      })()
+    JS
+    assert_not fit["cut"], "the name is cut off; on a phone there is no way to read the rest"
+    assert fit["inside"], "the name runs out of the drawer"
+    assert_not fit["pageScrolls"], "the long name makes the page scroll sideways"
   end
 
   test "confirms an auto-matched transfer from beside the amount" do
