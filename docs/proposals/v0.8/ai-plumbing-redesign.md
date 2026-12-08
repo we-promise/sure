@@ -664,7 +664,7 @@ migration (each variable's `Setting` field, where it has one, maps the same way)
 | `JEV_REQUEST_TIMEOUT`, `JEV_CONCURRENCY` | `timeout_seconds` and `parallel_requests` on the Jev endpoint |
 | `CATEGORIZATION_PROVIDER` (`Setting.categorization_provider`, from 2d) | The instance's Jev choice until the deprecated ENV path goes: `categorize` lists Jev and `shadow_categorize` the LLM, or the other way round. 2d's migration copies a single-family instance's `families.categorization_provider` into the setting (call by @josh-sanders during development of PR #4440, in 2d's plan) |
 | `CATEGORIZATION_CONFIDENCE_THRESHOLD` | Dropped: it overrode a family setting, which ENV no longer does. Upgrade note: set it on the categorization page |
-| `CATEGORIZATION_SHADOW_RATE` | `Setting.ai_shadow_rates["categorize"]` from PR 7; until then it overrides the family's rate, as today |
+| `CATEGORIZATION_SHADOW_RATE` | Dropped in 7a: the family's rate applies until PR 7 moves it to `Setting.ai_shadow_rates["categorize"]` (call by @josh-sanders 2026-12-08) |
 | `EMBEDDING_URI_BASE`, `EMBEDDING_ACCESS_TOKEN` | A `compatible` endpoint named `embed` and its key; `location: local` for http, `cloud` for https. No `extra_headers`: embedding requests send none, as today, even when the endpoint falls back to the OpenAI URL whose requests carry `OPENAI_EXTRA_HEADERS`. A gateway that needs a header on every request rejects them until PR 7 |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | A model on `embed` with `capabilities: [embedding]` and `embedding_dimensions` |
 | `VECTOR_STORE_PROVIDER` | `openai`: the `embed` route uses the OpenAI endpoint's vector store. `pgvector` or `qdrant`: `Setting.vector_store_backend` |

@@ -110,12 +110,37 @@ There is one source at a time, `Setting.ai_config_source`:
   `llm-pricing.yml` workflow are deleted. `UsageSubscriber` records `tokens.cost` (RubyLLM's,
   or the provider's reported cost).
 
+- **Old AI variables already slated to go are dropped in 7a, with a simple fix each; the real
+  work stays where it was planned** (2026-12-08): `ASSISTANT_TYPE`,
+  `CATEGORIZATION_CONFIDENCE_THRESHOLD` and `CATEGORIZATION_SHADOW_RATE` stop overriding the
+  family's values; `AI_HEALTH_PROBE_TIMEOUT` and `AI_HEALTH_PROBE_CACHE_TTL` stop overriding the
+  setting and the 60-second default. `LLM_MAX_HISTORY_TOKENS` and `LLM_SYSTEM_PROMPT_RESERVE`,
+  which nothing read, leave the example files. An AI worker names any of them it finds at boot
+  (`Ai::LegacyEnvConfig::DROPPED_VARIABLES`); `docs/hosting/ai.md` has the upgrade table.
+- **The web no longer reads the old AI ENV where it decides something** (2026-12-08): the AI
+  health page's chat checks read the `chat` route from the tables, and the hostings page locks a
+  field when the variable is set on the web *or* on the AI worker that loaded it
+  (`Setting.ai_legacy_env_variables`, names only).
+
 ## Technical calls
 
 - **The version stamp lives in `Ai::SharedState` (Redis), not `Rails.cache`**, which is per
   process on installs without `REDIS_URL`. The key is `ai/config/version` with a 30-day TTL. A
   missing stamp makes a new one, so the next read rebuilds. A process reads the stamp once per
   request or job (`Ai::Config::Current.stamp`), so one request never sees two configurations.
+- **Worker boot and a hostings save load the same thing.** Both call
+  `Ai::ConfigFile.load_settings!`: the saved settings with the worker's AI ENV over them. Found
+  by the release scan: the data migration reads saved values only, so an install with keys in
+  the UI and tuning in ENV (`OPENAI_MODEL`, say) got a different configuration from the
+  migration than from its next save. 7b's pages write the tables directly, so there boot must
+  stop rebuilding a `ui` configuration from `Setting`.
+- **A saved value the tables refuse doesn't stop the upgrade.** Old releases never checked saved
+  URLs; the data migration, worker boot and a save each leave the tables as they were and say
+  why (`say`, the log, `DebugLogEntry`).
+- **Upgrade path, checked against every stable release** (23, v0.6.0 to v2026.11.30): each
+  upgrades straight to 7a. Every AI setting any release saved is read under the same name and
+  format; plaintext tokens from before v0.7.0 still decrypt; no migration since v0.6.0 is
+  squashed or needs code 7a removed.
 - **The web never loads AI configuration.** Hostings saves reach the tables through
   `Ai::ConfigReloadJob` on `ai_interactive`, run by an AI worker. That worker has the ENV that
   AI jobs have always read, so an install half-configured by ENV and half in the UI keeps
