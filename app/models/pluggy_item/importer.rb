@@ -17,6 +17,7 @@ class PluggyItem::Importer
   def import
     result = { accounts: 0, transactions: 0, investments: 0, imported: [], errors: [] }
 
+    item_id = @pluggy_item.pluggy_item_id
     item = @pluggy_provider.get_item
     connector = item["connector"] || {}
     attention_reason = PluggyItem.attention_reason(item)
@@ -27,7 +28,7 @@ class PluggyItem::Importer
 
     # Accounts + per-account banking transactions
     accounts_data = @pluggy_provider.get_accounts
-    @pluggy_item.update!(raw_institution_payload: connector, **institution_attributes(connector, accounts_data))
+    record_institution!(item_id, connector, accounts_data)
     @pluggy_item.name_after_institution!
     @pluggy_item.upsert_pluggy_snapshot!(accounts_data)
     result[:accounts] = accounts_data.size
@@ -36,6 +37,12 @@ class PluggyItem::Importer
     # /accounts order is unstable.
     investment_account_ids = accounts_data.filter_map { |acc| acc["id"] if investment_account?(acc) }
     container_id = investment_container_id(investment_account_ids)
+
+    # Only an account whose transactions are read below gets a snapshot, so
+    # one Pluggy stopped listing, or whose read failed, has none to import
+    # and does not count as read in this sync (see
+    # PluggyAccount::Processor#process_banking).
+    @pluggy_item.pluggy_accounts.update_all(raw_transactions_payload: nil)
 
     accounts_data.each do |acc|
       begin
@@ -51,10 +58,7 @@ class PluggyItem::Importer
         raise
       rescue => e
         # Isolate per-account failures so one bad account can't abort the whole
-        # import. Mirrors EnableBanking/Lunchflow. The last snapshot is dropped,
-        # so this sync does not count as having read the account's
-        # transactions (see PluggyAccount::Processor#process_banking).
-        pluggy_account&.update_column(:raw_transactions_payload, nil)
+        # import. Mirrors EnableBanking/Lunchflow.
         result[:errors] << { account_id: acc["id"], error_class: e.class.name, error: e.message }
         DebugLogEntry.capture(
           category: "provider_sync_error",
@@ -89,7 +93,22 @@ class PluggyItem::Importer
     raise
   end
 
+  # The connection's Item ID was edited while this import was reading the
+  # item it had before.
+  class ItemChanged < StandardError; end
+
   private
+
+    # The connector tells whether deleting the connection deletes its item at
+    # Pluggy (PluggyItem#reconnectable?), so an import that read the item the
+    # connection had before an Item ID edit stops here instead of saving it.
+    def record_institution!(item_id, connector, accounts_data)
+      @pluggy_item.with_lock do
+        raise ItemChanged, I18n.t("pluggy_items.errors.item_changed_during_sync") unless @pluggy_item.pluggy_item_id == item_id
+
+        @pluggy_item.update!(raw_institution_payload: connector, **institution_attributes(connector, accounts_data))
+      end
+    end
 
     def record_bank_login_status!(item, attention_reason)
       @pluggy_item.update!(status: attention_reason ? :requires_update : :good)

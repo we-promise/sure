@@ -51,6 +51,7 @@ en:
         one: "%{count} investment position could not be imported; the next sync tries it again."
         other: "%{count} investment positions could not be imported; the next sync tries them again."
       item_already_connected: This Item ID is already connected.
+      item_changed_during_sync: The Item ID changed while this connection was syncing. Sync it again to read the new item.
       item_id_required: Enter the Item ID, or open Pluggy Connect.
       item_not_found: Pluggy has no item with this ID for these credentials. Check the Item ID.
       item_not_owned: This Item ID belongs to another Pluggy application.

@@ -51,6 +51,7 @@ pt-BR:
         one: "%{count} posição de investimento não pôde ser importada; a próxima sincronização tenta de novo."
         other: "%{count} posições de investimento não puderam ser importadas; a próxima sincronização tenta de novo."
       item_already_connected: Este Item ID já está conectado.
+      item_changed_during_sync: O Item ID mudou enquanto esta conexão sincronizava. Sincronize de novo para ler o novo item.
       item_id_required: Informe o Item ID ou abra o Pluggy Connect.
       item_not_found: A Pluggy não tem um item com este ID para estas credenciais. Verifique o Item ID.
       item_not_owned: Este Item ID pertence a outra aplicação Pluggy.
