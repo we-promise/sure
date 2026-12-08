@@ -152,6 +152,44 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     assert_nil stale.reload.raw_transactions_payload
   end
 
+  test "an account Pluggy left out, or that failed before its read, keeps no snapshot to import" do
+    snapshot = [ { "id" => "tx-old" } ]
+    omitted = @pluggy_item.pluggy_accounts.create!(account_id: "acc-omitted", name: "Antiga", account_type: "BANK", currency: "BRL",
+                                                   raw_transactions_payload: snapshot)
+    AccountProvider.create!(account: @pluggy_item.family.accounts.create!(name: "Antiga", balance: 0, currency: "BRL", accountable: Depository.new), provider: omitted)
+    broken = @pluggy_item.pluggy_accounts.create!(account_id: "acc-broken", name: "Conta", account_type: "BANK", currency: "BRL",
+                                                  raw_transactions_payload: snapshot)
+    broken_hash = { "id" => "acc-broken", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 }
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([ broken_hash ])
+    PluggyAccount.expects(:upsert_from_pluggy!).with(broken_hash, pluggy_item: @pluggy_item).raises(ActiveRecord::RecordInvalid)
+    @provider.expects(:get_account_transactions).never
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_nil omitted.reload.raw_transactions_payload
+    assert_nil broken.reload.raw_transactions_payload
+  end
+
+  test "an import that read the item from before an Item ID edit saves none of it" do
+    @pluggy_item.unstub(:pluggy_item_id)
+    @pluggy_item.update!(pluggy_item_id: "item-old", raw_institution_payload: nil)
+    @provider.expects(:get_item).returns("connector" => { "id" => 201, "name" => "Nubank" })
+    @provider.expects(:get_accounts).with do
+      PluggyItem.find(@pluggy_item.id).update!(pluggy_item_id: "item-new")
+      true
+    end.returns([ { "id" => "acc-old", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 } ])
+
+    assert_no_difference "PluggyAccount.count" do
+      assert_raises(PluggyItem::Importer::ItemChanged) do
+        PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+      end
+    end
+
+    assert_nil @pluggy_item.reload.raw_institution_payload
+    assert_not @pluggy_item.reconnectable?
+  end
+
   test "a sync with its own window reads every account from the window's start" do
     @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
     @provider.expects(:get_accounts).returns([ { "id" => "acc-new", "name" => "Poupança", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 } ])
