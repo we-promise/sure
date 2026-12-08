@@ -1,0 +1,3 @@
+<% if text %>Read the receipt below (<%= page_label %>), transcribed from the document. Assign each line item to one of these categories, or null when none fits: <%= category_names.any? ? category_names.join(", ") : "(no categories)" %>.
+
+<%= text %><% else %>Read the attached receipt (<%= page_label %>). Assign each line item to one of these categories, or null when none fits: <%= category_names.any? ? category_names.join(", ") : "(no categories)" %>.<% end %>

@@ -325,6 +325,21 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not @entry.reload.split_parent?
   end
 
+  test "a receipt still being read can't be split" do
+    Transaction.where(id: @entry.entryable_id).update_all(extra: { "receipt" => { "status" => "processing" } })
+    entry = Entry.find(@entry.id)
+
+    assert_not entry.entryable.splittable?
+    assert_not entry.split_once!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+    assert_not @entry.reload.split_parent?
+  end
+
+  test "a receipt that was read can be split" do
+    Transaction.where(id: @entry.entryable_id).update_all(extra: { "receipt" => { "status" => "completed" } })
+
+    assert Entry.find(@entry.id).entryable.splittable?
+  end
+
   test "split_once! skips a transaction that became a transfer in the meantime" do
     stale = Entry.find(@entry.id)
     Transaction.where(id: @entry.entryable_id).update_all(kind: "funds_movement")

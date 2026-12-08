@@ -80,6 +80,57 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert Entry.exists?(current.id)
   end
 
+
+  test "a receipt a vanished hold claimed waits for its booking instead of being deleted" do
+    receipt = create_pending_entry("up_hold", true)
+    receipt.transaction.update!(extra: receipt.transaction.extra.merge("receipt" => { "scan_id" => SecureRandom.uuid }))
+
+    pruned = UpAccount::Transactions::Processor.new(@up_account).send(:prune_stale_pending_entries, [])
+
+    assert_equal 0, pruned
+    receipt.reload
+    assert_equal [ nil, nil ], [ receipt.external_id, receipt.source ]
+    assert_not receipt.transaction.pending?
+    assert receipt.transaction.from_receipt?
+  end
+
+  test "a split receipt's parts stop being pending when the hold that claimed it vanishes, and after its booking" do
+    receipt = @account.entries.create!(
+      name: "Corner Grocer", date: 2.days.ago.to_date, amount: 50, currency: "AUD",
+      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+    )
+    receipt.split!([ { name: "Food", amount: 30, category_id: nil }, { name: "Soap", amount: 20, category_id: nil } ])
+    adapter = Account::ProviderImportAdapter.new(@account)
+    adapter.import_transaction(external_id: "up_hold", amount: 50, currency: "AUD", date: 1.day.ago.to_date,
+                               name: "CORNER GROCER", source: "up", extra: { "up" => { "pending" => true } })
+    assert_equal receipt.id, @account.entries.find_by(external_id: "up_hold").id
+    assert receipt.reload.child_entries.all? { _1.transaction.reload.pending? }
+
+    UpAccount::Transactions::Processor.new(@up_account).send(:prune_stale_pending_entries, [])
+
+    assert receipt.reload.child_entries.none? { _1.transaction.reload.pending? }
+    assert_equal 2, Entry.excluding_pending.where(parent_entry_id: receipt.id).count
+
+    booked = adapter.import_transaction(external_id: "up_booked", amount: 50, currency: "AUD", date: Date.current,
+                                        name: "CORNER GROCER", source: "up", extra: { "up" => { "pending" => false } })
+
+    assert_equal receipt.id, booked.id
+    assert_equal 2, Entry.excluding_pending.where(parent_entry_id: receipt.id).count
+  end
+
+  test "a receipt a sync booked after the prune read it keeps its booking" do
+    receipt = create_pending_entry("up_hold", true)
+    receipt.transaction.update!(extra: receipt.transaction.extra.merge("receipt" => { "scan_id" => SecureRandom.uuid }))
+    stale = Entry.includes(:entryable).find(receipt.id)
+    receipt.update!(external_id: "up_booked")
+    receipt.transaction.update!(extra: { "receipt" => receipt.transaction.extra["receipt"], "up" => { "pending" => false } })
+
+    assert_not stale.release_receipt_claim!("up")
+
+    receipt.reload
+    assert_equal [ "up_booked", "up" ], [ receipt.external_id, receipt.source ]
+    assert_equal({ "pending" => false }, receipt.transaction.extra["up"])
+  end
   private
     def create_pending_entry(external_id, pending)
       @account.entries.create!(
