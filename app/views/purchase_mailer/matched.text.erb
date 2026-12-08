@@ -1,0 +1,5 @@
+<%= purchase_heading %>
+
+<%= render "purchase_mailer/transaction", purchase: @purchase %>
+
+<%= t("purchase_mailer.view_purchase") %>: <%= @purchase_url %>

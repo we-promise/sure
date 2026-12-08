@@ -1,0 +1,5 @@
+<%= purchase_heading %>
+
+<%= t(".body", total: purchase_total, days: Purchase::DEADLINE_DAYS) %>
+
+<%= t(".link_button") %>: <%= @to_match_url %>

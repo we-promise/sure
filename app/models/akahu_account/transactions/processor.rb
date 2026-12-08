@@ -81,8 +81,16 @@ class AkahuAccount::Transactions::Processor
         .where(Transaction.pending_sql("transactions", providers: [ "akahu" ]))
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
-      count = stale_pending_entries.count
-      stale_pending_entries.find_each(&:destroy!) if count.positive?
-      count
+      # A receipt the hold claimed outlives it: it waits for the booking instead.
+      pruned = 0
+      stale_pending_entries.includes(:entryable).find_each do |entry|
+        if entry.claimed_receipt?
+          entry.release_receipt_claim!("akahu")
+        else
+          entry.destroy!
+          pruned += 1
+        end
+      end
+      pruned
     end
 end

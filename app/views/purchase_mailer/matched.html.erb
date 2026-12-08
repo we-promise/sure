@@ -1,0 +1,3 @@
+<h1><%= purchase_heading %></h1>
+<%= render "purchase_mailer/transaction", purchase: @purchase %>
+<%= link_to t("purchase_mailer.view_purchase"), @purchase_url, class: "button" %>

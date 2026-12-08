@@ -401,6 +401,18 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     assert_no_match "the whole document", requests.sole.input
   end
 
+  test "an answer from a text layer missing a page isn't accepted, and isn't labelled the whole document" do
+    requests = stub_ai(:extract_pdf, returns: { document_type: "other", summary: "A receipt", extracted_data: nil })
+    reader = reading(@bac)
+    reader.stubs(:units_for).returns([ [ Ai::PdfReading::Unit.text("TOTAL 1.20", page: 1) ], "TOTAL 1.20", [ 2 ] ])   # page 2 is a scan
+
+    outcome = with_reading_routes(text_model) { reader.answer(Ai::Generations::ReadPdf) }
+
+    assert_equal :text, outcome.way
+    assert_not outcome.passed?
+    assert_match "(page 1, part of the document)", requests.first.input
+  end
+
   test "read keeps the first answer when a lookahead batch cannot render" do
     units = [ Ai::PdfReading::Unit.text("COVER", page: 1), Ai::PdfReading::Unit.text("TRANSACTIONS", page: 2) ]
     first = Ai::Result.new(value: { document_type: "other", summary: nil, extracted_data: nil }, remaining: [ units.last ])
