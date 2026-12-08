@@ -148,6 +148,15 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a logo disappearing during serialization remains optional" do
+    key = ApiKey.create!(user: @user, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
+    @merchant.update_column(:logo_url, nil)
+    Merchant.any_instance.stubs(:logo).returns(stub(attached?: true, blob: nil))
+    get api_v1_merchant_url(@merchant), headers: { "X-Api-Key" => key.display_key }
+    assert_response :success
+    assert_nil response.parsed_body.fetch("logo_url")
+  end
+
   # Index action tests
   test "index requires authentication" do
     get api_v1_merchants_url

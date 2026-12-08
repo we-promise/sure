@@ -63,6 +63,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
     assert_response :success
     logo_url = response.parsed_body.fetch("merchant").fetch("logo_url")
+    assert_equal logo_api_v1_merchant_url(merchant, v: merchant.logo.blob.checksum), logo_url
     anonymous = open_session
     anonymous.get logo_url
     assert_equal 401, anonymous.response.status
