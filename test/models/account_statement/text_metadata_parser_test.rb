@@ -474,6 +474,29 @@ class AccountStatement::TextMetadataParserTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1254.76"), result.closing_balance
   end
 
+  test "reads a CR or DR printed between the label and the amount as its marker" do
+    result = card_balances("Opening balance DR 100.00\nClosing balance DR 200.00\n", classification: "asset")
+
+    assert_equal BigDecimal("-100.00"), result.opening_balance
+    assert_equal BigDecimal("-200.00"), result.closing_balance
+  end
+
+  test "a marker after the amount wins over one before it" do
+    result = card_balances("Opening balance DR 100.00 CR\nClosing balance DR 200.00 CR\n", classification: "asset")
+
+    assert_equal BigDecimal("100.00"), result.opening_balance
+    assert_equal BigDecimal("200.00"), result.closing_balance
+  end
+
+  test "a label followed by both CR and DR carries neither" do
+    text = "Opening balance Dr Cr\n100.00\nClosing balance Dr Cr\n200.00\n"
+
+    result = card_balances(text, classification: "asset")
+
+    assert_equal BigDecimal("100.00"), result.opening_balance
+    assert_equal BigDecimal("200.00"), result.closing_balance
+  end
+
   test "does not read a label currency code as the statement's currency" do
     same_line = "Opening balance (ZAR): 100.00\nClosing balance (ZAR): 200.00\n"
     next_line = "Opening balance (ZAR)\n100.00\nClosing balance (ZAR)\n200.00\n"

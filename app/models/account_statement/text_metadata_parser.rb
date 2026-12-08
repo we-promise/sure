@@ -362,12 +362,12 @@ class AccountStatement::TextMetadataParser
         next unless only_label_details?(details)
 
         amount = amounts_in(rest).first
-        return with_label_currency(amount, details) if amount
+        return with_label_details(amount, details) if amount
         next if line.scan(BALANCE_LABEL_PATTERN).size > 1
 
         following = lines[(index + 1)..].find { |candidate| candidate.strip.present? }
         amount = following && amounts_in(following).first
-        return with_label_currency(amount, details) if amount
+        return with_label_details(amount, details) if amount
       end
       nil
     end
@@ -389,10 +389,13 @@ class AccountStatement::TextMetadataParser
       end
     end
 
-    # A currency code after the label ("Opening balance (ZAR): 15,149.45") is
-    # the currency of an amount that prints none.
-    def with_label_currency(amount, details)
-      amount.currency ? amount : amount.with(currency: details[/\b[A-Z]{3}\b/])
+    # A currency code or a CR/DR marker after the label ("Opening balance
+    # (ZAR): 15,149.45", "Opening balance DR 100.00") belongs to an amount
+    # that prints none.
+    def with_label_details(amount, details)
+      amount = amount.with(currency: details[/\b[A-Z]{3}\b/]) unless amount.currency
+      sides = details.scan(/[[:alpha:]]+/).filter_map { |word| SIDES[word.downcase] }.uniq
+      amount.side || sides.size != 1 ? amount : amount.with(side: sides.first)
     end
 
     def amounts_in(text)
