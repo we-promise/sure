@@ -133,4 +133,38 @@ RSpec.describe 'API V1 Merchants', type: :request do
       end
     end
   end
+
+  path '/api/v1/merchants/{id}/logo' do
+    parameter name: :id, in: :path, type: :string, required: true, description: 'Visible merchant ID'
+    parameter name: :v, in: :query, type: :string, required: false, description: 'Blob checksum for stable cache identity'
+    let(:id) { family_merchant.id }
+
+    get 'Download the uploaded merchant logo' do
+      tags 'Merchants'
+      security [ { apiKeyAuth: [] } ]
+      produces 'image/webp'
+      description 'Requires read scope and merchant visibility. Returns the small WebP directly, never a storage redirect. Cache privately; third-party logos remain external URLs.'
+
+      response '200', 'uploaded logo image' do
+        schema type: :string, format: :binary
+        before do
+          family_merchant.logo.attach(io: File.open(Rails.root.join('test/fixtures/files/profile_image.png')), filename: 'logo.png', content_type: 'image/png')
+        end
+        run_test!
+      end
+      response '401', 'missing or invalid API credentials' do
+        let(:'X-Api-Key') { nil }
+        run_test!
+      end
+      response '403', 'read scope required' do
+        run_test!
+      end
+      response '404', 'merchant not visible or uploaded logo absent' do
+        run_test!
+      end
+      response '429', 'API rate limit exceeded' do
+        run_test!
+      end
+    end
+  end
 end

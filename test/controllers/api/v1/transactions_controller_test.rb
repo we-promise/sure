@@ -65,6 +65,8 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     logo_url = response.parsed_body.fetch("merchant").fetch("logo_url")
     anonymous = open_session
     anonymous.get logo_url
+    assert_equal 401, anonymous.response.status
+    anonymous.get logo_url, headers: api_headers(@api_key)
     assert_equal 200, anonymous.response.status
     assert_equal "image/webp", anonymous.response.media_type
     assert_equal "WEBP", anonymous.response.body.byteslice(8, 4)

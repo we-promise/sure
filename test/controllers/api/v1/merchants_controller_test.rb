@@ -58,13 +58,94 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
       merchant = response.parsed_body
       merchant = merchant.find { |item| item["id"] == @merchant.id } if merchant.is_a?(Array)
       logo_url = merchant.fetch("logo_url")
-      assert_match %r{\Ahttp://www.example.com/merchant_logos/}, logo_url
+      assert_equal logo_api_v1_merchant_url(@merchant, v: @merchant.logo.blob.checksum), logo_url
       anonymous = open_session
       anonymous.get logo_url
+      assert_equal 401, anonymous.response.status
+      anonymous.get logo_url, headers: { "X-Api-Key" => key.display_key }
       assert_equal 200, anonymous.response.status
       assert_equal "image/webp", anonymous.response.media_type
       assert_equal "WEBP", anonymous.response.body.byteslice(8, 4)
     end
+  end
+
+  test "logo enforces auth visibility deletion and content type" do
+    key = ApiKey.create!(user: @user, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
+    headers = { "X-Api-Key" => key.display_key }
+    @merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    url = logo_api_v1_merchant_url(@merchant)
+    get url
+    assert_response :unauthorized
+    get url, headers: headers
+    assert_response :success
+    assert_equal "image/webp", response.media_type
+    assert_equal "WEBP", response.body.byteslice(8, 4)
+    assert_includes response.headers["Cache-Control"], "private"
+    assert_equal "nosniff", response.headers["X-Content-Type-Options"]
+    assert_includes response.headers["Vary"], "X-Api-Key"
+
+    other = @other_family_user.family.merchants.create!(name: "Private logo")
+    other.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    get logo_api_v1_merchant_url(other), headers: headers
+    assert_response :not_found
+    get logo_api_v1_merchant_url(SecureRandom.uuid), headers: headers
+    assert_response :not_found
+
+    @merchant.logo.blob.update!(content_type: "text/html")
+    get url, headers: headers
+    assert_response :not_found
+    @merchant.logo.detach
+    get url, headers: headers
+    assert_response :not_found
+  end
+
+  test "uploaded logo URL stays stable across refreshes and changes with content" do
+    key = ApiKey.create!(user: @user, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
+    headers = { "X-Api-Key" => key.display_key }
+    @merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    get api_v1_merchant_url(@merchant), headers: headers
+    original = response.parsed_body.fetch("logo_url")
+    travel 2.hours do
+      get api_v1_merchant_url(@merchant), headers: headers
+      assert_equal original, response.parsed_body.fetch("logo_url")
+      get original, headers: headers
+      assert_response :success
+    end
+    @merchant.logo.blob.update!(checksum: Base64.strict_encode64("changed-content"))
+    get api_v1_merchant_url(@merchant), headers: headers
+    assert_not_equal original, response.parsed_body.fetch("logo_url")
+  end
+
+  test "logo requires read scope and retains normal API rate limiting" do
+    key = ApiKey.create!(user: @user, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
+    headers = { "X-Api-Key" => key.display_key }
+    key.update_column(:scopes, [])
+    get logo_api_v1_merchant_url(@merchant), headers: headers
+    assert_response :forbidden
+    key.update_column(:scopes, [ "read" ])
+    ApiRateLimiter.any_instance.stubs(:rate_limit_exceeded?).returns(true)
+    get logo_api_v1_merchant_url(@merchant), headers: headers
+    assert_response :too_many_requests
+  end
+
+  test "provider logo follows account visibility and loses access when sharing is revoked" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    key = ApiKey.create!(user: member, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
+    headers = { "X-Api-Key" => key.display_key }
+    account = @user.family.accounts.create!(name: "Private", owner: @user, balance: 0, currency: "USD", accountable: Depository.new)
+    merchant = ProviderMerchant.create!(name: "Provider", source: "plaid")
+    merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    account.entries.create!(name: "Purchase", date: Date.current, amount: 1, currency: "USD", entryable: Transaction.new(merchant: merchant))
+    url = logo_api_v1_merchant_url(merchant)
+    get url, headers: headers
+    assert_response :not_found
+    share = account.account_shares.create!(user: member, permission: "read_only", include_in_finances: true)
+    get url, headers: headers
+    assert_response :success
+    share.destroy!
+    get url, headers: headers
+    assert_response :not_found
   end
 
   # Index action tests
