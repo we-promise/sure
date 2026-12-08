@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261122120000_move_dropped_ai_prompt_overrides_to_families")
+require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
 
 class MoveDroppedAiPromptOverridesToFamiliesMigrationTest < ActiveSupport::TestCase
-  CATEGORY = MoveDroppedAiPromptOverridesToFamilies::CATEGORY
+  CATEGORY = ConsolidateAiPlumbing::MoveDroppedAiPromptOverridesToFamilies::CATEGORY
 
   setup { @family = families(:dylan_family) }
 
-  def migrate(direction) = ActiveRecord::Migration.suppress_messages { MoveDroppedAiPromptOverridesToFamilies.new.public_send(direction) }
+  def migrate(direction) = ActiveRecord::Migration.suppress_messages { ConsolidateAiPlumbing::MoveDroppedAiPromptOverridesToFamilies.new.public_send(direction) }
 
   def set_aside!(key, text, family: @family, at: Time.current)
     DebugLogEntry.create!(category: CATEGORY, level: "warn", message: "dropped", source: "CollapseAiPromptOverrideKeys",

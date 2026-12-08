@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261106150000_move_categorization_comparisons_to_ai_comparisons")
+require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
 
 # CategorizationComparison rows become categorize comparisons in ai_comparisons.
 # The test schema already has the new table, so each test runs `down` to get the old one back.
 class MoveCategorizationComparisonsToAiComparisonsMigrationTest < ActiveSupport::TestCase
   setup do
-    @migration = MoveCategorizationComparisonsToAiComparisons.new
+    @migration = ConsolidateAiPlumbing::MoveCategorizationComparisonsToAiComparisons.new
     @family = families(:dylan_family)
     @account = @family.accounts.create!(name: "Migration test", balance: 0, currency: "USD", accountable: Depository.new)
     @transaction = @account.entries.create!(date: Date.current, name: "Blue Bottle", amount: 5, currency: "USD", entryable: Transaction.new).entryable
