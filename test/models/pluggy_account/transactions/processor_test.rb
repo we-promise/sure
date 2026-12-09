@@ -269,4 +269,67 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     # authorization is pending, and the USD row is booked in USD.
     assert_equal BigDecimal("65.5"), total
   end
+
+  # Codes from Pluggy's GET /categories.
+  test "money moved between the holder's accounts or into investments is imported as a funds movement" do
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_transaction) { |**opts| recorded << opts; true }
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    codes = {
+      "04020000" => "funds_movement", # Same person transfer - PIX
+      "04000000" => "funds_movement", # Same person transfer
+      "03010000" => "funds_movement", # Automatic investment
+      "03020000" => "funds_movement", # Fixed income
+      "04010000" => nil,              # Same person transfer - CASH
+      "03060000" => nil,              # Proceeds interests and dividends
+      "05100000" => nil,              # Credit card payment
+      "05070000" => nil,              # Transfer - PIX
+      "11010000" => nil,              # Eating out
+      nil => nil
+    }
+    acct.stubs(:raw_transactions_payload).returns(codes.keys.each_with_index.map { |code, i|
+      { "id" => "t#{i}", "amount" => -10, "date" => "2026-11-01", "status" => "POSTED", "categoryId" => code }.compact
+    })
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+
+    PluggyAccount::Transactions::Processor.new(acct).process
+
+    codes.each_with_index do |(code, kind), i|
+      row = recorded.find { |r| r[:external_id] == "t#{i}" }
+      if kind
+        assert_equal kind, row[:kind], "categoryId #{code.inspect}"
+        assert_equal code, row[:extra]["pluggy"]["category_id"]
+      else
+        assert_nil row[:kind], "categoryId #{code.inspect}"
+      end
+    end
+  end
+
+  test "the funds movement hint leaves an edited row and a confirmed transfer alone" do
+    family = pluggy_accounts(:one).pluggy_item.family
+    checking = family.accounts.create!(name: "Conta", balance: 0, currency: "BRL", accountable: Depository.new)
+    broker = family.accounts.create!(name: "Corretora", balance: 0, currency: "BRL", accountable: Investment.new)
+    pluggy_account = pluggy_accounts(:one)
+    AccountProvider.create!(account: checking, provider: pluggy_account)
+
+    new_row = { "id" => "new", "amount" => -100, "date" => "2026-11-01", "status" => "POSTED", "categoryId" => "03010000", "description" => "Aplicação" }
+    edited = { "id" => "edited", "amount" => -50, "date" => "2026-11-02", "status" => "POSTED", "categoryId" => "03010000", "description" => "Aplicação" }
+    edited_entry = checking.entries.create!(name: "Aplicação", date: Date.new(2026, 11, 2), amount: 50, currency: "BRL", source: "pluggy",
+                                            external_id: "edited", user_modified: true, entryable: Transaction.new(kind: "standard"))
+    # Paired with the broker account, so the transfer makes it a contribution.
+    sent = { "id" => "sent", "amount" => -30, "date" => "2026-11-03", "status" => "POSTED", "categoryId" => "03010000", "description" => "Aplicação" }
+    sent_entry = checking.entries.create!(name: "Aplicação", date: Date.new(2026, 11, 3), amount: 30, currency: "BRL", source: "pluggy",
+                                          external_id: "sent", entryable: Transaction.new(kind: "investment_contribution"))
+    received = broker.entries.create!(name: "Aplicação", date: Date.new(2026, 11, 3), amount: -30, currency: "BRL", entryable: Transaction.new(kind: "funds_movement"))
+    Transfer.create!(outflow_transaction: sent_entry.transaction, inflow_transaction: received.transaction, status: "confirmed")
+
+    pluggy_account.update!(raw_transactions_payload: [ new_row, edited, sent ])
+    PluggyAccount::Transactions::Processor.new(pluggy_account).process
+
+    assert_equal "funds_movement", checking.entries.find_by!(external_id: "new").transaction.kind
+    assert_equal "standard", edited_entry.reload.transaction.kind
+    assert_equal "investment_contribution", sent_entry.reload.transaction.kind
+  end
 end

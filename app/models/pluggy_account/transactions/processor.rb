@@ -7,6 +7,13 @@ class PluggyAccount::Transactions::Processor
   STALE_AUTHORIZATION_AGE = 30.days
   INSTALLMENT_DATE_SLACK = 7.days
 
+  # Pluggy's categoryId has 8 digits, the first two its group
+  # (GET /categories). Money moved between the holder's own accounts (04) or
+  # into and out of investments (03) is neither spending nor income, except a
+  # cash withdrawal (0401), which is spent with no account in Sure to follow
+  # it, and interest and dividends (0306), which are income.
+  FUNDS_MOVEMENT_CATEGORY = /\A(?:04(?!01)|03(?!06))\d{6}\z/
+
   attr_reader :pluggy_account
 
   def initialize(pluggy_account)
@@ -117,6 +124,9 @@ class PluggyAccount::Transactions::Processor
         name: name[0..254], # Limit to 255 chars
         source: "pluggy",
         extra: extra,
+        # A hint only: a confirmed transfer, an edited row and an account
+        # type's own kind win over it (Account::ProviderImportAdapter).
+        kind: kind_hint(data),
         # The snapshot is all of Pluggy's metadata, so a field it no longer
         # sends (say, fx_from) is dropped instead of kept from an older sync.
         replace_extra_namespaces: [ "pluggy" ]
@@ -232,9 +242,14 @@ class PluggyAccount::Transactions::Processor
           "id" => data[:id]&.to_s,
           "pending" => pending?(data),
           "merchant" => merchant_name(data),
-          "category" => data[:category]
+          "category" => data[:category],
+          "category_id" => data[:categoryId]&.to_s
         }.compact
       }
+    end
+
+    def kind_hint(data)
+      "funds_movement" if data[:categoryId].to_s.match?(FUNDS_MOVEMENT_CATEGORY)
     end
 
     def merchant_name(data)
