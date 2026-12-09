@@ -3,6 +3,13 @@ class DS::Table::Column < DesignSystemComponent
   # each row. Declared with `table.with_column`; the table renders it.
   ALIGNS = %i[left right].freeze
 
+  # Written out in full so Tailwind finds each class in the source.
+  HIDE_BELOW = {
+    sm: "hidden @sm:table-cell",
+    md: "hidden @md:table-cell",
+    lg: "hidden @lg:table-cell"
+  }.freeze
+
   attr_reader :header
 
   # @param header [String] the column heading
@@ -16,7 +23,14 @@ class DS::Table::Column < DesignSystemComponent
   #   column that names each row
   # @param class [String, nil] extra classes for the body cells, e.g. "text-secondary"
   #   or "privacy-sensitive"
-  def initialize(header, cell:, sticky: false, inset: false, align: :left, numeric: false, row_header: false, class: nil)
+  # @param aria_sort [String, nil] "ascending" or "descending" on the column the
+  #   rows are sorted by; nil (the default) leaves the attribute off
+  # @param hide_below [Symbol, nil] :sm, :md or :lg: drop the column, header and
+  #   cells, while the nearest `@container` ancestor is narrower than that
+  #   container size. It follows the container, not the viewport, so a table in
+  #   a narrow dashboard column drops it too. Pass `class: "@container"` to the
+  #   table to make it the container.
+  def initialize(header, cell:, sticky: false, inset: false, align: :left, numeric: false, row_header: false, class: nil, aria_sort: nil, hide_below: nil)
     @header = header
     @cell = cell
     @sticky = sticky
@@ -26,6 +40,8 @@ class DS::Table::Column < DesignSystemComponent
     candidate = align.to_s.to_sym
     @align = numeric ? :right : (ALIGNS.include?(candidate) ? candidate : :left)
     @row_header = row_header
+    @aria_sort = aria_sort
+    @visibility_classes = HIDE_BELOW.fetch(hide_below.to_sym) if hide_below
     @cell_class = binding.local_variable_get(:class)
   end
 
@@ -33,9 +49,10 @@ class DS::Table::Column < DesignSystemComponent
   # the one job a line is good at, separating the labels from the data; the
   # rows use the subdued rule between them.
   def call
-    tag.th header, scope: "col", class: class_names(
+    tag.th header, scope: "col", aria: { sort: @aria_sort }.compact, class: class_names(
       "px-4 py-3 border-b border-divider text-xs uppercase font-medium text-secondary",
       alignment_classes,
+      @visibility_classes,
       # z-10 so a privacy-blurred amount, which paints in a layer of its own,
       # doesn't show through the header as it scrolls under it.
       ("sticky top-0 z-10" if @sticky),
@@ -54,6 +71,7 @@ class DS::Table::Column < DesignSystemComponent
         ("border-t border-subdued" if index.positive?),
         ("font-medium" if @row_header),
         alignment_classes,
+        @visibility_classes,
         @cell_class
       )
     )

@@ -14,6 +14,9 @@ verified_on: 2026-10-17
 providers:
   # Source: https://developers.openai.com/api/docs/pricing
   openai:
+    # Added by bin/update_llm_pricing; check against the official pricing page.
+    gpt-6.2-sol: { prompt: 2.0, completion: 10.0, long_context: { threshold: 272000, prompt: 4.0, completion: 15.0 } }
+    gpt-6.2-astra: { prompt: 8.0, completion: 40.0, long_context: { threshold: 272000, prompt: 16.0, completion: 60.0 } }
     # GPT-6 Astra, GPT-6.1 Terra and GPT-6 Luna Standard pricing, November 2026.
     gpt-6-astra: &gpt-6-astra { prompt: 10.0, completion: 50.0, long_context: { threshold: 272000, prompt: 20.0, completion: 75.0 } }
     gpt-6.1-terra: &gpt-6-1-terra { prompt: 1.0, completion: 5.0, long_context: { threshold: 272000, prompt: 2.0, completion: 7.5 } }
@@ -33,12 +36,12 @@ providers:
     chat-latest: { prompt: 5.0, completion: 30.0 }
     gpt-5.3-codex: { prompt: 1.75, completion: 14.0 }
     # GPT-5 models
-    # Sol promotion effective 2026-08-21, available at least through 2026-11-21.
-    gpt-5.6-sol: &gpt-5-6-sol { prompt: 4.0, completion: 20.0, long_context: { threshold: 272000, prompt: 8.0, completion: 30.0 } }
+    # Sol Standard rates checked against OpenAI on 2026-12-04; prior promotion was $4/$20.
+    gpt-5.6-sol: &gpt-5-6-sol { prompt: 5.0, completion: 30.0, long_context: { threshold: 272000, prompt: 10.0, completion: 45.0 } }
     # OpenAI routes the gpt-5.6 alias to GPT-5.6 Sol.
     gpt-5.6: *gpt-5-6-sol
     # Trusted-access cyber models; listed so they don't match the rows above.
-    gpt-5.6-cyber: { prompt: 12.5, completion: 75.0 }
+    gpt-5.6-cyber: { prompt: 12.5, completion: 75.0, long_context: { threshold: 272000, prompt: 25.0, completion: 112.5 } }
     gpt-5.5-cyber: { prompt: 12.5, completion: 75.0 }
     # Terra and Luna price reductions effective 2026-07-30.
     gpt-5.6-terra: { prompt: 2.0, completion: 12.0, long_context: { threshold: 272000, prompt: 4.0, completion: 18.0 } }
@@ -80,7 +83,7 @@ providers:
   google:
     # Gemini 4 models
     # Gemini 4 Argon promotional pricing through 2026-11-30: $2.00 / $10.00 ($4.00 / $20.00 starting December 2026)
-    gemini-4-argon: { prompt: 2.0, completion: 10.0 }
+    gemini-4-argon: { prompt: 4.0, completion: 20.0 }
     # Gemini 3 models
     # Flash series promotion through 2026-12-31: $0.75 / $3.75 ($1.50 / $7.50 starting 2027)
     gemini-3.8-flash: { prompt: 0.75, completion: 3.75 }
@@ -100,6 +103,8 @@ providers:
   # Source: https://platform.claude.com/docs/en/about-claude/pricing
   # cache_read is set only where Anthropic lists a rate other than 0.1x input.
   anthropic:
+    # Added by bin/update_llm_pricing; check against the official pricing page.
+    claude-fable-5-2: { prompt: 8.0, completion: 40.0, cache_read: 0.2 }
     claude-fable-5-1: &claude-fable-5-1 { prompt: 10.0, completion: 50.0, cache_read: 0.25 }
     claude-fable-5: { prompt: 10.0, completion: 50.0 }
     claude-opus-5-5: &claude-opus-5-5 { prompt: 4.0, completion: 20.0, cache_read: 0.2 }

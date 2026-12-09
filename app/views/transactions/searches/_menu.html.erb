@@ -1,5 +1,13 @@
-<%# locals: (form:, exclude: [], clear_filters_path: nil) %>
-<% filters = transaction_search_filters(exclude: exclude) %>
+<%# locals: (form:, exclude: [], clear_filters_path: nil, balance_updates: false) %>
+<% filters = transaction_search_filters(exclude: exclude, balance_updates: balance_updates) %>
+
+<%# Filters set by links into the page that have no control in this menu. %>
+<% Array(@q[:account_ids]).each do |account_id| %>
+  <%= form.hidden_field :account_ids, multiple: true, value: account_id, id: nil %>
+<% end %>
+<% if @q.key?(:active_accounts_only) %>
+  <%= form.hidden_field :active_accounts_only, value: @q[:active_accounts_only], id: nil %>
+<% end %>
 
 <%= render DS::Tabs.new(
   variant: :unstyled,
@@ -33,6 +41,7 @@
             text: t(".clear_filters"),
             variant: "ghost",
             href: clear_filters_path || transactions_path(clear_filters: true),
+            frame: "_top",
           ) %>
           <% end %>
         </div>
