@@ -4,7 +4,8 @@
 # account's debit. Pluggy refreshes each account on its own, so the card's
 # credit ("Pagamento recebido") can arrive a day or more ahead of the debit,
 # and meanwhile it reads as uncategorized income. Automatic transfer matching
-# pairs the two once the debit arrives, if their dates are within its window.
+# pairs the two once the debit arrives, if their dates are within its window
+# and the family hasn't turned it off.
 #
 # Derived on every read, never stored: the mark goes away as soon as the
 # transaction is matched (it gets a transfer and stops being standard).
@@ -20,16 +21,21 @@ class PluggyAccount::CardPayment
   # no longer be paired automatically.
   AWAITING_DEBIT_DAYS = 5
 
-  # :awaiting_debit while the debit may still arrive and be paired;
-  # :unmatched after that, while the payment is left uncategorized (it may
-  # have come from an account that isn't in Sure); nil otherwise.
+  # For an uncategorized payment: :awaiting_debit while the debit may still
+  # arrive and be paired; :unmatched after that (it may have come from an
+  # account that isn't in Sure); :manual_matching from the start when the
+  # family turned automatic matching off, since nothing will pair it. Nil
+  # otherwise: a category says the user has dealt with it.
   def self.status_for(entry)
     transaction = entry&.entryable
     return unless transaction.is_a?(Transaction) && card_payment?(entry, transaction)
+    return unless transaction.category_id.nil?
 
-    if (Date.current - entry.date).to_i <= AWAITING_DEBIT_DAYS
+    if entry.account.family.auto_match_transfers_disabled?
+      :manual_matching
+    elsif (Date.current - entry.date).to_i <= AWAITING_DEBIT_DAYS
       :awaiting_debit
-    elsif transaction.category_id.nil?
+    else
       :unmatched
     end
   end

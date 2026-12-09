@@ -12,8 +12,9 @@
                                  message: t("transactions.card_payment_status.awaiting_debit_description"),
                                  variant: :info) %>
       <% else %>
-        <%= render DS::Alert.new(title: t("transactions.card_payment_status.unmatched_title"), variant: :info) do %>
-          <p class="text-sm"><%= t("transactions.card_payment_status.unmatched_description", days: PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS) %></p>
+        <% manual = status == :manual_matching %>
+        <%= render DS::Alert.new(title: t("transactions.card_payment_status.#{manual ? "manual_matching" : "unmatched"}_title"), variant: :info) do %>
+          <p class="text-sm"><%= manual ? t("transactions.card_payment_status.manual_matching_description") : t("transactions.card_payment_status.unmatched_description", days: PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS) %></p>
           <% if can_match %>
             <div class="mt-3">
               <%= render DS::Link.new(

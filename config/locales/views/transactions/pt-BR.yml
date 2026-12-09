@@ -215,6 +215,9 @@ pt-BR:
       unmatched_tooltip: Nenhum débito foi vinculado a este pagamento do cartão em %{days} dias. Vincule-o à conta que pagou ou categorize-o se essa conta não estiver no Sure.
       unmatched_title: Nenhum débito vinculado a este pagamento do cartão
       unmatched_description: Nenhum débito de outra conta foi vinculado a este pagamento em %{days} dias. Se ele foi pago de uma das suas contas no Sure, vincule à mão. Se foi pago de uma conta que não está no Sure, dê uma categoria a ele, e este aviso some.
+      manual_matching_description: O vínculo automático de transferências está desligado para a sua família, então o Sure não vai vincular este pagamento ao débito da conta que o pagou. Se ele foi pago de uma das suas contas no Sure, vincule à mão. Se foi pago de uma conta que não está no Sure, dê uma categoria a ele, e este aviso some.
+      manual_matching_title: Vincule este pagamento do cartão à mão
+      manual_matching_tooltip: O vínculo automático de transferências está desligado. Vincule este pagamento do cartão à conta que pagou ou categorize-o se essa conta não estiver no Sure.
       match_by_hand: Vincular à mão
     transaction:
       pending: Pendente

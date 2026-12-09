@@ -23,6 +23,24 @@ class PluggyAccount::CardPaymentTest < ActiveSupport::TestCase
     assert_nil PluggyAccount::CardPayment.status_for(entry.reload)
   end
 
+  test "a payment categorized while it waits is no longer marked" do
+    entry = card_payment(date: Date.current - 1)
+    entry.transaction.update!(category: categories(:income))
+
+    assert_nil PluggyAccount::CardPayment.status_for(entry.reload)
+  end
+
+  test "with automatic matching off a payment asks for a manual match from the start" do
+    @card.family.update!(auto_match_transfers_disabled: true)
+
+    assert_equal :manual_matching, PluggyAccount::CardPayment.status_for(card_payment(date: Date.current))
+    assert_equal :manual_matching, PluggyAccount::CardPayment.status_for(card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1))
+
+    entry = card_payment(date: Date.current)
+    entry.transaction.update!(category: categories(:income))
+    assert_nil PluggyAccount::CardPayment.status_for(entry.reload)
+  end
+
   test "the mark goes away once the payment is matched with its debit" do
     entry = card_payment(date: Date.current - 1)
     debit = create_transaction(account: accounts(:depository), amount: 500, date: Date.current - 1)

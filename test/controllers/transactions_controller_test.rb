@@ -36,6 +36,21 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_transaction_transfer_match_path(entry), text: /#{I18n.t("transactions.card_payment_status.match_by_hand")}/
   end
 
+  test "with automatic matching off a fresh card payment offers the manual match at once" do
+    families(:dylan_family).update!(auto_match_transfers_disabled: true)
+    entry = pluggy_card_payment(date: Date.current - 1)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)} a[href=?]", new_transaction_transfer_match_path(entry)
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_includes response.body, I18n.t("transactions.card_payment_status.manual_matching_title")
+    assert_not_includes response.body, I18n.t("transactions.card_payment_status.awaiting_debit_title")
+    assert_select "a[href=?]", new_transaction_transfer_match_path(entry), text: /#{I18n.t("transactions.card_payment_status.match_by_hand")}/
+  end
+
   test "someone who cannot write to the card sees an unmatched payment without the match link" do
     entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
     sign_in users(:family_member)
