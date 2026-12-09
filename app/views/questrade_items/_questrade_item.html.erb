@@ -1,5 +1,7 @@
 <%# locals: (questrade_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(questrade_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(questrade_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -30,7 +32,7 @@
             <% else %>
               <p class="text-secondary">
                 <% if questrade_item.last_synced_at %>
-                  <% if questrade_item.sync_status_summary %>
+                  <% if whole_connection_visible && questrade_item.sync_status_summary %>
                     <%= t(".status_with_summary", timestamp: time_ago_in_words(questrade_item.last_synced_at), summary: questrade_item.sync_status_summary) %>
                   <% else %>
                     <%= t(".status", timestamp: time_ago_in_words(questrade_item.last_synced_at)) %>
@@ -48,13 +50,14 @@
             <%= icon("refresh-cw", as_button: true, href: sync_questrade_item_path(questrade_item), disabled: questrade_item.syncing?) %>
 
             <%= render DS::Menu.new do |menu| %>
+              <% sync_schedule_menu_item(menu, questrade_item) %>
               <% menu.with_item(
                 variant: "button",
                 text: t(".delete"),
                 icon: "trash-2",
                 href: questrade_item_path(questrade_item),
                 method: :delete,
-                confirm: CustomConfirm.for_resource_deletion("Questrade", high_severity: true)
+                confirm: CustomConfirm.for_noun_deletion("Questrade", high_severity: true)
               ) %>
             <% end %>
           </div>
@@ -75,7 +78,8 @@
            end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
-          provider_item: questrade_item, show_account_details: visible_accounts.size == questrade_item.accounts.size,
+          provider_item: questrade_item, show_account_details: whole_connection_visible,
+          show_account_counts: whole_connection_visible,
           institutions_count: questrade_item.connected_institutions.size
         ) %>
 
@@ -84,13 +88,15 @@
         <% linked_count = counts ? counts[:linked] : questrade_item.linked_accounts_count %>
         <% total_count = counts ? counts[:total] : questrade_item.total_accounts_count %>
 
-        <% if unlinked_count > 0 %>
+        <% if Current.user&.admin? && unlinked_count > 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
-            <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% if whole_connection_visible %>
+              <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% end %>
             <%= render DS::Link.new(text: t(".setup_action"), icon: "settings", variant: "primary", href: setup_accounts_questrade_item_path(questrade_item), frame: :modal) %>
           </div>
-        <% elsif questrade_item.accounts.empty? && total_count == 0 %>
+        <% elsif Current.user&.admin? && questrade_item.accounts.empty? && total_count == 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>

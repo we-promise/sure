@@ -322,6 +322,127 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_nil entry.transaction.investment_activity_label
   end
 
+  test "a transfer's payment reference becomes the transaction note, not the status subtitle" do
+    import_event({
+      id: "evt_transfer_note",
+      timestamp: "2026-08-01T10:00:00Z",
+      eventType: "INCOMING_TRANSFER",
+      category: "PAYMENT_RECEIVED",
+      title: "Max Mustermann",
+      subtitle: "Completed",
+      detail: { amount: "50.00", currency: "EUR", note: "Invoice 2026-0001" }
+    })
+
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_transfer_note")
+    assert_equal "Invoice 2026-0001", entry.notes
+    assert_equal "Completed", entry.transaction.extra.dig("trade_republic", "subtitle")
+    assert_equal "Invoice 2026-0001", entry.transaction.extra.dig("trade_republic", "provider_detail", "note")
+  end
+
+  test "a transfer without a payment reference gets no note" do
+    import_event({
+      id: "evt_transfer_no_note",
+      timestamp: "2026-08-01T10:00:00Z",
+      eventType: "OUTGOING_TRANSFER",
+      category: "POC_CREATED",
+      title: "Erika Musterfrau",
+      subtitle: "Sent",
+      detail: { amount: "20.00", currency: "EUR", note_checked_at: "2026-08-02T10:00:00Z" }
+    })
+
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_transfer_no_note")
+    assert_nil entry.notes
+    assert_nil entry.transaction.extra.dig("trade_republic", "provider_detail", "note_checked_at")
+  end
+
+  test "a payment reference replaces the provider's earlier note but not one the user edited" do
+    event = {
+      id: "evt_transfer_edit",
+      timestamp: "2026-08-01T10:00:00Z",
+      eventType: "INCOMING_TRANSFER",
+      category: "PAYMENT_RECEIVED",
+      title: "Max Mustermann",
+      subtitle: "Completed",
+      detail: { amount: "50.00", currency: "EUR" }
+    }
+    import_event(event)
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_transfer_edit")
+    entry.update!(notes: "Completed")
+
+    import_event(event.merge(detail: event[:detail].merge(note: "Invoice 2026-0001")))
+    assert_equal "Invoice 2026-0001", entry.reload.notes
+
+    entry.update!(notes: "my own note")
+    entry.mark_user_modified!
+    import_event(event.merge(detail: event[:detail].merge(note: "Invoice 2026-0002")))
+    assert_equal "my own note", entry.reload.notes
+  end
+
+  test "a status note from an earlier sync is cleared when no payment reference exists" do
+    event = {
+      id: "evt_status_note",
+      timestamp: "2026-08-01T10:00:00Z",
+      eventType: "OUTGOING_TRANSFER",
+      category: "POC_CREATED",
+      title: "Erika Musterfrau",
+      subtitle: "Sent",
+      detail: { amount: "20.00", currency: "EUR" }
+    }
+    import_event(event)
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_status_note")
+    entry.update!(notes: "Sent")
+
+    import_event(event)
+    assert_nil entry.reload.notes
+
+    entry.update!(notes: "my own note")
+    import_event(event)
+    assert_equal "my own note", entry.reload.notes
+  end
+
+  test "a status note the user edited is kept when no payment reference exists" do
+    event = {
+      id: "evt_status_note_locked",
+      timestamp: "2026-08-01T10:00:00Z",
+      eventType: "OUTGOING_TRANSFER",
+      category: "POC_CREATED",
+      title: "Erika Musterfrau",
+      subtitle: "Sent",
+      detail: { amount: "20.00", currency: "EUR" }
+    }
+    import_event(event)
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_status_note_locked")
+    entry.update!(notes: "Sent")
+    entry.mark_user_modified!
+
+    import_event(event)
+
+    assert_equal "Sent", entry.reload.notes
+  end
+
+  test "a subtitle note on a non-transfer cash event is cleared, a user note on it is kept" do
+    event = {
+      id: "evt_card_status_note",
+      timestamp: "2026-08-01T10:00:00Z",
+      eventType: "CARD_TRANSACTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Marktkauf",
+      subtitle: "Card purchase",
+      detail: { amount: "12.30", signed_amount: "-12.30", currency: "EUR" }
+    }
+    import_event(event)
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_card_status_note")
+    entry.update!(notes: "Card purchase")
+
+    import_event(event)
+    assert_nil entry.reload.notes
+    assert_equal "Card purchase", entry.transaction.extra.dig("trade_republic", "subtitle")
+
+    entry.update!(notes: "bought for the party")
+    import_event(event)
+    assert_equal "bought for the party", entry.reload.notes
+  end
+
   test "card cash back events that are purchases are imported as expenses with merchant details" do
     import_event({
       id: "evt_card_cash_back",
@@ -380,6 +501,56 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     })
 
     assert_equal BigDecimal("-500"), Entry.find_by!(external_id: "trade_republic_event_evt_credit_card_cash_in").amount
+  end
+
+  test "a pre-determined tax base debit imports as an expense, not income" do
+    # The German Vorabpauschale booked in January 2024: the item has no
+    # category, a negative amount, and the fund's name as its title.
+    import_event({
+      id: "evt_tax_base",
+      timestamp: "2024-01-05T05:00:00.000+0000",
+      eventType: "PRE_DETERMINED_TAX_BASE",
+      title: "STOXX Global Dividend 100 EUR (Dist)",
+      subtitle: "Pre-Determined Tax Base",
+      status: "EXECUTED",
+      category: nil,
+      detail: { amount: -12.34, signed_amount: -12.34, currency: "EUR" }
+    })
+
+    entry = Entry.find_by!(external_id: "trade_republic_event_evt_tax_base")
+    assert_equal BigDecimal("12.34"), entry.amount
+    assert_equal "EUR", entry.currency
+    assert_equal Date.new(2024, 1, 5), entry.date
+    assert_equal "PRE_DETERMINED_TAX_BASE", entry.entryable.extra.dig("trade_republic", "event_type")
+  end
+
+  test "a pre-determined tax base debit is not imported twice" do
+    event = {
+      id: "evt_tax_base", timestamp: "2024-01-05T05:00:00.000+0000", eventType: "PRE_DETERMINED_TAX_BASE",
+      title: "STOXX Global Dividend 100 EUR (Dist)", subtitle: "Pre-Determined Tax Base", status: "EXECUTED",
+      detail: { amount: -12.34, signed_amount: -12.34, currency: "EUR" }
+    }
+    import_event(event)
+    import_event(event)
+
+    assert_equal 1, Entry.where(external_id: "trade_republic_event_evt_tax_base").count
+  end
+
+  test "a pre-determined tax base debit books on the linked cash account only" do
+    cash_account, cash_sure = create_linked_cash_account!
+    event = {
+      id: "evt_tax_base_linked", timestamp: "2024-01-05T05:00:00.000+0000", eventType: "PRE_DETERMINED_TAX_BASE",
+      title: "STOXX Global Dividend 100 EUR (Dist)", subtitle: "Pre-Determined Tax Base", status: "EXECUTED",
+      detail: { amount: -12.34, signed_amount: -12.34, currency: "EUR" }
+    }
+    @tr_account.update!(raw_timeline_payload: [ event ])
+    cash_account.update!(raw_timeline_payload: [ event ])
+
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert_equal BigDecimal("12.34"), Entry.find_by!(account: cash_sure, external_id: "trade_republic_event_evt_tax_base_linked").amount
+    assert_not Entry.exists?(account: @account, external_id: "trade_republic_event_evt_tax_base_linked")
   end
 
   test "a stamp duty cancellation books nothing" do
@@ -716,6 +887,202 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
 
     assert_not Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_stock_bonus")
     assert_not @account.entries.exists?(external_id: "trade_republic_settlement_evt_stock_bonus")
+  end
+
+  test "a securities transfer in imports as a portfolio trade without a cash leg" do
+    cash_account, cash_sure = create_linked_cash_account!
+
+    transfer = securities_transfer_event(id: "evt_tr_in", event_type: "SSP_SECURITIES_TRANSFER_INCOMING", quantity: "10")
+    @tr_account.update!(raw_timeline_payload: [ transfer ])
+    cash_account.update!(raw_timeline_payload: [ transfer ])
+
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    trade = find_trade("trade_republic_event_evt_tr_in")
+    assert_not_nil trade
+    assert_equal "Trade", trade.entryable_type
+    assert_equal BigDecimal("10"), trade.entryable.qty
+    assert_equal "Transfer", trade.entryable.investment_activity_label
+    # A transfer moves shares between brokers the user owns, so no cash
+    # changes hands; the value stays in the price for the cost basis.
+    assert_equal 0, trade.amount
+    assert_in_delta BigDecimal("451.20"), trade.entryable.qty * trade.entryable.price, BigDecimal("0.01")
+    assert_equal "SSP_SECURITIES_TRANSFER_INCOMING", trade.entryable.extra.dig("trade_republic", "event_type")
+
+    assert_not Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_tr_in")
+  end
+
+  test "a securities transfer out imports as a negative portfolio trade without a cash leg" do
+    cash_account, cash_sure = create_linked_cash_account!
+
+    transfer = securities_transfer_event(id: "evt_tr_out", event_type: "SSP_SECURITIES_TRANSFER_OUTGOING", quantity: "-10")
+    @tr_account.update!(raw_timeline_payload: [ transfer ])
+    cash_account.update!(raw_timeline_payload: [ transfer ])
+
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    trade = find_trade("trade_republic_event_evt_tr_out")
+    assert_not_nil trade
+    assert_equal "Trade", trade.entryable_type
+    assert_equal BigDecimal("-10"), trade.entryable.qty
+    # Labelled a transfer, not a sell, so it is not treated as a realized gain.
+    assert_equal "Transfer", trade.entryable.investment_activity_label
+    assert_equal 0, trade.amount
+    assert_in_delta BigDecimal("451.20"), trade.entryable.qty.abs * trade.entryable.price, BigDecimal("0.01")
+    assert_equal "SSP_SECURITIES_TRANSFER_OUTGOING", trade.entryable.extra.dig("trade_republic", "event_type")
+
+    assert_not Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_tr_out")
+  end
+
+  test "an older securities transfer is logged once with its reason and not imported" do
+    cash_account, = create_linked_cash_account!
+    event = {
+      id: "evt_old_in", timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING",
+      title: "STOXX Global Dividend 100 EUR (Dist)", subtitle: "Securities transfer", status: "EXECUTED", detail: nil
+    }
+    @tr_account.update!(raw_timeline_payload: [ event ])
+    cash_account.update!(raw_timeline_payload: [ event ])
+
+    assert_no_difference "Entry.where(source: 'trade_republic').count" do
+      3.times do
+        TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+        TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+      end
+    end
+
+    logs = DebugLogEntry.where("message LIKE ?", "%ACCOUNT_TRANSFER_INCOMING%")
+    assert_equal 1, logs.count
+    log = logs.first
+    assert_equal "warn", log.level
+    assert_match(/direction and price are not in the detail; add it manually/, log.message)
+    assert_equal "evt_old_in", log.metadata["event_id"]
+    assert_equal "2023-11-23", log.metadata["date"]
+    assert_equal "STOXX Global Dividend 100 EUR (Dist)", log.metadata["name"]
+    assert_equal 0, incomplete_execution_logs.count
+  end
+
+  test "an older generic diagnostic for a securities transfer does not suppress the warning with the reason" do
+    event = {
+      id: "evt_old_generic", timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING",
+      title: "Fund", subtitle: "Securities transfer", status: "EXECUTED", detail: nil
+    }
+    DebugLogEntry.capture(
+      category: "sync", level: "info",
+      message: "TradeRepublicAccount::ActivitiesProcessor - Skipping unsupported timeline event (no guessed mapping)",
+      source: "trade_republic", family: @tr_account.trade_republic_item.family, provider_key: "trade_republic",
+      metadata: { event_id: "evt_old_generic", event_type: "ACCOUNT_TRANSFER_INCOMING", status: "EXECUTED" }
+    )
+    @tr_account.update!(raw_timeline_payload: [ event ])
+
+    assert_difference -> { DebugLogEntry.where(level: "warn").where("message LIKE ?", "%add it manually%").count }, 1 do
+      TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    end
+    assert_no_difference "DebugLogEntry.count" do
+      TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    end
+  end
+
+  test "an older securities transfer is not imported even if a copy carries an order execution category" do
+    import_event({
+      id: "evt_old_cat", timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING", category: "orderExecution",
+      title: "Fund", subtitle: "Securities transfer", status: "EXECUTED", amount: 450.0,
+      detail: { isin: "DE000A0F5UH1", quantity: "10", amount: "450.0", currency: "EUR" }
+    })
+
+    assert_equal 0, Entry.where(source: "trade_republic").count
+    log = DebugLogEntry.find_by!("message LIKE ?", "%ACCOUNT_TRANSFER_INCOMING%")
+    assert_equal "DE000A0F5UH1", log.metadata["isin"]
+    assert_equal "2023-11-23", log.metadata["date"]
+  end
+
+  test "an older securities transfer removes what an earlier sync booked for it, unless the user protected it" do
+    cash_account, cash_sure = create_linked_cash_account!
+    adapter = Account::ProviderImportAdapter.new(cash_sure)
+    booked = %w[evt_old_booked evt_old_protected].map do |event_id|
+      adapter.import_transaction(
+        external_id: "trade_republic_event_#{event_id}", amount: BigDecimal("450.00"), currency: "EUR",
+        date: Date.parse("2023-11-23"), name: "Fund", source: "trade_republic", investment_activity_label: "Buy"
+      )
+    end
+    booked.last.mark_user_modified!
+    base = {
+      timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING", category: "orderExecution",
+      title: "Fund", subtitle: "Securities transfer", status: "EXECUTED", detail: nil
+    }
+    cash_account.update!(raw_timeline_payload: [ base.merge(id: "evt_old_booked"), base.merge(id: "evt_old_protected") ])
+
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert_not Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_old_booked")
+    assert Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_old_protected")
+  end
+
+  test "a non-importable event keeps the cash leg and counterpart of a trade the user protected" do
+    cash_account, cash_sure = create_linked_cash_account!
+    buy = order_execution_detail(event_id: "evt_protected_trade", quantity: "2.0", isin: "IE00B5BMR087", amount: "1024.92")
+    @tr_account.update!(raw_timeline_payload: [ buy ])
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+    @account.entries.find_by!(external_id: "trade_republic_event_evt_protected_trade").mark_user_modified!
+
+    @tr_account.update!(raw_timeline_payload: [ buy.merge(eventType: "ACCOUNT_TRANSFER_INCOMING") ])
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert @account.entries.exists?(external_id: "trade_republic_event_evt_protected_trade")
+    assert cash_sure.entries.exists?(external_id: "trade_republic_event_evt_protected_trade")
+    assert @account.entries.exists?(external_id: "trade_republic_settlement_evt_protected_trade")
+  end
+
+  test "a non-importable event keeps the cash leg until the portfolio pass has removed the trade" do
+    cash_account, cash_sure = create_linked_cash_account!
+    buy = order_execution_detail(event_id: "evt_pending_trade", quantity: "2.0", isin: "IE00B5BMR087", amount: "1024.92")
+    @tr_account.update!(raw_timeline_payload: [ buy ])
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    @tr_account.update!(raw_timeline_payload: [ buy.merge(eventType: "ACCOUNT_TRANSFER_INCOMING") ])
+    # The portfolio pass did not run (or failed): the trade is still there.
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert cash_sure.entries.exists?(external_id: "trade_republic_event_evt_pending_trade")
+    assert @account.entries.exists?(external_id: "trade_republic_settlement_evt_pending_trade")
+
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert_not @account.entries.exists?(external_id: "trade_republic_event_evt_pending_trade")
+    assert_not cash_sure.entries.exists?(external_id: "trade_republic_event_evt_pending_trade")
+    assert_not @account.entries.exists?(external_id: "trade_republic_settlement_evt_pending_trade")
+  end
+
+  test "an older securities transfer's warning names its account and connection" do
+    import_event({
+      id: "evt_old_ctx", timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING",
+      title: "Fund", subtitle: "Securities transfer", status: "EXECUTED", detail: nil
+    })
+
+    log = DebugLogEntry.find_by!("message LIKE ?", "%ACCOUNT_TRANSFER_INCOMING%")
+    assert_equal @account, log.account
+    assert_equal @tr_account.account_provider, log.account_provider
+  end
+
+  test "each older securities transfer gets its own log entry with the ISIN when the detail has one" do
+    base = { timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING", title: "Fund", status: "EXECUTED" }
+    @tr_account.update!(raw_timeline_payload: [
+      base.merge(id: "evt_old_a", detail: { isin: "DE000A0F5UH1", quantity: "10" }),
+      base.merge(id: "evt_old_b", timestamp: "2024-05-07T09:00:00.000+0000", detail: { isin: "DE000A0F5UH1", quantity: "10" })
+    ])
+
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+
+    logs = DebugLogEntry.where("message LIKE ?", "%ACCOUNT_TRANSFER_INCOMING%")
+    assert_equal %w[evt_old_a evt_old_b], logs.map { |log| log.metadata["event_id"] }.sort
+    assert_equal [ "DE000A0F5UH1" ], logs.map { |log| log.metadata["isin"] }.uniq
+    assert_equal 0, Entry.where(source: "trade_republic", entryable_type: "Trade").count
   end
 
   test "Private Markets bonus units import as a portfolio trade without a cash leg" do
@@ -1328,6 +1695,8 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
       date: Date.parse("2026-08-01"),
       name: "Cash in",
       source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
       investment_activity_label: "Contribution"
     )
     assert_equal "investment_contribution", legacy.transaction.kind
@@ -2093,6 +2462,27 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
           quantity: "0.055",
           isin: "US0231351067",
           name: "Amazon.com"
+        }
+      }
+    end
+
+    # Shaped like a stored securities transfer: shares and price from the
+    # detail, no cash amount. The quantity is already signed by the client
+    # detail parser (negative for outgoing transfers).
+    def securities_transfer_event(id:, event_type:, quantity:)
+      {
+        id: id,
+        timestamp: "2026-10-20T09:00:00.000+0000",
+        eventType: event_type,
+        category: "orderExecution",
+        title: "STOXX Global Dividend 100 EUR (Dist)",
+        subtitle: "Securities transfer",
+        detail: {
+          currency: "EUR",
+          quantity: quantity,
+          price: "45.12",
+          isin: "DE000A0F5UH1",
+          name: "STOXX Global Dividend 100 EUR (Dist)"
         }
       }
     end

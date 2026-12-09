@@ -2,6 +2,7 @@ require "test_helper"
 
 class TransferTest < ActiveSupport::TestCase
   include EntriesTestHelper
+  include ActiveJob::TestHelper
 
   setup do
     @outflow = transactions(:transfer_out)
@@ -12,6 +13,38 @@ class TransferTest < ActiveSupport::TestCase
     assert_difference [ "Transfer.count", "Transaction.count", "Entry.count" ], -1 do
       @outflow.entry.destroy
     end
+  end
+
+  test "deleting one leg gives the other leg back the standard kind" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    transfer.confirm!
+    outflow = transfer.outflow_transaction
+    assert_equal "cc_payment", outflow.reload.kind
+
+    assert_difference "Transfer.count", -1 do
+      transfer.inflow_transaction.entry.destroy!
+    end
+
+    assert_equal "standard", outflow.reload.kind
+  end
+
+  test "deleting a leg of a pending transfer leaves the other leg's kind alone" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    transfer.inflow_transaction.update!(kind: "one_time")
+
+    transfer.outflow_transaction.entry.destroy!
+
+    assert_equal "one_time", transfer.inflow_transaction.reload.kind
+  end
+
+  test "destroy resets the transfer kinds of a confirmed transfer, like destroy!" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    transfer.confirm!
+
+    transfer.destroy
+
+    assert_equal "standard", transfer.outflow_transaction.reload.kind
+    assert_equal "standard", transfer.inflow_transaction.reload.kind
   end
 
   test "destroy! clears the idempotency key so a retried request can create a new transfer" do
@@ -147,6 +180,24 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal "funds_movement", transfer.inflow_transaction.reload.kind
   end
 
+  test "confirm! schedules recurring detection so suggestions built from the legs are retired" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+
+    assert_enqueued_with(job: IdentifyRecurringTransactionsJob, args: ->(args) { args.first == transfer.to_account.family_id }) do
+      transfer.confirm!
+    end
+  end
+
+  test "confirm! schedules recurring detection only once the enclosing transaction commits" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    IdentifyRecurringTransactionsJob.expects(:schedule_for).never
+
+    Transfer.transaction do
+      transfer.confirm!
+      raise ActiveRecord::Rollback
+    end
+  end
+
   test "confirm! assigns the investment contributions category to an uncategorized outflow" do
     transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
 
@@ -164,6 +215,30 @@ class TransferTest < ActiveSupport::TestCase
     transfer.confirm!
 
     assert_equal categories(:income), transfer.outflow_transaction.reload.category
+  end
+
+  test "confirm! on a transfer removed in the meantime raises and leaves the legs alone" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:loan))
+    stale = Transfer.find(transfer.id)
+    transfer.destroy!
+
+    assert_raises(ActiveRecord::RecordNotFound) { stale.confirm! }
+    assert_equal "standard", transfer.inflow_transaction.reload.kind
+    assert_equal "standard", transfer.outflow_transaction.reload.kind
+  end
+
+  test "destroy! on a copy loaded before a confirm resets the kinds the confirm set" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    # The unlink request loads both legs for its permission check.
+    stale = Transfer.find(transfer.id)
+    stale.from_account
+    stale.to_account
+    transfer.confirm!
+
+    stale.destroy!
+
+    assert_equal "standard", transfer.inflow_transaction.reload.kind
+    assert_equal "standard", transfer.outflow_transaction.reload.kind
   end
 
   test "reject! leaves the kind of a pending transfer's transactions alone" do
@@ -193,6 +268,73 @@ class TransferTest < ActiveSupport::TestCase
 
     assert_equal "standard", transfer.outflow_transaction.reload.kind
     assert_equal "standard", transfer.inflow_transaction.reload.kind
+  end
+
+  test "update_investment_contribution! turns a contribution into a plain transfer and back" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer.confirm!
+    assert transfer.investment_contribution?
+
+    assert transfer.update_investment_contribution!(false)
+
+    outflow = transfer.outflow_transaction.reload
+    assert_equal "funds_movement", outflow.kind
+    assert_nil outflow.category
+    assert outflow.locked?(:kind)
+    assert_not transfer.investment_contribution?
+    assert_not transfer.categorizable?
+
+    assert transfer.update_investment_contribution!(true)
+
+    outflow.reload
+    assert_equal "investment_contribution", outflow.kind
+    assert_equal families(:dylan_family).investment_contributions_category, outflow.category
+    assert transfer.investment_contribution?
+    assert transfer.categorizable?
+  end
+
+  test "update_investment_contribution! keeps a category the user chose" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer.outflow_transaction.update!(category: categories(:food_and_drink))
+    transfer.confirm!
+
+    transfer.update_investment_contribution!(false)
+
+    assert_equal categories(:food_and_drink), transfer.outflow_transaction.reload.category
+  end
+
+  test "update_investment_contribution! leaves transfers that cannot be a contribution alone" do
+    payment = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+    payment.confirm!
+    pending = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+
+    assert_not payment.update_investment_contribution!(false)
+    assert_not pending.update_investment_contribution!(false)
+
+    assert_equal "cc_payment", payment.outflow_transaction.reload.kind
+    assert_not payment.outflow_transaction.locked?(:kind)
+    assert_equal "standard", pending.outflow_transaction.reload.kind
+  end
+
+  test "kind_for_leg keeps a plain transfer the user chose over a contribution" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer.confirm!
+    transfer.update_investment_contribution!(false)
+
+    assert_equal "funds_movement", transfer.reload.kind_for_leg(transfer.outflow_transaction)
+    assert_equal "funds_movement", transfer.kind_for_leg(transfer.inflow_transaction)
+  end
+
+  test "reject! drops the contribution choice with the transfer" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer.confirm!
+    transfer.update_investment_contribution!(false)
+
+    transfer.reject!
+
+    outflow = transfer.outflow_transaction.reload
+    assert_equal "standard", outflow.kind
+    assert_not outflow.locked?(:kind)
   end
 
   test "kind_for_account returns investment_contribution for investment accounts" do
@@ -317,6 +459,21 @@ class TransferTest < ActiveSupport::TestCase
     entry2 = accounts(:credit_card).entries.create!(name: "Fee", date: Date.current, amount: 2, currency: "USD", entryable: Transaction.new(kind: "standard"))
     transfer.fee_transactions << entry1.entryable << entry2.entryable
     assert_equal 5, transfer.total_fee
+  end
+
+  test "with_edit_lock raises Removed for a transfer deleted meanwhile" do
+    transfer = transfers(:one)
+    Transfer.where(id: transfer.id).delete_all
+
+    ran = false
+    assert_raises(Transfer::Removed) { transfer.with_edit_lock { ran = true } }
+    assert_not ran
+  end
+
+  test "with_edit_lock bounds lock waits for the rest of its transaction" do
+    inside = transfers(:one).with_edit_lock { Transfer.connection.select_value("SHOW lock_timeout") }
+
+    assert_equal Transfer.edit_lock_timeout, inside
   end
 
   private
