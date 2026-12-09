@@ -314,11 +314,65 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal [], page.evaluate_script("window.submits")
   end
 
+  test "an amount dropped after a refused submit is not sent when the lookup lands" do
+    amount_field = transfer_waiting_for_usd_lookup
+    attempt_submit
+    # Dropped while the lookup loads: kept for it, and an edit all the same.
+    page.execute_script(<<~JS, find_field("transfer[amount]"))
+      const [input] = arguments
+      input.focus()
+      const data = new DataTransfer()
+      data.setData("text/plain", "1,234")
+      if (input.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true }))) {
+        input.setRangeText("1,234", input.value.length, input.value.length, "select")
+        input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }))
+      }
+    JS
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    assert_selector "input[name='transfer[amount]']:valid"
+    assert_equal [], page.evaluate_script("window.submits")
+  end
+
+  test "a refused submit is sent with the rate the landed amount works out" do
+    jpy_account = @user.family.accounts.create!(name: "JPY Savings", balance: 100_000, currency: "JPY", accountable: Depository.new)
+    eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1_000, currency: "EUR", accountable: Depository.new)
+    visit new_transfer_url
+    amount_field = find_field("transfer[amount]").ancestor("[data-controller='money-field']")
+    select_ds("From", jpy_account)
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "¥" }
+    select_ds("To", eur_account)
+
+    hold_currency_lookups
+    select_ds("From", accounts(:depository))
+    fill_in "transfer[amount]", with: "1.234"
+    find("button[data-id='calculateRate']").click
+    find("[data-transfer-form-target='destinationAmount']").fill_in(with: "123")
+    capture_submits
+    attempt_submit
+    assert_equal [], page.evaluate_script("window.submits")
+
+    # The amount lands as 1.23, so the worked-out rate becomes 100: that is
+    # the form following the amount, not an edit, so the submit is sent.
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.submits.length") > 0 }
+    assert_equal [ [ true, "1.23" ] ], page.evaluate_script("window.submits")
+    rate = page.evaluate_script("new FormData(document.querySelector(\"input[name='transfer[amount]']\").form).get('transfer[exchange_rate]')")
+    assert_equal 100, BigDecimal(rate).round(6)
+  end
+
   test "a refused submit is dropped when another currency switch supersedes its lookup" do
     amount_field = transfer_waiting_for_usd_lookup
     attempt_submit
     select_ds("From", @jpy_account)
+    # ¥ already shows (the USD lookup never landed), so it tells nothing:
+    # wait until the stale USD response and the superseding JPY one have
+    # both been handled.
+    held = page.evaluate_script("window.heldCurrencyLookups.length")
+    assert_operator held, :>=, 2
     page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    assert_lookups_handled held
     within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "¥" }
     assert_equal [], page.evaluate_script("window.submits")
   end
@@ -607,11 +661,27 @@ class MoneyFieldsTest < ApplicationSystemTestCase
       page.execute_script(<<~JS)
         const originalFetch = window.fetch;
         window.heldCurrencyLookups = [];
+        window.handledCurrencyLookups = 0;
         window.fetch = (url, ...rest) => {
           if (!String(url).includes("/currencies/")) return originalFetch(url, ...rest);
-          return new Promise((resolve) => window.heldCurrencyLookups.push(() => resolve(originalFetch(url, ...rest))));
+          return new Promise((resolve) => window.heldCurrencyLookups.push(() => {
+            const response = originalFetch(url, ...rest);
+            resolve(response);
+            // Counted once the field's own handler of this response has run:
+            // it is chained on the same response, and this waits a task more.
+            response.then((r) => r.clone().json()).catch(() => {}).then(() => {
+              setTimeout(() => { window.handledCurrencyLookups += 1 }, 0);
+            });
+          }));
         };
       JS
+    end
+
+    # Waits until `count` released lookups have been handled by the field.
+    def assert_lookups_handled(count)
+      Timeout.timeout(Capybara.default_max_wait_time) do
+        sleep 0.05 until page.evaluate_script("window.handledCurrencyLookups") >= count
+      end
     end
 
     def paste_into_amount(text)

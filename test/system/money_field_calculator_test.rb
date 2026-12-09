@@ -124,6 +124,40 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     browser&.manage&.window&.resize_to(1400, 1400)
   end
 
+  test "on a touch screen a line kept for the bar stays when its text clears" do
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
+    browser = page.driver.browser
+    browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    execute_script("arguments[0].focus()", amount)
+    # A result and a hint both showing when the bar opens.
+    amount.send_keys "12+4.5", "."
+    within(field) do
+      assert_selector "[data-money-field-target='preview']", exact_text: "= 16.50"
+      assert_selector "[data-money-field-target='hint']", text: /./
+    end
+    with_both = field.rect.height
+    execute_script("arguments[0].click()", find("button[aria-label='Show calculator']"))
+    assert_selector "[data-money-field-target='operators'][data-expanded]"
+    assert_equal with_both, field.rect.height
+
+    # The hint clears after a while, and the result once the text is a
+    # plain amount again: their lines stay while the bar is open.
+    within(field) { assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all, wait: 5 }
+    assert_equal with_both, field.rect.height
+    amount.send_keys [ :control, "a" ], "12"
+    within(field) { assert_selector "[data-money-field-target='preview']", text: "", exact_text: true, visible: :all }
+    assert_equal with_both, field.rect.height
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
   test "shows the result of an expression only while one is typed" do
     amount = find("[data-money-field-target='amount']")
     preview = "[data-money-field-target='preview']"
