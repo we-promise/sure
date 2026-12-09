@@ -851,10 +851,6 @@ class Account < ApplicationRecord
 
   def current_holdings
     if holdings.where.not(account_provider_id: nil).exists?
-      closed_provider_ids = account_providers.where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
-        link.id if link.provider.raw_holdings_payload == []
-      end
-
       eligible_holdings = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ])
       eligible_holdings
         .where(date: eligible_holdings.maximum(:date))
@@ -872,6 +868,15 @@ class Account < ApplicationRecord
         .order(amount: :desc)
     end
   end
+
+  # SimpleFIN links whose last payload reported no holdings: their rows are
+  # left over from before the positions were closed, so they do not count.
+  def closed_provider_ids
+    account_providers.where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
+      link.id if link.provider.raw_holdings_payload == []
+    end
+  end
+  private :closed_provider_ids
 
   def latest_provider_holdings_snapshot_date
     holdings.where.not(account_provider_id: nil).maximum(:date)
@@ -937,7 +942,7 @@ class Account < ApplicationRecord
   # date are added, so a sale can follow a future-dated purchase.
   def held_securities_on(date)
     cutoff = [ date, Date.current ].min
-    provider_rows = holdings.where.not(account_provider_id: nil).where(date: ..cutoff)
+    provider_rows = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ]).where(date: ..cutoff)
     snapshot_date = provider_rows.maximum(:date) if linked?
 
     positions = if snapshot_date

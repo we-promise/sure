@@ -42,6 +42,20 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal [ [ securities(:msft), 3 ] ], account.held_securities_on(5.days.ago.to_date)
   end
 
+  test "held_securities_on ignores a closed provider's newer snapshot" do
+    account = accounts(:investment)
+    account.holdings.delete_all
+    item = @family.simplefin_items.create!(name: "Snapshot providers", access_url: "https://example.com/access")
+    closed = item.simplefin_accounts.create!(name: "Closed", account_id: "closed", currency: "USD", account_type: "investment", current_balance: 0, raw_holdings_payload: [])
+    active = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key").coinstats_accounts.create!(name: "Active", currency: "USD")
+    closed_link = account.account_providers.create!(provider: closed)
+    active_link = account.account_providers.create!(provider: active)
+    account.holdings.create!(account_provider: closed_link, security: securities(:aapl), date: Date.current, qty: 0, amount: 0, price: 100, currency: "USD")
+    account.holdings.create!(account_provider: active_link, security: securities(:aapl), date: Date.yesterday, qty: 2, amount: 200, price: 100, currency: "USD")
+
+    assert_equal [ [ securities(:aapl), 2 ] ], account.held_securities_on(Date.current)
+  end
+
   test "held_securities_on adds purchases dated after today for a future date" do
     account = families(:empty).accounts.create!(name: "Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
     security = Security.create!(ticker: "FUTBUY", name: "Future Buy")
