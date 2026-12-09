@@ -241,4 +241,32 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     data = { "creditCardMetadata" => { "purchaseDate" => "2024-11-27", "installmentNumber" => 3 } }
     assert_equal Date.new(2024, 11, 29), p.send(:installment_date, data, Date.new(2024, 11, 29))
   end
+
+  # The rows Pluggy's card balance counts but Sure books after today, valued
+  # and dated as they are booked.
+  test "scheduled_total adds up the rows booked after today, as their entries are signed" do
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    card.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    bill = { "creditCardMetadata" => { "billPostDate" => "2026-07-10" } }
+    card.stubs(:raw_transactions_payload).returns([
+      { "id" => "today", "amount" => 500, "date" => "2026-06-15", "status" => "POSTED" },
+      { "id" => "installment", "amount" => 50, "date" => "2026-07-10", "status" => "PENDING" }.merge(bill),
+      { "id" => "refund", "amount" => -20, "date" => "2026-07-10", "status" => "POSTED" }.merge(bill),
+      { "id" => "usd", "amount" => 1, "amountInAccountCurrency" => 5.5, "currencyCode" => "USD", "date" => "2026-07-01", "status" => "POSTED" },
+      { "id" => "usd-unconverted", "amount" => 3, "currencyCode" => "USD", "date" => "2026-07-01", "status" => "POSTED" },
+      { "id" => "authorization", "amount" => 40, "date" => "2026-06-20", "status" => "PENDING", "creditCardMetadata" => {} },
+      { "id" => "old-installment", "amount" => 30, "date" => "2026-05-22", "status" => "POSTED",
+        "creditCardMetadata" => { "installmentNumber" => 3, "purchaseDate" => "2026-05-20" } },
+      { "id" => "no-amount", "date" => "2026-07-10", "status" => "POSTED" }
+    ])
+
+    Setting.stubs(:syncs_include_pending).returns(true)
+
+    total = PluggyAccount::Transactions::Processor.new(card).scheduled_total(today: Date.new(2026, 6, 15))
+
+    # 50 - 20 + 5.5 + 30: the old installment moves to July's bill; the
+    # authorization is pending, and the USD row is booked in USD.
+    assert_equal BigDecimal("65.5"), total
+  end
 end

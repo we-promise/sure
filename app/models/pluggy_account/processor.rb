@@ -11,22 +11,25 @@ class PluggyAccount::Processor
 
   # Dispatch a linked Pluggy account to the right child processor based on the
   # account type recorded in the snapshot: banking accounts → transactions,
-  # investment accounts → holdings. The linked Account's balance is upserted
-  # first so it stays current regardless of which child processor runs. Auth
-  # errors are re-raised so the importer/syncer can mark the item for reconnect.
+  # investment accounts → holdings. Auth errors are re-raised so the
+  # importer/syncer can mark the item for reconnect.
   def process
     return unless account.present?
 
-    # Banking accounts anchor to Pluggy's reported balance first, then process
-    # transactions. Investment accounts do the OPPOSITE: their value comes from
-    # holdings, and the balance Pluggy exposes on the (often synthesized)
-    # investment container is 0 — so anchoring first would zero the account +
-    # the reverse-balance chart. Import holdings first, then re-derive + re-anchor.
+    # A banking account imports its transactions, then anchors to the balance
+    # Pluggy reports, as Plaid and Enable Banking do: a standing anchor the new
+    # entries explain then moves forward instead of becoming a waypoint. An
+    # investment account's value comes from its holdings, and the balance
+    # Pluggy exposes on the (often synthesized) investment container is 0, so
+    # holdings are imported first and the balance is derived from them.
     if investment?
       process_investments
     else
-      upsert_balance
-      process_banking
+      # Captured before the import, which can cross midnight.
+      date = Date.current
+      result = process_banking
+      upsert_balance(date, transactions_ok: result[:transactions_ok])
+      result.except(:transactions_ok)
     end
   rescue Provider::Pluggy::AuthenticationError
     raise
@@ -51,9 +54,23 @@ class PluggyAccount::Processor
     # the amount owed (positive; negative only after overpaying the bill), the
     # same convention as Sure's CreditCard balance, so it is kept as is. Loan
     # balances are negated to Sure's positive-owed convention.
-    def upsert_balance
+    #
+    # That card balance is the limit in use, so it already counts the
+    # installments of the coming bills, which Pluggy sends as rows dated in
+    # those months and Sure books as scheduled entries. The anchor is the
+    # balance at the end of today, so they come off it, counted from the
+    # snapshot rather than the ledger, which may hold future entries Pluggy
+    # does not count. Without a snapshot they are unknown, and the last anchor
+    # stands.
+    def upsert_balance(date, transactions_ok:)
       balance = pluggy_account.current_balance || 0
       balance = -balance if account.accountable_type == "Loan"
+
+      if credit_card?
+        return if pluggy_account.raw_transactions_payload.nil?
+
+        balance -= PluggyAccount::Transactions::Processor.new(pluggy_account).scheduled_total(today: date)
+      end
 
       account.assign_attributes(
         balance: balance,
@@ -64,7 +81,11 @@ class PluggyAccount::Processor
       # Anchor the current-balance valuation so reverse sync reconciles
       # correctly. The item's syncer schedules the account sync once the
       # transactions are in, so this one does not.
-      account.set_current_balance(balance, schedule_sync: false)
+      account.set_current_balance(balance, date: date, schedule_sync: false, reuse_explained_anchor: transactions_ok)
+    end
+
+    def credit_card?
+      account.accountable_type == "CreditCard"
     end
 
     # Imports the snapshot the importer read. Only when every row of it is
@@ -74,7 +95,7 @@ class PluggyAccount::Processor
     # and imports nothing.
     def process_banking
       snapshot = pluggy_account.raw_transactions_payload
-      return { transactions: false } if snapshot.nil?
+      return { transactions: false, transactions_ok: false } if snapshot.nil?
 
       result = PluggyAccount::Transactions::Processor.new(pluggy_account).process
       account.broadcast_sync_complete
@@ -84,7 +105,7 @@ class PluggyAccount::Processor
           "Pluggy imported #{result[:imported]} of #{result[:total]} transactions for account #{pluggy_account.id}",
           failed: result[:failed], errors: result[:errors].first(10)
         )
-        return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: result[:failed], total: result[:total]) }
+        return { error: I18n.t("pluggy_items.errors.transactions_incomplete", failed: result[:failed], total: result[:total]), transactions_ok: false }
       end
 
       if result[:skipped].to_i.positive?
@@ -97,7 +118,7 @@ class PluggyAccount::Processor
       PluggyAccount::Transactions::Reconciler.new(pluggy_account).reconcile
       exclude_stale_card_authorizations
       pluggy_account.update!(transactions_synced_at: Time.current)
-      { transactions: snapshot.any? }
+      { transactions: snapshot.any?, transactions_ok: true }
     end
 
     # The transactions processor stops importing a card authorization still
@@ -106,7 +127,7 @@ class PluggyAccount::Processor
     # too. It is excluded the way SimpleFIN and Enable Banking exclude theirs,
     # marked, so Pluggy booking it later under the same id brings it back.
     def exclude_stale_card_authorizations
-      return unless account.accountable_type == "CreditCard"
+      return unless credit_card?
 
       days = PluggyAccount::Transactions::Processor::STALE_AUTHORIZATION_AGE.in_days.to_i
       Entry.auto_exclude_stale_pending(account: account, days: days, mark: true)

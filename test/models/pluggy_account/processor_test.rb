@@ -32,7 +32,7 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     @pluggy_account.stubs(:current_balance).returns(100.0)
 
     PluggyAccount::Transactions::Processor.any_instance.expects(:process).once.returns(success: true, total: 1, imported: 1, failed: 0, errors: [])
-    @account.expects(:set_current_balance).with(100.0, schedule_sync: false).returns(true)
+    @account.expects(:set_current_balance).with(100.0, date: Date.current, schedule_sync: false, reuse_explained_anchor: true).returns(true)
 
     freeze_time do
       result = PluggyAccount::Processor.new(@pluggy_account).process
@@ -47,6 +47,9 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     PluggyAccount::Transactions::Processor.any_instance.expects(:process)
       .returns(success: false, total: 2, imported: 1, failed: 1, errors: [ { index: 1, transaction_id: "tx-2", error: "boom" } ])
     PluggyAccount::Transactions::Reconciler.any_instance.expects(:reconcile).never
+    # The balance is still anchored, but a standing anchor is not moved on the
+    # strength of a ledger missing a row.
+    @account.expects(:set_current_balance).with(100.0, has_entries(reuse_explained_anchor: false)).returns(true)
 
     result = nil
     assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
@@ -73,13 +76,64 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true)
     card_account.expects(:assign_attributes).with(has_entries(balance: 1200.0, cash_balance: 1200.0))
     card_account.stubs(:save!).returns(true)
-    card_account.expects(:set_current_balance).with(1200.0, schedule_sync: false)
+    card_account.expects(:set_current_balance).with(1200.0, date: Date.current, schedule_sync: false, reuse_explained_anchor: true)
     @pluggy_account.stubs(:current_account).returns(card_account)
     @pluggy_account.stubs(:account_type).returns("CREDIT")
     @pluggy_account.stubs(:raw_payload).returns("type" => "CREDIT")
     @pluggy_account.stubs(:raw_transactions_payload).returns([])
     @pluggy_account.stubs(:current_balance).returns(1200.0)
     Entry.stubs(:auto_exclude_stale_pending).returns(0)
+
+    PluggyAccount::Processor.new(@pluggy_account).process
+  end
+
+  # Pluggy's card balance is the limit in use, which counts the installments
+  # of the coming bills. Sure books those as scheduled entries and leaves them
+  # out of today's balance, so the anchor is the balance less them.
+  test "a card is anchored at its balance less the snapshot's upcoming rows" do
+    travel_to Time.zone.local(2026, 6, 15, 12) do
+      card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true)
+      card_account.expects(:assign_attributes).with(has_entries(balance: 1140, cash_balance: 1140))
+      card_account.stubs(:save!).returns(true)
+      card_account.expects(:set_current_balance).with(1140, date: Date.new(2026, 6, 15), schedule_sync: false, reuse_explained_anchor: true)
+      @pluggy_account.stubs(:current_account).returns(card_account)
+      @pluggy_account.stubs(:account_type).returns("CREDIT")
+      @pluggy_account.stubs(:raw_transactions_payload).returns([
+        card_row("past", 100, "2026-06-10"),
+        card_row("installment", 50, "2026-07-10", billPostDate: "2026-07-10"),
+        card_row("refund", -20, "2026-07-10", billPostDate: "2026-07-10")
+      ])
+      @pluggy_account.stubs(:current_balance).returns(1170.0)
+      PluggyAccount::Transactions::Processor.any_instance.stubs(:process).returns(success: true, total: 3, imported: 3, failed: 0, errors: [])
+      Entry.stubs(:auto_exclude_stale_pending).returns(0)
+
+      PluggyAccount::Processor.new(@pluggy_account).process
+    end
+  end
+
+  # Without the rows, the installments in the balance are unknown, so an
+  # anchor at the whole balance would be as wrong as the one standing.
+  test "a card whose transactions could not be read keeps its anchor" do
+    card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true)
+    card_account.expects(:assign_attributes).never
+    card_account.expects(:set_current_balance).never
+    @pluggy_account.stubs(:current_account).returns(card_account)
+    @pluggy_account.stubs(:account_type).returns("CREDIT")
+    @pluggy_account.stubs(:raw_transactions_payload).returns(nil)
+    @pluggy_account.stubs(:current_balance).returns(1170.0)
+
+    PluggyAccount::Processor.new(@pluggy_account).process
+  end
+
+  # A bank's balance is the money in the account now; a row dated ahead
+  # (a scheduled bill payment) is not in it yet.
+  test "a bank account is anchored at its whole balance despite rows dated ahead" do
+    @pluggy_account.stubs(:account_type).returns("checking")
+    @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1", "amount" => -80, "date" => 1.month.from_now.to_date.iso8601 } ])
+    @pluggy_account.stubs(:current_balance).returns(100.0)
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:process).returns(success: true, total: 1, imported: 1, failed: 0, errors: [])
+
+    @account.expects(:set_current_balance).with(100.0, has_entries(reuse_explained_anchor: true)).returns(true)
 
     PluggyAccount::Processor.new(@pluggy_account).process
   end
@@ -322,6 +376,12 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
       holdings_relation.stubs(:where).with(date: Date.current).returns(holdings_relation)
       holdings_relation.stubs(:to_a).returns(holdings)
       @account.stubs(:holdings).returns(holdings_relation)
+    end
+
+    def card_row(id, amount, date, billPostDate: nil)
+      row = { "id" => id, "amount" => amount, "date" => date, "currencyCode" => "BRL", "status" => "POSTED" }
+      row["creditCardMetadata"] = { "billPostDate" => billPostDate } if billPostDate
+      row
     end
 
     # Stubs the chain `account.holdings.where(date: Date.current).sum(:amount)`
