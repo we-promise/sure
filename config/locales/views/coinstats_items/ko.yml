@@ -55,6 +55,7 @@ ko:
         탭에서 암호화폐 계좌를 설정하세요.
       api_key_label: API 키
       api_key_placeholder: 필수
+      api_key_placeholder_update: 변경하려면 새 API 키를 입력하세요
       configure: 구성
       update_configuration: 재구성
       default_name: CoinStats 연결

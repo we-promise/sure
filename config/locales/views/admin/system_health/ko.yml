@@ -112,6 +112,8 @@ ko:
       push_notification:
         title: Sure 테스트 알림
         body: Sure 계정에 대한 테스트 푸시 알림입니다.
+      run_ai_checks:
+        queued: AI 검사를 대기열에 넣었습니다. 워커가 실행하며, 끝나면 보통 1분 안에 아래에 결과가 표시됩니다.
       optional_services:
         title: 선택 서비스
         description: 선택적 운영자 통합입니다. 구성되지 않은 서비스는 참고용입니다. 이 검사는 설정만 확인하며, 연결을 테스트하거나
@@ -281,6 +283,7 @@ ko:
           retries: 재시도
           failed: 실패
           processed_total: 처리된 합계
+          undelivered_ai_runs: 재전달 대기 중인 AI 실행
           queue: 대기열
           size: 크기
           latency: 대기 시간
@@ -293,6 +296,12 @@ ko:
           no_queues: 등록된 대기열이 없습니다. 작업자가 실행되고 있지 않을 수 있습니다.
         ai:
           run_checks: 검사를 다시 실행하세요.
+          last_checked_in_worker: 워커가 %{time_ago} 전에 마지막으로 검사를 실행했습니다.
+          run_checks_help: 검사를 실행해 서비스가 동작하는지 확인하세요. AI 작업과 같은 방식으로 워커가 실행합니다.
+          loading_results: 최근 검사 결과를 불러오는 중…
+          checked_ago: "%{time_ago} 전에 검사함"
+          worker_unhealthy_warning: 지금은 AI 검사가 실행되지 않을 수 있습니다. 백그라운드 워커가 중단되었거나 밀려
+            있는 것 같습니다. Sidekiq 워커가 실행 중인지 확인하세요.
           alerts:
             custom_openai:
               title: 이 사용자 정의 엔드포인트에서 호스팅된 벡터 저장소 확인에 실패했습니다.
@@ -392,6 +401,7 @@ ko:
             pdf_vision_processing: PDF 비전/문서 직접 처리 경로
             llm_request_timeout: LLM 요청 제한 시간
             probe_request_timeout: 상태 확인 요청 제한 시간
+            probe_cache_ttl: 결과 보관 기간
             openai_credentials: OpenAI 자격 증명
             openai_compatible_credentials: OpenAI 호환 API 자격 증명
             anthropic_credentials: Anthropic 자격 증명
@@ -463,16 +473,31 @@ ko:
             model_not_available: 구성된 모델이 제공업체에 의해 반환되지 않았습니다.
             no_tool_call: 모델이 상태 확인 도구를 호출하지 않고 응답했습니다.
             tools_refused: 서비스가 도구 없는 요청은 처리했지만 도구를 포함한 같은 요청은 거부했습니다.
+            images_refused: 모델이 이미지를 받지 않습니다. 텍스트 레이어가 있는 PDF는 계속 가져올 수 있습니다.
             invalid_response: 서비스가 예상치 못한 응답을 반환했습니다.
             dimensions_mismatch: 임베딩 벡터 차원이 구성된 차원과 일치하지 않습니다.
             extension_not_enabled: PostgreSQL 벡터 확장이 활성화되지 않았습니다.
             table_not_found: vector_store_chunks 테이블을 찾을 수 없습니다.
+            missing_binary: 이 컨테이너에서 pdftoppm 렌더러(poppler-utils)를 사용할 수 없습니다
+            render_failed: 이 컨테이너에서 pdftoppm(poppler-utils)이 테스트 페이지를 렌더링하지 못했습니다.
+              워커의 메모리 제한과 로그를 확인하세요.
             timeout: 프로브 시간 초과 전에 서비스가 응답하지 않았습니다.
+            no_credit: 키의 잔액이 소진되어 서비스가 요청을 거부했습니다
+            unauthorized: 서비스가 API 키를 거부했습니다
+            unreachable: 서비스에 연결할 수 없습니다
             request_failed: 서비스 요청이 실패했습니다.
             unsupported_provider: 제공업체가 이 검사를 지원하지 않습니다
           worker:
+            ran_by_title: 검사를 실행한 워커
+            ran_by_description: 위 검사는 Sidekiq 워커 프로세스에서 실행되며, AI 작업(도우미 응답, PDF 처리,
+              임베딩, 자동 분류, 가맹점 감지)도 같은 곳에서 실행됩니다. 실행할 때마다 어느 프로세스가 실행했는지, 그 프로세스가 이
+              웹 프로세스와 같은 설정을 읽었는지 기록합니다.
+            run_coverage_notice: 한 번의 실행은 그 작업을 가져간 워커 프로세스 하나만 검사합니다. 워커 복제본이 여러
+              개라면 통과 결과가 모든 워커가 정상이라는 뜻은 아닙니다. 다른 워커를 확인하려면 검사를 다시 실행하세요.
             empty:
               title: 아직 확인 결과를 보낸 작업 프로세스가 없습니다
+              run_description: '"검사 다시 실행"을 눌러 검사를 대기열에 넣으세요. 워커 프로세스가 실행하면 여기에 결과가
+                표시됩니다.'
             labels:
               process: 작업자 프로세스
               checked_at: 체크됨

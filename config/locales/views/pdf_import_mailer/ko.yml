@@ -7,6 +7,8 @@ ko:
       document_type_label: 문서 유형
       summary_label: AI 요약
       transactions_note: 이 문서에는 거래가 포함된 것 같습니다. 이제 해당 항목을 추출하고 검토할 수 있습니다.
+      review_flag_note: 추출한 거래 중 일부가 검사를 통과하지 못해 틀렸거나 빠진 행이 있을 수 있습니다. 게시하기 전에 검토하세요.
+      unchecked_note: 명세서의 시작 잔액과 마감 잔액을 찾지 못해 추출한 거래를 완전히 검사하지 못했습니다. 게시하기 전에 검토하세요.
       document_stored_note: 이 문서는 참조를 위해 저장되었습니다. 이는 향후 AI 대화에서 컨텍스트를 제공하는 데 사용될 수
         있습니다.
       next_steps_label: 다음 단계

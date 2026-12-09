@@ -3,6 +3,8 @@ ko:
   loans:
     edit:
       edit: "%{account} 편집"
+      stale_rate_schedule: 이 양식은 최신이 아닙니다. 대출을 새로 고친 뒤 변경 사항을 다시 적용하세요. 아무것도 저장되지
+        않았습니다.
     form:
       interest_rate: 금리
       interest_rate_placeholder: '5.25'
@@ -42,6 +44,9 @@ ko:
       insurance_rate_type: 보험 종류
       insurance_rate_type_decreasing_life: 체감형
       insurance_rate_type_level_term: 정액형
+      principal_only_transfers: 연결된 이체는 원금만 포함
+      principal_only_transfers_hint: 원금만 이체하고 이자는 따로 기록한다면 켜세요. 연결된 이체가 전체 상환액이라면
+        끄세요.
     new:
       title: 대출 세부정보 입력
     overview:
@@ -54,13 +59,74 @@ ko:
       term: 기간
       type: 유형
       unknown: 알 수 없음
+    subtypes:
+      auto:
+        long: 자동차 대출
+        short: 자동차 대출
+      business:
+        long: 사업자 대출
+        short: 사업자 대출
+      home_equity:
+        long: 주택 담보 신용 대출
+        short: 주택 담보 신용
+      line_of_credit:
+        long: 마이너스 통장
+        short: 마이너스 통장
+      mortgage:
+        long: 주택담보대출
+        short: 주택담보대출
+      other:
+        long: 기타 대출
+        short: 기타 대출
+      student:
+        long: 학자금 대출
+        short: 학자금 대출
     tabs:
+      extra_repayments:
+        amount_label: 추가 상환액
+        amount_placeholder: '0.00'
+        apply: 적용
+        baseline_not_cleared: 현재 상환액으로는 원래 만기까지 대출이 다 갚아지지 않고 %{balloon}이(가) 남으므로,
+          비교할 단축 기간이나 절감 이자가 없습니다. 이 추가 상환을 하면 위 날짜에 다 갚습니다.
+        clear: 지우기
+        comparison_basis: 오늘 잔액에서 현재 상환액만 내고 추가 상환을 하지 않는 경우와 비교했습니다.
+        dated_note: 매주·격주 추가 상환은 낸 뒤 다음 상환일에 반영해 계산하므로, 절감 이자는 실제보다 적게 잡혔을 수 있습니다.
+        extra: 추가
+        extra_not_cleared: 이 추가 상환을 해도 원래 만기까지 다 갚지 못합니다. 금액을 늘려 보세요.
+        frequencies:
+          fortnightly: 격주
+          monthly: 매월
+          weekly: 매주
+        frequency_label: 주기
+        interest_saved: 절감 이자
+        intro: 매주, 격주 또는 매월 상환액에 추가 금액을 더 내면 대출을 얼마나 빨리 갚고 이자를 얼마나 아낄 수 있는지 확인하세요.
+        invalid_amount: 0 이상의 금액을 숫자로 입력하세요.
+        invalid_frequency: 매주, 격주, 매월 중에서 선택하세요.
+        months_sooner:
+          zero: 같은 달에 상환 완료
+          one: "%{count}개월 단축"
+          other: "%{count}개월 단축"
+        no_scheduled_repayments: 남은 예정 상환은 없지만 잔액이 남아 있어, 추가 상환을 더할 상환이 없습니다.
+        not_applicable: 이 대출은 더 갚을 금액이 없어 추가 상환을 계산할 수 없습니다.
+        payoff_with_extra: 추가 상환 시 완료일
+        revised_schedule: 변경된 일정
+        revised_schedule_intro: 대출을 다 갚을 때까지 추가 상환을 반영한 각 상환 내역입니다. 납부액은 예정 상환액이고,
+          추가는 그 기간에 더 내는 금액입니다.
+        total_cost: 오늘부터의 총비용
+        total_cost_not_cleared: 원래 만기까지 다 갚지 못함
+        total_cost_saved: 추가 상환을 하지 않을 때보다 %{amount} 적음
+        variable_rate_notice: 이 대출은 금리가 바뀝니다. 이 수치는 이미 기록된 금리 변경만 반영하며, 아직 기록하지 않은
+          변경이 있으면 달라집니다.
       repayment_progress:
+        estimated_interest: 이자는 일정을 바탕으로 추정했습니다.
+        incomplete_data: 일부 납부액을 대출 통화로 환산하지 못해 합계가 불완전할 수 있습니다.
         instalment: "%{number}회차 상환 · %{date}"
         insurance: 보험
         interest: 이자
         of_original: 최초 %{amount} 중
+        paid_so_far: 지금까지 납부 · %{date}
         principal: 원금
+        principal_and_interest: 원금 + 이자
         repaid: 상환됨
         total: 합계
       schedule:

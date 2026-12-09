@@ -7,6 +7,7 @@ ko:
     entries:
       default_name: Wise 거래
       fee_name: Wise 수수료
+      refund_name: Wise 환불
     activities:
       jar_deposit: Jar로 이체
       jar_withdrawal: Jar에서 이체
@@ -54,6 +55,9 @@ ko:
       account_sync_failed:
         one: Wise 계좌 %{count}개의 동기화를 예약하지 못했습니다.
         other: Wise 계좌 %{count}개의 동기화를 예약하지 못했습니다.
+      fetch_failed:
+        one: Wise 요청 %{count}건이 실패했습니다. 다음 동기화 때 다시 시도합니다.
+        other: Wise 요청 %{count}건이 실패했습니다. 다음 동기화 때 다시 시도합니다.
     provider_panel:
       add_connection: Wise 연결 추가
       token_label: API 토큰
@@ -148,6 +152,7 @@ ko:
       link_account: 잔액 연결
       cancel: 취소
     select_existing_account:
+      not_found: 계좌 또는 Wise 잔액을 찾을 수 없습니다.
       title: Wise와 %{account_name} 연결
       description: 이 계좌와 연결할 Wise 통화 잔액을 선택하세요. 거래는 자동으로 동기화됩니다.
       no_accounts_found: 연결되지 않은 Wise 잔액이 없습니다.
@@ -159,6 +164,10 @@ ko:
       failed: Wise 잔액을 연결하지 못했습니다. 다시 시도해 주세요.
     link_existing_account:
       not_found: 계좌 또는 Wise 잔액을 찾을 수 없습니다.
+      account_already_linked: 이 계좌는 이미 제공업체에 연결되어 있습니다.
+      unsupported_account_type: Wise 잔액은 현금 계좌에만 연결할 수 있습니다.
+      currency_mismatch: 이 Wise 잔액은 %{balance_currency}이지만 계좌는 %{account_currency}입니다.
+        계좌 통화와 같은 잔액을 선택하세요.
       success: "%{account_name}를 Wise와 성공적으로 연결했습니다."
       failed: 계좌를 연결하지 못했습니다. 다시 시도해 주세요.
     complete_account_setup:

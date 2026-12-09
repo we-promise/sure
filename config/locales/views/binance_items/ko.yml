@@ -14,6 +14,7 @@ ko:
       select_connection: 제공업체 설정에서 Binance 연결을 선택하세요.
     setup_accounts:
       title: Binance 계좌 가져오기
+      historical_import: 과거 내역 가져오기
       subtitle: 추적할 포트폴리오 선택
       instructions: 가져오려는 Binance 포트폴리오를 선택하세요. 잔액이 있는 포트폴리오만 표시됩니다.
       no_accounts: 모든 계좌를 가져왔습니다.

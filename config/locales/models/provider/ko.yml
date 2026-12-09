@@ -1,6 +1,8 @@
 ---
 ko:
   providers:
+    truelayer:
+      description: TrueLayer로 영국 은행에 연결
     property_valuation:
       not_configured: 이 부동산 데이터 제공업체가 설정되지 않았습니다.
       missing_fields: 이름과 전체 미국 주소(거리, 시, 주, 우편번호)를 입력하세요.
@@ -25,3 +27,9 @@ ko:
         unsupported_property: Chimnie는 주거용 부동산만 평가합니다. 이 UPRN은 상업용 또는 복합 용도 부동산에 해당합니다.
         unauthorized: Chimnie가 API 키를 거부했습니다. 설정 → 셀프호스팅에서 키를 확인하세요.
         insufficient_balance: 이 요청을 하기에는 Chimnie 계정 잔액이 너무 낮습니다.
+    terrascoutx:
+      errors:
+        no_property: TerraScoutX에서 이 주소와 일치하는 부동산을 찾지 못했습니다.
+        no_valuation: TerraScoutX가 이 부동산의 가치를 반환하지 않았습니다.
+        location_mismatch: TerraScoutX가 번지나 우편번호가 다른 부동산과 일치시켰습니다. 주소를 다시 확인하세요.
+        insecure_url: TERRASCOUTX_URL은 https://를 사용해야 합니다.

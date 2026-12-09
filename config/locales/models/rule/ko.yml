@@ -1,9 +1,14 @@
 ---
 ko:
   activerecord:
+    attributes:
+      rule:
+        new_rule_group_name: 새 그룹
+        rule_group: 그룹
     errors:
       models:
         rule:
+          conflicting_note_actions: 하나의 규칙에서 거래 메모를 설정하면서 동시에 줄을 추가할 수는 없습니다
           min_actions: 작업이 하나 이상 있어야 합니다.
           duplicate_actions: 규칙에는 중복 작업이 있을 수 없습니다. %{types}
           nested_conditions: 복합 조건은 중첩될 수 없습니다.
@@ -35,5 +40,10 @@ ko:
               regex_too_long: 너무 깁니다(최대값은 %{count}자).
               regex_backreference: 역참조(\1~\9)를 사용할 수 없습니다.
   rule:
+    actions:
+      set_transaction_merchant:
+        not_accessible: 접근할 수 없는 계좌의 가맹점
+        unassigned: "%{name}(더 이상 지정되지 않음)"
+        unavailable: 더 이상 사용할 수 없는 가맹점
     conditions:
       unsupported_label: 지원되지 않음(%{type})

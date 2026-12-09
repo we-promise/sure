@@ -28,6 +28,9 @@ ko:
       no_candidates: 해당 날짜 부근에 연결할 거래가 없습니다.
       no_search_results: "%{query}에 일치하는 항목이 없습니다."
       link_payment: 결제 연결
+      amount_left: "%{amount} 남음"
+      used_up: 이미 사용됨
+      used_up_hint: 다른 청구서가 이미 이 거래의 금액을 모두 사용하고 있습니다.
       not_this_one: 해당 항목 아님
       cant_find: 거래를 찾을 수 없나요?
       manual_explainer: 여기에 일치하는 거래가 없을 때 실제로 이루어진 결제를 기록하세요.

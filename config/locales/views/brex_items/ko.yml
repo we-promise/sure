@@ -271,6 +271,7 @@ ko:
       credentials_invalid: 잘못된 Brex API 토큰 또는 계좌 권한
       failed: 동기화에 실패했습니다. 다시 시도하거나 지원팀에 문의하세요.
       import_failed: Brex 가져오기에 실패했습니다.
+      import_failed_with_error: 'Brex 가져오기 실패: %{error}'
       importing_accounts: Brex에서 계좌를 가져오는 중...
       processing_transactions: 거래 처리 중...
       transactions_failed:

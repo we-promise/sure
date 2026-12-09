@@ -16,3 +16,10 @@ ko:
           attributes:
             raw_file_str:
               invalid_csv_format: 유효한 CSV 형식이 아닙니다.
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: Buy, Sell, Dividend, Interest 또는 Fee 중 하나여야
+                합니다
+            amount:
+              required_for_trade_activity: Dividend, Interest, Fee 행에는 필수입니다

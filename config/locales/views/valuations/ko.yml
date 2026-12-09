@@ -13,6 +13,9 @@ ko:
       opening_balance: 기초 잔액
       original_principal: 최초 원금
       original_purchase_price: 원래 구매 가격
+      synced_balance: 동기화된 잔액
+      synced_principal: 동기화된 원금
+      synced_value: 동기화된 가치
     confirmation_contents:
       this_will: '다음 날짜의 계좌 가치를 %{action_verb}합니다:'
       to_colon: '변경할 금액:'
@@ -56,6 +59,8 @@ ko:
       value: 가치
     new:
       title: 새 잔액
+      amount: 금액
+      submit: 잔액 업데이트 추가
     show:
       amount: 금액
       amount_label: 날짜별 계좌 가치

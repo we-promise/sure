@@ -79,6 +79,7 @@ ko:
         monobank: 개인 API 토큰으로 우크라이나 Monobank 카드와 저금통을 동기화하세요.
         fio: 읽기 전용 API 토큰으로 Fio banka 계좌를 동기화하세요.
         enable_banking: PSD2 오픈 뱅킹을 통해 유럽 은행 계좌를 동기화하세요.
+        truelayer: TrueLayer 오픈뱅킹으로 영국 은행 계좌와 신용카드를 동기화합니다.
         coinstats: 지갑과 거래소 전반에 걸쳐 전체 암호화폐 포트폴리오를 추적하세요.
         wise: Wise 다중 통화 잔액과 해외 이체를 자동으로 동기화하세요.
         mercury: Mercury 비즈니스 은행 계좌를 자동으로 동기화하세요.
@@ -91,6 +92,7 @@ ko:
           추적하세요.
         snaptrade: SnapTrade 집계 네트워크를 통해 증권 계좌를 연결하세요.
         trading212: 읽기 전용 API 키를 사용하여 Trading 212 투자 포트폴리오를 동기화하세요.
+        sharesight: Sharesight API로 Sharesight에서 관리하는 포트폴리오를 동기화합니다.
         trade_republic: 안전한 읽기 전용 웹 로그인을 통해 Trade Republic 투자 계좌를 동기화하세요.
         ibkr: Flex Query 가져오기로 Interactive Brokers 투자 계좌를 동기화하세요.
         questrade: Questrade API로 Questrade 투자 계좌를 직접 동기화하세요.
@@ -256,6 +258,9 @@ ko:
         api_key_label: API 키
         api_key_placeholder_new: 여기에 API 키를 붙여넣으세요.
         api_key_placeholder_update: 업데이트하려면 새 API 키를 입력하세요.
+        sync_start_date_label: 거래 가져오기 시작일
+        sync_start_date_help: Lunch Flow에 있는 모든 거래를 가져오려면 비워 두세요. 날짜를 앞당기면 다음 동기화
+          때 빠진 기간을 가져옵니다. 날짜를 늦춰도 이미 가져온 거래에는 영향이 없습니다.
         save_and_connect: 저장하고 연결하세요
         update_connection: 연결 업데이트
       akahu_panel:
@@ -291,6 +296,12 @@ ko:
       not_found: 제공업체를 찾을 수 없습니다.
       sync_provider_no_items: 동기화할 수 있는 연결이 없습니다.
       ibkr_panel:
+        add_connection: Interactive Brokers 연결 추가
+        connection_name_label: 연결 이름
+        connection_name_placeholder: '예: IBKR Ireland, IBKR US'
+        disconnect: 연결 해제
+        disconnect_confirm_named: "%{name} 연결을 해제할까요?"
+        setup_accounts: 계좌 설정
         steps:
           step_1: IBKR Client Portal에서 "Performance & Reports" > "Flex Queries"로 이동하세요.
           step_2: '"Activity Flex Query" 섹션에서 "+" 아이콘을 클릭하여 새 쿼리를 만드세요.'
@@ -412,6 +423,22 @@ ko:
           other: Trade Republic 계좌 %{count}개를 발견했습니다.
         status_configured_suffix: 탭으로 이동하세요.
         not_configured: 구성되지 않았습니다.
+      sharesight_panel:
+        steps:
+          step_1: Sharesight 지원팀에 API 접근을 요청하세요. 유료 요금제에서 사용할 수 있습니다.
+          step_2: Sharesight 계정 설정에서 API 페이지를 열고 클라이언트 ID와 클라이언트 시크릿을 복사하세요.
+          step_3: 아래에 둘 다 붙여 넣고 저장하세요. 그러면 Sure가 포트폴리오를 찾아 연결할 수 있게 합니다.
+        client_id_label: 클라이언트 ID
+        client_id_placeholder_new: Sharesight 클라이언트 ID를 붙여 넣으세요
+        client_id_placeholder_existing: 현재 클라이언트 ID를 유지하려면 비워 두세요
+        client_secret_label: 클라이언트 시크릿
+        client_secret_placeholder_new: Sharesight 클라이언트 시크릿을 붙여 넣으세요
+        client_secret_placeholder_existing: 현재 클라이언트 시크릿을 유지하려면 비워 두세요
+        save_configuration: 설정 저장
+        update_configuration: 설정 업데이트
+        status_configured_prefix: 설정되었습니다.
+        accounts_tab: 계좌
+        status_configured_suffix: 탭에서 포트폴리오를 연결하세요.
       trading212_panel:
         steps:
           step_1: Trading 212 → 설정 → API(웹 또는 모바일 앱)로 이동하세요.

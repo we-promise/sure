@@ -9,10 +9,52 @@ ko:
       close: 닫기
       create_rule: 규칙 만들기
       description: 비슷한 거래에 항상 같은 카테고리를 지정할까요?
+      not_today: 오늘은 안 함
+      turn_off_suggestions: 규칙 제안 끄기
       message: "%{category_name}로 업데이트되었습니다."
     classifier_rules:
       category_classifier: 카테고리 분류기
       merchant_matcher: 가맹점 매칭
+    filters:
+      search_label: 규칙 검색
+      search_placeholder: 이름, 조건, 동작 검색
+      reset: 초기화
+      button: 필터
+      done: 완료
+      active_label: 적용된 필터
+      remove: "%{filter} 필터 제거"
+      status:
+        label: 상태
+        all: 모든 상태
+        active: 활성
+        inactive: 비활성
+      action_type:
+        label: 동작
+        all: 모든 동작
+      condition_type:
+        label: 조건
+        all: 모든 조건
+      account:
+        label: 계좌
+        all: 모든 계좌
+      group:
+        label: 그룹
+        all: 모든 그룹
+        none: 그룹 없음
+    group:
+      rules_count:
+        one: 규칙 1개
+        other: 규칙 %{count}개
+      inactive_count:
+        one: 비활성 1개
+        other: 비활성 %{count}개
+      empty: 이 그룹에는 아직 규칙이 없습니다. 규칙 양식에서 그룹을 선택하세요.
+      activate_all: 모든 규칙 켜기
+      deactivate_all: 모든 규칙 끄기
+      rename: 이름 바꾸기
+      delete: 그룹 삭제
+      delete_confirm_title: '"%{name}" 그룹을 삭제할까요?'
+      delete_confirm_body: 규칙은 그룹 없이 그대로 남습니다. 삭제되는 규칙은 없습니다.
     rule:
       edit: 수정
       re_apply_rule: 규칙 재적용
@@ -29,6 +71,9 @@ ko:
       on_or_after: "%{date} 당일 및 이후의 %{resource}"
       stop_processing: 중지
       stop_processing_hint: 더 아래에 있는 규칙은 이 규칙과 일치하는 거래를 변경하지 않습니다.
+      apply_immediately: 즉시
+      apply_immediately_hint: 직접 입력이나 수정, 일괄 편집, 분류 화면, API, 도우미로 거래가 만들어지거나 바뀐 직후에도
+        위쪽의 활성 규칙과 함께 실행됩니다.
     form:
       rule_name_label: 규칙 이름(선택사항)
       rule_name_placeholder: 이 규칙의 이름을 입력하세요.
@@ -40,6 +85,15 @@ ko:
       then: 그런 다음
       stop_processing_label: 추가 규칙 처리 중지
       stop_processing_description: 목록 아래에 있는 규칙은 이 규칙과 일치하는 거래를 변경하지 않습니다.
+      apply_immediately_label: 새 거래와 변경된 거래에 즉시 적용
+      apply_immediately_description: 직접 입력이나 수정, 일괄 편집, 분류 화면, API, 도우미로 거래가 만들어지거나
+        바뀐 직후에 실행되며, 밤사이 실행도 계속됩니다.
+      group_label: 그룹(선택 사항)
+      group_select_label: 그룹
+      no_group: 그룹 없음
+      new_group_label: 또는 새 그룹
+      new_group_placeholder: 새 그룹 이름
+      group_hint: 그룹은 목록을 정리할 뿐입니다. 그룹 안의 규칙은 목록에서 그룹이 있는 위치에서 실행됩니다.
     index:
       page_title: 규칙
       delete_all_rules: 모든 규칙 삭제
@@ -48,6 +102,12 @@ ko:
       rules_heading: 규칙
       order_hint: 그룹 안의 규칙을 포함해 위에서 아래로 실행합니다. 한 규칙이 거래의 필드 값을 지정하면 이후 규칙은 해당 필드를
         변경하지 않습니다. 태그는 일치하는 모든 규칙에서 추가됩니다. 규칙과 그룹을 끌어 순서를 변경하세요.
+      new_group: 새 그룹
+      reorder_group: "%{name} 그룹 이동. Enter나 Space를 눌러 잡은 뒤 화살표 키로 옮기세요."
+      filters:
+        no_matches: 검색어나 필터와 일치하는 규칙이 없습니다.
+        drag_disabled: 검색이나 필터를 쓰는 동안에는 정렬할 수 없습니다. 순서를 바꾸려면 초기화하세요.
+      fold_rule: "%{name} 규칙 접기/펼치기"
       reorder_rule: 규칙 %{name} 이동. Enter 또는 Space로 선택한 후 방향키로 이동하세요.
       no_rules_title: 아직 규칙이 없습니다.
       no_rules_description: 계좌가 동기화될 때마다 거래 및 기타 데이터에 작업을 수행하도록 규칙을 설정하세요.
@@ -67,6 +127,11 @@ ko:
       cost_warning: 비용이 발생할 수 있으니 최신 가격은 모델 제공업체에 문의하시기 바랍니다.
       view_usage_history: 이용내역 보기
       confirm_changes: 변경사항 확인
+    ai_unavailable:
+      title: '다음 기능에는 AI가 실행되지 않습니다: %{features}'
+    action_executors:
+      append_transaction_notes: 거래 메모에 줄 추가
+      set_transaction_notes: 거래 메모 설정
     actions:
       to_label: 에
       value_placeholder: 값을 입력하세요
@@ -125,6 +190,7 @@ ko:
       execution_types:
         manual: 수동
         scheduled: 예정됨
+        immediate: 즉시
       statuses:
         pending: 대기 중
         success: 성공
@@ -137,6 +203,8 @@ ko:
       confirm_button: 캐시 재설정
       success: AI 캐시를 삭제하는 중입니다. 잠시 기다려 주세요.
     condition_filters:
+      transaction_additional_detail:
+        label: 추가 정보(key=value)
       transaction_type:
         income: 수입
         expense: 지출

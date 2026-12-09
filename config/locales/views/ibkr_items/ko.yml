@@ -2,6 +2,8 @@
 ko:
   providers:
     ibkr:
+      named_connection: Interactive Brokers(%{name})
+      named_connection_description: "%{name} Flex Query의 계좌 연결"
       name: Interactive Brokers
       connection_description: Interactive Brokers Flex Web Service 보고서 연결
       institution_name: Interactive Brokers

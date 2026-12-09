@@ -3,11 +3,18 @@ ko:
   settings:
     preferences:
       show:
+        show_balance_updates: 동기화된 잔액 업데이트
+        show_balance_updates_hint: 은행 동기화가 기록한 일별 잔액을 연결된 계좌의 활동에 항상 표시합니다
         country: 국가
         currency: 통화
         date_format: 날짜 형식
         general_subtitle: 환경설정을 변경하세요
         general_title: 일반 설정
+        transactions_title: 거래
+        transactions_subtitle: 거래 동작 방식을 설정합니다
+        manual_reconciliation: 수동 대사
+        manual_reconciliation_hint: 수동으로 입력한 계좌에 대사 컨트롤을 표시합니다. 은행 동기화 계좌는 명세서 대사를
+          사용합니다.
         default_period: 기본 조회 기간
         default_account_order: 기본 계좌 정렬
         default_account_order_hint: 수동 정렬을 선택하면 사이드바에서 계좌를 끌어 순서를 바꿀 수 있습니다.
@@ -16,6 +23,8 @@ ko:
         page_title: 환경설정
         timezone: 시간대
         translations_notice: 여러 언어의 번역을 계속 개선하고 있습니다.
+        rule_suggestions: 규칙 제안
+        rule_suggestions_hint: 거래의 카테고리를 바꾸면 규칙을 만들지 제안합니다
         budget_title: 예산
         budget_subtitle: 예산 작동 방식 구성
         month_start_day: '예산 월 시작일:'

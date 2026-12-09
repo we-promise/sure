@@ -1,0 +1,22 @@
+---
+ko:
+  weekly_cleanup:
+    chat_title: 주간 정리 — %{date} 주
+    intro: 이번 주 정리 보고서입니다. 살펴볼 만한 영역을 %{count}곳 찾았습니다. 아래 내용은 읽기 전용이며 아무것도 바꾸지 않았습니다.
+    clean: 이번 주에는 정리할 것이 없습니다. 장부가 깔끔합니다.
+    outro: 자세히 보고 싶은 항목이 있으면 여기에 답장하세요. 분류, 가맹점 병합, 중복 검토를 도와드릴 수 있습니다.
+    detectors:
+      uncategorized_transactions:
+        heading: 분류되지 않은 거래(최근 7일)
+      stale_imports:
+        heading: 오래되었거나 실패한 가져오기
+      provider_data_gaps:
+        heading: 제공업체 동기화 문제(최근 7일)
+      missing_merchant_info:
+        heading: 가맹점 정보가 없는 거래(최근 7일)
+      duplicate_imported_entries:
+        heading: 중복으로 보이는 가져온 항목(최근 30일)
+      missing_context:
+        heading: 메모나 영수증이 없는 큰 지출(최근 7일)
+      merchant_duplicates:
+        heading: 가맹점 중복 정리 — 가맹점 %{total}개, 중복 묶음 %{clusters}개(%{coverage}% 묶임)

@@ -11,6 +11,7 @@ ko:
       other: "%{count}일 후 예정"
     day_of_month: 매월 %{day}일
     frequency_presets:
+      once: 한 번
       monthly: 매월
       weekly: 매주
       biweekly: 2주마다
@@ -32,6 +33,8 @@ ko:
       quarterly: 분기마다 %{day}
       semiannual: 6개월마다 %{day}
       annual: 매년 %{month} %{day}
+      once: 한 번
+      once_on: "%{date}에 한 번"
       every_n_weeks: "%{interval}주마다 %{weekday}"
       every_n_months: "%{interval}개월마다 %{day}"
       every_n_years: "%{interval}년마다 %{month} %{day}"
@@ -81,8 +84,16 @@ ko:
       covered_income_confirm: 수입 추가
       covered_income_create_anyway: 그래도 별도 수입 추가
     smart_fills:
+      stop: 중지
       create:
         failed: 지금은 청구 내역을 분석할 수 없습니다. 양식에는 거래의 기존 값이 유지되었습니다.
+        waiting: 이 결제의 내역을 읽어 청구서 정보를 제안하는 중입니다.
+        worker_unhealthy: AI 작업을 실행하는 백그라운드 워커가 중단되었거나 밀려 있을 수 있습니다.
+      result:
+        failed: 지금은 이 결제의 내역을 분석할 수 없습니다. 거래의 원래 값은 그대로 있습니다.
+        stopped: 중지했습니다. 모델이 이 요청을 끝낼 수도 있지만, 여기서는 아무것도 바뀌지 않습니다.
+        no_changes: 분석을 마쳤지만 이 결제에 대해 제안할 변경 사항이 없습니다.
+        access_revoked: 이 거래를 더 이상 사용할 수 없어 제안을 표시할 수 없습니다.
     pick_entry:
       title: 시작할 거래 찾기
       income_title: 시작할 입금 내역 찾기
@@ -110,6 +121,13 @@ ko:
       payment_url_label: 결제 링크
       payment_url_placeholder: bank.example.com/pay
       payment_url_hint: 이 청구서를 납부할 웹 주소입니다. 반복 거래 목록이나 예정 목록에서 새 탭으로 열립니다.
+      bank_reference_label: 은행 참조
+      bank_reference_placeholder: 계약 번호 또는 고객 번호
+      reference_only_label: 참조로만 일치
+      reference_only_hint: 청구서 이름과 수취인은 무시하고, 메모에 참조가 들어간 결제만 일치시킵니다. 은행 참조가 필요합니다.
+      bank_reference_hint: 결제 메모(Verwendungszweck)에 늘 들어가는 고유한 문구입니다. 이 계좌의 결제 중 메모에
+        이 문구가 있으면 금액이나 날짜와 관계없이 이 청구서와 일치합니다. 단, 가맹점이 지정된 청구서인데 결제의 가맹점이 다르면 일치하지
+        않습니다. 3자 이상의 고유한 값을 쓰세요.
       autopay_label: 자동으로 결제
       autopay_hint: 청구서 목록에는 유지하되, 직접 처리할 일에서는 제외합니다.
       more_options: 추가 옵션
@@ -150,6 +168,12 @@ ko:
       frequency_new_hint: 날짜 세부정보는 위의 마감일을 기준으로 합니다. 저장 후 일정을 구체화할 수 있습니다.
       frequency_label: 빈도
       frequency_hint: 청구서의 납부 주기입니다. 명세서와 일치하도록 날짜를 선택하세요.
+      once_on_label: 납부일
+      income_once_on_label: 날짜
+      once_hint: 이 날짜에 한 번만 납부하며 반복되지 않습니다. 평균에서 빼려면 거래를 일회성으로 표시하세요.
+      income_once_hint: 이 날짜에 한 번만 들어오며 반복되지 않습니다. 평균에서 빼려면 거래를 일회성으로 표시하세요.
+      once_new_hint: 위 날짜에 한 번만 납부하며 반복되지 않습니다. 평균에서 빼려면 거래를 일회성으로 표시하세요.
+      income_once_new_hint: 위 날짜에 한 번만 들어오며 반복되지 않습니다. 평균에서 빼려면 거래를 일회성으로 표시하세요.
       frequency_day_label: 날짜
       frequency_interval_label: 반복 간격
       frequency_interval_unit_label: 단위
@@ -158,6 +182,7 @@ ko:
       frequency_month_label: 월
     update:
       success: 청구서가 업데이트되었습니다.
+      once_date_locked: 이 결제는 이미 기록되어 날짜를 옮길 수 없습니다.
       success_with_siblings:
         one: 청구서가 업데이트되었으며 결제 링크가 다른 청구서 1개에 복사되었습니다.
         other: 청구서가 업데이트되었으며 결제 링크가 다른 청구서 %{count}개에 복사되었습니다.

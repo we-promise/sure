@@ -23,8 +23,24 @@ ko:
         currency: 통화
         family: "%{moniker}"
         family_id: "%{moniker}"
+        logo: 로고
         name: 이름
         subtype: 하위 유형
+      depository:
+        subtype: 계좌 유형
+      investment:
+        subtype: 투자 유형
+      loan:
+        subtype: 대출 유형
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: PNG, JPEG, GIF, WebP 또는 ICO 이미지여야 합니다
+              too_large: "%{max_size}MB보다 작아야 합니다"
+            base:
+              cost_tag_other_family: 비용 태그는 내 태그 중 하나여야 합니다
     models:
       account: 계좌
       account/credit: 신용카드

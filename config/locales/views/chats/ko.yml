@@ -5,6 +5,7 @@ ko:
     demo_banner_message: "Vercel AI Gateway가 제공하는 무료 LLM 토큰입니다. 테스트 목적으로 모델 가중치를 자주
       변경하므로 결과가 다를 수 있습니다. 대화가 어디로 가는지 확인하려면 Vercel의 문서를 참조하세요! \U0001F916"
     thinking: 생각 중...
+    waiting_in_line: 대기 중...
     reservation:
       ready_html: 메시지에 바로 응답할 수 있도록 일부 백그라운드 작업을 미뤘습니다. %{countdown}초 뒤에 다시 시작되니 계속
         입력해 주세요!
@@ -49,6 +50,8 @@ ko:
         인스턴스의 셀프 호스팅 설정에서 이를 구성해야 합니다.
       enable_button: AI 채팅 활성화
       disable_note: 언제든지 비활성화하세요. LLM 제공업체에 전송되는 모든 데이터는 익명으로 처리됩니다.
+      family_note: 가족 관리자로서 켜면 가족의 AI 카테고리 분류와 가맹점 감지도 함께 켜지며, 이때 거래 이름, 금액, 가맹점 이름이
+        전송됩니다.
   assistant_messages:
     assistant_message:
       assistant_reasoning: 어시스턴트 추론

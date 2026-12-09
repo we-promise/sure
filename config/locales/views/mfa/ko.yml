@@ -1,6 +1,7 @@
 ---
 ko:
   mfa:
+    demo_family_restricted: 공유 데모 가족은 누구나 데모에 접근할 수 있도록 MFA 등록이 꺼져 있습니다.
     local_password_required: 2단계 인증에는 로컬 비밀번호가 필요하지만, 현재 비밀번호는 외부 인증 제공업체에서 관리하고 있습니다.
     backup_codes:
       backup_codes_description: 각 코드는 한 번만 사용할 수 있습니다. 이 코드를 안전하게 보관하세요.
@@ -12,8 +13,10 @@ ko:
     create:
       code_already_used: 해당 코드는 이미 사용되었습니다. 인증 앱에서 다음 코드를 입력하세요.
       invalid_code: 인증 코드가 잘못되었습니다. 다시 시도해 주세요.
+      setup_failed: 2단계 인증을 켜는 중 문제가 발생했습니다. 다시 시도하세요.
       invalid_password: 비밀번호가 잘못되었습니다. 다시 시도해 주세요.
     disable:
+      failure: 2단계 인증을 끄는 중 문제가 발생했습니다. 다시 시도하세요.
       invalid_password: 비밀번호가 잘못되었습니다. 다시 시도해 주세요.
       success: 2단계 인증이 비활성화되었습니다
     new:
@@ -38,6 +41,7 @@ ko:
       page_title: 2단계 인증 확인
       title: 2단계 인증
       verify_button: 확인
+      verifying: 확인 중...
       webauthn_button: 패스키 또는 보안 키 사용
       webauthn_unsupported: 이 브라우저는 패스키나 보안 키를 지원하지 않습니다.
     verify_code:

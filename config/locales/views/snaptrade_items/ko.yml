@@ -44,6 +44,9 @@ ko:
         추가하고 앱을 다시 시작한 후 다시 시도하세요.
     start_oauth_device_flow:
       failed: SnapTrade 장치 인증을 시작할 수 없습니다. 다시 시도해 주세요.
+    personal_key:
+      success: SnapTrade 개인 API 키를 저장했습니다. 계좌를 동기화하는 중...
+      missing_fields: SnapTrade 클라이언트 ID와 컨슈머 키를 모두 입력하세요.
     complete_oauth_device_flow:
       success: SnapTrade 인증이 완료되었습니다.
       device_code_required: 이 연결에 대해 진행 중인 SnapTrade 장치 인증이 없습니다. 새 코드를 받으려면 다시 시작하세요.
@@ -154,10 +157,20 @@ ko:
       oauth_setup_step_3: 환경 변수 SNAPTRADE_OAUTH_CLIENT_ID를 설정하고 다시 시작하세요. 이 설정만으로
         기기 코드 인증을 사용할 수 있습니다. 브라우저 인증도 사용하려면 SNAPTRADE_OAUTH_CLIENT_SECRET를 추가하세요
       free_tier_warning: SnapTrade 무료 요금제는 증권사 연결 20개를 지원합니다.
+      personal_key_title: SnapTrade 개인 API 키
+      personal_key_description_html: 내 증권 계좌에는 무료 개인 키를 사용하세요. <a href="https://dashboard.snaptrade.com"
+        target="_blank" rel="noopener noreferrer" class="underline">dashboard.snaptrade.com</a>에서
+        만든 뒤 클라이언트 ID와 컨슈머 키를 여기에 붙여 넣으세요.
+      personal_key_client_id_label: 클라이언트 ID
+      personal_key_consumer_key_label: 컨슈머 키
+      personal_key_save_button: 키 저장
+      oauth_alternative: '다른 사람을 위해 Sure를 운영하나요? 대신 SnapTrade OAuth 앱을 등록하세요:'
       oauth_title: SnapTrade OAuth
       oauth_status_ready: SnapTrade 계정 데이터를 읽을 수 있도록 Sure에 권한을 부여하세요.
       oauth_status_ready_device: SnapTrade 계정 데이터를 읽으려면 장치 코드로 Sure에 권한을 부여하세요.
       oauth_status_authorized: SnapTrade 승인이 완료되었습니다.
+      oauth_status_personal_key: SnapTrade 개인 API 키로 동기화 중입니다. OAuth로 인증하면 이 연결이 OAuth로
+        바뀝니다.
       oauth_connect_button: SnapTrade와 연결
       oauth_device_button: 장치 코드 사용
       oauth_reauthorize_button: 재승인

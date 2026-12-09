@@ -43,3 +43,4 @@ ko:
       no_pending_oidc: 대기 중인 OIDC 인증을 찾을 수 없습니다.
       account_creation_disabled: SSO 계정 생성이 비활성화되었습니다. 관리자에게 문의하세요.
       account_created: 환영합니다! 계정이 생성되었습니다.
+      duplicate_account: 같은 정보의 계정 또는 로그인 ID가 이미 있습니다

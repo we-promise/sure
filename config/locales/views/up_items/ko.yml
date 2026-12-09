@@ -106,6 +106,7 @@ ko:
       deletion_in_progress: 삭제 진행 중
       syncing: 동기화 중
       error: 오류
+      status: "%{timestamp} 전에 동기화됨"
       status_with_summary: "%{timestamp} 전에 동기화됨 · %{summary}"
       status_never: 동기화되지 않음
       delete: 삭제

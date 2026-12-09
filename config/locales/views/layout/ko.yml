@@ -16,6 +16,7 @@ ko:
         budgets: 예산
         home: 홈
         plan: 계획
+        portfolio: 포트폴리오
         reports: 보고서
         goals: 목표
         transactions: 거래 내역
@@ -36,6 +37,7 @@ ko:
         download_complete: 다운로드 완료
         download_failed: 다운로드에 실패했습니다. 다시 시도해 주세요.
         download_location: 파일은 다운로드 폴더에 있습니다.
+        order_save_failed: 새 순서가 저장되었는지 확인하지 못했습니다. 연결을 확인하고 페이지를 새로 고쳐 저장된 순서를 확인하세요.
     trial:
       open_demo: 데모 열기
       data_deleted_in_days: "%{days}일 후 데이터 삭제"

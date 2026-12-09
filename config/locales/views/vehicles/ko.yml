@@ -11,6 +11,8 @@ ko:
       mileage_unit: 단위
       model: 모델
       model_placeholder: Camry
+      purchase_date: 구입일
+      purchase_price: 구입 가격
       year: 연도
       year_placeholder: '2023'
       mileage_unit_kilometers: 킬로미터

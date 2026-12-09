@@ -13,6 +13,9 @@ ko:
       name_placeholder: 가맹점 이름
       website_placeholder: '웹사이트(예: starbucks.com)'
       website_hint: 로고를 자동으로 표시하려면 가맹점의 웹사이트를 입력하세요.
+      logo_label: 로고
+      logo_hint: 웹사이트 로고 대신 사용합니다. JPEG, PNG 또는 WebP, 최대 %{max_megabytes}MB.
+      remove_logo_label: 업로드한 로고 제거
     index:
       empty: 아직 가맹점이 없습니다.
       new: 새 가맹점
@@ -81,6 +84,16 @@ ko:
     enhance:
       success: 제공업체 가맹점 정보 보완을 시작했습니다. 잠시 후 정보가 보완되고 중복 가맹점이 병합됩니다.
       already_running: 이미 개선이 진행 중입니다. 완료될 때까지 기다려 주세요.
+      enqueue_failed: 정보 보강을 시작하지 못했습니다. 잠시 후 다시 시도하세요.
     update:
       success: 가맹점이 업데이트되었습니다.
       converted_success: 가맹점이 성공적으로 전환 및 업데이트되었습니다.
+  merchants:
+    show:
+      average_transaction: 평균 거래액
+      edit: 가맹점 편집
+      first_transaction: 첫 거래
+      last_transaction: 마지막 거래
+      summary: 요약
+      total_spending: 총 지출
+      total_transactions: 총 거래 수

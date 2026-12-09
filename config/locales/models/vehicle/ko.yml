@@ -1,0 +1,14 @@
+---
+ko:
+  activerecord:
+    attributes:
+      account/accountable:
+        purchase_date: 구입일
+      vehicle:
+        purchase_date: 구입일
+    errors:
+      models:
+        vehicle:
+          attributes:
+            purchase_date:
+              must_precede_entries: 계좌의 가장 오래된 항목보다 이전이어야 합니다

@@ -12,6 +12,8 @@ ko:
     openid_connect:
       account_linked: 계정이 %{provider}에 성공적으로 연결되었습니다.
       failed: OpenID Connect를 통해 인증할 수 없습니다.
+      legacy_issuer_relink_required: 예전 OIDC 연결을 다시 확인해야 합니다. 다시 연결하려면 Sure 비밀번호를
+        입력하세요. 로컬 비밀번호가 없다면 관리자에게 문의하세요.
     failure:
       failed: 인증할 수 없습니다.
       sso_provider_unavailable: 현재 SSO 제공업체를 사용할 수 없습니다. 나중에 다시 시도하거나 관리자에게 문의하세요.

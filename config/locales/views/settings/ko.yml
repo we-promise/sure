@@ -40,6 +40,11 @@ ko:
       appearance_label: 화면 설정
       bank_sync_label: 은행 동기화
       debug_label: 디버그
+    settings_search:
+      aria_label: 설정 검색
+      no_results: 검색과 일치하는 설정이 없습니다.
+      placeholder: 설정 검색
+      results_label: 일치하는 설정
     settings_nav_link_large:
       next: 다음
       previous: 뒤로

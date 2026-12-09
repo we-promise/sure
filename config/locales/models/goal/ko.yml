@@ -31,6 +31,8 @@ ko:
             kind:
               locked_while_released: 예비비로 전환하기 전에 이 목표를 다시 열어 주세요.
               locked_once_consumed: 이 목표는 이미 돈을 지출한 것으로 기록되었으므로 예비금이 될 수 없습니다.
+            progress_basis:
+              locked_once_completed: 진행률 기준을 바꾸려면 먼저 이 목표를 다시 열거나 복원하세요.
             target_amount:
               below_consumed: 이 목표가 이미 지출한 것으로 기록된 것보다 낮은 목표를 설정할 수 없습니다.
             currency:

@@ -27,6 +27,9 @@ ko:
       type_interest: 이자
       dividend_requires_security: 배당금을 기록하려면 종목을 지정해야 합니다.
       trade_requires_security: 매수 및 매도 거래에는 종목(티커)이 필요합니다.
+    trade:
+      scheduled: 예약됨
+      scheduled_tooltip: 미래 날짜입니다. 그때까지 잔액에 영향을 주지 않습니다
     header:
       buy: 매수
       sell: 매도
@@ -58,6 +61,9 @@ ko:
       date_label: 날짜
       delete: 삭제
       fee_label: 거래 수수료
+      lot_label: 매도한 로트
+      lot_oldest_first: 오래된 것부터
+      lot_option: "%{date} · %{qty} @ %{price}"
       delete_subtitle: 이 작업은 취소할 수 없습니다.
       delete_title: 매매 내역 삭제
       details: 세부정보

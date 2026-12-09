@@ -56,6 +56,21 @@ ko:
         sso_confirm_button: 연결 해제
         sso_warning_message: 이것이 유일한 로그인 방법입니다. 연결을 끊기 전에 보안 설정에서 비밀번호를 설정해야 합니다.
           그렇지 않으면 계정이 잠길 수 있습니다.
+        compromised_secret_warning:
+          title: 암호화 키가 실제로는 비밀이 아닙니다
+          intro: 이 설치의 암호화 키는 공개적으로 알려진 SECRET_KEY_BASE 값(이 프로젝트의 예제 파일이나 호스팅 가이드에
+            있는 기본값 또는 자리표시자)에서 자동으로 만들어졌습니다. 그 값을 아는 사람은 누구나 같은 암호화 키를 계산할 수 있으므로,
+            이 데이터는 실제로 보호되지 않습니다.
+          generate: 새 SECRET_KEY_BASE를 설정하고 backfill 작업만 실행하지 마세요. 노출된 키로 이미 암호화된
+            데이터가 있으면 backfill은 그 암호문을 실제 평문과 구분하지 못하고 그 위에 다시 암호화해 복구할 수 없게 만듭니다.
+            대신 앱을 멈춘 상태에서 안전하게 교체하세요. bin/rails db:encryption:init로 새 키를 만들어 ACTIVE_RECORD_ENCRYPTION_*
+            변수로 설정한 뒤, 그 명령에만 ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE 환경
+            변수에 지금의 SECRET_KEY_BASE를 넣고 bin/rails "security:backfill_encryption[100,0]"을
+            실행하세요. 그래야 기존 데이터가 계속 복호화되고 새 키로 옮겨집니다. Docker 호스팅 가이드를 참고하세요.
+          settings_secrets: 설정에 저장된 API 키와 토큰은 SECRET_KEY_BASE 자체에서 만든 키로 암호화되며, 이전
+            방식은 이를 다루지 않습니다. SECRET_KEY_BASE를 바꾼 뒤에는 OLD_SECRET_KEY_BASE 환경 변수에 예전
+            값을 넣고 bin/rails "security:rotate_setting_secrets[0]"으로 다시 암호화하세요(Docker
+            호스팅 가이드 참고). 복호화할 수 없다고 보고된 키는 다시 입력하세요.
   webauthn_credentials:
     code_already_used: 해당 코드는 이미 사용되었습니다. 인증 앱의 다음 코드를 기다립니다.
     default_name: 보안 키

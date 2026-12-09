@@ -4,7 +4,22 @@ ko:
     self_hostable:
       redis_configured: 이제 Redis가 올바르게 구성되었습니다! 이제 Sure 애플리케이션을 설정할 수 있습니다.
   shared:
+    ai_turn_on:
+      button: AI 켜기
+      description: "%{feature}은(는) AI를 사용하는데, 지금 AI가 꺼져 있습니다."
+    ai_suggestion_failure:
+      generation_failed: 분석을 완료하지 못했습니다. 입력한 내용은 바뀌지 않았습니다.
     preview: 미리보기
+    exchange_rate_notes:
+      missing:
+        one: "%{currencies}에서 %{currency}(으)로의 환율이 아직 저장되지 않아, 일부 합계에서 %{currencies}
+          금액이 빠질 수 있습니다."
+        other: "%{currencies}에서 %{currency}(으)로의 환율이 아직 저장되지 않아, 일부 합계에서 해당 통화의 금액이
+          빠질 수 있습니다."
+      stale:
+        one: "%{currency}(으)로의 최신 환율이 오래되었습니다: %{rates}. 오늘 합계에 이 환율을 사용합니다."
+        other: "%{currency}(으)로의 최신 환율이 오래되었습니다: %{rates}. 오늘 합계에 이 환율들을 사용합니다."
+      stale_rate: "%{from}(%{date} 기준)"
     dot_separator: "·"
     sync_toast:
       message: 새로운 데이터 사용 가능
@@ -23,6 +38,10 @@ ko:
       operator_subtract: 빼기
       operator_multiply: 곱하기
       operator_divide: 나누기
+      operator_equals: 계산
+      calculator_show: 계산기 보기
+      calculator_hide: 계산기 숨기기
+      expression_placeholder: '예: %{example}'
     exchange_rate_tabs:
       calculate_rate_tab: 환율 계산
       convert_tab: 환율로 변환

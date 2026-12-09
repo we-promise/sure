@@ -116,6 +116,9 @@ ko:
       life_insurance:
         short: 생명보험
         long: 생명보험
+      epf:
+        short: EPF
+        long: 근로자 공제기금(EPF)
       ppf:
         short: PPF
         long: 공적 적립 기금(PPF)
@@ -188,5 +191,7 @@ ko:
     value_tooltip:
       cash: 현금
       holdings: 보유 종목
+      projected: 예상 잔액
+      scheduled: 예약됨
       total: 포트폴리오 잔액
       total_value_tooltip: 전체 포트폴리오 잔액은 증권 계좌의 현금(매매 가능 금액)과 보유 종목의 현재 시장 가치를 합한 금액입니다.

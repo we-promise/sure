@@ -1,6 +1,11 @@
 ---
 ko:
   transactions:
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: 분할 거래 1건을 삭제하지 않았습니다. 일부가 이체로 연결되어 있으니 그 이체를 먼저 제거하세요.
+          other: 분할 거래 %{count}건을 삭제하지 않았습니다. 각각 일부가 이체로 연결되어 있으니 그 이체들을 먼저 제거하세요.
     bulk_updates:
       new:
         cancel: 취소
@@ -12,10 +17,14 @@ ko:
         merchant_prompt: 가맹점을 선택하세요
         name_label: 이름
         name_placeholder: 선택한 거래에 적용될 이름을 입력하세요.
+        no_change: "(변경 없음)"
         none: "(없음)"
         notes_label: 메모
         notes_placeholder: 선택한 거래에 적용될 메모를 입력하세요.
         overview: 개요
+        reconciled_status_hint: 수동으로 입력한 계좌(은행 동기화 없음)에만 적용됩니다.
+        reconciled_status_label: 대사 상태
+        transfer_fields_hint: 이체의 날짜와 가맹점은 바뀌지 않습니다. 카테고리는 허용되는 이체 출금에만 적용됩니다.
         save: 저장
         tags_label: 태그
         transactions_section: 거래 내역
@@ -23,6 +32,7 @@ ko:
     selection_bar:
       duplicate: 중복
       edit: 수정
+      reconcile: 대사
       selected: 선택됨
     form:
       details: 세부정보
@@ -56,6 +66,7 @@ ko:
       submit: 거래 추가
       tag_search_placeholder: 태그 검색 또는 만들기
       tags_label: 태그
+      tags_save_error: 태그를 저장하지 못했습니다. 다시 바꿔서 재시도하거나 페이지를 새로 고치세요.
       transfer: 이체
     create:
       created: 거래가 생성되었습니다.
@@ -172,10 +183,27 @@ ko:
     transfer_match:
       auto_matched: 연결할까요?
       auto_matched_short: 연결할까요?
+      auto_matched_tooltip_html: "%{date} %{account}의 %{amount}. 클릭해서 검토하세요."
+      auto_matched_tooltip_hidden: 볼 수 없는 계좌의 거래입니다.
       confirm_match: 연결 확인
       payment_confirmed: 결제가 확인되었습니다
       reject_match: 연결 거부
       transfer_confirmed: 이체가 확인되었습니다
+    category_provenance:
+      title: 자동 분류
+      assigned: '%{time_ago} 전에 %{source}이(가) "%{category}"(으)로 지정했습니다.'
+      changed_afterwards: 이후 카테고리가 바뀌었습니다.
+      deleted_category: 더 이상 없는 카테고리
+      sources:
+        ai: AI
+        bayes: 로컬 베이즈 분류기
+      labels:
+        ai:
+          current: AI
+          history: AI 기록
+        bayes:
+          current: 베이즈
+          history: 베이즈 기록
     transaction:
       pending: 대기 중
       pending_tooltip: 처리 대기 거래 — 확정 시 변경될 수 있습니다.
@@ -185,18 +213,34 @@ ko:
       potential_duplicate_tooltip: 다른 거래와 중복되었을 수 있습니다.
       review_recommended: 검토
       review_recommended_tooltip: 금액 차이가 큽니다. 중복 여부를 검토하여 확인하는 것이 좋습니다.
+      scheduled: 예약됨
+      scheduled_tooltip: 미래 날짜입니다. 그때까지 잔액에 영향을 주지 않습니다
       split: 분할
       split_tooltip: 이 거래는 여러 항목으로 분할되었습니다.
       split_child_tooltip: 분할 거래의 일부
       transfer_hint: 이체인가요?
       transfer_hint_dismiss: 이체가 아님
       transfer_hint_tooltip: 다른 계좌의 거래가 이 이체의 대응 거래로 보입니다. 클릭하여 연결하세요.
+      view_merchant: 가맹점 보기
     merge_duplicate:
       success: 거래가 성공적으로 병합되었습니다.
       failure: 거래를 병합할 수 없습니다.
     dismiss_duplicate:
       success: 별도의 거래로 보관됨
       failure: 중복된 제안을 닫을 수 없습니다.
+    reconcile:
+      success: "%{status}(으)로 표시했습니다"
+      failure: 대사 상태를 업데이트하지 못했습니다
+      unavailable: 이 가족은 대사 기능이 켜져 있지 않습니다
+      not_manual_account: 대사 상태는 수동으로 입력한 계좌(은행 동기화 없음)에만 적용됩니다
+      statuses:
+        unreconciled: 대사 안 됨
+        cleared: 결제 완료
+        reconciled: 대사 완료
+      badge:
+        unreconciled_tooltip: 아직 명세서와 대조하지 않았습니다. 클릭하면 결제 완료로 표시합니다.
+        cleared_tooltip: 명세서에서 확인했지만 아직 완전히 대사하지 않았습니다. 클릭하면 대사 완료로 표시합니다.
+        reconciled_tooltip: 명세서 기간이 완전히 대사되었습니다. 클릭하면 대사 안 됨으로 되돌립니다.
     pending_duplicate_merge:
       possible_duplicate: 중복되나요?
       possible_duplicate_short: 중복?
@@ -206,6 +250,9 @@ ko:
       reject_title: 별도의 거래로 보관
     summary:
       total_transactions: 총 거래
+      scheduled_count:
+        one: 예약 %{count}건 포함
+        other: 예약 %{count}건 포함
       income: 수입
       expenses: 지출
       inflow: 입금
@@ -272,10 +319,13 @@ ko:
     toggle_recurring_section: 예정된 반복 거래 전환
     search:
       filters:
+        balance_updates: 잔액
         account: 계좌
         date: 날짜
         type: 유형
         status: 상태
+        reconcile_status: 대사
+        reconcile_status_hint: 수동 계좌만 포함됩니다.
         amount: 금액
         category: 카테고리
         tag: 태그
@@ -327,6 +377,11 @@ ko:
         unexpected_error: '변환 중 예상치 못한 오류: %{error}'
     searches:
       filters:
+        balance_updates_filter:
+          always_shown: '다음 설정에 따라 항상 표시됨:'
+          hint: '이 화면에만 적용됩니다. 항상 표시하려면 다음에서 켜세요:'
+          preferences_link: 환경설정
+          show: 동기화된 잔액 업데이트 표시
         account_filter:
           filter_accounts: 계좌 필터링
         category_filter:
@@ -344,6 +399,7 @@ ko:
           less_than: 미만
           placeholder: '0'
         badge:
+          balance_updates: 동기화된 잔액
           expense: 지출
           income: 수입
           on_or_after: "%{date} 또는 그 이후"
@@ -355,6 +411,7 @@ ko:
           ai_history: AI 내역
           attachment_with: 첨부파일 있음
           attachment_without: 첨부 파일 없음
+          budget: '예산: %{name}'
         attachment_filter:
           with: 첨부파일 있음
           without: 첨부 파일 없음
@@ -378,7 +435,9 @@ ko:
         category_filter: 카테고리
         clear_filters: 필터 초기화
         date_filter: 날짜
+        loading: 필터 불러오는 중...
         merchant_filter: 가맹점
+        reconcile_status_filter: 대사
         status_filter: 상태
         tag_filter: 태그
         type_filter: 유형

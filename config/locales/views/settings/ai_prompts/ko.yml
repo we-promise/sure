@@ -28,9 +28,17 @@ ko:
         transaction_categorizer:
           title: 거래 분류기
           subtitle: AI는 정의된 카테고리에 따라 거래를 자동으로 분류합니다.
+          label: 분류 프롬프트
         merchant_detector:
           title: 가맹점 감지기
           subtitle: AI가 가맹점을 식별하고 거래 데이터에 가맹점 정보를 보완합니다.
+          label: 가맹점 감지 프롬프트
+        dropped:
+          title: 프롬프트 재정의 하나를 따로 보관했습니다
+          body: 이제 분류와 가맹점 감지는 어느 제공업체가 실행하든 재정의를 하나씩만 둡니다. 서로 다른 재정의가 두 개 있었으므로,
+            이 설치에서 쓰는 제공업체의 것을 남겼습니다. 다른 하나는 이 페이지를 저장할 때까지 아래에 표시됩니다.
+          categorize_transactions: 다른 분류 재정의
+          detect_merchants: 다른 가맹점 감지 재정의
         insight_dig_in:
           title: 분석 자세히 살펴보기
           subtitle: AI로 분석을 자세히 살펴볼 때 보내는 첫 채팅 메시지

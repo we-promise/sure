@@ -10,6 +10,7 @@ ko:
         last_name: 성
         password: 비밀번호
         password_confirmation: 비밀번호 확인
+        password_challenge: 현재 비밀번호
     errors:
       models:
         user:

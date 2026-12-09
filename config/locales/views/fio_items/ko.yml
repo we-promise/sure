@@ -132,6 +132,7 @@ ko:
       syncing: 동기화 중
       requires_update: 새로운 토큰이 필요합니다
       error: 오류
+      status: "%{timestamp} 전에 동기화됨"
       status_with_summary: "%{timestamp} 전에 동기화됨 · %{summary}"
       status_never: 동기화되지 않음
       delete: 삭제

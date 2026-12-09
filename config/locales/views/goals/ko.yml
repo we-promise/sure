@@ -45,6 +45,9 @@ ko:
           paused:
             one: 1개 일시중지됨
             other: "%{count}개 일시 중지됨"
+          pace_unknown:
+            one: 속도 알 수 없음 1개
+            other: 속도 알 수 없음 %{count}개
         on_track_sub_all_good: 모든 활성 목표가 계획대로 진행 중
         on_track_all_caught_up: 모두 계획에 맞춰 진행 중
       goals_section:
@@ -162,6 +165,7 @@ ko:
         behind_covered: 대기 중인 적립 약정으로 부족액이 충당됩니다
         on_track: "%{date}쯤에 목표에 도달"
         no_target_date: 예상 달성일을 확인하려면 목표일을 설정하세요
+        pace_unknown: 이 계좌들로는 아직 속도를 측정할 수 없습니다. 최근 1년 안의 잔액 업데이트와 1년치 잔액 기록이 필요합니다
       pending_pledge:
         title:
           zero: '대기 중: %{account}에 %{amount} 입금 · 오늘 만료'
@@ -186,6 +190,12 @@ ko:
         to_go: "%{amount} 남음"
         of_target: 목표의
         market_value: 시장 가치 %{amount}
+        basis:
+          balance: 계좌의 현재 가치를 기준으로 계산
+          contributions: 직접 넣은 금액만 계산
+        basis_at_completion:
+          balance: 목표를 달성했을 때의 계좌 가치를 기준으로 계산했습니다
+          contributions: 목표를 달성했을 때까지 직접 넣은 금액만 계산했습니다
         aria_label: 목표 %{percent}% 달성. 목표 %{target} 중 %{amount} 저축.
         aria_label_with_used: 목표 %{percent}% 완료. 이미 사용된 %{used}를 포함하여 %{target}의 %{amount}입니다.
       projection:
@@ -197,6 +207,7 @@ ko:
         reached: 목표를 달성했습니다. 예측이 필요하지 않습니다.
         no_target_date: 목표일이 설정되지 않았습니다. 예상 달성일을 확인하려면 목표일을 설정하세요.
         no_pace: 아직 입금이 없습니다. 예측을 시작하려면 연결된 계좌에 금액을 추가하세요.
+        pace_unknown: 이 계좌들의 기록이 아직 부족해 속도를 측정할 수 없으므로 예측이 없습니다.
         behind: 현재 속도에서는 부족합니다.
         on_track_html: 현재 속도로는 <strong class="text-primary whitespace-nowrap">%{date}</strong>쯤에
           이 목표에 도달하게 됩니다.
@@ -269,6 +280,7 @@ ko:
       reached: 도달함
       completed: 완료됨
       no_target_date: 기한 없음
+      pace_unknown: 속도 알 수 없음
       paused: 일시중지됨
       archived: 보관됨
     empty_state:
@@ -297,6 +309,8 @@ ko:
         other: "%{count}일 남음"
       pace_with_target: "%{avg}/월 · 목표 %{target}/월"
       pace_no_target: "%{avg}/월 평균"
+      pace_unknown_with_target: 속도 알 수 없음 · 목표 월 %{target}
+      pace_unknown: 속도 알 수 없음
       footer_paused: 일시중지됨
       footer_archived: 보관됨
       footer_reserve_intact: 예비비 충족
@@ -317,6 +331,14 @@ ko:
       target_modes:
         fixed: 고정 금액
         months_of_expenses: 지출 개월 수
+      progress_basis_locked: 이 목표의 진행률은 달성 시점에 고정되었습니다. 반영 기준을 바꾸려면 목표를 다시 열거나 복원하세요.
+      progress_bases:
+        balance:
+          label: 계좌의 현재 가치
+          hint: 시장 가치입니다. 투자 손익도 목표에 반영됩니다.
+        contributions:
+          label: 직접 넣은 금액만
+          hint: 순납입액입니다. 시장 손익은 제외됩니다.
       kinds:
         one_off:
           hint: 목적에 맞게 저축하고 사용한 후 종료하세요.
@@ -353,6 +375,7 @@ ko:
         notes: 메모(선택사항)
         notes_placeholder: 미래의 당신을 위한 알림…
         funding_accounts: 자금 계좌
+        progress_basis: 목표에 반영할 금액
         funding_accounts_hint: 이 목표의 잔액은 해당 계좌들의 잔액 또는 배정된 금액입니다.
         whole_balance: '공백: 전체 잔액'
         earmark_for: "%{account}에 대한 배정 금액"

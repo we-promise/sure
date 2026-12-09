@@ -7,18 +7,23 @@ ko:
         환율을 추가하거나 기존 결제 연결을 먼저 제거하세요.
       over_allocated: "%{amount} 할당은 거래의 남은 %{capacity} %{currency}를 초과합니다."
       entry_exhausted: 이 거래 금액 전액이 이미 다른 납부 예정 건에 적용되었습니다.
+      split_counterpart_allocated: 이 거래는 분할되었고, 원래 결제나 분할된 항목 중 하나가 이미 청구서에 적용되어 있습니다
       already_allocated: 이 거래는 이미 이 청구서에 적용되었습니다.
       exceeds_remaining: "%{amount}는 이 사이클에 남은 %{remaining}를 초과합니다."
   activerecord:
     attributes:
       recurring_transaction:
         payment_url: 결제 링크
+        bank_reference: 은행 참조
         frequency_interval: 반복 주기
     errors:
       models:
         recurring_transaction:
           merchant_or_name_required: 가맹점 또는 이름이 있어야 합니다.
           attributes:
+            bank_reference:
+              needs_account_and_expense: 계좌가 지정된 지출 청구서에서만 쓸 수 있습니다. 해당 계좌의 결제와 대조하기
+                때문입니다
             payment_url:
               invalid_scheme: 유효한 http:// 또는 https:// 주소여야 합니다.
             anchor_date:

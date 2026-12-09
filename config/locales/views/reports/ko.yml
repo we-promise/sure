@@ -6,12 +6,25 @@ ko:
       subtitle: 재무 건전성에 대한 종합 분석
       export: CSV 내보내기
       print_report: 보고서 인쇄
+      tag_filter:
+        all: 모든 태그
+        selected:
+          one: 태그 %{count}개
+          other: 태그 %{count}개
+        search: 태그 검색
+        apply: 적용
+      section_aria: "%{title} 섹션. Enter나 Space를 눌러 잡은 뒤 화살표 키로 순서를 바꾸세요."
       sections_aria: 보고서 섹션
+      built_at: "%{time} 전 업데이트"
+      updating: 백그라운드에서 업데이트 중
+      refresh: 새로 고침
       periods:
         monthly: 매월
         quarterly: 분기마다
         ytd: 연간 누계
         last_6_months: 지난 6개월
+        last_12_months: 최근 12개월
+        all_time: 전체 기간
         custom: 맞춤 범위
       date_range:
         from: 시작
@@ -26,6 +39,8 @@ ko:
         ytd: "%{year}년 누계"
         past_year: "%{year}"
         last_6_months: "%{start} – %{end}"
+        last_12_months: "%{start} – %{end}"
+        all_time: "%{start} – %{end}"
       period_picker:
         quarter: "%{year}년 %{quarter}분기"
         ytd: "%{year}년 누계"
@@ -58,6 +73,25 @@ ko:
         over: 예산 초과
     trends:
       title: 동향 및 분석
+      category_trend:
+        title: 카테고리 추세
+        subtitle: 선택한 카테고리의 월별 또는 연도별 합계(환불 차감)입니다.
+        filtered_by_tags: 태그로 필터링됨
+        select: 카테고리 선택
+        selected:
+          one: 카테고리 %{count}개
+          other: 카테고리 %{count}개
+        search: 카테고리 검색
+        apply: 적용
+        clear: 지우기
+        month: 월
+        year: 연
+        granularity_aria: 추세 단위
+        data_table: 데이터 표 보기
+        data_table_caption: 기간별 추세 값
+        data_table_period: 기간
+        no_data: 추세를 보려면 더 긴 기간을 선택하세요.
+        prompt: 추세를 볼 카테고리를 선택하세요.
       monthly_breakdown: 월간 분석
       month: 월
       income: 수입
@@ -85,6 +119,14 @@ ko:
       description: 거래를 추가하거나 계좌를 연결하여 재무 현황을 추적하고 종합 보고서를 확인하세요.
       add_transaction: 거래 추가
       add_account: 계좌 추가
+    biggest_expenses:
+      title: 가장 큰 지출
+      one_time: 일회성
+      limit_aria: 표시할 지출 수
+      table:
+        name: 이름
+        category: 카테고리
+        amount: 금액
     transactions_breakdown:
       title: 거래 내역 분석
       no_transactions: 선택한 기간과 필터에 해당하는 거래 내역이 없습니다.
@@ -186,6 +228,9 @@ ko:
       realized_gains: 실현 이익
       total_gains: 총 이익
       taxable_realized_note: 이러한 이익에는 세금이 부과될 수 있습니다.
+      unconverted_note:
+        one: "%{currency} 환율이 없어 수익 %{count}건이 포함되지 않았습니다"
+        other: "%{currency} 환율이 없어 수익 %{count}건이 포함되지 않았습니다"
       no_data: "-"
       view_details: 세부정보 보기
       holdings_count:
@@ -212,7 +257,7 @@ ko:
       step1: 설정 → API 키로 이동
       step2: '"읽기" 권한으로 새 API 키를 생성합니다.'
       step3: API 키 복사
-      step4: "이 URL에 &api_key=YOUR_KEY로 추가하세요." # pipelock:ignore
+      step4: 이 URL에 &api_key=YOUR_KEY로 추가하세요. # pipelock:ignore
       example: 예
       then_use: 그런 다음 Google 스프레드시트에서 =IMPORTDATA()와 함께 전체 URL을 사용하세요.
       go_to_api_keys: API 키로 이동
@@ -267,3 +312,11 @@ ko:
         amount: 금액
         percent: "%"
         more_categories: "+ 카테고리 %{count}개 더"
+      biggest_expenses:
+        title: 가장 큰 지출
+        date: 날짜
+        name: 이름
+        category: 카테고리
+        account: 계좌
+        amount: 금액
+        one_time: 일회성

@@ -41,6 +41,7 @@ ko:
       description: 이 거래에 대한 분할 항목을 수정합니다.
       submit: 분할 업데이트
       not_split: 이 거래는 분할되어 있지 않습니다.
+      part_transferred: 이 분할 거래의 일부가 이체로 연결되어 있습니다. 분할을 편집하거나 해제하기 전에 그 이체를 먼저 제거하세요.
     update:
       success: 분할이 성공적으로 업데이트되었습니다.
     child:

@@ -46,6 +46,7 @@ ko:
       to: 입금 계좌
       date: 날짜
       transfer_amount: 이체금액
+      transaction: 거래
       total: 합계
       bank_charges: 은행 수수료
       source_fee: 출금 측 수수료
@@ -53,4 +54,6 @@ ko:
       category: 카테고리
       uncategorized: 미분류
     update:
+      busy: 이 이체를 다른 곳에서 업데이트하고 있어 아무것도 저장하지 않았습니다. 다시 시도하세요.
+      removed: 이 이체가 교체되거나 삭제되어 변경 사항을 저장하지 않았습니다.
       success: 이체가 업데이트되었습니다.

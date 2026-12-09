@@ -18,9 +18,12 @@ ko:
     destroy:
       success: SimpleFIN 연결이 제거됩니다
     update:
+      success: SimpleFIN 연결을 업데이트했습니다! 계좌를 다시 연결하는 중입니다.
       errors:
+        blank_token: SimpleFIN 설정 토큰을 입력하세요.
         invalid_token: 잘못된 설정 토큰입니다. SimpleFIN Bridge에서 전체 토큰을 복사했는지 확인하세요.
         token_compromised: 설정 토큰이 유출되었거나 만료되었거나 이미 사용되었을 수 있습니다. 새 토큰을 만드세요.
+        update_failed: '연결을 업데이트하지 못했습니다: %{message}'
         unexpected: 예상치 못한 오류가 발생했습니다. 다시 시도해 주세요.
     edit:
       setup_token:

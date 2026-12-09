@@ -69,9 +69,13 @@ ko:
           no_payoff: 현재 상환액으로는 상환 불가
           aria_description: 대출 잔액 차트. 기록된 잔액 %{current_balance}. 원래 예정된 완납일 %{scheduled_payoff_date}.
             오늘 잔액 기준 예상 완납일 %{projected_payoff_date}.
+          aria_extra_payoff: 추가 상환을 반영한 예상 상환 완료일은 %{date}입니다.
+          extra: 추가 상환 반영
           aria_actual_history_starts: 기록된 잔액 내역은 %{date}로 시작됩니다.
           aria_interest_share: 첫해 상환 기간 동안 지불된 금액의 약 %{first}%는 이자입니다. 마지막 해에는 약 %{last}%입니다.
           aria_interest_share_overall: 모든 상환금에 걸쳐 지불된 금액의 약 %{share}%가 이자입니다.
+          aria_composition: 각 예정 납부액의 툴팁에서 %{principal}과(와) %{interest}(으)로 나눠 보여
+            줍니다.
           interest_share: 이자 비중
           principal_share: 원금 비중
           projected_payoff: 예상 완납일
@@ -85,6 +89,11 @@ ko:
             해당 날짜까지 일정보다 앞선 것으로, 늦게 반영된 상환금은 뒤처진 것으로 표시됩니다.
           legend: 차트 시리즈
           since_start: 대출이 시작된 이후로
+        net_contributions:
+          difference: 차이
+          incomplete: 순납입액이 불완전할 수 있습니다. 입금이나 출금 중 가치를 산정하지 못한 항목이 있습니다.
+          label: 순납입액
+          legend: 차트 계열
         no_data_available: 사용 가능한 데이터가 없습니다.
         title:
           balance: 잔액
@@ -106,6 +115,8 @@ ko:
       activity_date:
         balance_tooltip: 모든 거래 및 조정이 완료된 당일 잔액
         no_balance_data: 이 날짜에는 잔액 데이터가 없습니다.
+        projected: 예상
+        projected_balance_tooltip: '추정치: 현재 잔액에 이 날짜까지 예약된 항목을 더한 값'
   ds:
     alert:
       variants:

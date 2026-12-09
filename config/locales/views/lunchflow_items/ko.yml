@@ -1,6 +1,39 @@
 ---
 ko:
   lunchflow_items:
+    default_connection_name: Lunch Flow 연결
+    errors:
+      unexpected_error: 예기치 않은 오류가 발생했습니다. 나중에 다시 시도하세요.
+    provider_connection:
+      default_description: Lunch Flow로 은행에 연결
+      default_name: Lunch Flow
+      description: "%{name}(으)로 연결"
+      name: Lunch Flow - %{name}
+    syncer:
+      balances_failed: '잔액을 새로 고치지 못한 계좌: %{count}개'
+      account_processing_failed:
+        one: Lunch Flow 계좌 %{count}개를 처리하는 중 실패했습니다.
+        other: Lunch Flow 계좌 %{count}개를 처리하는 중 실패했습니다.
+      account_sync_failed:
+        one: Lunch Flow 계좌 %{count}개의 동기화를 예약하지 못했습니다.
+        other: Lunch Flow 계좌 %{count}개의 동기화를 예약하지 못했습니다.
+      accounts_need_setup:
+        one: 계좌 %{count}개를 설정해야 합니다...
+        other: 계좌 %{count}개를 설정해야 합니다...
+      calculating_balances: 잔액 계산 중...
+      checking_account_configuration: 계좌 설정 확인 중...
+      credentials_invalid: Lunch Flow API 키 또는 계좌 권한이 올바르지 않습니다
+      failed: 동기화에 실패했습니다. 다시 시도하거나 지원팀에 문의하세요.
+      import_failed: Lunch Flow 가져오기에 실패했습니다.
+      importing_accounts: Lunchflow에서 계좌를 가져오는 중...
+      processing_transactions: 거래와 보유 종목 처리 중...
+      accounts_failed:
+        one: 'Lunchflow 가져오기: 계좌 %{count}개를 업데이트하지 못했습니다'
+        other: 'Lunchflow 가져오기: 계좌 %{count}개를 업데이트하지 못했습니다'
+      import_failed_with_error: 'Lunchflow 가져오기: %{error}'
+      transactions_failed:
+        one: 'Lunchflow 가져오기: 계좌 %{count}개의 거래를 가져오지 못했습니다'
+        other: 'Lunchflow 가져오기: 계좌 %{count}개의 거래를 가져오지 못했습니다'
     api_error:
       title: Lunch Flow 연결 오류
       unable_to_connect: Lunch Flow에 연결할 수 없습니다
@@ -42,12 +75,15 @@ ko:
       invalid_account_names:
         one: 이름이 비어 있는 계좌는 연결할 수 없습니다.
         other: 이름이 비어 있는 계좌 %{count}개는 연결할 수 없습니다.
+      invalid_account_type: 지원하지 않는 Lunch Flow 계좌 유형입니다
       link_failed: 계좌를 연결하지 못했습니다.
       no_accounts_selected: 계좌를 하나 이상 선택하세요.
+      no_api_token: Lunch Flow API 키가 설정되지 않았습니다. 설정에서 구성하세요.
       partial_invalid: 계좌 %{created_count}개를 연결했습니다. %{already_linked_count}개는 이미
         연결되어 있으며, %{invalid_count}개는 이름이 올바르지 않습니다.
       partial_success: '계좌 %{created_count}개를 연결했습니다. %{already_linked_count}개는 이미
         연결되어 있습니다: %{already_linked_names}'
+      select_connection: 계좌를 연결하기 전에 Lunch Flow 연결을 선택하세요.
       success:
         one: 계좌 %{count}개를 연결했습니다
         other: 계좌 %{count}개를 연결했습니다
@@ -88,8 +124,12 @@ ko:
       description: "%{product_name} 계정에 연결할 계좌를 선택하세요."
       link_accounts: 선택한 계좌 연결
       no_accounts_found: 계좌를 찾을 수 없습니다. API 키 구성을 확인하세요.
+      no_api_token: Lunch Flow API 키가 설정되지 않았습니다. 설정에서 구성하세요.
+      no_credentials_configured: 먼저 제공업체 설정에서 Lunch Flow API 키를 구성하세요.
       no_name_placeholder: "(이름 없음)"
+      select_connection: 제공업체 설정에서 Lunch Flow 연결을 선택하세요.
       title: Lunch Flow 계좌 선택
+      unexpected_error: 예기치 않은 오류가 발생했습니다. 나중에 다시 시도하세요.
     select_existing_account:
       account_already_linked: 이 계좌는 이미 제공업체에 연결되어 있습니다.
       all_accounts_already_linked: 모든 Lunch Flow 계좌가 이미 연결되어 있습니다.
@@ -99,13 +139,22 @@ ko:
       description: 이 계좌와 연결할 Lunch Flow 계좌를 선택하세요. 거래는 자동으로 동기화되고 중복 제거됩니다.
       link_account: 계좌 연결
       no_account_specified: 지정된 계좌가 없습니다.
+      no_api_token: Lunch Flow API 키가 설정되지 않았습니다. 설정에서 구성하세요.
+      no_credentials_configured: 먼저 제공업체 설정에서 Lunch Flow API 키를 구성하세요.
       no_name_placeholder: "(이름 없음)"
+      select_connection: 제공업체 설정에서 Lunch Flow 연결을 선택하세요.
       title: "%{account_name}를 Lunch Flow와 연결"
+      unexpected_error: 예기치 않은 오류가 발생했습니다. 나중에 다시 시도하세요.
     link_existing_account:
       account_already_linked: 이 계좌는 이미 제공업체에 연결되어 있습니다.
       api_error: 'API 오류: %{message}'
       invalid_account_name: 이름이 비어 있는 계좌는 연결할 수 없습니다.
       missing_parameters: 필수 매개변수가 누락되었습니다.
+      no_account_specified: 계좌가 지정되지 않았습니다
+      no_api_token: Lunch Flow API 키가 설정되지 않았습니다. 설정에서 구성하세요.
+      provider_account_already_linked: 이 Lunch Flow 계좌는 이미 다른 계좌에 연결되어 있습니다
+      provider_account_not_found: Lunch Flow 계좌를 찾을 수 없습니다
+      select_connection: 계좌를 연결하기 전에 Lunch Flow 연결을 선택하세요.
       success: "%{account_name}를 Lunch Flow와 성공적으로 연결했습니다."
     setup_accounts:
       account_type_label: '계좌 유형:'
@@ -113,6 +162,7 @@ ko:
       api_error: 'API 오류: %{message}'
       fetch_failed: 계좌를 가져오지 못했습니다.
       no_accounts_to_setup: 설정할 계좌가 없습니다
+      no_api_token: Lunch Flow API 키가 설정되지 않았습니다. 연결 설정을 확인하세요.
       page_title: Lunch Flow 계좌 설정
       account_types:
         skip: 이 계좌 건너뛰기
@@ -169,7 +219,10 @@ ko:
     complete_account_setup:
       all_skipped: 모든 계좌를 건너뛰었습니다. 생성된 계좌가 없습니다.
       creation_failed: '계좌 생성 실패: %{error}'
+      creation_failed_count: 계좌 %{count}개를 만들지 못했습니다.
       no_accounts: 설정할 계좌가 없습니다.
+      partial_skipped: 계좌 %{created_count}개를 만들었고, %{skipped_count}개는 건너뛰었습니다.
+      partial_success: 계좌 %{created_count}개를 만들었지만 %{failed_count}개는 실패했습니다.
       success: 계좌 %{count}개를 생성했습니다.
       unexpected_error: 예상치 못한 오류가 발생했습니다.
     sync:

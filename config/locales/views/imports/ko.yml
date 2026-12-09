@@ -25,6 +25,18 @@ ko:
         split_warning_description: 이 QIF 파일에는 분할 거래가 포함되어 있습니다. 가져오기 전에 아래에서 감지된 분할
           카테고리와 태그를 검토하세요.
         split_badge: 분할
+        selection_list_changed_title: 카테고리와 태그가 바뀌었습니다
+        selection_list_changed_description: 새 날짜 형식으로 읽으니 파일에 다른 카테고리나 태그가 들어 있습니다.
+          아래 선택을 검토하세요. 모든 항목이 다시 선택되었습니다.
+        unknown_account_type_name: "“%{type}”"
+        unknown_account_type_title:
+          one: 알 수 없는 계좌 유형
+          other: 알 수 없는 계좌 유형
+        unknown_account_type_description:
+          one: 이 QIF 파일에는 %{product_name}이(가) 알지 못하는 계좌 유형 %{types}이(가) 있습니다. 해당 거래는
+            은행 계좌처럼 가져옵니다.
+          other: 이 QIF 파일에는 %{product_name}이(가) 알지 못하는 계좌 유형 %{types}이(가) 있습니다. 해당
+            거래는 은행 계좌처럼 가져옵니다.
         empty_state_primary: 이 QIF 파일에는 카테고리나 태그가 없습니다.
         empty_state_secondary: 모든 거래는 카테고리나 태그 없이 가져옵니다.
         submit: 계속 검토하기
@@ -42,6 +54,44 @@ ko:
     configurations:
       update:
         success: 가져오기가 성공적으로 구성되었습니다.
+        monarch_success: 계좌 선택을 저장했습니다.
+      monarch:
+        title: Monarch 계좌를 하나씩 확인하세요
+        description: 각 계좌를 어디로 가져올지, 어떤 유형인지, 무엇을 가져올지 선택하세요.
+        help_title: 각 선택 항목의 동작
+        help_account: 원하는 이름의 새 계좌로 가져오거나, 수동 계좌 중 하나로 가져올 수 있습니다. 기존 계좌는 이름, 유형,
+          자체 항목을 그대로 유지하며, 시작 잔액이 Monarch 기록 기간 안에 있으면 Monarch 기록의 시작 시점으로 옮겨집니다.
+          상태는 선택한 상태를 따릅니다. 보유 종목이나 거래 내역이 있는 계좌로는 가져올 수 없습니다.
+        help_closed: 해지한 계좌는 상태를 해지됨으로 바꾸세요. 마지막 Monarch 잔액 다음 날 0이 되고 현재 잔액에서는 숨겨지지만,
+          순자산 기록에는 남습니다. 비활성으로 표시된 계좌는 최근 %{days}일 동안 활동이 없었다는 뜻이며, 꼭 해지되었다는 뜻은 아닙니다.
+        help_transactions: 계좌의 잔액 기록만 가져오려면 거래를 끄세요.
+        help_balance: 오늘 잔액은 Monarch의 최신 잔액으로 시작합니다. 오래된 값이면 바꾸세요. 바꾼 값은 오늘 잔액으로 기록됩니다.
+          카드와 대출의 갚을 금액은 양수로 입력하세요.
+        table_label: Monarch 계좌
+        import_column: 가져오기
+        account_column: 계좌 이름
+        destination_column: 가져올 위치
+        type_column: 유형
+        status_column: 상태
+        status_open: 사용 중
+        status_closed: 해지됨
+        toggle_all_label: 모든 계좌의 %{column}
+        transactions_column: 거래
+        balance_column: 오늘 잔액
+        import_label: "%{name} 가져오기"
+        destination_label: "%{name}을(를) 가져올 위치"
+        name_label: Sure에서 쓸 %{name}의 이름
+        monarch_name: 'Monarch 이름: %{name}'
+        type_label: "%{name}의 유형"
+        status_label: "%{name} 사용 중"
+        transactions_label: "%{name}의 거래 가져오기"
+        balance_label: "%{name}의 오늘 잔액"
+        new_account: 새 계좌
+        inactive: 비활성
+        last_activity: 마지막 활동 %{date}
+        no_activity: 활동 없음
+        no_transactions: 없음
+        submit: 가져오기 검토
       account_import:
         leave_empty: 비워두세요
         default: 기본값
@@ -100,6 +150,10 @@ ko:
         price_label: 가격
         account_label: 계좌
         name_label: 이름
+        activity_label: 활동 유형
+        amount_label: 금액
+        activity_hint: Dividend, Interest, Fee로 표시된 행은 금액 열을 값으로 가져옵니다. Buy와 Sell
+          행은 계속 수량과 가격을 쓰며, 라벨이 방향을 정합니다. 수량 부호 설정은 활동 라벨이 없는 행에만 적용됩니다.
         note_label: 메모
         no_security_provider_warning: 종목 시세 제공업체가 설정되지 않았습니다. 매매 내역 가져오기는 가능하지만 Sure에서
           과거 시세를 채워 넣을 수 없습니다. 설정에서 시세 제공업체를 구성하세요.
@@ -199,12 +253,30 @@ ko:
           태그를 추가하거나 분류되지 않은 상태로 둘 수도 있습니다.
         tag_mapping_title: 태그 할당
     uploads:
+      sample_csv:
+        unavailable: 이 가져오기 유형에는 샘플 CSV가 없습니다.
       handle_qif_upload:
         qif_uploaded: QIF 파일이 성공적으로 업로드되었습니다.
         qif_account_required: QIF 가져오기에 사용할 계좌를 선택하세요.
       update:
         qif_uploaded: QIF 파일이 성공적으로 업로드되었습니다.
+        qif_account_required: QIF 가져오기에 사용할 계좌를 선택하세요
+        monarch_uploaded: Monarch 내보내기 파일을 업로드했습니다.
+        monarch_balances_required: Monarch 잔액 내보내기 파일을 선택하세요.
       show:
+        monarch_title: Monarch 내보내기 파일 업로드
+        monarch_description: Monarch의 계좌, 거래, 잔액 기록을 가져옵니다.
+        monarch_export_title: Monarch에서 데이터 내려받기
+        monarch_export_step_settings_html: 웹에서 Monarch에 로그인하고 %{link}을(를) 엽니다.
+        monarch_export_settings_link: 설정 → 데이터
+        monarch_export_step_download: 거래 내역과 계좌 잔액 기록을 각각 CSV 파일로 내려받습니다.
+        monarch_export_step_upload: 아래에서 파일을 선택합니다.
+        monarch_export_help_html: Monarch의 %{link}에서 각 내려받기 방법을 설명합니다.
+        monarch_export_help_link: 도움말 문서
+        monarch_balances_label: 잔액 내보내기
+        monarch_transactions_label: 거래 내보내기
+        monarch_transactions_hint: 잔액 기록만 가져오려면 거래 내보내기 파일을 비워 두세요.
+        monarch_upload_button: 내보내기 파일 업로드
         csv_invalid: 헤더와 하나 이상의 데이터 행이 있는 유효한 CSV여야 합니다.
         drop_csv_title: 업로드하려면 CSV를 드롭하세요.
         drop_csv_subtitle: 파일이 자동으로 업로드됩니다.
@@ -243,6 +315,8 @@ ko:
         hint_html: 데이터 내보내기 ZIP에서 <strong>all.ndjson</strong> 파일을 업로드합니다.
         ndjson_invalid: 하나 이상의 레코드가 있는 유효한 NDJSON이어야 합니다.
   imports:
+    configuration_locked: 이 가져오기의 데이터는 이미 Sure에 들어가 있어 파일과 선택을 바꿀 수 없습니다. 다시 시도해 완료하거나,
+      삭제하고 처음부터 시작하세요.
     mapping_labels:
       account_type: 계좌 유형
       account: 계좌
@@ -303,6 +377,8 @@ ko:
       invalid_account: 계좌를 찾을 수 없습니다.
     publish:
       started: 가져오기가 백그라운드에서 시작되었습니다.
+      enqueue_failed: 가져오기를 대기열에 넣지 못했습니다. 아무것도 게시되지 않았으니 다시 시도하세요.
+      already_claimed: 이 가져오기는 이미 처리 중입니다. 잠시 후 다시 확인하세요.
       max_rows_exceeded: 가져오기가 %{max}의 최대 행 수를 초과합니다.
       guest_new_categories_or_tags: 게스트는 카테고리나 태그를 생성할 수 없습니다. 기존 항목에 매핑하거나 비워 둡니다.
     revert:
@@ -358,6 +434,7 @@ ko:
       mint_import: Mint 가져오기
       actual_import: Actual 가져오기
       ynab_import: YNAB 가져오기
+      monarch_import: Monarch 가져오기
       qif_import: QIF 가져오기
       category_import: 카테고리 가져오기
       rule_import: 규칙 가져오기
@@ -367,6 +444,7 @@ ko:
       sure_import: Sure 가져오기
     steps:
       upload: 업로드
+      accounts: 계좌
       configure: 구성
       clean: 정리
       map: 연결
@@ -404,6 +482,7 @@ ko:
         status:
           in_progress: 진행 중
           uploading: 행 처리 중
+          cancelled: 중지됨
           reverting: 되돌리기
           revert_failed: 되돌리기 실패
           complete: 완료
@@ -422,6 +501,7 @@ ko:
       tab_financial_tools: 금융 도구 및 파일
       tab_raw_data: 원시 데이터
       import_ynab: YNAB에서 가져오기
+      import_monarch: Monarch에서 가져오기
       import_accounts: 계좌 가져오기
       import_categories: 카테고리 가져오기
       import_merchants: 가맹점 가져오기
@@ -436,6 +516,8 @@ ko:
       import_file: 문서 가져오기
       import_file_description: PDF 및 검색 가능한 파일 업로드를 위한 AI 기반 분석
       requires_account: 이 옵션을 사용하려면 먼저 계좌를 가져오세요.
+      failed_documents_title: 일부 문서를 색인하지 못했습니다
+      failed_documents_description: 이 문서들은 검색되지 않습니다. 다시 시도하려면 다시 업로드하세요.
       resume: "%{type} 재개"
       sources: 출처
       title: 새로운 가져오기
@@ -461,6 +543,31 @@ ko:
       finalize_mappings: 계속하기 전에 매핑을 마무리하세요.
     ready:
       description: 다음은 이 가져오기를 게시하면 계정에 추가될 새 항목에 대한 요약입니다.
+      monarch_existing_names_title: 같은 이름의 계좌가 이미 있습니다
+      monarch_existing_names_description: "%{names} 계좌가 이미 있습니다. 게시하면 그 옆에 새 계좌가 만들어집니다.
+        기존 계좌로 가져오려면 계좌 단계에서 선택하세요."
+      monarch_conflicts_title: 일부 기존 잔액이 Monarch와 다릅니다
+      monarch_conflicts_description:
+        one: 1일 동안, 가져올 계좌에 Monarch와 다른 잔액 업데이트가 이미 있습니다. 기존 값을 유지합니다.
+        other: "%{count}일 동안, 가져올 계좌에 Monarch와 다른 잔액 업데이트가 이미 있습니다. 기존 값을 유지합니다."
+      monarch_overlap_title: 같은 기간의 기존 거래
+      monarch_overlap_description:
+        one: 가져올 계좌의 Monarch 기록 기간 안에 Monarch 거래와 일치하지 않는 기존 거래가 1건 있습니다. 이 거래는 유지되며
+          잔액에 반영됩니다.
+        other: 가져올 계좌의 Monarch 기록 기간 안에 Monarch 거래와 일치하지 않는 기존 거래가 %{count}건 있습니다.
+          이 거래들은 유지되며 잔액에 반영됩니다.
+      monarch_duplicates_title: 이미 Sure에 있는 거래는 건너뜁니다
+      monarch_duplicates_description:
+        one: Monarch 거래 1건이 이전 가져오기로 들어왔거나 날짜와 금액이 같아 이미 대상 계좌에 있으므로 건너뜁니다.
+        other: Monarch 거래 %{count}건이 이전 가져오기로 들어왔거나 날짜와 금액이 같아 이미 대상 계좌에 있으므로 건너뜁니다.
+      monarch_kept_title: 일부 시작 잔액은 수정한 값 그대로 두었습니다
+      monarch_kept_description: 가져오기 후에 %{names}의 시작 잔액이 바뀌어서, 가져오기를 취소해도 복원하지 않았습니다.
+        다시 가져오기 전에 확인하세요.
+      monarch_opening_title: 시작 잔액이 옮겨집니다
+      monarch_opening_description:
+        one: 기존 계좌 1개의 시작 잔액이 Monarch 기록의 시작 시점으로 옮겨집니다. 가져오기를 취소하면 원래대로 돌아갑니다.
+        other: 기존 계좌 %{count}개의 시작 잔액이 Monarch 기록의 시작 시점으로 옮겨집니다. 가져오기를 취소하면 원래대로
+          돌아갑니다.
       title: 가져오기 데이터 확인
       summary_item_label: 품목
       summary_count_label: 개수
@@ -503,6 +610,7 @@ ko:
         수 있습니다.
       presumed_lost: 백그라운드 작업이 손실된 것으로 추정된 후 실패로 표시됩니다. 가져온 데이터가 롤백되었습니다. 안전하게 다시
         시도할 수 있습니다.
+      blank_dates: 게시하기 전에 모든 행에 날짜를 입력하세요.
     document_types:
       bank_statement: 은행 명세서
       credit_card_statement: 신용카드 명세서
@@ -516,6 +624,8 @@ ko:
       processing_description: AI를 이용해 문서를 분석하고 있습니다. 잠시 시간이 걸릴 수 있습니다. 분석이 완료되면 이메일을
         받게 됩니다.
       check_status: 상태 확인
+      stop: 중지
+      stopped_title: 처리를 중지했습니다
       back_to_dashboard: 대시보드로 돌아가기
       failed_title: 처리 실패
       failed_description: PDF 문서를 처리할 수 없습니다. 다시 시도하거나 지원팀에 문의하세요.
@@ -532,6 +642,62 @@ ko:
       unknown_state_description: 가져오기가 예상치 못한 상태입니다. 가져오기 목록으로 돌아가세요.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: '처리 실패: %{error}'
+      account_errors:
+        no_credit: AI 제공업체 계정에 남은 크레딧이 없습니다.
+        unauthorized: AI 제공업체가 API 키를 거부했습니다.
+        rate_limited: AI 제공업체가 계정의 요청 속도를 제한하고 있습니다.
+        model_missing: AI 제공업체에 설정된 모델이 없습니다.
+      errors:
+        unavailable:
+          default: 이 인스턴스에 설정된 모델 중 이 PDF를 읽을 수 있는 모델이 없습니다.
+          not_configured: PDF 가져오기에는 AI 제공업체가 필요합니다. 관리자에게 설정을 요청하세요.
+          capability_missing: 이 인스턴스에 설정된 AI 모델은 문서를 읽을 수 없습니다.
+          no_text_layer: 이 PDF는 텍스트가 없는 스캔본이라 텍스트로 읽을 수 없습니다. 여기 설정된 모델이 스캔 페이지를 읽을
+            수 있다면 자동, 이미지 또는 OCR로 읽으세요.
+          needs_documents: 여기 설정된 AI 모델은 PDF 파일 자체를 읽을 수 없습니다. 텍스트나 이미지로 읽으세요.
+          needs_vision: 여기 설정된 AI 모델은 페이지 이미지를 읽을 수 없습니다. 텍스트로 읽으세요.
+          needs_ocr_route: 이 인스턴스에는 OCR 모델이 설정되어 있지 않습니다.
+          too_large: 이 PDF는 AI 제공업체가 한 파일로 받는 크기를 넘습니다. 더 작은 파일로 나누거나 텍스트나 이미지로 읽으세요.
+          page_too_large: 이 PDF의 한 페이지가 너무 커서 이미지로 읽을 수 없습니다. 페이지 크기를 줄여 PDF를 저장한
+            뒤 다시 업로드하세요.
+          missing_binary: 이 서버는 PDF 페이지를 이미지로 바꿀 수 없습니다. pdftoppm(poppler-utils)이
+            설치되어 있지 않습니다. 관리자에게 설치를 요청하세요.
+          render_failed: 이 서버에서 PDF 페이지를 이미지로 바꾸지 못했습니다. 다시 시도하거나 관리자에게 로그 확인을 요청하세요.
+          unreadable: 이 파일을 PDF로 열 수 없습니다.
+          invalid_output: 여기 설정된 AI 모델이 응답했지만, Sure가 명세서로 읽을 수 있는 형식이 아닙니다. 다른 방식으로
+            읽거나 JSON 지시를 잘 따르는 모델을 사용하세요.
+      read_as:
+        label: PDF 읽기 방식
+        options:
+          auto: 자동
+          pdf: PDF
+          images: 이미지
+          ocr: OCR
+          text: 텍스트
+        unavailable: "%{option}(%{reason})"
+        reasons:
+          needs_documents: PDF를 읽는 모델 필요
+          needs_vision: 비전 모델 필요
+          needs_ocr_route: OCR 모델 필요
+      reread:
+        label: 다시 읽을 방식
+        submit: 다시 읽기
+        success: 명세서를 다시 읽는 중입니다.
+        enqueue_failed: 다시 읽기를 대기열에 넣지 못해 현재 결과를 유지했습니다. 다시 시도하세요.
+        not_allowed: 거래를 게시한 가져오기는 다시 읽을 수 없습니다.
+      review_flag:
+        title: 게시하기 전에 이 거래들을 확인하세요
+        description: 명세서를 %{way}(으)로 읽었는데 추출 결과가 아래 검사를 통과하지 못해, 일부 행이 틀렸거나 빠졌을 수
+          있습니다.
+        checks:
+          balances: 명세서의 시작 잔액과 마감 잔액을 찾지 못해 거래를 대조할 수 없었습니다.
+          reconciles: 시작 잔액에 모든 거래를 더해도 마감 잔액이 되지 않습니다.
+          amounts_in_source: 일부 금액이 명세서 텍스트에 없습니다.
+          dates_anchored: 많은 날짜가 금액 옆에 인쇄된 날짜와 맞지 않습니다.
+          complete: 일부 페이지를 읽지 못해 거래가 빠졌을 수 있습니다.
+        confirm_title: 검사를 통과하지 못한 거래를 게시할까요?
+        confirm_body: 일부 행이 틀렸거나 빠졌을 수 있습니다. 먼저 검토하거나 다른 방식으로 명세서를 다시 읽으세요.
+        confirm_button: 그래도 게시
       ready_for_review_title: 검토 준비 완료
       ready_for_review_description:
         one: 명세서의 거래 %{count}건이 아직 이 계좌에 없습니다. 검토 후 반영하여 추가하세요.

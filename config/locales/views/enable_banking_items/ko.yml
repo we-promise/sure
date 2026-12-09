@@ -67,14 +67,33 @@ ko:
       title: Enable Banking 계좌 설정
       header_subtitle: 가져온 계좌에 대한 올바른 계좌 유형을 선택하세요.
       choose_account_type: 각 Enable Banking 계좌에 대해 올바른 계좌 유형을 선택하세요.
+      skip_notice: 건너뛴 계좌는 기억됩니다. 계좌에 연결하기 전까지 Sure는 해당 계좌를 가져오지 않습니다.
       historical_data_range: '과거 데이터 범위:'
       sync_start_date_label: '거래 동기화 시작일:'
       sync_start_date_help: 거래 내역을 동기화하려는 기간을 선택하세요. 최대 2년의 이력을 사용할 수 있습니다.
       account_type_label: '계좌 유형:'
+      account_types:
+        skip: 이 계좌 건너뛰기
+        depository: 입출금 또는 저축 계좌
+        credit_card: 신용카드
+        investment: 투자 계좌
+        loan: 대출 또는 주택담보대출
+        other_asset: 기타 자산
+      subtype_labels:
+        depository: '계좌 하위 유형:'
+        investment: '투자 유형:'
+        loan: '대출 유형:'
+      subtype_messages:
+        credit_card: 신용카드는 자동으로 신용카드 계좌로 설정됩니다.
+        other_asset: 기타 자산은 일반 자산으로 설정됩니다.
       balance: 잔액
       create_accounts: 계좌 만들기
       creating_accounts: 계좌 생성 중...
       cancel: 취소
+      psd2_savings_notice: '참고: 프랑스의 일부 규제 저축 계좌(Livret A, PEL, LEP, LDDS)는 오픈뱅킹(PSD2)으로
+        접근이 제한되거나 불가능할 수 있습니다. 저축 계좌가 보이지 않으면 수동으로 추가할 수 있습니다.'
+      select_subtype: 하위 유형 선택
+      select_type: 유형 선택
     new:
       link_enable_banking_title: Enable Banking 연결
       session_expired: 세션이 만료되었습니다. 재승인이 필요합니다.

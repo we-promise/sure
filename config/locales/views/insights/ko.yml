@@ -46,6 +46,10 @@ ko:
       budget_at_risk: 예산
       budget_on_track: 예산
       maintained_goal_depleted: 예비비
+      bill_not_covered: 청구서
+      loan_payment_change: 대출 상환액
+      bank_fees: 수수료
+      fixed_commitments_ratio: 고정 지출
     meta:
       next_n_days:
         one: 다음날
@@ -55,16 +59,22 @@ ko:
         other: 지난 %{count}일
       date_range: "%{from} ~ %{to}"
     figures:
+      vs_previous_three_months: 직전 3개월 대비
       today: 오늘
       on_pace: 현재 추세 기준
       of_budget: 예산
       need_attention: 주의 필요
+      of_income: 수입 대비
       days_overdue:
         one: "%{count}일 연체"
         other: "%{count}일 연체"
       idle_days:
         one: 유휴 %{count}일
         other: 유휴 %{count}일
+      short_on: "%{date}에 부족"
+      fee_charges:
+        one: "%{count}건"
+        other: "%{count}건"
     actions:
       spending_anomaly: "%{category} 거래 보기"
       cash_flow_warning: 반복 거래 검토
@@ -74,6 +84,10 @@ ko:
       idle_cash: 계좌로 이동
       budget: 예산 보기
       maintained_goal_depleted: 예비비 보기
+      bill_not_covered: 계좌로 이동
+      loan_payment_change: 대출 보기
+      bank_fees: 수수료 보기
+      fixed_commitments_ratio: 반복 거래 검토
     titles:
       spending_anomaly:
         above: "%{category} 지출이 증가하는 추세입니다"
@@ -92,6 +106,14 @@ ko:
         one: 예산에서 한 카테고리에 주의가 필요합니다.
         other: 예산에서 %{count}개 카테고리에 주의가 필요합니다
       budget_on_track: 예산은 순조롭게 진행되고 있습니다
+      bill_not_covered: "%{account}의 잔액으로 %{name}을(를) 감당하지 못할 수 있습니다"
+      loan_payment_change:
+        up: "%{account} 상환액이 늘어납니다"
+        down: "%{account} 상환액이 줄어듭니다"
+      bank_fees: "%{account}의 수수료"
+      fixed_commitments_ratio:
+        up: 고정 지출이 수입에서 차지하는 비중이 커지고 있습니다
+        over_half: 이제 고정 지출이 수입의 절반 이상을 차지합니다
     templates:
       spending_anomaly:
         above: 현재 추세라면 이번 달 %{category} 지출은 %{projected_spend}로 예상되며, 최근 월평균 %{baseline_spend}보다
@@ -109,12 +131,12 @@ ko:
       subscription_audit: "%{expected_on}에 예정되어 있던 %{name}(%{amount}) 거래가 아직 나타나지
         않았습니다. 구독이 취소되었거나 청구 일정이 변경되었을 수 있습니다."
       savings_rate_change:
-        up: "%{from_month}부터 %{to_month}까지 평소 월수입 대비 저축률은 %{current_rate}%로, 직전 3개월의 %{previous_rate}%보다
-          %{change_pp}%포인트 올랐습니다."
-        down: "%{from_month}부터 %{to_month}까지 평소 월수입 대비 저축률은 %{current_rate}%로, 직전 3개월의 %{previous_rate}%보다
-          %{change_pp}%포인트 떨어졌습니다."
-        down_negative: "%{from_month}부터 %{to_month}까지 번 것보다 더 많이 지출했습니다. 저축률이 직전 3개월의 %{previous_rate}%에서
-          %{current_rate}%로 떨어졌습니다."
+        up: "%{from_month}부터 %{to_month}까지 평소 월수입 대비 저축률은 %{current_rate}%로, 직전 3개월의
+          %{previous_rate}%보다 %{change_pp}%포인트 올랐습니다."
+        down: "%{from_month}부터 %{to_month}까지 평소 월수입 대비 저축률은 %{current_rate}%로, 직전
+          3개월의 %{previous_rate}%보다 %{change_pp}%포인트 떨어졌습니다."
+        down_negative: "%{from_month}부터 %{to_month}까지 번 것보다 더 많이 지출했습니다. 저축률이 직전 3개월의
+          %{previous_rate}%에서 %{current_rate}%로 떨어졌습니다."
       idle_cash: "%{account} 계좌에 %{balance}가 있으며, 지난 %{idle_days}일 동안 거래가 없었습니다."
       budget_at_risk:
         over: "%{categories}는 이번 달 예산을 초과했습니다. 지금까지 총 예산의 %{budget_spent_pct}%를 사용하셨습니다."
@@ -122,3 +144,21 @@ ko:
           사용했습니다."
       budget_on_track: "%{budgeted} 예산 중 %{spent}(%{budget_spent_pct}%)을 지출했으며 모든
         것이 한도 내에 있습니다."
+      bill_not_covered: "%{name} %{amount}이(가) %{due_on}에 %{account}에서 빠져나갈 예정입니다.
+        그때까지 이 계좌에 예정된 다른 청구서와 수입을 감안하면 약 %{shortfall}이(가) 부족합니다."
+      loan_payment_change:
+        up: 대출 일정과 기록된 금리에 따르면 %{account} 상환액이 %{effective_on}부터 %{previous_payment}에서
+          %{new_payment}(으)로 %{change_pct}% 늘어납니다.
+        down: 대출 일정과 기록된 금리에 따르면 %{account} 상환액이 %{effective_on}부터 %{previous_payment}에서
+          %{new_payment}(으)로 %{change_pct}% 줄어듭니다.
+      bank_fees:
+        recurring: "%{account}에서 지난 %{days}일 동안 수수료가 %{amount} 나갔습니다."
+        new: "%{account}에서 지난 %{days}일 동안 수수료가 %{amount} 나갔습니다. 그 전 %{days}일 동안은 없었습니다."
+      fixed_commitments_ratio: 월 %{commitments}의 반복 지출이 평소 월수입 %{income}의 %{current_ratio}%를
+        차지합니다. 6개월 전에는 %{previous_ratio}%였습니다. %{explanation}
+    fixed_commitments_ratio:
+      contributors: '주요 변화: %{list}.'
+      contributor:
+        new: "%{name}(신규, 월 %{amount})"
+        raised: "%{name}(월 %{amount} 증가)"
+      income_fell: 평소 월수입이 %{previous_income}에서 %{current_income}(으)로 줄었습니다.

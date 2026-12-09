@@ -14,8 +14,10 @@ ko:
     remap_security:
       success: 종목을 변경했습니다.
       security_not_found: 선택한 종목을 찾을 수 없습니다.
+      failed: 종목을 업데이트하지 못했습니다. 아무것도 바뀌지 않았으니 다시 시도하세요.
     reset_security:
       success: 종목을 제공업체의 원래 값으로 되돌렸습니다.
+      failed: 종목을 초기화하지 못했습니다. 아무것도 바뀌지 않았으니 다시 시도하세요.
     sync_prices:
       success: 시장 데이터가 성공적으로 동기화되었습니다.
       unavailable: 오프라인 증권에는 시장 데이터 동기화를 사용할 수 없습니다.
@@ -52,6 +54,17 @@ ko:
         other: 보유 종목 %{count}개
       return: 총 수익
       weight: 비중
+    lots:
+      title: 로트
+      opening: 첫 거래 이전부터 보유
+      unknown: 단가 알 수 없음
+      per_unit: 단가 %{amount}
+      total_cost_label: 이 로트에 지불한 총액
+      total_cost_hint: 취득할 때 이 묶음 전체에 든 비용입니다. 해당 거래를 삭제하면 로트와 설정한 원가도 함께 삭제됩니다.
+      save: 저장
+      unlock: 수동 원가 지우기
+      provider_cost_hint: 이 포지션의 취득원가는 제공업체가 제공하므로 로트별 원가를 설정할 수 없습니다.
+      provider_cost_clear_hint: 이전에 설정한 원가는 지금도 지울 수 있습니다.
     missing_price_tooltip:
       description: 이 투자에는 누락된 값이 있어 수익이나 가치를 계산할 수 없습니다.
       missing_data: 누락된 데이터

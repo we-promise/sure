@@ -5,6 +5,7 @@ ko:
       sign_out: 로그아웃
       setup: 설정
       preferences: 환경설정
+      tools: 도구/AI
       start: 시작
     logout:
       sign_out: 로그아웃
@@ -37,6 +38,70 @@ ko:
       currency: 통화
       date_format: 날짜 형식
       submit: 완료
+    tools:
+      title: 편하게 시작해 보세요.
+      subtitle: 몇 가지만 선택하면 %{product_name}을(를) 내게 맞게 쓸 수 있습니다.
+      starting_point:
+        eyebrow: 시작점
+        title: 지금까지 어떤 도구를 써 왔나요?
+        description: 가계 재정 관리에 쓰는 도구를 선택하세요.
+        select: 도구 선택
+        other_placeholder: 기타 도구(선택 사항)
+        hint: 해당하는 항목을 모두 선택하세요. 시작점을 제안하는 데 쓰일 뿐, 가져오기 호환성을 뜻하지는 않습니다.
+        tools:
+          nothing_yet: 아직 없음
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
+          other: 기타
+      ai:
+        eyebrow: AI 사용 방식
+        title: "%{product_name}을(를) 어떻게 쓰고 싶으신가요?"
+        description: 선택은 언제나 내 몫입니다. 내게 맞는 방식을 고르세요.
+        default: 기본값
+        modes:
+          none:
+            title: AI 사용 안 함
+            description: 앱 내 도우미 없이 재정을 관리합니다.
+          builtin:
+            title: 내장 AI
+            description: 이 인스턴스의 AI 제공업체를 사용해 앱 내 도우미를 켭니다.
+          external:
+            title: 내 AI 에이전트 사용
+            description: 내 허락을 받아 연결한 나만의 도우미를 사용합니다.
+        panels:
+          admin_on: 관리자이므로, 이 선택은 분류처럼 백그라운드에서 실행되는 AI 기능에 대한 가구의 동의도 됩니다.
+          admin_off: 관리자이므로, 이 선택은 분류처럼 백그라운드에서 실행되는 AI 기능에 대한 동의도 철회합니다. 다른 관리자가
+            AI를 켜 둔 경우에만 계속 켜져 있습니다.
+          none:
+            title: 도우미가 꺼진 상태로 유지됩니다.
+            body: 내 계정의 앱 내 도우미를 끕니다.
+          builtin:
+            title: 도우미가 켜집니다.
+            body: 내 계정의 앱 내 도우미를 켭니다. 어떤 AI 제공업체를 쓰는지, 사용할 수 있는지는 이 인스턴스의 AI 설정에 따라
+              달라집니다.
+            not_configured: 이 인스턴스에는 아직 AI 제공업체가 설정되어 있지 않습니다. 관리자가 설정 → 셀프 호스팅에서
+              추가할 수 있습니다.
+            unavailable: 현재 가구의 AI 설정으로는 앱 내 도우미가 실행되지 않으므로, 관리자가 설정을 바꾸기 전까지 응답하지
+              않습니다.
+          external:
+            title: 준비되면 에이전트를 연결하세요.
+            body: 내 계정의 AI를 계속 켜 둡니다. 가구가 외부 채팅으로 설정되어 있으면, 같은 채팅 화면에서 %{product_name}의
+              내장 도우미 대신 설정한 외부 도우미가 대화를 처리합니다. 가져오기, 분류 등 기록 관리 작업은 계속 %{product_name}이(가)
+              처리합니다. 에이전트는 MCP나 sure-cli로 연동할 수 있으며, 연결하려면 설정 → MCP를 확인하세요. 이 선택은
+              채팅 백엔드를 설정하거나 연결을 만들거나 바꾸거나 제거하지 않습니다.
+      submit: 다음
     trial:
       title: 45일 동안 Sure를 사용해 보세요
       data_deletion: 그러면 데이터가 삭제됩니다

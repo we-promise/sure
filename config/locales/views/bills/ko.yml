@@ -17,10 +17,18 @@ ko:
       monthly_subscriptions: 구독료를 매달 지불하는 금액은 얼마입니까?
       safe_to_spend: 이번 기간에 안심하고 지출할 수 있는 금액은 얼마인가요?
     smart_configurations:
+      create:
+        title: "%{name}에 대한 AI 제안"
+        waiting: 이 청구서의 결제 내역을 읽어 설정을 확인하는 중입니다.
+        worker_unhealthy: AI 작업을 실행하는 백그라운드 워커가 중단되었거나 밀려 있을 수 있습니다.
+        failed: 분석을 시작하지 못했습니다. 이 청구서의 설정은 바뀌지 않았습니다.
       show:
+        stop: 중지
         trigger: AI가 구성하도록 하세요
         title: "%{name}에 대한 AI 제안"
         intro: 적용할 변경 사항을 선택하세요. 선택하지 않은 항목은 그대로 유지됩니다.
+        stopped: 중지했습니다. 모델이 이 요청을 끝낼 수도 있지만, 여기서는 아무것도 바뀌지 않습니다.
+        back: 청구서로 돌아가기
         no_changes: 이 청구서는 이미 결제 내역과 일치합니다. 변경할 사항이 없습니다.
         failed: 지금은 이 청구서를 분석할 수 없습니다. 구성은 그대로 유지됩니다.
         field_name: 이름
@@ -39,8 +47,11 @@ ko:
       around: "%{date}경"
       overview: 개요
       rules: 이 청구서의 거래 연결 기준
+      once_kind_hint: 평균에서 빼려면 이 거래를 일회성으로 표시하세요.
       rule_named: "%{name}"
       rule_amount_range: "%{min}에서 %{max}까지"
+      rule_reference: 금액이나 날짜와 관계없이 메모에 "%{reference}"가 들어간 결제가 이 청구서와 일치합니다
+      rule_reference_only: 금액이나 날짜와 관계없이 메모에 "%{reference}"가 들어간 결제만 이 청구서와 일치합니다
       rule_aliases: "%{names}와도 일치합니다."
       rule_detected: 이름이 %{name}인 거래와 연결합니다.
       rule_learned_tolerance: 평소 금액과의 차이가 %{percent} 이내인 거래를 이 청구서에 연결합니다.
@@ -98,6 +109,7 @@ ko:
       same_merchant: 같은 가맹점
       name_matches: 이름 일치
       same_transfer: 동일계좌로 이체
+      reference: 결제 메모에 "%{reference}" 포함
       exact_amount: 정확한 금액
       amount_off: "%{amount} 차이"
       due_date: 납부일 일치

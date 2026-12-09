@@ -37,6 +37,9 @@ ko:
         threshold: 임계값
         threshold_hint: Bayes가 분류를 적용할 최소 점수입니다(0.05–0.99). 낮추면 더 많은 거래를 분류하지만 오류도
           늘어납니다.
+        min_category_examples: 카테고리당 최소 예시 수
+        min_category_examples_hint: 내 거래 중 이 수만큼 해당 카테고리가 있어야 그 카테고리를 고릅니다(1–100).
+          그렇지 않으면 예시가 아주 적은 카테고리가 낯선 거래에 높은 점수로 뽑힐 수 있습니다.
       clear_locks:
         success: Bayes 잠금을 해제하는 중입니다. 잠시 기다려 주세요.
       evaluation:

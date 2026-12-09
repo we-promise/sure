@@ -8,6 +8,7 @@ ko:
     api_keys:
       create:
         success: API 키가 성공적으로 생성되었습니다
+        creation_failed: API 키를 만들지 못했습니다. 다시 시도하세요.
       destroy:
         revoked_successfully: API 키가 폐기되었습니다.
         revoke_failed: API 키를 폐기하지 못했습니다.

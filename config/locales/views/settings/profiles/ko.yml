@@ -43,6 +43,7 @@ ko:
         household_title: 가구
         invitation_link: 초대링크
         invite_member: 회원 추가
+        invite_multiple: 여러 멤버 추가
         last_name: 성
         page_title: 프로필 정보
         pending: 대기 중
