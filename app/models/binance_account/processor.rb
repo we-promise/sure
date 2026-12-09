@@ -6,12 +6,10 @@ class BinanceAccount::Processor
 
   # Quote currencies probed when fetching trade history. Ordered by prevalence so
   # the most common pairs are tried first and rate-limit weight is front-loaded.
-  TRADE_QUOTE_CURRENCIES = %w[USDT BUSD FDUSD BTC ETH BNB].freeze
+  TRADE_QUOTE_CURRENCIES = %w[USDT BUSD FDUSD USDC EUR BTC ETH BNB].freeze
 
-  # Binance caps the startTime/endTime span per trade-history endpoint: 24h for
-  # spot myTrades, 7 days for futures userTrades. Because fromId cannot be
-  # combined with startTime/endTime, the initial history sync walks forward one
-  # window at a time from the configured start date.
+  # Binance caps the startTime/endTime span per trade-history endpoint. Futures
+  # history starts with seven-day windows because fromId cannot use time bounds.
   TRADE_WINDOW_MS = { spot: 24 * 60 * 60 * 1000, futures: 7 * 24 * 60 * 60 * 1000 }.freeze
 
   # Futures userTrades only serves the past 6 months, so the initial window walk
@@ -19,6 +17,8 @@ class BinanceAccount::Processor
   FUTURES_MAX_LOOKBACK_MS = 6 * 30 * 24 * 60 * 60 * 1000
 
   TRADE_PAGE_LIMIT = 1000
+
+  class QuoteConversionError < StandardError; end
 
   attr_reader :binance_account
 
@@ -81,6 +81,23 @@ class BinanceAccount::Processor
       existing_spot    = binance_account.raw_transactions_payload&.dig("spot") || {}
       existing_futures = binance_account.raw_transactions_payload&.dig("futures") || {}
       existing_p2p     = binance_account.raw_transactions_payload&.dig("p2p") || []
+      retry_ids        = binance_account.raw_transactions_payload&.dig("retry_from_ids") || {}
+      retry_spot       = retry_ids["spot"] || {}
+      retry_futures    = retry_ids["futures"] || {}
+      transactions_payload = binance_account.raw_transactions_payload.to_h
+      start_at = binance_account.binance_item.sync_start_date
+      start_date = start_at&.utc&.iso8601
+
+      # Each spot pair records the last trade ID scanned and the start date its
+      # first scan kept trades from (nil: the default 24-hour bound). Only an
+      # earlier start date leaves part of a pair's history unscanned, so only
+      # then is the pair scanned again from its first trade. With a start date,
+      # a pair without recorded coverage, cached before coverage existed, is
+      # scanned in full once. A pair whose scan fails keeps its old coverage and
+      # is rescanned by a later sync.
+      cursors = transactions_payload.fetch("spot_cursors", {}).dup
+      scanned_from = transactions_payload.fetch("spot_scanned_from", {}).dup
+      rescanned_pairs = []
 
       # 2. Fetch P2P Trades (This now runs even if you have no spot assets)
       new_p2p = fetch_new_p2p_trades(provider, existing_p2p)
@@ -95,15 +112,30 @@ class BinanceAccount::Processor
         symbols.each do |symbol|
           TRADE_QUOTE_CURRENCIES.each do |quote|
             pair = "#{symbol}#{quote}"
+            rescan_pair = scanned_from.key?(pair) ? !scan_covers?(scanned_from[pair], start_at) : start_at.present?
             begin
-              new_trades = fetch_new_trades(provider, pair, existing_spot[pair], :spot)
+              # A rescan fetches every trade of the pair again. Trades from a pending
+              # retry on stay eligible whatever their date, since they were never
+              # imported.
+              scan_cursors = rescan_pair ? {} : cursors
+              # Resuming from a known position is unfiltered and keeps the pair's
+              # coverage; any other scan is bounded by the current cutoff, which
+              # becomes its coverage.
+              resumes = !rescan_pair && (retry_spot[pair] || cursors[pair] || existing_spot[pair].present?)
+              new_trades = fetch_new_trades(provider, pair, rescan_pair ? nil : existing_spot[pair], :spot,
+                                            cursors: scan_cursors,
+                                            retry_from: rescan_pair ? nil : retry_spot[pair],
+                                            keep_from: rescan_pair ? retry_spot[pair] : nil)
               new_trades_by_symbol[pair] = new_trades if new_trades.present?
+              cursors[pair] = scan_cursors[pair] if rescan_pair && scan_cursors.key?(pair)
+              scanned_from[pair] = start_date unless resumes
+              rescanned_pairs << pair if rescan_pair
             rescue Provider::Binance::InvalidSymbolError => e
               Rails.logger.debug "BinanceAccount::Processor - skipping spot #{pair}: #{e.message}"
             end
 
             begin
-              new_futures = fetch_new_trades(provider, pair, existing_futures[pair], :futures)
+              new_futures = fetch_new_trades(provider, pair, existing_futures[pair], :futures, retry_from: retry_futures[pair])
               new_futures_by_symbol[pair] = new_futures if new_futures.present?
             rescue Provider::Binance::InvalidSymbolError => e
               Rails.logger.debug "BinanceAccount::Processor - skipping futures #{pair}: #{e.message}"
@@ -116,33 +148,89 @@ class BinanceAccount::Processor
       # We process these into the DB first. If they fail or raise an error,
       # the method halts before updating the raw_transactions_payload cache,
       # ensuring a retry happens on the next sync execution.
-      process_trades(new_trades_by_symbol, :spot) if new_trades_by_symbol.any?
-      process_trades(new_futures_by_symbol, :futures) if new_futures_by_symbol.any?
-      process_p2p_trades(new_p2p) if new_p2p.any?
+      failed = { "spot" => {}, "futures" => {} }
+      begin
+        processed_spot    = process_trades(new_trades_by_symbol, :spot, failed["spot"])
+        processed_futures = process_trades(new_futures_by_symbol, :futures, failed["futures"])
+        process_p2p_trades(new_p2p) if new_p2p.any?
+      rescue StandardError
+        # The cache keeps its position, so this batch is fetched again. A pair
+        # without cached trades would restart from its default window, though,
+        # so keep the earliest retry ID of every pair, old or new.
+        kept = { "spot" => retry_spot, "futures" => retry_futures }.merge(failed) do |_market, old, new|
+          old.merge(new) { |_pair, old_id, new_id| [ old_id, new_id ].min }
+        end
+        binance_account.update!(raw_transactions_payload: binance_account.raw_transactions_payload.to_h.merge("retry_from_ids" => kept))
+        raise
+      end
+
+      # A retried pair is done unless it failed again.
+      retry_spot    = retry_spot.except(*new_trades_by_symbol.keys, *rescanned_pairs).merge(failed["spot"])
+      retry_futures = retry_futures.except(*new_futures_by_symbol.keys).merge(failed["futures"])
 
       # 5. Merge Results ONLY after successful DB insertion
-      merged_spot    = existing_spot.merge(new_trades_by_symbol) { |_pair, old, new_t| old + new_t }
-      merged_futures = existing_futures.merge(new_futures_by_symbol) { |_pair, old, new_t| old + new_t }
+      merged_spot    = existing_spot.merge(processed_spot) { |_pair, old, new_t| (old + new_t).uniq { |trade| trade["id"] } }
+      merged_futures = existing_futures.merge(processed_futures) { |_pair, old, new_t| old + new_t }
       merged_p2p     = existing_p2p + new_p2p
 
       # 6. Update the Account Payload LAST (Safe Caching Boundary)
       binance_account.update!(raw_transactions_payload: {
-        "spot"       => merged_spot,
-        "futures"    => merged_futures,
-        "p2p"        => merged_p2p,
-        "fetched_at" => Time.current.iso8601
+        "spot"                   => merged_spot,
+        "futures"                => merged_futures,
+        "p2p"                    => merged_p2p,
+        "retry_from_ids"         => { "spot" => retry_spot, "futures" => retry_futures },
+        "spot_cursors"           => cursors,
+        "spot_scanned_from"      => scanned_from,
+        "fetched_at"             => Time.current.iso8601
       })
     end
 
+    # Whether a pair scanned from scanned_from (nil: the last 24 hours) already
+    # holds every trade since start_at. Without a start date nothing earlier is
+    # asked for.
+    def scan_covers?(scanned_from, start_at)
+      return true if start_at.nil?
+      return false if scanned_from.nil?
+
+      start_at >= Time.zone.parse(scanned_from)
+    end
+
     # Fetches only trades newer than what is already cached for the given pair.
-    # On subsequent syncs (trades already cached) it paginates forward by trade id
-    # from max_cached_id + 1. On the first sync it walks forward through Binance's
-    # per-endpoint time windows from the configured start date, because fromId
-    # cannot be combined with startTime/endTime.
-    def fetch_new_trades(provider, pair, cached_trades, market_type)
+    # With a configured start date, the first spot scan pages by trade ID from the
+    # account's first trade on the pair and keeps those since that date. Without
+    # one, it is bounded to the last 24 hours. Later scans resume from the cursor
+    # unfiltered, as cached pairs always have, so the cursor never passes a trade
+    # that was dropped.
+    # A pair whose last sync stopped at an unconverted trade resumes from that
+    # trade, whatever its time; a full scan keeps trades from keep_from on.
+    def fetch_new_trades(provider, pair, cached_trades, market_type, cursors: {}, retry_from: nil, keep_from: nil)
       max_cached_id = cached_trades&.map { |t| t["id"].to_i }&.max
 
-      if max_cached_id
+      if market_type == :spot
+        last_id = [ max_cached_id, cursors[pair] ].compact.max
+        start_at = binance_account.binance_item&.sync_start_date
+        cutoff_ms = nil
+        if retry_from
+          trades = fetch_trades_from_id(provider, pair, market_type, retry_from)
+        elsif last_id
+          trades = fetch_trades_from_id(provider, pair, market_type, last_id + 1)
+        elsif start_at
+          trades = fetch_trades_from_id(provider, pair, market_type, 0)
+          cutoff_ms = start_at.to_i * 1000
+        else
+          now_ms = Time.current.to_i * 1000
+          trades = request_trades(provider, pair, market_type, start_time: now_ms - TRADE_WINDOW_MS[:spot], end_time: now_ms)
+          if trades.size >= TRADE_PAGE_LIMIT
+            trades += fetch_trades_from_id(provider, pair, market_type, trades.map { |trade| trade["id"].to_i }.max + 1)
+          end
+        end
+        cursors[pair] = [ cursors[pair], *trades.map { |trade| trade["id"].to_i } ].compact.max if trades.any?
+        return trades unless cutoff_ms
+
+        trades.select { |trade| trade["time"].to_i >= cutoff_ms || (keep_from && trade["id"].to_i >= keep_from) }
+      elsif retry_from
+        fetch_trades_from_id(provider, pair, market_type, retry_from)
+      elsif max_cached_id
         fetch_trades_from_id(provider, pair, market_type, max_cached_id + 1)
       else
         fetch_trades_in_windows(provider, pair, market_type)
@@ -167,10 +255,10 @@ class BinanceAccount::Processor
       all_new
     end
 
-    # Initial sync: walk forward from the configured start date in fixed windows
-    # (24h spot / 7d futures). If a window yields a full page there may be more
-    # trades inside it, so we advance the cursor past the last trade and re-scan
-    # the same window before moving on.
+    # Initial futures sync: walk forward from the configured start date in fixed
+    # windows. If a window yields a full page there may be more trades inside it,
+    # so we advance the cursor past the last trade and re-scan the same window
+    # before moving on.
     def fetch_trades_in_windows(provider, pair, market_type)
       window = TRADE_WINDOW_MS[market_type]
       now_ms = Time.current.to_i * 1000
@@ -265,15 +353,34 @@ class BinanceAccount::Processor
       # Base symbols from previously fetched pairs (recovers sold-out assets)
       prev_spot    = binance_account.raw_transactions_payload&.dig("spot")&.keys || []
       prev_futures = binance_account.raw_transactions_payload&.dig("futures")&.keys || []
-      prev_pairs   = (prev_spot + prev_futures).uniq
+      retry_pairs  = binance_account.raw_transactions_payload&.dig("retry_from_ids")&.values&.flat_map { |pairs| pairs.to_h.keys } || []
+      # A pair whose trades all predate the start date has a cursor but no cache.
+      cursor_pairs = binance_account.raw_transactions_payload&.dig("spot_cursors")&.keys || []
+      prev_pairs   = (prev_spot + prev_futures + retry_pairs + cursor_pairs).uniq
       previous   = prev_pairs.map { |pair| pair.gsub(quote_re, "") }
 
       (current + previous).uniq.compact.reject { |s| s.blank? || stablecoins.include?(s) }
     end
 
-    def process_trades(trades_by_symbol, market_type)
-      trades_by_symbol.each do |pair, trades|
-        trades.each { |trade| process_trade(trade, pair, market_type) }
+    # Processes each pair's trades in ID order and returns the trades to cache.
+    # A trade whose quote cannot be converted stops only its own pair: the
+    # trades before it are cached, and its ID is added to failed so the next
+    # sync fetches the pair again from that trade. Any other error aborts the
+    # batch, after adding the trade's ID to failed for the same reason.
+    def process_trades(trades_by_symbol, market_type, failed)
+      trades_by_symbol.each_with_object({}) do |(pair, trades), result|
+        done = []
+        trades.sort_by { |trade| trade["id"].to_i }.each do |trade|
+          process_trade(trade, pair, market_type)
+          done << trade
+        rescue QuoteConversionError
+          failed[pair] = trade["id"].to_i
+          break
+        rescue StandardError
+          failed[pair] = trade["id"].to_i
+          raise
+        end
+        result[pair] = done if done.any?
       end
     rescue StandardError => e
       Rails.logger.error "BinanceAccount::Processor - trade processing failed: #{e.message}"
@@ -308,9 +415,20 @@ class BinanceAccount::Processor
       amount_usd_raw = quote_to_usd(quote_qty, quote_symbol, date: date)
       price_usd      = quote_to_usd(price_raw, quote_symbol, date: date)
 
+      # Skipping the trade would still cache it as fetched, and later syncs would
+      # start past it; process_trades stops the pair here instead.
       if amount_usd_raw.nil? || price_usd.nil?
-        Rails.logger.warn "BinanceAccount::Processor - skipping trade #{trade["id"]} for #{pair}: could not convert #{quote_symbol} to USD"
-        return
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: "warn",
+          message: "Binance trade could not be converted to USD",
+          source: self.class.name,
+          provider_key: "binance",
+          family: account.family,
+          account_provider: binance_account.account_provider,
+          metadata: { pair: pair, trade_id: trade["id"], quote: quote_symbol, date: date.iso8601 }
+        )
+        raise QuoteConversionError, "could not convert #{quote_symbol} to USD for #{pair} trade #{trade["id"]}"
       end
 
       amount_usd  = amount_usd_raw.round(2)
