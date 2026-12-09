@@ -49,7 +49,8 @@ ko:
         py-0.5 rounded font-mono text-xs">OPENAI_ACCESS_TOKEN</code> 환경 변수를 설정하거나
         인스턴스의 셀프 호스팅 설정에서 이를 구성해야 합니다.
       enable_button: AI 채팅 활성화
-      disable_note: 언제든지 비활성화하세요. LLM 제공업체에 전송되는 모든 데이터는 익명으로 처리됩니다.
+      disable_note: 언제든지 끌 수 있습니다. 켜면 채팅, 청구서, 문서 검색에 AI가 사용되며, 메시지, 거래, 문서가 이 인스턴스의
+        AI 제공업체로 그대로 전송됩니다.
       family_note: 가족 관리자로서 켜면 가족의 AI 카테고리 분류와 가맹점 감지도 함께 켜지며, 이때 거래 이름, 금액, 가맹점 이름이
         전송됩니다.
   assistant_messages:

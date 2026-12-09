@@ -3,7 +3,7 @@ ko:
   insights:
     notification:
       title: 새로운 재무 분석
-      body: Sure를 열어 최신 AI 분석을 확인하세요.
+      body: Sure를 열어 최신 인사이트를 확인하세요.
     index:
       title: 분석
       subtitle: 재무 현황을 매일 밤 새롭게 분석합니다.
@@ -126,7 +126,7 @@ ko:
         negative: 예정된 반복 거래와 평소 지출을 기준으로 보면, %{projected_low_date} 무렵 현금 잔액이 %{projected_low}까지
           줄어들 수 있습니다.
       net_worth_milestone: 순자산이 %{milestone}를 넘어 현재 %{net_worth}입니다.
-      maintained_goal_depleted: "%{goal} 예비비은 유지 목표액 %{target} 중 %{saved}가 적립되어 있어
+      maintained_goal_depleted: "%{goal} 예비비는 유지 목표액 %{target} 중 %{saved}가 적립되어 있어
         %{missing}가 부족합니다."
       subscription_audit: "%{expected_on}에 예정되어 있던 %{name}(%{amount}) 거래가 아직 나타나지
         않았습니다. 구독이 취소되었거나 청구 일정이 변경되었을 수 있습니다."

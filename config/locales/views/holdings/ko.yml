@@ -108,7 +108,8 @@ ko:
       cost_basis_locked_description: 수동으로 설정한 취득 원가는 동기화로 변경되지 않습니다.
       unlock_cost_basis: 잠금 해제
       unlock_confirm_title: 취득 원가 잠금을 해제하시겠습니까?
-      unlock_confirm_body: 취득 원가를 제공업체 동기화 또는 매매 내역 계산으로 업데이트할 수 있게 됩니다.
+      unlock_confirm_body: 취득 원가를 제공업체 동기화 또는 매매 내역 계산으로 업데이트할 수 있게 됩니다. 이 보유 종목에
+        더 이전 날짜로 설정한 취득 원가도 함께 잠금 해제됩니다.
       shares_label: 주식 수
       book_value_label: 장부가치
       market_value_label: 시장 가치

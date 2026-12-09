@@ -184,8 +184,8 @@ ko:
       spending_trend:
         title: 지출
         date_range: "%{start_date} ~ %{end_date}"
-        date_range_short: "%{start_date} - %{end_day}, %{year}"
-        date_range_short_single: "%{date}, %{year}"
+        date_range_short: "%{year}년 %{start_date} - %{end_day}일"
+        date_range_short_single: "%{year}년 %{date}"
         month_picker_aria_label: 월 선택
         compare_picker_aria_label: 비교할 개월 수 선택
         compare_months:

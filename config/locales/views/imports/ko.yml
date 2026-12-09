@@ -533,7 +533,7 @@ ko:
       duplicate_pdf_unavailable: 이 PDF는 이미 액세스할 수 없는 명세서로 저장되어 있습니다.
       document_too_large: 문서 파일이 너무 큽니다. 최대 크기는 %{max_size}MB입니다.
       invalid_document_file_type: 활성 벡터 저장소에 대한 문서 파일 형식이 잘못되었습니다.
-      document_uploaded: 문서가 성공적으로 업로드되었습니다.
+      document_uploaded: 업로드했습니다. 색인이 끝나면 검색할 수 있습니다.
       document_upload_failed: 문서를 벡터 스토어에 업로드할 수 없습니다. 다시 시도해 주세요.
       invalid_ndjson_file_type: 파일 유형 또는 형식이 올바르지 않습니다. 유효한 .ndjson 또는 .json 내보내기
         파일을 업로드하세요.

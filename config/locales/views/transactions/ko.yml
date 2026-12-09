@@ -169,7 +169,7 @@ ko:
       transfer: 이체
       contribution: 납입
       withdrawal: 출금
-      exchange: 환전
+      exchange: 교환
       other: 기타
     mark_recurring: 반복으로 표시
     mark_recurring_subtitle: 이것을 반복 거래로 추적하세요. 지난 6개월간의 유사한 거래에 대해 금액차이가 자동으로 계산됩니다.

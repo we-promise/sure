@@ -21,7 +21,7 @@ ko:
       periods:
         monthly: 매월
         quarterly: 분기마다
-        ytd: 연간 누계
+        ytd: 연간
         last_6_months: 지난 6개월
         last_12_months: 최근 12개월
         all_time: 전체 기간

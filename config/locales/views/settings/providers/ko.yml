@@ -224,15 +224,15 @@ ko:
         callback_url_instruction: 콜백 URL에는 %{callback_url}를 사용하세요.
         connection_error: 연결 오류
         step_1_html: "%{link}로 이동하여 개발자 자격 증명을 받으세요."
-        step_2: 국가를 선택하고 아래에 애플리케이션 ID + 클라이언트 인증서를 붙여넣으세요.
+        step_2: 국가를 선택하고 아래에 애플리케이션 ID와 개인 키를 붙여 넣으세요.
         step_3: 저장한 다음 연결 추가를 사용하여 은행을 연결하세요.
         config_locked_title: 구성이 잠겼습니다.
         config_locked_message: 이러한 자격 증명을 변경하기 전에 연결된 모든 은행을 연결 해제하세요.
         application_id_label: 애플리케이션 ID
         application_id_placeholder_new: 애플리케이션 ID를 입력하세요.
         application_id_placeholder_update: 업데이트하려면 새 ID를 입력하세요.
-        client_certificate_label: 클라이언트 인증서(개인 키 포함)
-        keep_client_certificate_hint: 현재 인증서를 유지하려면 비워 두세요.
+        client_certificate_label: 개인 키(.pem)
+        keep_client_certificate_hint: 현재 개인 키를 유지하려면 비워 두세요.
         save_and_connect: 저장하고 연결하세요
         update_connection: 연결 업데이트
         connected_bank: 연결된 은행

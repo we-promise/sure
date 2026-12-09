@@ -14,7 +14,7 @@ ko:
           opening_balance_changed: 가져오는 동안 %{account}의 시작 잔액이 바뀌었습니다. 가져오기를 검토한 뒤
             다시 게시하세요.
           target_not_supported: Sure는 더 이상 %{accounts}(으)로 가져올 수 없습니다. 대상은 보유 종목이나
-            거래 내역이 없는 수동 계좌여야 합니다. 다른 대상을 선택하고 다시 게시하세요.
+            매매 내역이 없는 수동 계좌여야 합니다. 다른 대상을 선택하고 다시 게시하세요.
           no_accounts: 내보낸 파일에 계좌가 없습니다. Monarch에서 올바른 파일을 내보냈는지 확인하세요.
           files:
             balances: 잔액

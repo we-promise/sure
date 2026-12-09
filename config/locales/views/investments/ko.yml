@@ -105,7 +105,7 @@ ko:
         short: APY
         long: Atal Pension Yojana
       indian_stocks:
-        short: 인도 주식
+        short: 인도 주식(Demat)
         long: 인도 주식(Demat)
       indian_equity:
         short: 인도 주식
