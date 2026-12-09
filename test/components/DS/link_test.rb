@@ -42,4 +42,12 @@ class DS::LinkTest < ViewComponent::TestCase
     refute_includes classes, "text-link"
     refute_includes classes, "px-3"
   end
+
+  test "a link keeps its text on one line unless asked to wrap" do
+    render_inline(DS::Link.new(href: "/", text: "Kept", variant: :subtle))
+    assert_includes page.find("a", text: "Kept")[:class].split, "whitespace-nowrap"
+
+    render_inline(DS::Link.new(href: "/", text: "Wraps", variant: :subtle, wrap: true))
+    refute_includes page.find("a", text: "Wraps")[:class].split, "whitespace-nowrap"
+  end
 end
