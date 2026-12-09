@@ -101,6 +101,38 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal "1.1", page.evaluate_script(submitted)
   end
 
+  test "a transfer's exchange rate takes a dropped number as typed, as a pasted one" do
+    eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1000, currency: "EUR", accountable: Depository.new)
+
+    visit new_transfer_url
+    select_ds("From", accounts(:depository))
+    select_ds("To", eur_account)
+    fill_in "transfer[amount]", with: "100"
+    rate_field = find_field("transfer[exchange_rate]", visible: true)
+    submitted = 'new FormData(document.querySelector("input[name=\'transfer[exchange_rate]\']").form).get("transfer[exchange_rate]")'
+
+    # A rate has no currency to tell "0,925" apart from grouping: it is
+    # read as typed, the decimal 0.925, whether pasted or dropped.
+    %w[paste drop].each do |how|
+      rate_field.fill_in(with: "")
+      page.execute_script(<<~JS, rate_field, how)
+        const [input, how] = arguments
+        input.focus()
+        const data = new DataTransfer()
+        data.setData("text/plain", "0,925")
+        const event = how === "paste"
+          ? Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data })
+          : new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
+        if (input.dispatchEvent(event)) {
+          input.setRangeText("0,925", input.value.length, input.value.length, "select")
+          input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: how === "paste" ? "insertFromPaste" : "insertFromDrop" }))
+        }
+      JS
+      assert_equal "0,925", rate_field.value, how
+      assert_equal "0.925", page.evaluate_script(submitted), how
+    end
+  end
+
   test "a calculated rate survives a date without a market rate" do
     eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1000, currency: "EUR", accountable: Depository.new)
 
