@@ -808,16 +808,21 @@ export default class extends Controller {
     const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
     this.operatorsTarget.toggleAttribute("data-expanded", expanded);
     // On a touch screen the result and hints move into the docked bar while
-    // it is open, and stay in the field while it is closed. A result already
-    // on its own line in the field when the bar opens keeps that line's space
-    // ("keep"), so the field does not shrink and grow with the bar; without
-    // one, nothing is reserved ("hide"), so typing in the bar never grows it.
-    if (!expanded) {
-      this.element.removeAttribute("data-calculator-open");
-    } else if (!this.element.hasAttribute("data-calculator-open")) {
-      const shown = this.previewTargets.some((preview) => preview.textContent !== "") ||
-        this.hintTargets.some((hint) => hint.textContent !== "");
-      this.element.setAttribute("data-calculator-open", shown ? "keep" : "hide");
+    // it is open, and stay in the field while it is closed. Each of them
+    // already showing in the field when the bar opens keeps its space
+    // ("keep"), so the field does not shrink and grow with the bar; one not
+    // showing then reserves nothing ("hide"), so neither a result nor a hint
+    // that appears while typing in the bar ever grows the field.
+    for (const [attribute, targets] of [
+      ["data-calculator-preview", this.previewTargets],
+      ["data-calculator-hint", this.hintTargets],
+    ]) {
+      if (!expanded) {
+        this.element.removeAttribute(attribute);
+      } else if (!this.element.hasAttribute(attribute)) {
+        const shown = targets.some((target) => target.textContent !== "");
+        this.element.setAttribute(attribute, shown ? "keep" : "hide");
+      }
     }
     if (expanded) this.updateKeyboardInset();
     this.operatorsTarget.inert = !expanded;
