@@ -687,6 +687,8 @@ class ReportsController < ApplicationController
       # currency plus the foreign-currency rows, so only those get loaded.
       candidates = expenses.where(entries: { currency: family_currency }).order(expense_amount_sql).limit(limit).to_a +
         expenses.where.not(entries: { currency: family_currency }).to_a
+      # Each row shows the entry's name as the user may read it (Entry#name_for).
+      ActiveRecord::Associations::Preloader.new(records: candidates, associations: Transaction::NAME_PRELOAD).call
 
       convert = report_amount_converter(family_currency)
       candidates.filter_map do |transaction|

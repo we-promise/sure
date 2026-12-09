@@ -148,7 +148,7 @@ class RecurringOccurrencesController < ApplicationController
       eligible = candidate_scope
         .not_excluded_or_split_parent
         .where.not(id: RecurringMatchRejection.where(recurring_transaction: series).select(:entry_id))
-        .preload(:entryable)
+        .preload(entryable: Transaction::NAME_PRELOAD)
       scope = eligible.where(date: candidate_window).limit(RANKED_SCAN_LIMIT)
 
       identity_scope = if series.merchant_id.present?
