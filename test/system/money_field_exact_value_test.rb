@@ -445,8 +445,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-separator-currency-value='EUR']"
     amount = find(AMOUNT)
 
-    # [currency, typed before the paste, typed after it, landed text]
-    [ [ "USD", "100+", "+2", "1336.00" ], [ "CLP", "2*", "", "2468" ], [ "USD", "100+", "5", nil ] ].each do |currency, before, after, landed|
+    # [currency, typed before the paste, pasted, typed after it, landed text]
+    [ [ "USD", "100+", "1,234", "+2", "1336.00" ], [ "CLP", "2*", "1,234", "", "2468" ], [ "USD", "12+4", "+1,234", "", "1250.00" ],
+      [ "USD", "100+", "1,234", "5", nil ] ].each do |currency, before, pasted, after, landed|
       set_by_script(amount, "")
       page.execute_script(<<~JS)
         const fetch = window.originalFetch ||= window.fetch
@@ -457,7 +458,7 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
       JS
       find("select[name='entry[currency]']").find("option[value='#{currency}']").select_option
       amount.send_keys before
-      paste_into amount, "1,234"
+      paste_into amount, pasted
       amount.send_keys after unless after.empty?
 
       page.execute_script("window.releaseCurrency()")
@@ -465,6 +466,7 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
       if landed
         # "+2" typed after the paste left the pasted number alone: still
         # USD's 1234. In CLP the held "1,234" is grouping, as a paste there.
+        # A pasted "+" after an operand stays the operator (12+4+1234).
         assert_selector(AMOUNT) { |input| input.value == landed }
       else
         # "5" typed onto the pasted number makes it typed text: "1,2345"

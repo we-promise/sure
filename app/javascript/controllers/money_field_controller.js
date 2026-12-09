@@ -1089,8 +1089,11 @@ export default class extends Controller {
     const read = { precision, delimiter: currencyData.delimiter ?? "" };
     const pasted = readAmountPaste(raw, { separator: currencyData.separator, precision, read });
     if (pasted === null) return;
-    const number = pasted.text ?? submittedAmountText(pasted.value, null, raw, read);
-    input.setRangeText(this.#withDecimal(number, pasted.decimal), start, end, "end");
+    // Put in as pasteAmount puts a paste at the caret: an explicit "+" kept
+    // as the operator, and left as pasted if it would not read there.
+    const number = this.#caretText(this.#pastedNumber({ pasted, precision, read }, raw, false), raw, input.value, start, end);
+    if (number === null) return;
+    input.setRangeText(number, start, end, "end");
   }
 
   // True while the field holds a paste kept for the pending lookup.
