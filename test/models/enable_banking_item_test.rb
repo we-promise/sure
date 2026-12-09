@@ -133,6 +133,18 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_empty EnableBankingItem.auth_method_choices(aspsp, "personal")
   end
 
+  test "auth_method_choices offers the methods of the PSU type the authorization will use" do
+    aspsp = {
+      psu_types: [ "business" ],
+      auth_methods: [
+        { name: "web", approach: "REDIRECT" },
+        { name: "corporate", psu_type: "business", approach: "REDIRECT" }
+      ]
+    }.with_indifferent_access
+
+    assert_equal %w[web corporate], EnableBankingItem.auth_method_choices(aspsp, "personal").map { |m| m[:name] }
+  end
+
   test "auth_method_choices leaves out methods without a name" do
     aspsp = {
       auth_methods: [
@@ -144,21 +156,56 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_empty EnableBankingItem.auth_method_choices(aspsp, "personal")
   end
 
-  test "begin_authorization! sends and stores the picked method, and reuses it on reconnect" do
+  test "begin_authorization! sends the picked method and returns it without storing it" do
     @item.save!
     @item.stubs(:fetch_aspsp_data).returns(BPER_ASPSP.deep_dup.with_indifferent_access)
     provider = mock("provider")
     @item.stubs(:enable_banking_provider).returns(provider)
     provider.expects(:start_authorization)
             .with { |**kwargs| kwargs[:auth_method] == "BPERCARD" }
-            .twice
             .returns(url: "https://api.enablebanking.com/auth/x", authorization_id: "auth_1")
 
-    @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s", aspsp_name: "BPER Banca", auth_method: "BPERCARD")
-    assert_equal "BPERCARD", @item.reload.aspsp_auth_method
+    start = @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s", aspsp_name: "BPER Banca", auth_method: "BPERCARD")
 
-    @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s2")
-    assert_equal "BPERCARD", @item.reload.aspsp_auth_method
+    assert_equal "https://api.enablebanking.com/auth/x", start.url
+    assert_equal "BPERCARD", start.auth_method
+    assert_nil @item.reload.aspsp_auth_method
+  end
+
+  test "begin_authorization! reuses the stored method on reconnect" do
+    @item.aspsp_auth_method = "BPERCARD"
+    @item.aspsp_name = "BPER Banca"
+    @item.save!
+    @item.stubs(:fetch_aspsp_data).returns(BPER_ASPSP.deep_dup.with_indifferent_access)
+    provider = mock("provider")
+    @item.stubs(:enable_banking_provider).returns(provider)
+    provider.expects(:start_authorization)
+            .with { |**kwargs| kwargs[:auth_method] == "BPERCARD" }
+            .returns(url: "https://api.enablebanking.com/auth/x", authorization_id: "auth_1")
+
+    start = @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s")
+
+    assert_equal "BPERCARD", start.auth_method
+  end
+
+  test "a saved method the ASPSP now offers only to another PSU type is not reused" do
+    aspsp = BPER_ASPSP.deep_dup.with_indifferent_access
+    aspsp[:auth_methods].find { |m| m[:name] == "BPERCARD" }[:psu_type] = "business"
+
+    selected = @item.send(:select_auth_method, aspsp, "personal", preferred: "BPERCARD")
+
+    assert_equal "SMART", selected[:name]
+  end
+
+  test "complete_authorization stores the method of the login that completed" do
+    @item.aspsp_auth_method = "BPERCARD"
+    @item.save!
+    @item.stubs(:enable_banking_provider).returns(stub(create_session: { session_id: "sess", accounts: [] }))
+
+    @item.complete_authorization(code: "code", auth_method: "SMART")
+
+    assert_equal "sess", @item.reload.session_id
+    assert_equal "SMART", @item.aspsp_auth_method
   end
 
   test "begin_authorization! with a blank auth method chooses automatically instead of reusing the stored one" do
@@ -172,9 +219,9 @@ class EnableBankingItemTest < ActiveSupport::TestCase
             .with { |**kwargs| kwargs[:auth_method] == "SMART" }
             .returns(url: "https://api.enablebanking.com/auth/x", authorization_id: "auth_1")
 
-    @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s", auth_method: "")
+    start = @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s", auth_method: "")
 
-    assert_equal "SMART", @item.reload.aspsp_auth_method
+    assert_equal "SMART", start.auth_method
   end
 
   test "a failed authorization keeps the stored auth method" do
@@ -193,7 +240,7 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_equal "BPERCARD", @item.reload.aspsp_auth_method
   end
 
-  test "the picked auth method is sent and stored when ASPSP metadata is unavailable" do
+  test "the picked auth method is sent and returned when ASPSP metadata is unavailable" do
     @item.save!
     @item.stubs(:fetch_aspsp_data).returns(nil)
     provider = mock("provider")
@@ -202,9 +249,9 @@ class EnableBankingItemTest < ActiveSupport::TestCase
             .with { |**kwargs| kwargs[:auth_method] == "BPERCARD" }
             .returns(url: "https://api.enablebanking.com/auth/x", authorization_id: "auth_1")
 
-    @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s", aspsp_name: "BPER Banca", auth_method: "BPERCARD")
+    start = @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s", aspsp_name: "BPER Banca", auth_method: "BPERCARD")
 
-    assert_equal "BPERCARD", @item.reload.aspsp_auth_method
+    assert_equal "BPERCARD", start.auth_method
   end
 
   test "a method the ASPSP no longer offers is not sent when it exposes none" do
@@ -218,9 +265,9 @@ class EnableBankingItemTest < ActiveSupport::TestCase
             .with { |**kwargs| kwargs[:auth_method].nil? }
             .returns(url: "https://api.enablebanking.com/auth/x", authorization_id: "auth_1")
 
-    @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s")
+    start = @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s")
 
-    assert_nil @item.reload.aspsp_auth_method
+    assert_nil start.auth_method
   end
 
   test "connection_source prefers a connection of the primary application" do

@@ -375,15 +375,67 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
         }
       ]
     )
+    test_case = self
     Provider::EnableBanking.any_instance.expects(:start_authorization)
-      .with { |**kwargs| kwargs[:auth_method] == "BPERCARD" }
+      .with do |**kwargs|
+        test_case.instance_variable_set(:@sent_state, kwargs[:state])
+        kwargs[:auth_method] == "BPERCARD"
+      end
       .returns(url: "https://api.enablebanking.com/auth/redirect/abc", authorization_id: "auth_1")
 
     post authorize_enable_banking_item_url(@item),
          params: { aspsp_name: "BPER Banca", psu_type: "personal", auth_method: "BPERCARD" }
 
     assert_redirected_to "https://api.enablebanking.com/auth/redirect/abc"
-    assert_equal "BPERCARD", @item.reload.aspsp_auth_method
+    # Stored by the callback, with the session this login installs.
+    assert_nil @item.reload.aspsp_auth_method
+    EnableBankingItem.any_instance.stubs(:sync_later)
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "card", auth_method: "BPERCARD")
+    get callback_enable_banking_items_url, params: { code: "card", state: @sent_state }
+    assert_redirected_to accounts_path
+  end
+
+  # Two tabs start different login areas on one connection; the one that
+  # completes decides the method a reconnect reuses, not the one started last.
+  test "overlapping logins on one connection each complete with their own auth method" do
+    stub_bper_authorization_start
+    post authorize_enable_banking_item_url(@item), params: { aspsp_name: "BPER Banca", auth_method: "SMART" }
+    smart_state = @sent_state
+    post authorize_enable_banking_item_url(@item), params: { aspsp_name: "BPER Banca", auth_method: "BPERCARD" }
+    EnableBankingItem.any_instance.stubs(:sync_later)
+
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "smart", auth_method: "SMART")
+    get callback_enable_banking_items_url, params: { code: "smart", state: smart_state }
+    assert_redirected_to accounts_path
+  end
+
+  test "new logins to two areas of one bank get separate connections that both complete" do
+    stub_bper_authorization_start
+    assert_difference -> { @family.enable_banking_items.count }, 2 do
+      post authorize_enable_banking_item_url(@item), params: { aspsp_name: "BPER Banca", new_connection: "true", country_code: "IT", auth_method: "SMART" }
+      @smart_state = @sent_state
+      post authorize_enable_banking_item_url(@item), params: { aspsp_name: "BPER Banca", new_connection: "true", country_code: "IT", auth_method: "BPERCARD" }
+    end
+    card_state = @sent_state
+    EnableBankingItem.any_instance.stubs(:sync_later)
+
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "smart", auth_method: "SMART")
+    get callback_enable_banking_items_url, params: { code: "smart", state: @smart_state }
+    assert_redirected_to accounts_path
+
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "card", auth_method: "BPERCARD")
+    get callback_enable_banking_items_url, params: { code: "card", state: card_state }
+    assert_redirected_to accounts_path
+  end
+
+  test "retrying a new login to the same area reuses its pending connection" do
+    stub_bper_authorization_start
+
+    assert_difference -> { @family.enable_banking_items.count }, 1 do
+      2.times do
+        post authorize_enable_banking_item_url(@item), params: { aspsp_name: "BPER Banca", new_connection: "true", country_code: "IT", auth_method: "BPERCARD" }
+      end
+    end
   end
 
   test "new_application shows a form for another application's credentials" do
@@ -398,11 +450,12 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "new_application renders a single modal frame with translated labels" do
-    get new_application_enable_banking_items_url
+    get new_application_enable_banking_items_url, headers: { "Turbo-Frame" => "modal" }
 
     assert_response :success
     assert_select "turbo-frame#modal", count: 1
-    assert_select "label", text: "Country"
+    assert_select "turbo-frame#modal form[action=?]", enable_banking_items_path
+    assert_select "turbo-frame#modal label", text: "Country"
     assert_not_includes response.body, "BEGIN PRIVATE KEY"
   end
 
@@ -598,7 +651,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     start_new_connection
     EnableBankingItem.any_instance.stubs(:sync_later)
 
-    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "first")
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "first", auth_method: nil)
     get callback_enable_banking_items_url, params: { code: "first", state: first_state }
     assert_redirected_to accounts_path
   end
@@ -614,7 +667,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     EnableBankingItemsController::MAX_PENDING_OAUTH_STATES.times { start_new_connection }
     EnableBankingItem.any_instance.stubs(:sync_later)
 
-    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "first")
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "first", auth_method: nil)
     get callback_enable_banking_items_url, params: { code: "first", state: first_state }
     assert_redirected_to accounts_path
   end
@@ -629,7 +682,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_providers_path
     EnableBankingItem.any_instance.stubs(:sync_later)
 
-    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "first")
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "first", auth_method: nil)
     get callback_enable_banking_items_url, params: { code: "first", state: first_state }
     assert_redirected_to accounts_path
   end
@@ -647,7 +700,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "https://api.enablebanking.com/auth/redirect/abc"
     EnableBankingItem.any_instance.stubs(:sync_later)
 
-    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "bank b")
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "bank b", auth_method: nil)
     get callback_enable_banking_items_url, params: { code: "bank b", state: bank_b_state }
     assert_redirected_to accounts_path
   end
@@ -660,7 +713,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "https://api.enablebanking.com/auth/redirect/abc"
     EnableBankingItem.any_instance.stubs(:sync_later)
 
-    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "reauth")
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "reauth", auth_method: nil)
     get callback_enable_banking_items_url, params: { code: "reauth", state: @sent_state }
     assert_redirected_to accounts_path
   end
@@ -669,7 +722,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     stub_authorization_start
     post authorize_enable_banking_item_url(@item), params: { aspsp_name: "Test Bank", psu_type: "personal" }
 
-    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "good-code")
+    EnableBankingItem.any_instance.expects(:complete_authorization).with(code: "good-code", auth_method: nil)
     EnableBankingItem.any_instance.stubs(:sync_later)
 
     get callback_enable_banking_items_url, params: { code: "good-code", state: @sent_state }
@@ -864,6 +917,19 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     def start_new_connection(bank: "Test Bank")
       post authorize_enable_banking_item_url(@item),
            params: { aspsp_name: bank, psu_type: "personal", new_connection: "true" }
+    end
+
+    def stub_bper_authorization_start
+      Provider::EnableBanking.any_instance.stubs(:get_aspsps).returns(
+        aspsps: [ { name: "BPER Banca", country: "IT", psu_types: [ "personal" ],
+                    auth_methods: [ { name: "SMART", psu_type: "personal", approach: "REDIRECT" },
+                                    { name: "BPERCARD", psu_type: "personal", approach: "REDIRECT" } ] } ]
+      )
+      test_case = self
+      Provider::EnableBanking.any_instance.stubs(:start_authorization).with do |**kwargs|
+        test_case.instance_variable_set(:@sent_state, kwargs[:state])
+        true
+      end.returns(url: "https://api.enablebanking.com/auth/redirect/abc", authorization_id: "auth_1")
     end
 
     def stub_authorization_start(banks: [ "Test Bank" ])

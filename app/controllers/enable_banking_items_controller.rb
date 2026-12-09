@@ -115,7 +115,7 @@ class EnableBankingItemsController < ApplicationController
     end
 
     begin
-      pending_connection = pending_connection_for(aspsp_name, country_code) if params[:new_connection] == "true"
+      pending_connection = pending_connection_for(aspsp_name, country_code, requested_auth_method) if params[:new_connection] == "true"
       target_item = if params[:new_connection] == "true"
         pending_connection || Current.family.enable_banking_items.create!(
           name: "Enable Banking Connection",
@@ -137,7 +137,7 @@ class EnableBankingItemsController < ApplicationController
       # user picked, or auto-selects the best one (REDIRECT > DECOUPLED > EMBEDDED).
       # Decoupled/MFA banks proceed through Enable Banking's hosted SCA page rather
       # than being blocked.
-      redirect_url = with_oauth_state_for(target_item, supersede: pending_connection.present?) do |state|
+      redirect_url = with_oauth_state_for(target_item, supersede: pending_connection.present?, auth_method: requested_auth_method) do |state|
         target_item.begin_authorization!(
           aspsp_name: aspsp_name,
           redirect_url: enable_banking_callback_url,
@@ -192,7 +192,7 @@ class EnableBankingItemsController < ApplicationController
     # The state must match the one issued to this browser session, so a
     # callback link crafted by someone else cannot attach their bank
     # authorization code to this family's connection.
-    enable_banking_item = consume_oauth_state(state)
+    enable_banking_item, auth_method = consume_oauth_state(state)
 
     unless enable_banking_item.present?
       redirect_to settings_providers_path, alert: t(".item_not_found", default: "Connection not found.")
@@ -203,7 +203,7 @@ class EnableBankingItemsController < ApplicationController
     enable_banking_item.update(last_psu_ip: request.remote_ip) if request.remote_ip.present?
 
     begin
-      enable_banking_item.complete_authorization(code: code)
+      enable_banking_item.complete_authorization(code: code, auth_method: auth_method)
 
       # Trigger sync to process accounts
       enable_banking_item.sync_later
@@ -564,10 +564,19 @@ class EnableBankingItemsController < ApplicationController
     # credentials that never came back from it (no session, no accounts) is
     # reused instead. Other banks keep their own connection. Only attempts
     # started in this browser session qualify: two browsers of one family
-    # sharing a pending connection could both complete on it.
-    def pending_connection_for(aspsp_name, country_code)
+    # sharing a pending connection could both complete on it. The auth method
+    # must match too: two login areas of one bank (e.g. BPER's accounts and
+    # cards) are separate connections, and reusing one for the other would
+    # cancel the login still open. A blank method (the bank has a single area,
+    # or automatic selection) matches any.
+    def pending_connection_for(aspsp_name, country_code, auth_method)
+      item_ids = pending_oauth_states.values.filter_map do |entry|
+        item_id, pending_method = pending_entry(entry)
+        item_id if auth_method.blank? || pending_method.to_s == auth_method.to_s
+      end
+
       Current.family.enable_banking_items.active
-        .where(id: pending_oauth_states.values)
+        .where(id: item_ids)
         .where(
           aspsp_name: aspsp_name,
           session_id: nil,
@@ -580,8 +589,9 @@ class EnableBankingItemsController < ApplicationController
         .first
     end
 
-    # Pending states map state => item id, so parallel flows (two tabs) each
-    # keep their own entry. Only the newest few are kept.
+    # Pending states map state => [item id, auth method], so parallel flows (two
+    # tabs) each keep their own entry, and each callback stores the method its
+    # own login requested. Only the newest few are kept.
     #
     # Yields a new state to the block that starts the flow, and records it only
     # once the flow got a trusted provider URL. A reused pending connection
@@ -590,19 +600,20 @@ class EnableBankingItemsController < ApplicationController
     # one's session. Its older states go before the cap applies, so they never
     # push out another login still open. A start that fails, or returns an
     # untrusted URL, leaves the map as it was, so the login still open can
-    # complete; only a connection with no state yet gets this one, so a retry
-    # finds it for reuse.
-    def with_oauth_state_for(item, supersede:)
+    # complete; only a connection with no state yet gets this one (with the
+    # requested auth_method), so a retry finds it for reuse.
+    def with_oauth_state_for(item, supersede:, auth_method: nil)
       state = SecureRandom.urlsafe_base64(32)
       pending = pending_oauth_states
       started = false
-      redirect_url = yield(state)
-      started = trusted_provider_url?(redirect_url, TRUSTED_ENABLE_BANKING_HOSTS)
-      redirect_url
+      authorization = yield(state)
+      started = trusted_provider_url?(authorization.url, TRUSTED_ENABLE_BANKING_HOSTS)
+      authorization.url
     ensure
-      if started || !pending.value?(item.id)
-        pending = pending.reject { |_, item_id| item_id == item.id } if started && supersede
-        write_pending_oauth_states(pending.merge(state => item.id))
+      if started || pending.values.none? { |entry| pending_entry(entry).first == item.id }
+        pending = pending.reject { |_, entry| pending_entry(entry).first == item.id } if started && supersede
+        method = started ? authorization.auth_method : auth_method
+        write_pending_oauth_states(pending.merge(state => [ item.id, method.presence ]))
       end
     end
 
@@ -612,14 +623,23 @@ class EnableBankingItemsController < ApplicationController
 
     # An entry is removed only when it matches, so a stray callback with a
     # made-up state cannot cancel a real flow in progress.
+    # Returns the item and the auth method its login requested.
     def consume_oauth_state(state)
       pending = pending_oauth_states
       matched = pending.keys.find { |candidate| ActiveSupport::SecurityUtils.secure_compare(candidate, state.to_s) }
       return unless matched
 
-      item_id = pending.delete(matched)
+      item_id, auth_method = pending_entry(pending.delete(matched))
       session[OAUTH_STATE_SESSION_KEY] = pending
-      Current.family.enable_banking_items.find_by(id: item_id)
+      item = Current.family.enable_banking_items.find_by(id: item_id)
+      [ item, auth_method ] if item
+    end
+
+    # [item id, auth method] of a pending state. A bare item id, written before
+    # the method was recorded, reads as automatic selection.
+    def pending_entry(entry)
+      item_id, auth_method = Array(entry)
+      [ item_id, auth_method.presence ]
     end
 
     def pending_oauth_states

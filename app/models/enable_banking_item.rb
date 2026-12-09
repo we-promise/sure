@@ -4,6 +4,12 @@ class EnableBankingItem < ApplicationRecord
   # PSU type used when the user hasn't chosen one (bank picker, authorization).
   DEFAULT_PSU_TYPE = "personal"
 
+  # A started authorization: the provider URL to send the user to, and the auth
+  # method requested for it. The method is stored by complete_authorization once
+  # this login installs its session, so an abandoned or overlapping login never
+  # changes which area a reconnect uses.
+  AuthorizationStart = Data.define(:url, :auth_method)
+
   COUNTRIES = [
     [ "Austria (AT)", "AT" ],
     [ "Belgium (BE)", "BE" ],
@@ -125,7 +131,7 @@ class EnableBankingItem < ApplicationRecord
   # @param language [String, nil] Two-letter language code
   # @param auth_method [String, nil] Name of the ASPSP auth method the user picked (e.g. BPER's
   #   "BPERCARD" card area); blank lets us choose the best one automatically
-  # @return [String] Redirect URL for the user
+  # @return [AuthorizationStart] Redirect URL for the user and the auth method requested
   def start_authorization(aspsp_name:, redirect_url:, state: nil, psu_type: "personal",
                           aspsp_data: nil, language: nil, auth_method: nil)
     provider = enable_banking_provider
@@ -141,15 +147,7 @@ class EnableBankingItem < ApplicationRecord
       aspsp_data = aspsp_data.with_indifferent_access
       aspsp_types = Array(aspsp_data[:psu_types]).map(&:to_s)
 
-      # If the requested PSU type isn't supported by this ASPSP, fall back to the
-      # first type it advertises rather than failing outright.
-      validated_psu_type = if psu_type.present? && aspsp_types.include?(psu_type)
-        psu_type
-      elsif aspsp_types.any?
-        aspsp_types.first
-      else
-        psu_type
-      end
+      validated_psu_type = self.class.effective_psu_type(aspsp_data, psu_type)
 
       selected_method = select_auth_method(aspsp_data, validated_psu_type, preferred: auth_method)
       requested_method = selected_method&.dig(:name)
@@ -173,19 +171,16 @@ class EnableBankingItem < ApplicationRecord
       auth_method: requested_method
     )
 
-    # Stored only once the provider accepted the request, so a failed attempt
-    # doesn't replace the method a reconnect should reuse.
     attributes = {
       authorization_id: result[:authorization_id],
       aspsp_name: aspsp_name,
-      aspsp_auth_method: requested_method,
       requested_consent_valid_until: result[:requested_valid_until]
     }
     attributes[:psu_type] = validated_psu_type if validated_psu_type.present?
 
     update!(attributes)
 
-    result[:url]
+    AuthorizationStart.new(url: result[:url], auth_method: requested_method)
   end
 
   # Shared entry point for both initial authorization and reauthorization.
@@ -196,7 +191,7 @@ class EnableBankingItem < ApplicationRecord
   # When auth_method is omitted (nil), the method stored by the previous
   # authorization is reused so a reconnect logs into the same banking area.
   # A blank auth_method explicitly asks for automatic selection.
-  # @return [String] Redirect URL for the user
+  # @return [AuthorizationStart]
   def begin_authorization!(redirect_url:, state:, language: nil, psu_type: nil, aspsp_name: nil, auth_method: nil)
     name = aspsp_name.presence || self.aspsp_name
     raise StandardError.new("No bank selected for this connection") if name.blank?
@@ -213,7 +208,10 @@ class EnableBankingItem < ApplicationRecord
   end
 
   # Complete the authorization flow with the code from callback
-  def complete_authorization(code:)
+  # @param auth_method [String, nil] The method the completed login requested
+  #   (AuthorizationStart#auth_method), stored with its session so a reconnect
+  #   logs into the same area
+  def complete_authorization(code:, auth_method: nil)
     provider = enable_banking_provider
     raise StandardError.new("Enable Banking provider is not configured") unless provider
 
@@ -225,6 +223,7 @@ class EnableBankingItem < ApplicationRecord
       session_expires_at: parse_session_expiry(result),
       authorization_id: nil,  # Clear the authorization ID
       requested_consent_valid_until: nil,  # Only needed as a fallback until the session is established
+      aspsp_auth_method: auth_method.presence,
       status: :good
     )
 
@@ -439,11 +438,28 @@ class EnableBankingItem < ApplicationRecord
     matching.presence || methods
   end
 
+  # PSU type an authorization uses for this ASPSP: the requested one when the
+  # ASPSP supports it, otherwise the first type it advertises rather than
+  # failing outright. The bank picker uses the same rule, so it offers the
+  # methods the authorization will choose from.
+  def self.effective_psu_type(aspsp_data, psu_type)
+    aspsp_types = Array(aspsp_data.with_indifferent_access[:psu_types]).map(&:to_s)
+    if psu_type.present? && aspsp_types.include?(psu_type.to_s)
+      psu_type
+    elsif aspsp_types.any?
+      aspsp_types.first
+    else
+      psu_type
+    end
+  end
+
   # Auth methods to offer as separate choices on the bank picker: only when the
   # ASPSP has more than one (e.g. BPER's current-account and card areas). A
   # method without a name can't be requested from /auth, so it is never offered
-  # as a choice; it stays reachable through automatic selection.
+  # as a choice; it stays reachable through automatic selection. Methods are
+  # those of the PSU type the authorization will use (effective_psu_type).
   def self.auth_method_choices(aspsp_data, psu_type)
+    psu_type = effective_psu_type(aspsp_data, psu_type)
     methods = selectable_auth_methods(aspsp_data, psu_type).select { |m| m[:name].present? }
     methods.size > 1 ? methods : []
   end
@@ -467,16 +483,19 @@ class EnableBankingItem < ApplicationRecord
     AUTH_APPROACH_PRIORITY = { "REDIRECT" => 0, "DECOUPLED" => 1, "EMBEDDED" => 2 }.freeze
 
     # Choose the authentication method for the given PSU type.
-    # A preferred method (picked by the user) wins when the ASPSP still offers it,
-    # hidden or not: hidden methods can be requested through the API. Otherwise
-    # the best selectable method is chosen by approach.
+    # A preferred method (picked by the user, or saved by the last login) wins
+    # when the ASPSP still offers it for this PSU type, hidden or not: hidden
+    # methods can be requested through the API. Otherwise the best selectable
+    # method is chosen by approach.
     # Returns a hash with :name and :approach, or nil when the ASPSP exposes no
     # API-selectable methods (Enable Banking then falls back to its default).
     def select_auth_method(aspsp_data, psu_type, preferred: nil)
       if preferred.present?
         chosen = Array(aspsp_data[:auth_methods]).map(&:with_indifferent_access)
                    .find { |m| m[:name].to_s == preferred.to_s }
-        return { name: chosen[:name], approach: chosen[:approach] } if chosen
+        if chosen && (chosen[:psu_type].blank? || chosen[:psu_type].to_s == psu_type.to_s)
+          return { name: chosen[:name], approach: chosen[:approach] }
+        end
       end
 
       # If every method is hidden, return nil and let /auth fall back to the
