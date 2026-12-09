@@ -45,8 +45,8 @@ edit means the work often stops before it is finished.
   `app/` file, and test files that `grep` shows call the changed method, class or
   `lib/`/`config/` code, in one foreground command:
   `bin/rails test test/models/foo_test.rb test/controllers/foo_controller_test.rb`.
-  `bin/rails test` runs Minitest files only; run an edited rswag spec with
-  `bundle exec rspec spec/requests/api/v1/foo_spec.rb`.
+  `bin/rails test` runs Minitest files only. Run any rswag spec you edited, or
+  that grep selects, with `bundle exec rspec spec/requests/api/v1/foo_spec.rb`.
 - Do not run the bare `bin/rails test` or a whole directory such as
   `bin/rails test test/models` during the task, and do not sleep or poll on a
   background test run.
