@@ -107,20 +107,20 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "a long pasted operand is rounded to what a typed number holds, or refused if it cannot join" do
     visit new_transaction_path
     amount = find(AMOUNT)
-    long = "0.12345678901234567890123456789012345"
+    long = "0.123456789012345678901234567890123456789012345"
     %i[paste_into drop_into].each do |insert|
       set_by_script amount, "1+"
       execute_script("arguments[0].setSelectionRange(2, 2)", amount)
       send(insert, amount, long)
-      # Rounded at the 29th decimal, the most one typed number holds here.
-      assert_selector(AMOUNT) { |input| input.value == "1+0.12345678901234567890123456789" }
+      # Rounded at the 38th decimal, the most one typed number holds here.
+      assert_selector(AMOUNT) { |input| input.value == "1+0.12345678901234567890123456789012345679" }
       assert_selector "#{AMOUNT}:valid"
 
       # Joined to digits already there it would be one number too long to
       # read: the expression is left as it was, with a hint.
-      set_by_script amount, "1+#{'2' * 30}"
+      set_by_script amount, "1+#{'2' * 38}"
       send(insert, amount, "1234")
-      assert_selector(AMOUNT) { |input| input.value == "1+#{'2' * 30}" }
+      assert_selector(AMOUNT) { |input| input.value == "1+#{'2' * 38}" }
       assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
     end
   end
