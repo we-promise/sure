@@ -748,6 +748,7 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Fio banka", panels.fetch("fio")[:title]
     assert_equal "trade-republic", panels.fetch("trade_republic")[:turbo_id]
     assert_equal "manage", panels.fetch("snaptrade")[:auto_open]
+    assert_equal "pluggy", panels.fetch("pluggy")[:auto_open]
     assert_equal Provider::Factory.panel_declarations, Settings::ProvidersController::FAMILY_PANELS
   end
 
