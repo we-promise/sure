@@ -81,8 +81,16 @@ zh-CN:
       covered_income_confirm: 添加收入
       covered_income_create_anyway: 仍添加独立收入
     smart_fills:
+      stop: 停止
       create:
         failed: 当前无法分析扣款历史。表单保留了交易本身的数值。
+        waiting: 正在读取此笔支出的历史记录以建议账单详情。
+        worker_unhealthy: 运行 AI 任务的后台工作进程可能已停止或发生积压。
+      result:
+        failed: 当前无法分析此笔支出的历史记录。表单保留了交易本身的数值。
+        stopped: 已停止。模型可能仍会完成此请求；此处不会有任何更改。
+        no_changes: 分析已完成，未对此笔支出提出任何更改建议。
+        access_revoked: 此交易已不再可用，因此无法显示其建议。
     pick_entry:
       title: 选择一笔交易作为起点
       income_title: 选择一笔存入作为起点
