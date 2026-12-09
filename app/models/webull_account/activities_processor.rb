@@ -58,7 +58,7 @@ class WebullAccount::ActivitiesProcessor
       ticker = data[:symbol].presence
       quantity = parse_decimal(data[:filled_quantity])
       price = parse_decimal(data[:filled_price])
-      date = first_date(data[:filled_time_at], data[:filled_time], data[:place_time_at], data[:place_time])
+      date = first_date(data[:filled_time_at], data[:filled_time])
       return if ticker.blank? || quantity.nil? || price.nil? || date.nil?
 
       security = resolve_security(ticker, name: data[:symbol_name])

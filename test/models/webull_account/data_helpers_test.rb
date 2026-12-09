@@ -149,6 +149,16 @@ class WebullAccount::DataHelpersTest < ActiveSupport::TestCase
     assert_equal "CA", foreign.reload.country_code
   end
 
+  test "resolve_security checks the country of a row another sync created first" do
+    Security::Resolver.any_instance.stubs(:resolve).returns(Security.create!(ticker: "WBRACEX", name: "Other", country_code: "US"))
+    Security.create!(ticker: "WBRACE", name: "Foreign", country_code: "CA")
+    racing = Security.new(ticker: "WBRACE")
+    racing.stubs(:save!).raises(ActiveRecord::RecordNotUnique)
+    Security.stubs(:find_or_initialize_by_ticker_and_exchange).returns(racing)
+
+    assert_nil @helper.resolve_security("WBRACE")
+  end
+
   test "resolve_security names a new security from Webull" do
     result = @helper.resolve_security("WBNEW", name: "Webull Test Co")
 

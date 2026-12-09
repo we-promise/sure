@@ -62,19 +62,19 @@ module WebullAccount::DataHelpers
 
     def offline_us_security(ticker)
       security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker)
-      return security_conflict(ticker, security) if security.persisted? && security.country_code.present? && security.country_code != "US"
-
       if security.new_record?
         security.offline = true
         security.assign_country("US", source: "user_hint")
         security.save!
       end
-      security
+      us_security_or_nil(ticker, security)
     rescue ActiveRecord::RecordNotUnique
-      Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true)
+      us_security_or_nil(ticker, Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true))
     end
 
-    def security_conflict(ticker, security)
+    def us_security_or_nil(ticker, security)
+      return security if security.nil? || security.country_code.blank? || security.country_code == "US"
+
       DebugLogEntry.capture(
         category: "security_resolution",
         level: "warn",

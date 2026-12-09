@@ -127,8 +127,8 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
 
     result = WebullAccount::ActivitiesProcessor.new(@webull_account).process
 
-    assert_equal 3, result[:trades]
-    assert_equal Date.new(2026, 3, 5), @account.entries.find_by(external_id: "webull_order_3").date
+    assert_equal 2, result[:trades]
+    assert_nil @account.entries.find_by(external_id: "webull_order_3")
     buy = @account.entries.find_by(external_id: "webull_order_1", source: "webull")
     sell = @account.entries.find_by(external_id: "webull_order_2", source: "webull")
     assert_equal BigDecimal("1000.52"), buy.amount.to_d
