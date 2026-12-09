@@ -23,6 +23,10 @@ class Provider::Coinbase
   # CDP API base URL
   API_BASE_URL = "https://api.coinbase.com".freeze
 
+  # Coinbase's maximum page size (the default is 25); next_uri carries it
+  # forward to later pages.
+  PAGE_SIZE = 100
+
   base_uri API_BASE_URL
   default_options.merge!({ timeout: 30 }.merge(httparty_ssl_options))
 
@@ -40,10 +44,9 @@ class Provider::Coinbase
 
   # Get all accounts (wallets). Coinbase keeps a wallet for every asset a user
   # has ever touched, often several hundred, and lists them in no balance
-  # order, so any cap here can drop wallets that hold money. 100 per page is
-  # Coinbase's maximum (the default is 25); next_uri carries it forward.
+  # order, so any cap here can drop wallets that hold money.
   def get_accounts
-    paginated_get("/v2/accounts?limit=100", limit: nil)
+    paginated_get("/v2/accounts?limit=#{PAGE_SIZE}", limit: nil)
   end
 
   # Get single account details
@@ -52,8 +55,11 @@ class Provider::Coinbase
   end
 
   # Get transactions for an account
-  def get_transactions(account_id, limit: 100)
-    paginated_get("/v2/accounts/#{account_id}/transactions", limit: limit)
+  # Returns the wallet's whole history by default: Coinbase lists it
+  # newest-first, so any cap drops the oldest transactions, which are the
+  # ones realized gains depend on.
+  def get_transactions(account_id, limit: nil)
+    paginated_get("/v2/accounts/#{account_id}/transactions?limit=#{PAGE_SIZE}", limit: limit)
   end
 
   # Get buy transactions for an account
@@ -113,9 +119,10 @@ class Provider::Coinbase
       handle_response(response)
     end
 
-    # Follows Coinbase's next_uri cursor. limit: nil fetches every page; an
-    # empty page or a cursor already followed ends the walk, so a misbehaving
-    # API can't keep it requesting forever.
+    # Follows Coinbase's next_uri cursor. limit: nil fetches every page. A page
+    # can be empty and still point to a next one (Coinbase filters pages by
+    # permissions), so only a cursor already followed ends the walk early, and
+    # it does so as a partial result: the list is incomplete, never complete.
     def paginated_get(path, limit: 100)
       results = []
       next_uri = nil
@@ -146,7 +153,11 @@ class Provider::Coinbase
         break if limit && fetched >= limit
 
         next_uri = data.dig("pagination", "next_uri")
-        break if next_uri.blank? || page.empty? || !seen_uris.add?(next_uri)
+        break if next_uri.blank?
+
+        unless seen_uris.add?(next_uri)
+          raise PartialResultError.new("Coinbase repeated a pagination cursor (#{next_uri})", results.first(limit || results.size))
+        end
       end
 
       results.first(limit || results.size)
