@@ -214,9 +214,10 @@ export default class extends Controller {
     const raw = this.amountInputTarget.value;
     const result = evaluateAmountExpression(raw, { precision });
     if (result === null) return Number.NaN;
+    if (precision === null) return result;
 
     // Rounded the way the money field submits it (fixedAmountText).
-    return precision === null ? result : Number(fixedAmountText(result, precision, raw));
+    return Number(fixedAmountText(result, precision, raw));
   }
 
   #money(value) {

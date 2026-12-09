@@ -12,6 +12,19 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     @user.update!(show_sidebar: false, show_ai_sidebar: false)
   end
 
+  # The server writes a saved euro amount with a dot, so a submit without
+  # JavaScript reads it right; the field shows it with the comma, and an
+  # unchanged save keeps the amount.
+  test "a saved euro amount shows with a comma and saves unchanged" do
+    eur = @user.family.accounts.create!(name: "EUR Savings", balance: 1_000, currency: "EUR", accountable: Depository.new)
+    entry = eur.entries.create!(date: Date.current, amount: 12.5, currency: "EUR", name: "Bakery", entryable: Transaction.new)
+
+    visit transaction_url(entry)
+    assert_selector("input[name='entry[amount]']") { |input| input.value == "12,50" }
+    submitted = 'new FormData(document.querySelector("input[name=\'entry[amount]\']").form).get("entry[amount]")'
+    assert_equal "12.50", page.evaluate_script(submitted)
+  end
+
   test "a transfer reads a comma decimal expression and comma fees" do
     visit transactions_url
     click_on "New transaction"

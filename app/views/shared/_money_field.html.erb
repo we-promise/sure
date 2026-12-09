@@ -14,8 +14,13 @@
    amount_max = options[:max] || 99999999999999
    # raw_value: text shown as given, for a value that is not a currency
    # amount (an exchange rate) and must not be rounded to its precision.
+   # separator/delimiter: a field that is not in a currency (decimal_field)
+   # reads and shows numbers the way the user's language writes them.
+   field_separator = options[:separator] || currency.separator
    label_options = { class: class_names("form-field__label", options[:label_class]) }
-   label_options[:for] = options[:id] if options[:id]
+   # id: nil renders no id, for a field repeated on the page (a cloned row),
+   # so the label points at none either; such a caller passes an aria label.
+   label_options[:for] = options[:id] if options.key?(:id)
    amount_placeholder = options[:placeholder] || "100"
    # A caller's own placeholder can carry meaning (e.g. "blank: whole
    # balance"), so the example expression only replaces the default one.
@@ -34,8 +39,8 @@
 
 <div class="form-field @container group/money-field <%= options[:container_class] %>"
      data-controller="money-field"
-     data-money-field-separator-value="<%= currency.separator %>"
-     data-money-field-delimiter-value="<%= currency.delimiter %>"
+     data-money-field-separator-value="<%= field_separator %>"
+     data-money-field-delimiter-value="<%= options.fetch(:delimiter, currency.delimiter) %>"
      data-money-field-separator-currency-value="<%= currency.iso_code %>"
      <% if options[:precision].present? %> data-money-field-precision-value="<%= options[:precision] %>"<% end %>
      <% if options[:min_precision].present? %> data-money-field-min-precision-value="<%= options[:min_precision] %>"<% end %>

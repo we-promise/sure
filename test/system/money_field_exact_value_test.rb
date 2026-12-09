@@ -107,20 +107,20 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "a long pasted operand is rounded to what a typed number holds, or refused if it cannot join" do
     visit new_transaction_path
     amount = find(AMOUNT)
-    long = "0.12345678901234567890123456789012345"
+    long = "0.123456789012345678901234567890123456789012345"
     %i[paste_into drop_into].each do |insert|
       set_by_script amount, "1+"
       execute_script("arguments[0].setSelectionRange(2, 2)", amount)
       send(insert, amount, long)
-      # Rounded at the 29th decimal, the most one typed number holds here.
-      assert_selector(AMOUNT) { |input| input.value == "1+0.12345678901234567890123456789" }
+      # Rounded at the 38th decimal, the most one typed number holds here.
+      assert_selector(AMOUNT) { |input| input.value == "1+0.12345678901234567890123456789012345679" }
       assert_selector "#{AMOUNT}:valid"
 
       # Joined to digits already there it would be one number too long to
       # read: the expression is left as it was, with a hint.
-      set_by_script amount, "1+#{'2' * 30}"
+      set_by_script amount, "1+#{'2' * 38}"
       send(insert, amount, "1234")
-      assert_selector(AMOUNT) { |input| input.value == "1+#{'2' * 30}" }
+      assert_selector(AMOUNT) { |input| input.value == "1+#{'2' * 38}" }
       assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
     end
   end
@@ -157,9 +157,12 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "letters and exponents are never read, typed or pasted" do
     visit new_transaction_path
     amount = find(AMOUNT)
-    amount.send_keys "1e"
-    assert_selector(AMOUNT) { |input| input.value == "1" }
-    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    # An exponent marker is entered as typed here, so "1e3" shows as invalid
+    # instead of being read as 13 or 1000.
+    amount.send_keys "1e3", :tab
+    assert_selector(AMOUNT) { |input| input.value == "1e3" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
 
     [ "1e3", "1E-7", "12abc" ].each do |text|
       amount.fill_in with: ""
@@ -603,6 +606,67 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector "#{AMOUNT}:invalid"
     page.execute_script("window.releaseCurrency()")
     assert_selector "[data-money-field-separator-currency-value='JPY']"
+  end
+
+  test "a paste waiting for its lookup keeps waiting on a restored copy of the page" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.heldLookups = []
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => window.heldLookups.push(() => resolve(fetch(url, ...rest))))
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    amount = find(AMOUNT)
+    amount.fill_in with: ""
+    paste_into amount, "1.234"
+    assert_selector(AMOUNT) { |input| input.value == "1.234" }
+
+    # Turbo restores a cached copy on back navigation: a clone of the form
+    # with its values, and a new controller.
+    page.execute_script(<<~JS)
+      window.heldLookups = []
+      const form = document.querySelector("#{AMOUNT}").form
+      const copy = form.cloneNode(true)
+      form.querySelectorAll("select").forEach((select, i) => { copy.querySelectorAll("select")[i].value = select.value })
+      form.replaceWith(copy)
+    JS
+    assert_selector(AMOUNT) { |input| input.value == "1.234" }
+    # Still a paste waiting for JPY's rules, so not read yet.
+    assert_selector "#{AMOUNT}:invalid"
+
+    # The restored copy starts JPY's lookup again on its own.
+    assert_operator page.evaluate_script("window.heldLookups.length"), :>=, 1
+    page.execute_script("window.heldLookups.forEach((release) => release())")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+    # Read as a paste with JPY's rules once they land: grouping, 1234.
+    assert_selector(AMOUNT) { |input| input.value == "1234" }
+  end
+
+  test "text typed before a switch keeps its reading on a restored copy of the page" do
+    visit new_transaction_path
+    choose_currency "EUR"
+    amount = find(AMOUNT)
+    amount.send_keys "12.50"
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    # Restored while JPY's lookup is out, the amount not edited since.
+    page.execute_script(<<~JS)
+      const form = document.querySelector("#{AMOUNT}").form
+      const copy = form.cloneNode(true)
+      form.querySelectorAll("select").forEach((select, i) => { copy.querySelectorAll("select")[i].value = select.value })
+      form.replaceWith(copy)
+    JS
+    # Not rewritten with the still-installed euro comma.
+    assert_selector(AMOUNT) { |input| input.value == "12.50" }
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+    # Read as typed for EUR, rounded to JPY's whole number.
+    assert_selector(AMOUNT) { |input| input.value == "13" }
   end
 
   test "a restored copy of the page starts the lookup its currency was waiting for" do

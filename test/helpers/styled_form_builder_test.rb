@@ -1,6 +1,7 @@
 require "test_helper"
 
 class StyledFormBuilderTest < ActionView::TestCase
+  include ApplicationHelper
   setup do
     @builder = StyledFormBuilder.new(:account_statement, nil, self, {})
   end
@@ -30,5 +31,102 @@ class StyledFormBuilderTest < ActionView::TestCase
 
     assert_nil fragment.at(".form-field")
     assert_includes fragment.at("input[type=file]")["class"].split, "hidden"
+  end
+
+  # Shown with the step's decimals, as blur would normalize it, so leaving
+  # an auto-submitting field unedited does not save it.
+  test "a decimal field is a money field without symbol or currency, shown with its step's decimals" do
+    builder = StyledFormBuilder.new(:family, nil, self, {})
+    field = Nokogiri::HTML.fragment(builder.decimal_field(:threshold, label: "Threshold", value: 0.8, in: 0..1, step: 0.05, auto_submit: true))
+    container = field.at("[data-controller='money-field']")
+    input = field.at("input[name='family[threshold]']")
+
+    assert_equal "text", input["type"]
+    assert_equal "decimal", input["inputmode"]
+    assert_equal "0.80", input["value"]
+    assert_equal "0", container["data-money-field-min-value"]
+    assert_equal "1", container["data-money-field-max-value"]
+    assert_equal "change", input["data-autosubmit-trigger-event"]
+    assert_nil field.at("select")
+    assert_includes field.at("[data-money-field-target='symbol']")["class"].split, "hidden"
+    # A pasted plain decimal is read as typed, not by the statement paste parser.
+    assert_equal "false", container["data-money-field-paste-hint-value"]
+  end
+
+  test "a decimal field without a step keeps every decimal of the value" do
+    builder = StyledFormBuilder.new(:trade, nil, self, {})
+    field = Nokogiri::HTML.fragment(builder.decimal_field(:qty, label: "Quantity", value: 0.000063))
+
+    assert_equal "0.000063", field.at("input[name='trade[qty]']")["value"]
+    assert_equal "any", field.at("input[name='trade[qty]']")["step"]
+  end
+
+  # Saving the form unedited must not round a saved value to the step.
+  test "a decimal field keeps a saved value's decimals beyond its step" do
+    builder = StyledFormBuilder.new(:loan, nil, self, {})
+    field = Nokogiri::HTML.fragment(builder.decimal_field(:insurance_rate, label: "Insurance", value: BigDecimal("0.1234"), step: 0.005))
+
+    assert_equal "0.1234", field.at("input[name='loan[insurance_rate]']")["value"]
+    assert_equal "4", field.at("[data-controller='money-field']")["data-money-field-min-precision-value"]
+
+    rate = Nokogiri::HTML.fragment(builder.decimal_field(:rate, label: "Rate", value: "7.2525", step: 0.005))
+    assert_equal "7.2525", rate.at("input[name='loan[rate]']")["value"]
+    assert_equal "4", rate.at("[data-controller='money-field']")["data-money-field-min-precision-value"]
+  end
+
+  test "a decimal field is written with the language's decimal separator" do
+    I18n.with_locale(:de) do
+      builder = StyledFormBuilder.new(:loan, nil, self, {})
+      field = Nokogiri::HTML.fragment(builder.decimal_field(:interest_rate, label: "Zins", value: 6, step: 0.005))
+
+      # Written with a dot, which a submit without JavaScript reads right; the
+      # field shows it with the comma once it connects.
+      assert_equal "6.000", field.at("input[name='loan[interest_rate]']")["value"]
+      assert_equal ",", field.at("[data-controller='money-field']")["data-money-field-separator-value"]
+      assert_equal ".", field.at("[data-controller='money-field']")["data-money-field-delimiter-value"]
+    end
+  end
+
+  # The amount parser reads only "." and ","; Persian writes "٫".
+  test "a decimal field falls back to the dot where the language's separator cannot be parsed" do
+    I18n.with_locale(:fa) do
+      builder = StyledFormBuilder.new(:loan, nil, self, {})
+      field = Nokogiri::HTML.fragment(builder.decimal_field(:interest_rate, label: "Rate", value: 6, step: 0.005))
+
+      assert_equal "6.000", field.at("input[name='loan[interest_rate]']")["value"]
+      assert_equal ".", field.at("[data-controller='money-field']")["data-money-field-separator-value"]
+      assert_equal ",", field.at("[data-controller='money-field']")["data-money-field-delimiter-value"]
+    end
+  end
+
+  # amount_decimals stops at 10 (enough for money); a decimal field keeps
+  # every decimal, rounded as a decimal rather than through a float.
+  test "a decimal field keeps more than ten decimals of a saved value" do
+    builder = StyledFormBuilder.new(:trade, nil, self, {})
+    field = Nokogiri::HTML.fragment(builder.decimal_field(:qty, label: "Quantity", value: BigDecimal("0.123456789012345678"), step: 0.005))
+
+    assert_equal "0.123456789012345678", field.at("input[name='trade[qty]']")["value"]
+    assert_equal "18", field.at("[data-controller='money-field']")["data-money-field-min-precision-value"]
+  end
+
+  # trades.qty is decimal(34,18); the money cap (99999999999999) does not apply.
+  test "a decimal field without bounds is not held to the money cap" do
+    builder = StyledFormBuilder.new(:trade, nil, self, {})
+    field = Nokogiri::HTML.fragment(builder.decimal_field(:qty, label: "Quantity", value: 500_000_000_000_000))
+    container = field.at("[data-controller='money-field']")
+
+    assert_equal "500000000000000", field.at("input[name='trade[qty]']")["value"]
+    assert_equal "9007199254740991", container["data-money-field-max-value"]
+    assert_equal "-9007199254740991", container["data-money-field-min-value"]
+  end
+
+  # The server writes a dot, which a submit without JavaScript reads right
+  # ("12,50" would be saved as 12); the field shows the comma once connected.
+  test "a saved amount is written with a dot and its currency's separator for display" do
+    builder = StyledFormBuilder.new(:entry, Entry.new(amount: 12.5, currency: "EUR"), self, {})
+    field = Nokogiri::HTML.fragment(builder.money_field(:amount, label: "Amount"))
+
+    assert_equal "12.50", field.at("input[name='entry[amount]']")["value"]
+    assert_equal ",", field.at("[data-controller~='money-field']")["data-money-field-separator-value"]
   end
 end

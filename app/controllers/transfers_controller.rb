@@ -246,7 +246,7 @@ class TransfersController < ApplicationController
     # it again: one typed number of at most MONEY_FIELD_MAX_LENGTH characters
     # (MAX_TOKEN_LENGTH in evaluate_amount_expression.js), which is also the
     # longest an unrounded field submits.
-    MONEY_FIELD_MAX_LENGTH = 32
+    MONEY_FIELD_MAX_LENGTH = 40
     SUBMITTED_DECIMAL = /\A-?\d{1,20}(\.\d+)?\z/
 
     def submitted_decimal(key)

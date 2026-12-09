@@ -610,6 +610,15 @@ describe("paste and typing agree on every text typing reads", () => {
   })
 })
 
+describe("a field's raised limit on the paste path", () => {
+  it("pastes grouped thousands a share quantity field types", () => {
+    const quantity = { precision: null, read: { precision: null, delimiter: "", limit: 9007199254740991 } }
+    assert.equal(readAmountPaste("100,000,000,000,000", quantity).text, "100000000000000")
+    assert.equal(readAmountPaste("100000000000000", quantity).value, 100000000000000)
+    assert.equal(readAmountPaste("100,000,000,000,000", { precision: null }), null)
+  })
+})
+
 describe("grouping shapes a statement writes, on their own", () => {
   const EUR = { separator: ",", precision: 2 }
   const USD = { separator: ".", precision: 2 }

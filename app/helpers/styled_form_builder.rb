@@ -27,6 +27,11 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
   # Keep `form.text_area` styled after Rails 8 renamed the helper to `textarea`.
   alias_method :text_area, :textarea if method_defined?(:textarea)
 
+  # Number.MAX_SAFE_INTEGER: the largest whole number a browser holds exactly.
+  # Kept below the class_eval above, whose line number Brakeman's ignore
+  # entry records.
+  DECIMAL_FIELD_LIMIT = 9_007_199_254_740_991
+
   def radio_button(method, tag_value, options = {})
     merged_options = { class: "form-field__radio" }.merge(options)
     super(method, tag_value, merged_options)
@@ -99,6 +104,54 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       currency_method: options[:currency_method] || :currency,
       **options
     }
+  end
+
+  # A decimal that is not an amount of money (a share quantity, an interest
+  # rate): the money field without a symbol or currency, so "3,5" or an
+  # expression is read as in every amount field, where a number input drops a
+  # comma decimal. `step` sets the decimals it rounds to, and the value is
+  # shown with them, so leaving the field unedited changes nothing; without
+  # a step ("any") it is shown as saved and kept unrounded. It is written
+  # with the language's decimal separator ("6,000" in German).
+  def decimal_field(method, options = {})
+    options = { step: "any" }.merge(options)
+    value = options.key?(:value) ? options.delete(:value) : object.try(method)
+    if (range = options.delete(:in))
+      options[:min] ||= range.min
+      options[:max] ||= range.max
+    end
+    if options.delete(:auto_submit)
+      # A text input auto-submits on blur; a decimal field saves only when edited.
+      options[:auto_submit] = true
+      options[:amount_data] = { autosubmit_trigger_event: "change" }.merge(options[:amount_data] || {})
+    end
+
+    # A saved value with more decimals than the step keeps them, shown and
+    # submitted, so an unedited save does not round it.
+    decimals = decimal_field_decimals(value, options[:step])
+    options[:min_precision] ||= decimals if decimals && decimals > step_decimals(options[:step]).to_i
+
+    # Not an amount of money, so not the money cap: a share quantity can
+    # exceed 99999999999999 (trades.qty is decimal(34,18)). Up to the largest
+    # integer the browser holds exactly, as the parser allows (amountLimit).
+    options[:min] ||= -DECIMAL_FIELD_LIMIT
+    options[:max] ||= DECIMAL_FIELD_LIMIT
+
+    separator, delimiter = decimal_field_separators
+    money_field(method, {
+      # Written with a dot, which a submit without JavaScript reads right;
+      # the field shows it with the language's separator once it connects.
+      raw_value: decimal_field_text(value, decimals),
+      separator: separator,
+      delimiter: delimiter,
+      placeholder: "",
+      hide_currency: true,
+      hide_symbol: true,
+      # Not an amount copied from a statement: a pasted plain decimal is read
+      # as typed ("0.125" in German is 0.125, not 125); a grouped paste such
+      # as "1.234,56" is still read by the paste parser. Callers may override.
+      paste_hint: false
+    }.merge(options))
   end
 
   def toggle(method, options = {}, checked_value = "1", unchecked_value = "0")
@@ -205,5 +258,55 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
           @template.tag.div(tooltip_text, role: "tooltip", data: { tooltip_target: "tooltip" }, class: "tooltip bg-gray-700 text-sm p-2 rounded w-64 text-white")
         ])
       end
+    end
+
+    # The decimals a decimal field shows: the step's, or the saved value's
+    # own when it has more; nil for a step of "any" or a value that is not a
+    # finite number, which is shown as saved.
+    # A numeric string (a loan's rate-change rows) counts as its number.
+    def decimal_field_decimals(value, step)
+      decimals = step_decimals(step)
+      number = value.is_a?(String) ? BigDecimal(value, exception: false) : value
+      return if decimals.nil? || !number.is_a?(Numeric) || !number.to_f.finite?
+
+      [ decimals, value_decimals(number) ].max
+    end
+
+    # Every decimal of a saved value, up to 18 (the largest scale in the
+    # schema, trades.qty). amount_decimals stops at 10, which is enough for
+    # money but would cut a quantity or rate with more.
+    def value_decimals(number)
+      _sign, digits, _base, exponent = BigDecimal(number.to_s).split
+      (digits.sub(/0+\z/, "").length - exponent).clamp(0, 18)
+    rescue ArgumentError, TypeError
+      0
+    end
+
+    # The language's decimal separator and grouping, when the amount parser
+    # can read them. It reads only "." and "," (evaluate_amount_expression.js),
+    # so a language with another separator (fa writes "٫") gets the dot, or
+    # every saved value would be shown as invalid.
+    def decimal_field_separators
+      separator = I18n.t("number.format.separator", default: ".")
+      return [ ".", "," ] unless [ ".", "," ].include?(separator)
+
+      delimiter = I18n.t("number.format.delimiter", default: ",")
+      [ separator, delimiter == separator ? "" : delimiter ]
+    end
+
+    # A decimal field's text, as normalizing it on blur would write it; text
+    # (a rate as entered) is shown as given.
+    def decimal_field_text(value, decimals)
+      return @template.plain_decimal_text(value) if decimals.nil? || value.is_a?(String)
+
+      @template.money_field_text(value, precision: decimals)
+    end
+
+    # 0.005 has 3 decimals and 100 has none; nil for "any" or a non-number.
+    def step_decimals(step)
+      decimal = BigDecimal(step.to_s, exception: false)
+      return unless decimal&.positive?
+
+      decimal.to_s("F").split(".").last.sub(/0+\z/, "").length
     end
 end
