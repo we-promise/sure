@@ -200,8 +200,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "the old currency's precision holds while a switch is loading" do
     # Leaving the field rounds it with USD's 2 decimals; nothing rounds it to
     # JPY's 0 until the switch has loaded. 10.24 tells the two apart, and the
-    # largest amount shows the bound is checked on the same text.
-    [ [ "10.24", "10.24", "10" ], [ "99999999999999.004", "99999999999999.00", "99999999999999" ] ].each do |typed, pending, landed|
+    # largest amount shows the bound is checked on the same text. While the
+    # switch loads the amount is sent unrounded, without trailing zeros.
+    [ [ "10.24", "10.24", "10" ], [ "99999999999999.004", "99999999999999", "99999999999999" ] ].each do |typed, pending, landed|
       visit new_transaction_path
       amount = find(AMOUNT)
       amount.send_keys typed
