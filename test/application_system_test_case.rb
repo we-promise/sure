@@ -175,6 +175,31 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       find("a", text: "Sign in")
     end
 
+    def open_account_edit_dialog(field = "Account name", **field_options)
+      3.times do
+        return pass if has_field?(field, **field_options, wait: 0)
+        break if has_field?(field, wait: 0)
+
+        begin
+          within_testid("account-menu") do
+            find("button[aria-haspopup='menu']").click unless has_selector?("[role='menu']", wait: 0)
+            click_on "Edit"
+          end
+        rescue Capybara::ElementNotFound
+          # A Turbo refresh can close the menu between the two clicks. An
+          # open menu missing its Edit link is a real navigation failure.
+          raise unless has_selector?("[data-testid='account-menu'] button[aria-expanded='false']", wait: 0)
+          next
+        rescue Selenium::WebDriver::Error::WebDriverError => error
+          raise unless error.message.match?(/does not belong to the document|stale element reference/i)
+          next
+        end
+
+        return pass if has_field?(field, **field_options, wait: 2)
+      end
+      assert_field field, **field_options
+    end
+
     def within_testid(testid)
       within "[data-testid='#{testid}']" do
         yield
