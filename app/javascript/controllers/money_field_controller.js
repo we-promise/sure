@@ -89,6 +89,9 @@ export default class extends Controller {
     delimiter: String,
     separatorCurrency: String,
     currencySource: String,
+    // False for a value with no currency (an exchange rate): its paste is not
+    // settled by a currency's separator, so "0,925" is read as typed.
+    pasteHint: { type: Boolean, default: true },
     placeholder: String,
     examplePlaceholder: String,
     showLabel: String,
@@ -321,7 +324,12 @@ export default class extends Controller {
         this.droppedAmount = { raw, before: event.target.value, keep: true };
         return;
       }
-      const reading = this.#pasteReading(raw, pendingBothWays ? this.separatorValue : this.#pasteSeparator());
+      // A field without the paste hint reads such a drop as typed text, as
+      // it does a paste (see pasteAmount).
+      const reading =
+        !this.pasteHintValue && this.#pasteReadsBothWays(raw)
+          ? null
+          : this.#pasteReading(raw, pendingBothWays ? this.separatorValue : this.#pasteSeparator());
       if (reading) {
         this.droppedAmount = {
           raw,
@@ -629,6 +637,9 @@ export default class extends Controller {
   // exchange-rate quote, a rate worked out from the amount) do not.
   noteFormEdit(event) {
     if (!this.submitAwaitingLookup || event.target === this.amountTarget || event.moneyFieldLeft) return;
+    // A value a form controller wrote itself (an exchange-rate quote or a
+    // worked-out rate in a money field) is no edit either.
+    if (event.moneyFieldWritten) return;
     // The browser's own "change" for text typed before the submit comes
     // when the submit moves focus away from it: the value is the same.
     if (event.target.form && this.valuesAtSubmit?.get(event.target) === this.#fieldValue(event.target)) return;
@@ -685,6 +696,9 @@ export default class extends Controller {
       this.updateValidity();
       return;
     }
+    // A field without the paste hint (an exchange rate, which has no
+    // currency) leaves such a paste to the browser, read as typed text.
+    if (!this.pasteHintValue && this.#pasteReadsBothWays(text)) return;
     // While a switch loads, a paste into an expression typed before it is
     // read with the previous currency's separator, still the installed one;
     // once that lookup has failed, with the unhinted rules, as any new paste

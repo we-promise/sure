@@ -14,6 +14,47 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     @investment_category = ensure_investment_contributions_category(@family)
   end
 
+  test "an unlinked transfer's signature does not decide a later transfer's retry" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    key = SecureRandom.uuid
+    creator = ->(amount) do
+      Transfer::Creator.new(
+        family: @family, source_account_id: @source_account.id, destination_account_id: @destination_account.id,
+        date: @date, amount: amount, idempotency_key: key
+      )
+    end
+
+    # T1 is unlinked, which clears its entries' keys but not its signature.
+    creator.call(100).create.destroy!
+    # T2 reuses the key for another request; its retry comes after its
+    # commit but before its own signature is written.
+    Transfer::Creator.any_instance.stubs(:remember_request_signature)
+    second = creator.call(200).create
+    Transfer::Creator.any_instance.unstub(:remember_request_signature)
+
+    # The unchanged retry is T2, not a different request judged by T1's
+    # signature.
+    assert_no_difference "Transfer.count" do
+      assert_equal second, creator.call(200).create
+    end
+  end
+
+  test "the request signature stays short for a rate with a huge exponent" do
+    creator = Transfer::Creator.new(
+      family: @family,
+      source_account_id: @source_account.id,
+      destination_account_id: @destination_account.id,
+      date: @date,
+      amount: @amount,
+      exchange_rate: "1e5000000000",
+      idempotency_key: SecureRandom.uuid
+    )
+
+    # Plain notation would write out five billion digits.
+    signature = Timeout.timeout(5) { creator.send(:request_signature) }
+    assert_equal 64, signature.length
+  end
+
   test "creates investment contribution when transferring from depository to investment" do
     creator = Transfer::Creator.new(
       family: @family,
