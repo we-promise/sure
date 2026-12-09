@@ -712,6 +712,40 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     ), "real investment container present — synthesis must not have fired"
   end
 
+  test "the consent's end and the bank's last update are kept, and a warning is logged once" do
+    travel_to Time.zone.parse("2026-12-09 12:00")
+    upstream = { "status" => "UPDATED", "executionStatus" => "SUCCESS",
+                 "consentExpiresAt" => "2026-12-20T12:00:00.000Z", "lastUpdatedAt" => "2026-12-08T20:00:00.000Z" }
+
+    stub_empty_import(upstream)
+    DebugLogEntry.expects(:capture).with { |attributes| attributes[:category] == "provider_sync_warning" && attributes[:metadata][:reason] == :consent_expiring }.once
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    @pluggy_item.reload
+    assert_equal Time.utc(2026, 12, 20, 12), @pluggy_item.consent_expires_at
+    assert_equal Time.utc(2026, 12, 8, 20), @pluggy_item.upstream_updated_at
+    assert_equal "good", @pluggy_item.status
+
+    stub_empty_import(upstream)
+    DebugLogEntry.expects(:capture).never
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
+  test "a connection that keeps needing the user is logged when it starts, not on every sync" do
+    @pluggy_item.update!(status: :good)
+    login_error = { "status" => "LOGIN_ERROR", "executionStatus" => "INVALID_CREDENTIALS" }
+
+    stub_empty_import(login_error)
+    DebugLogEntry.expects(:capture).once
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    stub_empty_import(login_error)
+    DebugLogEntry.expects(:capture).never
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_equal "requires_update", @pluggy_item.reload.status
+  end
+
   private
     def stub_investment_import
       @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })

@@ -128,6 +128,15 @@ en:
       syncing: Syncing...
       total: Total
       unlinked: Unlinked
+      warnings:
+        consent_expiring:
+          description: "Pluggy can read this bank until %{date}; after that it returns no data. Before then, renew the bank's consent at meu.pluggy.ai (Meu Pluggy) or reconnect it in Settings → Bank sync → Pluggy."
+          title: Bank consent ends on %{date}
+        upstream_stale:
+          description: "Pluggy has not read new data from this bank for %{count} days, so Sure keeps showing what it read last, and Sure cannot make it update. Update the bank at meu.pluggy.ai (Meu Pluggy) or reconnect it in Settings → Bank sync → Pluggy."
+          title:
+            one: Bank not updated for %{count} day
+            other: Bank not updated for %{count} days
     provider_connection:
       default_description: Connect to your Pluggy account
       default_name: Pluggy

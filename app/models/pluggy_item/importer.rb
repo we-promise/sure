@@ -119,26 +119,51 @@ class PluggyItem::Importer
       raise ItemChanged, I18n.t("pluggy_items.errors.item_changed_during_sync") unless @pluggy_item.reload.pluggy_item_id == item_id
     end
 
+    # Records whether the bank login needs the user, and the consent's end and
+    # the bank's last update that PluggyItem#connection_warning reads. Each is
+    # logged when it starts, not on every sync while it lasts.
     def record_bank_login_status!(item, attention_reason)
-      @pluggy_item.update!(status: attention_reason ? :requires_update : :good)
-      return unless attention_reason
+      warning_before = @pluggy_item.connection_warning&.dig(:code)
+      @pluggy_item.update!(
+        status: attention_reason ? :requires_update : :good,
+        consent_expires_at: upstream_time(item["consentExpiresAt"]),
+        upstream_updated_at: upstream_time(item["lastUpdatedAt"])
+      )
 
+      if attention_reason && @pluggy_item.saved_change_to_status?
+        log_bank_login_status("Pluggy item #{@pluggy_item.id} needs the user (#{attention_reason}); marking requires_update", item, reason: attention_reason)
+      end
+
+      warning = @pluggy_item.connection_warning
+      if warning && warning[:code] != warning_before
+        log_bank_login_status("Pluggy item #{@pluggy_item.id} still updates but warns (#{warning[:code]})", item, reason: warning[:code], level: "info", category: "provider_sync_warning")
+      end
+    end
+
+    def log_bank_login_status(message, item, reason:, level: "warn", category: "provider_sync_error")
       DebugLogEntry.capture(
-        category: "provider_sync_error",
-        level: "warn",
-        message: "Pluggy item #{@pluggy_item.id} needs the user (#{attention_reason}); marking requires_update",
+        category: category,
+        level: level,
+        message: message,
         source: self.class.name,
         provider_key: "pluggy",
         family: @pluggy_item.family,
         metadata: {
           pluggy_item_id: @pluggy_item.id,
-          reason: attention_reason,
+          reason: reason,
           item_status: item["status"],
           execution_status: item["executionStatus"],
           error_code: item.dig("error", "code"),
-          consent_expires_at: item["consentExpiresAt"]
+          consent_expires_at: item["consentExpiresAt"],
+          last_updated_at: item["lastUpdatedAt"]
         }
       )
+    end
+
+    def upstream_time(value)
+      Time.zone.parse(value.to_s) if value.present?
+    rescue ArgumentError
+      nil
     end
 
     # Where an account's transactions are read from: the sync's own window when

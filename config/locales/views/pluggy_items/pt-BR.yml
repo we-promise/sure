@@ -128,6 +128,15 @@ pt-BR:
       syncing: Sincronizando...
       total: Total
       unlinked: Não vinculada
+      warnings:
+        consent_expiring:
+          description: "A Pluggy consegue ler este banco até %{date}; depois disso, não devolve mais dados. Antes, renove o consentimento do banco em meu.pluggy.ai (Meu Pluggy) ou reconecte em Configurações → Sincronização bancária → Pluggy."
+          title: O consentimento do banco vence em %{date}
+        upstream_stale:
+          description: "A Pluggy não lê dados novos deste banco há %{count} dias, então o Sure continua mostrando o que leu por último, e o Sure não consegue forçar a atualização. Atualize o banco em meu.pluggy.ai (Meu Pluggy) ou reconecte em Configurações → Sincronização bancária → Pluggy."
+          title:
+            one: O banco não atualiza há %{count} dia
+            other: O banco não atualiza há %{count} dias
     provider_connection:
       default_description: Conectar à sua conta da Pluggy
       default_name: Pluggy

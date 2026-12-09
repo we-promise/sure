@@ -155,4 +155,30 @@ class SettingsHelperTest < ActionView::TestCase
 
     assert_equal({ status: :ok, last_synced_at: nil }, provider_summary("trade_republic"))
   end
+
+  test "provider_summary for pluggy tells an ended consent from a failed login" do
+    @provider_sync_health = {}
+    @pluggy_items = [ PluggyItem.new(status: :requires_update, consent_expires_at: 1.day.ago) ]
+    assert_equal I18n.t("settings.providers.meta.reconsent_required"), provider_summary("pluggy")[:meta]
+
+    @pluggy_items = [ PluggyItem.new(status: :requires_update) ]
+    summary = provider_summary("pluggy")
+    assert_equal :warn, summary[:status]
+    assert_equal I18n.t("settings.providers.meta.login_required"), summary[:meta]
+  end
+
+  test "provider_summary for pluggy warns of a consent about to end before a bank not updated" do
+    @provider_sync_health = {}
+    @pluggy_items = [ PluggyItem.new(upstream_updated_at: 4.days.ago), PluggyItem.new(consent_expires_at: 3.days.from_now) ]
+
+    summary = provider_summary("pluggy")
+    assert_equal :warn, summary[:status]
+    assert_equal I18n.t("settings.providers.meta.reconsent_needed", count: 3), summary[:meta]
+
+    @pluggy_items = [ PluggyItem.new(upstream_updated_at: 4.days.ago) ]
+    assert_equal I18n.t("settings.providers.meta.no_recent_bank_update", count: 4), provider_summary("pluggy")[:meta]
+
+    @pluggy_items = [ PluggyItem.new(upstream_updated_at: 1.day.ago) ]
+    assert_equal :ok, provider_summary("pluggy")[:status]
+  end
 end
