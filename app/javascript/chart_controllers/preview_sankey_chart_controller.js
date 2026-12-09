@@ -65,6 +65,19 @@ export default class extends Controller {
     // the order is kept here, and the tooltip appended outside this element
     // is dropped. The graph is fetched again by the cash-flow controller,
     // and the data value callback resets the zoom.
+    this.onBeforeMorphAttribute = (event) => {
+      if (
+        this.connected &&
+        event.detail.attributeName === "disabled" &&
+        this.sortSegmentTargets.includes(event.target)
+      ) {
+        event.preventDefault();
+      }
+    };
+    this.element.addEventListener(
+      "turbo:before-morph-attribute",
+      this.onBeforeMorphAttribute,
+    );
     this.onMorph = () => {
       if (!this.connected) return;
 
@@ -92,23 +105,30 @@ export default class extends Controller {
 
     this.zoomRootId = null;
     this.#syncZoomControls();
+    if (this.hasDataValue) this.#syncSortControls();
     this.#draw();
   }
 
   disconnect() {
     this.connected = false;
     window.removeEventListener(this.constructor.SORT_EVENT, this.onSortChanged);
+    this.element.removeEventListener(
+      "turbo:before-morph-attribute",
+      this.onBeforeMorphAttribute,
+    );
     document.removeEventListener("turbo:morph", this.onMorph);
     this.resizeObserver?.disconnect();
     clearTimeout(this.drawTimeout);
     this.tooltip?.remove();
     this.tooltip = null;
+    this.#disableSortControls();
   }
 
   clear() {
     clearTimeout(this.drawTimeout);
     this.tooltip?.remove();
     this.tooltip = null;
+    this.#disableSortControls();
     d3.select(this.#chartElement()).selectAll("svg").interrupt().remove();
   }
 
@@ -246,9 +266,16 @@ export default class extends Controller {
     }
   }
 
+  #disableSortControls() {
+    this.sortSegmentTargets.forEach((segment) => {
+      segment.disabled = true;
+    });
+  }
+
   #syncSortControls() {
     this.sortSegmentTargets.forEach((segment) => {
       const active = segment.dataset.sortOrder === this.sortOrder;
+      segment.disabled = false;
       segment.classList.toggle("segmented-control__segment--active", active);
       segment.setAttribute("aria-pressed", active ? "true" : "false");
     });

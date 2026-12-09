@@ -1,4 +1,4 @@
-import TimeSeriesChartController from "controllers/time_series_chart_controller";
+import TimeSeriesChartController from "chart_controllers/time_series_chart_controller";
 
 // Net worth chart for the Reports page. Inherits all drawing behavior from
 // the time series chart and extends the tooltip with a per-account-group
