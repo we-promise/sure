@@ -191,10 +191,11 @@ export function typingReads(text, options = {}) {
   return trimmed !== "" && !hasBinaryOperator(trimmed) && readTypedAmount(trimmed, options.read ?? {}) !== null
 }
 
-// A binary operator: one that follows a digit or a closing parenthesis. A
-// sign ("-25", "-(-25)") is not one.
+// A binary operator: one that follows an operand, as the evaluator reads
+// one: a digit, a trailing decimal separator ("12.+4") or a closing
+// parenthesis. A sign ("-25", "-(-25)") is not one.
 function hasBinaryOperator(text) {
-  return /[\d)]\s*[+\-*/]/.test(normalizeOperators(text))
+  return /[\d.,)]\s*[+\-*/]/.test(normalizeOperators(text))
 }
 
 // A statement number as plain dot text, read like parseLocaleFloat, or null
