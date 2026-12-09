@@ -499,6 +499,15 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='model[qty]'][value='11.0']"
   end
 
+  test "a refused sale keeps the price's currency" do
+    post trades_url(account_id: @entry.account_id), params: {
+      model: { type: "sell", date: Date.current, security_id: securities(:aapl).id, qty: 11, price: 200, currency: "EUR" }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "select[name='model[currency]'] option[selected][value=?]", "EUR"
+  end
+
   test "the sale picker only accepts a security the account holds" do
     assert_no_difference "Entry.count" do
       post trades_url(account_id: @entry.account_id), params: {
