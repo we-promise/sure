@@ -22,6 +22,10 @@
    # so the label points at none either; such a caller passes an aria label.
    label_options[:for] = options[:id] if options.key?(:id)
    amount_placeholder = options[:placeholder] || "100"
+   # calculator: false is for settings, rates and limits, where nobody adds
+   # anything up: no button, no operator row and no result slot. The field
+   # takes a plain number only; an expression is never worked out there.
+   calculator = options[:calculator] != false
    # A caller's own placeholder can carry meaning (e.g. "blank: whole
    # balance"), so the example expression only replaces the default one.
    # Focus, pointer and Turbo morph events drive the calculator row; see
@@ -54,15 +58,16 @@
      <% if options[:placeholder].nil? %> data-money-field-example-placeholder-value="<%= t(".expression_placeholder", example: "%{example}") %>"<% end %>
      data-money-field-show-label-value="<%= t(".calculator_show") %>"
      data-money-field-hide-label-value="<%= t(".calculator_hide") %>"
-     data-money-field-invalid-message-value="<%= t(".invalid_amount") %>"
+     data-money-field-invalid-message-value="<%= calculator ? t(".invalid_amount") : t(".invalid_number") %>"
      data-money-field-rejected-character-hint-value="<%= t(".hint_rejected_character") %>"
+     <% unless calculator %> data-money-field-calculator-value="false" data-money-field-rejected-number-hint-value="<%= t(".hint_rejected_number") %>"<% end %>
      data-money-field-second-separator-hint-value="<%= t(".hint_second_separator") %>"
      data-money-field-invalid-expression-hint-value="<%= t(".hint_invalid_expression") %>"
      data-money-field-close-group-hint-value="<%= t(".hint_close_group") %>"
      data-money-field-finish-expression-hint-value="<%= t(".hint_finish_expression") %>"
      data-money-field-reenter-amount-hint-value="<%= t(".hint_reenter_amount") %>"
-     data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
-     data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>">
+     data-money-field-min-message-value="<%= calculator ? t(".below_min", min: amount_min) : t(".number_below_min", min: amount_min) %>"
+     data-money-field-max-message-value="<%= calculator ? t(".above_max", max: amount_max) : t(".number_above_max", max: amount_max) %>">
   <% if options[:label_tooltip] %>
     <div class="form-field__header">
       <%= form.label amount_method, label_options do %>
@@ -145,18 +150,22 @@
           open a hint hidden in the field does not take that line from it,
           and a line kept for the bar (see the hint above) stays one line
           high when its text empties. %>
+      <% if calculator %>
       <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive pointer-coarse:group-data-[calculator-preview=hide]/money-field:hidden pointer-coarse:group-data-[calculator-preview=keep]/money-field:invisible @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full pointer-coarse:group-data-[calculator-hint=hide]/money-field:@max-sm:basis-full @max-sm:empty:sr-only pointer-coarse:group-data-[calculator-preview=keep]/money-field:@max-sm:not-sr-only pointer-coarse:group-data-[calculator-preview=keep]/money-field:@max-sm:min-h-[1lh]"
             aria-live="polite"
             data-money-field-target="preview"></span>
+      <% end %>
 
       <%# Rendered (disabled) for a disabled field too, so a form that enables
           the field later gets the button back with it. %>
       <%# Negative margins: the button (28px, 44px on touch screens) is taller
           than the text line, and the field should keep the height it has
           without the button. %>
+      <% if calculator %>
       <%= render DS::Button.new(disabled: options[:disabled], variant: :icon, icon: "calculator", size: :sm, class: "-my-1 pointer-coarse:-my-3",
             data: { "money-field-target": "toggle", action: "mousedown->money-field#keepFocus click->money-field#toggleCalculator" },
             aria: { label: t(".calculator_show"), expanded: "false" }) %>
+      <% end %>
 
       <% unless options[:hide_currency] %>
         <div>
@@ -204,6 +213,7 @@
         however narrow it is, and the buttons stay large enough to tap.
         -mt-1 takes back the field body's gap, so the closed row adds no
         height. %>
+    <% if calculator %>
     <div class="-mt-1 grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 motion-reduce:transition-none data-[expanded]:grid-rows-[1fr]
                 pointer-coarse:fixed pointer-coarse:inset-x-0 pointer-coarse:bottom-(--money-field-keyboard-inset,0px) pointer-coarse:z-50 pointer-coarse:mt-0 pointer-coarse:bg-container pointer-coarse:border-t pointer-coarse:border-secondary pointer-coarse:shadow-lg pointer-coarse:not-data-[expanded]:hidden"
          data-money-field-target="operators"
@@ -228,5 +238,6 @@
         </div>
       </div>
     </div>
+    <% end %>
   </div>
 </div>

@@ -8,18 +8,18 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:loan)
   end
 
-  test "rate change rows of a fixed loan disable their calculator operators" do
+  test "rate change rows have no calculator and are disabled for a fixed loan" do
     @account.loan.update!(start_date: Date.new(2024, 1, 1), variable_rate_schedule: { "2026-01-01" => "6" })
 
-    { "fixed" => 6, "variable" => 0 }.each do |rate_type, disabled_operators|
+    { "fixed" => 1, "variable" => 0 }.each do |rate_type, disabled_rates|
       @account.loan.update!(rate_type: rate_type)
       get edit_loan_path(@account)
 
       assert_response :success
-      # + − × ÷ ( ): the operators insertOperator adds ("=" evaluates instead).
-      operators = "[data-loan-rate-changes-target=rows] [data-rate-change-row] button[data-money-field-operator-param]"
-      assert_select operators, count: 6
-      assert_select "#{operators}[disabled]", count: disabled_operators
+      rows = "[data-loan-rate-changes-target=rows] [data-rate-change-row]"
+      assert_select "#{rows} button[data-money-field-operator-param]", count: 0
+      assert_select "#{rows} button[aria-label='Show calculator']", count: 0
+      assert_select "#{rows} input[name$='[rate]'][disabled]", count: disabled_rates
     end
   end
 

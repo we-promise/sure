@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
 import { CurrenciesService } from "services/currencies_service";
-import parseAmountPaste, { readAmountPaste } from "utils/parse_amount_paste";
+import parseAmountPaste, { readAmountPaste, typingReads } from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
   decimalOutputText,
@@ -15,6 +15,14 @@ import evaluateAmountExpression, {
   precisionFromStep,
   unroundedDecimalText,
 } from "utils/evaluate_amount_expression";
+
+// What a field without the calculator takes: digits, separators and one
+// minus sign in front, with spaces only around them, as a typed number is
+// never read with a space inside (a money field refuses "1 000" too; a
+// pasted "1 000" is read by the paste parser and written without it).
+// Checked on text with its operator glyphs mapped, so a typographic minus
+// counts as one.
+const PLAIN_NUMBER_INPUT = /^\s*-?[\d.,]*\s*$/;
 
 // Whether the operator row was left open, per device. Shared by every money
 // field, so someone who wants a plain amount field keeps it closed everywhere.
@@ -51,6 +59,8 @@ let operatorsIdCount = 0;
 // attempt like a submit button or Enter; wrapped once per form, it tells the
 // form's money fields so (see noteRefusedSubmit) before it validates.
 const SUBMIT_ATTEMPT_EVENT = "money-field:submit-attempt";
+// Asks every money field of a form to check its text again (see guardSubmit).
+const REVALIDATE_EVENT = "money-field:revalidate";
 const formsWithRequestSubmitNoted = new WeakSet();
 
 function noteRequestSubmit(form) {
@@ -79,6 +89,8 @@ export default class extends Controller {
     max: Number,
     invalidMessage: String,
     rejectedCharacterHint: String,
+    rejectedNumberHint: String,
+    calculator: { type: Boolean, default: true },
     secondSeparatorHint: String,
     invalidExpressionHint: String,
     closeGroupHint: String,
@@ -166,6 +178,15 @@ export default class extends Controller {
       this.form.addEventListener("tag-select:change", this.noteFormEdit, true);
     }
 
+    // Text set without an input event (a script, some autofill) leaves that
+    // validity stale, so the browser's own check lets the form through.
+    // Checking again on submit, before Turbo sees it, keeps such text from
+    // being sent as typed ("12+4" read as 12 by Rails).
+    this.guardSubmit = this.guardSubmit.bind(this);
+    this.form?.addEventListener("submit", this.guardSubmit, true);
+    this.revalidate = () => this.updateValidity();
+    this.form?.addEventListener(REVALIDATE_EVENT, this.revalidate);
+
     // A currency source can change before this controller connects (a parent
     // controller syncing it in its own connect), and that "change" is missed.
     // A restored copy of the page (Turbo's cache on Back) can likewise show
@@ -197,6 +218,8 @@ export default class extends Controller {
 
   disconnect() {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
+    this.form?.removeEventListener("submit", this.guardSubmit, true);
+    this.form?.removeEventListener(REVALIDATE_EVENT, this.revalidate);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.removeEventListener("input", this.updateValidity);
@@ -237,6 +260,24 @@ export default class extends Controller {
 
     const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
     this.operatorsTarget.style.setProperty("--money-field-keyboard-inset", `${inset}px`);
+  }
+
+  guardSubmit(event) {
+    // A form or button that skips validation on purpose (a refresh-only
+    // submit) is left alone, as the browser would.
+    if (this.form.noValidate || event.submitter?.formNoValidate) return;
+
+    // Every money field of the form checks its text again, not only this
+    // one: the first to block the submit stops the others' guards, and the
+    // browser then names the first invalid field of the form, as it would
+    // have, not merely this one.
+    this.form.dispatchEvent(new Event(REVALIDATE_EVENT));
+    const invalid = Array.from(this.form.elements).find((element) => element.willValidate && !element.validity.valid);
+    if (!invalid) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    invalid.reportValidity();
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -283,7 +324,8 @@ export default class extends Controller {
     const result =
       this.#isUnreadAfterCurrencySwitch() ||
       this.#pasteAwaitingLookup() ||
-      this.#typedAwaitingLookup()
+      this.#typedAwaitingLookup() ||
+      !this.#acceptsText(raw)
         ? null
         : evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) {
@@ -329,41 +371,24 @@ export default class extends Controller {
     // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)"). For
     // the same reason an exponent marker (e) is entered as typed, so "1e3"
     // shows as invalid instead of being saved as 13.
-    const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
-    const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
-    // A dropped amount is read as the same text pasted would be ("$1,234.56"
-    // is 1234.56): the browser puts it where it was dropped, and its reading
-    // replaces it there once it is in (normalizeDroppedGlyphs).
+    // A drop is read like a paste ("$1,234" dragged from a statement), and
+    // only text the paste reading leaves alone goes through the rules below.
+    // A drop that goes in where it lands has its paste reading recorded
+    // there (droppedAmount), and written over the dropped text once it is in
+    // (normalizeDroppedGlyphs).
     this.droppedAmount = undefined;
     if (event.inputType === "insertFromDrop") {
-      // While a currency switch loads, an amount that reads both ways
-      // ("1,234") is kept as dropped and read as a paste when the lookup
-      // lands, as a paste then is (see pasteAmount).
-      // Into text typed before the switch, it is read now with the installed
-      // (previous) currency's separator, as such a paste is.
-      const pendingBothWays = this.#currencyPending() && !this.lookupFailed && this.#pasteReadsBothWays(raw);
-      const intoOldText = event.target.value.trim() !== "" && !this.#editedSinceSwitch();
-      if (pendingBothWays && !intoOldText) {
-        this.droppedAmount = { raw, before: event.target.value, keep: true };
-        return;
-      }
-      // A field without the paste hint reads such a drop as typed text, as
-      // it does a paste (see pasteAmount).
-      const reading =
-        !this.pasteHintValue && this.#pasteReadsBothWays(raw)
-          ? null
-          : this.#pasteReading(raw, pendingBothWays ? this.separatorValue : this.#pasteSeparator());
-      if (reading) {
-        this.droppedAmount = {
-          raw,
-          before: event.target.value,
-          atCaret: this.#pastedNumber(reading, raw, false),
-          whole: this.#pastedNumber(reading, raw, true),
-        };
-        return;
-      }
+      this.pasteAmount(event);
+      if (event.defaultPrevented || this.droppedAmount) return;
     }
+    const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
+    const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
+    if (typedOrDropped && !this.calculatorValue && this.#rejectsAsNumber(event.target, inserted)) {
+      event.preventDefault();
+      this.#showHint(this.rejectedNumberHintValue);
+      return;
+    }
     if (typedOrDropped && /[^\d.,+\-*/\seE()]/.test(inserted)) {
       event.preventDefault();
       this.#showHint(this.rejectedCharacterHintValue);
@@ -418,6 +443,34 @@ export default class extends Controller {
     const { selectionStart, selectionEnd } = input;
     input.value = normalized;
     input.setSelectionRange(selectionStart, selectionEnd);
+  }
+
+  // A field without the calculator takes a plain number: digits,
+  // separators and one minus sign in front, no operators or parentheses.
+  // Checks the value the insertion would leave, text outside the selection
+  // included, so a second minus before "-5" is refused too.
+  #rejectsAsNumber(input, inserted) {
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const result = input.value.slice(0, start) + inserted + input.value.slice(end);
+    // The whole result, with what was already there mapped too: a pasted
+    // typographic minus stays in the field until it is normalized on blur.
+    return !PLAIN_NUMBER_INPUT.test(normalizeOperators(result));
+  }
+
+  // A paste must also leave one decimal separator at most, as typing does
+  // ("0.700" followed by "2.5" is no number); only a whole-number field takes
+  // repeated grouping. (Typed, a second separator has its own hint.)
+  #rejectsAsPastedNumber(input, inserted) {
+    if (this.#rejectsAsNumber(input, inserted)) return true;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const result = input.value.slice(0, start) + inserted + input.value.slice(end);
+    return this.#fieldPrecision() !== 0 && (result.match(/[.,]/g) || []).length > 1;
+  }
+
+  #acceptsText(raw) {
+    return this.calculatorValue || PLAIN_NUMBER_INPUT.test(normalizeOperators(raw));
   }
 
   handleCurrencyChange(e) {
@@ -532,11 +585,14 @@ export default class extends Controller {
             separator: currencyData.separator,
             precision: this.#fieldPrecision(),
             read: { precision: this.#fieldPrecision(), delimiter: currencyData.delimiter ?? "" },
+            typedGroups: this.calculatorValue,
           });
           parsedAmount = read?.value ?? null;
           pastedText = read?.text ?? null;
           pastedDecimal = read?.decimal ?? null;
-        } else if (!wasUnread) {
+        } else if (!wasUnread && this.#acceptsText(rawValue)) {
+          // A field without the calculator keeps an expression that reached
+          // it some other way as typed (flagged invalid), not worked out.
           parsedAmount = evaluateAmountExpression(rawValue, {
             precision: typedPrecision,
             delimiter: typedDelimiter,
@@ -676,8 +732,14 @@ export default class extends Controller {
   // to the browser. The selected currency's decimal separator settles pastes
   // that read both ways, so "1,234" in a euro field is 1.234, not 1234.
   pasteAmount(event) {
-    const text = (event.clipboardData || window.clipboardData)?.getData("text") ?? "";
+    // A drop into an input carries its text in event.data, with no
+    // dataTransfer, in some browsers.
+    const text =
+      (event.clipboardData || event.dataTransfer || window.clipboardData)?.getData("text") ||
+      event.data ||
+      "";
     const pending = this.#currencyPending();
+    const precision = pending ? null : this.#fieldPrecision();
     // While a currency switch is loading, a paste that reads differently
     // with a dot or a comma decimal ("1,234") is kept as pasted text, so the
     // lookup reads it as a paste with the new currency's separator when it
@@ -703,6 +765,12 @@ export default class extends Controller {
       (!this.#holdsExpression(input.value) && !afterOperator);
     const typedSinceSwitch = this.#editedSinceSwitch();
     if (pending && !this.lookupFailed && (replacesAll || typedSinceSwitch) && this.#pasteReadsBothWays(text)) {
+      // A drop into other text goes in where it lands, kept there for the
+      // lookup the same way (see #keepDropForLookup).
+      if (!replacesAll && event.inputType === "insertFromDrop") {
+        this.droppedAmount = { raw: text, before: input.value, keep: true };
+        return;
+      }
       event.preventDefault();
       const kept = text.trim();
       if (replacesAll) {
@@ -720,28 +788,87 @@ export default class extends Controller {
       return;
     }
     // A field without the paste hint (an exchange rate, which has no
-    // currency) leaves such a paste to the browser, read as typed text.
-    if (!this.pasteHintValue && this.#pasteReadsBothWays(text)) return;
-    // While a switch loads, a paste into an expression typed before it is
-    // read with the previous currency's separator, still the installed one;
-    // once that lookup has failed, with the unhinted rules, as any new paste
-    // is.
-    const reading = this.#pasteReading(
-      text,
-      pending && !this.lookupFailed && !replacesAll ? this.separatorValue : this.#pasteSeparator(),
-    );
-    if (reading === null) return;
+    // currency) leaves a plain number that reads both ways to the browser,
+    // read as typed text; a statement amount ("$1,234", "+1,234",
+    // "1 234,567") is read here, the same way.
+    // Without a currency, a single separator before three digits is read the
+    // way a typed one is, as the decimal point ("1,234" is 1.234 whether or
+    // not "$" was copied with it).
+    let separator = this.#pasteSeparator();
+    if (!this.pasteHintValue && this.#pasteReadsBothWays(text)) {
+      if (PLAIN_NUMBER_INPUT.test(normalizeOperators(text))) {
+        // Left to the browser, which inserts it at the caret: the result,
+        // not only the paste, has to be a plain number ("0.70" + "-0,100"
+        // at the end is not).
+        if (!this.calculatorValue && this.#rejectsAsPastedNumber(this.amountTarget, normalizeOperators(text))) {
+          event.preventDefault();
+          this.#showHint(this.rejectedNumberHintValue);
+        }
+        return;
+      }
+      separator = text.match(/[.,]/)[0];
+    }
+    // Without the calculator typing reads no brackets at all, so pasted ones
+    // are the accounting negative ("(25)" from a statement is -25).
+    const read = this.#readOptions();
+    const pasted = readAmountPaste(text, {
+      // While a switch loads, a paste into an expression is read with the
+      // previous currency's separator, still the installed one; once that
+      // lookup has failed, with the unhinted rules, as any new paste is.
+      separator: pending && !this.lookupFailed && !replacesAll ? this.separatorValue : separator,
+      precision,
+      typedGroups: this.calculatorValue,
+      read,
+    });
+    if (pasted === null) {
+      if (!this.calculatorValue && this.#rejectsAsPastedNumber(this.amountTarget, normalizeOperators(text))) {
+        event.preventDefault();
+        this.#showHint(this.rejectedNumberHintValue);
+      } else if (this.calculatorValue && typingReads(text, { read })) {
+        // Refused as a statement amount ("-(1,200)", two minuses), but typing
+        // would read it as something else (-1.2): never leave it to that.
+        event.preventDefault();
+        this.#showHint(this.invalidExpressionHintValue);
+      }
+      return;
+    }
+
+    // Without the calculator a paste is always typed at the cursor when other
+    // text stays around it, and the result must stay one plain number.
+    const atCaret =
+      !this.calculatorValue && `${input.value.slice(0, start)}${input.value.slice(end)}`.trim() !== "";
+    const number = this.#pastedNumber({ pasted, precision, read }, text, false);
+    // A drop into other text is left to the browser, which puts it where it
+    // was dropped, not at the old selection; the number it reads as is
+    // written over it there (see #replaceDroppedAmount). The same number
+    // without the calculator must still leave one plain number, checked on
+    // the text before the drop as for a paste at the cursor.
+    if ((!replacesAll || atCaret) && event.inputType === "insertFromDrop") {
+      if (!this.calculatorValue && this.#rejectsAsPastedNumber(input, number)) {
+        event.preventDefault();
+        this.#showHint(this.rejectedNumberHintValue);
+        return;
+      }
+      this.droppedAmount = { raw: text, before: input.value, atCaret: number, whole: number };
+      return;
+    }
 
     event.preventDefault();
-    if (!replacesAll) {
-      const number = this.#caretText(this.#pastedNumber(reading, text, false), text, input.value, start, end);
-      if (number === null) {
+    if (!replacesAll || atCaret) {
+      // As typing it there would read (see #caretText): a "+" kept as the
+      // operator, refused when it would join a number too long to read.
+      const placed = this.#caretText(number, text, input.value, start, end);
+      if (placed === null) {
         this.#showHint(this.invalidExpressionHintValue);
         return;
       }
-      input.setRangeText(number, start, end, "end");
+      if (!this.calculatorValue && this.#rejectsAsPastedNumber(input, placed)) {
+        this.#showHint(this.rejectedNumberHintValue);
+        return;
+      }
+      input.setRangeText(placed, start, end, "end");
     } else {
-      input.value = this.#pastedNumber(reading, text, true);
+      input.value = this.#pastedNumber({ pasted, precision, read }, text, true);
     }
 
     // Validation and the goal form's suggestion listen for "input", and
@@ -765,10 +892,18 @@ export default class extends Controller {
     const raw = this.amountTarget.value;
     if (typeof raw !== "string" || raw.trim() === "") return;
 
+    // Text that came without an input event (a script, some autofill) still
+    // has the validity of what was there before; check it on leaving.
+    this.updateValidity();
+
     if (this.#isUnreadAfterCurrencySwitch()) return;
     // The new currency's lookup reformats the text when it lands; rounding
     // it now would use the previous currency's precision.
     if (this.#currencyPending()) return;
+    // A field without the calculator never works out an expression that
+    // reached it some other way (autofill, undo, a script): validation
+    // flags it instead.
+    if (!this.#acceptsText(raw)) return;
 
     const precision = this.#fieldPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
@@ -893,7 +1028,6 @@ export default class extends Controller {
   // should never be ignored or rejected without the user seeing why. A
   // single amount or an empty field shows nothing.
   updatePreview() {
-    if (!this.hasPreviewTarget) return;
     this.#clearHint();
     // Leaving the field by a press evaluates the amount (see normalizeAmount),
     // which would empty the preview and, in a narrow field, remove its line.
@@ -904,7 +1038,8 @@ export default class extends Controller {
   }
 
   #renderPreview() {
-    if (!this.hasPreviewTarget) return;
+    // A field without the calculator has no result slot but still shows hints.
+    if (!this.hasPreviewTarget && !this.hasHintTarget) return;
 
     const typed = this.amountTarget.value;
     let text = "";
@@ -914,6 +1049,10 @@ export default class extends Controller {
     } else if (this.#isUnreadAfterCurrencySwitch()) {
       // Typed for the previous currency and not read with the new one's rules.
       hint ||= this.reenterAmountHintValue;
+    } else if (!this.#acceptsText(typed)) {
+      // An expression that reached a field without the calculator another
+      // way (autofill, undo) is invalid there, whatever it works out to.
+      hint ||= this.rejectedNumberHintValue;
     } else if (this.settled || document.activeElement !== this.amountTarget) {
       // Left, "=" or Enter: the text is finished, so it is previewed only as
       // it will be submitted, never completed. What is missing is named.
@@ -1165,6 +1304,10 @@ export default class extends Controller {
     if (typeof raw !== "string" || raw.trim() === "") return null;
 
     if (this.#isUnreadAfterCurrencySwitch()) return null;
+    // A field without the calculator never works out an expression that
+    // reached it some other way (autofill, undo, a script): validation
+    // flags it instead.
+    if (!this.#acceptsText(raw)) return null;
 
     // A paste kept for the pending lookup has no reading yet (see
     // updateValidity, which holds the submit until it lands or is edited).
@@ -1570,17 +1713,6 @@ export default class extends Controller {
     return /[()]/.test(normalized) || /[\d.,)]\s*[+\-*/]/.test(normalized);
   }
 
-  // How pasted (or dropped) text reads as an amount in this field, or null
-  // when it is not one.
-  // While a currency switch loads, the precision installed is the previous
-  // currency's, so the amount is left unrounded until the lookup lands.
-  #pasteReading(text, separator = this.#pasteSeparator()) {
-    const precision = this.#currencyPending() ? null : this.#fieldPrecision();
-    const read = this.#readOptions();
-    const pasted = readAmountPaste(text, { separator, precision, read });
-    return pasted === null ? null : { pasted, precision, read };
-  }
-
   // The text a paste puts in: at the cursor its plain number; as the whole
   // amount rounded on the pasted digits themselves, so the field holds
   // exactly what it submits and checks against its bounds. Either way with
@@ -1622,22 +1754,29 @@ export default class extends Controller {
     const input = this.amountTarget;
     const start = this.#droppedAt(raw, before);
     if (start === undefined) return false;
+    let refused = null;
     // Into an empty field the drop is the whole amount, as a paste there is.
     if (before.trim() === "") {
       input.value = wholeText;
     } else {
       const number = this.#caretText(atCaret, raw, before, start, start);
-      if (number === null) {
-        // Too long to read where it landed: the field is left as it was.
+      // Without the calculator the text it leaves must still be one plain
+      // number: "+1" dropped after "0.700" keeps its "+" as an operator,
+      // which such a field does not take.
+      const plain = number === null || this.#acceptsText(`${before.slice(0, start)}${number}${before.slice(start)}`);
+      if (number === null || !plain) {
+        // Not readable where it landed: the field is left as it was.
         input.value = before;
         input.setSelectionRange(start, start);
-        this.#showHint(this.invalidExpressionHintValue);
+        refused = number === null ? this.invalidExpressionHintValue : this.rejectedNumberHintValue;
       } else {
         input.setRangeText(number, start, start + raw.length, "end");
       }
     }
     // Listeners that ran on the drop's own "input" saw the raw text.
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    // Named after that "input", which is an edit and clears a hint.
+    if (refused) this.#showHint(refused);
     return true;
   }
 

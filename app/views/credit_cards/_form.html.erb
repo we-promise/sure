@@ -26,6 +26,7 @@
                                         default_currency: Current.family.currency %>
 
         <%= credit_card_form.decimal_field :apr,
+                                        calculator: false,
                                         label: t("credit_cards.form.apr"),
                                         placeholder: t("credit_cards.form.apr_placeholder"),
                                         min: 0,

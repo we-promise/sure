@@ -74,8 +74,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "dropped text reads as pasted, and text that is no amount is refused with a hint" do
     visit new_transaction_path
     amount = find(AMOUNT)
+    # A drop is read like a paste here: as typed where typing reads it, as a
+    # statement amount where a currency symbol says so.
     drop_into amount, "-(-25)"
-    amount.send_keys :tab
     assert_selector(AMOUNT) { |input| input.value == "25.00" }
 
     set_by_script amount, ""
@@ -86,6 +87,22 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     drop_into amount, "abc"
     assert_selector(AMOUNT) { |input| input.value == "-25.00" }
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+  end
+
+  test "a grouped number dropped after a sign or into an expression reads as pasted there" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    # "1,234" in USD is grouping when pasted; dropped after "-" or into
+    # "100+" it was read as typed text (1.234) instead.
+    [ [ "-", "-1234" ], [ "100+", "100+1234" ] ].each do |typed, expected|
+      set_by_script amount, typed
+      drop_into amount, "1,234"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+
+      set_by_script amount, typed
+      paste_into amount, "1,234"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+    end
   end
 
   test "a pasted or dropped number goes in at the caret as typing it would read" do
@@ -260,6 +277,14 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
       paste_into amount, text
       assert_selector(AMOUNT) { |input| input.value == value }
     end
+  end
+
+  test "a grouped amount with two minuses is refused, not read as typed" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    paste_into amount, "-(1,200)"
+    assert_selector(AMOUNT) { |input| input.value == "" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
   end
 
   # A field that saves on "change" (a decimal setting) must not get one from

@@ -29,7 +29,7 @@ const source = (await readFile(SOURCE_URL, "utf8"))
 
 const { default: evaluateAmountExpression, exactAmountText } = await import(EVALUATE_AMOUNT_EXPRESSION_URL)
 
-const { default: parseAmountPaste, readAmountPaste } = await import(
+const { default: parseAmountPaste, readAmountPaste, typingReads } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 )
 
@@ -168,6 +168,45 @@ describe("parseAmountPaste", () => {
   })
 
   describe("handles negatives", () => {
+    it("reads a typographic minus or an en dash as a minus, once", () => {
+      assert.equal(parseAmountPaste("\u221212.50"), -12.5)
+      assert.equal(parseAmountPaste("\u201312.50"), -12.5)
+      assert.equal(parseAmountPaste("\u2212\u20ac12"), -12)
+      assert.equal(parseAmountPaste("\u20ac \u22121.234,56"), -1234.56)
+      assert.equal(parseAmountPaste("\u2212\u221212"), null)
+      assert.equal(parseAmountPaste("\u2212(12)"), -12)
+      assert.equal(parseAmountPaste("\u2212$(12)"), null)
+    })
+
+    it("reads every one-sign shape and refuses every two-sign one", () => {
+      const one = { "-12": -12, "+12": 12, "- 12": -12, "+ 12": 12, "(12)": 12, "+(12)": 12, "-(12)": -12,
+        "(-12)": -12, "($12)": -12, "$(12)": -12, "$-12": -12, "-$12": -12, "+$12": 12, "$+12": 12,
+        "(1,200.00)": -1200 }
+      for (const [text, amount] of Object.entries(one)) assert.equal(parseAmountPaste(text), amount, text)
+      // Typing reads "+(-12)" as -12 and "-(-12)" as 12, so a paste does too.
+      assert.equal(parseAmountPaste("+(-12)"), -12)
+      assert.equal(parseAmountPaste("-(-12)"), 12)
+      for (const text of ["--12", "-+12", "+-12", "-$(12)", "-(1,200.00)", "($-12)", "$-(12)"]) {
+        assert.equal(parseAmountPaste(text), null, text)
+      }
+    })
+
+    it("reads accounting parentheses as the one minus, with a plus or the symbol around them", () => {
+      assert.equal(parseAmountPaste("($12)"), -12)
+      assert.equal(parseAmountPaste("+$(12)"), -12)
+      assert.equal(parseAmountPaste("+(1,200.00)"), -1200)
+      assert.equal(parseAmountPaste("-$(12)"), null)
+    })
+
+    it("reads every bracket as the accounting minus where typing reads none", () => {
+      const plain = { typedGroups: false }
+      const one = { "(12)": -12, "+(12)": -12, "($12)": -12, "(1,200.00)": -1200, "( 12 )": -12 }
+      for (const [text, amount] of Object.entries(one)) assert.equal(parseAmountPaste(text, plain), amount, text)
+      for (const text of ["-(12)", "(-12)", "-$(12)", "+(-12)"]) {
+        assert.equal(parseAmountPaste(text, plain), null, text)
+      }
+    })
+
     it('parses "-45.20" as -45.2', () => {
       assert.equal(parseAmountPaste("-45.20"), -45.2)
     })
@@ -194,6 +233,25 @@ describe("parseAmountPaste", () => {
   })
 
   describe("rejects text that is not an amount (returns null)", () => {
+    it("rejects a doubled sign", () => {
+      assert.equal(parseAmountPaste("--12"), null)
+      assert.equal(parseAmountPaste("-+12"), null)
+      assert.equal(parseAmountPaste("+-12"), null)
+      // A group typing reads keeps both of its signs, as typed.
+      assert.equal(parseAmountPaste("-(-12)"), 12)
+      assert.equal(parseAmountPaste("+(-12)"), -12)
+      // Where typing reads no brackets, they are a second minus.
+      assert.equal(parseAmountPaste("-(-12)", { typedGroups: false }), null)
+      assert.equal(parseAmountPaste("+(-12)", { typedGroups: false }), null)
+      // A group typing reads keeps its one sign.
+      assert.equal(parseAmountPaste("(-12)"), -12)
+      assert.equal(parseAmountPaste("-(12)"), -12)
+      // One sign on either side of the symbol is still read.
+      assert.equal(parseAmountPaste("$-500"), -500)
+      assert.equal(parseAmountPaste("-$500"), -500)
+      assert.equal(parseAmountPaste("+12.50"), 12.5)
+    })
+
     it('rejects "abc"', () => {
       assert.equal(parseAmountPaste("abc"), null)
     })
@@ -428,7 +486,8 @@ describe("parentheses read the way typing reads them", () => {
       for (const text of ["$(25)", "($25)", "(25) €", "€ (25)", "(€25)"]) {
         assert.equal(parseAmountPaste(text, paste), -25, `${currency} ${text}`)
       }
-      assert.equal(parseAmountPaste("-$(25)", paste), -25)
+      // A minus and accounting parentheses are two signs.
+      assert.equal(parseAmountPaste("-$(25)", paste), null)
     })
   }
 
@@ -616,6 +675,19 @@ describe("a field's raised limit on the paste path", () => {
     assert.equal(readAmountPaste("100,000,000,000,000", quantity).text, "100000000000000")
     assert.equal(readAmountPaste("100000000000000", quantity).value, 100000000000000)
     assert.equal(readAmountPaste("100,000,000,000,000", { precision: null }), null)
+  })
+})
+
+describe("a statement paste refused with two minuses", () => {
+  it("is one typing would read otherwise, so the field refuses it outright", () => {
+    const usd = { separator: ".", precision: 2, read: { precision: 2, delimiter: "," } }
+    for (const text of ["-(1,200)", "(-1,200)", "-$(1,200)"]) {
+      assert.equal(readAmountPaste(text, usd), null, text)
+    }
+    assert.equal(typingReads("-(1,200)", usd), true)
+    assert.equal(typingReads("(-1,200)", usd), true)
+    assert.equal(typingReads("-$(1,200)", usd), false)
+    assert.equal(typingReads("12+4", usd), false)
   })
 })
 

@@ -13,6 +13,7 @@
   <% amount, precision = money_field_value(@q[:amount], min_precision: 2) %>
   <%= fields :q, builder: StyledFormBuilder do |amount_form| %>
     <%= amount_form.money_field :amount,
+          calculator: false,
           value: amount,
           label: t(".placeholder"),
           label_class: "sr-only",
