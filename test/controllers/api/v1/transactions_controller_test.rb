@@ -1563,6 +1563,42 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0.0067, entry.transaction.reload.exchange_rate
   end
 
+  # The transfer lands after the unlocked transfer check and before the write,
+  # as a manual match or a sync committed in that gap would.
+  test "update re-checks for a transfer under the lock before changing amount, nature or currency" do
+    [ { amount: 120 }, { nature: "income" }, { currency: "EUR" } ].each do |change|
+      entry = create_transaction(account: @account, amount: 100, currency: "USD", name: "Racing transfer")
+      before = entry.attributes.slice("amount", "currency")
+      transfer_in_the_gap(entry)
+
+      patch api_v1_transaction_url(entry.transaction), params: { transaction: change }, headers: api_headers(@api_key)
+
+      assert_response :unprocessable_entity, change.inspect
+      assert_match "A transfer's", JSON.parse(response.body)["message"], change.inspect
+      assert_equal before, entry.reload.attributes.slice("amount", "currency"), change.inspect
+    end
+  end
+
+  # A concurrent financial update locks the transaction row and then the entry:
+  # an update that writes both rows has to lock them in that order too.
+  test "update writing the entry and the transaction locks the transaction first" do
+    entry = create_transaction(account: @account, amount: 100, currency: "USD", name: "Notes and tags")
+    txn = entry.transaction
+
+    queries = capture_sql_queries do
+      patch api_v1_transaction_url(txn),
+            params: { transaction: { notes: "Tagged", tag_ids: [ @family.tags.first.id ] } },
+            headers: api_headers(@api_key)
+    end
+    assert_response :success
+
+    transaction_lock = queries.index { |sql| sql.match?(/FROM "transactions" WHERE "transactions"\."id" = .* FOR UPDATE/) }
+    entry_write = queries.index { |sql| sql.start_with?('UPDATE "entries"') }
+    assert transaction_lock, "expected a row lock on the transaction"
+    assert entry_write, "expected the entry to be written"
+    assert_operator transaction_lock, :<, entry_write
+  end
+
   test "should protect transaction from provider sync when updated with user_modified true" do
     update_params = {
       transaction: {
@@ -2729,6 +2765,18 @@ end
       Entry.any_instance.stubs(:rule_input_snapshot).with do
         Entry.find(entry.id).split!([ { name: "One", amount: 60 }, { name: "Two", amount: 40 } ]) unless split
         split = true
+      end.returns(nil)
+    end
+
+    def transfer_in_the_gap(entry)
+      linked = false
+      Entry.any_instance.stubs(:rule_input_snapshot).with do
+        unless linked
+          other = create_transaction(account: @family.accounts.where.not(id: entry.account_id).first,
+                                     amount: -entry.amount, currency: entry.currency, name: "Other leg")
+          Transfer.create!(outflow_transaction: entry.transaction, inflow_transaction: other.transaction, status: "confirmed")
+        end
+        linked = true
       end.returns(nil)
     end
 

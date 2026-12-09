@@ -745,8 +745,8 @@ class Entry < ApplicationRecord
   end
 
   # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
-  # in that order so the split methods can't deadlock each other. Call it inside a transaction:
-  # a write that must not race a split re-checks split_parent? after it. Returns the
+  # in that order so the split methods and API updates can't deadlock each other. Call it inside
+  # a transaction: a write that must not race a split or a transfer re-checks after it. Returns the
   # transaction, or nil for other entryables.
   def lock_for_split!
     txn = entryable if entryable.is_a?(Transaction)

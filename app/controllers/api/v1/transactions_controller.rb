@@ -8,6 +8,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   INVALID_NATURE_MESSAGE = "nature must be one of: #{NATURES.join(", ")}".freeze
   # The index `type` filter, as Transaction::Search natures.
   TYPE_FILTER_NATURES = { "income" => "inflow", "expense" => "outflow" }.freeze
+  # Update fields written to the entry row alone. Any other field, or a
+  # currency change, writes the transaction row or is re-checked under its lock.
+  ENTRY_ONLY_PARAMS = %w[name description notes user_modified currency].freeze
 
   # Ensure proper scope authorization for read vs write access
   before_action :ensure_read_scope, only: [ :index, :show ]
@@ -148,14 +151,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
     return render_unknown_currency if unknown_currency?
 
-    return render_split_parent_change if split_financial_fields_changed? && @entry.split_parent?
+    return render_split_parent_change if split_parent_change?
 
     return render_validation_error(INVALID_NATURE_MESSAGE) if invalid_nature?
-    # The web UI hides amount, nature and currency on a transfer: one leg alone
-    # cannot change them without breaking Transfer#transfer_has_opposite_amounts.
-    if @entry.transaction.transfer
-      return render_validation_error("A transfer's amount and nature cannot be changed through one of its transactions") if transfer_amount_changed?
-      return render_validation_error("A transfer's currency cannot be changed through one of its transactions") if currency_changed?
+    if (refusal = transfer_change_refusal)
+      return render_validation_error(refusal)
     end
     return render_validation_error("tag_ids must be an array of tag ids") if malformed_tag_ids?
     return render_validation_error("Unknown tag id") if tags_provided? && unknown_tag_ids?
@@ -166,13 +166,20 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     updated = false
 
     Entry.transaction do
-      # A split committed since the check above would leave the parent's amount,
-      # date, nature or currency apart from its children's: re-check under the
-      # lock split_once! takes.
-      if split_financial_fields_changed?
+      if lock_needed?
+        # The transaction row before the entry, the order split_once! and a
+        # concurrent update take them in, so two writes cannot deadlock.
         @entry.lock_for_split!
-        if @entry.split_parent?
+
+        # A split or a transfer committed since the checks above would leave the
+        # parent apart from its children, or one leg apart from the other:
+        # re-check on the locked rows.
+        if split_parent_change?
           render_split_parent_change
+          raise ActiveRecord::Rollback
+        end
+        if (refusal = transfer_change_refusal)
+          render_validation_error(refusal)
           raise ActiveRecord::Rollback
         end
       end
@@ -497,6 +504,26 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       @requested_tag_ids ||= Array(transaction_params[:tag_ids]).compact_blank
         .map { |id| Tag.type_for_attribute(:id).cast(id) }
         .uniq
+    end
+
+    def lock_needed?
+      currency_changed? || (transaction_params.keys - ENTRY_ONLY_PARAMS).any?
+    end
+
+    def split_parent_change?
+      split_financial_fields_changed? && @entry.split_parent?
+    end
+
+    # The web UI hides amount, nature and currency on a transfer: one leg alone
+    # cannot change them without breaking Transfer#transfer_has_opposite_amounts.
+    def transfer_change_refusal
+      return unless @entry.transaction.transfer
+
+      if transfer_amount_changed?
+        "A transfer's amount and nature cannot be changed through one of its transactions"
+      elsif currency_changed?
+        "A transfer's currency cannot be changed through one of its transactions"
+      end
     end
 
     def split_financial_fields_changed?
