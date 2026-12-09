@@ -599,6 +599,28 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector(AMOUNT) { |input| input.value == "1234" }
   end
 
+  test "text typed before a switch keeps its reading on a restored copy of the page" do
+    visit new_transaction_path
+    choose_currency "EUR"
+    amount = find(AMOUNT)
+    amount.send_keys "12.50"
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    # Restored while JPY's lookup is out, the amount not edited since.
+    page.execute_script(<<~JS)
+      const form = document.querySelector("#{AMOUNT}").form
+      const copy = form.cloneNode(true)
+      form.querySelectorAll("select").forEach((select, i) => { copy.querySelectorAll("select")[i].value = select.value })
+      form.replaceWith(copy)
+    JS
+    # Not rewritten with the still-installed euro comma.
+    assert_selector(AMOUNT) { |input| input.value == "12.50" }
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+    # Read as typed for EUR, rounded to JPY's whole number.
+    assert_selector(AMOUNT) { |input| input.value == "13" }
+  end
+
   test "a restored copy of the page starts the lookup its currency was waiting for" do
     visit new_transaction_path
     find("select[name='entry[currency]']").find("option[value='EUR']").select_option

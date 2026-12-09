@@ -214,11 +214,14 @@ export default class extends Controller {
   }
 
   #showWithSeparator() {
-    // A paste still waiting for its currency lookup, text typed for a
-    // currency still loading (a restored copy of the page), or text a switch
-    // left unread, is kept exactly as it is: each is recognised by its text,
-    // and the first two are not the installed currency's.
-    if (this.#pasteAwaitingLookup() || this.#typedAwaitingLookup() || this.#isUnreadAfterCurrencySwitch()) return;
+    // While a currency switch is pending (a restored copy of the page), the
+    // text is kept exactly as it is, whether typed before the switch or for
+    // the new currency: the switch recognises both by their text, and
+    // rewriting text typed before it would make it count as typed for the
+    // new currency. So is a paste waiting for its lookup, and text a switch
+    // left unread.
+    const switchPending = this.textAtSwitch !== undefined && this.#currencyPending();
+    if (switchPending || this.#pasteAwaitingLookup() || this.#isUnreadAfterCurrencySwitch()) return;
     const text = this.amountTarget.value;
     if (this.separatorValue === "," && /^\s*-?\d+\.\d+\s*$/.test(text)) {
       this.amountTarget.value = text.replace(".", ",");
