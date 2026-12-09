@@ -130,6 +130,43 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "loan_payment", checking_entry.transaction.reload.kind
   end
 
+  test "a broker deposit labelled as a contribution keeps no category once matched as a plain transfer leg" do
+    broker = Account::ProviderImportAdapter.new(accounts(:investment))
+    deposit = { external_id: "broker_deposit_1", amount: -250.00, currency: "USD", date: Date.current,
+                name: "Deposit", source: "plaid", investment_activity_label: "Contribution" }
+    broker_entry = broker.import_transaction(**deposit)
+    assert_equal @family.investment_contributions_category, broker_entry.transaction.category
+
+    checking_entry = @account.entries.create!(
+      name: "To broker", date: Date.current, amount: 250, currency: "USD", entryable: Transaction.new
+    )
+    transfer = Transfer.create!(inflow_transaction: broker_entry.transaction, outflow_transaction: checking_entry.transaction)
+    transfer.confirm!
+
+    assert_equal "funds_movement", broker_entry.transaction.reload.kind
+    assert_nil broker_entry.transaction.category
+
+    broker.import_transaction(**deposit)
+
+    assert_equal "funds_movement", broker_entry.transaction.reload.kind
+    assert_nil broker_entry.transaction.category
+  end
+
+  test "a deposit labelled as a contribution on a bank account stays a standard inflow" do
+    entry = @adapter.import_transaction(
+      external_id: "snaptrade_chequing_deposit_1",
+      amount: -1500.00,
+      currency: "USD",
+      date: Date.current,
+      name: "Payroll deposit",
+      source: "snaptrade",
+      investment_activity_label: "Contribution"
+    )
+
+    assert_equal "standard", entry.transaction.kind
+    assert_nil entry.transaction.category
+  end
+
   test "re-importing a contribution the user turned into a plain transfer keeps that choice" do
     checking_entry = @adapter.import_transaction(
       external_id: "plaid_checking_to_broker",
@@ -735,6 +772,23 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 0.91, entry.entryable.exchange_rate
   end
 
+  test "re-importing a trade keeps the label of a user-modified entry and relabels an untouched one" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    import = ->(external_id) do
+      adapter.import_trade(external_id: external_id, security: securities(:aapl), quantity: 1, price: 100, amount: 100,
+                           currency: "USD", date: Date.current, source: "plaid", activity_label: "Reinvestment")
+    end
+    edited = import.call("plaid_label_user")
+    untouched = import.call("plaid_label_sync")
+    [ edited, untouched ].each { |entry| entry.trade.update!(investment_activity_label: "Buy") }
+    edited.mark_user_modified!
+
+    import.call("plaid_label_user")
+    import.call("plaid_label_sync")
+
+    assert_equal [ "Buy", "Reinvestment" ], [ edited, untouched ].map { |entry| entry.trade.reload.investment_activity_label }
+  end
+
   # So user-entered fees aren't erased by syncing from providers that don't report fees
   test "preserves existing trade fee when reimport omits it" do
     investment_account = accounts(:investment)
@@ -807,6 +861,304 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal account_provider.id, holding.account_provider_id
   end
 
+  # The provider's price replaces a calculated one priced at 1:1, so the
+  # row no longer carries that mark.
+  test "a provider price clears the parity mark on a calculated holding it replaces" do
+    investment_account = accounts(:investment)
+    adapter = Account::ProviderImportAdapter.new(investment_account)
+    security = securities(:aapl)
+    date = Date.today - 10.days
+    calculated = investment_account.holdings.create!(security: security, date: date, qty: 10, price: 140, amount: 1400, currency: "USD", price_at_parity: true)
+
+    holding = adapter.import_holding(security: security, quantity: 10, amount: 1500, currency: "USD", date: date, price: 150, source: "plaid")
+
+    assert_equal calculated.id, holding.id
+    assert_equal false, calculated.reload.price_at_parity
+  end
+
+  test "a provider adopting a calculated holding on collision clears its parity mark" do
+    investment_account = accounts(:investment)
+    adapter = Account::ProviderImportAdapter.new(investment_account)
+    security = securities(:aapl)
+    date = Date.today - 10.days
+    account_provider = AccountProvider.create!(account: investment_account, provider: plaid_accounts(:one))
+    calculated = investment_account.holdings.create!(security: security, date: date, qty: 10, price: 140, amount: 1400, currency: "USD", price_at_parity: true)
+
+    holding = adapter.import_holding(security: security, quantity: 10, amount: 1500, currency: "USD", date: date, price: 150, source: "plaid", external_id: "ext-parity", account_provider_id: account_provider.id)
+
+    calculated.reload
+    assert_equal calculated.id, holding.id
+    assert_equal account_provider.id, calculated.account_provider_id
+    assert_equal false, calculated.price_at_parity
+  end
+
+  test "keeps same-day holdings of one ticker listed on two exchanges apart" do
+    account, adapter, account_provider = provider_holding_setup
+    nyse = Security.create!(ticker: "DUAL", name: "Dual Holdings Inc", exchange_operating_mic: "XNYS")
+    paris = Security.create!(ticker: "DUAL", name: "Duale SA", exchange_operating_mic: "XPAR")
+
+    [ nyse, paris ].each do |security|
+      adapter.import_holding(
+        security: security,
+        quantity: 10,
+        amount: 1000,
+        currency: "USD",
+        date: Date.current,
+        price: 100,
+        external_id: "lot_#{security.exchange_operating_mic}",
+        source: "plaid",
+        account_provider_id: account_provider.id
+      )
+    end
+
+    today = account.holdings.where(date: Date.current, security: [ nyse, paris ])
+    assert_equal [ [ nyse.id, nyse.id ], [ paris.id, paris.id ] ].sort, today.pluck(:security_id, :provider_security_id).sort
+  end
+
+  test "a ticker without an exchange does not take over one of two listings held" do
+    account, adapter, account_provider = provider_holding_setup
+    nyse = Security.create!(ticker: "DUAL", name: "Dual Holdings Inc", exchange_operating_mic: "XNYS")
+    paris = Security.create!(ticker: "DUAL", name: "Duale SA", exchange_operating_mic: "XPAR")
+    bare = Security.create!(ticker: "DUAL", name: "Dual")
+
+    [ [ nyse, 10 ], [ paris, 10 ], [ bare, 5 ] ].each do |security, qty|
+      adapter.import_holding(
+        security: security, quantity: qty, amount: qty * 100, currency: "USD", date: Date.current, price: 100,
+        external_id: "lot_#{security.id}", source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ 10, 10 ], account.holdings.where(date: Date.current, security: [ nyse, paris ]).order(:id).pluck(:qty).map(&:to_i)
+  end
+
+  test "a ticker without an exchange does not take over one of two listings stored without an id" do
+    account, adapter, account_provider = provider_holding_setup
+    nyse = Security.create!(ticker: "DUAL", name: "Dual Holdings Inc", exchange_operating_mic: "XNYS")
+    paris = Security.create!(ticker: "DUAL", name: "Duale SA", exchange_operating_mic: "XPAR")
+    bare = Security.create!(ticker: "DUAL", name: "Dual")
+
+    [ [ nyse, 10, nil ], [ paris, 10, nil ], [ bare, 5, "lot_bare" ] ].each do |security, qty, external_id|
+      adapter.import_holding(
+        security: security, quantity: qty, amount: qty * 100, currency: "USD", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ [ bare.id, 5 ], [ nyse.id, 10 ], [ paris.id, 10 ] ].sort,
+      account.holdings.where(date: Date.current).where(provider_security: [ nyse, paris, bare ]).pluck(:provider_security_id, :qty).map { |id, qty| [ id, qty.to_i ] }.sort
+  end
+
+  # Two rows can share a provider security once one was remapped to another.
+  test "a listing does not claim one of two rows stored without an id or an exchange" do
+    account, adapter, account_provider = provider_holding_setup
+    blank = Security.create!(ticker: "TWOB", name: "Two Blank")
+    listed = Security.create!(ticker: "TWOB", name: "Two Blank", exchange_operating_mic: "XNAS")
+    remapped = Security.create!(ticker: "TWOR", name: "Remapped")
+    rows = [ blank, remapped ].map do |security|
+      account.holdings.create!(security: security, provider_security: blank, date: Date.current, currency: "USD",
+        qty: 10, price: 100, amount: 1000, account_provider_id: account_provider.id)
+    end
+
+    adapter.import_holding(
+      security: listed, quantity: 7, amount: 700, currency: "USD", date: Date.current, price: 100,
+      external_id: "lot_listed", source: "plaid", account_provider_id: account_provider.id
+    )
+
+    assert_equal [ nil, nil ], rows.map { |row| row.reload.external_id }
+    assert_equal [ 7 ], account.holdings.where(external_id: "lot_listed").pluck(:qty).map(&:to_i)
+  end
+
+  test "a listing does not claim one of two rows stored without an id on its exchange" do
+    account, adapter, account_provider = provider_holding_setup
+    # A provider security stored under the venue's legacy code, and the canonical listing.
+    listed = Security.create!(ticker: "TWOL", name: "Two Listed", exchange_operating_mic: "XWAR").tap { |s| s.update_column(:exchange_operating_mic, "WAR") }
+    incoming = Security.create!(ticker: "TWOL", name: "Two Listed", exchange_operating_mic: "XWAR")
+    remapped = Security.create!(ticker: "TWOR2", name: "Remapped")
+    rows = [ listed, remapped ].map do |security|
+      account.holdings.create!(security: security, provider_security: listed, date: Date.current, currency: "USD",
+        qty: 10, price: 100, amount: 1000, account_provider_id: account_provider.id)
+    end
+
+    adapter.import_holding(
+      security: incoming, quantity: 7, amount: 700, currency: "USD", date: Date.current, price: 100,
+      external_id: "lot_incoming", source: "plaid", account_provider_id: account_provider.id
+    )
+
+    assert_equal [ nil, nil ], rows.map { |row| row.reload.external_id }
+    assert_equal [ 7 ], account.holdings.where(external_id: "lot_incoming").pluck(:qty).map(&:to_i)
+  end
+
+  test "a listing on another exchange keeps a same-ticker row stored without an id apart" do
+    account, adapter, account_provider = provider_holding_setup
+    nyse = Security.create!(ticker: "DUAL", name: "Dual Holdings Inc", exchange_operating_mic: "XNYS")
+    paris = Security.create!(ticker: "DUAL", name: "Duale SA", exchange_operating_mic: "XPAR")
+
+    [ [ nyse, 10, nil ], [ paris, 7, "lot_paris" ] ].each do |security, qty, external_id|
+      adapter.import_holding(
+        security: security, quantity: qty, amount: qty * 100, currency: "USD", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ [ nyse.id, 10, nil ], [ paris.id, 7, "lot_paris" ] ].sort_by(&:to_s),
+      account.holdings.where(date: Date.current, provider_security: [ nyse, paris ]).pluck(:provider_security_id, :qty, :external_id).map { |id, qty, ext| [ id, qty.to_i, ext ] }.sort_by(&:to_s)
+  end
+
+  test "matches a same-day holding stored without an id under a lower-case legacy exchange code" do
+    account, adapter, account_provider = provider_holding_setup
+    legacy = Security.create!(ticker: "WLEG", name: "Warsaw Legacy", exchange_operating_mic: "XWAR").tap { |s| s.update_column(:exchange_operating_mic, "war") }
+    canonical = Security.create!(ticker: "WLEG", name: "Warsaw Legacy", exchange_operating_mic: "XWAR")
+
+    [ [ legacy, nil ], [ canonical, "lot_canonical" ] ].each do |security, external_id|
+      adapter.import_holding(
+        security: security, quantity: 10, amount: 1000, currency: "PLN", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ "lot_canonical" ], account.holdings.where(date: Date.current, provider_security: [ legacy, canonical ]).pluck(:external_id)
+  end
+
+  test "matches a same-day holding stored with a blank id" do
+    account, adapter, account_provider = provider_holding_setup
+    bare = Security.create!(ticker: "BLNK", name: "Blank Id Fund")
+    listed = Security.create!(ticker: "BLNK", name: "Blank Id Fund", exchange_operating_mic: "XNAS")
+
+    [ [ bare, "" ], [ listed, "lot_listed" ] ].each do |security, external_id|
+      adapter.import_holding(
+        security: security, quantity: 10, amount: 1000, currency: "USD", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ "lot_listed" ], account.holdings.where(date: Date.current, provider_security: [ bare, listed ]).pluck(:external_id)
+  end
+
+  test "matches a same-day holding stored without an id whose provider security has a blank exchange" do
+    account, adapter, account_provider = provider_holding_setup
+    blank = Security.create!(ticker: "SAMEB", name: "Same Fund")
+    blank.update_column(:exchange_operating_mic, "")
+    listed = Security.create!(ticker: "SAMEB", name: "Same Fund", exchange_operating_mic: "XNAS")
+
+    [ [ blank, nil ], [ listed, "lot_listed" ] ].each do |security, external_id|
+      adapter.import_holding(
+        security: security, quantity: 10, amount: 1000, currency: "USD", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ "lot_listed" ], account.holdings.where(date: Date.current, provider_security: [ blank, listed ]).pluck(:external_id)
+  end
+
+  # External ids are unique per account, so a row with an id of its own is
+  # another position, whatever its exchange.
+  test "a listing without an exchange keeps a same-ticker position on another exchange apart" do
+    account, adapter, account_provider = provider_holding_setup
+    bare = Security.create!(ticker: "DUAL", name: "Dual Holdings Inc")
+    paris = Security.create!(ticker: "DUAL", name: "Duale SA", exchange_operating_mic: "XPAR")
+
+    [ [ bare, 10, "lot_nyse" ], [ paris, 7, "lot_paris" ] ].each do |security, qty, external_id|
+      adapter.import_holding(
+        security: security, quantity: qty, amount: qty * 100, currency: "USD", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ [ bare.id, 10, "lot_nyse" ], [ paris.id, 7, "lot_paris" ] ].sort,
+      account.holdings.where(date: Date.current, provider_security: [ bare, paris ]).pluck(:provider_security_id, :qty, :external_id).map { |id, qty, ext| [ id, qty.to_i, ext ] }.sort
+  end
+
+  test "a position without an exchange stays apart from a same-ticker listing held with an id" do
+    account, adapter, account_provider = provider_holding_setup
+    paris = Security.create!(ticker: "DUAL", name: "Duale SA", exchange_operating_mic: "XPAR")
+    bare = Security.create!(ticker: "DUAL", name: "Dual Holdings Inc")
+
+    [ [ paris, 7, "lot_paris" ], [ bare, 10, "lot_nyse" ] ].each do |security, qty, external_id|
+      adapter.import_holding(
+        security: security, quantity: qty, amount: qty * 100, currency: "USD", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ [ bare.id, 10, "lot_nyse" ], [ paris.id, 7, "lot_paris" ] ].sort,
+      account.holdings.where(date: Date.current, provider_security: [ bare, paris ]).pluck(:provider_security_id, :qty, :external_id).map { |id, qty, ext| [ id, qty.to_i, ext ] }.sort
+  end
+
+  test "a holding another provider already has today leaves the account saveable" do
+    account, adapter, account_provider = provider_holding_setup
+    other_provider = AccountProvider.create!(account: account, provider: snaptrade_accounts(:vanguard_ira))
+    security = Security.create!(ticker: "XPRV", name: "Cross Provider Fund")
+
+    [ [ account_provider, "lot_a" ], [ other_provider, "lot_b" ] ].each do |provider, external_id|
+      adapter.import_holding(
+        security: security, quantity: 10, amount: 1000, currency: "USD", date: Date.current, price: 100,
+        external_id: external_id, source: "plaid", account_provider_id: provider.id
+      )
+    end
+
+    assert_nothing_raised { account.update!(cash_balance: 0) }
+    assert_equal 1, account.holdings.where(security: security, date: Date.current).count
+  end
+
+  test "a provider row that collides with a calculated row leaves the account saveable" do
+    account, adapter, account_provider = provider_holding_setup
+    security = Security.create!(ticker: "CLSH", name: "Collision Fund")
+    account.holdings.create!(security: security, date: Date.current, currency: "USD", qty: 3, price: 100, amount: 300)
+
+    holding = adapter.import_holding(
+      security: security,
+      quantity: 10,
+      amount: 1000,
+      currency: "USD",
+      date: Date.current,
+      price: 100,
+      external_id: "lot_collision",
+      source: "plaid",
+      account_provider_id: account_provider.id
+    )
+
+    assert_equal [ account_provider.id, 10 ], holding.reload.values_at(:account_provider_id, :qty)
+    assert_nothing_raised { account.update!(cash_balance: 0) }
+    assert_equal 1, account.holdings.where(security: security, date: Date.current).count
+  end
+
+  test "a holding that fails validation leaves the account saveable" do
+    account, adapter, account_provider = provider_holding_setup
+    security = Security.create!(ticker: "SHRT", name: "Short Position Fund")
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      adapter.import_holding(
+        security: security, quantity: -5, amount: -500, currency: "USD", date: Date.current, price: 100,
+        external_id: "lot_short", source: "simplefin", account_provider_id: account_provider.id
+      )
+    end
+
+    assert_nothing_raised { account.update!(cash_balance: 0) }
+    assert_not account.holdings.where(security: security).exists?
+  end
+
+  test "matches a same-day holding stored without an id whose ticker resolved without an exchange" do
+    account, adapter, account_provider = provider_holding_setup
+    bare = Security.create!(ticker: "SAME", name: "Same Fund")
+    listed = Security.create!(ticker: "SAME", name: "Same Fund", exchange_operating_mic: "XNAS")
+
+    [ [ bare, nil ], [ listed, "lot_listed" ] ].each do |security, external_id|
+      adapter.import_holding(
+        security: security,
+        quantity: 10,
+        amount: 1000,
+        currency: "USD",
+        date: Date.current,
+        price: 100,
+        external_id: external_id,
+        source: "plaid",
+        account_provider_id: account_provider.id
+      )
+    end
+
+    assert_equal [ "lot_listed" ], account.holdings.where(date: Date.current, provider_security: [ bare, listed ]).pluck(:external_id)
+  end
+
   test "carries a remapped security forward to the next day's holding" do
     account, adapter, account_provider = provider_holding_setup
     reported = Security.create!(ticker: "RPTD", name: "Reported Fund")
@@ -833,6 +1185,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 42, next_day.cost_basis
     assert_equal "manual", next_day.cost_basis_source
     assert next_day.cost_basis_locked?
+    assert next_day.cost_basis_carried?, "a copy of the user's lock, not a lock of their own"
   end
 
   test "does not revive a correction the user has since undone" do
