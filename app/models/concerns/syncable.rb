@@ -48,21 +48,21 @@ module Syncable
   # Schedules a sync for syncable.  If there is an existing sync pending/syncing for this syncable,
   # we do not create a new sync, and attempt to expand the sync window if needed.
   #
-  # NOTE: Uses `visible` scope (syncs < 5 min old) instead of `incomplete` to prevent
-  # getting stuck on stale syncs after server/Sidekiq restarts. If a sync is older than
-  # 5 minutes, we assume its job was lost and create a new sync.
+  # NOTE: Joins only `Sync.joinable` syncs, not every `incomplete` one, to prevent getting
+  # stuck on stale syncs after server/Sidekiq restarts: syncs younger than 5 minutes, plus
+  # pending syncs whose job is still retrying while another sync holds the lock. Any other
+  # older sync is assumed lost, and a new sync is created.
   def sync_later(parent_sync: nil, window_start_date: nil, window_end_date: nil)
     Sync.transaction do
       with_lock do
-        # A sync waiting for the lock past the visible window belongs to the
-        # parent that requested it. Join it only from that parent, or adopt it
-        # if it has none. Another parent would finalize without waiting for it,
-        # and a standalone request would be lost if its parent cancelled it;
-        # those get their own sync, which runs after the waiter.
+        # A sync with the same parent (or none on both sides) is preferred, and
+        # past the visible window it is the only one joined. Another parent
+        # would finalize without waiting for it, and a standalone request joined
+        # to a parent's sync, or adopted by one, would be lost if that parent
+        # were cancelled; those get their own sync, which runs after the waiter.
         joinable = self.syncs.joinable
-        sync = joinable.visible
-          .or(joinable.where(parent_id: [ nil, parent_sync&.id ].uniq))
-          .ordered.first
+        sync = joinable.where(parent_id: parent_sync&.id).ordered.first ||
+          joinable.visible.ordered.first
 
         if sync
           Rails.logger.info("There is an existing recent sync, expanding window if needed (#{sync.id})")

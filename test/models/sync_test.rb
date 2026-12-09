@@ -594,6 +594,55 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal first_parent, waiting_sync.reload.parent
   end
 
+  test "a parent does not adopt a standalone sync waiting past the visible window" do
+    syncable = accounts(:depository)
+    parent = Sync.create!(syncable: syncable.family, status: :syncing)
+    standalone_waiter = Sync.create!(syncable: syncable, created_at: Sync::VISIBLE_FOR.ago - 10.minutes,
+                                     last_attempted_at: 30.seconds.ago)
+
+    child = nil
+    assert_enqueued_with(job: SyncJob) { child = syncable.sync_later(parent_sync: parent) }
+    refute_equal standalone_waiter, child
+    assert_equal parent, child.parent
+    assert_nil standalone_waiter.reload.parent
+
+    # Cancelling the parent must not drop the standalone request
+    parent.request_cancel!
+    assert_equal "pending", standalone_waiter.reload.status
+  end
+
+  test "reports a sync that no longer held the lock when it finished" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+    key = sync_lock_key(sync)
+
+    # Stands in for the session being ended or reconnected while the sync ran
+    synced = []
+    syncable.define_singleton_method(:perform_sync) do |running_sync|
+      synced << running_sync
+      Sync.connection.execute(Sync.sanitize_sql_array([ "SELECT pg_advisory_unlock(?)", key ]))
+    end
+
+    assert_difference -> { DebugLogEntry.where(category: "sync", level: "warn").count }, 1 do
+      sync.perform
+    end
+    assert_equal [ sync ], synced
+    assert_equal sync.id, DebugLogEntry.where(category: "sync").order(:created_at).last.metadata["sync_id"]
+    assert_equal "completed", sync.reload.status
+  end
+
+  test "a standalone request prefers a standalone sync to a parent's visible child" do
+    syncable = accounts(:depository)
+    parent = Sync.create!(syncable: syncable.family, status: :syncing)
+    standalone_waiter = Sync.create!(syncable: syncable, created_at: Sync::VISIBLE_FOR.ago - 10.minutes,
+                                     last_attempted_at: 30.seconds.ago)
+    Sync.create!(syncable: syncable, parent: parent)
+
+    assert_no_enqueued_jobs(only: SyncJob) do
+      assert_equal standalone_waiter, syncable.sync_later
+    end
+  end
+
   test "runs once the other worker has released the syncable" do
     syncable = accounts(:depository)
     sync = Sync.create!(syncable: syncable)
@@ -604,7 +653,9 @@ class SyncTest < ActiveSupport::TestCase
     end
 
     syncable.expects(:perform_sync).with(sync).once
-    sync.perform
+    assert_no_difference -> { DebugLogEntry.where(category: "sync").count } do
+      sync.perform
+    end
 
     assert_equal "completed", sync.reload.status
     assert advisory_lock_free?(key), "lock must be released after the sync"

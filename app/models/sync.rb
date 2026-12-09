@@ -369,9 +369,10 @@ class Sync < ApplicationRecord
   # sync of the syncable would wait forever. Ends the Postgres session holding
   # it once that session has been idle for HUNG_LOCK_IDLE_AFTER: a hung job is
   # not running queries. A sync that is actually working never sits idle that
-  # long, so it is left alone. Should the hung job wake up, its next query
-  # fails, which aborts its perform_sync; the stale status stays and post-sync
-  # is skipped (see finalize_if_all_children_finalized).
+  # long, so it is left alone. Should the hung job wake up, Active Record
+  # reconnects and the job carries on without the lock; its stale status stays
+  # and post-sync is skipped (see finalize_if_all_children_finalized), and
+  # with_syncable_execution_lock reports the lost lock when it finishes.
   HUNG_LOCK_IDLE_AFTER = 1.hour
 
   def release_hung_execution_lock
@@ -435,9 +436,9 @@ class Sync < ApplicationRecord
         yield
       ensure
         begin
-          connection.execute(
+          released = connection.execute(
             self.class.sanitize_sql_array([ "SELECT pg_advisory_unlock(?)", syncable_execution_lock_key ])
-          )
+          ).getvalue(0, 0)
         rescue
           # The session may still hold the lock. Returned to the pool, the next
           # sync on it would re-enter the lock while every other worker waits,
@@ -445,6 +446,11 @@ class Sync < ApplicationRecord
           connection.throw_away!
           raise
         end
+
+        # false: the session was replaced while the sync ran (ended by clean, or
+        # dropped and reconnected by Active Record), so another sync of the
+        # syncable may have run at the same time.
+        report_lost_execution_lock unless ActiveModel::Type::Boolean.new.cast(released)
       end
     end
 
@@ -478,6 +484,18 @@ class Sync < ApplicationRecord
         source: self.class.name,
         family: syncable.is_a?(Family) ? syncable : syncable.try(:family),
         metadata: { sync_id: id, syncable_type: syncable_type, syncable_id: syncable_id, pid: pid }
+      )
+    end
+
+    def report_lost_execution_lock
+      DebugLogEntry.capture(
+        category: "sync",
+        level: "warn",
+        message: "Sync #{id} no longer held the sync lock of #{syncable_type}##{syncable_id} when it finished; " \
+          "another sync of it may have run at the same time",
+        source: self.class.name,
+        family: syncable.is_a?(Family) ? syncable : syncable.try(:family),
+        metadata: { sync_id: id, syncable_type: syncable_type, syncable_id: syncable_id }
       )
     end
 
