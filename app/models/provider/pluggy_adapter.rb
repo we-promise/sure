@@ -5,7 +5,7 @@ class Provider::PluggyAdapter < Provider::Base
   # Register this adapter with the factory
   Provider::Factory.register("PluggyAccount", self)
 
-  declares_connection key: "pluggy", name: "Pluggy", panel: true,
+  declares_connection key: "pluggy", name: "Pluggy", panel: { auto_open: "pluggy" },
                       metadata: { region: "BR", kinds: %w[Bank Investment], maturity: :alpha, logo_text: "Py", logo_color: "#16a34a", domain: "pluggy.ai" },
                       lists: {
                         settings_page: %i[active ordered],
@@ -19,37 +19,49 @@ class Provider::PluggyAdapter < Provider::Base
     %w[Depository CreditCard Loan Investment]
   end
 
-  # One configuration per connection with credentials, so the provider picker
-  # can tell a family's connections apart; a single generic one before any.
+  # A Pluggy connection is one bank, connected in Settings → Bank sync, so a
+  # new account gets a single entry that leads there. Linking an existing
+  # account needs to know which bank, so that picker gets one entry per
+  # connection with credentials.
   def self.connection_configs(family:)
     return [] unless family.can_connect_pluggy?
 
     pluggy_items = family.pluggy_items.active.with_credentials.ordered.to_a
-    return [ connection_config_for(nil) ] if pluggy_items.empty?
+    return [ new_account_config.merge(existing_account_path: existing_account_path_for(nil)) ] if pluggy_items.empty?
 
-    pluggy_items.map { |pluggy_item| connection_config_for(pluggy_item) }
+    [ new_account_config ] + pluggy_items.map { |pluggy_item| existing_account_config_for(pluggy_item) }
   end
 
-  def self.connection_config_for(pluggy_item)
-    path_params = ->(extra = {}) do
-      pluggy_item.present? ? extra.merge(pluggy_item_id: pluggy_item.id) : extra
-    end
-
+  def self.new_account_config
     {
-      key: pluggy_item.present? ? "pluggy_#{pluggy_item.id}" : "pluggy",
-      name: pluggy_item.present? ? I18n.t("pluggy_items.provider_connection.name", name: pluggy_item.name) : I18n.t("pluggy_items.provider_connection.default_name"),
-      description: pluggy_item.present? ? I18n.t("pluggy_items.provider_connection.description", name: pluggy_item.name) : I18n.t("pluggy_items.provider_connection.default_description"),
+      key: "pluggy",
+      name: I18n.t("pluggy_items.provider_connection.default_name"),
+      description: I18n.t("pluggy_items.provider_connection.default_description"),
       can_connect: true,
       new_account_path: ->(accountable_type, return_to) {
         Rails.application.routes.url_helpers.select_accounts_pluggy_items_path(
-          path_params.call(accountable_type: accountable_type, return_to: return_to)
-        )
-      },
-      existing_account_path: ->(account_id) {
-        Rails.application.routes.url_helpers.select_existing_account_pluggy_items_path(
-          path_params.call(account_id: account_id)
+          accountable_type: accountable_type,
+          return_to: return_to
         )
       }
+    }
+  end
+
+  def self.existing_account_config_for(pluggy_item)
+    {
+      key: "pluggy_#{pluggy_item.id}",
+      name: I18n.t("pluggy_items.provider_connection.name", name: pluggy_item.name),
+      description: I18n.t("pluggy_items.provider_connection.description", name: pluggy_item.name),
+      can_connect: true,
+      existing_account_path: existing_account_path_for(pluggy_item)
+    }
+  end
+
+  def self.existing_account_path_for(pluggy_item)
+    ->(account_id) {
+      Rails.application.routes.url_helpers.select_existing_account_pluggy_items_path(
+        { account_id: account_id, pluggy_item_id: pluggy_item&.id }.compact
+      )
     }
   end
 

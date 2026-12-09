@@ -1,0 +1,10 @@
+<%= render ProviderItem::SetupRequiredComponent.new(
+      provider_key: "pluggy",
+      title: t(".title"),
+      heading: t(".heading"),
+      description: t(".description"),
+      steps_title: t(".steps_title"),
+      steps: [ t(".steps.open_panel_html"), t(".steps.connect_bank"), t(".steps.set_up_accounts_html") ],
+      link_text: t(".link"),
+      href: settings_providers_path(pluggy: 1)
+    ) %>

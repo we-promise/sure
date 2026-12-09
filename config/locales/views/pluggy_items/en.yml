@@ -36,6 +36,16 @@ en:
       success: Successfully created %{count} account(s).
       transactions_incomplete: "%{failed} of %{total} transactions could not be imported; the next sync tries them again."
       unexpected_error: An unexpected error occurred.
+    connect_in_settings:
+      description: Each bank is its own Pluggy connection. Connect new banks, and set up the accounts of banks you already connected, in Bank sync.
+      heading: Pluggy banks are connected in Bank sync
+      link: Open Pluggy in Bank sync
+      steps:
+        connect_bank: Add the bank's Item ID as a new connection, or open Pluggy Connect
+        open_panel_html: Open the <strong>Pluggy</strong> panel in <strong>Settings > Bank sync</strong>
+        set_up_accounts_html: Use <strong>Set up accounts</strong> on the bank to choose which of its accounts to add
+      steps_title: 'In the Pluggy panel:'
+      title: Link with Pluggy
     connect_token:
       credentials_required: Enter the client ID and secret, or choose a connection to copy them from.
       failed: Pluggy did not accept these credentials. Check the client ID and secret.
