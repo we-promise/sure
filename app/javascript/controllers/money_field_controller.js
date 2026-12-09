@@ -219,6 +219,22 @@ export default class extends Controller {
     // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)").
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
+    // A dropped amount is read as the same text pasted would be ("$1,234.56"
+    // is 1234.56): the browser puts it where it was dropped, and its reading
+    // replaces it there once it is in (normalizeDroppedGlyphs).
+    this.droppedAmount = undefined;
+    if (event.inputType === "insertFromDrop") {
+      const reading = this.#pasteReading(raw);
+      if (reading) {
+        this.droppedAmount = {
+          raw,
+          before: event.target.value,
+          atCaret: this.#pastedNumber(reading, raw, false),
+          whole: this.#pastedNumber(reading, raw, true),
+        };
+        return;
+      }
+    }
     const inserted = normalizeOperators(raw);
     if (typedOrDropped && /[^\d.,+\-*/\s()]/.test(inserted)) {
       event.preventDefault();
@@ -254,12 +270,17 @@ export default class extends Controller {
     this.#showHint(this.secondSeparatorHintValue);
   }
 
-  // Dropped text went in where it was dropped (see guardSeparator); its
-  // operator glyphs (×, ÷, −, x) are now mapped to the operators they mean.
-  // Each glyph is one character, so the cursor stays where it was.
+  // Dropped text went in where it was dropped (see guardSeparator). An
+  // amount is replaced there by its reading as a paste, as pasteAmount
+  // inserts it at the cursor; other text has its operator glyphs (×, ÷, −,
+  // x) mapped to the operators they mean. Each glyph is one character, so
+  // the cursor stays where it was.
   normalizeDroppedGlyphs(event) {
     if (event.inputType !== "insertFromDrop") return;
     const input = this.amountTarget;
+    const dropped = this.droppedAmount;
+    this.droppedAmount = undefined;
+    if (dropped && this.#replaceDroppedAmount(dropped)) return;
     const normalized = normalizeOperators(input.value);
     if (normalized === input.value) return;
     const { selectionStart, selectionEnd } = input;
@@ -355,14 +376,9 @@ export default class extends Controller {
   // that read both ways, so "1,234" in a euro field is 1.234, not 1234.
   pasteAmount(event) {
     const text = (event.clipboardData || window.clipboardData)?.getData("text") ?? "";
-    const precision = this.#fieldPrecision();
-    const read = this.#readOptions();
-    const pasted = readAmountPaste(text, {
-      separator: this.#pasteSeparator(),
-      precision,
-      read,
-    });
-    if (pasted === null) return;
+    const reading = this.#pasteReading(text);
+    if (reading === null) return;
+    const { pasted, precision, read } = reading;
 
     event.preventDefault();
     const input = this.amountTarget;
@@ -378,18 +394,9 @@ export default class extends Controller {
       (start === 0 && end === input.value.length) ||
       (!this.#holdsExpression(input.value) && !afterOperator);
     if (!replacesAll) {
-      const number = pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read);
-      input.setRangeText(this.#withDecimal(number, pasted.decimal), start, end, "end");
+      input.setRangeText(this.#pastedNumber(reading, text, false), start, end, "end");
     } else {
-      // Rounded on the pasted digits themselves, so the field holds exactly
-      // what it submits and checks against its bounds, with the decimal point
-      // the amount was pasted with, as a typed comma is kept.
-      input.value = this.#withDecimal(
-        pasted.text === null
-          ? submittedAmountText(pasted.value, precision, text.trim(), read)
-          : decimalOutputText(pasted.text, precision),
-        pasted.decimal,
-      );
+      input.value = this.#pastedNumber(reading, text, true);
     }
 
     // Validation and the goal form's suggestion listen for "input", and
@@ -868,6 +875,56 @@ export default class extends Controller {
   #holdsExpression(text) {
     const normalized = normalizeOperators(text);
     return /[()]/.test(normalized) || /[\d)]\s*[+\-*/]/.test(normalized);
+  }
+
+  // How pasted (or dropped) text reads as an amount in this field, or null
+  // when it is not one.
+  #pasteReading(text) {
+    const precision = this.#fieldPrecision();
+    const read = this.#readOptions();
+    const pasted = readAmountPaste(text, { separator: this.#pasteSeparator(), precision, read });
+    return pasted === null ? null : { pasted, precision, read };
+  }
+
+  // The text a paste puts in: at the cursor its plain number; as the whole
+  // amount rounded on the pasted digits themselves, so the field holds
+  // exactly what it submits and checks against its bounds. Either way with
+  // the decimal point the amount was pasted with, as a typed comma is kept.
+  #pastedNumber({ pasted, precision, read }, text, whole) {
+    if (!whole) {
+      return this.#withDecimal(pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read), pasted.decimal);
+    }
+    return this.#withDecimal(
+      pasted.text === null
+        ? submittedAmountText(pasted.value, precision, text.trim(), read)
+        : decimalOutputText(pasted.text, precision),
+      pasted.decimal,
+    );
+  }
+
+  // Finds the text a drop put in by comparing the field with its text before
+  // the drop, and replaces it with its reading. False when the drop is not
+  // found as dropped (the browser changed it, or moved text within the field).
+  #replaceDroppedAmount({ raw, before, atCaret, whole: wholeText }) {
+    const input = this.amountTarget;
+    const after = input.value;
+    if (after.length !== before.length + raw.length) return false;
+    // The browser leaves the dropped text selected or the cursor after it;
+    // any other place it fits is the same text.
+    const fits = (at) =>
+      at >= 0 && after.slice(at, at + raw.length) === raw && after.slice(0, at) + after.slice(at + raw.length) === before;
+    const caret = (input.selectionEnd ?? after.length) - raw.length;
+    const start = fits(caret) ? caret : [...Array(before.length + 1).keys()].find(fits);
+    if (start === undefined) return false;
+    // Into an empty field the drop is the whole amount, as a paste there is.
+    if (before.trim() === "") {
+      input.value = wholeText;
+    } else {
+      input.setRangeText(atCaret, start, start + raw.length, "end");
+    }
+    // Listeners that ran on the drop's own "input" saw the raw text.
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
   }
 
   #withDecimal(text, decimal) {
