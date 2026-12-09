@@ -1,4 +1,5 @@
 require "test_helper"
+require Rails.root.join("db/migrate/20261209100000_remove_legacy_mobile_oauth_applications")
 
 class McpControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
@@ -183,6 +184,31 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
     post "/mcp", params: jsonrpc_request("initialize").to_json,
          headers: mcp_headers(refreshed)
+
+    assert_response :unauthorized
+  end
+
+  # Releases before the shared Sure Mobile client issued each device's tokens
+  # under a client of its own, without a mobile_device_id.
+  test "rejects a mobile app token from a per-device client once the installation upgrades" do
+    legacy_client = Doorkeeper::Application.create!(
+      name: "Mobile App - test-device-#{SecureRandom.hex(4)}",
+      redirect_uri: MobileDevice::CALLBACK_URL,
+      scopes: "read_write",
+      confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
+      application: legacy_client,
+      resource_owner_id: @user.id,
+      scopes: "read_write",
+      expires_in: 30.days.to_i,
+      use_refresh_token: true
+    )
+
+    ActiveRecord::Migration.suppress_messages { RemoveLegacyMobileOauthApplications.new.up }
+
+    post "/mcp", params: jsonrpc_request("initialize").to_json,
+         headers: mcp_headers(token.plaintext_token)
 
     assert_response :unauthorized
   end
