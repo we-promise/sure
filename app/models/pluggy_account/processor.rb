@@ -21,6 +21,7 @@ class PluggyAccount::Processor
     date = Date.current
     result = process_banking
     upsert_balance(date, transactions_ok: result[:transactions_ok])
+    PluggyAccount::CardDetailsProcessor.new(pluggy_account).process
     result.except(:transactions_ok)
   rescue Provider::Pluggy::AuthenticationError
     raise
