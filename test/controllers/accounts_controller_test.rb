@@ -1781,6 +1781,30 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview keeps an unpaid statement's deadline on the bill after the next close" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+
+    # Closes on the 10th, due 45 days later: the 10 Sep bill is due 25 Oct,
+    # after the 10 Oct close, and is still unpaid on 12 Oct.
+    travel_to Date.new(2026, 10, 12) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 1), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      bill_card = Nokogiri::HTML(response.body)
+        .css("[data-testid=credit-card-summary-grid] > div:first-child")
+        .first
+      assert_includes bill_card.text, I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 13)
+      assert_no_match I18n.l(Date.new(2026, 11, 24), format: :long), response.body
+    end
+  end
+
   test "credit card overview reads a negative since-statement balance as a credit" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)

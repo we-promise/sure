@@ -872,6 +872,46 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not summary.residual_interest
   end
 
+  test "an unpaid statement's deadline stays the next one after a later close when the due offset is longer than the cycle" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+
+    # The 10 Sep statement is due 25 Oct; the 10 Oct statement is due 24 Nov
+    as_of = Date.new(2026, 10, 12)
+    assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert_equal Date.new(2026, 11, 24), summary.last_due_date
+    assert_not summary.residual_interest, "September's bill is still within its grace period"
+  end
+
+  test "a paid earlier statement gives way to the last statement's deadline when the due offset is longer than the cycle" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    charge(card.account, Date.new(2026, 10, 5), -100)
+    charge(card.account, Date.new(2026, 10, 6), 40)
+
+    as_of = Date.new(2026, 10, 12)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
+    assert_equal Date.new(2026, 11, 24), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).due_date
+  end
+
+  test "an earlier statement unpaid past its deadline stays the next deadline and charges residual interest" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+
+    as_of = Date.new(2026, 10, 26)
+    assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert summary.residual_interest
+  end
+
   test "new purchases accrue nothing after a statement with no balance" do
     card = interest_card(close_day: 31, due_day: 25)
     charge(card.account, Date.new(2026, 9, 15), 1000)
