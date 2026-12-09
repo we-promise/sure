@@ -367,7 +367,7 @@ class CreditCard < ApplicationRecord
       due_date: earlier_bill&.dig(:due) || statement_due_date(last_due_date, remaining, as_of),
       last_due_date: last_due_date,
       next_close: next_close,
-      status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of),
+      status: statement_status(balance: balance, remaining: remaining, due_date: earlier_bill&.dig(:due) || last_due_date, as_of: as_of),
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: interest&.first,
       residual_interest: residual,
