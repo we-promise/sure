@@ -168,6 +168,15 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     assert_equal "standard", transfer.inflow_transaction.reload.kind
   end
 
+  test "a preview names a hidden account in English whatever the locale" do
+    transfer = create_transfer(from_account: accounts(:depository), to_account: hidden_account, amount: 100)
+    member = Assistant::Function::DeleteTransaction.new(users(:family_member))
+
+    preview = I18n.with_locale(:de) { member.call("id" => transfer.outflow_transaction.id) }
+
+    assert_equal({ account: "another account" }, preview[:preview][:transfer][:counterpart])
+  end
+
   test "a member's preview and delete of a transfer leg do not name the hidden account through its fee" do
     transfer = create_transfer_to_hidden_account(source_fee_amount: 2)
     member = Assistant::Function::DeleteTransaction.new(users(:family_member))
