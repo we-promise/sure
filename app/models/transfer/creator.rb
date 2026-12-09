@@ -94,7 +94,7 @@ class Transfer::Creator
       apply_tags!(transfer) if tag_ids.any?
     end
 
-    remember_request_signature
+    remember_request_signature(transfer)
     transfer.sync_account_later
 
     # After commit, including a caller's own transaction, so a reconcile
@@ -142,21 +142,25 @@ class Transfer::Creator
       # request's day, not necessarily this one's.
       @date = transfer.outflow_transaction.entry.date unless @date_given
 
-      original_signature = Rails.cache.read(request_signature_cache_key)
+      original_signature = Rails.cache.read(request_signature_cache_key(transfer))
       return transfer if original_signature ? original_signature == request_signature : matches_request?(transfer)
 
       @request_differs = original_signature.present?
       nil
     end
 
-    def remember_request_signature
+    def remember_request_signature(transfer)
       return unless idempotency_key
 
-      Rails.cache.write(request_signature_cache_key, request_signature, expires_in: REQUEST_SIGNATURE_TTL)
+      Rails.cache.write(request_signature_cache_key(transfer), request_signature, expires_in: REQUEST_SIGNATURE_TTL)
     end
 
-    def request_signature_cache_key
-      "transfer_creator/request_signature/#{source_account.id}/#{idempotency_key}"
+    # Per transfer, not only per key: a key outlives an unlinked transfer
+    # (its entries' keys are cleared) and can create another, whose retry
+    # must be judged by its own request, never the old one's. Until its own
+    # signature is written, a retry is matched against what it persisted.
+    def request_signature_cache_key(transfer)
+      "transfer_creator/request_signature/#{source_account.id}/#{idempotency_key}/#{transfer.id}"
     end
 
     # Amounts in exponent notation: Active Support makes BigDecimal#to_s
