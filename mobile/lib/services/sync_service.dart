@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../models/account.dart';
 import '../models/transaction.dart';
 import 'offline_storage_service.dart';
 import 'transactions_service.dart';
@@ -7,6 +8,7 @@ import 'accounts_service.dart';
 import 'connectivity_service.dart';
 import 'log_service.dart';
 import 'telemetry_service.dart';
+import 'widget_bridge_service.dart';
 
 class SyncService with ChangeNotifier {
   final OfflineStorageService _offlineStorage = OfflineStorageService();
@@ -477,21 +479,36 @@ class SyncService with ChangeNotifier {
     }
   }
 
-  /// Sync accounts from server and update local cache
-  Future<SyncResult> syncAccounts(String accessToken) async {
+  /// Sync accounts from server and update local cache.
+  ///
+  /// Pass the widget epoch read when [accessToken] was obtained as
+  /// [sinceEpoch] (see [performFullSync]); it defaults to now.
+  Future<SyncResult> syncAccounts(String accessToken, {int? sinceEpoch}) async {
+    // A request that was in flight across a logout must not refill the cache
+    // with the previous account's data (the widget may share that cache).
+    final epoch = sinceEpoch ?? WidgetBridgeService.instance.epoch;
+    bool stillCurrent() => epoch == WidgetBridgeService.instance.epoch;
     try {
       final result =
           await _accountsService.getAllAccounts(accessToken: accessToken);
+      if (!stillCurrent()) {
+        return SyncResult(success: false, error: 'Signed out during sync');
+      }
 
       if (result['success'] == true) {
-        final accountsList = result['accounts'] as List<dynamic>? ?? [];
-
-        // Clear and update local account cache
-        await _offlineStorage.clearAccounts();
-
         // The accounts list contains Account objects, not raw JSON
-        for (final account in accountsList) {
-          await _offlineStorage.saveAccount(account);
+        final accountsList =
+            (result['accounts'] as List<dynamic>? ?? []).cast<Account>();
+
+        // Replace the local account cache in one transaction, re-checking for
+        // a logout right before the write, so none of these rows can land
+        // after the next account's sync has refilled the cache.
+        final written = await _offlineStorage.replaceAccounts(
+          accountsList,
+          stillValid: stillCurrent,
+        );
+        if (!written) {
+          return SyncResult(success: false, error: 'Signed out during sync');
         }
 
         notifyListeners();
@@ -515,7 +532,14 @@ class SyncService with ChangeNotifier {
   }
 
   /// Full sync - upload pending transactions, process pending deletes, and download from server
-  Future<SyncResult> performFullSync(String accessToken) async {
+  ///
+  /// Pass the widget epoch read when [accessToken] was obtained as
+  /// [sinceEpoch]; it defaults to now. Either way it is fixed before step 1:
+  /// a logout (and the next account's first load) can happen during steps
+  /// 1-3, and this sync still uses the old token.
+  Future<SyncResult> performFullSync(String accessToken,
+      {int? sinceEpoch}) async {
+    final widgetEpoch = sinceEpoch ?? WidgetBridgeService.instance.epoch;
     if (_isSyncing) {
       return SyncResult(success: false, error: 'Sync already in progress');
     }
@@ -547,7 +571,8 @@ class SyncService with ChangeNotifier {
 
       // Step 4: Sync accounts
       _log.info('SyncService', 'Step 4: Syncing accounts');
-      final accountsResult = await syncAccounts(accessToken);
+      final accountsResult =
+          await syncAccounts(accessToken, sinceEpoch: widgetEpoch);
       _log.info('SyncService', 'Step 4 complete');
 
       _isSyncing = false;

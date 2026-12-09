@@ -7,6 +7,7 @@ import '../services/balance_sheet_service.dart';
 import '../services/offline_storage_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/log_service.dart';
+import '../services/widget_bridge_service.dart';
 
 class AccountsProvider with ChangeNotifier {
   final AccountsService _accountsService = AccountsService();
@@ -27,6 +28,9 @@ class AccountsProvider with ChangeNotifier {
   String? _liabilitiesFormatted;
   String? _familyCurrency;
   bool _isBalanceSheetStale = false;
+  DateTime? _netWorthLoadedAt;
+  // Logout epoch the net worth was loaded in (see WidgetBridgeService.epoch).
+  int? _netWorthEpoch;
 
   List<Account> get accounts => _accounts;
   bool get isLoading => _isLoading;
@@ -38,6 +42,17 @@ class AccountsProvider with ChangeNotifier {
   String? get liabilitiesFormatted => _liabilitiesFormatted;
   String? get familyCurrency => _familyCurrency;
   bool get isBalanceSheetStale => _isBalanceSheetStale;
+
+  /// Net worth to share with the home screen widget: only a current value
+  /// loaded since the last logout, never one left over from another account.
+  String? get widgetNetWorth =>
+      !_isBalanceSheetStale && _netWorthEpoch == WidgetBridgeService.instance.epoch
+          ? _netWorthFormatted
+          : null;
+
+  /// When [widgetNetWorth] was loaded from the server (null when it is null).
+  /// The widget only takes a cached net worth newer than the one it has.
+  DateTime? get widgetNetWorthAt => widgetNetWorth == null ? null : _netWorthLoadedAt;
 
   List<Account> get assetAccounts {
     final assets = _accounts.where((a) => a.isAsset).toList();
@@ -93,46 +108,81 @@ class AccountsProvider with ChangeNotifier {
   }
 
   /// Fetch accounts (offline-first approach)
+  ///
+  /// [cacheIsFresh] means the offline cache was just rewritten from the server
+  /// (by a full sync), so it is shared with the widget as current data. Pass
+  /// the widget epoch read before that sync as [widgetEpoch].
   Future<bool> fetchAccounts({
     required String accessToken,
     bool forceSync = false,
+    bool cacheIsFresh = false,
+    int? widgetEpoch,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
+    // Read before any awaits, so a logout during the fetch drops these writes.
+    final epoch = widgetEpoch ?? WidgetBridgeService.instance.epoch;
+    unawaited(WidgetBridgeService.instance.pushConfig(sinceEpoch: epoch));
+
     try {
       // Always load from local storage first for instant display
       final cachedAccounts = await _offlineStorage.getAccounts();
-      if (cachedAccounts.isNotEmpty) {
+      var fetchedFromServer = cacheIsFresh;
+      // After a full sync even an empty cache is the server's answer.
+      if (cachedAccounts.isNotEmpty || cacheIsFresh) {
         _accounts = cachedAccounts;
         _isInitializing = false;
         notifyListeners();
       }
 
-      // If online and (force sync, no cached data, or a cache that may be the
-      // truncated first page older versions saved), fetch from server
+      // If online and (force sync, no cached data, a cache that may be the
+      // truncated first page older versions saved, or a widget that only
+      // takes server data after a logout), fetch from server
       final isOnline = _connectivityService?.isOnline ?? false;
       final maybeTruncated =
           cachedAccounts.length == AccountsService.legacyPageSize;
+      final widgetNeedsServer =
+          await WidgetBridgeService.instance.wantsServerAccounts();
       if (isOnline &&
-          (forceSync || cachedAccounts.isEmpty || maybeTruncated)) {
+          !cacheIsFresh &&
+          (forceSync ||
+              cachedAccounts.isEmpty ||
+              maybeTruncated ||
+              widgetNeedsServer)) {
         final result = await _accountsService.getAllAccounts(
           accessToken: accessToken,
         );
+        // Started before a logout: drop it, so it can't refill the cache or
+        // the widget with the previous account's data.
+        bool stillCurrent() => epoch == WidgetBridgeService.instance.epoch;
+        if (!stillCurrent()) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
 
         if (result['success'] == true && result.containsKey('accounts')) {
           final serverAccounts =
               (result['accounts'] as List<dynamic>?)?.cast<Account>() ?? [];
-          _pagination = result['pagination'] as Map<String, dynamic>?;
 
-          // Save to local cache
-          await _offlineStorage.clearAccounts();
-          await _offlineStorage.saveAccounts(serverAccounts);
+          // Save to local cache in one transaction; the logout check is
+          // repeated right before the write.
+          if (!await _offlineStorage.replaceAccounts(
+            serverAccounts,
+            stillValid: stillCurrent,
+          )) {
+            _isLoading = false;
+            notifyListeners();
+            return false;
+          }
+          _pagination = result['pagination'] as Map<String, dynamic>?;
 
           // Update in-memory accounts
           _accounts = serverAccounts;
           _errorMessage = null;
+          fetchedFromServer = true;
         } else {
           // If server fetch failed but we have cached data, that's OK
           if (_accounts.isEmpty) {
@@ -147,7 +197,21 @@ class AccountsProvider with ChangeNotifier {
 
       // Fetch balance sheet independently — works even with cached accounts
       if (isOnline) {
-        await _fetchBalanceSheet(accessToken);
+        await _fetchBalanceSheet(accessToken, epoch);
+      }
+
+      // Cached accounts are shared too, so the widget has data even when it
+      // can't fetch on its own; they never replace newer widget data. A server
+      // result is always shared, even when empty, so removed accounts leave
+      // the widget too.
+      if (fetchedFromServer || _accounts.isNotEmpty) {
+        unawaited(WidgetBridgeService.instance.syncAccounts(
+          _accounts,
+          fromServer: fetchedFromServer,
+          netWorth: widgetNetWorth,
+          netWorthAt: widgetNetWorthAt,
+          sinceEpoch: epoch,
+        ));
       }
 
       _isLoading = false;
@@ -191,11 +255,13 @@ class AccountsProvider with ChangeNotifier {
 
   /// Fetches balance sheet data and updates formatted net worth, assets,
   /// and liabilities values for display. On failure, marks the existing
-  /// values as stale rather than clearing them.
-  Future<void> _fetchBalanceSheet(String accessToken) async {
+  /// values as stale rather than clearing them. A result that arrives after a
+  /// logout ([epoch] changed) is dropped, so it can't reach the next account.
+  Future<void> _fetchBalanceSheet(String accessToken, int epoch) async {
     try {
       final result =
           await _balanceSheetService.getBalanceSheet(accessToken: accessToken);
+      if (epoch != WidgetBridgeService.instance.epoch) return;
       if (result['success'] == true) {
         _familyCurrency = result['currency'] as String?;
         final netWorth = result['net_worth'] as Map<String, dynamic>?;
@@ -205,6 +271,8 @@ class AccountsProvider with ChangeNotifier {
         _assetsFormatted = assets?['formatted'] as String?;
         _liabilitiesFormatted = liabilities?['formatted'] as String?;
         _isBalanceSheetStale = false;
+        _netWorthLoadedAt = DateTime.now();
+        _netWorthEpoch = epoch;
       } else {
         // Keep existing values but mark as stale
         if (_netWorthFormatted != null) {
@@ -233,6 +301,8 @@ class AccountsProvider with ChangeNotifier {
     _liabilitiesFormatted = null;
     _familyCurrency = null;
     _isBalanceSheetStale = false;
+    _netWorthLoadedAt = null;
+    _netWorthEpoch = null;
     notifyListeners();
   }
 
