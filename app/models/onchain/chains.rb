@@ -80,14 +80,16 @@ module Onchain
 
     # Every EVM network shares one adapter; what makes them different is data.
     # `etherscan_chain_id` is set only where a family-supplied Etherscan key is
-    # accepted, which today is Ethereum alone.
+    # accepted, which today is Ethereum alone. `explorer_backend` names the
+    # keyless data source when it is not Blockscout.
     EVM = [
       { key: ETHEREUM, symbol: "ETH",  name: "Ethereum", explorer_url: "https://eth.blockscout.com",      etherscan_chain_id: "1" },
       { key: "base",     symbol: "ETH",  name: "Ethereum", explorer_url: "https://base.blockscout.com" },
       { key: "arbitrum", symbol: "ETH",  name: "Ethereum", explorer_url: "https://arbitrum.blockscout.com" },
       { key: "optimism", symbol: "ETH",  name: "Ethereum", explorer_url: "https://optimism.blockscout.com" },
       { key: "polygon",  symbol: "POL",  name: "Polygon",  explorer_url: "https://polygon.blockscout.com" },
-      { key: "gnosis",   symbol: "XDAI", name: "xDai",     explorer_url: "https://gnosis.blockscout.com" }
+      { key: "gnosis",   symbol: "XDAI", name: "xDai",     explorer_url: "https://gnosis.blockscout.com" },
+      { key: "avalanche", symbol: "AVAX", name: "Avalanche", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/43114", explorer_backend: "routescan" }
     ].freeze
 
     SOLANA = "solana"
@@ -113,7 +115,8 @@ module Onchain
           adapter_options: {
             chain: evm[:key],
             explorer_url: evm[:explorer_url],
-            etherscan_chain_id: evm[:etherscan_chain_id]
+            etherscan_chain_id: evm[:etherscan_chain_id],
+            explorer_backend: evm[:explorer_backend]
           }.compact
         )
       end,
