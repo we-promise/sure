@@ -4,6 +4,7 @@ it:
     disabled: Il reset della password tramite Sure è disabilitato. Reimposta la password tramite il tuo provider di identità.
     sso_only_user: Il tuo account usa SSO per l'autenticazione. Contatta il tuo amministratore per gestire le credenziali.
     edit:
+      submit: Reimposta password
       title: Reimposta password
     new:
       requested: Controlla la tua email per un link per reimpostare la password.

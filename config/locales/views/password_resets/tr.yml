@@ -4,6 +4,7 @@ tr:
     disabled: Sure üzerinden şifre sıfırlama devre dışı bırakılmıştır. Lütfen şifrenizi
       kimlik sağlayıcınız üzerinden sıfırlayın.
     edit:
+      submit: Şifreyi sıfırla
       title: Şifreyi sıfırla
     new:
       back: Geri

@@ -4,6 +4,7 @@ pt-BR:
     disabled: A redefinição de senha pelo Sure está desativada. Redefina sua senha pelo seu provedor de identidade.
     sso_only_user: Sua conta usa SSO para autenticação. Entre em contato com o administrador para gerenciar suas credenciais.
     edit:
+      submit: Redefinir senha
       title: Redefinir senha
     new:
       requested: Por favor, verifique seu e-mail para um link para redefinir sua senha.

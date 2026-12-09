@@ -4,6 +4,7 @@ fr:
     disabled: La réinitialisation du mot de passe via Sure est désactivée. Veuillez
       réinitialiser votre mot de passe via votre fournisseur d'identité.
     edit:
+      submit: Réinitialiser votre mot de passe
       title: Réinitialiser votre mot de passe
     new:
       back: Retour

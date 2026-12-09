@@ -1,4 +1,4 @@
-<h1><% t(".title") %></h1>
+<h1 class="text-3xl text-primary font-medium"><%= t(".title") %></h1>
 
 <%= styled_form_with model: Current.user, url: password_path, class: "space-y-4" do |form| %>
   <% if Current.user.errors.any? %>

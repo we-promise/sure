@@ -2,6 +2,7 @@
 ro:
   password_resets:
     edit:
+      submit: Resetează parola
       title: Resetează parola
     new:
       requested: Te rugăm să-ți verifici emailul pentru un link de resetare a parolei.

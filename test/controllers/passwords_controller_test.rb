@@ -11,6 +11,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
   test "edit" do
     get edit_password_path
     assert_response :ok
+    assert_select "h1", text: "Update Password"
   end
 
   test "update changes the password when it meets the sign-up rules and writes an audit log" do

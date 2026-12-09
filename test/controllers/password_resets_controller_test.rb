@@ -28,6 +28,7 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
   test "edit" do
     get edit_password_reset_path(token: @user.generate_token_for(:password_reset))
     assert_response :ok
+    assert_select "button[type=submit]", text: "Reset password"
   end
 
   test "update" do
@@ -55,6 +56,7 @@ class PasswordResetsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.text-destructive", text: /uppercase and lowercase/
     assert_select "p.text-destructive", text: /at least one number/
     assert_select "p.text-destructive", text: /at least one special character/
+    assert_select "button[type=submit]", text: "Reset password"
   end
 
   test "update rejects a password longer than 72 bytes" do
