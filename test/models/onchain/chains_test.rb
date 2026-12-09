@@ -19,6 +19,14 @@ class Onchain::ChainsTest < ActiveSupport::TestCase
     assert_includes Onchain::Chains.keys, OnchainTestHelper::FAKE_CHAIN
   end
 
+  test "Avalanche reads through the keyless Routescan backend" do
+    definition = Onchain::Chains.find!("avalanche")
+
+    assert_equal "AVAX", definition.native.symbol
+    assert_equal "Avalanche", definition.label
+    assert_instance_of Provider::Routescan, definition.adapter.balance_backend
+  end
+
   test "unregistering removes the chain" do
     unregister_fake_chain!
 

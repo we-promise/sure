@@ -40,12 +40,28 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     within "section[data-section-key='trends_insights']" do
       click_button I18n.t("reports.trends.category_trend.select")
       find("label", text: categories(:food_and_drink).display_name).click
-      click_button I18n.t("reports.trends.category_trend.apply")
-
-      assert_selector "[data-controller='multi-series-chart'] svg"
+      assert_checked_field categories(:food_and_drink).display_name, visible: :all
+      # A WebDriver element click can scroll again and reposition this floating
+      # panel over the bottom navigation. Tap the viewport point we hit-tested.
+      apply = find_button(I18n.t("reports.trends.category_trend.apply"))
+      point = page.document.synchronize do
+        center = page.evaluate_script(<<~JS, apply)
+          (function (button) {
+            const rect = button.getBoundingClientRect()
+            const x = Math.floor(rect.left + rect.width / 2)
+            const y = Math.floor(rect.top + rect.height / 2)
+            return button.contains(document.elementFromPoint(x, y)) ? [x, y] : null
+          })(arguments[0])
+        JS
+        center || raise(Capybara::ExpectationNotMet)
+      end
+      page.driver.browser.action.move_to_location(*point, duration: 0).click.perform
     end
 
+    # Apply performs a Turbo visit that replaces the section, so re-find it in
+    # the new document instead of asserting through the stale section node.
     assert_current_path(/trend_category_ids/)
+    assert_selector "section[data-section-key='trends_insights'] [data-controller='multi-series-chart'] svg"
   end
 
   test "a monthly trend spanning two years labels both years" do
