@@ -43,6 +43,7 @@ class PluggyItem::Importer
         transactions = @pluggy_provider.get_account_transactions(account_id: acc["id"], date_from: transactions_date_from(pluggy_account))
         pluggy_account.upsert_pluggy_transactions_snapshot!(transactions)
         result[:transactions] += transactions.size
+        import_bills!(pluggy_account) if acc["type"].to_s.upcase == "CREDIT"
 
         result[:imported] << pluggy_account.id
       rescue Provider::Pluggy::AuthenticationError, ItemChanged
@@ -170,6 +171,26 @@ class PluggyItem::Importer
       return if synced_at.nil? || account.nil? || !account.entries.where(source: "pluggy").exists?
 
       synced_at.to_date - TRANSACTIONS_LOOKBACK
+    end
+
+    # A card's bills. They complete what the transactions tell (the span of
+    # each bill, the minimum payment), so a card whose bills cannot be read
+    # still imports, keeping the bills last read.
+    def import_bills!(pluggy_account)
+      pluggy_account.update!(raw_bills_payload: @pluggy_provider.get_bills(account_id: pluggy_account.account_id))
+    rescue Provider::Pluggy::AuthenticationError
+      raise
+    rescue => e
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Pluggy could not read the bills of card #{pluggy_account.id}; keeping the last ones read",
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: @pluggy_item.family,
+        account_provider: pluggy_account.account_provider,
+        metadata: { pluggy_account_id: pluggy_account.id, error_class: e.class.name, error: e.message }
+      )
     end
 
     # Accounts Pluggy no longer lists (closed at the bank, or the bank's data

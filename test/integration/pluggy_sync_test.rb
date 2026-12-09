@@ -54,6 +54,7 @@ class PluggySyncTest < ActionDispatch::IntegrationTest
     @provider.stubs(:get_accounts).returns(accounts_payload)
     @provider.stubs(:get_account_transactions).with(account_id: "bank-1", date_from: nil).returns(banking_txns_payload)
     @provider.stubs(:get_account_transactions).with(account_id: "card-1", date_from: nil).returns(card_txns_payload)
+    @provider.stubs(:get_bills).with(account_id: "card-1").returns([])
     PluggyItem.any_instance.stubs(:pluggy_provider).returns(@provider)
 
     # Finalization + phase-4 balance recompute are covered by unit tests; keep this

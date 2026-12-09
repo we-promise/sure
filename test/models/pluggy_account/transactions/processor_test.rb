@@ -297,6 +297,25 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal Date.new(2024, 12, 27), p.send(:installment_date, dated, Date.new(2024, 12, 27))
   end
 
+  # A sync with a window brings a bill's installments without its other
+  # rows; the closing dates of the bills still place them.
+  test "a bill's closing dates give its span when its rows are not in the snapshot" do
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    card.raw_bills_payload = [
+      { "id" => "b-nov", "dueDate" => "2024-11-10T00:00:00.000Z", "billClosingDate" => "2024-11-03T00:00:00.000Z" },
+      { "id" => "b-dec", "dueDate" => "2024-12-10T00:00:00.000Z", "billClosingDate" => "2024-12-03T00:00:00.000Z" },
+      { "id" => "b-jan", "dueDate" => "2025-01-10T00:00:00.000Z", "billClosingDate" => "2025-01-03T00:00:00.000Z" }
+    ]
+    stacked = installment("xp-3", 3, "2024-11-27T03:00:00.000Z", "b-jan", purchase: "2024-11-27T10:00:00.000Z")
+    in_place = installment("nu-2", 2, "2024-12-02T03:00:00.000Z", "b-dec", purchase: "2024-11-02T10:00:00.000Z")
+    card.stubs(:raw_transactions_payload).returns([ stacked, in_place ])
+    p = PluggyAccount::Transactions::Processor.new(card)
+
+    assert_equal Date.new(2025, 1, 27), p.send(:installment_date, stacked, Date.new(2024, 11, 27))
+    assert_equal Date.new(2024, 12, 2), p.send(:installment_date, in_place, Date.new(2024, 12, 2))
+  end
+
   test "installment dates are left alone on bank accounts" do
     p = PluggyAccount::Transactions::Processor.new(pluggy_accounts(:one))
     data = { "creditCardMetadata" => { "purchaseDate" => "2024-11-27", "installmentNumber" => 3 } }

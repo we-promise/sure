@@ -236,10 +236,19 @@ class PluggyAccount::Transactions::Processor
       purchase.nil? ? date : purchase.next_month(number - 1)
     end
 
-    # The span of dates of each bill (billId) in the snapshot, from its rows
-    # that are not installment 2 or later, the ones whose date can be off.
+    # The span of dates of each bill (billId): from its rows in the snapshot
+    # that are not installment 2 or later, the ones whose date can be off,
+    # joined with the span its closing dates give (PluggyAccount::Bills#periods).
+    # The bills cover a sync that read only part of the history, and a bill
+    # whose rows are all installments.
     def bill_periods
-      @bill_periods ||= Array(pluggy_account.raw_transactions_payload).each_with_object({}) do |row, periods|
+      @bill_periods ||= pluggy_account.bills.periods.merge(bill_periods_from_rows) do |_id, from_bills, from_rows|
+        [ from_bills.begin, from_rows.begin ].min..[ from_bills.end, from_rows.end ].max
+      end
+    end
+
+    def bill_periods_from_rows
+      Array(pluggy_account.raw_transactions_payload).each_with_object({}) do |row, periods|
         next unless row.is_a?(Hash)
 
         row = row.with_indifferent_access

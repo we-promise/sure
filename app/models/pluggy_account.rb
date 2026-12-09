@@ -11,6 +11,7 @@ class PluggyAccount < ProviderAccount
   if encryption_ready?
     encrypts :raw_payload
     encrypts :raw_transactions_payload
+    encrypts :raw_bills_payload
     encrypts :raw_holdings_payload
     encrypts :raw_activities_payload
   end
@@ -114,6 +115,11 @@ class PluggyAccount < ProviderAccount
       institution_metadata: extract_institution_metadata(data),
       raw_payload: account_data
     )
+  end
+
+  # The card's bills from the last sync that read them.
+  def bills
+    PluggyAccount::Bills.new(raw_bills_payload)
   end
 
   def upsert_pluggy_transactions_snapshot!(transactions_snapshot)
