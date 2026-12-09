@@ -9,7 +9,7 @@ class Provider::WebullTest < ActiveSupport::TestCase
     "x-timestamp" => "2026-12-08T12:00:00Z",
     "x-signature-version" => "1.0",
     "x-signature-algorithm" => "HMAC-SHA256",
-    "x-signature-nonce" => "11111111-2222-3333-4444-555555555555",
+    "x-signature-nonce" => "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
     "host" => "api.webull.com"
   }.freeze
 
@@ -24,7 +24,7 @@ class Provider::WebullTest < ActiveSupport::TestCase
 
   # Expected values follow the signing steps of Webull's Python SDK.
   test "signs a request without query or body" do
-    assert_equal "2jSLInzl2av6yAJAmQJNaWVB8S5VOoFfQPAQKiPcY5U=", signature("/trading/accounts/list")
+    assert_equal "lwzzBaInW8TdmEqKm//F0qzIV/M4ry/ZN5Iz8gcsb5o=", signature("/trading/accounts/list")
   end
 
   test "signs query parameters in sorted order" do
@@ -34,13 +34,13 @@ class Provider::WebullTest < ActiveSupport::TestCase
       "end_time" => "2026-01-30T23:59:59.999Z"
     }
 
-    assert_equal "/BSArJ5mB6lbrJ85S7njSfdzY2FBz6zc77nVKsRqm4I=",
+    assert_equal "hi+uz2RbAjXR9z7eBqfZug1niNuY6TKnY2r9AQZ8zEg=",
                  signature("/trading/orders/historical-orders/list", query)
   end
 
   test "signs the body digest, including an empty body" do
-    assert_equal "EPUciCIyfOZe94MdZuxPKZISXFNn2atf2qEDXSDbS1I=", signature("/auth/tokens/create", {}, {})
-    assert_equal "YKTtpJTgiteP3H2+B+P++b0/ji5Y+g6M2+FvP45N68o=",
+    assert_equal "h7/EAvAv4qLe3L1vEKXeUMvfxrfN7U32VOKFgDzGCMI=", signature("/auth/tokens/create", {}, {})
+    assert_equal "BAiUnK+BeQcEjJHz9iepCZS2Ra6WICePgFKE6FMddS8=",
                  signature("/auth/tokens/check", {}, { token: "tok~en/+= é" })
   end
 
