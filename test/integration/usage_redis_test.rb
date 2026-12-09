@@ -11,12 +11,12 @@ class UsageRedisTest < ActiveSupport::TestCase
     travel_to Time.utc(2031, 1, 1)
     Rails.env.stubs(:production?).returns(true)
     Rails.configuration.x.posthog.stubs(:feedback_enabled).returns(true)
-    secret = SecureRandom.hex(32)
-    Rails.application.key_generator.stubs(:generate_key).with("daily-installation-usage").returns(secret)
+    installation_id = SecureRandom.hex(32)
+    InstallationIdentity.stubs(:telemetry_id).returns(installation_id)
     results_key = "usage-test:#{SecureRandom.hex(16)}"
-    daily_id = OpenSSL::HMAC.hexdigest("SHA256", secret, "2031-01-01")
+    daily_id = installation_id
     expected_events = %w[ai_assistant_served_daily job_served_daily mcp_call_served_daily]
-    claim_keys = expected_events.map { |event| "daily-installation-usage:#{event}:#{daily_id}" }
+    claim_keys = expected_events.map { |event| "daily-installation-usage:#{event}:#{daily_id}:2031-01-01" }
     $posthog_feedback = Object.new
     $posthog_feedback.define_singleton_method(:capture) do |event|
       Sidekiq.redis { |redis| redis.call("RPUSH", results_key, event.to_json) }
@@ -45,12 +45,12 @@ class UsageRedisTest < ActiveSupport::TestCase
     assert_equal expected_events.sort, events.map { |event| event["event"] }.sort
     assert_equal [ daily_id ], events.map { |event| event["distinct_id"] }.uniq
     travel_to Time.utc(2031, 1, 2)
-    next_id = OpenSSL::HMAC.hexdigest("SHA256", secret, "2031-01-02")
-    claim_keys.concat(expected_events.map { |event| "daily-installation-usage:#{event}:#{next_id}" })
+    next_id = installation_id
+    claim_keys.concat(expected_events.map { |event| "daily-installation-usage:#{event}:#{next_id}:2031-01-02" })
     2.times { expected_events.each { |event| Usage.capture(event) } }
     events = Sidekiq.redis { |redis| redis.call("LRANGE", results_key, 0, -1) }.map { |json| JSON.parse(json) }
     assert_equal 6, events.size
-    assert_equal [ daily_id, next_id ].sort, events.map { |event| event["distinct_id"] }.uniq.sort
+    assert_equal [ daily_id ], events.map { |event| event["distinct_id"] }.uniq.sort
     claim_keys.each do |key|
       ttl = Sidekiq.redis { |redis| redis.call("TTL", key) }
       assert_operator ttl, :>, 86_400

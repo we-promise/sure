@@ -81,6 +81,7 @@ id:
       default_connection_name: Koneksi Mercury
       disconnect: Putuskan koneksi
       disconnect_confirm: "Putuskan koneksi %{name}?"
+      disconnect_label: "Putuskan koneksi %{name}"
       instructions:
         copy_token_html: "Salin <strong>token lengkap</strong> (termasuk awalan <code>secret-token:</code>) dan tambahkan sebagai koneksi bernama di bawah ini"
         create_token: Buat token API baru dengan akses "Read Only"
@@ -118,6 +119,7 @@ id:
       select_connection: Pilih koneksi Mercury di Pengaturan Penyedia.
       title: Pilih Rekening Mercury
       unexpected_error: Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti.
+      credit_accounts_temporarily_unavailable: "Rekening kredit Mercury sedang tidak tersedia sementara. Silakan coba lagi."
     select_existing_account:
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain
       all_accounts_already_linked: Semua rekening Mercury sudah tertaut
