@@ -95,8 +95,21 @@ class PluggyAccount::Processor
       end
 
       PluggyAccount::Transactions::Reconciler.new(pluggy_account).reconcile
+      exclude_stale_card_authorizations
       pluggy_account.update!(transactions_synced_at: Time.current)
       { transactions: snapshot.any? }
+    end
+
+    # The transactions processor stops importing a card authorization still
+    # pending past STALE_AUTHORIZATION_AGE, but one imported while it was
+    # recent stays: Pluggy keeps reporting it, so the reconciler keeps it
+    # too. It is excluded the way SimpleFIN and Enable Banking exclude theirs,
+    # marked, so Pluggy booking it later under the same id brings it back.
+    def exclude_stale_card_authorizations
+      return unless account.accountable_type == "CreditCard"
+
+      days = PluggyAccount::Transactions::Processor::STALE_AUTHORIZATION_AGE.in_days.to_i
+      Entry.auto_exclude_stale_pending(account: account, days: days, mark: true)
     end
 
     def capture_failure(message, **metadata)
