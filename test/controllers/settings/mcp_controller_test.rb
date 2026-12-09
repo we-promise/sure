@@ -74,7 +74,10 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
     assert_select "li", text: /Sure Mobile/, count: 0
   end
 
-  test "does not show a mobile app token refreshed without its device" do
+  # A token Doorkeeper's refresh grant issued from a mobile app token has no
+  # device, so signing in again on the phone does not revoke it. Its Revoke
+  # button here is the way to end it.
+  test "lists a mobile app token without a device so it can be revoked" do
     Doorkeeper::AccessToken.create!(
       application: MobileDevice.shared_oauth_application,
       resource_owner_id: @user.id,
@@ -84,7 +87,7 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
 
     get settings_mcp_path
     assert_response :success
-    assert_select "li", text: /Sure Mobile/, count: 0
+    assert_select "li", text: /Sure Mobile/, count: 1
   end
 
   test "cannot revoke another user's token" do
