@@ -39,11 +39,13 @@ id:
         confirm_clear_cache:
           title: Hapus cache data?
           body: Yakin ingin menghapus cache data? Tindakan ini akan menghapus semua nilai tukar, harga sekuritas, saldo rekening, dan data lainnya. Tindakan ini tidak dapat dibatalkan.
+          body_without_provider: "Apakah Anda yakin ingin menghapus cache data? Saldo rekening dan kepemilikan keluarga Anda akan dihitung ulang. Tidak ada penyedia nilai tukar atau harga sekuritas yang dikonfigurasi, sehingga nilai tukar dan harga sekuritas yang tersimpan akan dipertahankan. Tindakan ini tidak dapat dibatalkan."
         reset_market_data: Atur ulang data pasar untuk semua keluarga
         reset_market_data_warning: Menghapus nilai tukar dan harga sekuritas yang dapat dimuat ulang oleh penyedia Anda, mengimpornya kembali, lalu menyinkronkan setiap rekening. Total dalam mata uang asing mungkin ditampilkan tanpa konversi hingga proses impor selesai.
         confirm_reset_market_data:
           title: Atur ulang data pasar untuk semua keluarga?
           body: Tindakan ini menghapus nilai tukar dan harga sekuritas yang dapat dimuat ulang oleh penyedia Anda untuk setiap keluarga di instans ini, lalu mengimpornya kembali. Hingga proses impor selesai, jumlah dalam mata uang asing mungkin ditampilkan tanpa konversi. Tindakan ini tidak dapat dibatalkan.
+        clear_cache_warning_without_provider: "Menghapus cache data akan menghitung ulang saldo rekening dan kepemilikan keluarga Anda. Tidak ada penyedia nilai tukar atau harga sekuritas yang dikonfigurasi, sehingga nilai tukar dan harga sekuritas yang tersimpan akan dipertahankan. Ini tidak akan menghapus rekening, transaksi, kategori, atau data milik pengguna lainnya."
       provider_selection:
         exchange_rate_title: Penyedia Nilai Tukar
         exchange_rate_description: Pilih satu penyedia untuk mengambil nilai tukar mata uang.
@@ -169,6 +171,7 @@ id:
         shadow_rate_label: Rasio perbandingan bayangan (0–1)
         shadow_rate_help: Menjalankan penyedia yang TIDAK Anda pilih bersamaan dengan yang Anda pilih, lalu mencatat perbedaannya tanpa mengubah kategori apa pun. Ini menggandakan biaya API pada setiap proses kategorisasi yang diambil sampelnya. Atur ke 0 untuk menonaktifkannya.
         shadow_rate_env_notice: Dikunci oleh variabel lingkungan CATEGORIZATION_SHADOW_RATE.
+        unsupported_env_endpoint: "Endpoint Jev ini tidak didukung dan diabaikan (harus diakhiri dengan /v1/systemone atau /alpha/decisions). Kategorisasi tetap menggunakan penyedia AI hingga Anda memperbaikinya."
       categorization_shadow_results:
         shadow_results_heading: Perbandingan bayangan
         shadow_results_empty: Belum ada perbandingan yang tercatat. Atur rasio perbandingan bayangan di atas 0 dan jalankan kategorisasi untuk mengumpulkannya.
@@ -335,6 +338,10 @@ id:
         invalid_jev_endpoint: Endpoint Jev harus berupa URL https. http biasa hanya diterima untuk localhost.
         invalid_categorization_rate: "%{field} harus berupa angka antara 0 dan 1."
         scheduler_sync_failed: Pengaturan disimpan, tetapi gagal memperbarui jadwal sinkronisasi. Silakan coba lagi atau periksa log server.
+        invalid_page_cache_days: "Jumlah hari penyimpanan halaman cache harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
+        invalid_page_cache_max_mb: "Ukuran cache maksimum harus berupa bilangan bulat megabita dari %{minimum} hingga %{maximum}."
+        invalid_page_cache_cooldown_minutes: "Menit antar pembuatan ulang harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
+        unsupported_jev_endpoint: "Endpoint Jev harus berupa URL http(s) yang diakhiri dengan /v1/systemone (TypeSafe, atau server yang mendukung protokolnya) atau /alpha/decisions (Jev melalui OpenRouter)."
       disconnect_external_assistant:
         external_assistant_disconnected: Koneksi asisten eksternal diputus
       clear_cache:
@@ -362,3 +369,20 @@ id:
         include_pending_label: Sertakan transaksi tertunda
         include_pending_description: Jika diaktifkan, transaksi tertunda (belum kliring) akan diimpor dan direkonsiliasi secara otomatis saat sudah tercatat. Nonaktifkan jika bank Anda menyediakan data transaksi tertunda yang tidak akurat.
         env_configured_message: Pengaturan ini dinonaktifkan karena variabel lingkungan penyedia (SIMPLEFIN_INCLUDE_PENDING atau PLAID_INCLUDE_PENDING) telah diatur. Hapus variabel tersebut untuk mengaktifkan pengaturan ini.
+        page_cache_days_label: "Simpan halaman cache selama (hari)"
+        page_cache_days_description: "Laporan disiapkan lebih awal setelah setiap sinkronisasi dan disimpan selama jumlah hari ini jika tidak ada yang membukanya. Default: %{default_days}. PAGE_CACHE_DAYS menimpa kolom ini."
+        page_cache_cooldown_minutes_label: "Bangun ulang halaman cache paling sering setiap (menit)"
+        page_cache_cooldown_minutes_description: "Saat data di balik halaman cache berubah, halaman yang ada tetap ditampilkan sementara halaman baru dibangun di latar belakang, paling sering sekali dalam jumlah menit ini. Muat ulang pada halaman akan langsung membangunnya kembali. 0 membangun ulang setelah setiap perubahan. Default: %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES menimpa kolom ini."
+        page_cache_max_mb_label: "Ukuran cache maksimum (MB)"
+        page_cache_max_mb_description: "Total ruang maksimum yang boleh digunakan semua halaman cache. Saat halaman baru akan melebihi batas ini, halaman yang paling lama tidak dibuka akan dihapus lebih dulu; halaman yang lebih besar dari seluruh batas tetap ditampilkan tetapi tidak disimpan. Menggunakan %{used} dari %{limit}. Default: %{default_mb}. PAGE_CACHE_MAX_MB menimpa kolom ini."
+      terrascoutx_settings:
+        title: "TerraScoutX"
+        description: "Masukkan kunci API TerraScoutX Anda untuk mencari detail dan nilai properti AS saat menambahkan properti. Nilainya adalah nilai taksiran penilai pajak daerah dari daftar pajak terbaru yang dimiliki TerraScoutX, bukan perkiraan pasar otomatis, sehingga tertinggal dari pasar dan bisa jauh lebih rendah di negara bagian yang membatasi kenaikan taksiran, seperti California. Cakupan bervariasi per daerah. Kunci gratis dan dibatasi hingga 2.000 permintaan API per bulan, dibagi antara pencarian properti dan pembaruan valuasi harian. Jika kunci Anda mengizinkan lebih banyak, naikkan batasnya dengan variabel lingkungan TERRASCOUTX_MAX_REQUESTS_PER_MONTH."
+        env_configured_message: "Berhasil dikonfigurasi melalui variabel lingkungan TERRASCOUTX_API_KEY."
+        label: "Kunci API"
+        placeholder: "Masukkan kunci API TerraScoutX Anda di sini"
+        usage: "%{used} dari %{limit} permintaan bulanan digunakan"
+      ai_local_chat_first_settings:
+        description: "Untuk satu rumah tangga yang menjalankan model lokal di perangkat kerasnya sendiri, dengan satu proses worker. Membaca PDF yang diunggah dan mengindeks dokumen sebelum mengategorikan transaksi atau mendeteksi merchant, serta memungkinkan obrolan dan permintaan lain yang menunggu menyela tugas tersebut pada model lokal; mengetik di kotak obrolan menahan pekerjaan tersebut selama satu menit. Biarkan nonaktif bila banyak keluarga atau pengguna berbagi AI, agar tugas latar belakang tetap berjalan."
+        env_configured_message: "Ditetapkan oleh variabel lingkungan AI_LOCAL_CHAT_FIRST."
+        title: "Model lokal, satu rumah tangga"
