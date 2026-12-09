@@ -29,6 +29,7 @@ export default class extends Controller {
 
   _d3SvgMemo = null;
   _d3GroupMemo = null;
+  _d3YScaleMemo = null;
   _d3Tooltip = null;
   _d3InitialContainerWidth = 0;
   _d3InitialContainerHeight = 0;
@@ -129,14 +130,12 @@ export default class extends Controller {
     this._comparisonByTime = new Map(
       this._comparisonPoints.map((p) => [p.date.getTime(), p]),
     );
-    // Both lines share the y scale, so both set its domain, and a reference
-    // line joins it so it is always on the chart. Read once here, not on
-    // every point the line generator scales.
-    const values = this._normalDataPoints
-      .concat(this._comparisonPoints)
-      .map(this._getDatumValue);
-    if (this._referenceLine) values.push(this._referenceLine.value);
-    this._yExtent = d3.extent(values);
+    // Both lines share the y scale, so both set its domain. Read once here,
+    // not on every point the line generator scales.
+    this._yExtent = d3.extent(
+      this._normalDataPoints.concat(this._comparisonPoints),
+      this._getDatumValue,
+    );
   }
 
   _rememberInitialContainerSize() {
@@ -145,6 +144,8 @@ export default class extends Controller {
   }
 
   _draw() {
+    this._d3YScaleMemo = null;
+
     // Guard against unmeasurable dimensions (e.g., when the container is
     // collapsed or not yet rendered). A hidden container measures 0x0, and the
     // ResizeObserver re-installs the chart as soon as layout gives it a real
@@ -1173,9 +1174,19 @@ export default class extends Controller {
       .domain(d3.extent(this._normalDataPoints, (d) => d.date));
   }
 
+  // Built once per draw: the line generator reads it for every point.
   get _d3YScale() {
-    // Both lines' points, read once per data change (_normalizeDataPoints).
-    const [dataMin, dataMax] = this._yExtent;
+    this._d3YScaleMemo ??= this._buildYScale();
+    return this._d3YScaleMemo;
+  }
+
+  _buildYScale() {
+    // Both lines' points, read once per data change (_normalizeDataPoints),
+    // and a reference line, which joins the domain so it is always on the
+    // chart.
+    const reference = this._referenceLine?.value;
+    const dataMin = d3.min([this._yExtent[0], reference]);
+    const dataMax = d3.max([this._yExtent[1], reference]);
 
     // All values identical: fall back to a fixed pad so the line sits centered.
     if (dataMin === dataMax) {
