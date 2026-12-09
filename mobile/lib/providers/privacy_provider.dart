@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import '../services/log_service.dart';
 import '../services/preferences_service.dart';
+import '../services/widget_bridge_service.dart';
 
 /// App-wide "privacy mode" toggle. When [hidden] is true, money values are
 /// masked across the app (see [MoneyMasker]). The choice is persisted so it
@@ -59,6 +62,9 @@ class PrivacyProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await PreferencesService.instance.setMoneyHidden(value);
+      // The home screen widget masks balances the same way. Every later widget
+      // update also carries the setting, should all retries fail.
+      unawaited(WidgetBridgeService.instance.pushPrivacy());
     } catch (e) {
       _hidden = previous;
       notifyListeners();

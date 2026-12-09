@@ -1,0 +1,386 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "Accounts": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konton"
+          }
+        }
+      }
+    },
+    "net worth": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nettoförmögenhet"
+          }
+        }
+      }
+    },
+    "+%lld more": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld till"
+          }
+        }
+      }
+    },
+    "Open Sure, then More → Home Screen Widget": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öppna Sure och sedan Mer → Hemskärmswidget"
+          }
+        }
+      }
+    },
+    "Couldn't reach your Sure server": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att nå din Sure-server"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Försök igen"
+          }
+        }
+      }
+    },
+    "Account Balances": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontosaldon"
+          }
+        }
+      }
+    },
+    "Your Sure account balances, refreshed automatically or with the refresh button.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dina Sure-kontosaldon, uppdaterade automatiskt eller med uppdateringsknappen."
+          }
+        }
+      }
+    },
+    "Refresh Sure balances": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdatera Sure-saldon"
+          }
+        }
+      }
+    },
+    "Shows your Sure account balances.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visar dina Sure-kontosaldon."
+          }
+        }
+      }
+    },
+    "Show liabilities": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visa skulder"
+          }
+        }
+      }
+    },
+    "Show net worth": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visa nettoförmögenhet"
+          }
+        }
+      }
+    },
+    "Checking": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönekonto"
+          }
+        }
+      }
+    },
+    "Savings": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparkonto"
+          }
+        }
+      }
+    },
+    "Retirement": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pension"
+          }
+        }
+      }
+    },
+    "Credit Union": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bank"
+          }
+        }
+      }
+    },
+    "Brokerage": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mäklare"
+          }
+        }
+      }
+    },
+    "Payday today": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönedag idag"
+          }
+        }
+      }
+    },
+    "Payday tomorrow": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönedag imorgon"
+          }
+        }
+      }
+    },
+    "Payday in %lld days": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönedag om %lld dagar"
+          }
+        }
+      }
+    },
+    "Pay today": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lön idag"
+          }
+        }
+      }
+    },
+    "Pay in %lldd": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lön om %lldd"
+          }
+        }
+      }
+    },
+    "Payday Countdown": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedräkning till lönedag"
+          }
+        }
+      }
+    },
+    "Accounts that show days until payday. Set paydays in the Sure app: More → Home Screen Widget → Paydays.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konton som visar dagar kvar till lönedag. Ställ in lönedagar i Sure-appen: Mer → Hemskärmswidget → Lönedagar."
+          }
+        }
+      }
+    },
+    "Pick the accounts to show. Leave empty to show all of them.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Välj vilka konton som ska visas. Lämna tomt för att visa alla."
+          }
+        }
+      }
+    },
+    "Only used when no accounts are picked.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Används bara när inga konton är valda."
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto"
+          }
+        }
+      }
+    },
+    "Account no longer in Sure": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontot finns inte längre i Sure"
+          }
+        }
+      }
+    },
+    "Liability": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skuld"
+          }
+        }
+      }
+    },
+    "Cash": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontanter"
+          }
+        }
+      }
+    },
+    "Credit card": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kreditkort"
+          }
+        }
+      }
+    },
+    "Other asset": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Övrig tillgång"
+          }
+        }
+      }
+    },
+    "Other liability": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Övrig skuld"
+          }
+        }
+      }
+    },
+    "Investment": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Investering"
+          }
+        }
+      }
+    },
+    "Property": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fastighet"
+          }
+        }
+      }
+    },
+    "Vehicle": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fordon"
+          }
+        }
+      }
+    },
+    "Crypto": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Krypto"
+          }
+        }
+      }
+    },
+    "Loan": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lån"
+          }
+        }
+      }
+    }
+  }
+}

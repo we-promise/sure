@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
+import '../services/widget_bridge_service.dart';
 import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
 import '../widgets/sure_list_group.dart';
@@ -7,6 +8,7 @@ import 'budgets_screen.dart';
 import 'calendar_screen.dart';
 import 'cash_flow_screen.dart';
 import 'recent_transactions_screen.dart';
+import 'widget_settings_screen.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -82,6 +84,27 @@ class MoreScreen extends StatelessWidget {
                 ),
               ],
             ),
+            if (WidgetBridgeService.instance.isSupported) ...[
+              const SizedBox(height: 16),
+              SureListGroup(
+                children: [
+                  SureListRow(
+                    leading: _iconBadge(context, Icons.widgets_outlined),
+                    title: l.moreWidget,
+                    subtitle: l.moreWidgetSubtitle,
+                    showChevron: true,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const WidgetSettingsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
