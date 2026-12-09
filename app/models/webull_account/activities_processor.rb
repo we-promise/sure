@@ -55,6 +55,7 @@ class WebullAccount::ActivitiesProcessor
       ticker = data[:symbol].presence
       quantity = parse_decimal(data[:filled_quantity])
       price = parse_decimal(data[:filled_price])
+      # Webull reports no per-execution records, so a fill spanning days is one trade at its average price and last execution date.
       date = first_date(data[:filled_time_at], data[:filled_time])
       return if ticker.blank? || quantity.nil? || price.nil? || price.zero? || date.nil?
 

@@ -148,6 +148,24 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Sell", short.entryable.investment_activity_label
   end
 
+  test "keeps a fill spanning days as one trade dated at its last execution" do
+    order = { "kind" => "order", "external_id" => "webull_order_1", "symbol" => "AAPL", "side" => "BUY", "status" => "PARTIAL_FILLED",
+              "filled_quantity" => "4", "filled_price" => "100", "filled_time_at" => "2026-03-02T15:30:00.000Z" }
+    @webull_account.update!(raw_activities_payload: [ order ])
+    WebullAccount::ActivitiesProcessor.new(@webull_account).process
+
+    @webull_account.update!(raw_activities_payload: [
+      order.merge("status" => "FILLED", "filled_quantity" => "10", "filled_price" => "103", "filled_time_at" => "2026-03-04T15:30:00.000Z")
+    ])
+    WebullAccount::ActivitiesProcessor.new(@webull_account).process
+
+    entries = @account.entries.where(external_id: "webull_order_1", source: "webull")
+    assert_equal 1, entries.count
+    assert_equal Date.new(2026, 3, 4), entries.first.date
+    assert_equal 10, entries.first.entryable.qty.to_d
+    assert_equal 103, entries.first.entryable.price.to_d
+  end
+
   test "imports cash activity with Sure's sign convention and skips trade settlements" do
     @webull_account.update!(raw_activities_payload: [
       { "kind" => "cash", "external_id" => "webull_cash_1", "activity_type" => "DIVIDENDS", "activity_sub_type" => "INCOME",
