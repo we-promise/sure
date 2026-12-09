@@ -198,7 +198,13 @@
   <% if card.minimum_payment_shortfall?(as_of: today, balance: summary.balance, remaining: summary.remaining) %>
     <div class="mt-2">
       <%= render DS::Alert.new(variant: :warning) do %>
-        <% if summary.partly_paid? %>
+        <%# An earlier statement still open sets the due date, so once it is
+            overdue that bill, not this one, is what has gone unpaid. %>
+        <% if summary.partly_paid? && summary.status == :overdue && summary.earlier_bill_remaining %>
+          <%= t(".earlier_unpaid_after_due_date",
+                remaining: format_money(summary.earlier_bill_remaining),
+                date: l(summary.due_date, format: :long)) %>
+        <% elsif summary.partly_paid? %>
           <%= t(summary.status == :overdue ? ".unpaid_after_due_date" : ".unpaid_after_payment", remaining: format_money(summary.remaining)) %>
         <% else %>
           <%= t(".above_minimum",
