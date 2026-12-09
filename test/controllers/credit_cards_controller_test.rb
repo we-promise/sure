@@ -93,6 +93,24 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  test "a manual available-credit edit restores total-limit provenance after unlinking" do
+    @account.accountable.update!(available_credit: 7_000, available_credit_meaning: "remaining", credit_limit: 10_000)
+
+    patch credit_card_path(@account), params: {
+      account: {
+        accountable_attributes: {
+          id: @account.accountable_id,
+          available_credit: 12_000
+        }
+      }
+    }
+
+    @account.accountable.reload
+    assert_equal "limit", @account.accountable.available_credit_meaning
+    assert_equal 12_000, @account.accountable.credit_limit
+    assert @account.accountable.locked?(:credit_limit), "a manual limit must stay locked against provider inference"
+  end
+
   test "updates the statement cycle" do
     patch credit_card_path(@account), params: {
       account: {

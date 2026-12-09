@@ -1,13 +1,21 @@
-<%# locals: { trend:, comparison_label: nil } %>
+<%# locals: { trend:, comparison_label: nil, show_percentage: true, signed_amount: false } %>
+<%
+  show_percentage = local_assigns.fetch(:show_percentage, true)
+  signed_amount = local_assigns.fetch(:signed_amount, false)
+%>
 
 <p class="text-sm privacy-sensitive" style="color: <%= trend.color %>">
   <% if trend.direction.flat? %>
     <%= t(".no_change") %><%= " #{comparison_label}" if defined?(comparison_label) && comparison_label.present? %>
   <% else %>
     <span class="font-mono">
-      <%= trend.value.is_a?(Money) ? format_money(trend.value) : trend.value.round(2) %>
+      <% if trend.value.is_a?(Money) %>
+        <%= signed_amount && trend.value.positive? ? "+#{format_money(trend.value)}" : format_money(trend.value) %>
+      <% else %>
+        <%= trend.value.round(2) %>
+      <% end %>
     </span>
-    <% unless trend.percent.infinite? %>
+    <% if show_percentage && !trend.percent.infinite? %>
       <span class="font-mono">(<%= icon(trend.icon, size: "sm", color: "current", class: "mb-0.5 inline") %><%= trend.percent_formatted %>)</span>
     <% end %>
     <span class="text-secondary">

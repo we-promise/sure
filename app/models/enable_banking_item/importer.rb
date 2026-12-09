@@ -419,6 +419,8 @@ class EnableBankingItem::Importer
       # Only now is the chosen-currency balance known to be the one in use.
       capture_skipped_currency_balances(enable_banking_account, currency, skipped) if written
 
+      cache_credit_card_limit!(enable_banking_account, kept) if written
+
       true
     rescue Provider::EnableBanking::EnableBankingError => e
       @sync_error = promote_session_invalid(@sync_error, handle_sync_error(e))
@@ -432,6 +434,111 @@ class EnableBankingItem::Importer
       capture_balance_sync_error(enable_banking_account, e)
       mark_balance_unavailable(enable_banking_account)
       false
+    end
+
+    def cache_credit_card_limit!(enable_banking_account, balances)
+      account = enable_banking_account.current_account
+      return unless account&.accountable_type == "CreditCard"
+      return if enable_banking_account.treat_balance_as_available_credit?
+      return if enable_banking_account.credit_limit&.positive?
+
+      credit_limit = matching_credit_card_limit(enable_banking_account, balances)
+      return unless credit_limit&.positive?
+
+      card = account.accountable
+      # Re-read the manual lock and write under the row lock: the card can be
+      # edited between the checks above and the write, and the inference must
+      # not overwrite a limit the user just entered and locked.
+      card.with_lock do
+        card.update!(credit_limit: credit_limit) unless card.locked?(:credit_limit)
+      end
+    end
+
+    def matching_credit_card_limit(enable_banking_account, balances)
+      booked = balance_with_type(balances, "clbd", "closingbooked") ||
+        balance_with_type(balances, "itbd", "interimbooked")
+      available = balance_with_type(balances, "clav", "closingavailable") ||
+        balance_with_type(balances, "itav", "interimavailable")
+      return if booked.blank? || available.blank?
+      return unless matching_balance_observation?(booked, available)
+
+      remaining = signed_balance_amount(available)
+      return if remaining.nil? || remaining < 0
+
+      # Keep the booked balance's sign: a DBIT debt adds to the limit, while a
+      # CRDT overpayment means the card holds more than its limit and must
+      # subtract from it.
+      booked_balance = signed_balance_amount(booked)
+      return if booked_balance.nil?
+
+      pending_holds = pending_card_holds(enable_banking_account, available, booked)
+      return if pending_holds.nil?
+
+      remaining - booked_balance + pending_holds
+    end
+
+    # An interim available balance (ITAV) nets out pending card authorisations
+    # and other holds, so adding those back recovers the card's real limit.
+    # Closing available balances (CLAV) do not deduct holds. nil when the holds
+    # are unknown, because inferring from a net figure would understate capacity.
+    def pending_card_holds(enable_banking_account, balance, booked_balance)
+      return BigDecimal("0") unless AVAILABLE_BALANCE_TYPES.include?(normalize_balance_type(balance[:balance_type]))
+      return nil unless include_pending?
+      # A rejected PDNG request or a truncated transaction fetch leaves only a
+      # partial set of holds, so its sum cannot be trusted to reconstruct the
+      # limit.
+      return nil if pending_set_incomplete.include?(enable_banking_account.id)
+
+      rows = pending_rows_by_account[enable_banking_account.id]
+      return nil if rows.nil?
+
+      currency = balance_currency(balance) || enable_banking_account.currency
+      holds = rows.filter_map { |tx|
+        tx_currency = parse_currency(tx.dig(:transaction_amount, :currency)) || parse_currency(tx[:currency])
+        next unless currency.nil? || tx_currency.nil? || tx_currency == currency
+
+        pending_flow_amount(tx)
+      }.select(&:positive?)
+      return BigDecimal("0") if holds.empty?
+
+      # A hold that settles between the transaction fetch and the balance fetch
+      # is counted twice: the later booked balance already includes it while the
+      # earlier pending snapshot still lists it. Only add holds back when the
+      # booked balance shows no change after the pending snapshot, so a settled
+      # hold cannot inflate the inferred limit.
+      return nil unless pending_observation_consistent?(enable_banking_account, booked_balance)
+
+      holds.sum(BigDecimal("0"))
+    end
+
+    # The held rows are from a fetch that runs before the balance fetch. The
+    # booked balance changes when a held row settles, so its last-change time
+    # must not be newer than the pending snapshot for the two to describe the
+    # same observation. Without a timestamp the consistency cannot be shown.
+    def pending_observation_consistent?(enable_banking_account, booked_balance)
+      observed_at = pending_observation_at_by_account[enable_banking_account.id]
+      return false if observed_at.nil?
+
+      last_change = parse_balance_timestamp(booked_balance[:last_change_date_time])
+      return false if last_change.nil?
+
+      last_change <= observed_at
+    end
+
+    def pending_observation_at_by_account
+      @pending_observation_at_by_account ||= {}
+    end
+
+    def balance_with_type(balances, *types)
+      normalized = types.flatten.map { |type| normalize_balance_type(type) }
+      balances.find { |balance| normalized.include?(normalize_balance_type(balance[:balance_type])) }
+    end
+
+    def matching_balance_observation?(booked, available)
+      return false if booked[:reference_date].blank? || available[:reference_date].blank?
+      return false if balance_currency(booked).blank? || balance_currency(booked) != balance_currency(available)
+
+      booked[:reference_date].to_s == available[:reference_date].to_s
     end
 
     # Multi-currency wallets such as PayPal report one balance per currency
@@ -1090,7 +1197,10 @@ class EnableBankingItem::Importer
         # 422 (:validation_error), so both error types are treated as "PDNG unsupported". (Issue #392)
         begin
           # Pending rows are only a few days old, so a first fetch without a
-          # start date still sends a short, explicit window here.
+          # start date still sends a short, explicit window here. Recorded so a
+          # balance fetched later can prove the holds are from the same
+          # observation (see pending_observation_consistent?).
+          pending_observation_at_by_account[enable_banking_account.id] = Time.current
           pending_transactions, _pending_truncated = fetch_paginated_transactions(
             enable_banking_account,
             start_date: start_date || 30.days.ago.to_date,

@@ -122,7 +122,24 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
       assert_equal 4.68, cc_account.reload.cash_balance
       assert_equal 3000.0, cc_account.accountable.reload.available_credit
+      assert_equal 3000.0, cc_account.accountable.reload.credit_limit
     end
+  end
+
+  test "available credit mode replaces a stale retained credit limit" do
+    cc_account = accounts(:credit_card)
+    cc_account.accountable.update!(available_credit: 1000.00, credit_limit: 2000.00)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 900.00,
+      credit_limit: 1000.00,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal 1000.0, cc_account.accountable.reload.credit_limit
   end
 
   test "when treat_balance_as_available_credit is true and card is overpaid, floors debt at zero" do

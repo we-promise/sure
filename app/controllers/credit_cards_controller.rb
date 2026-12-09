@@ -20,6 +20,22 @@ class CreditCardsController < ApplicationController
     # Only apply provider settings once the account update succeeded; a failed
     # update renders :edit and must not persist the flag.
     if account_updated?
+      available_credit_changed = @account.accountable&.available_credit != @available_credit_before
+
+      if available_credit_changed && @account.accountable.respond_to?(:available_credit_meaning=)
+        attributes = { available_credit_meaning: "limit" }
+        # A manual edit is authoritative, so it must replace any capacity
+        # retained from a previous provider observation and stay locked against
+        # inference (see EnableBankingItem::Importer#cache_credit_card_limit!).
+        if @account.accountable.has_attribute?(:credit_limit)
+          attributes[:credit_limit] = @account.accountable.available_credit
+          attributes[:locked_attributes] = @account.accountable.locked_attributes
+            .merge("credit_limit" => Time.current)
+        end
+
+        @account.accountable.update!(attributes)
+      end
+
       update_enable_banking_settings
       update_lunchflow_settings
       update_simplefin_settings

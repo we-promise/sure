@@ -48,6 +48,73 @@ class CreditCard < ApplicationRecord
     available_credit ? Money.new(available_credit, account.currency) : nil
   end
 
+  def credit_limit_money
+    return nil if account.blank?
+
+    providers = account.account_providers.map(&:provider).compact
+    provider_limit = providers.filter_map { |provider|
+      if provider.respond_to?(:credit_limit) && provider.credit_limit&.to_d&.positive?
+        provider.credit_limit
+      elsif provider.respond_to?(:account_limit) && provider.account_limit&.to_d&.positive?
+        provider.account_limit
+      end
+    }.first
+
+    if provider_limit&.to_d&.positive?
+      Money.new(provider_limit.to_d, account.currency)
+    elsif credit_limit.present? && credit_limit.to_d.positive?
+      # Total capacity previously derived from matching provider observations
+      # or explicitly stored by the provider remains available after unlinking.
+      Money.new(credit_limit.to_d, account.currency)
+    elsif simplefin_observation_matching?(providers) && available_credit.present?
+      # SimpleFIN reports current balance and remaining credit together. With
+      # signed current balance, remaining credit recovers total capacity;
+      # explicit provider limits above take precedence when present.
+      remaining = [ available_credit.to_d, BigDecimal("0") ].max
+      signed_balance = account.balance.to_d
+      amount = remaining + signed_balance
+      Money.new(amount, account.currency) if amount.positive?
+    elsif available_credit.present? && available_credit.to_d.positive? && available_credit_is_limit?(providers)
+      Money.new(available_credit.to_d, account.currency)
+    end
+  end
+
+  def simplefin_remaining_credit?(providers)
+    providers.any? { |provider| provider.is_a?(SimplefinAccount) } || account.simplefin_account.present?
+  end
+
+  def simplefin_observation_matching?(providers)
+    return false unless available_credit.present?
+
+    provider = providers.find { |candidate| candidate.is_a?(SimplefinAccount) } || account.simplefin_account
+    return false if provider.blank? || provider.available_balance.blank?
+
+    provider.available_balance.to_d == available_credit.to_d
+  end
+
+  def available_credit_is_limit?(providers)
+    # Reject providers known to store remaining headroom before considering
+    # providers that mark available_credit as a total limit. Known remaining
+    # credit is not safe to reinterpret as capacity.
+    return false if simplefin_remaining_credit?(providers)
+    return false if providers.any? { |provider| provider.is_a?(BrexAccount) }
+    return false if providers.any? { |provider|
+      provider.is_a?(EnableBankingAccount) && !provider.treat_balance_as_available_credit?
+    }
+
+    if providers.empty?
+      return available_credit_meaning != "remaining"
+    end
+
+    return true if providers.any? { |provider|
+      provider.respond_to?(:treat_balance_as_available_credit?) && provider.treat_balance_as_available_credit?
+    }
+
+    # Providers that do not write available_credit must not erase a limit
+    # entered on the credit-card form.
+    true
+  end
+
   def minimum_payment_money
     minimum_payment ? Money.new(minimum_payment, account.currency) : nil
   end
