@@ -481,7 +481,7 @@ class FamilyTest < ActiveSupport::TestCase
     assert_equal Money::Currency.as_options.map(&:iso_code), family.reload.enabled_currency_codes
   end
 
-  test "upload_document stores provided metadata and statement on family document" do
+  test "upload_document stores provided metadata on family document" do
     family = families(:dylan_family)
     family.update!(vector_store_id: nil)
 
@@ -492,28 +492,23 @@ class FamilyTest < ActiveSupport::TestCase
     adapter.expects(:upload_file).with(
       store_id: "vs_test123",
       file_content: "hello",
-      filename: "notes.txt"
+      filename: "notes.txt",
+      family:
     ).returns(
       VectorStore::Response.new(success?: true, data: { file_id: "file-xyz" }, error: nil)
     )
 
     VectorStore::Registry.stubs(:adapter).returns(adapter)
 
-    statement = AccountStatement.create_from_upload!(
-      family: family, account: accounts(:connected),
-      file: uploaded_file(filename: "statement.pdf", content_type: "application/pdf", content: "%PDF-1.4 statement")
-    )
-
     document = family.upload_document(
       file_content: "hello",
       filename: "notes.txt",
-      metadata: { "type" => "financial_document" },
-      account_statement: statement
+      metadata: { "type" => "financial_document" }
     )
 
     assert_not_nil document
-    assert_equal({ "type" => "financial_document" }, document.metadata)
-    assert_equal statement, document.reload.account_statement
+    assert_equal "financial_document", document.metadata["type"]
+    assert document.metadata.key?("vector_store"), "the store that accepted it, for its index poll"
     assert_equal "vs_test123", family.reload.vector_store_id
   end
 
@@ -779,108 +774,61 @@ class FamilyTest < ActiveSupport::TestCase
     assert_nil family.request_plaid_transactions_refreshes_later(source: "TestSync")
   end
 
-  # A non-loopback http:// endpoint is the misconfiguration these guard: the
-  # settings form rejects it, but JEV_ENDPOINT never passes through the form.
-  # Marked for the secret scanner: a redaction test has to hold the shape it
-  # redacts. The host and secrets are fake.
-  CREDENTIALED_JEV_ENDPOINT = "http://someone:s3cret@gw.example.com/v1?api_key=QUERYSECRET#frag" # pipelock:ignore Credential in URL
-
-  REJECTED_JEV_ENV = {
-    "JEV_API_KEY" => "test_api_key",
-    "JEV_ENDPOINT" => "http://internal-gateway.example.com/v1/systemone"
-  }.freeze
-
-  test "resolved_categorization_provider builds Jev when the endpoint is allowed" do
-    family = families(:dylan_family)
-    family.update!(categorization_provider: "jev")
-
-    with_env_overrides("JEV_API_KEY" => "test_api_key", "JEV_ENDPOINT" => "https://api.typesafe.ai/v1/systemone") do
-      assert_instance_of Provider::Jev, family.resolved_categorization_provider
-    end
+  # The host's AI variables, and the settings that take their defaults from them at boot, cleared
+  # first, so the host's own configuration can't change the plan.
+  def with_ai_env(env, &)
+    Ai::LegacyEnvConfig::SETTING_FIELDS.each { Setting.stubs(_1).returns(nil) }
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge(env), &)
   end
+
+  # A path RubyLLM's judge can't reach (only …/v1/systemone and …/alpha/decisions are), which
+  # JEV_ENDPOINT can set without passing the settings form.
+  UNSUPPORTED_JEV_ENV = {
+    "JEV_API_KEY" => "test_api_key",
+    "JEV_ENDPOINT" => "https://internal-gateway.example.com/v1/jev",
+    "CATEGORIZATION_PROVIDER" => "jev"
+  }.freeze
 
   test "the categorize plan names the Jev model when Jev will categorize" do
     family = families(:dylan_family)
-    family.update!(categorization_provider: "jev")
 
-    with_env_overrides("JEV_API_KEY" => "test_api_key", "JEV_MODEL" => "~typesafe/jev-latest", "OPENAI_ACCESS_TOKEN" => "sk-test") do
-      assert_equal "~typesafe/jev-latest", Ai.plan(:categorize, family:).model.name
-      assert_equal family.resolved_categorization_provider.class, Provider::Jev
+    with_ai_env("JEV_API_KEY" => "test_api_key", "JEV_MODEL" => "jev-1.13", "OPENAI_ACCESS_TOKEN" => "sk-test",
+                       "CATEGORIZATION_PROVIDER" => "jev") do
+      assert_equal "jev-1.13", Ai.plan(:categorize, family:).model.name
     end
   end
 
   test "the categorize plan names the Anthropic model when Anthropic will categorize" do
     family = families(:dylan_family)
 
-    with_env_overrides("ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_MODEL" => "claude-sonnet-test", "LLM_PROVIDER" => "anthropic") do
+    with_ai_env("ANTHROPIC_API_KEY" => "test-key", "ANTHROPIC_MODEL" => "claude-sonnet-test", "LLM_PROVIDER" => "anthropic") do
       assert_equal "claude-sonnet-test", Ai.plan(:categorize, family:).model.name
     end
   end
 
-  test "resolved_categorization_provider falls back to the LLM provider when the endpoint is rejected" do
+  test "the categorize plan falls back to the LLM when the Jev endpoint is unsupported" do
     family = families(:dylan_family)
-    family.update!(categorization_provider: "jev")
-    llm = Provider::Openai.allocate
-    Provider::Registry.stubs(:preferred_llm_provider).returns(llm)
 
-    with_env_overrides(REJECTED_JEV_ENV) do
-      assert_same llm, family.resolved_categorization_provider
+    with_ai_env(UNSUPPORTED_JEV_ENV.merge("OPENAI_ACCESS_TOKEN" => "sk-test")) do
+      assert_equal "openai", Ai.plan(:categorize, family:).route.endpoint.name
     end
   end
 
-  test "resolved_categorization_provider does not write diagnostics from view-time callers" do
+  test "the categorize plan leaves out an unsupported Jev endpoint and logs it once" do
     family = families(:dylan_family)
-    family.update!(categorization_provider: "jev")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    Ai::LegacyEnvConfig.unreachably_warned = nil
 
-    assert_no_difference "DebugLogEntry.count" do
-      with_env_overrides(REJECTED_JEV_ENV) do
-        assert_nil family.resolved_categorization_provider
-      end
-    end
-  end
-
-  test "the categorize plan leaves out a rejected Jev endpoint and writes no diagnostics" do
-    family = families(:dylan_family)
-    family.update!(categorization_provider: "jev")
-
-    assert_no_difference "DebugLogEntry.count" do
-      with_env_overrides(REJECTED_JEV_ENV) do
+    assert_difference -> { DebugLogEntry.where(category: "ai_configuration").count }, 1 do
+      with_ai_env(UNSUPPORTED_JEV_ENV) do
         assert_nil Ai.plan(:categorize, family:)
       end
     end
-  end
 
-  test "shadow_categorization_provider returns nil when the Jev endpoint is rejected" do
-    family = families(:dylan_family)
-    family.update!(categorization_provider: "llm")
-
-    with_env_overrides(REJECTED_JEV_ENV) do
-      assert_nil family.shadow_categorization_provider
-    end
-  end
-
-  test "resolved_categorization_provider hands the construction error to a caller that asks" do
-    family = families(:dylan_family)
-    family.update!(categorization_provider: "jev")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
-    errors = []
-
-    with_env_overrides(REJECTED_JEV_ENV) do
-      assert_nil family.resolved_categorization_provider { |error| errors << error }
-    end
-
-    assert_equal [ Provider::Jev::Error ], errors.map(&:class)
-  end
-
-  # The rescue is deliberately narrow, so a registry bug still surfaces rather
-  # than being reported to the operator as a Jev misconfiguration.
-  test "resolved_categorization_provider does not swallow non-provider errors" do
-    family = families(:dylan_family)
-    family.update!(categorization_provider: "jev")
-    Provider::Registry.stubs(:get_provider).with(:jev).raises(ArgumentError, "boom")
-
-    assert_raises(ArgumentError) { family.resolved_categorization_provider }
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal "ai_configuration", entry.category
+    assert_equal "error", entry.level
+    assert_equal "jev", entry.provider_key
+    assert_equal "path", entry.metadata["reason"]
   end
 
   # The currencies whose amounts every converted total leaves out (#3640).
@@ -956,6 +904,118 @@ class FamilyTest < ActiveSupport::TestCase
 
     assert_equal %w[KRW], family.currencies_without_exchange_rate
     assert_empty family.currencies_without_exchange_rate(accounts: family.accounts.where(id: home.id))
+  end
+
+  # The notes render on every dashboard, transactions and reports load, so
+  # the currency lists are cached rather than read from every entry each time.
+  test "exchange rate notes read their currencies from the cache on a repeat load" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    family = families(:empty)
+    account = family.accounts.create!(name: "Brokerage", balance: 1, currency: family.currency, accountable: Investment.new)
+    security = Security.create!(ticker: "SEK#{SecureRandom.hex(2)}", name: "Stockholm Listed")
+    account.entries.create!(name: "Buy", date: Date.current, amount: 100, currency: family.currency,
+                            entryable: Trade.new(security: security, qty: 1, price: 1000, currency: "SEK"))
+    account.holdings.create!(security: security, date: Date.current, qty: 1, price: 1_000, amount: 1_000, currency: "JPY")
+    ExchangeRate.create!(from_currency: "JPY", to_currency: family.currency, date: 30.days.ago.to_date, rate: 0.0067)
+
+    assert_equal %w[SEK], family.currencies_without_exchange_rate
+    assert_equal({ "JPY" => 30.days.ago.to_date }, family.stale_exchange_rate_dates)
+
+    # Uncached, so the query cache cannot hide a repeat read.
+    ActiveRecord::Base.uncached do
+      warm = Family.find(family.id)
+      assert_no_queries_match(/FROM "(entries|trades|holdings)"/) do
+        assert_equal %w[SEK], warm.currencies_without_exchange_rate
+        assert_equal({ "JPY" => 30.days.ago.to_date }, warm.stale_exchange_rate_dates)
+      end
+    end
+  end
+
+  # The two lists are different sets: the stale note counts only balances and
+  # current holdings, so it must not read back the wider in-use list.
+  test "a cached in-use list does not make an old trade's currency stale" do
+    family = families(:empty)
+    account = family.accounts.create!(name: "Brokerage", balance: 1, currency: family.currency, accountable: Investment.new)
+    security = Security.create!(ticker: "JPT#{SecureRandom.hex(2)}", name: "Tokyo Listed")
+    account.entries.create!(name: "Old buy", date: 400.days.ago.to_date, amount: 100, currency: family.currency,
+                            entryable: Trade.new(security: security, qty: 1, price: 1000, currency: "JPY"))
+    ExchangeRate.create!(from_currency: "JPY", to_currency: family.currency, date: 400.days.ago.to_date, rate: 0.0067)
+    uncached = Family.find(family.id).stale_exchange_rate_dates
+
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Family.find(family.id).currencies_without_exchange_rate
+
+    assert_empty uncached
+    assert_equal uncached, Family.find(family.id).stale_exchange_rate_dates
+  end
+
+  # A failed sync never moves latest_sync_completed_at, so the cache keys on
+  # sync activity instead.
+  test "currencies_without_exchange_rate names a new currency after a failed sync" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    family = families(:empty)
+    home = family.accounts.create!(name: "Home", balance: 1, currency: family.currency, accountable: Depository.new)
+    assert_empty Family.find(family.id).currencies_without_exchange_rate
+
+    home.entries.create!(name: "Toronto dinner", date: Date.current, amount: 50, currency: "CAD", entryable: Transaction.new)
+    sync = home.syncs.create!
+    sync.start!
+    sync.fail!
+
+    assert_equal %w[CAD], Family.find(family.id).currencies_without_exchange_rate
+  end
+
+  test "stale_exchange_rate_dates names a newly held currency once a sync starts" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    family = families(:empty)
+    account = family.accounts.create!(name: "Brokerage", balance: 1, currency: family.currency, accountable: Investment.new)
+    assert_empty Family.find(family.id).stale_exchange_rate_dates
+
+    security = Security.create!(ticker: "JPH#{SecureRandom.hex(2)}", name: "Tokyo Listed")
+    account.holdings.create!(security: security, date: Date.current, qty: 1, price: 1_000, amount: 1_000, currency: "JPY")
+    ExchangeRate.create!(from_currency: "JPY", to_currency: family.currency, date: 30.days.ago.to_date, rate: 0.0067)
+    assert_empty Family.find(family.id).stale_exchange_rate_dates, "the cached list stands until sync activity moves"
+
+    account.syncs.create!
+
+    assert_equal({ "JPY" => 30.days.ago.to_date }, Family.find(family.id).stale_exchange_rate_dates)
+  end
+
+  test "cached exchange rate note currencies expire after a day without sync activity" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    family = families(:empty)
+    account = family.accounts.create!(name: "Brokerage", balance: 1, currency: family.currency, accountable: Investment.new)
+    assert_empty Family.find(family.id).currencies_without_exchange_rate
+    assert_empty Family.find(family.id).stale_exchange_rate_dates
+
+    security = Security.create!(ticker: "JPH#{SecureRandom.hex(2)}", name: "Tokyo Listed")
+    account.holdings.create!(security: security, date: Date.current, qty: 1, price: 1_000, amount: 1_000, currency: "JPY")
+    ExchangeRate.create!(from_currency: "JPY", to_currency: family.currency, date: 30.days.ago.to_date, rate: 0.0067)
+    account.entries.create!(name: "Toronto fee", date: Date.current, amount: 5, currency: "CAD", entryable: Transaction.new)
+    assert_empty Family.find(family.id).currencies_without_exchange_rate, "the cached list stands until it expires"
+    assert_empty Family.find(family.id).stale_exchange_rate_dates, "the cached list stands until it expires"
+
+    travel 25.hours do
+      family = Family.find(family.id)
+      assert_equal %w[CAD], family.currencies_without_exchange_rate
+      assert_equal [ "JPY" ], family.stale_exchange_rate_dates.keys
+    end
+  end
+
+  test "members who see different accounts get different notes from a warm cache" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    family = families(:dylan_family)
+    admin = users(:family_admin)
+    member = users(:family_member)
+    family.accounts.create!(name: "Admin KRW", owner: admin, balance: 1, currency: "KRW", accountable: Depository.new)
+    family.accounts.create!(name: "Admin JPY", owner: admin, balance: 1, currency: "JPY", accountable: Depository.new)
+    ExchangeRate.create!(from_currency: "JPY", to_currency: family.currency, date: 30.days.ago.to_date, rate: 0.0067)
+
+    assert_includes Family.find(family.id).currencies_without_exchange_rate(accounts: admin.accessible_accounts), "KRW"
+    assert_includes Family.find(family.id).stale_exchange_rate_dates(accounts: admin.accessible_accounts), "JPY"
+
+    assert_not_includes Family.find(family.id).currencies_without_exchange_rate(accounts: member.accessible_accounts), "KRW"
+    assert_not_includes Family.find(family.id).stale_exchange_rate_dates(accounts: member.accessible_accounts), "JPY"
   end
 
   test "earliest_activity_date ignores valuations, using earliest Transaction/Trade entry" do

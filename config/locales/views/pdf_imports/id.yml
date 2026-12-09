@@ -1,0 +1,7 @@
+---
+id:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Dihentikan. Model mungkin masih menyelesaikan permintaan ini.
+        not_processing: Impor ini tidak lagi sedang diproses.
