@@ -183,6 +183,16 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to @investment
   end
 
+  # The price and the fee each had a model[currency] picker, and the fee's,
+  # submitted last, overrode the currency picked for the price.
+  test "a buy form submits one currency, the price's, which the fee follows" do
+    get new_trade_url(account_id: @entry.account_id, type: "buy")
+
+    assert_response :success
+    assert_select "select[name='model[currency]']", count: 1
+    assert_select "[data-money-field-currency-source-value] input[name='model[fee]']"
+  end
+
   test "the transfer account picker only offers accounts the member may write to" do
     sign_in_as_member_with_writable_investment
 
@@ -551,6 +561,30 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert @entry.user_modified?, "Entry should be marked as user_modified"
     assert @entry.trade.locked_attributes.key?("investment_activity_label"), "investment_activity_label should be locked"
     assert @entry.protected_from_sync?, "Entry should be protected from sync"
+  end
+
+  test "choosing None on the quick edit badge clears the activity label" do
+    @entry.trade.update!(investment_activity_label: "Buy")
+
+    # Mimic the quick edit badge: None sends an empty string
+    patch trade_url(@entry),
+      params: {
+        entry: {
+          entryable_attributes: {
+            id: @entry.entryable_id,
+            investment_activity_label: ""
+          }
+        }
+      }.to_json,
+      headers: {
+        "Content-Type" => "application/json",
+        "Accept" => "text/vnd.turbo-stream.html"
+      }
+
+    assert_response :success
+    assert_nil @entry.trade.reload.investment_activity_label
+    assert @entry.trade.locked?(:investment_activity_label)
+    assert @entry.reload.user_modified?
   end
 
   test "the drawer offers the lot choice only on a fifo sale" do

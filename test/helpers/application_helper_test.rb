@@ -34,6 +34,19 @@ class ApplicationHelperTest < ActionView::TestCase
     singleton_class.send(:remove_method, :lucide_icon) if singleton_class.method_defined?(:lucide_icon)
   end
 
+  test "#ai_feature_available? asks the router for the current family and user" do
+    user = users(:family_admin)
+    user.update!(ai_enabled: true)
+    Current.session = user.sessions.create!
+    use_ai_routes(chat: %w[openai/gpt-4.1-mini])
+
+    assert ai_feature_available?(:chat)
+    use_no_ai
+    assert_not ai_feature_available?(:chat)
+  ensure
+    Current.session = nil
+  end
+
   test "#title(page_title)" do
     title("Test Title")
     assert_equal "Test Title", content_for(:title)
@@ -226,6 +239,20 @@ class ApplicationHelperTest < ActionView::TestCase
     I18n.with_locale(:"pt-BR") do
       assert_equal "05 out 2026", format_date(Date.new(2026, 10, 5))
     end
+  end
+
+  test "#ai_failure_message never shows provider text" do
+    suggestion = stub(error: "generation_failed")
+
+    assert_equal I18n.t("shared.ai_suggestion_failure.generation_failed"), ai_failure_message(suggestion)
+  end
+
+  test "#ai_failure_message words a router reason for the current user" do
+    user = users(:family_admin)
+    Current.stubs(:user).returns(user)
+    suggestion = stub(error: "not_configured")
+
+    assert_equal Ai::Availability.unavailable(:bill_setup, :not_configured).message_for(user), ai_failure_message(suggestion)
   end
 
   # `group-open:` matches any open ancestor `.group`, so a chevron inside a
