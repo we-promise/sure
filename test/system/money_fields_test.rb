@@ -338,6 +338,18 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal [ [ true, "12.00" ] ], page.evaluate_script("window.submits")
   end
 
+  test "a refused submit is not sent for tags chosen after it" do
+    amount_field = transfer_waiting_for_usd_lookup
+    attempt_submit
+    # The tag picker rebuilds its hidden inputs without an input event.
+    find("[data-controller='tag-select'] [data-tag-select-target='button']").click
+    find("[data-tag-select-target='option'][data-tag-id='#{tags(:two).id}']").click
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    assert_lookups_handled 1
+    assert_equal [], page.evaluate_script("window.submits")
+  end
+
   test "an amount dropped after a refused submit is not sent when the lookup lands" do
     amount_field = transfer_waiting_for_usd_lookup
     attempt_submit
