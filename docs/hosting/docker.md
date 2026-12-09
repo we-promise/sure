@@ -153,6 +153,8 @@ and change it to `true`
 RAILS_ASSUME_SSL: "true"
 ```
 
+If you only need HTTPS inside your own [Tailscale](https://tailscale.com) network, see [Reaching Sure over HTTPS with Tailscale](tailscale.md) instead; that setup keeps `RAILS_ASSUME_SSL` at `"false"`.
+
 #### Sending email (SMTP)
 
 Sure sends email through an SMTP server that you provide. Email is sent by the background worker (the `worker` service), not by `web`, so the worker must have these settings.
