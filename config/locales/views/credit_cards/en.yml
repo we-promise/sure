@@ -121,6 +121,7 @@ en:
           other: Due %{date} (%{count} days)
         credit_limit: Credit Limit
         credit_toward_next: Credit toward the next statement
+        earlier_bill_remaining: "%{amount} from the previous statement is due by then"
         edit_card_details: Edit card details
         payments_applied: Payments applied
         scheduled_payment: Scheduled payment %{amount} on %{date}

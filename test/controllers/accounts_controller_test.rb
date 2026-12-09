@@ -2120,6 +2120,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
         name: "Cycle charge", date: Date.new(2026, 9, 1), amount: 100, currency: "USD",
         entryable: Transaction.new
       )
+      account.entries.create!(
+        name: "Next cycle charge", date: Date.new(2026, 9, 20), amount: 50, currency: "USD",
+        entryable: Transaction.new
+      )
       materialize_balances(account)
       get account_url(account, tab: "overview")
 
@@ -2128,6 +2132,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
         .css("[data-testid=credit-card-summary-grid] > div:first-child")
         .first
       assert_includes bill_card.text, I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 13)
+      # The card's amount is the 10 Oct statement's 150; only September's 100 is due on 25 Oct.
+      assert_includes bill_card.text, Money.new(150, "USD").format
+      assert_includes bill_card.css("[data-testid=earlier-bill-remaining]").text,
+        I18n.t("credit_cards.tabs.overview.earlier_bill_remaining", amount: Money.new(100, "USD").format)
       assert_no_match I18n.l(Date.new(2026, 11, 24), format: :long), response.body
     end
   end
