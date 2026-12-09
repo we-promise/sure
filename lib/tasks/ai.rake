@@ -11,10 +11,16 @@ namespace :ai do
     puts "Updated #{path.relative_path_from(Rails.root)}"
   end
 
-  # The eval tasks run it first, so a run from the shell uses the configuration the workers load.
   desc "Load AI_CONFIG, else the deprecated AI environment variables and Self-Hosting settings, into the AI tables, as an AI worker does at boot"
   task load_config: :environment do
     Ai::ConfigFile.boot!
+  end
+
+  # The eval tasks run it first. They use the configuration the AI workers installed: this
+  # container may lack their AI_CONFIG, and loading without it would replace theirs. Only a
+  # database with none yet (a fresh eval database) gets one loaded, as ai:load_config does.
+  task installed_config: :environment do
+    AiEndpoint.exists? ? Ai::ModelRegistry.refresh! : Ai::ConfigFile.boot!
   end
 
   desc "Print the AI configuration as an AI config file (AI_CONFIG), keys as ${AI_KEY_<ENDPOINT>} placeholders. " \

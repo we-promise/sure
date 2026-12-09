@@ -59,7 +59,7 @@ module Ai::ConfigFile
   # The structure the file at `file` describes. Raises Ai::Config::Structure::Invalid.
   def parse(file)
     text = File.read(file)
-    check_variables!(text)
+    check_nodes!(Psych.parse(text))
     data = interpolate(YAML.safe_load(text, aliases: true))
     raise Ai::Config::Structure::Invalid, "#{file}: the file must be a mapping with endpoints: and routes:" unless data.is_a?(Hash)
 
@@ -98,15 +98,22 @@ module Ai::ConfigFile
     endpoint&.dig("vector_store") ? "openai" : chosen.presence || "pgvector"
   end
 
-  # An unset ${VAR} is an error naming its line, not an empty key.
-  def check_variables!(text)
-    text.each_line.with_index(1) do |line, number|
-      next if line.lstrip.start_with?("#")
-
-      line.scan(VARIABLE) do |(name)|
-        raise Ai::Config::Structure::Invalid, "line #{number}: ${#{name}} is not set" if ENV[name].blank?
+  # Psych keeps the last of a repeated key, so a second routes: would silently drop the first:
+  # that's an error naming its line, as is an unset ${VAR} (not an empty key). Comments aren't
+  # nodes, so a ${VAR} in one is ignored. Merge keys (<<) may override what they bring in.
+  def check_nodes!(node)
+    case node
+    when Psych::Nodes::Mapping
+      keys = node.children.each_slice(2).map(&:first).grep(Psych::Nodes::Scalar).reject { _1.value == "<<" }
+      if (repeated = keys.group_by(&:value).values.find { _1.size > 1 })
+        raise Ai::Config::Structure::Invalid, "line #{repeated.last.start_line + 1}: #{repeated.last.value} is already set on line #{repeated.first.start_line + 1}"
+      end
+    when Psych::Nodes::Scalar
+      node.value.scan(VARIABLE) do |(name)|
+        raise Ai::Config::Structure::Invalid, "line #{node.start_line + 1}: ${#{name}} is not set" if ENV[name].blank?
       end
     end
+    node.children&.each { check_nodes!(_1) }
   end
 
   # ${VAR} from the environment, put into the parsed strings, so a key's quotes, backslashes or

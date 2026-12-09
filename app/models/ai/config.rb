@@ -143,15 +143,18 @@ class Ai::Config
 
   # Gives RubyLLM the prices set on each model, in place of its registry's, so every call's cost
   # (llm_usages.estimated_cost) uses them; a price cleared since goes back (Ai::PriceOverrides).
-  # A chat prices under its endpoint's own provider, which the registry doesn't list, so that one
-  # takes the registry's prices too.
+  # A chat, and an embedding sent with static headers, price under the endpoint's own provider,
+  # which the registry doesn't list, so those take the registry's prices too.
   def apply_prices
     Ai::PriceOverrides.apply(models.each_with_object({}) do |model, wanted|
       provider = model.endpoint.ruby_llm_provider or next
       wanted[[ provider, model.name ]] = model.prices if model.prices.any?
-      chat = Ai::Config::Model::PRICE_KINDS.to_h { [ _1, Ai::RubyLlmInternals.registry_price(model.name, provider:, kind: _1) ] }
-                                         .compact.merge(model.prices)
-      wanted[[ model.endpoint.chat_provider, model.name ]] = chat if chat.any?
+      own = Ai::Config::Model::PRICE_KINDS.to_h { [ _1, Ai::RubyLlmInternals.registry_price(model.name, provider:, kind: _1) ] }
+                                        .compact.merge(model.prices)
+      next if own.empty?
+
+      wanted[[ model.endpoint.chat_provider, model.name ]] = own
+      wanted[[ model.endpoint.embed_provider, model.name ]] = own if model.capable?(:embedding) && model.endpoint.embed_provider
     end)
   end
 

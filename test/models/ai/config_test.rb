@@ -68,6 +68,17 @@ class Ai::ConfigTest < ActiveSupport::TestCase
                  [ chat.price(:input), chat.price(:output) ]
     assert_equal 1.0, RubyLLM::Model.default("sure-config-test-model", endpoint.chat_provider.to_s).price(:input)
   ensure
+    Ai::PriceOverrides.apply({})   # puts back the registry's gpt-4.1 price, which other tests read
+    Ai::PriceOverrides.reset!
+  end
+
+  test "an embedding sent with static headers prices under its own provider too" do
+    endpoint = Ai::Config::Endpoint.new(name: "gw", protocol: :compatible, extra_headers: { "X-Auth" => "a" })
+    model = Ai::Config::Model.new(endpoint:, name: "sure-config-test-embedding", capabilities: %w[embedding], prices: { input: 0.5 })
+    Ai::Config.new(endpoints: [ endpoint ], models: [ model ]).apply_prices
+
+    assert_equal 0.5, RubyLLM::Model.default(model.name, endpoint.embed_provider.to_s).price(:input)
+  ensure
     Ai::PriceOverrides.reset!
   end
 

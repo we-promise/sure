@@ -89,6 +89,24 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     end
   end
 
+  test "a ${VAR} in a comment is ignored" do
+    path = write("routes: {} # e.g. ${AI_CONFIG_TEST_UNSET}\n")
+
+    with_env_overrides("AI_CONFIG_TEST_UNSET" => nil) { assert_equal({}, Ai::ConfigFile.parse(path)["routes"]) }
+  end
+
+  test "a repeated key names its lines rather than dropping the first, while a merge key may override" do
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(write("routes: {}\nendpoints: []\nroutes: {}\n")) }
+    assert_equal "line 3: routes is already set on line 1", error.message
+
+    path = write(<<~YAML)
+      base: &base { protocol: compatible, base_url: "https://a.example.test/v1" }
+      endpoints:
+        - { <<: *base, name: a, base_url: "https://b.example.test/v1" }
+    YAML
+    assert_equal "https://b.example.test/v1", Ai::ConfigFile.parse(path)["endpoints"].sole["base_url"]
+  end
+
   test "a ${VAR} key arrives as written: quotes, backslashes and YAML words stay a string" do
     path = write(<<~YAML)
       endpoints:
@@ -109,6 +127,13 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
 
     error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
     assert_equal "endpoint a: unknown location 5", error.message
+  end
+
+  test "endpoint names that differ only in case or punctuation are refused: they'd share a RubyLLM provider" do
+    path = write("endpoints:\n  - { name: team.a, protocol: compatible }\n  - { name: Team_A, protocol: compatible }\n")
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoints team.a and Team_A differ only in case or punctuation: rename one", error.message
   end
 
   test "one model priced two ways on endpoints of one provider is refused: RubyLLM keeps one price for it" do

@@ -998,6 +998,20 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     Ai::Config.override = nil
   end
 
+  test "under the AI config file, a value this process's settings cache still holds counts as a change" do
+    Ai::Config.override = ai_config_from(:config_file)
+    Setting.ai_response_timeout = 90
+    Setting.stubs(:ai_response_timeout).returns(180)
+
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { ai_response_timeout: "180" } }
+      assert_equal I18n.t("settings.hostings.ai_config_file_owned"), flash[:alert]
+      assert_equal 90, Setting.saved_or_default(:ai_response_timeout)
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
   test "under the AI config file, the probe timeout saves with the form's unchanged AI fields" do
     Ai::Config.override = ai_config_from(:config_file)
 

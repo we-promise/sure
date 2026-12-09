@@ -138,13 +138,10 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     # The provider embeddings go through. RubyLLM's embed takes no per-request headers
     # (crmne/ruby_llm#1556); its public way is a provider's #headers, merged into every request. So
     # an endpoint with static headers (a gateway that authenticates or routes by one) embeds through
-    # a provider class of its own, registered on first use. Its name carries the headers' digest,
-    # so a call that began before a reload changed them never resolves the new class.
+    # a provider class of its own (Endpoint#embed_provider), registered on first use.
     def embed_provider
+      slug = endpoint.embed_provider or return ruby_llm_provider
       static = Ai::Transport::Http.headers(endpoint)
-      return ruby_llm_provider if static.empty?
-
-      slug = :"sure_embed_#{endpoint.name.parameterize(separator: "_")}_#{Digest::SHA256.hexdigest(static.sort.to_json).first(12)}"
       provider = EMBED_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, static ]) do
         base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
         # The base's protocols again, its default first: a provider class doesn't inherit them.

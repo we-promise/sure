@@ -417,7 +417,7 @@ class Settings::HostingsController < ApplicationController
       hosting_params.to_h.any? do |name, value|
         next false unless Ai::LegacyEnvConfig::SETTING_FIELDS.include?(name.to_sym) && value != "********"
 
-        saved = Setting.public_send(name)
+        saved = Setting.saved_or_default(name)   # not the cached value another process's load may have outdated
         submitted = saved.in?([ true, false ]) ? ActiveModel::Type::Boolean.new.cast(value) : value.to_s.strip
         submitted.to_s != saved.to_s
       end

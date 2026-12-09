@@ -116,9 +116,11 @@ stays.
 bin/rails ai:export_config > ai.yml
 ```
 
-It prints the configuration the database holds now as a config file, with each key
-replaced by a `${AI_KEY_<ENDPOINT>}` placeholder that a comment at the top lists. Keys
-saved only in the UI aren't anywhere else, so to get their values too, run
+It prints the configuration the database holds now as a config file, with each secret
+replaced by a placeholder that a comment at the top lists: `${AI_KEY_<ENDPOINT>}` for a key,
+`${AI_HEADER_<ENDPOINT>_<HEADER>}` for an extra header's value, and `${AI_URL_<ENDPOINT>}`
+for a base URL holding a password. Keys saved only in the UI aren't anywhere else, so to get
+their values too, run
 
 ```sh
 bin/rails ai:export_config -- --with-secrets > ai.yml

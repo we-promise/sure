@@ -39,6 +39,19 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a URL with a password and a header with a secret around {session_id} go to variables, and load back" do
+    url, header = "https://alice:pw-123@gw.example.test/v1", "secret-token; session={session_id}"
+    endpoint = ai_endpoint(name: "gw", base_url: url, extra_headers: { "X-Auth" => header, "X-Session" => "{session_id}" })
+    yaml, secrets = Ai::ConfigExport.call(Ai::Config.new(endpoints: [ endpoint ]))
+
+    assert_not_includes yaml, "pw-123"
+    assert_not_includes yaml, "secret-token"
+    assert_includes yaml, "X-Session: \"{session_id}\""
+    assert_equal({ "AI_KEY_GW" => "test-key", "AI_URL_GW" => url, "AI_HEADER_GW_X_AUTH" => header }, secrets)
+    parsed = with_env_overrides(secrets) { Ai::ConfigFile.parse(Tempfile.new([ "ai", ".yml" ]).tap { _1.write(yaml) && _1.close }.path) }
+    assert_equal [ url, header ], [ parsed["endpoints"].sole["base_url"], parsed["endpoints"].sole["extra_headers"]["X-Auth"] ]
+  end
+
   test "two endpoints whose secrets would share a variable are refused" do
     endpoints = %w[team-a team_a].map { ai_endpoint(name: _1, base_url: "https://#{_1}.example.test/v1", api_key: "key-#{_1}") }
     config = Ai::Config.new(endpoints:)

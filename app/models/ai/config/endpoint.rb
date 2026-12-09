@@ -70,9 +70,22 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
     end
   end
 
+  # The name with case and punctuation folded, which no other endpoint may share
+  # (Ai::Config::Structure): the providers below and the export's variables are named from it.
+  def key = name.downcase.gsub(/[^a-z0-9]+/, "_")
+
   # The RubyLLM provider chat registers for this endpoint alone (Ai::Transport::RubyLlmAdapter),
   # under which RubyLLM also looks up a chat's prices.
   def chat_provider = :"sure_#{name.parameterize(separator: "_")}"
+
+  # The RubyLLM provider embeddings go through when the endpoint has static headers, which
+  # RubyLLM's embed can't send per request (Ai::Transport::Compatible#embed_provider); nil without
+  # them. Its name carries the headers' digest, so a call that began before a reload changed them
+  # never resolves the new class.
+  def embed_provider
+    static = Ai::Transport::Http.headers(self)
+    :"sure_embed_#{name.parameterize(separator: "_")}_#{Digest::SHA256.hexdigest(static.sort.to_json).first(12)}" if static.any?
+  end
 
   def local? = location == :local
   def agent? = agent

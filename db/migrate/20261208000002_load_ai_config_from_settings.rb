@@ -18,9 +18,12 @@ class LoadAiConfigFromSettings < ActiveRecord::Migration[8.1]
     say "AI settings saved in the UI were not moved: #{e.message}. Fix them in Settings > Self-Hosting."
   end
 
+  # The settings it read are still there, so `up` loads them again.
   def down
-    # The settings it read are still there. Forgetting the digest lets `up` load them again.
-    Setting.where(var: "ai_config_digest").delete_all
+    AiRoute.delete_all
+    AiModel.delete_all
+    AiEndpoint.delete_all
+    Setting.where(var: %w[ai_config_digest ai_config_source]).delete_all
   end
 
   private
