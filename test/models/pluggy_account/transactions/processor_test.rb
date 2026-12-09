@@ -220,43 +220,81 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal %w[old], recorded
   end
 
-  test "installments dated on the purchase move to the month of their bill" do
+  # Bill periods come from the rows that are not installment 2 or later:
+  # b-nov runs Nov 4 to Dec 2, b-dec Dec 3 to Jan 2, and so on.
+  def card_with_bills(installments)
     card = pluggy_accounts(:one)
     card.account_type = "CREDIT"
-    p = PluggyAccount::Transactions::Processor.new(card)
-    meta = ->(number, extra = {}) { { "creditCardMetadata" => { "purchaseDate" => "2024-11-27T21:11:00.000Z", "installmentNumber" => number, "totalInstallments" => 6 }.merge(extra) } }
-    stacked = Date.new(2024, 11, 29)
-
-    assert_equal stacked, p.send(:installment_date, meta.(1), stacked)
-    assert_equal Date.new(2024, 12, 27), p.send(:installment_date, meta.(2), stacked)
-    assert_equal Date.new(2025, 4, 27), p.send(:installment_date, meta.(6), stacked)
-
-    # Already in its month, or dated by its bill: kept.
-    assert_equal Date.new(2025, 1, 5), p.send(:installment_date, meta.(3), Date.new(2025, 1, 5))
-    assert_equal stacked, p.send(:installment_date, meta.(4, "billPostDate" => "2024-11-29"), stacked)
+    purchases = %w[2024-11-04 2024-12-02 2024-12-03 2025-01-02 2025-01-03 2025-02-02 2025-02-03 2025-03-02 2025-03-03 2025-04-02 2025-04-03 2025-05-02]
+    bills = %w[b-nov b-nov b-dec b-dec b-jan b-jan b-feb b-feb b-mar b-mar b-apr b-apr]
+    others = purchases.zip(bills).each_with_index.map do |(date, bill), i|
+      { "id" => "other-#{i}", "date" => "#{date}T15:00:00.000Z", "creditCardMetadata" => { "billId" => bill } }
+    end
+    card.stubs(:raw_transactions_payload).returns(others + installments)
+    PluggyAccount::Transactions::Processor.new(card)
   end
 
-  # XP sends an older purchase's installments 2 to 6 on one day, each on its
-  # own bill; Nubank sends installments paid ahead together on the bill they
-  # were charged on, and installment 2 of a late-month purchase on the next
-  # bill's first days. Only the first are moved.
-  test "installments dated together are moved only when each is on its own bill" do
-    card = pluggy_accounts(:one)
-    card.account_type = "CREDIT"
-    purchase = "2024-11-27T21:11:00.000Z"
-    row = ->(id, number, date, bill) {
-      { "id" => id, "date" => date, "creditCardMetadata" => { "purchaseDate" => purchase, "installmentNumber" => number, "totalInstallments" => 6, "billId" => bill } }
-    }
-    stacked = (2..6).map { |n| row.("xp-#{n}", n, "2024-11-29T03:00:00.000Z", "bill-#{n}") }
-    ahead = (2..6).map { |n| row.("nu-#{n}", n, "2024-11-28T03:00:00.000Z", "bill-ahead") }
-    alone = row.("nu-late", 2, "2024-12-03T03:00:00.000Z", "bill-dec")
-    card.stubs(:raw_transactions_payload).returns(stacked + ahead + [ alone ])
-    p = PluggyAccount::Transactions::Processor.new(card)
+  def installment(id, number, date, bill, total: 6, purchase: "2024-11-27T21:11:00.000Z", **extra)
+    meta = { "purchaseDate" => purchase, "installmentNumber" => number, "totalInstallments" => total, "billId" => bill }.merge(extra.transform_keys(&:to_s)).compact
+    { "id" => id, "date" => date, "creditCardMetadata" => meta }
+  end
 
-    assert_equal Date.new(2024, 12, 27), p.send(:installment_date, stacked.first, Date.new(2024, 11, 29))
-    assert_equal Date.new(2025, 4, 27), p.send(:installment_date, stacked.last, Date.new(2024, 11, 29))
-    assert_equal Date.new(2024, 11, 28), p.send(:installment_date, ahead.last, Date.new(2024, 11, 28))
-    assert_equal Date.new(2024, 12, 3), p.send(:installment_date, alone, Date.new(2024, 12, 3))
+  # XP sends an older purchase's installments 2 to 6 on the purchase's days,
+  # each on its own bill: each moves to its bill's month.
+  test "installments dated outside their own bill move to the month of that bill" do
+    bills = %w[b-dec b-jan b-feb b-mar b-apr]
+    stacked = (2..6).map { |n| installment("xp-#{n}", n, "2024-11-29T03:00:00.000Z", bills[n - 2]) }
+    p = card_with_bills(stacked)
+
+    assert_equal [ Date.new(2024, 12, 27), Date.new(2025, 1, 27), Date.new(2025, 2, 27), Date.new(2025, 3, 27), Date.new(2025, 4, 27) ],
+      stacked.map { |row| p.send(:installment_date, row, Date.new(2024, 11, 29)) }
+  end
+
+  test "installment 2 of a purchase in two, alone outside its bill, moves too" do
+    row = installment("two-2", 2, "2024-11-20T03:00:00.000Z", "b-dec", total: 2, purchase: "2024-11-20T10:00:00.000Z")
+    p = card_with_bills([ row ])
+
+    assert_equal Date.new(2024, 12, 20), p.send(:installment_date, row, Date.new(2024, 11, 20))
+  end
+
+  # Nubank sends installments paid ahead on the bill they were charged on,
+  # and installment 2 of a late-month purchase in the next bill's first days.
+  test "installments dated inside their own bill keep their date" do
+    ahead = (2..6).map { |n| installment("nu-#{n}", n, "2024-11-28T03:00:00.000Z", "b-nov") }
+    late = installment("nu-late", 2, "2024-12-03T03:00:00.000Z", "b-dec")
+    p = card_with_bills(ahead + [ late ])
+
+    ahead.each { |row| assert_equal Date.new(2024, 11, 28), p.send(:installment_date, row, Date.new(2024, 11, 28)) }
+    assert_equal Date.new(2024, 12, 3), p.send(:installment_date, late, Date.new(2024, 12, 3))
+  end
+
+  test "an installment with no bill, or a bill of unknown dates, keeps its date" do
+    no_bill = installment("amazon-3", 3, "2024-11-27T03:00:00.000Z", nil)
+    unknown = installment("lone-2", 2, "2024-11-27T03:00:00.000Z", "b-only-installments")
+    p = card_with_bills([ no_bill.merge("status" => "PENDING"), unknown ])
+
+    assert_equal Date.new(2024, 11, 27), p.send(:installment_date, no_bill, Date.new(2024, 11, 27))
+    assert_equal Date.new(2024, 11, 27), p.send(:installment_date, unknown, Date.new(2024, 11, 27))
+  end
+
+  test "installment 1 and an installment dated by its bill keep their date" do
+    first = installment("first", 1, "2024-11-29T03:00:00.000Z", "b-nov")
+    posted = installment("posted", 4, "2024-11-29T03:00:00.000Z", "b-feb", billPostDate: "2024-11-29")
+    p = card_with_bills([ first, posted ])
+
+    assert_equal Date.new(2024, 11, 29), p.send(:installment_date, first, Date.new(2024, 11, 29))
+    assert_equal Date.new(2024, 11, 29), p.send(:installment_date, posted, Date.new(2024, 11, 29))
+  end
+
+  # Two equal purchases on one day: one sent stacked, the other already in
+  # its bill's month. Each follows its own bill.
+  test "two identical purchases each follow their own bill" do
+    stacked = installment("a-2", 2, "2024-11-27T03:00:00.000Z", "b-dec")
+    dated = installment("b-2", 2, "2024-12-27T03:00:00.000Z", "b-dec")
+    p = card_with_bills([ stacked, dated ])
+
+    assert_equal Date.new(2024, 12, 27), p.send(:installment_date, stacked, Date.new(2024, 11, 27))
+    assert_equal Date.new(2024, 12, 27), p.send(:installment_date, dated, Date.new(2024, 12, 27))
   end
 
   test "installment dates are left alone on bank accounts" do
@@ -271,7 +309,7 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     card = pluggy_accounts(:one)
     card.account_type = "CREDIT"
     card.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
-    bill = { "creditCardMetadata" => { "billPostDate" => "2026-07-10" } }
+    bill = { "creditCardMetadata" => { "billPostDate" => "2026-07-10", "billId" => "b-jul" } }
     card.stubs(:raw_transactions_payload).returns([
       { "id" => "today", "amount" => 500, "date" => "2026-06-15", "status" => "POSTED" },
       { "id" => "installment", "amount" => 50, "date" => "2026-07-10", "status" => "PENDING" }.merge(bill),
@@ -280,7 +318,7 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       { "id" => "usd-unconverted", "amount" => 3, "currencyCode" => "USD", "date" => "2026-07-01", "status" => "POSTED" },
       { "id" => "authorization", "amount" => 40, "date" => "2026-06-20", "status" => "PENDING", "creditCardMetadata" => {} },
       { "id" => "old-installment", "amount" => 30, "date" => "2026-05-22", "status" => "POSTED",
-        "creditCardMetadata" => { "installmentNumber" => 3, "purchaseDate" => "2026-05-20" } },
+        "creditCardMetadata" => { "installmentNumber" => 3, "purchaseDate" => "2026-05-20", "billId" => "b-jul" } },
       { "id" => "no-amount", "date" => "2026-07-10", "status" => "POSTED" }
     ])
 

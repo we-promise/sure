@@ -5,7 +5,6 @@ class PluggyAccount::Transactions::Processor
 
   # See #stale_authorization? and #installment_date.
   STALE_AUTHORIZATION_AGE = 30.days
-  INSTALLMENT_DATE_SLACK = 7.days
 
   # Pluggy's categoryId has 8 digits, the first two its group
   # (GET /categories). Money moved between the holder's own accounts (04) or
@@ -211,14 +210,15 @@ class PluggyAccount::Transactions::Processor
     end
 
     # Installment n of a purchase belongs to the bill n - 1 months after it.
-    # Recent installments carry that date, but older ones (Open Finance data
-    # from before mid-2025) come with several installments of a purchase
-    # dated together, on or days after the purchase, each on its own bill
-    # (billId), which piles a whole purchase into one month. Those are moved
-    # n - 1 months on. Installments dated together on one bill were charged
-    # together (paid ahead, as Nubank's "antecipação"), and one alone near the
-    # purchase (installment 2 of a purchase late in the month) is already on
-    # the bill its date says: both keep the bank's date, as does any other.
+    # Recent installments carry a date inside that bill, but older ones (Open
+    # Finance data from before mid-2025) can come dated on or near the
+    # purchase, which piles the purchase into one month. Such an installment
+    # is moved n - 1 months on when its date falls outside its own bill
+    # (#bill_periods). One dated inside it keeps the bank's date: installments
+    # paid ahead (Nubank's "antecipação") and installment 2 of a purchase late
+    # in the month are already where they were charged. With no bill, or a
+    # bill whose dates are unknown, nothing tells where it belongs, so the
+    # date is kept too.
     def installment_date(data, date)
       return date unless credit_card?
 
@@ -227,36 +227,31 @@ class PluggyAccount::Transactions::Processor
 
       meta = meta.with_indifferent_access
       number = meta[:installmentNumber].to_i
-      return date if number < 2 || meta[:billPostDate].present?
+      return date if number < 2 || meta[:billPostDate].present? || meta[:billId].blank?
+
+      period = bill_periods[meta[:billId].to_s]
+      return date if period.nil? || period.cover?(date)
 
       purchase = parse_date(meta[:purchaseDate])
-      return date if purchase.nil? || date - purchase > INSTALLMENT_DATE_SLACK.in_days
-      return date if meta[:billId].present? && !stacked_installment_ids.include?(data.with_indifferent_access[:id].to_s)
-
-      purchase.next_month(number - 1)
+      purchase.nil? ? date : purchase.next_month(number - 1)
     end
 
-    # Ids of installments dated on the same day as another installment of the
-    # same purchase, each on a different bill.
-    def stacked_installment_ids
-      @stacked_installment_ids ||= begin
-        installments = Array(pluggy_account.raw_transactions_payload).filter_map do |row|
-          next unless row.is_a?(Hash)
+    # The span of dates of each bill (billId) in the snapshot, from its rows
+    # that are not installment 2 or later, the ones whose date can be off.
+    def bill_periods
+      @bill_periods ||= Array(pluggy_account.raw_transactions_payload).each_with_object({}) do |row, periods|
+        next unless row.is_a?(Hash)
 
-          row = row.with_indifferent_access
-          meta = row[:creditCardMetadata]
-          row if meta.is_a?(Hash) && meta.with_indifferent_access[:installmentNumber].to_i >= 2
-        end
+        row = row.with_indifferent_access
+        meta = row[:creditCardMetadata]
+        next unless meta.is_a?(Hash)
 
-        groups = installments.group_by do |row|
-          meta = row[:creditCardMetadata].with_indifferent_access
-          [ parse_date(row[:date]), meta[:purchaseDate], meta[:totalInstallments] ]
-        end
+        meta = meta.with_indifferent_access
+        date = parse_date(row[:date])
+        next if meta[:billId].blank? || meta[:installmentNumber].to_i >= 2 || date.nil?
 
-        groups.values.flat_map do |rows|
-          bills = rows.map { |row| row[:creditCardMetadata].with_indifferent_access[:billId] }
-          rows.size > 1 && bills.all?(&:present?) && bills.uniq.size == rows.size ? rows.map { |row| row[:id].to_s } : []
-        end.to_set
+        period = periods[meta[:billId].to_s]
+        periods[meta[:billId].to_s] = period ? ([ period.begin, date ].min..[ period.end, date ].max) : (date..date)
       end
     end
 
