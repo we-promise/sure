@@ -24,11 +24,11 @@ class PluggyAccount::CardBalanceTest < ActiveSupport::TestCase
           row("may-purchase", 300, "2026-05-05"),
           row("may-bill-paid", -300, "2026-06-05"),
           row("open-bill", 100, "2026-06-10"),
-          row("installment", 50, "2026-07-10", billPostDate: "2026-07-10"),
-          row("refund", -20, "2026-07-10", billPostDate: "2026-07-10"),
-          # Installment 3 of an older purchase, dated on the purchase: it
-          # belongs to the bill two months on, July's.
-          row("old-installment", 30, "2026-05-22", installmentNumber: 3, purchaseDate: "2026-05-20")
+          row("installment", 50, "2026-07-10", billPostDate: "2026-07-10", billId: "b-jul"),
+          row("refund", -20, "2026-07-10", billPostDate: "2026-07-10", billId: "b-jul"),
+          # Installment 3 of an older purchase, dated on the purchase but on
+          # July's bill: it moves to that bill, two months on.
+          row("old-installment", 30, "2026-05-22", installmentNumber: 3, purchaseDate: "2026-05-20", billId: "b-jul")
         ]
       )
 
@@ -51,8 +51,8 @@ class PluggyAccount::CardBalanceTest < ActiveSupport::TestCase
       account.balances.find_by!(date: date).balance
     end
 
-    def row(id, amount, date, billPostDate: nil, installmentNumber: nil, purchaseDate: nil)
-      meta = { "billPostDate" => billPostDate, "installmentNumber" => installmentNumber, "purchaseDate" => purchaseDate }.compact
+    def row(id, amount, date, billPostDate: nil, installmentNumber: nil, purchaseDate: nil, billId: nil)
+      meta = { "billPostDate" => billPostDate, "installmentNumber" => installmentNumber, "purchaseDate" => purchaseDate, "billId" => billId }.compact
       {
         "id" => id, "amount" => amount, "date" => date, "currencyCode" => "BRL", "status" => "POSTED",
         "description" => id, "creditCardMetadata" => meta.presence
