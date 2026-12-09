@@ -11,7 +11,7 @@ class WebullAccount::HoldingsProcessor
   end
 
   def process
-    return unless account.present? && snapshot_date
+    return unless account.present? && fetched_today?
 
     @imported = []
     failed = false
@@ -46,8 +46,8 @@ class WebullAccount::HoldingsProcessor
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
-    def snapshot_date
-      @webull_account.last_holdings_sync&.to_date
+    def fetched_today?
+      @webull_account.last_holdings_sync&.to_date == Date.current
     end
 
     def provider_id
@@ -70,7 +70,7 @@ class WebullAccount::HoldingsProcessor
         quantity: quantity,
         amount: self.class.market_value(data),
         currency: extract_currency(data, fallback: account.currency),
-        date: snapshot_date,
+        date: Date.current,
         price: price,
         cost_basis: parse_decimal(data[:cost_price]),
         account_provider_id: provider_id,
@@ -86,17 +86,17 @@ class WebullAccount::HoldingsProcessor
 
       vanished_positions.each do |holding|
         security = holding.provider_security || holding.security
-        next if account.holdings.where(security: [ security, holding.security ], date: snapshot_date, currency: holding.currency)
+        next if account.holdings.where(security: [ security, holding.security ], date: Date.current, currency: holding.currency)
           .where.not(account_provider_id: [ nil, provider_id ]).exists?
 
-        account.holdings.where(security: holding.security, date: snapshot_date, currency: holding.currency, account_provider_id: nil).delete_all
-        import_adapter.import_holding(security: security, quantity: 0, amount: 0, currency: holding.currency, date: snapshot_date,
+        account.holdings.where(security: holding.security, date: Date.current, currency: holding.currency, account_provider_id: nil).delete_all
+        import_adapter.import_holding(security: security, quantity: 0, amount: 0, currency: holding.currency, date: Date.current,
           price: holding.price, account_provider_id: provider_id, source: "webull", delete_future_holdings: false)
       end
     end
 
     def vanished_positions
-      scope = account.holdings.where(account_provider_id: provider_id, date: ..snapshot_date)
+      scope = account.holdings.where(account_provider_id: provider_id)
       scope.where(date: scope.maximum(:date)).where.not(qty: 0).includes(:security, :provider_security)
         .reject { |holding| @imported.include?(holding.provider_security_id || holding.security_id) }
     end

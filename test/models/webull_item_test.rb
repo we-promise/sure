@@ -63,6 +63,17 @@ class WebullItemTest < ActiveSupport::TestCase
     assert_nil @item.reload.access_token
   end
 
+  test "changing the keys clears a token stored after the edit loaded" do
+    edit = WebullItem.find(@item.id)
+    WebullItem.find(@item.id).update!(access_token: "stale", access_token_status: "NORMAL")
+
+    edit.update!(app_secret: "rotated")
+
+    @item.reload
+    assert_nil @item.access_token
+    assert_nil @item.access_token_status
+  end
+
   test "normalizes the currency Webull reports" do
     assert_equal "USD", WebullAccount.currency_for({ currency: "usd" })
     assert_equal "USD", WebullAccount.currency_for({ currency: "US$" })

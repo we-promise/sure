@@ -68,21 +68,23 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
     assert_empty @account.reload.holdings
   end
 
-  test "dates holdings by when Webull reported them" do
+  test "does not restate a snapshot from an earlier day" do
     @webull_account.update!(last_holdings_sync: 2.days.ago, raw_holdings_payload: [
       { "symbol" => "AAPL", "quantity" => "10", "last_price" => "150", "market_value" => "1500" }
     ])
 
     WebullAccount::HoldingsProcessor.new(@webull_account).process
 
-    assert_equal [ 2.days.ago.to_date ], @account.reload.holdings.pluck(:date)
+    assert_empty @account.reload.holdings
   end
 
   test "zeroes a position Webull no longer lists" do
-    @webull_account.update!(last_holdings_sync: 1.day.ago, raw_holdings_payload: [
-      { "symbol" => "AAPL", "quantity" => "10", "last_price" => "150", "market_value" => "1500" }
-    ])
-    WebullAccount::HoldingsProcessor.new(@webull_account).process
+    travel_to 1.day.ago do
+      @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [
+        { "symbol" => "AAPL", "quantity" => "10", "last_price" => "150", "market_value" => "1500" }
+      ])
+      WebullAccount::HoldingsProcessor.new(@webull_account).process
+    end
     assert_equal 1, @account.reload.current_holdings.count
 
     @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [])

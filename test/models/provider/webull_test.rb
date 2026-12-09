@@ -95,26 +95,40 @@ class Provider::WebullTest < ActiveSupport::TestCase
     assert_equal :pagination_limit, error.error_type
   end
 
-  test "keeps each history window inside one UTC year" do
+  test "keeps each history window inside one UTC year, from local midnight to local midnight" do
     provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
     path = "/trading/activities/cash-activities/list"
-    provider.expects(:paginate).with(path, { account_id: "A1", start_time: "2025-06-01T00:00:00.000Z", end_time: "2025-12-31T23:59:59.999Z" }, throttled: false).returns([])
-    provider.expects(:paginate).with(path, { account_id: "A1", start_time: "2026-01-01T00:00:00.000Z", end_time: "2026-02-01T23:59:59.999Z" }, throttled: false).returns([])
+    provider.expects(:paginate).with(path, { account_id: "A1", start_time: "2025-06-01T04:00:00.000Z", end_time: "2025-12-31T23:59:59.999Z" }, throttled: false).returns([])
+    provider.expects(:paginate).with(path, { account_id: "A1", start_time: "2026-01-01T00:00:00.000Z", end_time: "2026-02-02T04:59:59.999Z" }, throttled: false).returns([])
 
     Time.use_zone("America/New_York") do
       provider.get_cash_activities(account_id: "A1", start_date: Date.new(2025, 6, 1), end_date: Date.new(2026, 2, 1))
     end
   end
 
-  test "splits history at calendar years" do
+  test "splits history at UTC calendar years" do
     provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
-    windows = provider.send(:each_window, Date.new(2024, 6, 1), Date.new(2026, 3, 1))
+    windows = provider.send(:each_window, Time.utc(2024, 6, 1), Time.utc(2026, 3, 1, 12))
 
     assert_equal [
-      [ Date.new(2024, 6, 1), Date.new(2024, 12, 31) ],
-      [ Date.new(2025, 1, 1), Date.new(2025, 12, 31) ],
-      [ Date.new(2026, 1, 1), Date.new(2026, 3, 1) ]
-    ], windows
+      [ "2024-06-01T00:00:00.000Z", "2024-12-31T23:59:59.999Z" ],
+      [ "2025-01-01T00:00:00.000Z", "2025-12-31T23:59:59.999Z" ],
+      [ "2026-01-01T00:00:00.000Z", "2026-03-01T12:00:00.000Z" ]
+    ], windows.map { |window| window.map { |time| provider.send(:timestamp, time) } }
+  end
+
+  test "an answer without a list is an error, not an empty result" do
+    provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
+    provider.stubs(:throttle_request)
+
+    [ "", "{}", { message: "ok" }.to_json ].each do |body|
+      Provider::Webull.stubs(:get).returns(OpenStruct.new(code: 200, body: body))
+      error = assert_raises(Provider::Webull::Error, body) { provider.get_positions(account_id: "A1") }
+      assert_equal :unexpected_response, error.error_type
+    end
+
+    Provider::Webull.stubs(:get).returns(OpenStruct.new(code: 200, body: "[]"))
+    assert_equal [], provider.get_positions(account_id: "A1")
   end
 
   test "an unauthorized response raises an authentication error" do

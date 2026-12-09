@@ -35,10 +35,12 @@ module WebullItem::Provided
       (access_token_expires_at.nil? || access_token_expires_at.future?)
   end
 
+  # Forced writes: an instance that loaded before a sync stored a token would otherwise skip the nil-to-nil change.
   def forget_access_token
-    self.access_token = nil
-    self.access_token_status = nil
-    self.access_token_expires_at = nil
+    %i[access_token access_token_status access_token_expires_at].each do |attribute|
+      self[attribute] = nil
+      attribute_will_change!(attribute)
+    end
   end
 
   def forget_access_token!

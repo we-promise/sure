@@ -111,6 +111,25 @@ class WebullAccount::DataHelpersTest < ActiveSupport::TestCase
     assert_equal us, @helper.resolve_security("wbtest")
   end
 
+  test "resolve_security keeps a ticker offline rather than take another ticker" do
+    Security::Resolver.any_instance.stubs(:resolve).returns(Security.create!(ticker: "WBCLOSEX", name: "Close Match", country_code: "US"))
+
+    result = @helper.resolve_security("WBCLOSE")
+
+    assert_equal "WBCLOSE", result.ticker
+    assert result.offline?
+    assert_equal "US", result.country_code
+  end
+
+  test "resolve_security keeps a ticker offline rather than take a foreign listing" do
+    Security::Resolver.any_instance.stubs(:resolve).returns(Security.create!(ticker: "WBFOREIGN", name: "Foreign", exchange_operating_mic: "XTSE"))
+
+    result = @helper.resolve_security("WBFOREIGN")
+
+    assert_nil result.exchange_operating_mic
+    assert result.offline?
+  end
+
   test "resolve_security names a new security from Webull" do
     result = @helper.resolve_security("WBNEW", name: "Webull Test Co")
 

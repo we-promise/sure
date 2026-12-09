@@ -47,13 +47,27 @@ module WebullAccount::DataHelpers
       nil
     end
 
+    # Webull is US-only: the resolver's close match can return another ticker or exchange, so anything else stays offline under this ticker.
     def resolve_security(symbol, name: nil)
       ticker = symbol.to_s.strip.upcase
       return nil if ticker.blank?
 
       security = Security::Resolver.new(ticker, country_code: "US").resolve
+      security = offline_us_security(ticker) unless security.ticker.to_s.casecmp?(ticker) && (security.country_code.presence || security.exchange_country) == "US"
       security.update!(name: name) if name.present? && security.name.blank?
       security
+    end
+
+    def offline_us_security(ticker)
+      Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker).tap do |security|
+        if security.new_record?
+          security.offline = true
+          security.assign_country("US", source: "user_hint")
+        end
+        security.save! if security.changed?
+      end
+    rescue ActiveRecord::RecordNotUnique
+      Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true)
     end
 
     def extract_currency(data, fallback: nil)

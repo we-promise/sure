@@ -141,31 +141,28 @@ class Provider::Webull
     end
 
     def history(path, account_id, start_date, end_date, throttled: false)
-      each_window(start_date, end_date).flat_map do |from, to|
-        query = { account_id: account_id, start_time: timestamp(from.in_time_zone("UTC")), end_time: timestamp(to.in_time_zone("UTC").end_of_day) }
+      each_window(start_date.to_date.beginning_of_day, end_date.to_date.end_of_day).flat_map do |from, to|
+        query = { account_id: account_id, start_time: timestamp(from), end_time: timestamp(to) }
         paginate(path, query, throttled: throttled)
       end
     end
 
+    # An answer without a list is a failure, never an empty result: an empty positions list zeroes holdings.
     def extract_list(payload)
-      case payload
-      when Array then payload
-      when Hash
-        list = payload.values_at(:data, :items, :list, :accounts, :positions, :orders, :activities).compact.first
-        list.is_a?(Array) ? list : []
-      else []
-      end
+      return payload if payload.is_a?(Array)
+
+      list = payload.values_at(:data, :items, :list, :accounts, :positions, :orders, :activities).find { |value| value.is_a?(Array) } if payload.is_a?(Hash)
+      list || raise(Error.new("Webull answered without a list", :unexpected_response))
     end
 
     # Webull rejects a time range that crosses a UTC calendar year.
-    def each_window(start_date, end_date)
+    def each_window(start_time, end_time)
       windows = []
-      from = start_date.to_date
-      last = end_date.to_date
+      from = start_time.utc
+      last = end_time.utc
       while from <= last
-        to = [ from.end_of_year, last ].min
-        windows << [ from, to ]
-        from = to + 1
+        windows << [ from, [ from.end_of_year, last ].min ]
+        from = from.next_year.beginning_of_year
       end
       windows
     end
