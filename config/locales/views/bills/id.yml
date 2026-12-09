@@ -33,6 +33,14 @@ id:
         autopay_off: "Mati"
         autopay_on: "Aktif"
         apply: Terapkan yang dipilih
+        back: "Kembali ke tagihan"
+        stop: "Hentikan"
+        stopped: "Dihentikan. Model mungkin masih menyelesaikan permintaan ini; tidak ada yang berubah di sini."
+      create:
+        failed: "Tidak dapat memulai analisis. Konfigurasi tagihan ini tidak diubah."
+        title: "Saran AI untuk %{name}"
+        waiting: "Membaca riwayat pembayaran tagihan ini untuk memeriksa konfigurasinya."
+        worker_unhealthy: "Worker latar belakang yang menjalankan tugas AI mungkin sedang mati atau antreannya menumpuk."
     detail:
       current: Saat ini
       next_payment: Pembayaran berikutnya
