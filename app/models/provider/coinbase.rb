@@ -40,9 +40,10 @@ class Provider::Coinbase
 
   # Get all accounts (wallets). Coinbase keeps a wallet for every asset a user
   # has ever touched, often several hundred, and lists them in no balance
-  # order, so any cap here can drop wallets that hold money.
+  # order, so any cap here can drop wallets that hold money. 100 per page is
+  # Coinbase's maximum (the default is 25); next_uri carries it forward.
   def get_accounts
-    paginated_get("/v2/accounts", limit: nil)
+    paginated_get("/v2/accounts?limit=100", limit: nil)
   end
 
   # Get single account details
@@ -112,10 +113,13 @@ class Provider::Coinbase
       handle_response(response)
     end
 
-    # Follows Coinbase's next_uri cursor. limit: nil fetches every page.
+    # Follows Coinbase's next_uri cursor. limit: nil fetches every page; an
+    # empty page or a cursor already followed ends the walk, so a misbehaving
+    # API can't keep it requesting forever.
     def paginated_get(path, limit: 100)
       results = []
       next_uri = nil
+      seen_uris = Set.new
       fetched = 0
 
       loop do
@@ -135,13 +139,14 @@ class Provider::Coinbase
         )
 
         data = handle_response(response)
-        results.concat(data["data"] || [])
-        fetched += (data["data"] || []).size
+        page = data["data"] || []
+        results.concat(page)
+        fetched += page.size
 
         break if limit && fetched >= limit
-        break unless data.dig("pagination", "next_uri")
 
         next_uri = data.dig("pagination", "next_uri")
+        break if next_uri.blank? || page.empty? || !seen_uris.add?(next_uri)
       end
 
       results.first(limit || results.size)

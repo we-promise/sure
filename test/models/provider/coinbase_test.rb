@@ -178,13 +178,13 @@ class Provider::CoinbaseTest < ActiveSupport::TestCase
 
   test "get_accounts returns every wallet when the user has more than 100" do
     first_page = (1..100).map { |i| { "id" => "wallet_#{i}", "balance" => { "amount" => "0", "currency" => "C#{i}" } } }
-    stub_request(:get, "https://api.coinbase.com/v2/accounts")
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100")
       .to_return(
         status: 200,
         headers: { "Content-Type" => "application/json" },
-        body: { "data" => first_page, "pagination" => { "next_uri" => "/v2/accounts?starting_after=wallet_100" } }.to_json
+        body: { "data" => first_page, "pagination" => { "next_uri" => "/v2/accounts?limit=100&starting_after=wallet_100" } }.to_json
       )
-    stub_request(:get, "https://api.coinbase.com/v2/accounts?starting_after=wallet_100")
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100&starting_after=wallet_100")
       .to_return(
         status: 200,
         headers: { "Content-Type" => "application/json" },
@@ -198,5 +198,31 @@ class Provider::CoinbaseTest < ActiveSupport::TestCase
 
     assert_equal 101, accounts.size
     assert_equal "wallet_btc", accounts.last["id"]
+  end
+
+  test "get_accounts stops when Coinbase repeats a cursor it already followed" do
+    page = ->(id) {
+      {
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => [ { "id" => id } ], "pagination" => { "next_uri" => "/v2/accounts?limit=100&starting_after=wallet_a" } }.to_json
+      }
+    }
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100").to_return(page.call("wallet_a"))
+    loop_stub = stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100&starting_after=wallet_a").to_return(page.call("wallet_b"))
+
+    assert_equal %w[wallet_a wallet_b], @provider.get_accounts.map { |a| a["id"] }
+    assert_requested loop_stub, times: 1
+  end
+
+  test "get_accounts stops on an empty page even if it carries a cursor" do
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?limit=100")
+      .to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => [], "pagination" => { "next_uri" => "/v2/accounts?limit=100&starting_after=x" } }.to_json
+      )
+
+    assert_equal [], @provider.get_accounts
   end
 end
