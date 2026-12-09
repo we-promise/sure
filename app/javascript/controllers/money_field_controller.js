@@ -46,6 +46,22 @@ const POINTER_CLICK_GRACE_MS = 700;
 // <template> (a repeated form row) does not share its row's id with others.
 let operatorsIdCount = 0;
 
+// A form's requestSubmit() (an auto-saving form, a script) is a submit
+// attempt like a submit button or Enter; wrapped once per form, it tells the
+// form's money fields so (see noteRefusedSubmit) before it validates.
+const SUBMIT_ATTEMPT_EVENT = "money-field:submit-attempt";
+const formsWithRequestSubmitNoted = new WeakSet();
+
+function noteRequestSubmit(form) {
+  if (formsWithRequestSubmitNoted.has(form)) return;
+  formsWithRequestSubmitNoted.add(form);
+  const requestSubmit = form.requestSubmit;
+  form.requestSubmit = (...args) => {
+    form.dispatchEvent(new Event(SUBMIT_ATTEMPT_EVENT));
+    return requestSubmit.apply(form, args);
+  };
+}
+
 // How long text typed after a currency switch waits for that currency's
 // lookup before it is read without it, as after a failed lookup.
 const LOOKUP_PATIENCE_MS = 5000;
@@ -133,6 +149,16 @@ export default class extends Controller {
     this.updateValidity();
     this.noteRefusedSubmit = this.noteRefusedSubmit.bind(this);
     this.amountTarget.addEventListener("invalid", this.noteRefusedSubmit);
+    // Only a refused submit is replayed once the lookup lands, not an
+    // "invalid" from a validity check (checkValidity, reportValidity): the
+    // form's submit attempts are marked for the duration of their event.
+    this.noteSubmitAttempt = this.noteSubmitAttempt.bind(this);
+    if (this.form) {
+      noteRequestSubmit(this.form);
+      this.form.addEventListener(SUBMIT_ATTEMPT_EVENT, this.noteSubmitAttempt);
+      this.form.addEventListener("click", this.noteSubmitAttempt, true);
+      this.form.addEventListener("keydown", this.noteSubmitAttempt, true);
+    }
 
     // A currency source can change before this controller connects (a parent
     // controller syncing it in its own connect), and that "change" is missed.
@@ -169,6 +195,10 @@ export default class extends Controller {
     this.amountTarget.removeEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.removeEventListener("input", this.updateValidity);
     this.amountTarget.removeEventListener("invalid", this.noteRefusedSubmit);
+    this.form?.removeEventListener(SUBMIT_ATTEMPT_EVENT, this.noteSubmitAttempt);
+    this.form?.removeEventListener("click", this.noteSubmitAttempt, true);
+    this.form?.removeEventListener("keydown", this.noteSubmitAttempt, true);
+    clearTimeout(this.submitAttemptTimer);
     clearTimeout(this.lookupTimer);
     this.amountTarget.removeEventListener("keydown", this.settleOnEnter);
     this.#cancelPendingCollapse();
@@ -555,10 +585,29 @@ export default class extends Controller {
     if (this.amountTarget.checkValidity()) this.form?.requestSubmit();
   }
 
+  // Marks a submit attempt of the form until its own event is over: a
+  // requestSubmit(), a click on a submit button, or Enter in one of its
+  // fields (implicit submission). The browser validates, and fires
+  // "invalid", within that event.
+  noteSubmitAttempt(event) {
+    if (event.type === "click") {
+      const submitter = event.target.closest?.("button, input");
+      if (!submitter || submitter.type !== "submit" || submitter.form !== this.form) return;
+    } else if (event.type === "keydown") {
+      if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+    }
+    this.submitAttempting = true;
+    clearTimeout(this.submitAttemptTimer);
+    this.submitAttemptTimer = setTimeout(() => {
+      this.submitAttempting = false;
+    }, 0);
+  }
+
   // The browser refused a submit; if only because typed text waits for the
-  // currency lookup, it is sent once that lands (see #settleTypedText).
+  // currency lookup, it is sent once that lands (see #settleTypedText). An
+  // "invalid" outside a submit attempt is a validity check, not a submit.
   noteRefusedSubmit() {
-    if (!this.#typedAwaitingLookup()) return;
+    if (!this.submitAttempting || !this.#typedAwaitingLookup()) return;
     this.submitAwaitingLookup = true;
     this.submitFormState = this.#otherFieldsState();
   }
