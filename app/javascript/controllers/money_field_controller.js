@@ -125,9 +125,16 @@ export default class extends Controller {
 
     // A currency source can change before this controller connects (a parent
     // controller syncing it in its own connect), and that "change" is missed.
-    const source = this.#currencySourceElement();
-    if (source?.value && source.value !== this.separatorCurrencyValue) {
-      this.updateAmount(source.value);
+    // A restored copy of the page (Turbo's cache on Back) can likewise show
+    // a currency whose lookup was still out when the page was left; that
+    // lookup is gone with the old controller, so it is started again. Text
+    // typed for that currency before the page was left is still known as
+    // such (textAtSwitch is kept on the input), so it waits for the same
+    // reading it was waiting for.
+    const picker = this.hasCurrencyTarget ? this.currencyTarget : this.#currencySourceElement();
+    if (picker?.value && picker.value !== this.separatorCurrencyValue) {
+      if (this.textAtSwitch !== undefined) this.switchUnsettled = true;
+      this.updateAmount(picker.value);
     }
     // Enter asks for the result, like "=" and leaving the field: the text is
     // then read as finished (see #renderPreview).
@@ -343,7 +350,12 @@ export default class extends Controller {
       clearTimeout(this.lookupTimer);
       this.switchUnsettled = false;
       const pasted = this.#pasteAwaitingLookup();
+      const pastedRange = pasted ? this.amountTarget.dataset.pastedRange : undefined;
       this.pastedDuringSwitch = undefined;
+      // A paste kept inside an expression: its own text is read as a paste
+      // with the new currency's separator, as pasteAmount would after the
+      // lookup, and the whole text is then read as typed for that currency.
+      if (pastedRange) this.#readKeptPaste(pastedRange, currencyData);
 
       // Text already there was typed for the previous currency, so it is read
       // with that currency's rules. Text edited while the lookup was pending
@@ -373,7 +385,7 @@ export default class extends Controller {
         let parsedAmount = null;
         let pastedText = null;
         let pastedDecimal = null;
-        if (pasted) {
+        if (pasted && !pastedRange) {
           // The step above is the new currency's, so this reads the paste as
           // a paste after the lookup would: "1,234" is 1234 in CLP.
           const read = readAmountPaste(rawValue, {
@@ -499,11 +511,13 @@ export default class extends Controller {
     // with a dot or a comma decimal ("1,234") is kept as pasted text, so the
     // lookup reads it as a paste with the new currency's separator when it
     // lands (see updateAmount). Until then, or until it is edited if that
-    // lookup fails, the field is invalid (see updateValidity). Only a paste
-    // that replaces the whole amount waits; one into an expression ("100-|")
-    // goes in at the caret now, read with the previous currency's separator
-    // (still the installed one, as for text typed there), so the expression
-    // around it is kept.
+    // lookup fails, the field is invalid (see updateValidity). A paste into
+    // an expression or after a sign typed before the switch ("100-|") goes in
+    // at the caret now, read with the previous currency's separator (still the
+    // installed one, as for the text typed there). Into text typed since the
+    // switch ("-|"), which is the new currency's, it goes in as pasted and
+    // waits the same way: only its own text is read when the lookup lands, so
+    // the expression around it is kept.
     const input = this.amountTarget;
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? input.value.length;
@@ -516,20 +530,28 @@ export default class extends Controller {
     const replacesAll =
       (start === 0 && end === input.value.length) ||
       (!this.#holdsExpression(input.value) && !afterOperator);
-    if (pending && !this.lookupFailed && replacesAll && this.#pasteReadsBothWays(text)) {
+    const typedSinceSwitch = this.#editedSinceSwitch();
+    if (pending && !this.lookupFailed && (replacesAll || typedSinceSwitch) && this.#pasteReadsBothWays(text)) {
       event.preventDefault();
-      this.amountTarget.value = text.trim();
-      this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
+      const kept = text.trim();
+      if (replacesAll) {
+        input.value = kept;
+      } else {
+        input.setRangeText(kept, start, end, "end");
+      }
+      input.dispatchEvent(new Event("input", { bubbles: true }));
       // Set after the "input" above, which clears it as an edit.
-      this.pastedDuringSwitch = this.amountTarget.value;
+      this.pastedDuringSwitch = input.value;
+      if (!replacesAll) this.amountTarget.dataset.pastedRange = `${start},${start + kept.length}`;
       this.updateValidity();
       return;
     }
     const read = this.#readOptions();
     const pasted = readAmountPaste(text, {
-      // While a switch loads, a paste into an expression is read with the
-      // previous currency's separator, still the installed one; once that
-      // lookup has failed, with the unhinted rules, as any new paste is.
+      // While a switch loads, a paste into an expression typed before it is
+      // read with the previous currency's separator, still the installed one;
+      // once that lookup has failed, with the unhinted rules, as any new
+      // paste is.
       separator: pending && !this.lookupFailed && !replacesAll ? this.separatorValue : this.#pasteSeparator(),
       precision,
       read,
@@ -982,6 +1004,21 @@ export default class extends Controller {
     return withDot !== withComma;
   }
 
+  // The text when the pending currency switch began (see updateAmount),
+  // stored on the amount input like pastedDuringSwitch, so a restored copy
+  // of the page still tells text typed for the new currency from older text.
+  get textAtSwitch() {
+    return this.amountTarget.dataset.textAtSwitch;
+  }
+
+  set textAtSwitch(text) {
+    if (text === undefined) {
+      delete this.amountTarget.dataset.textAtSwitch;
+    } else {
+      this.amountTarget.dataset.textAtSwitch = text;
+    }
+  }
+
   // A paste kept for a pending lookup (see pasteAmount), stored on the
   // amount input like unreadText, so a restored copy of the page keeps it.
   get pastedDuringSwitch() {
@@ -991,9 +1028,23 @@ export default class extends Controller {
   set pastedDuringSwitch(text) {
     if (text === undefined) {
       delete this.amountTarget.dataset.pastedDuringSwitch;
+      delete this.amountTarget.dataset.pastedRange;
     } else {
       this.amountTarget.dataset.pastedDuringSwitch = text;
     }
+  }
+
+  // Replaces a paste kept inside an expression (its "start,end" in the text)
+  // with its reading as a paste in the looked-up currency.
+  #readKeptPaste(range, currencyData) {
+    const [start, end] = range.split(",").map(Number);
+    const input = this.amountTarget;
+    const raw = input.value.slice(start, end);
+    const read = { precision: null, delimiter: currencyData.delimiter ?? "" };
+    const pasted = readAmountPaste(raw, { separator: currencyData.separator, precision: null, read });
+    if (pasted === null) return;
+    const number = pasted.text ?? submittedAmountText(pasted.value, null, raw, read);
+    input.setRangeText(this.#withDecimal(number, pasted.decimal), start, end, "end");
   }
 
   // True while the field holds a paste kept for the pending lookup.
