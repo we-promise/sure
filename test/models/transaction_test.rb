@@ -1088,6 +1088,14 @@ class TransactionTest < ActiveSupport::TestCase
     assert_equal "Hidden Savings interest", part.transaction.name_for(account_ids_of(users(:family_member)))
   end
 
+  test "the stand-in for a hidden account stays in the language of the name" do
+    transfer = transfer_to_hidden_account
+
+    I18n.with_locale(:de) do
+      assert_equal "Transfer to another account", transfer.outflow_transaction.name_for(account_ids_of(users(:family_member)))
+    end
+  end
+
   test "a transaction outside a transfer keeps its name" do
     entry = create_transaction(account: shared_account, name: "Hidden Savings interest")
 

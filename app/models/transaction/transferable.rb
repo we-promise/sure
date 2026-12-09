@@ -43,6 +43,12 @@ module Transaction::Transferable
   FEE_TRANSFER_PRELOAD = { transfer: { inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account } } }.freeze
   NAME_PRELOAD = [ FEE_TRANSFER_PRELOAD, { entry: { parent_entry: { entryable: FEE_TRANSFER_PRELOAD } } } ].freeze
 
+  # What stands in for a hidden account inside a name. Transfer::Creator
+  # writes names in English, so the stand-in is English in every locale.
+  def self.hidden_account_in_name
+    I18n.t("transfer.hidden_account", locale: :en)
+  end
+
   def transfer
     transfer_as_inflow || transfer_as_outflow
   end
@@ -73,7 +79,7 @@ module Transaction::Transferable
     hidden_account = name_counterpart_account
     return name if hidden_account.nil? || accessible_account_ids.include?(hidden_account.id)
 
-    placeholder = I18n.t("transfer.hidden_account")
+    placeholder = Transaction::Transferable.hidden_account_in_name
     account_name = /#{Regexp.escape(hidden_account.name)}/i
     if name.match?(account_name)
       name.gsub(account_name, placeholder)
