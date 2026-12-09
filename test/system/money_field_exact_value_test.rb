@@ -197,8 +197,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "the old currency's precision holds while a switch is loading" do
     # Leaving the field rounds it with USD's 2 decimals; nothing rounds it to
     # JPY's 0 until the switch has loaded. 10.24 tells the two apart, and the
-    # largest amount shows the bound is checked on the same text.
-    [ [ "10.24", "10.24", "10" ], [ "99999999999999.004", "99999999999999.00", "99999999999999" ] ].each do |typed, pending, landed|
+    # largest amount shows the bound is checked on the same text. While the
+    # switch loads the amount is sent unrounded, without trailing zeros.
+    [ [ "10.24", "10.24", "10" ], [ "99999999999999.004", "99999999999999", "99999999999999" ] ].each do |typed, pending, landed|
       visit new_transaction_path
       amount = find(AMOUNT)
       amount.send_keys typed
@@ -274,6 +275,27 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     amount.send_keys :tab
     assert_selector(AMOUNT) { |input| input.value == "0.25" }
     assert_equal [ "0.25" ], page.evaluate_script("window.changes")
+  end
+
+  test "a paste into an expression while a switch loads keeps the expression" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "100-"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    page.execute_script("const i = arguments[0]; i.focus(); i.setSelectionRange(i.value.length, i.value.length)", amount)
+    paste_into amount, "1,234"
+    assert_selector(AMOUNT) { |input| input.value == "100-1234" }
+
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    assert_equal BigDecimal("-1134"), BigDecimal(submitted(amount))
   end
 
   test "a paste into an expression goes in at the cursor or over the selection, wherever that is" do
@@ -374,7 +396,298 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='preview']", exact_text: "= 16.80"
   end
 
+  test "a paste into an expression while a switch loads is read with the previous currency" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    amount = find(AMOUNT)
+    amount.send_keys "100-"
+    page.execute_script(<<~JS)
+      const fetch = window.originalFetch ||= window.fetch
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    page.execute_script("const i = arguments[0]; i.focus(); i.setSelectionRange(i.value.length, i.value.length)", amount)
+    # Still read as a euro amount until the switch lands: "1,234" is 1.234.
+    paste_into amount, "1,234"
+    assert_selector(AMOUNT) { |input| input.value == "100-1,234" }
+
+    # When the switch lands, 100 - 1.234 is written with USD's two decimals.
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    assert_equal BigDecimal("98.77"), BigDecimal(submitted(amount))
+
+    # Dropped there instead, it is read the same way.
+    page.execute_script("window.fetch = window.originalFetch")
+    choose_currency "EUR"
+    set_by_script amount, ""
+    amount.send_keys "100-"
+    page.execute_script(<<~JS)
+      const fetch = window.originalFetch ||= window.fetch
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    drop_into amount, "1,234"
+    assert_selector(AMOUNT) { |input| input.value == "100-1,234" }
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    assert_equal BigDecimal("98.77"), BigDecimal(submitted(amount))
+  end
+
+  test "a held paste stays held through edits next to it, and is read with the new precision" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    amount = find(AMOUNT)
+
+    # [currency, typed before the paste, pasted, typed after it, landed text]
+    [ [ "USD", "100+", "1,234", "+2", "1336.00" ], [ "CLP", "2*", "1,234", "", "2468" ], [ "USD", "12+4", "+1,234", "", "1250.00" ],
+      [ "USD", "100+", "1,234", "5", nil ] ].each do |currency, before, pasted, after, landed|
+      set_by_script(amount, "")
+      page.execute_script(<<~JS)
+        const fetch = window.originalFetch ||= window.fetch
+        window.fetch = (url, ...rest) => {
+          if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+          return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+        }
+      JS
+      find("select[name='entry[currency]']").find("option[value='#{currency}']").select_option
+      amount.send_keys before
+      paste_into amount, pasted
+      amount.send_keys after unless after.empty?
+
+      page.execute_script("window.releaseCurrency()")
+      assert_selector "[data-money-field-separator-currency-value='#{currency}']"
+      if landed
+        # "+2" typed after the paste left the pasted number alone: still
+        # USD's 1234. In CLP the held "1,234" is grouping, as a paste there.
+        # A pasted "+" after an operand stays the operator (12+4+1234).
+        assert_selector(AMOUNT) { |input| input.value == landed }
+      else
+        # "5" typed onto the pasted number makes it typed text: "1,2345"
+        # reads as typed, 1.2345, not as a paste, and keeps its comma.
+        assert_selector(AMOUNT) { |input| input.value == "101,23" }
+      end
+
+      page.execute_script("window.fetch = window.originalFetch")
+      find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+      assert_selector "[data-money-field-separator-currency-value='EUR']"
+    end
+  end
+
+  test "every paste held for one lookup is read as a paste when it lands" do
+    visit new_transaction_path
+    choose_currency "EUR"
+    amount = find(AMOUNT)
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    # Typed for USD, with two pastes held in it.
+    amount.send_keys "100+"
+    paste_into amount, "1,234"
+    amount.send_keys "+"
+    paste_into amount, "2,345"
+    assert_selector(AMOUNT) { |input| input.value == "100+1,234+2,345" }
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # 100 + 1234 + 2345, not the first paste read as typed (1.234).
+    assert_selector(AMOUNT) { |input| input.value == "3679.00" }
+  end
+
+  test "operands typed before a switch are the new currency's once retyped or a factor" do
+    # [typed for JPY, then typed for USD, landed text]
+    [ [ "1,234+", [ [ :control, "a" ], "1,234+100" ], "101,23" ], [ "(150.000)*", [ "12" ], "1800.00" ],
+      # A signed factor ("*+1,234") is a factor too.
+      [ "2*+1,234+", [ "1" ], "3,47" ] ].each do |before, after, landed|
+      visit new_transaction_path
+      choose_currency "JPY"
+      amount = find(AMOUNT)
+      amount.send_keys before
+      hold_lookup
+      find("select[name='entry[currency]']").find("option[value='USD']").select_option
+      amount.send_keys(*after)
+      page.execute_script("window.releaseCurrency()")
+      assert_selector "[data-money-field-separator-currency-value='USD']"
+      # Retyped, "1,234" is USD's typed 1.234; a bracketed factor is never
+      # grouping, so 150.000 is 150, not 150000.
+      assert_selector(AMOUNT) { |input| input.value == landed }
+      page.execute_script("window.fetch = window.originalFetch")
+    end
+  end
+
+  test "operands typed before a switch keep their reading when the text is added to" do
+    visit new_transaction_path
+    choose_currency "JPY"
+    amount = find(AMOUNT)
+    # "1,234+" typed for JPY is 1234 plus something.
+    amount.send_keys "1,234+"
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    paste_into amount, "100"
+    assert_selector(AMOUNT) { |input| input.value == "1,234+100" }
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # 1234 + 100, not USD's typed reading of "1,234" (1.234).
+    assert_selector(AMOUNT) { |input| input.value == "1334.00" }
+  end
+
+  test "text typed after a failed lookup keeps its reading through more failed lookups" do
+    visit new_transaction_path
+    choose_currency "JPY"
+    amount = find(AMOUNT)
+    # Lookups fail until the test lets them through.
+    page.execute_script(<<~JS)
+      const fetch = window.originalFetch ||= window.fetch
+      window.failLookups = true
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/") || !window.failLookups) return fetch(url, ...rest)
+        return Promise.reject(new TypeError("offline")).finally(() => setTimeout(() => { window.lookupsFailed = (window.lookupsFailed || 0) + 1 }, 0))
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.lookupsFailed") == 1 }
+    # Typed after the failed lookup: the unhinted reading, 1.234.
+    amount.send_keys "1.234"
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.lookupsFailed") == 2 }
+    # Not edited since, and this lookup lands.
+    page.execute_script("window.failLookups = false")
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # Still 1.234, not JPY's grouping reading (1234).
+    assert_selector(AMOUNT) { |input| input.value == "1.23" }
+  end
+
+  test "a lookup that lands after it was given up does not count as failed for the next switch" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    # Given up after five seconds, then it lands after all.
+    sleep 5.5
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+    page.execute_script("window.fetch = window.originalFetch")
+
+    # Typed for JPY, which rejects this grouping; a switch to EUR must not
+    # read it with the unhinted rules of a failed lookup (150*12 = 1800).
+    amount.fill_in with: ""
+    amount.send_keys "150.000*12"
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    assert_selector(AMOUNT) { |input| input.value == "150.000*12" }
+    assert_selector "#{AMOUNT}:invalid"
+  end
+
+  test "text retyped to the same while a switch loads still waits for the new currency" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "1.23"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    assert_selector "#{AMOUNT}:valid"
+    # Typed again, the same text is the user's for JPY now, so it waits.
+    amount.send_keys [ :control, "a" ], "1.23"
+    assert_selector(AMOUNT) { |input| input.value == "1.23" }
+    assert_selector "#{AMOUNT}:invalid"
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+  end
+
+  test "a restored copy of the page starts the lookup its currency was waiting for" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.heldLookups = []
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => window.heldLookups.push(() => resolve(fetch(url, ...rest))))
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    amount = find(AMOUNT)
+    amount.send_keys "1.234"
+    assert_selector "#{AMOUNT}:invalid"
+
+    # Turbo restores a cached copy on back navigation: a clone of the form
+    # with its values, and a new controller; the old one's lookup is gone.
+    page.execute_script(<<~JS)
+      window.heldLookups = []
+      const form = document.querySelector("#{AMOUNT}").form
+      const copy = form.cloneNode(true)
+      form.querySelectorAll("select").forEach((select, i) => { copy.querySelectorAll("select")[i].value = select.value })
+      form.replaceWith(copy)
+    JS
+    # Still typed for USD, so still waiting for its rules.
+    assert_selector "#{AMOUNT}:invalid"
+    assert_operator page.evaluate_script("window.heldLookups.length"), :>=, 1
+
+    page.execute_script("window.heldLookups.forEach((release) => release())")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # Read as typed for USD (1.234), not by EUR's grouping (1234).
+    assert_selector(AMOUNT) { |input| input.value == "1.23" }
+    assert_selector "#{AMOUNT}:valid"
+  end
+
+  test "a paste or drop after a sign or expression typed while a switch loads waits for the new currency" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    amount = find(AMOUNT)
+
+    [ :paste_into, :drop_into ].product([ [ "", "1234.00" ], [ "-", "-1234.00" ], [ "100-", "-1134.00" ] ]).each do |insert, (typed, expected)|
+      set_by_script(amount, "")
+      page.execute_script(<<~JS)
+        const fetch = window.originalFetch ||= window.fetch
+        window.fetch = (url, ...rest) => {
+          if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+          return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+        }
+      JS
+      find("select[name='entry[currency]']").find("option[value='USD']").select_option
+      # Typed after the switch, so for USD, as is the paste that follows it.
+      amount.send_keys typed unless typed.empty?
+      send(insert, amount, "1,234")
+      assert_selector(AMOUNT) { |input| input.value == "#{typed}1,234" }
+      assert_selector "#{AMOUNT}:invalid"
+
+      page.execute_script("window.releaseCurrency()")
+      assert_selector "[data-money-field-separator-currency-value='USD']"
+      # USD's paste reading, as for "1,234" pasted alone: 1234, not 1.234.
+      assert_selector(AMOUNT) { |input| input.value == expected }
+      assert_equal BigDecimal(expected), BigDecimal(submitted(amount))
+
+      page.execute_script("window.fetch = window.originalFetch")
+      find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+      assert_selector "[data-money-field-separator-currency-value='EUR']"
+    end
+  end
+
   private
+    # Holds the next currency lookup until window.releaseCurrency().
+    def hold_lookup
+      page.execute_script(<<~JS)
+        const fetch = window.originalFetch ||= window.fetch
+        window.fetch = (url, ...rest) => {
+          if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+          return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+        }
+      JS
+    end
+
     def set_by_script(input, text)
       page.execute_script(<<~JS, input, text)
         arguments[0].value = arguments[1]

@@ -1,9 +1,10 @@
 import { Controller } from "@hotwired/stimulus";
 import { CurrenciesService } from "services/currencies_service";
-import { readAmountPaste } from "utils/parse_amount_paste";
+import parseAmountPaste, { readAmountPaste } from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
   decimalOutputText,
+  exactAmountText,
   fitsTypedNumber,
   formatAmountForDisplay,
   submittedAmountText,
@@ -45,12 +46,33 @@ const POINTER_CLICK_GRACE_MS = 700;
 // <template> (a repeated form row) does not share its row's id with others.
 let operatorsIdCount = 0;
 
+// A form's requestSubmit() (an auto-saving form, a script) is a submit
+// attempt like a submit button or Enter; wrapped once per form, it tells the
+// form's money fields so (see noteRefusedSubmit) before it validates.
+const SUBMIT_ATTEMPT_EVENT = "money-field:submit-attempt";
+const formsWithRequestSubmitNoted = new WeakSet();
+
+function noteRequestSubmit(form) {
+  if (formsWithRequestSubmitNoted.has(form)) return;
+  formsWithRequestSubmitNoted.add(form);
+  const requestSubmit = form.requestSubmit;
+  form.requestSubmit = (...args) => {
+    form.dispatchEvent(new Event(SUBMIT_ATTEMPT_EVENT));
+    return requestSubmit.apply(form, args);
+  };
+}
+
+// How long text typed after a currency switch waits for that currency's
+// lookup before it is read without it, as after a failed lookup.
+const LOOKUP_PATIENCE_MS = 5000;
+
 // Connects to data-controller="money-field"
 // when currency select change, update the input value with the correct placeholder and step
 export default class extends Controller {
   static targets = ["amount", "currency", "symbol", "preview", "hint", "toggle", "operators"];
   static values = {
     precision: Number,
+    minPrecision: Number,
     step: String,
     min: Number,
     max: Number,
@@ -117,7 +139,37 @@ export default class extends Controller {
     this.amountTarget.addEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.addEventListener("input", this.updateValidity);
     this.updateValidity();
+    this.noteRefusedSubmit = this.noteRefusedSubmit.bind(this);
+    this.amountTarget.addEventListener("invalid", this.noteRefusedSubmit);
+    // Only a refused submit is replayed once the lookup lands, not an
+    // "invalid" from a validity check (checkValidity, reportValidity): the
+    // form's submit attempts are marked for the duration of their event.
+    this.noteSubmitAttempt = this.noteSubmitAttempt.bind(this);
+    if (this.form) {
+      noteRequestSubmit(this.form);
+      this.form.addEventListener(SUBMIT_ATTEMPT_EVENT, this.noteSubmitAttempt);
+      this.form.addEventListener("click", this.noteSubmitAttempt, true);
+      this.form.addEventListener("keydown", this.noteSubmitAttempt, true);
+      this.noteFormEdit = this.noteFormEdit.bind(this);
+      this.form.addEventListener("input", this.noteFormEdit, true);
+      this.form.addEventListener("change", this.noteFormEdit, true);
+      // A picker that rebuilds hidden inputs without either (the tags).
+      this.form.addEventListener("tag-select:change", this.noteFormEdit, true);
+    }
 
+    // A currency source can change before this controller connects (a parent
+    // controller syncing it in its own connect), and that "change" is missed.
+    // A restored copy of the page (Turbo's cache on Back) can likewise show
+    // a currency whose lookup was still out when the page was left; that
+    // lookup is gone with the old controller, so it is started again. Text
+    // typed for that currency before the page was left is still known as
+    // such (textAtSwitch is kept on the input), so it waits for the same
+    // reading it was waiting for.
+    const picker = this.hasCurrencyTarget ? this.currencyTarget : this.#currencySourceElement();
+    if (picker?.value && picker.value !== this.separatorCurrencyValue) {
+      if (this.textAtSwitch !== undefined) this.switchUnsettled = true;
+      this.updateAmount(picker.value);
+    }
     // Enter asks for the result, like "=" and leaving the field: the text is
     // then read as finished (see #renderPreview).
     this.settleOnEnter = this.settleOnEnter.bind(this);
@@ -139,6 +191,15 @@ export default class extends Controller {
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.removeEventListener("input", this.updateValidity);
+    this.amountTarget.removeEventListener("invalid", this.noteRefusedSubmit);
+    this.form?.removeEventListener(SUBMIT_ATTEMPT_EVENT, this.noteSubmitAttempt);
+    this.form?.removeEventListener("click", this.noteSubmitAttempt, true);
+    this.form?.removeEventListener("keydown", this.noteSubmitAttempt, true);
+    this.form?.removeEventListener("input", this.noteFormEdit, true);
+    this.form?.removeEventListener("change", this.noteFormEdit, true);
+    this.form?.removeEventListener("tag-select:change", this.noteFormEdit, true);
+    clearTimeout(this.submitAttemptTimer);
+    clearTimeout(this.lookupTimer);
     this.amountTarget.removeEventListener("keydown", this.settleOnEnter);
     this.#cancelPendingCollapse();
     clearTimeout(this.hintTimer);
@@ -168,6 +229,19 @@ export default class extends Controller {
     // currency.
     if (event?.type === "input") {
       this.unreadText = undefined;
+      // A drop just kept for the lookup (see #keepDropForLookup) is that
+      // kept text; any other edit leaves a kept paste only when it does not
+      // touch the pasted number itself.
+      if (event !== this.keptDropEvent) this.#followKeptPaste();
+      // Even an edit that restores the text the switch began with was made
+      // for the new currency (see #editedSinceSwitch).
+      if (this.textAtSwitch !== undefined) {
+        this.amountTarget.dataset.editedSinceSwitch = "";
+        this.#noteEarlierTextEdit();
+      }
+      // A submit refused while the lookup loaded was for the text then; one
+      // still being edited is not sent on its own (see noteRefusedSubmit).
+      this.submitAwaitingLookup = false;
       this.settled = false;
     }
 
@@ -177,9 +251,17 @@ export default class extends Controller {
       return;
     }
 
-    const result = this.#isUnreadAfterCurrencySwitch()
-      ? null
-      : evaluateAmountExpression(raw, this.#readOptions());
+    // "1,234" pasted while the currency loads reads 1234 or 1.234 depending
+    // on that currency, so the form is not submitted before it lands. Text
+    // typed meanwhile is read with the new currency's rules once they land
+    // ("1.234" is 1234 in JPY), so it waits for them too, unless the lookup
+    // failed and the unhinted reading is all there will be.
+    const result =
+      this.#isUnreadAfterCurrencySwitch() ||
+      this.#pasteAwaitingLookup() ||
+      this.#typedAwaitingLookup()
+        ? null
+        : evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) {
       this.amountTarget.setCustomValidity(
         this.invalidMessageValue || "Enter a valid amount or expression.",
@@ -190,7 +272,9 @@ export default class extends Controller {
     const violation = amountBoundViolation(result, {
       min: this.hasMinValue ? this.minValue : undefined,
       max: this.hasMaxValue ? this.maxValue : undefined,
-      precision: this.#fieldPrecision(),
+      // The precision the amount is submitted with (see #submittedText), so
+      // the bounds are checked on the value that is sent.
+      precision: this.#submitPrecision(),
       raw,
       read: this.#readOptions(),
     });
@@ -226,7 +310,18 @@ export default class extends Controller {
     // replaces it there once it is in (normalizeDroppedGlyphs).
     this.droppedAmount = undefined;
     if (event.inputType === "insertFromDrop") {
-      const reading = this.#pasteReading(raw);
+      // While a currency switch loads, an amount that reads both ways
+      // ("1,234") is kept as dropped and read as a paste when the lookup
+      // lands, as a paste then is (see pasteAmount).
+      // Into text typed before the switch, it is read now with the installed
+      // (previous) currency's separator, as such a paste is.
+      const pendingBothWays = this.#currencyPending() && !this.lookupFailed && this.#pasteReadsBothWays(raw);
+      const intoOldText = event.target.value.trim() !== "" && !this.#editedSinceSwitch();
+      if (pendingBothWays && !intoOldText) {
+        this.droppedAmount = { raw, before: event.target.value, keep: true };
+        return;
+      }
+      const reading = this.#pasteReading(raw, pendingBothWays ? this.separatorValue : this.#pasteSeparator());
       if (reading) {
         this.droppedAmount = {
           raw,
@@ -282,6 +377,10 @@ export default class extends Controller {
     const input = this.amountTarget;
     const dropped = this.droppedAmount;
     this.droppedAmount = undefined;
+    if (dropped?.keep) {
+      this.#keepDropForLookup(dropped, event);
+      return;
+    }
     if (dropped && this.#replaceDroppedAmount(dropped)) return;
     const normalized = normalizeOperators(input.value);
     if (normalized === input.value) return;
@@ -306,12 +405,57 @@ export default class extends Controller {
 
   updateAmount(currency) {
     const requestId = ++this.requestSequence;
+    // A submit that waited for the previous lookup was for the form as it was
+    // then; a new switch (another currency, or an account's) supersedes it.
+    this.submitAwaitingLookup = false;
+    // A second switch before the first lookup lands keeps the first snapshot:
+    // text typed since then was typed for a new currency all the same. The
+    // snapshot keeps how the text was read when the switch began: after a
+    // failed lookup that is the unhinted reading of text typed since, not the
+    // still-installed currency's.
+    if (!this.switchUnsettled) {
+      // Only text typed after a failed lookup was read without the installed
+      // currency's rules; anything else was read with them. Checked before the
+      // snapshot moves, since it compares with the previous switch's text.
+      // Text left as it was keeps the reading it had at the previous switch
+      // (unhinted after a failed lookup, through any number of them), until
+      // a lookup lands and reformats it.
+      if (this.#editedSinceSwitch()) {
+        this.readAtSwitch = this.lookupFailed ? { precision: null, delimiter: "" } : undefined;
+      }
+      this.textAtSwitch = this.amountTarget.value;
+    }
+    this.lookupFailed = false;
+    this.switchUnsettled = true;
+    // Text typed while the lookup is out waits for it (see updateValidity);
+    // a lookup that hangs is given up after a while, like one that fails,
+    // so the field never stays blocked.
+    clearTimeout(this.lookupTimer);
+    this.lookupTimer = setTimeout(() => {
+      if (requestId !== this.requestSequence || !this.switchUnsettled) return;
+      this.lookupFailed = true;
+      this.#settleTypedText();
+    }, LOOKUP_PATIENCE_MS);
     new CurrenciesService().get(currency).then((currencyData) => {
       if (requestId !== this.requestSequence) return;
+      clearTimeout(this.lookupTimer);
+      this.switchUnsettled = false;
+      // A lookup that lands after it was given up (LOOKUP_PATIENCE_MS) has
+      // not failed: the next switch reads text typed since with its rules.
+      this.lookupFailed = false;
+      const pasted = this.#pasteAwaitingLookup();
+      const keptRanges = pasted ? this.#keptRanges() : [];
+      this.pastedDuringSwitch = undefined;
 
-      // The text was typed for the previous currency, so read it with that
-      // currency's precision before the step below switches it.
-      const typedPrecision = this.#fieldPrecision();
+      // Text already there was typed for the previous currency, so it is read
+      // with that currency's rules. Text edited while the lookup was pending
+      // was typed for the new currency and is read with the new rules, so
+      // "1.234" typed after switching JPY to USD is not taken as 1234.
+      const typedForNewCurrency = this.#editedSinceSwitch();
+      const previousPrecision = this.#fieldPrecision();
+      const typedDelimiter = typedForNewCurrency
+        ? (currencyData.delimiter ?? "")
+        : (this.readAtSwitch?.delimiter ?? this.delimiterValue);
 
       this.amountTarget.step =
         this.hasStepValue &&
@@ -320,15 +464,53 @@ export default class extends Controller {
           ? this.stepValue
           : currencyData.step;
 
+      // A paste kept inside an expression: its own text is read as a paste
+      // with the new currency's separator and precision (set just above), as
+      // pasteAmount would after the lookup, and the whole text is then read
+      // as typed for that currency.
+      // From the last to the first, so each range still holds its paste.
+      for (const range of keptRanges.toSorted((a, b) => b[0] - a[0])) this.#readKeptPaste(range, currencyData);
+      // Text only added to since the switch ("1,234+" typed in JPY, "100"
+      // after it) keeps its earlier operands' reading: they were typed for
+      // the previous currency.
+      if (typedForNewCurrency) {
+        this.#keepEarlierOperands(
+          {
+            precision: this.readAtSwitch ? this.readAtSwitch.precision : previousPrecision,
+            delimiter: this.readAtSwitch?.delimiter ?? this.delimiterValue,
+          },
+          currencyData.separator,
+        );
+      }
+
+      const typedPrecision = typedForNewCurrency
+        ? this.#fieldPrecision()
+        : this.readAtSwitch
+          ? this.readAtSwitch.precision
+          : previousPrecision;
       const rawValue = this.amountTarget.value.trim();
       if (rawValue !== "") {
         const wasUnread = this.#isUnreadAfterCurrencySwitch();
-        const parsedAmount = wasUnread
-          ? null
-          : evaluateAmountExpression(rawValue, {
-              precision: typedPrecision,
-              delimiter: this.delimiterValue,
-            });
+        let parsedAmount = null;
+        let pastedText = null;
+        let pastedDecimal = null;
+        if (pasted && keptRanges.length === 0) {
+          // The step above is the new currency's, so this reads the paste as
+          // a paste after the lookup would: "1,234" is 1234 in CLP.
+          const read = readAmountPaste(rawValue, {
+            separator: currencyData.separator,
+            precision: this.#fieldPrecision(),
+            read: { precision: this.#fieldPrecision(), delimiter: currencyData.delimiter ?? "" },
+          });
+          parsedAmount = read?.value ?? null;
+          pastedText = read?.text ?? null;
+          pastedDecimal = read?.decimal ?? null;
+        } else if (!wasUnread) {
+          parsedAmount = evaluateAmountExpression(rawValue, {
+            precision: typedPrecision,
+            delimiter: typedDelimiter,
+          });
+        }
         // Text a whole-number currency rejected but read as grouping stays
         // flagged until it is edited. Read with the new currency's rules it
         // would become valid with another meaning: "150.000*12" is rejected
@@ -344,10 +526,15 @@ export default class extends Controller {
           // The field's own rule, with the new step set above: an unrounded
           // (step="any") field stays unrounded through a switch.
           const precision = this.#fieldPrecision();
-          this.amountTarget.value = formatAmountForDisplay(parsedAmount, precision, rawValue, {
-            precision: typedPrecision,
-            delimiter: this.delimiterValue,
-          });
+          // A paste is written as a plain number rounded on its own digits,
+          // as pasteAmount does; typed text keeps its comma or dot.
+          this.amountTarget.value =
+            pastedText !== null
+              ? this.#withDecimal(decimalOutputText(pastedText, precision), pastedDecimal)
+              : formatAmountForDisplay(parsedAmount, precision, pasted ? undefined : rawValue, {
+                  precision: typedPrecision,
+                  delimiter: typedDelimiter,
+                });
         }
       }
 
@@ -358,16 +545,94 @@ export default class extends Controller {
       // The new currency's step can change the rounding the bounds are
       // checked against, and assigning .value above fires no "input".
       this.updateValidity();
+      // Assigning .value fires no "input" either, so controllers that derive
+      // numbers from this amount hear about the new text and step here.
+      this.dispatch("reformatted");
+      // Only now, with derived numbers (a calculated rate) up to date.
+      this.#sendWaitingSubmit();
+      // The text now carries the landed currency's reading.
+      this.readAtSwitch = undefined;
       this.#rerenderAfterSwitch();
       this.#renderCalculator();
     }).catch(() => {
       // Catch prevents Unhandled Promise Rejection for network failures.
-      // The text keeps the previous currency's reading; render it again so
-      // the preview and hint still match what the field will submit.
+      // The text keeps the previous currency's reading; it is rendered again
+      // below so the preview and hint match what the field will submit.
       if (requestId !== this.requestSequence) return;
-      this.updateValidity();
+      this.switchUnsettled = false;
+      // A kept paste still has no reading, so it stays invalid until edited;
+      // a later paste is read at once with the unhinted rules (pasteAmount).
+      clearTimeout(this.lookupTimer);
+      this.lookupFailed = true;
+      // Text typed while it loaded is now read with the unhinted rules.
+      this.#settleTypedText();
       this.#rerenderAfterSwitch();
     });
+  }
+
+  // Checks the amount again once a currency lookup is over, and sends a
+  // submit that only waited for it (an auto-saving field, or Enter pressed
+  // while it loaded), so that edit is not lost.
+  #settleTypedText() {
+    this.updateValidity();
+    this.#sendWaitingSubmit();
+  }
+
+  #sendWaitingSubmit() {
+    if (!this.submitAwaitingLookup) return;
+
+    this.submitAwaitingLookup = false;
+    // Sent only for the form as the user submitted it: another account or
+    // field chosen since needs a submit of its own.
+    if (this.formChangedSinceSubmit) return;
+    if (this.amountTarget.checkValidity()) this.form?.requestSubmit();
+  }
+
+  // Marks a submit attempt of the form until its own event is over: a
+  // requestSubmit(), a click on a submit button, or Enter in one of its
+  // fields (implicit submission). The browser validates, and fires
+  // "invalid", within that event.
+  noteSubmitAttempt(event) {
+    if (event.type === "click") {
+      const submitter = event.target.closest?.("button, input");
+      if (!submitter || submitter.type !== "submit" || submitter.form !== this.form) return;
+    } else if (event.type === "keydown") {
+      if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+    }
+    this.submitAttempting = true;
+    clearTimeout(this.submitAttemptTimer);
+    this.submitAttemptTimer = setTimeout(() => {
+      this.submitAttempting = false;
+    }, 0);
+  }
+
+  // The browser refused a submit; if only because typed text waits for the
+  // currency lookup, it is sent once that lands (see #settleTypedText). An
+  // "invalid" outside a submit attempt is a validity check, not a submit.
+  noteRefusedSubmit() {
+    if (!this.submitAttempting || !this.#typedAwaitingLookup()) return;
+    this.submitAwaitingLookup = true;
+    this.formChangedSinceSubmit = false;
+    this.valuesAtSubmit = new Map(
+      Array.from(this.form?.elements ?? []).map((element) => [element, this.#fieldValue(element)]),
+    );
+  }
+
+  #fieldValue(element) {
+    return ["checkbox", "radio"].includes(element.type) ? element.checked : element.value;
+  }
+
+  // An edit of another of the form's fields (an "input" or "change" that
+  // leaves it different from when the submit was refused: typed, or
+  // announced by a picker, as an account choice is) while a submit waits for
+  // the lookup cancels that submit. Values scripts set without one (an
+  // exchange-rate quote, a rate worked out from the amount) do not.
+  noteFormEdit(event) {
+    if (!this.submitAwaitingLookup || event.target === this.amountTarget || event.moneyFieldLeft) return;
+    // The browser's own "change" for text typed before the submit comes
+    // when the submit moves focus away from it: the value is the same.
+    if (event.target.form && this.valuesAtSubmit?.get(event.target) === this.#fieldValue(event.target)) return;
+    this.formChangedSinceSubmit = true;
   }
 
   // Number inputs silently reject pasted formatted values ("20,000 ",
@@ -378,11 +643,18 @@ export default class extends Controller {
   // that read both ways, so "1,234" in a euro field is 1.234, not 1234.
   pasteAmount(event) {
     const text = (event.clipboardData || window.clipboardData)?.getData("text") ?? "";
-    const reading = this.#pasteReading(text);
-    if (reading === null) return;
-    const { pasted, precision, read } = reading;
-
-    event.preventDefault();
+    const pending = this.#currencyPending();
+    // While a currency switch is loading, a paste that reads differently
+    // with a dot or a comma decimal ("1,234") is kept as pasted text, so the
+    // lookup reads it as a paste with the new currency's separator when it
+    // lands (see updateAmount). Until then, or until it is edited if that
+    // lookup fails, the field is invalid (see updateValidity). A paste into
+    // an expression or after a sign typed before the switch ("100-|") goes in
+    // at the caret now, read with the previous currency's separator (still the
+    // installed one, as for the text typed there). Into text typed since the
+    // switch ("-|"), which is the new currency's, it goes in as pasted and
+    // waits the same way: only its own text is read when the lookup lands, so
+    // the expression around it is kept.
     const input = this.amountTarget;
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? input.value.length;
@@ -395,6 +667,35 @@ export default class extends Controller {
     const replacesAll =
       (start === 0 && end === input.value.length) ||
       (!this.#holdsExpression(input.value) && !afterOperator);
+    const typedSinceSwitch = this.#editedSinceSwitch();
+    if (pending && !this.lookupFailed && (replacesAll || typedSinceSwitch) && this.#pasteReadsBothWays(text)) {
+      event.preventDefault();
+      const kept = text.trim();
+      if (replacesAll) {
+        input.value = kept;
+      } else {
+        input.setRangeText(kept, start, end, "end");
+      }
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      // Set after the "input" above, which follows the pastes held before
+      // this one (see #followKeptPaste); this one is held with them.
+      const held = replacesAll ? [] : [...(this.#pasteAwaitingLookup() ? this.#keptRanges() : []), [start, start + kept.length]];
+      this.pastedDuringSwitch = input.value;
+      this.#setKeptRanges(held);
+      this.updateValidity();
+      return;
+    }
+    // While a switch loads, a paste into an expression typed before it is
+    // read with the previous currency's separator, still the installed one;
+    // once that lookup has failed, with the unhinted rules, as any new paste
+    // is.
+    const reading = this.#pasteReading(
+      text,
+      pending && !this.lookupFailed && !replacesAll ? this.separatorValue : this.#pasteSeparator(),
+    );
+    if (reading === null) return;
+
+    event.preventDefault();
     if (!replacesAll) {
       const number = this.#caretText(this.#pastedNumber(reading, text, false), text, input.value, start, end);
       if (number === null) {
@@ -428,6 +729,9 @@ export default class extends Controller {
     if (typeof raw !== "string" || raw.trim() === "") return;
 
     if (this.#isUnreadAfterCurrencySwitch()) return;
+    // The new currency's lookup reformats the text when it lands; rounding
+    // it now would use the previous currency's precision.
+    if (this.#currencyPending()) return;
 
     const precision = this.#fieldPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
@@ -438,11 +742,33 @@ export default class extends Controller {
       return;
     }
 
-    this.amountTarget.value = formatAmountForDisplay(result, precision, raw, this.#readOptions());
+    const formatted = formatAmountForDisplay(result, precision, raw, this.#readOptions());
+    // Leaving a field without editing it is not a change: an auto-submitting
+    // field listening for "change" must not save on a plain blur. A paste
+    // left its change for this blur (see pasteAmount), so that one is sent.
+    if (formatted === raw) {
+      if (this.pastedSinceChange) {
+        this.pastedSinceChange = false;
+        this.#announceLeftText("change");
+      }
+      return;
+    }
 
     this.pastedSinceChange = false;
-    this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
-    this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    this.amountTarget.value = formatted;
+    this.#announceLeftText("input");
+    this.#announceLeftText("change");
+  }
+
+  // The events leaving the field sends for text it already held (written out
+  // in full, or a paste's deferred change). They are marked, so another money
+  // field's submit waiting for its lookup (see noteFormEdit) does not take
+  // them for an edit made after it: leaving this field is what a submit
+  // attempt does first.
+  #announceLeftText(type) {
+    const event = new Event(type, { bubbles: true });
+    event.moneyFieldLeft = true;
+    this.amountTarget.dispatchEvent(event);
   }
 
   // iOS/Android's decimal keypad (inputmode="decimal") has no +/-/*/÷ keys,
@@ -552,7 +878,7 @@ export default class extends Controller {
       if (result === null) {
         hint ||= this.#unfinishedHint(typed) || this.invalidExpressionHintValue;
       } else if (isAmountExpression(typed)) {
-        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), typed, this.#readOptions())}`;
+        text = `= ${formatAmountForDisplay(result, this.#submitPrecision(), typed, this.#readOptions())}`;
       }
     } else {
       // An expression still being typed ("12+4+", "12+4,", "2*(3+4") shows the
@@ -563,7 +889,7 @@ export default class extends Controller {
       if (result === null) {
         hint ||= this.invalidExpressionHintValue;
       } else if (result !== undefined && isAmountExpression(raw)) {
-        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw, this.#readOptions())}`;
+        text = `= ${formatAmountForDisplay(result, this.#submitPrecision(), raw, this.#readOptions())}`;
       }
     }
     // Both are live regions: written only when they change, so a screen
@@ -750,19 +1076,40 @@ export default class extends Controller {
   // here, without touching what's still on screen.
   canonicalizeForSubmit(event) {
     if (!this.hasAmountTarget || this.amountTarget.disabled) return;
+    // An unnamed field (a helper input such as the exchange-rate tab's
+    // destination amount) isn't part of the submitted data.
+    if (!this.amountTarget.name) return;
 
+    const canonical = this.#submittedText();
+    if (canonical === null) return;
+
+    event.formData.set(this.amountTarget.name, canonical);
+  }
+
+  // The amount this field submits as a number, or null when the text is
+  // blank or not an amount. Controllers that derive numbers from the field
+  // (the exchange-rate tabs) read it here, so they match what is sent.
+  submittedAmount() {
+    const canonical = this.#submittedText();
+    return canonical === null ? null : Number(canonical);
+  }
+
+  #submittedText() {
     const raw = this.amountTarget.value;
-    if (typeof raw !== "string" || raw.trim() === "") return;
+    if (typeof raw !== "string" || raw.trim() === "") return null;
 
-    if (this.#isUnreadAfterCurrencySwitch()) return;
+    if (this.#isUnreadAfterCurrencySwitch()) return null;
 
-    const precision = this.#fieldPrecision();
+    // A paste kept for the pending lookup has no reading yet (see
+    // updateValidity, which holds the submit until it lands or is edited).
+    if (this.#pasteAwaitingLookup()) return null;
+
+    const precision = this.#submitPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
-    if (result === null) return;
+    if (result === null) return null;
 
     // The same text the bound check and the preview use (submittedAmountText).
-    const canonical = submittedAmountText(result, precision, raw, this.#readOptions());
-    event.formData.set(this.amountTarget.name, canonical);
+    return submittedAmountText(result, precision, raw, this.#readOptions());
   }
 
   // The separator belongs to the currency it was rendered or last fetched for.
@@ -770,21 +1117,270 @@ export default class extends Controller {
   // is not the selected currency, so the paste falls back to the unhinted
   // heuristic instead of settling it with another currency's separator.
   #pasteSeparator() {
-    const picker = this.hasCurrencyTarget
-      ? this.currencyTarget
-      : this.#currencySourceElement();
-    if (picker && picker.value !== this.separatorCurrencyValue) {
-      return undefined;
-    }
+    if (this.#currencyPending()) return undefined;
 
     return this.separatorValue;
   }
 
   // How typed text is read: the field's precision and its currency's
   // thousands delimiter, which a decimal factor in a whole-number field
-  // cannot use (see evaluateAmountExpression).
+  // cannot use (see evaluateAmountExpression). Text edited while a currency
+  // switch is loading was typed for the new currency, whose rules are not
+  // known yet, so it is read as a plain decimal rather than by the previous
+  // currency's grouping rules ("1,234" after JPY to USD is not 1234).
+  // While a currency switch is still loading, the installed precision is
+  // the previous currency's; the amount is then submitted (and its bounds
+  // checked) unrounded rather than rounded to it.
+  #submitPrecision() {
+    return this.#currencyPending() ? null : this.#fieldPrecision();
+  }
+
   #readOptions() {
+    if (this.#currencyPending() && this.#editedSinceSwitch()) {
+      return { precision: null, delimiter: "" };
+    }
     return { precision: this.#fieldPrecision(), delimiter: this.delimiterValue };
+  }
+
+  #pasteReadsBothWays(text) {
+    const withDot = parseAmountPaste(text, { separator: ".", precision: null });
+    const withComma = parseAmountPaste(text, { separator: ",", precision: null });
+    return withDot !== withComma;
+  }
+
+  // The text when the pending currency switch began (see updateAmount),
+  // stored on the amount input like pastedDuringSwitch, so a restored copy
+  // of the page still tells text typed for the new currency from older text.
+  get textAtSwitch() {
+    return this.amountTarget.dataset.textAtSwitch;
+  }
+
+  set textAtSwitch(text) {
+    // A new snapshot starts with no edit since it (see #editedSinceSwitch).
+    delete this.amountTarget.dataset.editedSinceSwitch;
+    delete this.amountTarget.dataset.earlierTextEdited;
+    this.amountTarget.dataset.textBeforeEdit = text ?? "";
+    if (text === undefined) {
+      delete this.amountTarget.dataset.textAtSwitch;
+    } else {
+      this.amountTarget.dataset.textAtSwitch = text;
+    }
+  }
+
+  // A paste kept for a pending lookup (see pasteAmount), stored on the
+  // amount input like unreadText, so a restored copy of the page keeps it.
+  get pastedDuringSwitch() {
+    return this.amountTarget.dataset.pastedDuringSwitch;
+  }
+
+  set pastedDuringSwitch(text) {
+    if (text === undefined) {
+      delete this.amountTarget.dataset.pastedDuringSwitch;
+      delete this.amountTarget.dataset.pastedRange;
+    } else {
+      this.amountTarget.dataset.pastedDuringSwitch = text;
+    }
+  }
+
+  // Replaces a paste kept inside an expression (its "start,end" in the text)
+  // with its reading as a paste in the looked-up currency.
+  #readKeptPaste([start, end], currencyData) {
+    const input = this.amountTarget;
+    const raw = input.value.slice(start, end);
+    const precision = this.#fieldPrecision();
+    const read = { precision, delimiter: currencyData.delimiter ?? "" };
+    const pasted = readAmountPaste(raw, { separator: currencyData.separator, precision, read });
+    if (pasted === null) return;
+    // Put in as pasteAmount puts a paste at the caret: an explicit "+" kept
+    // as the operator, and left as pasted if it would not read there.
+    const number = this.#caretText(this.#pastedNumber({ pasted, precision, read }, raw, false), raw, input.value, start, end);
+    if (number === null) return;
+    input.setRangeText(number, start, end, "end");
+  }
+
+  // True while the field holds a paste kept for the pending lookup.
+  #pasteAwaitingLookup() {
+    return (
+      this.pastedDuringSwitch !== undefined &&
+      this.amountTarget.value === this.pastedDuringSwitch
+    );
+  }
+
+  // True while text typed since a currency switch waits for its lookup.
+  #typedAwaitingLookup() {
+    return this.#currencyPending() && this.#editedSinceSwitch() && !this.lookupFailed;
+  }
+
+  // True when the text was edited after the last currency switch started,
+  // even back to the same text ("1.23" selected and typed again).
+  #editedSinceSwitch() {
+    return (
+      this.textAtSwitch !== undefined &&
+      (this.amountTarget.value !== this.textAtSwitch || "editedSinceSwitch" in this.amountTarget.dataset)
+    );
+  }
+
+  // After an edit, keeps a paste held inside an expression for the lookup
+  // (see pasteAmount) when the edit left the pasted number as it was
+  // ("100+1,234" with "+2" typed after it), moving its place with the text
+  // around it; an edit of the number itself, or of a paste that was the
+  // whole amount, makes it typed text.
+  #followKeptPaste() {
+    const kept = this.pastedDuringSwitch;
+    const ranges = this.#keptRanges();
+    this.pastedDuringSwitch = undefined;
+    if (kept === undefined || ranges.length === 0) return;
+
+    const value = this.amountTarget.value;
+    let same = 0;
+    while (same < kept.length && kept[same] === value[same]) same++;
+    let sameEnd = 0;
+    while (
+      sameEnd < kept.length - same &&
+      sameEnd < value.length - same &&
+      kept[kept.length - 1 - sameEnd] === value[value.length - 1 - sameEnd]
+    ) {
+      sameEnd++;
+    }
+    // Each held paste the edit left alone is kept, moved with the text.
+    const followed = ranges.flatMap(([start, end]) => {
+      let moved;
+      if (kept.length - sameEnd <= start) {
+        moved = start + value.length - kept.length;
+      } else if (same >= end) {
+        moved = start;
+      } else {
+        return [];
+      }
+      const movedEnd = moved + end - start;
+      // Still the same number, not joined to digits typed next to it.
+      if (value.slice(moved, movedEnd) !== kept.slice(start, end)) return [];
+      if (/[\d.,]/.test(value[moved - 1] ?? "") || /[\d.,]/.test(value[movedEnd] ?? "")) return [];
+      return [[moved, movedEnd]];
+    });
+    if (followed.length === 0) return;
+
+    this.pastedDuringSwitch = value;
+    this.#setKeptRanges(followed);
+  }
+
+  // When the text is the switch's text with more added after it, writes the
+  // amounts already in that earlier text (those added or subtracted, not a
+  // factor of * or /, which is never grouping) as the plain numbers the
+  // previous currency read them as, with the new currency's decimal
+  // separator, so the new currency's rules read them the same: "1,234+100"
+  // from JPY to USD is 1234+100, not 1.234+100. A number the added text
+  // continues ("1,23" + "4") is the new currency's.
+  #keepEarlierOperands(read, separator) {
+    const earlier = this.textAtSwitch;
+    const value = this.amountTarget.value;
+    if (!earlier || !value.startsWith(earlier) || value === earlier) return;
+    // Retyped, not added to: "1,234+100" typed over "1,234+" is the new
+    // currency's text throughout.
+    if ("earlierTextEdited" in this.amountTarget.dataset) return;
+
+    const continued = /[\d.,]$/.test(earlier) && /^[\d.,]/.test(value.slice(earlier.length));
+    // Read against the whole text: a bracket the earlier text opened can
+    // close in what was added, and make its contents a factor.
+    const normalized = normalizeOperators(value);
+    let rewritten = "";
+    let last = 0;
+    for (const match of earlier.matchAll(/\d[\d.,]*/g)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      const factor = this.#isFactorAt(normalized, start, end);
+      const plain = factor || (continued && end === earlier.length) ? null : exactAmountText(match[0], read);
+      rewritten += earlier.slice(last, start) + (plain === null ? match[0] : separator === "," ? plain.replace(".", ",") : plain);
+      last = end;
+    }
+    rewritten += earlier.slice(last);
+    if (rewritten !== earlier) this.amountTarget.value = rewritten + value.slice(earlier.length);
+  }
+
+  // Notes an edit that changed the text the pending switch began with, not
+  // only text after it (see #keepEarlierOperands): its first change is
+  // before the end of that text.
+  #noteEarlierTextEdit() {
+    const dataset = this.amountTarget.dataset;
+    const previous = dataset.textBeforeEdit ?? "";
+    const value = this.amountTarget.value;
+    let same = 0;
+    while (same < previous.length && previous[same] === value[same]) same++;
+    if (same < this.textAtSwitch.length) dataset.earlierTextEdited = "";
+    dataset.textBeforeEdit = value;
+  }
+
+  // Whether the number at start..end of the (normalized) text is a factor:
+  // next to * or /, or inside brackets that are ("(150.000)*12"), as the
+  // evaluator reads factors.
+  #isFactorAt(text, start, end) {
+    // Signs before the number or bracket ("2*+1,234", "2*-(3)") are skipped,
+    // as the evaluator reads them as part of the factor.
+    const touchesFactor = (from, to) =>
+      /[*/]$/.test(this.#withoutSigns(text.slice(0, from))) ||
+      /[*/]/.test(text.slice(to).replace(/^\s+/, "").slice(0, 1));
+    if (touchesFactor(start, end)) return true;
+    // Each bracket around the number, from the innermost out.
+    let open = start;
+    let close = end;
+    for (;;) {
+      open = this.#openingBracketBefore(text, open);
+      if (open === -1) return false;
+      close = this.#closingBracketFrom(text, close);
+      if (touchesFactor(open, close === -1 ? text.length : close + 1)) return true;
+      if (close === -1) return false;
+      close += 1;
+    }
+  }
+
+  // Text before a number without the signs (unary + or -) that end it: a
+  // sign follows the start, an operator or "(", a binary operator does not.
+  #withoutSigns(before) {
+    let text = before.replace(/\s+$/, "");
+    while (/(^|[+\-*/(])\s*[+-]$/.test(text)) text = text.slice(0, -1).replace(/\s+$/, "");
+    return text;
+  }
+
+  // The "(" that encloses position `from`, or -1.
+  #openingBracketBefore(text, from) {
+    let depth = 0;
+    for (let index = from - 1; index >= 0; index--) {
+      if (text[index] === ")") depth++;
+      else if (text[index] === "(") {
+        if (depth === 0) return index;
+        depth--;
+      }
+    }
+    return -1;
+  }
+
+  // The ")" that closes the bracket enclosing position `from`, or -1 while
+  // it is still open.
+  #closingBracketFrom(text, from) {
+    let depth = 0;
+    for (let index = from; index < text.length; index++) {
+      if (text[index] === "(") depth++;
+      else if (text[index] === ")") {
+        if (depth === 0) return index;
+        depth--;
+      }
+    }
+    return -1;
+  }
+
+  // Where the pastes held inside an expression for the lookup are in the
+  // text ("start,end;start,end"); none for a paste that is the whole amount.
+  #keptRanges() {
+    const ranges = this.amountTarget.dataset.pastedRange;
+    return ranges ? ranges.split(";").map((range) => range.split(",").map(Number)) : [];
+  }
+
+  #setKeptRanges(ranges) {
+    if (ranges.length === 0) {
+      delete this.amountTarget.dataset.pastedRange;
+    } else {
+      this.amountTarget.dataset.pastedRange = ranges.map((range) => range.join(",")).join(";");
+    }
   }
 
   // The text a currency switch could not read (see updateAmount), kept on the
@@ -867,6 +1463,15 @@ export default class extends Controller {
     return this.form?.querySelector(this.currencySourceValue) ?? null;
   }
 
+  // True while the picked currency's lookup has not landed, so the step and
+  // separator still belong to the previous currency.
+  #currencyPending() {
+    const picker = this.hasCurrencyTarget
+      ? this.currencyTarget
+      : this.#currencySourceElement();
+    return Boolean(picker && picker.value !== this.separatorCurrencyValue);
+  }
+
   // The amount input's step already carries the selected currency's precision,
   // rendered server-side and refreshed by updateAmount, so it tracks the live
   // currency selection without a second lookup. BTC's step arrives as
@@ -888,10 +1493,12 @@ export default class extends Controller {
 
   // How pasted (or dropped) text reads as an amount in this field, or null
   // when it is not one.
-  #pasteReading(text) {
-    const precision = this.#fieldPrecision();
+  // While a currency switch loads, the precision installed is the previous
+  // currency's, so the amount is left unrounded until the lookup lands.
+  #pasteReading(text, separator = this.#pasteSeparator()) {
+    const precision = this.#currencyPending() ? null : this.#fieldPrecision();
     const read = this.#readOptions();
-    const pasted = readAmountPaste(text, { separator: this.#pasteSeparator(), precision, read });
+    const pasted = readAmountPaste(text, { separator, precision, read });
     return pasted === null ? null : { pasted, precision, read };
   }
 
@@ -934,14 +1541,7 @@ export default class extends Controller {
   // found as dropped (the browser changed it, or moved text within the field).
   #replaceDroppedAmount({ raw, before, atCaret, whole: wholeText }) {
     const input = this.amountTarget;
-    const after = input.value;
-    if (after.length !== before.length + raw.length) return false;
-    // The browser leaves the dropped text selected or the cursor after it;
-    // any other place it fits is the same text.
-    const fits = (at) =>
-      at >= 0 && after.slice(at, at + raw.length) === raw && after.slice(0, at) + after.slice(at + raw.length) === before;
-    const caret = (input.selectionEnd ?? after.length) - raw.length;
-    const start = fits(caret) ? caret : [...Array(before.length + 1).keys()].find(fits);
+    const start = this.#droppedAt(raw, before);
     if (start === undefined) return false;
     // Into an empty field the drop is the whole amount, as a paste there is.
     if (before.trim() === "") {
@@ -962,6 +1562,41 @@ export default class extends Controller {
     return true;
   }
 
+  // Where the browser put dropped text, found by comparing the field with
+  // its text before the drop; undefined when it is not there as dropped.
+  #droppedAt(raw, before) {
+    const after = this.amountTarget.value;
+    if (after.length !== before.length + raw.length) return undefined;
+    // The browser leaves the dropped text selected or the cursor after it;
+    // any other place it fits is the same text.
+    const fits = (at) =>
+      at >= 0 && after.slice(at, at + raw.length) === raw && after.slice(0, at) + after.slice(at + raw.length) === before;
+    const caret = (this.amountTarget.selectionEnd ?? after.length) - raw.length;
+    return fits(caret) ? caret : [...Array(before.length + 1).keys()].find(fits);
+  }
+
+  // A drop kept for the pending lookup, as pasteAmount keeps a paste: the
+  // whole amount when dropped into an empty field, else its place in the
+  // text, read as a paste when the lookup lands (see #readKeptPaste).
+  #keepDropForLookup({ raw, before }, event) {
+    const start = this.#droppedAt(raw, before);
+    if (start === undefined) return;
+    if (before.trim() === "") {
+      this.amountTarget.value = raw.trim();
+      this.pastedDuringSwitch = this.amountTarget.value;
+      this.#setKeptRanges([]);
+    } else {
+      // Pastes held before this drop move with the text it went into.
+      this.#followKeptPaste();
+      const held = this.#pasteAwaitingLookup() ? this.#keptRanges() : [];
+      this.pastedDuringSwitch = this.amountTarget.value;
+      this.#setKeptRanges([...held, [start, start + raw.length]]);
+    }
+    // The drop's own "input" is still on its way to updateValidity, which
+    // would clear the kept text as an edit.
+    this.keptDropEvent = event;
+  }
+
   #withDecimal(text, decimal) {
     return decimal === "," ? text.replace(".", ",") : text;
   }
@@ -973,6 +1608,17 @@ export default class extends Controller {
       return this.precisionValue;
     }
 
-    return precisionFromStep(this.amountTarget.step);
+    return this.#withMinPrecision(precisionFromStep(this.amountTarget.step));
+  }
+
+  // A minimum precision (a saved amount's decimals) stays in force whatever
+  // currency the field follows, which still adds its own decimals on top.
+  // The server renders the field by the same rule
+  // (ApplicationHelper#money_field_display_precision).
+  #withMinPrecision(precision) {
+    if (precision === null || precision === undefined) return precision;
+    if (!this.hasMinPrecisionValue || !Number.isInteger(this.minPrecisionValue)) return precision;
+
+    return Math.max(precision, this.minPrecisionValue);
   }
 }

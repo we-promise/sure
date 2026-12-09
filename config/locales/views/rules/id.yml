@@ -213,6 +213,8 @@ id:
         label: "Detail tambahan (key=value)"
   rule:
     conditions:
+      amount_value:
+        label: Jumlah
       condition_group:
         and_prefix: dan
         match: cocok
