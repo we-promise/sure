@@ -199,6 +199,24 @@ class Rule::RegexExecutionTest < ActiveSupport::TestCase
     assert_equal 0, Rule.total_affected_resource_count([ rule ])
   end
 
+  # A pattern saved while the probe was too busy can still be rejected by
+  # Postgres when the confirmation page counts its matches.
+  test "the confirmation counts are 0 rather than an error when a stored pattern is invalid" do
+    Rule::SafeRegex.stubs(:error_for).returns(nil)
+    rule = regex_rule("(")
+
+    assert_equal 0, rule.affected_resource_count
+    assert_equal 0, Rule.total_affected_resource_count([ rule ])
+  end
+
+  test "confirmation counts do not swallow unrelated database errors" do
+    rule = regex_rule("amzn")
+    Rule::SafeRegex.stubs(:with_timeout).raises(ActiveRecord::StatementInvalid.new("connection lost"))
+
+    assert_raises(ActiveRecord::StatementInvalid) { rule.affected_resource_count }
+    assert_raises(ActiveRecord::StatementInvalid) { Rule.total_affected_resource_count([ rule ]) }
+  end
+
   test "ApplyAllRulesJob carries on with the next rule after one times out" do
     slow = regex_rule("amzn", name: "slow")
     fine = Rule.create!(

@@ -10,7 +10,7 @@
 # * patterns Postgres will not compile (`parentheses () not balanced`,
 #   `regular expression is too complex`) only fail when a query runs them, which
 #   would put a saved, active rule into a failing state on every sync. They are
-#   probed once, at save. The pattern must be one the database can store:
+#   probed at save. The pattern must be one the database can store:
 #   Rule::Condition leaves a null byte or malformed UTF-8 to
 #   DatabaseTextValidator and never probes it.
 #
@@ -31,7 +31,7 @@ class Rule::SafeRegex
 
   # @param pattern [String, nil] the pattern a user wrote
   # @return [Symbol, nil] nil when safe, otherwise one of :blank, :too_long,
-  #   :backreference, :invalid, :too_complex
+  #   :backreference, :invalid
   def self.error_for(pattern)
     new(pattern).error
   end
@@ -84,21 +84,35 @@ class Rule::SafeRegex
     end
 
     # Postgres compiles the pattern before it looks at the subject, so an empty
-    # subject is enough to surface a pattern it rejects.
+    # subject is enough to surface a pattern it rejects. A timeout only means a
+    # busy database, not a complex pattern: retry once with a larger budget and
+    # leave the pattern unchecked if the database is still too busy, rather
+    # than blocking the save with a false "too complex" error.
     def compile_error
-      self.class.with_timeout(PROBE_TIMEOUT_MS) do
+      [ PROBE_TIMEOUT_MS, PROBE_TIMEOUT_MS * 3 ].each do |timeout|
+        begin
+          probe(timeout)
+          return nil
+        rescue TimeoutError
+          next
+        rescue ActiveRecord::StatementInvalid => e
+          # Only Postgres' own verdict on the pattern (SQLSTATE 2201B) is a bad pattern;
+          # a lost connection or an aborted transaction is not the user's mistake.
+          raise unless e.cause.is_a?(PG::InvalidRegularExpression)
+
+          return :invalid
+        end
+      end
+
+      Rails.logger.warn "Rule::SafeRegex probe timed out; skipping compile check"
+      nil
+    end
+
+    def probe(milliseconds)
+      self.class.with_timeout(milliseconds) do
         ActiveRecord::Base.connection.select_value(
           ActiveRecord::Base.sanitize_sql_array([ "SELECT '' ~* ?", pattern ])
         )
       end
-      nil
-    rescue TimeoutError
-      :too_complex
-    rescue ActiveRecord::StatementInvalid => e
-      # Only Postgres' own verdict on the pattern (SQLSTATE 2201B) is a bad pattern;
-      # a lost connection or an aborted transaction is not the user's mistake.
-      raise unless e.cause.is_a?(PG::InvalidRegularExpression)
-
-      :invalid
     end
 end

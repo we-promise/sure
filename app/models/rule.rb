@@ -152,6 +152,12 @@ class Rule < ApplicationRecord
     matching_scope.count
   rescue Rule::SafeRegex::TimeoutError
     0
+  rescue ActiveRecord::StatementInvalid => e
+    # A pattern that could not be probed at save time can still be rejected by
+    # Postgres when the confirmation page counts its matches.
+    raise unless e.cause.is_a?(PG::InvalidRegularExpression)
+
+    0
   end
 
   # Whether the rule, as stored, has an email action. Read from the database,
@@ -293,6 +299,10 @@ class Rule < ApplicationRecord
     rules.each do |rule|
       transaction_ids.merge(rule.matching_scope.pluck(:id))
     rescue Rule::SafeRegex::TimeoutError
+      next
+    rescue ActiveRecord::StatementInvalid => e
+      raise unless e.cause.is_a?(PG::InvalidRegularExpression)
+
       next
     end
 
