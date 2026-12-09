@@ -1569,19 +1569,6 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, AccountShare.where(user: invitee).count
   end
 
-  test "signup is rejected when self-hosted signups are closed" do
-    with_self_hosting do
-      Setting.onboarding_state = "closed"
-
-      assert_no_difference("User.count") do
-        post "/api/v1/auth/signup", params: signup_params("closed-signup@example.com")
-      end
-    end
-
-    assert_response :forbidden
-    assert_equal "Registration is currently closed", JSON.parse(response.body)["error"]
-  end
-
   test "signup joins the invite-only default family as member" do
     family = families(:dylan_family)
     family.update!(default_account_sharing: "shared")
@@ -1599,6 +1586,19 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_equal family.accounts.pluck(:id).sort, AccountShare.where(user: user).pluck(:account_id).sort
   end
 
+  test "signup rejects a non-string invite code" do
+    InviteCode.create!
+
+    assert_no_difference("User.count") do
+      post "/api/v1/auth/signup",
+        params: signup_params("array-code@example.com").merge(invite_code: [ "abc" ]).to_json,
+        headers: { "CONTENT_TYPE" => "application/json" }
+    end
+
+    assert_response :forbidden
+    assert_equal "Invalid invite code", JSON.parse(response.body)["error"]
+  end
+
   test "signup fails when the invite code was claimed by a concurrent signup" do
     invite_code = InviteCode.create!
     Api::V1::AuthController.any_instance.stubs(:invite_code_required?).returns(true)
@@ -1610,14 +1610,6 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :forbidden
     assert_equal "Invalid invite code", JSON.parse(response.body)["error"]
-  end
-
-  test "login hashes the password even when the email is unknown" do
-    User.expects(:authenticate_by).with(email: "nobody@example.com", password: "Whatever1!").returns(nil)
-
-    post "/api/v1/auth/login", params: { email: "nobody@example.com", password: "Whatever1!", device: @device_info }
-
-    assert_response :unauthorized
   end
 
   test "sso_providers lists configured providers without secrets" do

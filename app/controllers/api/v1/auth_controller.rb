@@ -24,14 +24,16 @@ module Api
           return
         end
 
+        invite_code = params[:invite_code]
+
         # Check if invite code is required
-        if invite_code_required? && params[:invite_code].blank?
+        if invite_code_required? && invite_code.blank?
           render json: { error: "Invite code is required" }, status: :forbidden
           return
         end
 
-        # Validate invite code if provided
-        if params[:invite_code].present? && !InviteCode.exists?(token: params[:invite_code]&.downcase)
+        # Validate invite code if provided; only a string can match a code.
+        if invite_code.present? && !(invite_code.is_a?(String) && InviteCode.exists?(token: invite_code.downcase))
           render json: { error: "Invalid invite code" }, status: :forbidden
           return
         end
@@ -81,7 +83,7 @@ module Api
 
             # The code may have been claimed by a concurrent signup since the
             # check above; only the request that deletes it may proceed.
-            if params[:invite_code].present? && !InviteCode.claim!(params[:invite_code])
+            if invite_code.present? && !InviteCode.claim!(invite_code)
               render json: { error: "Invalid invite code" }, status: :forbidden
               raise ActiveRecord::Rollback
             end
