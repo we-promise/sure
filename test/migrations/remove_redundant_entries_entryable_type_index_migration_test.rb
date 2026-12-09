@@ -3,9 +3,9 @@
 require "test_helper"
 require Rails.root.join("db/migrate/20261209130000_remove_redundant_entries_entryable_type_index")
 
-# The single-column entryable_type index may only go once the composite
-# (entryable_type, entryable_id) index covers it, and a rollback has to leave a
-# usable index even after an interrupted concurrent build.
+# The single-column entryable_type index may only go once a valid composite
+# (entryable_type, entryable_id) index covers it, and neither direction may
+# accept an INVALID leftover of an interrupted concurrent build by name.
 class RemoveRedundantEntriesEntryableTypeIndexMigrationTest < ActiveSupport::TestCase
   # CONCURRENTLY can't run inside the transaction each test is otherwise
   # wrapped in. Every test leaves the schema as the migration's `up` does.
@@ -31,17 +31,29 @@ class RemoveRedundantEntriesEntryableTypeIndexMigrationTest < ActiveSupport::Tes
     assert valid_index?(MIGRATION::COVERING_INDEX_NAME)
   end
 
-  test "up keeps the type-only index while the composite index is invalid" do
+  test "up rebuilds an invalid composite index before dropping the type-only index" do
     run_migration(:down)
+    # The state an interrupted concurrent build leaves behind, which
+    # add_index's if_not_exists in 20261120050000 accepts by name.
     connection.execute(
       "UPDATE pg_index SET indisvalid = false " \
       "WHERE indexrelid = #{connection.quote(MIGRATION::COVERING_INDEX_NAME)}::regclass"
     )
 
-    error = assert_raises(StandardError) { run_migration(:up) }
+    run_migration(:up)
 
-    assert_match MIGRATION::COVERING_INDEX_NAME, error.message
-    assert valid_index?(MIGRATION::INDEX_NAME), "the type-only index must survive"
+    assert valid_index?(MIGRATION::COVERING_INDEX_NAME), "the invalid composite index was not rebuilt"
+    assert_not index_named?(MIGRATION::INDEX_NAME)
+  end
+
+  test "up rebuilds a missing composite index before dropping the type-only index" do
+    run_migration(:down)
+    connection.remove_index :entries, name: MIGRATION::COVERING_INDEX_NAME
+
+    run_migration(:up)
+
+    assert valid_index?(MIGRATION::COVERING_INDEX_NAME)
+    assert_not index_named?(MIGRATION::INDEX_NAME)
   end
 
   test "down rebuilds an invalid leftover of the type-only index" do
