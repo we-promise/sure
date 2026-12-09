@@ -98,7 +98,7 @@ class ReportsController < ApplicationController
   end
 
   def export_transactions
-    @period_type = params[:period_type]&.to_sym || :monthly
+    @period_type = requested_period_type
     @start_date = parse_date_param(:start_date) || default_start_date
     @end_date = parse_date_param(:end_date) || default_end_date
 
@@ -157,7 +157,7 @@ class ReportsController < ApplicationController
   end
 
   def picker
-    @period_type = params[:period_type]&.to_sym || :monthly
+    @period_type = requested_period_type
     @start_date = parse_date_param(:start_date) || Date.current.beginning_of_month
     @category_selection = category_selection
     @trend_granularity = trend_granularity
@@ -168,8 +168,13 @@ class ReportsController < ApplicationController
   end
 
   private
+    # A blank period_type (`?period_type=`) means the default, as report_query keys it.
+    def requested_period_type
+      params[:period_type].presence&.to_sym || :monthly
+    end
+
     def setup_report_period(show_flash: false)
-      @period_type = params[:period_type]&.to_sym || :monthly
+      @period_type = requested_period_type
       @start_date = parse_date_param(:start_date) || default_start_date
       @end_date = parse_date_param(:end_date) || default_end_date
 
@@ -308,13 +313,13 @@ class ReportsController < ApplicationController
       ].join("|"))
     end
 
-    # The family's settings that change a report's figures or how it reads
-    # (currency is already in family.build_cache_key). Part of the key, not the
-    # version: a build made under other settings is never served.
+    # The family's settings that change a report's figures or how it reads.
+    # Part of the key, not the version: a build made under other settings is
+    # never served, even while its replacement is still being built.
     def report_family_settings_version
       family = Current.family
       Digest::SHA256.hexdigest([
-        family.investment_contributions_as_spending, family.month_start_day, family.date_format,
+        family.currency, family.investment_contributions_as_spending, family.month_start_day, family.date_format,
         family.household_budget_enabled, family.personal_budgets, family.moniker
       ].join("|"))
     end
@@ -564,7 +569,9 @@ class ReportsController < ApplicationController
       # Only calculate if we're looking at current month
       return nil unless @period_type == :monthly && @start_date.beginning_of_month.to_date == Date.current.beginning_of_month.to_date
 
-      budget = Budget.find_or_bootstrap(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
+      # Read only: bootstrapping the budget here would change the data
+      # report_body_version is drawn from, leaving every new build stale.
+      budget = Budget.find_existing(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
       return 0 if budget.nil? || budget.allocated_spending.zero?
 
       (budget.actual_spending / budget.allocated_spending * 100).round(1)
@@ -912,17 +919,9 @@ class ReportsController < ApplicationController
         .includes(:security, entry: { account: :accountable })
         .to_a
 
-      # Each sale's basis position in one query, before the rates: the rate
-      # preload keys on the currency that position is carried in.
-      Trade.preload_basis_holdings(sell_trades)
-
-      # What each fifo sale took from which lot, read once for the whole set.
-      lot_disposals = HoldingLotDisposal.readable_by_sale(sell_trades)
-      sell_trades.each { |trade| trade.preloaded_lot_disposals = lot_disposals[trade.entry.id] }
-
-      # The rates the proceeds conversion needs, in one query rather than one
-      # per foreign disposal.
-      Trade.preload_exchange_rates(sell_trades)
+      # Each sale's basis snapshot, consumed lots and rates, read once for the
+      # whole set rather than per sale.
+      Trade.preload_realized_gains(sell_trades)
 
       trades_by_treatment = sell_trades.group_by { |t| t.entry.account.tax_treatment || :taxable }
 
@@ -1249,7 +1248,7 @@ class ReportsController < ApplicationController
       # at Google Sheets, so the cells that carry them are escaped against
       # formula injection (CWE-1236). Only that column: the amount cells are
       # formatted money such as "-$42.00", which the escape would turn to text.
-      CSV.generate do |csv|
+      CSV.generate(force_quotes: true) do |csv|
         # Build header row: Category + Month columns + Total
         month_headers = @export_data[:months].map { |m| m.strftime("%b %Y") }
         header_row = [ "Category" ] + month_headers + [ "Total" ]

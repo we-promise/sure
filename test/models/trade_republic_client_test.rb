@@ -830,6 +830,13 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     assert_equal "EUR", @client.send(:money_currency, payload)
   end
 
+  test "extracts cash from money payloads that report currencyId" do
+    payload = [ { "accountNumber" => "DE123", "currencyId" => "EUR", "amount" => "123.45" } ]
+
+    assert_equal "123.45", @client.send(:money_amount, payload).to_s
+    assert_equal "EUR", @client.send(:money_currency, payload)
+  end
+
   test "keeps positions when Trade Republic has no supported ticker price" do
     @client.define_singleton_method(:subscribe) do |_websocket, payload|
       raise Provider::TradeRepublicClient::ProviderUnavailable if payload[:id].end_with?(".LSX")
@@ -1124,6 +1131,54 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
       assert_equal :financial, Provider::TradeRepublicTimelineEvent.classify("eventType" => event_type), event_type
       assert Provider::TradeRepublicClient.requires_trade_detail?("eventType" => event_type), event_type
     end
+  end
+
+  test "maps the pre-determined tax base to a cash outflow and leaves the older securities transfer unmapped" do
+    categories = Provider::TradeRepublicClient::EVENT_TYPE_CATEGORIES
+    assert_equal "POC_CREATED", categories["PRE_DETERMINED_TAX_BASE"]
+    assert_equal :financial, Provider::TradeRepublicTimelineEvent.classify("eventType" => "PRE_DETERMINED_TAX_BASE")
+    assert_not Provider::TradeRepublicClient.requires_trade_detail?("eventType" => "PRE_DETERMINED_TAX_BASE")
+
+    assert_not categories.key?("ACCOUNT_TRANSFER_INCOMING")
+    assert_equal :unknown, Provider::TradeRepublicTimelineEvent.classify("eventType" => "ACCOUNT_TRANSFER_INCOMING")
+    assert_not Provider::TradeRepublicClient.requires_trade_detail?("eventType" => "ACCOUNT_TRANSFER_INCOMING")
+  end
+
+  test "an older securities transfer stays unknown and needs no detail even when a copy carries an order execution category" do
+    event = {
+      "id" => "evt_old_cat", "eventType" => "ACCOUNT_TRANSFER_INCOMING", "category" => "orderExecution",
+      "title" => "Fund", "subtitle" => "Securities transfer", "status" => "EXECUTED"
+    }
+
+    assert_equal :unknown, Provider::TradeRepublicTimelineEvent.classify(event)
+    assert_not Provider::TradeRepublicTimelineEvent.importable?(event)
+    assert_not Provider::TradeRepublicClient.incomplete_trade_detail_event?(event)
+    assert_match(/add it manually/, Provider::TradeRepublicTimelineEvent.unsupported_reason(event))
+  end
+
+  test "a pre-determined tax base keeps the debit from the timeline item, and a detail with tax breakdown tables still reads the total" do
+    item = {
+      "id" => "evt_tax_base", "eventType" => "PRE_DETERMINED_TAX_BASE", "title" => "Fund",
+      "subtitle" => "Pre-Determined Tax Base", "status" => "EXECUTED", "amount" => { "value" => -12.34, "currency" => "EUR" }
+    }
+    event = @client.send(:build_skeleton_event, item)
+    assert_equal "POC_CREATED", event["category"]
+    assert_equal(-12.34, event.dig("detail", "amount"))
+
+    row = ->(title, text) { { "title" => title, "detail" => { "text" => text } } }
+    raw = {
+      "sections" => [
+        { "title" => "Overview", "data" => [ row.call("Event", "Pre-Determined Tax Base"), row.call("Asset", "Fund") ] },
+        { "title" => "Transaction", "data" => [ row.call("Shares", "20"), row.call("Tax", "€12.34"), row.call("Total", "€12.34") ] },
+        { "type" => "table", "data" => [ row.call("Capital gains tax", "€9.00"), row.call("Solidarity surcharge", "€0.49"), row.call("Church tax", "€0.85"), row.call("Tax", "€10.34") ] },
+        { "type" => "table", "data" => [ row.call("Fee", "Free") ] }
+      ]
+    }
+    detail = @client.send(:normalize_event_detail, raw, item: item)
+
+    assert_equal "12.34", detail["amount"]
+    assert_equal "12.34", detail["taxes"]
+    assert_nil detail["price"]
   end
 
   test "maps credit card top-ups and stock bonuses" do

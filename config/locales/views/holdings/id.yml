@@ -14,8 +14,10 @@ id:
     remap_security:
       success: Efek berhasil diperbarui.
       security_not_found: Tidak dapat menemukan efek yang dipilih.
+      failed: "Tidak dapat memperbarui sekuritas. Tidak ada yang diubah, silakan coba lagi."
     reset_security:
       success: Efek dikembalikan ke nilai penyedia.
+      failed: "Tidak dapat mengatur ulang sekuritas. Tidak ada yang diubah, silakan coba lagi."
     sync_prices:
       success: Data pasar berhasil disinkronkan.
       unavailable: Sinkronisasi data pasar tidak tersedia untuk efek offline.
@@ -101,3 +103,14 @@ id:
       last_price_update: Pembaruan harga terakhir
       syncing: Menyinkronkan...
       never: Tidak pernah
+    lots:
+      title: "Lot"
+      opening: "Dimiliki sebelum transaksi pertama"
+      unknown: "Tidak diketahui per unit"
+      per_unit: "%{amount} per unit"
+      total_cost_label: "Total yang dibayar untuk lot ini"
+      total_cost_hint: "Total biaya seluruh lot saat Anda memperolehnya. Menghapus transaksinya akan menghapus lot beserta biaya yang Anda tetapkan."
+      save: "Simpan"
+      unlock: "Hapus biaya manual"
+      provider_cost_hint: "Penyedia Anda menyediakan biaya posisi ini, sehingga biaya lot-nya tidak dapat ditetapkan."
+      provider_cost_clear_hint: "Biaya yang Anda tetapkan sebelumnya masih dapat dihapus."

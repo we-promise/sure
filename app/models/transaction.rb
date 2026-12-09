@@ -8,6 +8,12 @@ class Transaction < ApplicationRecord
   has_many :taggings, as: :taggable, dependent: :destroy
   has_many :tags, through: :taggings
 
+  # Enrichment rows recording automatic category assignments (AI, Bayes),
+  # newest first; read by Transaction::CategoryProvenance.
+  has_many :auto_category_enrichments,
+    -> { where(attribute_name: "category_id", source: AUTO_CATEGORY_SOURCES).order(updated_at: :desc) },
+    class_name: "DataEnrichment", as: :enrichable
+
   # File attachments (receipts, invoices, etc.) using Active Storage
   # Supports images (JPEG, PNG, GIF, WebP) and PDFs up to 10MB each
   # Maximum 10 attachments per transaction, family-scoped access
@@ -29,16 +35,15 @@ class Transaction < ApplicationRecord
 
   # A tag can be applied to a transaction only once, but assigning the same
   # tag twice would insert two taggings. Collapse repeats first, comparing
-  # ids as the database does. The original values go on to `super`: Rails
-  # drops blanks before it casts, so passing a malformed id cast to nil would
-  # discard it silently instead of raising RecordNotFound.
+  # ids as the database does (distinct_tag_ids).
   def tag_ids=(ids)
-    id_type = Tag.type_for_attribute(:id)
-    super(Array(ids).uniq { |id| id_type.cast(id) || id })
+    wanted = distinct_tag_ids(ids)
+    retrying_tagging_conflict { super(wanted) }
   end
 
   def tags=(tags)
-    super(Array(tags).uniq)
+    wanted = Array(tags).uniq
+    retrying_tagging_conflict { super(wanted) }
   end
 
   after_save :clear_merchant_unlinked_association, if: :merchant_id_previously_changed?
@@ -103,6 +108,26 @@ class Transaction < ApplicationRecord
   # Accessors for exchange_rate stored in extra jsonb field
   def exchange_rate
     extra&.dig("exchange_rate")
+  end
+
+  # The stored exchange rate as a number, read the way Money#exchange_to reads
+  # it (to_d), or nil when the app would not use it: none is stored, it is not
+  # a positive number that survives the conversion to Float, or the row is
+  # already in the account's currency. The API and the data export read this,
+  # so a malformed value written straight into extra, or an extra that is not
+  # a hash, cannot break them.
+  def numeric_exchange_rate
+    return nil unless extra.is_a?(Hash)
+
+    value = extra["exchange_rate"]
+    return nil unless value.is_a?(Numeric) || value.is_a?(String)
+
+    entry_currency = entry&.currency.to_s.upcase
+    account_currency = entry&.account&.currency.to_s.upcase
+    return nil if entry_currency.blank? || account_currency.blank? || entry_currency == account_currency
+
+    rate = value.to_d.to_f
+    rate if rate.finite? && rate.positive?
   end
 
   def exchange_rate=(value)
@@ -505,6 +530,16 @@ class Transaction < ApplicationRecord
     transfer ? transfer.payment? : kind == "cc_payment"
   end
 
+  # Automatic-categorization provenance for the UI, or nil when no
+  # ai/bayes enrichment was ever recorded for this transaction.
+  def category_provenance
+    # ||= alone would re-run the lookup every call for transactions with no
+    # automatic categorization history (nil is not memoized by ||=).
+    return @category_provenance if defined?(@category_provenance)
+
+    @category_provenance = Transaction::CategoryProvenance.for(self)
+  end
+
   def set_category!(category)
     if category.is_a?(String)
       category = entry.account.family.categories.find_or_create_by!(
@@ -564,7 +599,31 @@ class Transaction < ApplicationRecord
   end
 
   def activity_security_id
-    extra&.dig("security_id").presence || extra&.dig("security", "id").presence
+    return nil unless extra.is_a?(Hash)
+
+    nested_security = extra["security"]
+    extra["security_id"].presence || (nested_security["id"].presence if nested_security.is_a?(Hash))
+  end
+
+  UUID_FORMAT = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
+
+  # activity_security_id as the API and the data export emit it: a uuid
+  # string, or nil when extra holds anything else under the key.
+  def serializable_security_id
+    id = activity_security_id
+    id if id.is_a?(String) && id.match?(UUID_FORMAT)
+  end
+
+  # The provider's own type for this row, such as IBKR's "Withholding Tax",
+  # read from extra[<entry source>]["type"] where importers keep it. Only this
+  # string is exposed; the rest of the provider payload stays internal.
+  def provider_type
+    source = entry&.source
+    return nil if source.blank? || !extra.is_a?(Hash)
+
+    payload = extra[source]
+    type = payload["type"] if payload.is_a?(Hash)
+    type.presence if type.is_a?(String)
   end
 
   def activity_security
@@ -779,6 +838,42 @@ class Transaction < ApplicationRecord
   end
 
   private
+    # The ids tag_ids= stores: blanks dropped, as Rails drops them, and each
+    # uuid once whatever its case. The original values are kept: a malformed
+    # id cast to nil would otherwise be discarded silently instead of raising
+    # RecordNotFound.
+    def distinct_tag_ids(ids)
+      id_type = Tag.type_for_attribute(:id)
+      Array(ids).compact_blank.uniq { |id| id_type.cast(id) || id }
+    end
+
+    # tag_ids is stored as a set, so an enrichment of it matches in any order.
+    def enrichable_set(attr, values)
+      return super unless attr.to_s == "tag_ids"
+
+      id_type = Tag.type_for_attribute(:id)
+      distinct_tag_ids(values).map { |id| (id_type.cast(id) || id).to_s }.sort
+    end
+
+    # Another writer can tag this transaction between it loading its tags and
+    # saving, so the insert hits index_taggings_unique. Retry once with fresh
+    # tags, inside a savepoint so an enclosing transaction survives the error.
+    def retrying_tagging_conflict
+      return yield unless persisted?
+
+      retried = false
+      begin
+        self.class.transaction(requires_new: true) { yield }
+      rescue ActiveRecord::RecordNotUnique => e
+        raise if retried || !e.message.include?("index_taggings_unique")
+
+        retried = true
+        taggings.reset
+        tags.reset
+        retry
+      end
+    end
+
     # Moves the pending transaction's attachments (the attachment rows themselves, so the
     # blobs are not purged with the pending entry) and adds its tags to the posted one.
     def carry_over_user_additions(from:, to:)

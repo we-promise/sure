@@ -51,5 +51,8 @@ id:
       destination_fee: Biaya tujuan
       category: Kategori
       uncategorized: Tanpa kategori
+      transaction: "Transaksi"
     update:
       success: Transfer berhasil diperbarui
+      busy: "Transfer ini sedang diperbarui di tempat lain, sehingga tidak ada yang disimpan. Silakan coba lagi."
+      removed: "Transfer ini telah diganti atau dihapus, sehingga perubahan Anda tidak disimpan."
