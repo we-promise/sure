@@ -27,7 +27,7 @@ const source = (await readFile(SOURCE_URL, "utf8"))
     JSON.stringify(EVALUATE_AMOUNT_EXPRESSION_URL.href),
   )
 
-const { default: evaluateAmountExpression } = await import(EVALUATE_AMOUNT_EXPRESSION_URL)
+const { default: evaluateAmountExpression, exactAmountText } = await import(EVALUATE_AMOUNT_EXPRESSION_URL)
 
 const { default: parseAmountPaste, readAmountPaste } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
@@ -528,12 +528,24 @@ describe("paste and typing agree on every text typing reads", () => {
           const pasted = readAmountPaste(text, { ...paste, read: typed })
           assert.ok(pasted, `${name} ${text} pastes`)
           assert.equal(pasted.value, typedValue, `${name} ${text}`)
+          // The same digits, not only the same float: "0,0049999999999999999999"
+          // must keep the digits that round it to 0.00.
+          assert.equal(pasted.text, exactAmountText(text, typed), `${name} ${text} text`)
           compared++
         }
       }
       assert.ok(compared > 50, `${name} compared ${compared}`)
     })
   }
+
+  it("leaves an expression with a trailing decimal separator to the browser", () => {
+    const { paste, typed } = FIELDS.USD
+    for (const text of ["12.+4", "12,+4", "12.-4", "12.*4", "(12.)+4"]) {
+      assert.equal(readAmountPaste(text, { ...paste, read: typed }), null, text)
+    }
+    // A sign is not an operator.
+    assert.equal(readAmountPaste("-25.", { ...paste, read: typed }).value, -25)
+  })
 
   it("reads -(-25) and other double signs as typing does", () => {
     const { paste, typed } = FIELDS.USD
