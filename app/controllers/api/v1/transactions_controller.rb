@@ -370,7 +370,6 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       entry_params = {
         name: transaction_params[:name] || transaction_params[:description],
         date: transaction_params[:date],
-        currency: requested_currency,
         notes: transaction_params[:notes],
         entryable_attributes: {
           id: @entry.entryable_id,
@@ -380,6 +379,13 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           # "not provided" from "explicitly set to empty"
         }.compact_blank
       }
+
+      # A stored code that only differs in case is left as it is. A custom
+      # rate was set for the old currency, so it goes with it.
+      if currency_changed?
+        entry_params[:currency] = requested_currency
+        entry_params[:entryable_attributes][:exchange_rate] = nil
+      end
 
       # A nature without an amount applies to the stored amount.
       if transaction_params[:amount].present?

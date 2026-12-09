@@ -1521,6 +1521,48 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "update leaves a stored code that only differs in case untouched" do
+    parent = create_transaction(account: @account, amount: 100, currency: "USD", name: "Split parent")
+    parent.split!([ { name: "One", amount: 60 }, { name: "Two", amount: 40 } ])
+    Entry.where(id: [ parent.id, *parent.child_entries.ids ]).update_all(currency: "usd")
+
+    assert_no_enqueued_jobs only: SyncJob do
+      patch api_v1_transaction_url(parent.transaction),
+            params: { transaction: { currency: "usd", notes: "Echoed currency" } },
+            headers: api_headers(@api_key)
+    end
+    assert_response :success
+
+    assert_equal [ "usd", "Echoed currency" ], [ parent.reload.currency, parent.notes ]
+    assert parent.child_entries.all? { |child| child.currency == "usd" }
+  end
+
+  test "update clears the custom exchange rate when the currency changes" do
+    entry = create_transaction(account: @account, amount: 1000, currency: "JPY", name: "Paid in Tokyo")
+    entry.transaction.update!(exchange_rate: 0.0067)
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { currency: "EUR" } },
+          headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_nil JSON.parse(response.body)["exchange_rate"]
+    assert_equal "EUR", entry.reload.currency
+    assert_nil entry.transaction.exchange_rate
+  end
+
+  test "update keeps the custom exchange rate when the currency is re-sent" do
+    entry = create_transaction(account: @account, amount: 1000, currency: "JPY", name: "Paid in Tokyo")
+    entry.transaction.update!(exchange_rate: 0.0067)
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { currency: "jpy", notes: "Same currency" } },
+          headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal 0.0067, entry.transaction.reload.exchange_rate
+  end
+
   test "should protect transaction from provider sync when updated with user_modified true" do
     update_params = {
       transaction: {
