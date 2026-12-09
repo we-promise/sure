@@ -1,14 +1,24 @@
 # frozen_string_literal: true
 
-class <%= class_name %>Account < ApplicationRecord
-  include CurrencyNormalizable
+class <%= class_name %>Account < ProviderAccount
+  include CurrencyNormalizable, Encryptable
   include <%= class_name %>Account::DataHelpers
+
+  # Encrypt raw provider payloads if ActiveRecord encryption is configured
+  if encryption_ready?
+    encrypts :raw_payload
+<% if banking_provider? -%>
+    encrypts :raw_transactions_payload
+<% end -%>
+<% if investment_provider? -%>
+    encrypts :raw_holdings_payload
+    encrypts :raw_activities_payload
+<% end -%>
+  end
 
   belongs_to :<%= file_name %>_item
 
-  # Association through account_providers
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
+  # ProviderAccount links the account through account_providers.
   has_one :linked_account, through: :account_provider, source: :account
 
   validates :name, :currency, presence: true
@@ -21,9 +31,19 @@ class <%= class_name %>Account < ApplicationRecord
   # Callbacks
   after_destroy :enqueue_connection_cleanup
 
-  # Helper to get account using account_providers system
-  def current_account
-    account
+  # How the account flow reads an API account payload.
+  # TODO: Match the field names <%= class_name %>'s API uses.
+  def self.name_for(account_data)
+    account_data.with_indifferent_access[:name]
+  end
+
+  def self.currency_for(account_data)
+    account_data.with_indifferent_access[:currency].presence || "USD"
+  end
+
+  # Extra attributes for an account linked as `accountable_type`, such as a subtype.
+  def self.default_accountable_attributes(_accountable_type)
+    {}
   end
 
   # Idempotently create or update AccountProvider link
@@ -46,7 +66,7 @@ class <%= class_name %>Account < ApplicationRecord
 
     # TODO: Customize this mapping based on your provider's API response
     update!(
-      <%= file_name %>_account_id: (data[:id] || data[:account_id])&.to_s,
+      account_id: (data[:id] || data[:account_id])&.to_s,
       name: data[:name] || data[:account_name],
       current_balance: parse_decimal(data[:balance] || data[:current_balance]),
       currency: extract_currency(data, fallback: "USD"),

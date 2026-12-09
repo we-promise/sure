@@ -57,6 +57,18 @@ class Api::V1::FamilyExportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @family.family_exports.count, json_response["meta"]["total_count"]
   end
 
+  test "paginates family exports and caps per_page at 100" do
+    get api_v1_family_exports_url, params: { per_page: 150 }, headers: api_headers(@read_only_api_key)
+    assert_response :success
+    assert_equal 100, JSON.parse(response.body)["meta"]["per_page"]
+
+    get api_v1_family_exports_url, params: { per_page: "abc", page: 0 }, headers: api_headers(@read_only_api_key)
+    assert_response :success
+    meta = JSON.parse(response.body)["meta"]
+    assert_equal 25, meta["per_page"]
+    assert_equal 1, meta["page"]
+  end
+
   test "shows a family export" do
     export = @family.family_exports.create!(status: "completed")
     export.export_file.attach(
@@ -92,6 +104,16 @@ class Api::V1::FamilyExportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @family.id, export.family_id
   end
 
+  test "creates a family export from an empty JSON request" do
+    [ "", "{}" ].each do |body|
+      assert_difference("@family.family_exports.count") do
+        post api_v1_family_exports_url, params: body, headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+      end
+
+      assert_response :accepted
+    end
+  end
+
   test "read-only key cannot create a family export" do
     assert_no_difference("@family.family_exports.count") do
       post api_v1_family_exports_url, headers: api_headers(@read_only_api_key)
@@ -110,6 +132,17 @@ class Api::V1::FamilyExportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_equal "invalid_params", JSON.parse(response.body)["error"]
+  end
+
+  test "create rejects unsupported params in a JSON body" do
+    [ { status: "completed" }, { family_export: { status: "completed" } }, { unknown: "value" } ].each do |payload|
+      assert_no_difference("@family.family_exports.count") do
+        post api_v1_family_exports_url, params: payload, headers: api_headers(@api_key), as: :json
+      end
+
+      assert_response :unprocessable_entity
+      assert_equal "invalid_params", JSON.parse(response.body)["error"]
+    end
   end
 
   test "non-admin cannot access family exports" do

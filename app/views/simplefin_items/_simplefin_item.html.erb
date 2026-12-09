@@ -4,7 +4,7 @@
   <% accounts = simplefin_item.accounts %>
   <%# The names below come from every account on the connection, so a viewer
       shared only some of them sees counts, not names (#3630). %>
-  <% all_accounts_visible = visible_accounts.size == accounts.size %>
+  <% all_accounts_visible = ProviderItem::CardComponent.whole_connection_visible?(simplefin_item, visible_accounts) %>
   <%# Compute unlinked count early so it's available for both menu and bottom section %>
   <% unlinked_count = if defined?(@simplefin_unlinked_count_map) && @simplefin_unlinked_count_map
        @simplefin_unlinked_count_map[simplefin_item.id] || 0
@@ -129,7 +129,7 @@
             <% else %>
               <p class="text-secondary">
                 <% if simplefin_item.last_synced_at %>
-                  <% if simplefin_item.sync_status_summary %>
+                  <% if all_accounts_visible && simplefin_item.sync_status_summary %>
                     <%= t(".status_with_summary", timestamp: time_ago_in_words(simplefin_item.last_synced_at), summary: simplefin_item.sync_status_summary) %>
                   <% else %>
                     <%= t(".status", timestamp: time_ago_in_words(simplefin_item.last_synced_at)) %>
@@ -162,6 +162,7 @@
             <% end %>
 
             <%= render DS::Menu.new do |menu| %>
+              <% sync_schedule_menu_item(menu, simplefin_item) %>
               <% if unlinked_count.to_i > 0 %>
                 <% menu.with_item(
                   variant: "link",
@@ -213,10 +214,11 @@
           stats: stats,
           provider_item: simplefin_item,
           institutions_count: simplefin_item.connected_institutions.size,
-          show_account_details: all_accounts_visible
+          show_account_details: all_accounts_visible,
+          show_account_counts: all_accounts_visible
         ) %>
 
-        <% if unlinked_count.to_i > 0 && accounts.empty? %>
+        <% if Current.user&.admin? && unlinked_count.to_i > 0 && accounts.empty? %>
           <%# No accounts imported yet - show prominent setup prompt %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
@@ -229,7 +231,7 @@
               frame: :modal
             ) %>
           </div>
-        <% elsif accounts.empty? %>
+        <% elsif Current.user&.admin? && accounts.empty? %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>
