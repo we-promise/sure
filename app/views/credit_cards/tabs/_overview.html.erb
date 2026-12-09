@@ -49,6 +49,11 @@
                 <%= t(".due_on_days", date: l(summary.due_date, format: :long), count: days_to_due) %>
               <% end %>
             </span>
+            <% if summary.earlier_bill_remaining %>
+              <span class="block privacy-sensitive" data-testid="earlier-bill-remaining">
+                <%= t(".earlier_bill_remaining", amount: format_money(summary.earlier_bill_remaining)) %>
+              </span>
+            <% end %>
           <% end %>
           <%# A computed minimum is read against this statement, so it sits on it.
               A fixed one only means something as the comparison further down.
