@@ -88,6 +88,32 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     browser&.manage&.window&.resize_to(1400, 1400)
   end
 
+  test "on a touch screen a hint that appears while the bar is open does not grow the field" do
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
+    browser = page.driver.browser
+    browser.manage.window.resize_to(390, 844)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    execute_script("arguments[0].focus()", amount)
+    amount.send_keys "12+4.5"
+    within(field) { assert_selector "[data-money-field-target='preview']", exact_text: "= 16.50" }
+    with_result = field.rect.height
+
+    execute_script("arguments[0].click()", find("button[aria-label='Show calculator']"))
+    assert_selector "[data-money-field-target='operators'][data-expanded]"
+    # A second decimal point is refused with a hint, shown in the bar; the
+    # result's line is kept, and the hint takes no line of its own.
+    amount.send_keys "."
+    assert_selector "[data-money-field-target='operators'] [data-money-field-target='hint']", text: /./
+    assert_equal with_result, field.rect.height
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
   test "shows the result of an expression only while one is typed" do
     amount = find("[data-money-field-target='amount']")
     preview = "[data-money-field-target='preview']"

@@ -71,7 +71,7 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", price)
   end
 
-  test "dropped text reads like pasted text" do
+  test "dropped text reads as pasted, and text that is no amount is refused with a hint" do
     visit new_transaction_path
     amount = find(AMOUNT)
     # A drop is read like a paste here: as typed where typing reads it, as a
@@ -79,9 +79,46 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     drop_into amount, "-(-25)"
     assert_selector(AMOUNT) { |input| input.value == "25.00" }
 
-    amount.fill_in with: ""
+    set_by_script amount, ""
+    # A statement's "$(25)" is -25, as pasting it gives.
     drop_into amount, "$(25)"
     assert_selector(AMOUNT) { |input| input.value == "-25.00" }
+
+    drop_into amount, "abc"
+    assert_selector(AMOUNT) { |input| input.value == "-25.00" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+  end
+
+  test "a grouped number dropped after a sign or into an expression reads as pasted there" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    # "1,234" in USD is grouping when pasted; dropped after "-" or into
+    # "100+" it was read as typed text (1.234) instead.
+    [ [ "-", "-1234" ], [ "100+", "100+1234" ] ].each do |typed, expected|
+      set_by_script amount, typed
+      drop_into amount, "1,234"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+
+      set_by_script amount, typed
+      paste_into amount, "1,234"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+    end
+  end
+
+  test "an amount dropped after a sign or into an expression reads as pasted there" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    [ [ "-", "-1234.56" ], [ "100+", "100+1234.56" ] ].each do |typed, expected|
+      set_by_script amount, typed
+      drop_into amount, "$1,234.56"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+
+      # The same as pasting it there.
+      set_by_script amount, typed
+      paste_into amount, "$1,234.56"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+    end
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 1334.56"
   end
 
   test "a value set by script is checked like a typed one" do
@@ -392,6 +429,7 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     # Turbo restores a cached copy on back navigation: a clone of the form
     # with its values, and a new controller.
     page.execute_script(<<~JS)
+      window.heldLookups = []
       const form = document.querySelector("#{AMOUNT}").form
       const copy = form.cloneNode(true)
       form.querySelectorAll("select").forEach((select, i) => { copy.querySelectorAll("select")[i].value = select.value })
@@ -401,15 +439,83 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     # Still a paste waiting for JPY's rules, so not read yet.
     assert_selector "#{AMOUNT}:invalid"
 
-    # The restored picker still says JPY; its change starts JPY's lookup.
-    page.execute_script(<<~JS)
-      window.heldLookups = []
-      document.querySelector("select[name='entry[currency]']").dispatchEvent(new Event("change", { bubbles: true }))
-    JS
+    # The restored copy starts JPY's lookup again on its own.
+    assert_operator page.evaluate_script("window.heldLookups.length"), :>=, 1
     page.execute_script("window.heldLookups.forEach((release) => release())")
     assert_selector "[data-money-field-separator-currency-value='JPY']"
     # Read as a paste with JPY's rules once they land: grouping, 1234.
     assert_selector(AMOUNT) { |input| input.value == "1234" }
+  end
+
+  test "a restored copy of the page starts the lookup its currency was waiting for" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.heldLookups = []
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => window.heldLookups.push(() => resolve(fetch(url, ...rest))))
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    amount = find(AMOUNT)
+    amount.send_keys "1.234"
+    assert_selector "#{AMOUNT}:invalid"
+
+    # Turbo restores a cached copy on back navigation: a clone of the form
+    # with its values, and a new controller; the old one's lookup is gone.
+    page.execute_script(<<~JS)
+      window.heldLookups = []
+      const form = document.querySelector("#{AMOUNT}").form
+      const copy = form.cloneNode(true)
+      form.querySelectorAll("select").forEach((select, i) => { copy.querySelectorAll("select")[i].value = select.value })
+      form.replaceWith(copy)
+    JS
+    # Still typed for USD, so still waiting for its rules.
+    assert_selector "#{AMOUNT}:invalid"
+    assert_operator page.evaluate_script("window.heldLookups.length"), :>=, 1
+
+    page.execute_script("window.heldLookups.forEach((release) => release())")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # Read as typed for USD (1.234), not by EUR's grouping (1234).
+    assert_selector(AMOUNT) { |input| input.value == "1.23" }
+    assert_selector "#{AMOUNT}:valid"
+  end
+
+  test "a paste or drop after a sign or expression typed while a switch loads waits for the new currency" do
+    visit new_transaction_path
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    amount = find(AMOUNT)
+
+    [ :paste_into, :drop_into ].product([ [ "", "1234.00" ], [ "-", "-1234.00" ], [ "100-", "-1134.00" ] ]).each do |insert, (typed, expected)|
+      set_by_script(amount, "")
+      page.execute_script(<<~JS)
+        const fetch = window.originalFetch ||= window.fetch
+        window.fetch = (url, ...rest) => {
+          if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+          return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+        }
+      JS
+      find("select[name='entry[currency]']").find("option[value='USD']").select_option
+      # Typed after the switch, so for USD, as is the paste that follows it.
+      amount.send_keys typed unless typed.empty?
+      send(insert, amount, "1,234")
+      assert_selector(AMOUNT) { |input| input.value == "#{typed}1,234" }
+      assert_selector "#{AMOUNT}:invalid"
+
+      page.execute_script("window.releaseCurrency()")
+      assert_selector "[data-money-field-separator-currency-value='USD']"
+      # USD's paste reading, as for "1,234" pasted alone: 1234, not 1.234.
+      assert_selector(AMOUNT) { |input| input.value == expected }
+      assert_equal BigDecimal(expected), BigDecimal(submitted(amount))
+
+      page.execute_script("window.fetch = window.originalFetch")
+      find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+      assert_selector "[data-money-field-separator-currency-value='EUR']"
+    end
   end
 
   private
@@ -449,7 +555,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
         data.setData("text/plain", text)
         const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
         if (input.dispatchEvent(event)) {
-          input.setRangeText(text, 0, input.value.length, "end")
+          // Dropped at the end, and left selected, as the browser leaves it.
+          const start = input.value.length
+          input.setRangeText(text, start, start, "select")
           input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }))
         }
       JS

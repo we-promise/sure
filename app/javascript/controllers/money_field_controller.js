@@ -151,9 +151,16 @@ export default class extends Controller {
 
     // A currency source can change before this controller connects (a parent
     // controller syncing it in its own connect), and that "change" is missed.
-    const source = this.#currencySourceElement();
-    if (source?.value && source.value !== this.separatorCurrencyValue) {
-      this.updateAmount(source.value);
+    // A restored copy of the page (Turbo's cache on Back) can likewise show
+    // a currency whose lookup was still out when the page was left; that
+    // lookup is gone with the old controller, so it is started again. Text
+    // typed for that currency before the page was left is still known as
+    // such (textAtSwitch is kept on the input), so it waits for the same
+    // reading it was waiting for.
+    const picker = this.hasCurrencyTarget ? this.currencyTarget : this.#currencySourceElement();
+    if (picker?.value && picker.value !== this.separatorCurrencyValue) {
+      if (this.textAtSwitch !== undefined) this.switchUnsettled = true;
+      this.updateAmount(picker.value);
     }
     // Enter asks for the result, like "=" and leaving the field: the text is
     // then read as finished (see #renderPreview).
@@ -229,7 +236,7 @@ export default class extends Controller {
     // An input event is an edit, even one that leaves the same text (select
     // all and paste it again): the text is then the user's for the selected
     // currency.
-    if (event?.type === "input") {
+    if (event?.type === "input" && event !== this.keptDropEvent) {
       this.unreadText = undefined;
       this.pastedDuringSwitch = undefined;
       // A submit refused while the lookup loaded was for the text then; one
@@ -301,9 +308,13 @@ export default class extends Controller {
     // shows as invalid instead of being saved as 13.
     // A drop is read like a paste ("$1,234" dragged from a statement), and
     // only text the paste reading leaves alone goes through the rules below.
+    // A drop that goes in where it lands has its paste reading recorded
+    // there (droppedAmount), and written over the dropped text once it is in
+    // (normalizeDroppedGlyphs).
+    this.droppedAmount = undefined;
     if (event.inputType === "insertFromDrop") {
       this.pasteAmount(event);
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || this.droppedAmount) return;
     }
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
@@ -347,12 +358,21 @@ export default class extends Controller {
     this.#showHint(this.secondSeparatorHintValue);
   }
 
-  // Dropped text went in where it was dropped (see guardSeparator); its
-  // operator glyphs (×, ÷, −, x) are now mapped to the operators they mean.
-  // Each glyph is one character, so the cursor stays where it was.
+  // Dropped text went in where it was dropped (see guardSeparator). An
+  // amount is replaced there by its reading as a paste, as pasteAmount
+  // inserts it at the cursor; other text has its operator glyphs (×, ÷, −,
+  // x) mapped to the operators they mean. Each glyph is one character, so
+  // the cursor stays where it was.
   normalizeDroppedGlyphs(event) {
     if (event.inputType !== "insertFromDrop") return;
     const input = this.amountTarget;
+    const dropped = this.droppedAmount;
+    this.droppedAmount = undefined;
+    if (dropped?.keep) {
+      this.#keepDropForLookup(dropped, event);
+      return;
+    }
+    if (dropped && this.#replaceDroppedAmount(dropped)) return;
     const normalized = normalizeOperators(input.value);
     if (normalized === input.value) return;
     const { selectionStart, selectionEnd } = input;
@@ -435,7 +455,12 @@ export default class extends Controller {
       clearTimeout(this.lookupTimer);
       this.switchUnsettled = false;
       const pasted = this.#pasteAwaitingLookup();
+      const pastedRange = pasted ? this.amountTarget.dataset.pastedRange : undefined;
       this.pastedDuringSwitch = undefined;
+      // A paste kept inside an expression: its own text is read as a paste
+      // with the new currency's separator, as pasteAmount would after the
+      // lookup, and the whole text is then read as typed for that currency.
+      if (pastedRange) this.#readKeptPaste(pastedRange, currencyData);
 
       // Text already there was typed for the previous currency, so it is read
       // with that currency's rules. Text edited while the lookup was pending
@@ -465,7 +490,7 @@ export default class extends Controller {
         let parsedAmount = null;
         let pastedText = null;
         let pastedDecimal = null;
-        if (pasted) {
+        if (pasted && !pastedRange) {
           // The step above is the new currency's, so this reads the paste as
           // a paste after the lookup would: "1,234" is 1234 in CLP.
           const read = readAmountPaste(rawValue, {
@@ -599,11 +624,13 @@ export default class extends Controller {
     // with a dot or a comma decimal ("1,234") is kept as pasted text, so the
     // lookup reads it as a paste with the new currency's separator when it
     // lands (see updateAmount). Until then, or until it is edited if that
-    // lookup fails, the field is invalid (see updateValidity). Only a paste
-    // that replaces the whole amount waits; one into an expression ("100-|")
-    // goes in at the caret now, read with the previous currency's separator
-    // (still the installed one, as for text typed there), so the expression
-    // around it is kept.
+    // lookup fails, the field is invalid (see updateValidity). A paste into
+    // an expression or after a sign typed before the switch ("100-|") goes in
+    // at the caret now, read with the previous currency's separator (still the
+    // installed one, as for the text typed there). Into text typed since the
+    // switch ("-|"), which is the new currency's, it goes in as pasted and
+    // waits the same way: only its own text is read when the lookup lands, so
+    // the expression around it is kept.
     const input = this.amountTarget;
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? input.value.length;
@@ -616,12 +643,25 @@ export default class extends Controller {
     const replacesAll =
       (start === 0 && end === input.value.length) ||
       (!this.#holdsExpression(input.value) && !afterOperator);
-    if (pending && !this.lookupFailed && replacesAll && this.#pasteReadsBothWays(text)) {
+    const typedSinceSwitch = this.#editedSinceSwitch();
+    if (pending && !this.lookupFailed && (replacesAll || typedSinceSwitch) && this.#pasteReadsBothWays(text)) {
+      // A drop into other text goes in where it lands, kept there for the
+      // lookup the same way (see #keepDropForLookup).
+      if (!replacesAll && event.inputType === "insertFromDrop") {
+        this.droppedAmount = { raw: text, before: input.value, keep: true };
+        return;
+      }
       event.preventDefault();
-      this.amountTarget.value = text.trim();
-      this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
+      const kept = text.trim();
+      if (replacesAll) {
+        input.value = kept;
+      } else {
+        input.setRangeText(kept, start, end, "end");
+      }
+      input.dispatchEvent(new Event("input", { bubbles: true }));
       // Set after the "input" above, which clears it as an edit.
-      this.pastedDuringSwitch = this.amountTarget.value;
+      this.pastedDuringSwitch = input.value;
+      if (!replacesAll) this.amountTarget.dataset.pastedRange = `${start},${start + kept.length}`;
       this.updateValidity();
       return;
     }
@@ -675,31 +715,31 @@ export default class extends Controller {
     // text stays around it, and the result must stay one plain number.
     const atCaret =
       !this.calculatorValue && `${input.value.slice(0, start)}${input.value.slice(end)}`.trim() !== "";
+    const number = this.#pastedNumber({ pasted, precision, read }, text, false);
     // A drop into other text is left to the browser, which puts it where it
-    // was dropped, not at the old selection; its glyphs are mapped after.
-    if ((!replacesAll || atCaret) && event.inputType === "insertFromDrop") return;
+    // was dropped, not at the old selection; the number it reads as is
+    // written over it there (see #replaceDroppedAmount). The same number
+    // without the calculator must still leave one plain number, checked on
+    // the text before the drop as for a paste at the cursor.
+    if ((!replacesAll || atCaret) && event.inputType === "insertFromDrop") {
+      if (!this.calculatorValue && this.#rejectsAsPastedNumber(input, number)) {
+        event.preventDefault();
+        this.#showHint(this.rejectedNumberHintValue);
+        return;
+      }
+      this.droppedAmount = { raw: text, before: input.value, atCaret: number, whole: number };
+      return;
+    }
 
     event.preventDefault();
     if (!replacesAll || atCaret) {
-      const number = this.#withDecimal(
-        pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read),
-        pasted.decimal,
-      );
       if (!this.calculatorValue && this.#rejectsAsPastedNumber(input, number)) {
         this.#showHint(this.rejectedNumberHintValue);
         return;
       }
       input.setRangeText(number, start, end, "end");
     } else {
-      // Rounded on the pasted digits themselves, so the field holds exactly
-      // what it submits and checks against its bounds, with the decimal point
-      // the amount was pasted with, as a typed comma is kept.
-      input.value = this.#withDecimal(
-        pasted.text === null
-          ? submittedAmountText(pasted.value, precision, text.trim(), read)
-          : decimalOutputText(pasted.text, precision),
-        pasted.decimal,
-      );
+      input.value = this.#pastedNumber({ pasted, precision, read }, text, true);
     }
 
     // Validation and the goal form's suggestion listen for "input", and
@@ -1190,6 +1230,21 @@ export default class extends Controller {
     return withDot !== withComma;
   }
 
+  // The text when the pending currency switch began (see updateAmount),
+  // stored on the amount input like pastedDuringSwitch, so a restored copy
+  // of the page still tells text typed for the new currency from older text.
+  get textAtSwitch() {
+    return this.amountTarget.dataset.textAtSwitch;
+  }
+
+  set textAtSwitch(text) {
+    if (text === undefined) {
+      delete this.amountTarget.dataset.textAtSwitch;
+    } else {
+      this.amountTarget.dataset.textAtSwitch = text;
+    }
+  }
+
   // A paste kept for a pending lookup (see pasteAmount), stored on the
   // amount input like unreadText, so a restored copy of the page keeps it.
   get pastedDuringSwitch() {
@@ -1199,9 +1254,23 @@ export default class extends Controller {
   set pastedDuringSwitch(text) {
     if (text === undefined) {
       delete this.amountTarget.dataset.pastedDuringSwitch;
+      delete this.amountTarget.dataset.pastedRange;
     } else {
       this.amountTarget.dataset.pastedDuringSwitch = text;
     }
+  }
+
+  // Replaces a paste kept inside an expression (its "start,end" in the text)
+  // with its reading as a paste in the looked-up currency.
+  #readKeptPaste(range, currencyData) {
+    const [start, end] = range.split(",").map(Number);
+    const input = this.amountTarget;
+    const raw = input.value.slice(start, end);
+    const read = { precision: null, delimiter: currencyData.delimiter ?? "" };
+    const pasted = readAmountPaste(raw, { separator: currencyData.separator, precision: null, read });
+    if (pasted === null) return;
+    const number = pasted.text ?? submittedAmountText(pasted.value, null, raw, read);
+    input.setRangeText(this.#withDecimal(number, pasted.decimal), start, end, "end");
   }
 
   // True while the field holds a paste kept for the pending lookup.
@@ -1257,16 +1326,21 @@ export default class extends Controller {
     const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
     this.operatorsTarget.toggleAttribute("data-expanded", expanded);
     // On a touch screen the result and hints move into the docked bar while
-    // it is open, and stay in the field while it is closed. A result already
-    // on its own line in the field when the bar opens keeps that line's space
-    // ("keep"), so the field does not shrink and grow with the bar; without
-    // one, nothing is reserved ("hide"), so typing in the bar never grows it.
-    if (!expanded) {
-      this.element.removeAttribute("data-calculator-open");
-    } else if (!this.element.hasAttribute("data-calculator-open")) {
-      const shown = this.previewTargets.some((preview) => preview.textContent !== "") ||
-        this.hintTargets.some((hint) => hint.textContent !== "");
-      this.element.setAttribute("data-calculator-open", shown ? "keep" : "hide");
+    // it is open, and stay in the field while it is closed. Each of them
+    // already showing in the field when the bar opens keeps its space
+    // ("keep"), so the field does not shrink and grow with the bar; one not
+    // showing then reserves nothing ("hide"), so neither a result nor a hint
+    // that appears while typing in the bar ever grows the field.
+    for (const [attribute, targets] of [
+      ["data-calculator-preview", this.previewTargets],
+      ["data-calculator-hint", this.hintTargets],
+    ]) {
+      if (!expanded) {
+        this.element.removeAttribute(attribute);
+      } else if (!this.element.hasAttribute(attribute)) {
+        const shown = targets.some((target) => target.textContent !== "");
+        this.element.setAttribute(attribute, shown ? "keep" : "hide");
+      }
     }
     if (expanded) this.updateKeyboardInset();
     this.operatorsTarget.inert = !expanded;
@@ -1321,6 +1395,71 @@ export default class extends Controller {
   #holdsExpression(text) {
     const normalized = normalizeOperators(text);
     return /[()]/.test(normalized) || /[\d)]\s*[+\-*/]/.test(normalized);
+  }
+
+  // The text a paste puts in: at the cursor its plain number; as the whole
+  // amount rounded on the pasted digits themselves, so the field holds
+  // exactly what it submits and checks against its bounds. Either way with
+  // the decimal point the amount was pasted with, as a typed comma is kept.
+  #pastedNumber({ pasted, precision, read }, text, whole) {
+    if (!whole) {
+      return this.#withDecimal(pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read), pasted.decimal);
+    }
+    return this.#withDecimal(
+      pasted.text === null
+        ? submittedAmountText(pasted.value, precision, text.trim(), read)
+        : decimalOutputText(pasted.text, precision),
+      pasted.decimal,
+    );
+  }
+
+  // Finds the text a drop put in by comparing the field with its text before
+  // the drop, and replaces it with its reading. False when the drop is not
+  // found as dropped (the browser changed it, or moved text within the field).
+  #replaceDroppedAmount({ raw, before, atCaret, whole: wholeText }) {
+    const input = this.amountTarget;
+    const start = this.#droppedAt(raw, before);
+    if (start === undefined) return false;
+    // Into an empty field the drop is the whole amount, as a paste there is.
+    if (before.trim() === "") {
+      input.value = wholeText;
+    } else {
+      input.setRangeText(atCaret, start, start + raw.length, "end");
+    }
+    // Listeners that ran on the drop's own "input" saw the raw text.
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+
+  // Where the browser put dropped text, found by comparing the field with
+  // its text before the drop; undefined when it is not there as dropped.
+  #droppedAt(raw, before) {
+    const after = this.amountTarget.value;
+    if (after.length !== before.length + raw.length) return undefined;
+    // The browser leaves the dropped text selected or the cursor after it;
+    // any other place it fits is the same text.
+    const fits = (at) =>
+      at >= 0 && after.slice(at, at + raw.length) === raw && after.slice(0, at) + after.slice(at + raw.length) === before;
+    const caret = (this.amountTarget.selectionEnd ?? after.length) - raw.length;
+    return fits(caret) ? caret : [...Array(before.length + 1).keys()].find(fits);
+  }
+
+  // A drop kept for the pending lookup, as pasteAmount keeps a paste: the
+  // whole amount when dropped into an empty field, else its place in the
+  // text, read as a paste when the lookup lands (see #readKeptPaste).
+  #keepDropForLookup({ raw, before }, event) {
+    const start = this.#droppedAt(raw, before);
+    if (start === undefined) return;
+    if (before.trim() === "") {
+      this.amountTarget.value = raw.trim();
+      delete this.amountTarget.dataset.pastedRange;
+    } else {
+      this.amountTarget.dataset.pastedRange = `${start},${start + raw.length}`;
+    }
+    this.pastedDuringSwitch = this.amountTarget.value;
+    // The drop's own "input" is still on its way to updateValidity, which
+    // would clear the kept text as an edit.
+    this.keptDropEvent = event;
   }
 
   #withDecimal(text, decimal) {
