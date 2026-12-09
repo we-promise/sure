@@ -82,7 +82,7 @@ class ProviderItemSyncCompleteEventsTest < ActiveSupport::TestCase
       Current.reset
 
       Sentry.stub(:capture_exception, ->(exception, *) { captured << exception.class.name }) do
-        Sync.create!(syncable: item).perform
+        perform_enqueued_jobs(only: FamilySyncToastJob) { Sync.create!(syncable: item).perform }
       end
       targets = capture_turbo_stream_broadcasts(item.family).map { |stream| stream["target"] }
 
