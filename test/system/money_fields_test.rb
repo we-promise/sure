@@ -226,6 +226,30 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal [], page.evaluate_script("window.submits")
   end
 
+  test "a validity check while the lookup loads is not sent as a submit" do
+    amount_field = transfer_waiting_for_usd_lookup
+    # "invalid" without a submit attempt: a script checking the form.
+    page.execute_script(<<~JS)
+      const input = document.querySelector("input[name='transfer[amount]']")
+      input.reportValidity()
+      input.form.checkValidity()
+    JS
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    assert_selector "input[name='transfer[amount]']:valid"
+    assert_equal [], page.evaluate_script("window.submits")
+
+    # A real attempt (Enter in the field) still waits for the lookup and is
+    # sent once it lands.
+    amount_field = transfer_waiting_for_usd_lookup
+    find_field("transfer[amount]").send_keys :enter
+    assert_equal [], page.evaluate_script("window.submits")
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.submits.length") > 0 }
+    assert_equal [ [ true, "12.00" ] ], page.evaluate_script("window.submits")
+  end
+
   test "an amount dropped after a refused submit is not sent when the lookup lands" do
     amount_field = transfer_waiting_for_usd_lookup
     attempt_submit
