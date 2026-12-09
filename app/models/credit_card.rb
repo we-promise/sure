@@ -10,7 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :daily_rate, :minimum, :next_due_date, :forecast
+    :estimated_interest, :residual_interest, :daily_rate, :minimum, :next_due_date, :forecast, :earlier_bill_remaining
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -242,8 +242,8 @@ class CreditCard < ApplicationRecord
     due = payment_due_date_for(last_close)
     return nil if due.nil?
 
-    earlier = earlier_unpaid_due_date(last_close, as_of)
-    return earlier if earlier
+    earlier = earlier_unpaid_bill(last_close, as_of)
+    return earlier[:due] if earlier
 
     # Give way only once the statement is paid; an unpaid bill stays overdue.
     due = payment_due_date_for(next_statement_close_date(as_of: as_of)) if due < as_of && statement_settled?(as_of: as_of)
@@ -353,6 +353,7 @@ class CreditCard < ApplicationRecord
     next_close = next_statement_close_date(as_of: as_of)
     interest = cycle_interest(last_close: last_close, as_of: as_of, accrue_to: next_close)
     residual = interest&.last == :residual
+    earlier_bill = earlier_unpaid_bill(last_close, as_of)
 
     StatementSummary.new(
       balance: balance,
@@ -363,7 +364,7 @@ class CreditCard < ApplicationRecord
       accrued: accrued,
       adjustments: ledger[:adjustments],
       statement_gap: ledger[:statement_gap],
-      due_date: earlier_unpaid_due_date(last_close, as_of) || statement_due_date(last_due_date, remaining, as_of),
+      due_date: earlier_bill&.dig(:due) || statement_due_date(last_due_date, remaining, as_of),
       last_due_date: last_due_date,
       next_close: next_close,
       status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of),
@@ -373,7 +374,8 @@ class CreditCard < ApplicationRecord
       daily_rate: daily_rate(on: as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
-      forecast: next_statement_forecast(remaining, accrued, interest&.second)
+      forecast: next_statement_forecast(remaining, accrued, interest&.second),
+      earlier_bill_remaining: earlier_bill&.dig(:remaining)
     )
   ensure
     @statement_lookups = nil
@@ -639,8 +641,9 @@ class CreditCard < ApplicationRecord
     # A due offset longer than the cycle leaves the statement before the last
     # one due after the last close. While payments since its close have not
     # covered it, its deadline, passed or not, is the one the cardholder has
-    # to meet first. nil otherwise.
-    def earlier_unpaid_due_date(last_close, as_of)
+    # to meet first. Returns that deadline and what is still owed on that
+    # statement, or nil.
+    def earlier_unpaid_bill(last_close, as_of)
       earlier_close = previous_statement_close_date(as_of: last_close)
       due = payment_due_date_for(earlier_close)
       return nil if due.nil? || due <= last_close
@@ -652,7 +655,8 @@ class CreditCard < ApplicationRecord
       credits = scoped.where(entryable_type: "Transaction", date: (earlier_close + 1)..as_of).where("amount < 0")
       return nil unless all_in_currency?(credits, account.currency)
 
-      due if credits.sum(:amount).abs < balance.amount
+      paid = credits.sum(:amount).abs
+      { due: due, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
     end
 
     # An entry up to `last_day` is dated after the newest balance record, so
