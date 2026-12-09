@@ -315,37 +315,34 @@ class AiGateTest < ActiveSupport::TestCase
     result = Queue.new
     # A clock that moves only when the test moves it: sleeps overshoot by a third or more in a
     # process macOS throttles, such as a launchd agent's, and the deadline takes exactly what passed.
-    clock = 100.0
+    Ai::CallContext.stubs(:now).returns(100.0)
+    running = occupy(Ai::Sequencer.gate_for(local), :interactive)
+    thread = Thread.new do
+      with_ai_call_context(model: ai_model(endpoint: local), budget: 30) do
+        before = Ai::CallContext.current.deadline
+        sent = 0
+        Ai::Sequencer.with_lane(:prompt) do
+          transport.send(:attempt) do
+            transport.send(:mapping_errors) do
+              instrumenter.instrument("request.ruby_llm", {}) do
+                sent += 1
+                next if sent > 1
 
-    Ai::CallContext.stub(:now, -> { clock }) do
-      running = occupy(Ai::Sequencer.gate_for(local), :interactive)
-      thread = Thread.new do
-        with_ai_call_context(model: ai_model(endpoint: local), budget: 30) do
-          before = Ai::CallContext.current.deadline
-          sent = 0
-          Ai::Sequencer.with_lane(:prompt) do
-            transport.send(:attempt) do
-              transport.send(:mapping_errors) do
-                instrumenter.instrument("request.ruby_llm", {}) do
-                  sent += 1
-                  next if sent > 1
-
-                  clock += 0.25
-                  raise Ai::Gate::Interrupted, "an interactive request needed the model host"
-                end
+                Ai::CallContext.stubs(:now).returns(100.75)
+                raise Ai::Gate::Interrupted, "an interactive request needed the model host"
               end
             end
           end
-          result << [ sent, Ai::CallContext.current.deadline - before ]
         end
-      rescue StandardError => error
-        result << error
+        result << [ sent, Ai::CallContext.current.deadline - before ]
       end
-      wait_until { Ai::Sequencer.gate_for(local).waiters.any? }
-      clock += 0.5
-      running.release
-      thread.join(5)
+    rescue StandardError => error
+      result << error
     end
+    wait_until { Ai::Sequencer.gate_for(local).waiters.any? }
+    Ai::CallContext.stubs(:now).returns(100.5)
+    running.release
+    thread.join(5)
 
     sent, moved = result.pop(timeout: 1)
     assert_equal 2, sent
