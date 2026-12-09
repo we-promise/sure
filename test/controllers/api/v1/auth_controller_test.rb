@@ -94,6 +94,7 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :forbidden
+    assert_equal "Registration is currently closed", JSON.parse(response.body)["error"]
   end
 
   test "should not signup without device info" do
@@ -1587,16 +1588,17 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "signup rejects a non-string invite code" do
-    InviteCode.create!
+    code = InviteCode.create!
 
     assert_no_difference("User.count") do
       post "/api/v1/auth/signup",
-        params: signup_params("array-code@example.com").merge(invite_code: [ "abc" ]).to_json,
+        params: signup_params("array-code@example.com").merge(invite_code: [ code.token ]).to_json,
         headers: { "CONTENT_TYPE" => "application/json" }
     end
 
     assert_response :forbidden
     assert_equal "Invalid invite code", JSON.parse(response.body)["error"]
+    assert InviteCode.exists?(code.id)
   end
 
   test "signup fails when the invite code was claimed by a concurrent signup" do
