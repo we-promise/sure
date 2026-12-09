@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2065,6 +2065,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
   create_table "pluggy_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "client_id"
     t.string "client_secret"
+    t.datetime "consent_expires_at"
     t.datetime "created_at", null: false
     t.uuid "family_id", null: false
     t.string "institution_color"
@@ -2081,6 +2082,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_08_120000) do
     t.string "status", default: "good"
     t.datetime "sync_start_date"
     t.datetime "updated_at", null: false
+    t.datetime "upstream_updated_at"
     t.uuid "owner_id"
     t.index ["family_id"], name: "index_pluggy_items_on_family_id"
     t.index ["owner_id"], name: "index_pluggy_items_on_owner_id"

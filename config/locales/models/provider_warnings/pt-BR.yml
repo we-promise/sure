@@ -23,3 +23,7 @@ pt-BR:
     truelayer_scheduling_failed:
       one: "Importação do TrueLayer: não foi possível agendar a atualização de saldo de %{count} conta"
       other: "Importação do TrueLayer: não foi possível agendar a atualização de saldo de %{count} contas"
+    pluggy_consent_expiring: "Pluggy: o consentimento deste banco vence em %{date}. Renove antes disso, ou a Pluggy deixa de devolver os dados dele"
+    pluggy_upstream_stale:
+      one: "A Pluggy não lê dados novos deste banco há %{count} dia"
+      other: "A Pluggy não lê dados novos deste banco há %{count} dias"

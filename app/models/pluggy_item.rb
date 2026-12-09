@@ -248,6 +248,36 @@ class PluggyItem < ProviderItem
     :pluggy_unreachable
   end
 
+  # How close a consent's end has to be, and how long the bank can go without
+  # an update Pluggy reads, before the connection warns. Meu Pluggy refreshes
+  # its banks about once a day.
+  CONSENT_WARNING_WINDOW = 14.days
+  UPSTREAM_STALE_AFTER = 3.days
+
+  def consent_expiring_soon?(within: CONSENT_WARNING_WINDOW)
+    consent_expires_at.present? && consent_expires_at.future? && consent_expires_at <= within.from_now
+  end
+
+  # A Meu Pluggy connection can stop refreshing its bank while Pluggy keeps
+  # answering UPDATED with the data it read last; only its update time tells.
+  def upstream_stale?
+    upstream_updated_at.present? && upstream_updated_at < UPSTREAM_STALE_AFTER.ago
+  end
+
+  # Something the user should act on soon while the data still arrives, as
+  # { code:, count: } (and date: for a consent), or nil. Unlike
+  # requires_update, which takes precedence, it does not change the
+  # connection's status or stop its accounts from being pruned.
+  def connection_warning
+    return if requires_update?
+
+    if consent_expiring_soon?
+      { code: :consent_expiring, date: consent_expires_at.to_date, count: [ ((consent_expires_at - Time.current) / 1.day).ceil, 1 ].max }
+    elsif upstream_stale?
+      { code: :upstream_stale, count: ((Time.current - upstream_updated_at) / 1.day).floor }
+    end
+  end
+
   # Why the bank login behind an upstream item (Provider::Pluggy.get_item
   # response) needs the user, or nil when Pluggy can keep updating it. Pluggy
   # still answers with the data it read last, so this is not a sync failure.

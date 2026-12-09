@@ -100,4 +100,19 @@ class PluggyItem::SyncerTest < ActiveSupport::TestCase
 
     assert_empty @pluggy_item.process_accounts
   end
+
+  test "a consent about to end goes in the sync's health details" do
+    PluggyItem.any_instance.stubs(:import_latest_pluggy_data).returns(success: true)
+    @pluggy_item.update!(consent_expires_at: 5.days.from_now)
+
+    sync = @pluggy_item.syncs.create!
+    sync.perform
+    sync.reload
+
+    assert_not_predicate sync, :failed?
+    assert_equal 1, sync.sync_stats["data_warnings"]
+    detail = sync.sync_stats["data_quality_details"].sole
+    assert_equal [ "warning", "consent_expiring" ], detail.values_at("severity", "code")
+    assert_equal I18n.t("provider_warnings.pluggy_consent_expiring", date: I18n.l(5.days.from_now.to_date, format: :long)), detail["message"]
+  end
 end

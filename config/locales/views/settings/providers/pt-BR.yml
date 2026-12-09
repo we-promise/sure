@@ -55,6 +55,7 @@ pt-BR:
         no_recent_sync: Sincronização atrasada
         reconsent_required: Novo consentimento necessário
         login_required: Login necessário
+        no_recent_bank_update: Banco sem atualização há %{count} dias
         login_expires_soon: O login expira em %{time} (%{at})
         reconsent_needed:
           one: Novo consentimento necessário em %{count} dia
