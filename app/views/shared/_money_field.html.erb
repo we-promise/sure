@@ -75,16 +75,15 @@
     <% end %>
 
     <div class="flex flex-wrap items-center gap-1">
-      <div class="flex items-center flex-1 gap-1 min-w-0">
+      <%# Symbol then amount, left to right in every locale, so the amount stays
+          left-aligned beside its symbol. %>
+      <div class="flex items-center flex-1 gap-1 min-w-0" dir="ltr">
         <span class="text-subdued text-sm" data-money-field-target="symbol">
           <%= currency.symbol %>
         </span>
 
-        <%# Typed left to right in every locale; right-to-left forms keep it
-            against the symbol. %>
         <%= form.text_field amount_method,
-          class: class_names("form-field__input min-w-0 rtl:text-right data-[clipped]:[mask-image:linear-gradient(to_right,transparent,black_calc(var(--spacing)*7))]", options[:input_class]),
-          dir: "ltr",
+          class: class_names("form-field__input min-w-0 data-[clipped]:[mask-image:linear-gradient(to_right,transparent,black_calc(var(--spacing)*7))]", options[:input_class]),
           inline: true,
           placeholder: amount_placeholder,
           inputmode: "decimal",
