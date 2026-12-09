@@ -42,11 +42,15 @@
         shrink-to-fit width is bounded by its nearest *positioned* ancestor, so
         on an icon-sized trigger the text collapsed to its longest word.
 
-      `max-w-[20rem]` on the content still wraps long copy. %>
+      `max-w-[20rem]` on the content still wraps long copy.
+
+      `whitespace-normal` resets an inherited `nowrap`. The panel is rendered
+      inside its trigger, so a `truncate` ancestor (the transaction name row)
+      would otherwise stop the copy from wrapping and push it past the bubble. %>
   <div role="tooltip"
        id="<%= tooltip_id %>"
        data-DS--tooltip-target="tooltip"
-       class="<%= class_names("hidden fixed z-50 w-max", panel_classes) %>">
+       class="<%= class_names("hidden fixed z-50 w-max whitespace-normal", panel_classes) %>">
     <%# `max-w-[20rem]` scales with the root font-size so AT users with
         a larger base font don't see the tooltip clipped. %>
     <div class="<%= content_classes %>">

@@ -38,6 +38,14 @@ class DS::TooltipTest < ViewComponent::TestCase
     assert_selector "[role=tooltip]", visible: :all, text: "Full name"
   end
 
+  test "panel wraps its copy even inside a truncated ancestor" do
+    render_inline(DS::Tooltip.new(text: "A long hint that has to wrap", as: :span))
+    assert_selector "[role=tooltip].whitespace-normal", visible: :all
+
+    render_inline(DS::Tooltip.new(text: "Card content", variant: :surface))
+    assert_selector "[role=tooltip].whitespace-normal", visible: :all
+  end
+
   test "rejects unknown variants" do
     assert_raises(ArgumentError) { DS::Tooltip.new(variant: :neon) }
   end
