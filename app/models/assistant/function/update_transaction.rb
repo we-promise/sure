@@ -12,8 +12,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         get_tags, or the current transaction merchant before referencing related ids.
 
         This tool can update the transaction name, notes, category, merchant,
-        tags, and whether it is a one-time transaction. It will not edit split
-        child transactions directly.
+        tags, investment activity label, and whether it is a one-time
+        transaction. It will not edit split child transactions directly.
 
         Set `one_time: true` for a real but unusual expense or income (a trip,
         a hospital bill, a big purchase) that would skew the user's budgets and
@@ -62,6 +62,11 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         one_time: {
           type: "boolean",
           description: "true marks the transaction as one-time (kept in the transaction history, left out of budget, income and spending totals); false makes it a regular transaction again. Omit to leave unchanged."
+        },
+        investment_activity_label: {
+          type: [ "string", "null" ],
+          enum: Transaction::ACTIVITY_LABELS + [ nil ],
+          description: "Activity type of a row on an investment or crypto account (the Activity Type field on the transaction page). Use null to clear it. Omit to leave unchanged."
         }
       }
     )
@@ -112,6 +117,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       end
 
       entry.update!(entry_attrs)
+      label_changed = entry.entryable.saved_change_to_investment_activity_label?
       # Before the tag saves below, which replace the transaction's
       # saved_changes and would leave the kind and category unlocked.
       entry.lock_saved_attributes!
@@ -122,10 +128,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         transaction.lock_attr!(:tag_ids)
       end
 
-      # Provider imports reclassify the kind whatever its lock (a transfer
-      # flag becomes funds_movement) unless the entry is user-modified, as the
-      # web toggle marks it.
-      entry.mark_user_modified! if kind_changed
+      # Provider imports reclassify the kind (a transfer flag becomes
+      # funds_movement) and refill a blank activity label whatever their locks,
+      # unless the entry is user-modified, as the web form marks it.
+      entry.mark_user_modified! if kind_changed || label_changed
 
       entry.sync_account_later
     end
@@ -159,7 +165,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
 
       # read_write shares may only annotate (category, merchant, tags, notes),
       # matching TransactionsController#permitted_entry_params.
-      permission == :read_write && !params.key?("name") && !params.key?("one_time")
+      permission == :read_write && !params.key?("name") && !params.key?("one_time") &&
+        !params.key?("investment_activity_label")
     end
 
     # Only standard <-> one_time, like the toggle on the transaction page.
@@ -206,6 +213,15 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         entryable_attrs[:merchant_id] = merchant_id
       end
 
+      if params.key?("investment_activity_label")
+        label = params["investment_activity_label"]
+        unless label.nil? || Transaction::ACTIVITY_LABELS.include?(label)
+          return error("invalid_activity_label", "investment_activity_label must be null or one of: #{Transaction::ACTIVITY_LABELS.join(", ")}.")
+        end
+
+        entryable_attrs[:investment_activity_label] = label
+      end
+
       attrs = {}
       attrs[:name] = params["name"].to_s.strip if params.key?("name")
       attrs[:notes] = params["notes"] if params.key?("notes")
@@ -240,6 +256,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         date: entry.date,
         notes: entry.notes,
         kind: transaction.kind,
+        investment_activity_label: transaction.investment_activity_label,
         category: transaction.category && {
           id: transaction.category.id,
           name: transaction.category.name

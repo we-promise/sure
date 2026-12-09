@@ -33,16 +33,31 @@ class InvestmentStatement
   # Net contributions (contributions - withdrawals)
   def net_contributions(period: Period.current_month)
     t = totals(period: period)
-    t.contributions - t.withdrawals
+    cash = t.contributions - t.withdrawals
+    journals = Trade.joins(:entry).where(investment_activity_label: Portfolio::FlowClassifier::TRANSFER_LABEL)
+      .where(entries: { account_id: totals_account_ids, amount: 0, date: ..period.end_date })
+    return cash unless journals.exists?
+
+    # An earlier journal can first acquire a price in this period. The daily
+    # returns query handles that carry, in-scope pairs, splits and dated FX.
+    flows = Portfolio::DailyReturns.new(account_ids: totals_account_ids, currency: family.currency, period: period)
+    cash + Money.new(flows.net_security_transfers, family.currency)
   end
 
-  # Total portfolio value across all investment accounts
+  # Total portfolio value across all investment accounts. A balance stored as
+  # NULL counts as zero.
   def portfolio_value
-    investment_accounts.sum { |a| convert_to_family_currency(a.balance, a.currency) }
+    investment_accounts.sum { |a| convert_to_family_currency(a.balance || 0, a.currency) }
   end
 
   def portfolio_value_money
     Money.new(portfolio_value, family.currency)
+  end
+
+  # How many investment accounts #portfolio_value leaves out because their
+  # currency has no rate into the family currency.
+  def portfolio_value_unconvertible_count
+    investment_accounts.to_a.count { |a| !convertible?(a.currency) }
   end
 
   # Total cash in investment accounts
@@ -330,8 +345,9 @@ class InvestmentStatement
     holdings = holdings_with_avg_costs
     return nil if holdings.empty?
 
-    # Only include holdings with known cost basis in the calculation
-    holdings_with_cost_basis = holdings.select(&:avg_cost)
+    # Only include holdings with known cost basis in the calculation, and a
+    # currency that converts: one without a rate would add zero to both legs.
+    holdings_with_cost_basis = holdings.select { |h| h.avg_cost && convertible?(h.currency) }
     return nil if holdings_with_cost_basis.empty?
 
     current = holdings_with_cost_basis.sum do |h|
@@ -347,17 +363,72 @@ class InvestmentStatement
     )
   end
 
+  # How many holdings #unrealized_gains_trend leaves out for want of a cost
+  # basis, by the rule #data_quality_issues flags them with.
+  def unrealized_missing_cost_basis_count
+    holdings_with_avg_costs.count { |holding| !holding.security.cash? && holding.avg_cost.nil? }
+  end
+
+  # How many holdings with a cost basis #unrealized_gains_trend leaves out
+  # because their currency has no rate into the family currency.
+  def unrealized_unconvertible_count
+    holdings_with_avg_costs.count { |holding| holding.avg_cost && !convertible?(holding.currency) }
+  end
+
+  # How many investment accounts #period_return_trend leaves out of the
+  # period because a balance it reads has no rate into the family currency.
+  # Zero when everything converts, which is the ordinary case.
+  def period_return_unconvertible_count(period: Period.current_month)
+    period_return_unconvertible_account_ids(period).length
+  end
+
+  # How many investment accounts #period_return_trend leaves out of the
+  # period because what a first row opened holding is unknown: a journal out
+  # with nothing to price it that day. One already counted by
+  # #period_return_unconvertible_count is not counted again.
+  def period_return_unpriced_count(period: Period.current_month)
+    (period_return_unpriced_journal_account_ids(period) - period_return_unconvertible_account_ids(period)).length
+  end
+
+  # An account with a balance in a currency that has no rate into the family
+  # currency is left out of both legs, so the start value and the flows cover
+  # the same accounts, and so is one whose opening is unknown.
+  # #period_return_unconvertible_count and #period_return_unpriced_count say
+  # how many were left out, so a caller can show the figure as partial.
   def period_return_trend(period: Period.current_month)
     currency = family.currency
-    account_ids = investment_account_ids
+    account_ids = investment_account_ids - period_return_unconvertible_account_ids(period) -
+                  period_return_unpriced_journal_account_ids(period)
     return nil if account_ids.empty?
 
+    # An account's first-ever row that opens with nothing in
+    # start_non_cash_balance books the positions it held at the open as
+    # net_market_flows. They arrived, so only the gain on the units traded that
+    # day counts: those units at the day's price, less what the day's buys and
+    # sales moved (see openings_by_date in Portfolio::DailyReturns), priced as
+    # #period_return_opening_trades_sql prices them.
     absolute_return = ActiveRecord::Base.connection.select_value(
-      ActiveRecord::Base.sanitize_sql_array([
+      splice_opening_trade_rate(ActiveRecord::Base.sanitize_sql_array([
         <<~SQL.squish,
-          SELECT COALESCE(SUM(b.net_market_flows * #{ExchangeRate.rate_sql(from: "b.currency", to: ":currency", on: "b.date")}), 0)
+          SELECT COALESCE(SUM(
+            CASE WHEN opening.first_row
+                 THEN COALESCE(traded.value, 0) - (b.non_cash_inflows - b.non_cash_outflows)
+                 ELSE b.net_market_flows
+            END * #{ExchangeRate.rate_sql(from: "b.currency", to: ":currency", on: "b.date")}), 0)
           FROM balances b
           JOIN accounts a ON a.id = b.account_id
+          CROSS JOIN LATERAL (
+            SELECT #{period_return_first_row_sql} AS first_row
+          ) opening
+          LEFT JOIN (
+            SELECT ot.account_id, ot.date,
+                   SUM(ot.local_value * CASE WHEN ot.stored_rate IS NOT NULL
+                                             THEN ot.stored_rate
+                                             ELSE #{Portfolio::DailyReturns.entry_rate_lookup("ot.price_currency", "ot.date", to: "ot.account_currency")}
+                                        END) AS value
+            FROM (#{period_return_opening_trades_sql}) ot
+            GROUP BY ot.account_id, ot.date
+          ) traded ON traded.account_id = b.account_id AND traded.date = b.date
           WHERE a.id IN (:account_ids)
             AND a.family_id = :family_id
             AND a.status IN ('draft', 'active')
@@ -370,7 +441,7 @@ class InvestmentStatement
           start_date: period.date_range.begin,
           end_date: period.date_range.end
         }
-      ])
+      ]))
     ).to_d
 
     period_start = period.date_range.begin
@@ -406,6 +477,34 @@ class InvestmentStatement
       current: Money.new(start_value + absolute_return, currency),
       previous: Money.new(start_value, currency)
     )
+  end
+
+  # Portfolio value (cash + holdings) over the period, in family currency.
+  #
+  # Charted from the *historical* account scope, so a disabled broker keeps its
+  # history up to its cut-off date. The last point therefore diverges from
+  # #portfolio_value (visible accounts only) whenever a disabled account still
+  # carries a non-zero balance. See HistoricalScope for the rationale.
+  def value_series(period: Period.last_30_days, require_valued_balance: false)
+    if require_valued_balance
+      fetch_series(:valued_balance, period) { |builder| builder.balance_series(require_valued_balance: true) }
+    else
+      fetch_series(:value, period) { |builder| builder.balance_series }
+    end
+  end
+
+  # Holdings-only value (portfolio value minus cash) over the period.
+  def holdings_value_series(period: Period.last_30_days)
+    fetch_series(:holdings_value, period) { |builder| builder.holdings_balance_series }
+  end
+
+  # Unrealized gains (market value minus cost basis) over the period.
+  def gains_series(period: Period.last_30_days)
+    fetch_series(:gains, period) { |builder| builder.gains_series }
+  end
+
+  def historical_scope
+    @historical_scope ||= HistoricalScope.new(family, user: user)
   end
 
   # The snapshot before each current holding, keyed by the current holding's
@@ -457,14 +556,7 @@ class InvestmentStatement
 
   # Day change across portfolio, summed in family currency
   def day_change
-    changes = current_holdings.to_a.filter_map do |h|
-      t = holding_day_change(h)
-      next nil unless t
-      [
-        convert_to_family_currency(t.current.amount, h.currency),
-        convert_to_family_currency(t.previous.amount, h.currency)
-      ]
-    end
+    changes = day_change_legs
 
     return nil if changes.empty?
 
@@ -474,12 +566,208 @@ class InvestmentStatement
     )
   end
 
+  # [covered, total]: how many current holdings #day_change sums, against how
+  # many there are. A holding without an amount or a previous snapshot, or in
+  # a currency with no rate into the family currency, is left out of it.
+  def day_change_coverage
+    [ day_change_legs.size, current_holdings.to_a.size ]
+  end
+
+  # Time- and money-weighted returns, volatility, drawdown and the drivers
+  # breakdown for the family's investment accounts over `period`.
+  #
+  # The engine is read-only and cached, so it is safe from a GET.
+  #
+  # ACCOUNT SCOPE. The *historical* scope, matching #value_series and the
+  # net-worth series: a closed or disabled account keeps its history up to its
+  # cut-off date instead of vanishing from the return. Returns and the value
+  # chart are measured over the same accounts -- the alternative let a family
+  # that closed a large account see a return history contradicting its own
+  # chart.
+  #
+  # `active_until_dates` is what carries the cut-off: Portfolio::DailyReturns
+  # stops counting an account's balances and flows after its date, so the
+  # account contributes the days it was real and nothing after.
+  #
+  # The default period is the family's month, which starts on its custom
+  # month-start day when it has one (`Period.current_month_for`), as the
+  # period picker's default does.
+  def performance(period: Period.current_month_for(family))
+    Portfolio::Performance.new(
+      family: family,
+      account_ids: historical_scope.account_ids,
+      period: period,
+      user: user,
+      active_until_dates: historical_scope.active_until_dates
+    )
+  end
+
+  # What return method each account's data can support, keyed by account id.
+  # Callers must not quote a figure an account's scope does not support.
+  #
+  # Same historical scope as #performance, and for the same reason: an account
+  # whose history is inside the aggregate return must have a scope a reader can
+  # look up, or the per-account breakdown silently omits a contributor to the
+  # total it sits beside.
+  def return_scopes(period: Period.current_month_for(family))
+    Portfolio::ReturnScope.resolve_all(
+      accounts: historical_scope.accounts, period: period,
+      active_until_dates: historical_scope.active_until_dates
+    )
+  end
+
+  # Realised profit and loss over the period, by the month it was crystallised.
+  #
+  # Same historical scope, and for the same reason #performance gives: a
+  # realised-P&L timeline printed beside a return figure must be measured over
+  # the same accounts, or the two quietly describe different portfolios.
+  def realized_gains(period: Period.current_month_for(family))
+    Portfolio::RealizedGains.new(
+      accounts: historical_scope.accounts,
+      period: period,
+      currency: family.currency,
+      active_until_dates: historical_scope.active_until_dates
+    )
+  end
+
   # Investment accounts
   def investment_accounts
-    @investment_accounts ||= report_accounts.where(accountable_type: %w[Investment Crypto])
+    @investment_accounts ||= report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
   end
 
   private
+    # Two layers of caching, mirroring BalanceSheet::NetWorthSeriesBuilder:
+    # Rails.cache across requests, plus a per-instance memo so a single
+    # dashboard render that asks for the same series twice runs one query.
+    #
+    # Every series is trimmed to the first date any linked account in the
+    # scope has history for: the balance rows before a broker's first snapshot
+    # are zeros, and charting them shows a portfolio that appears from nothing
+    # on the day the connection was made. The earliest start, not the common
+    # one, so linking a new broker does not erase the history of an older
+    # one, open or closed. A period that ends before that start has nothing
+    # to chart, and its series is empty.
+    def fetch_series(kind, period)
+      @series_cache ||= {}
+      @series_cache[[ kind, period.start_date, period.end_date ]] ||= Rails.cache.fetch(series_cache_key(kind, period)) do
+        series = yield(series_builder(period))
+        trimmed = Balance::LinkedInvestmentSeriesNormalizer.trim_to_supported_history(
+          series,
+          account_ids: historical_scope.account_ids,
+          history_start: series_history_start
+        )
+        trimmed.equal?(series) && before_supported_history?(series) ? empty_series(series) : trimmed
+      end
+    end
+
+    # The trim hands a series back untrimmed when none of its points reach the
+    # supported start, as well as when it starts on or after it.
+    def before_supported_history?(series)
+      return false if series.values.empty?
+
+      start_date = Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_for(historical_scope.account_ids, series_history_start)
+      start_date.present? && series.values.last.date < start_date
+    end
+
+    def empty_series(series)
+      Series.new(
+        start_date: series.start_date,
+        end_date: series.end_date,
+        interval: series.interval,
+        values: [],
+        favorable_direction: series.favorable_direction
+      )
+    end
+
+    # The trim fetch_series applies, read by its cache key too, so a series
+    # cached under one trim is never served under another.
+    def series_history_start
+      :earliest
+    end
+
+    def series_builder(period)
+      Balance::ChartSeriesBuilder.new(
+        account_ids: historical_scope.account_ids,
+        account_active_until_dates: historical_scope.active_until_dates,
+        currency: family.currency,
+        period: period,
+        favorable_direction: "up"
+      )
+    end
+
+    # Beyond the family key (sync time and accounts.updated_at), the key
+    # carries a version for each table the series reads that can change
+    # without a sync or an account write:
+    #
+    # - shares (every kind): revoking a share deletes a row, which changes
+    #   neither maximum(:updated_at) nor accounts.updated_at, and a key built
+    #   from those alone would keep serving a series that still counts the
+    #   revoked account.
+    # - holdings (every kind): the gains series reads holdings.cost_basis,
+    #   which a manual cost-basis edit, an unlock or a security remap
+    #   rewrites in place. Every series is also trimmed to the supported
+    #   history start, which provider holdings' dates and securities
+    #   decide, so deleting or remapping a holding can move the value and
+    #   holdings-value charts' first date without a sync.
+    # - exchange rates (every kind): every series is converted to the family
+    #   currency, and the exchange-rate job stores or backfills a rate
+    #   without a sync or an account write, as the net worth series' keys
+    #   allow for.
+    # - the history trim (every kind): it decides the series' first point, and
+    #   nothing else in the key moves when only the trim does.
+    # - the date format and locale (every kind): a cached series holds its
+    #   formatted date strings.
+    #
+    # The family currency and the accounts' status version come from
+    # family.build_cache_key.
+    def series_cache_key(kind, period)
+      key = [
+        "investment_statement_#{kind}_series",
+        # "own-history" marks the trim that keeps the history of an account
+        # with no provider history (manual, or valuations only), so a series
+        # cached under a trim that cut it is not served again. "empty-before"
+        # marks the empty series for a period before any history, which was
+        # cached as zeros.
+        "start-#{series_history_start}-own-history-empty-before",
+        user&.id,
+        ExchangeRate::CONVERSION_CACHE_VERSION,
+        ExchangeRate.updated_at_version,
+        family.date_format,
+        I18n.locale,
+        shares_version,
+        holdings_version,
+        period.start_date,
+        period.end_date
+      ].compact.join("_")
+
+      family.build_cache_key(key, invalidate_on_data_updates: true)
+    end
+
+    # Memoized: one instance builds a key per series kind it is asked for,
+    # and the versions need not be re-queried between them.
+    def shares_version
+      return nil unless user
+
+      @shares_version ||= begin
+        shares = AccountShare.where(user: user)
+        "#{shares.count}-#{shares.maximum(:updated_at)&.to_f || 0}"
+      end
+    end
+
+    # Count plus latest timestamp over the holdings the series can read, so a
+    # cost-basis edit, unlock or remap (rows rewritten in place) and a
+    # deletion (a row gone, timestamps unchanged) each move every series key.
+    def holdings_version
+      @holdings_version ||= begin
+        # The provider-linked count covers an unlink, which clears
+        # account_provider_id with update_all and leaves updated_at alone,
+        # yet moves the supported-history trim that reads that column.
+        count, linked, latest = Holding.where(account_id: historical_scope.account_ids)
+          .pick(Arel.sql("COUNT(*), COUNT(account_provider_id), MAX(updated_at)"))
+        "#{count}-#{linked}-#{latest&.to_f || 0}"
+      end
+    end
+
     # Today's rates for every currency present on the family's investment
     # accounts and their holdings. Mirrors BalanceSheet::AccountTotals#exchange_rates.
     def exchange_rates
@@ -509,6 +797,27 @@ class InvestmentStatement
       return numeric if from_currency == family.currency
       rate = exchange_rates[from_currency]
       rate ? numeric * rate : 0
+    end
+
+    # Whether #convert_to_family_currency has a rate for `currency`, rather
+    # than counting it at zero.
+    def convertible?(currency)
+      currency == family.currency || !exchange_rates[currency].nil?
+    end
+
+    # Each current holding's day change legs in family currency, for the
+    # holdings that have a previous snapshot and a currency that converts.
+    # Memoized.
+    def day_change_legs
+      @day_change_legs ||= current_holdings.to_a.filter_map do |h|
+        next nil unless convertible?(h.currency)
+        t = holding_day_change(h)
+        next nil unless t
+        [
+          convert_to_family_currency(t.current.amount, h.currency),
+          convert_to_family_currency(t.previous.amount, h.currency)
+        ]
+      end
     end
 
     def all_time_totals
@@ -939,6 +1248,156 @@ class InvestmentStatement
 
     def investment_account_ids
       @investment_account_ids ||= investment_accounts.pluck(:id)
+    end
+
+    # Accounts with a balance #period_return_trend reads -- one in the period,
+    # or the last one before it -- in a currency with no rate into the family
+    # currency. ExchangeRate.rate_sql already leaves such a row out, but row
+    # by row: the two legs read different rows, so the start value could stay
+    # while the flows measured against it go, or the other way round.
+    def period_return_unconvertible_account_ids(period)
+      @period_return_unconvertible_account_ids ||= {}
+      @period_return_unconvertible_account_ids[period.date_range] ||= begin
+        rows = Balance
+          .where(account_id: investment_account_ids)
+          .where(<<~SQL.squish, start_date: period.date_range.begin, end_date: period.date_range.end)
+            balances.date BETWEEN :start_date AND :end_date
+            OR balances.date = (
+              SELECT MAX(b2.date) FROM balances b2
+              WHERE b2.account_id = balances.account_id AND b2.date < :start_date
+            )
+          SQL
+          .distinct
+          .pluck(:account_id, :currency)
+
+        missing = ExchangeRate.currencies_without_rate(rows.map(&:last), to: family.currency)
+        balance_ids = rows.select { |_, currency| missing.include?(currency) }.map(&:first)
+
+        (balance_ids + period_return_unconvertible_trade_account_ids(period)).uniq
+      end
+    end
+
+    # Accounts whose first-row traded units (#period_return_trend) are worth
+    # something and do not convert into the account's currency: a sale whose
+    # stored rate is not positive, or units with no stored rate and no table
+    # rate the balance could have used (Portfolio::DailyReturns.entry_rate_lookup).
+    def period_return_unconvertible_trade_account_ids(period)
+      ActiveRecord::Base.connection.select_values(
+        splice_opening_trade_rate(ActiveRecord::Base.sanitize_sql_array([
+          <<~SQL.squish,
+            SELECT DISTINCT ot.account_id
+            FROM (#{period_return_opening_trades_sql}) ot
+            WHERE ot.price_currency <> ot.account_currency
+              AND ot.local_value <> 0
+              AND CASE WHEN ot.stored_rate IS NOT NULL
+                       THEN ot.stored_rate <= 0
+                       ELSE #{Portfolio::DailyReturns.entry_rate_lookup("ot.price_currency", "ot.date", to: "ot.account_currency")} IS NULL
+                  END
+          SQL
+          { account_ids: investment_account_ids, start_date: period.date_range.begin, end_date: period.date_range.end }
+        ]))
+      )
+    end
+
+    # Accounts whose first row journals units out with nothing to price them
+    # that day (`unpriced_journal`, #period_return_opening_trades_sql):
+    # those units count in what the day moved at no value, so what the row
+    # opened holding is short of them.
+    def period_return_unpriced_journal_account_ids(period)
+      @period_return_unpriced_journal_account_ids ||= {}
+      @period_return_unpriced_journal_account_ids[period.date_range] ||= ActiveRecord::Base.connection.select_values(
+        splice_opening_trade_rate(ActiveRecord::Base.sanitize_sql_array([
+          <<~SQL.squish,
+            SELECT DISTINCT ot.account_id
+            FROM (#{period_return_opening_trades_sql}) ot
+            WHERE ot.unpriced_journal
+          SQL
+          { account_ids: investment_account_ids, start_date: period.date_range.begin, end_date: period.date_range.end }
+        ]))
+      )
+    end
+
+    OPENING_TRADE_RATE_MARKER = "/* opening_trade_stored_rate */".freeze
+
+    # The entry's stored rate, spliced after sanitize_sql_array (see
+    # Portfolio::DailyReturns.entry_custom_rate_sql).
+    def splice_opening_trade_rate(sql)
+      sql.sub(OPENING_TRADE_RATE_MARKER, Portfolio::DailyReturns.entry_custom_rate_sql("t.extra"))
+    end
+
+    # An account's first-ever row in its own currency, opening with nothing in
+    # start_non_cash_balance, for `b` joined to its account `a`.
+    def period_return_first_row_sql
+      <<~SQL.squish
+        b.currency = a.currency
+          AND b.start_non_cash_balance = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM balances b0
+            WHERE b0.account_id = b.account_id
+              AND b0.currency = a.currency
+              AND b0.date < b.date
+          )
+      SQL
+    end
+
+    # The trades on each such row in the period, each with its units at the
+    # day's price in the currency that price is in: the holdings row the trade
+    # moved (the one in the trade's own currency when a security holds rows in
+    # several), or, for a sale of a security with no holdings row that day
+    # (its sales emptied the position), its share of the units that day's
+    # trades in the security sold on net, at the sale's own price, converted
+    # from the entry's currency as Portfolio::DailyReturns and
+    # Balance::SyncCache convert the entry: at the rate the entry stores when
+    # it stores one (`stored_rate`; an account with one that is not positive
+    # is left out, see #period_return_unconvertible_trade_account_ids), else
+    # at the table's. A buy with no holdings row is not valued itself, only
+    # offsets that day's sales of the same security. `unpriced_journal` marks
+    # a journal out with nothing to price it that day (no holdings row and no
+    # price on the trade, or a row at 0), whose units are valued at nothing (see
+    # #period_return_unpriced_journal_account_ids). Binds :account_ids,
+    # :start_date and :end_date; the caller splices the stored rate in with
+    # #splice_opening_trade_rate.
+    def period_return_opening_trades_sql
+      <<~SQL.squish
+        SELECT b.account_id, b.date, a.currency AS account_currency,
+               CASE WHEN h.price IS NOT NULL THEN t.qty * h.price
+                    WHEN t.qty < 0 THEN t.qty * t.price * LEAST(unheld_day.net_qty, 0) / unheld_day.sold_qty
+               END AS local_value,
+               CASE WHEN h.price IS NOT NULL THEN h.currency ELSE COALESCE(e.currency, a.currency) END AS price_currency,
+               CASE WHEN h.price IS NULL AND COALESCE(e.currency, a.currency) <> a.currency
+                    THEN #{OPENING_TRADE_RATE_MARKER} END AS stored_rate,
+               #{Portfolio::DailyReturns.unpriced_journal_out_sql(entry: "e", trade: "t", holding: "h", unheld_day: "unheld_day")} AS unpriced_journal
+        FROM balances b
+        JOIN accounts a ON a.id = b.account_id
+        JOIN entries e ON e.account_id = b.account_id AND e.date = b.date AND e.entryable_type = 'Trade'
+        JOIN trades t ON t.id = e.entryable_id
+        LEFT JOIN LATERAL (
+          SELECT h.price, h.currency
+          FROM holdings h
+          WHERE h.account_id = e.account_id
+            AND h.security_id = t.security_id
+            AND h.date = e.date
+          ORDER BY (h.currency = COALESCE(e.currency, a.currency)) DESC, h.currency
+          LIMIT 1
+        ) h ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT SUM(dt.qty) AS net_qty, SUM(dt.qty) FILTER (WHERE dt.qty < 0) AS sold_qty
+          FROM entries de
+          JOIN trades dt ON dt.id = de.entryable_id
+          WHERE h.price IS NULL
+            AND t.qty < 0
+            AND de.account_id = e.account_id
+            AND de.date = e.date
+            AND de.entryable_type = 'Trade'
+            AND dt.security_id = t.security_id
+            AND NOT EXISTS (SELECT 1 FROM entries c WHERE c.parent_entry_id = de.id)
+        ) unheld_day ON TRUE
+        WHERE b.account_id IN (:account_ids)
+          AND b.date BETWEEN :start_date AND :end_date
+          AND #{period_return_first_row_sql}
+          AND t.qty <> 0
+          AND NOT EXISTS (SELECT 1 FROM entries c WHERE c.parent_entry_id = e.id)
+      SQL
     end
 
     def report_accounts
