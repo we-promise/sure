@@ -81,6 +81,23 @@ class Sync < ApplicationRecord
 
   class << self
     def clean
+      # A hung holder may not yet have been idle for HUNG_LOCK_IDLE_AFTER when
+      # its sync went stale, so started syncs stay eligible for lock release on
+      # later sweeps for a while, not only on the stale transition. A syncable
+      # with a running sync is skipped: that sync holds the lock now.
+      stale.where.not(syncing_at: nil)
+        .where("syncs.created_at > ?", (STALE_AFTER + HUNG_LOCK_RETRY_FOR).ago)
+        .where(<<~SQL.squish)
+          NOT EXISTS (
+            SELECT 1 FROM syncs running
+            WHERE running.status = 'syncing'
+              AND running.syncable_type = syncs.syncable_type AND running.syncable_id = syncs.syncable_id
+          )
+        SQL
+        .select("DISTINCT ON (syncable_type, syncable_id) syncs.*")
+        .order(:syncable_type, :syncable_id, created_at: :desc)
+        .each(&:release_hung_execution_lock)
+
       incomplete.where("syncs.created_at < ?", STALE_AFTER.ago).find_each do |sync|
         was_syncing = sync.syncing?
         sync.mark_stale!
@@ -246,7 +263,13 @@ class Sync < ApplicationRecord
             next
           end
 
-          start!
+          # Claim under the row lock that request_cancel! and join take, so a
+          # cancellation or a widened window committed after the check above
+          # is seen here (with_lock reloads the row).
+          unless claim_start
+            Rails.logger.warn("Sync #{id} was cancelled or resolved before it could start. Skipping sync.")
+            next
+          end
 
           begin
             syncable.perform_sync(self)
@@ -341,6 +364,22 @@ class Sync < ApplicationRecord
     parent&.finalize_if_all_children_finalized
   end
 
+  # Adds a sync_later request to this sync. A pending sync widens its window
+  # under the row lock perform claims it with, so the claim either sees the
+  # wider window or this returns false and the request gets a sync of its own.
+  # A running sync is joined as before, without a row lock: finalization holds
+  # that lock through post-sync, which may itself call sync_later.
+  def join(new_window_start_date, new_window_end_date)
+    return true unless pending?
+
+    with_lock do
+      next false unless pending?
+
+      expand_window_if_needed(new_window_start_date, new_window_end_date)
+      true
+    end
+  end
+
   # If a sync is pending, we can adjust the window if new syncs are created with a wider window.
   def expand_window_if_needed(new_window_start_date, new_window_end_date)
     return unless pending?
@@ -374,11 +413,14 @@ class Sync < ApplicationRecord
   # and post-sync is skipped (see finalize_if_all_children_finalized), and
   # with_syncable_execution_lock reports the lost lock when it finishes.
   HUNG_LOCK_IDLE_AFTER = 1.hour
+  HUNG_LOCK_RETRY_FOR = 1.day
 
   def release_hung_execution_lock
     key = syncable_execution_lock_key
-    pids = self.class.connection.select_values(self.class.sanitize_sql_array([ <<~SQL.squish, key >> 32, key & 0xFFFFFFFF, HUNG_LOCK_IDLE_AFTER.ago ]))
-      SELECT l.pid FROM pg_locks l
+    # Checks and signals in one statement, so a session that resumed after an
+    # earlier lookup is not terminated.
+    rows = self.class.connection.select_rows(self.class.sanitize_sql_array([ <<~SQL.squish, key >> 32, key & 0xFFFFFFFF, HUNG_LOCK_IDLE_AFTER.ago ]))
+      SELECT l.pid, pg_terminate_backend(l.pid) FROM pg_locks l
       JOIN pg_stat_activity a ON a.pid = l.pid
       WHERE l.locktype = 'advisory' AND l.granted
         AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
@@ -388,8 +430,7 @@ class Sync < ApplicationRecord
         AND a.state_change < ?
     SQL
 
-    pids.each do |pid|
-      terminated = self.class.connection.select_value(self.class.sanitize_sql_array([ "SELECT pg_terminate_backend(?)", pid ]))
+    rows.each do |pid, terminated|
       report_hung_lock_release(pid, terminated)
     end
   rescue ActiveRecord::StatementInvalid => e
@@ -452,6 +493,15 @@ class Sync < ApplicationRecord
         # syncable may have run at the same time.
         report_lost_execution_lock unless ActiveModel::Type::Boolean.new.cast(released)
       end
+    end
+
+    # Claims the sync under its row lock; with_lock reloads the row, which would
+    # drop the syncable and parent already loaded (and refreshed) for this run.
+    def claim_start
+      loaded = %i[syncable parent].index_with { |name| association(name).target }
+      claimed = with_lock { may_start? && start! }
+      loaded.each { |name, target| association(name).target = target if target }
+      claimed
     end
 
     # reload drops the cached syncable; re-read it in place instead so the

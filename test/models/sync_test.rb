@@ -770,6 +770,69 @@ class SyncTest < ActiveSupport::TestCase
     end
   end
 
+  test "clean retries a hung lock holder that was not idle long enough when its sync went stale" do
+    syncable = accounts(:depository)
+    hung_sync = Sync.create!(syncable: syncable, status: :syncing, syncing_at: Sync::STALE_AFTER.ago - 1.hour,
+                             created_at: Sync::STALE_AFTER.ago - 1.hour)
+    key = sync_lock_key(hung_sync)
+
+    with_other_pg_session do |hung_conn|
+      hung_conn.exec_params("SELECT pg_advisory_lock($1)", [ key ])
+
+      # First sweep: the holder has been idle for less than HUNG_LOCK_IDLE_AFTER
+      Sync.clean
+      assert_equal "stale", hung_sync.reload.status
+      refute advisory_lock_free?(key)
+
+      # A later sweep finds it idle long enough, although the sync is already stale
+      travel Sync::HUNG_LOCK_IDLE_AFTER + 1.minute do
+        Sync.clean
+      end
+
+      assert wait_until { advisory_lock_free?(key) }, "the hung session's lock must be released on a later sweep"
+    end
+  end
+
+  test "clean does not retry the lock release while a newer sync of the syncable is running" do
+    syncable = accounts(:depository)
+    Sync.create!(syncable: syncable, status: :stale, syncing_at: Sync::STALE_AFTER.ago - 1.hour,
+                 created_at: Sync::STALE_AFTER.ago - 1.hour)
+    Sync.create!(syncable: syncable, status: :syncing, syncing_at: 2.hours.ago, created_at: 2.hours.ago)
+
+    Sync.any_instance.expects(:release_hung_execution_lock).never
+    Sync.clean
+  end
+
+  test "a sync cancelled after the lock check does not start" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable)
+    # Cancelled between the post-lock check and the claim
+    sync.stubs(:refresh_after_lock).with { Sync.where(id: sync.id).update_all(status: "stale"); true }
+
+    syncable.expects(:perform_sync).never
+    sync.perform
+
+    assert_equal "stale", sync.reload.status
+  end
+
+  test "a request does not join a pending sync its job claimed in the meantime" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable, window_start_date: 2.days.ago.to_date, window_end_date: Date.current)
+    # The job claimed it after sync_later loaded it as pending
+    Sync.where(id: sync.id).update_all(status: "syncing")
+
+    refute sync.join(10.days.ago.to_date, Date.current)
+    assert_equal 2.days.ago.to_date, sync.reload.window_start_date
+  end
+
+  test "a request joining a pending sync widens its window" do
+    syncable = accounts(:depository)
+    sync = Sync.create!(syncable: syncable, window_start_date: 2.days.ago.to_date, window_end_date: Date.current)
+
+    assert sync.join(10.days.ago.to_date, Date.current)
+    assert_equal 10.days.ago.to_date, sync.reload.window_start_date
+  end
+
   test "a completed sync queues a full follow-up when requested" do
     account = accounts(:loan)
     sync = Sync.create!(syncable: account, full_resync_requested: true)
