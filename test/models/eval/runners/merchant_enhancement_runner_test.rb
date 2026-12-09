@@ -91,6 +91,16 @@ class Eval::Runners::MerchantEnhancementRunnerTest < ActiveSupport::TestCase
     assert_equal 0, metrics["wrong_websites"]
   end
 
+  test "a failure while recording fails the run instead of recording the batch again as errors" do
+    answer(@brand => "netflix.com", @regional => "lidl.com", @cautious => nil, @person => nil, @local => nil)
+    Eval::Sample.any_instance.stubs(:acceptable_domains).returns([ "netflix.com" ]).then.raises(ActiveRecord::StatementInvalid, "connection lost")
+
+    assert_raises(ActiveRecord::StatementInvalid) { Eval::Runners::MerchantEnhancementRunner.new(@run).run }
+
+    assert_equal "failed", @run.reload.status
+    assert_equal 0, @run.results.where("metadata->>'error' IS NOT NULL").count
+  end
+
   test "sends each sample's merchant name with its sample id" do
     sent = nil
     Eval::GenerationClient.any_instance.stubs(:enhance_provider_merchants).with do |merchants:, **|

@@ -26,17 +26,19 @@ class Eval::Runners::MerchantEnhancementRunner < Eval::Runners::Base
       merchants = batch_samples.map { |sample| { id: sample.id, name: sample.merchant_name } }
       start_time = Time.current
 
+      # Only the model call: a failure while recording would otherwise record the batch's samples
+      # again as errors. It fails the run instead (Eval::Runners::Base#run).
       begin
         response = provider.enhance_provider_merchants(merchants: merchants, model: model)
-        per_sample_latency = latency_per_sample(start_time, batch_samples)
-
-        if response.success?
-          record_batch_results(batch_samples, response.data, per_sample_latency)
-        else
-          record_batch_errors(batch_samples, response.error, per_sample_latency)
-        end
       rescue => e
-        record_batch_errors(batch_samples, e, latency_per_sample(start_time, batch_samples))
+        return record_batch_errors(batch_samples, e, latency_per_sample(start_time, batch_samples))
+      end
+      per_sample_latency = latency_per_sample(start_time, batch_samples)
+
+      if response.success?
+        record_batch_results(batch_samples, response.data, per_sample_latency)
+      else
+        record_batch_errors(batch_samples, response.error, per_sample_latency)
       end
     end
 
