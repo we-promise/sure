@@ -38,9 +38,11 @@ class Provider::Coinbase
     get("/v2/user")["data"]
   end
 
-  # Get all accounts (wallets)
+  # Get all accounts (wallets). Coinbase keeps a wallet for every asset a user
+  # has ever touched, often several hundred, and lists them in no balance
+  # order, so any cap here can drop wallets that hold money.
   def get_accounts
-    paginated_get("/v2/accounts")
+    paginated_get("/v2/accounts", limit: nil)
   end
 
   # Get single account details
@@ -110,6 +112,7 @@ class Provider::Coinbase
       handle_response(response)
     end
 
+    # Follows Coinbase's next_uri cursor. limit: nil fetches every page.
     def paginated_get(path, limit: 100)
       results = []
       next_uri = nil
@@ -135,20 +138,20 @@ class Provider::Coinbase
         results.concat(data["data"] || [])
         fetched += (data["data"] || []).size
 
-        break if fetched >= limit
+        break if limit && fetched >= limit
         break unless data.dig("pagination", "next_uri")
 
         next_uri = data.dig("pagination", "next_uri")
       end
 
-      results.first(limit)
+      results.first(limit || results.size)
     rescue RateLimitError => e
       # Earlier pages already fetched are real data -- raising RateLimitError
       # here as before would discard them along with the pages never reached,
       # forcing every later sync to restart this backfill from page one.
       # Nothing to preserve on a first-page limit, so that case still raises
       # RateLimitError exactly as before.
-      raise PartialResultError.new(e.message, results.first(limit)) if results.any?
+      raise PartialResultError.new(e.message, results.first(limit || results.size)) if results.any?
       raise
     end
 

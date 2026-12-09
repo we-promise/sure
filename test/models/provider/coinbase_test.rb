@@ -173,4 +173,30 @@ class Provider::CoinbaseTest < ActiveSupport::TestCase
       @provider.get_transactions("acct_1", limit: 100)
     end
   end
+
+  # --- get_accounts ---
+
+  test "get_accounts returns every wallet when the user has more than 100" do
+    first_page = (1..100).map { |i| { "id" => "wallet_#{i}", "balance" => { "amount" => "0", "currency" => "C#{i}" } } }
+    stub_request(:get, "https://api.coinbase.com/v2/accounts")
+      .to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: { "data" => first_page, "pagination" => { "next_uri" => "/v2/accounts?starting_after=wallet_100" } }.to_json
+      )
+    stub_request(:get, "https://api.coinbase.com/v2/accounts?starting_after=wallet_100")
+      .to_return(
+        status: 200,
+        headers: { "Content-Type" => "application/json" },
+        body: {
+          "data" => [ { "id" => "wallet_btc", "balance" => { "amount" => "0.5", "currency" => "BTC" } } ],
+          "pagination" => { "next_uri" => nil }
+        }.to_json
+      )
+
+    accounts = @provider.get_accounts
+
+    assert_equal 101, accounts.size
+    assert_equal "wallet_btc", accounts.last["id"]
+  end
 end
