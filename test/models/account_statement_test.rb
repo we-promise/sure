@@ -967,6 +967,43 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 1, 17), reconciliation_check_for(statement, "closing_balance")[:ledger_date]
   end
 
+  test "closing balance matches a window day when the ledger has no balance on the period end" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 30), start: 6_133.82, finish: 6_133.82)
+    statement = boundary_statement(account, Date.new(2025, 12, 31), Date.new(2026, 1, 31), closing: 6_133.82)
+
+    check = reconciliation_check_for(statement, "closing_balance")
+    assert_equal "matched", check[:status]
+    assert_equal Date.new(2026, 1, 30), check[:ledger_date]
+  end
+
+  test "closing balance is not checked when the period end has no balance and no window day matches" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 30), start: 100, finish: 100)
+    statement = boundary_statement(account, Date.new(2025, 12, 31), Date.new(2026, 1, 31), closing: 150)
+
+    assert_nil reconciliation_check_for(statement, "closing_balance")
+  end
+
+  test "opening balance matches a window day when the ledger has no balance on the period's first day" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 150)
+    ledger_day(account, Date.new(2026, 1, 17), start: 150, finish: 100)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 100)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "matched", check[:status]
+    assert_equal Date.new(2026, 1, 17), check[:ledger_date]
+  end
+
+  test "opening balance is not checked when the period's first day has no balance and no window day matches" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 17), start: 100, finish: 100)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150)
+
+    assert_nil reconciliation_check_for(statement, "opening_balance")
+  end
+
   test "opening balance matches the ledger at the end of the period's first day" do
     account = boundary_account
     ledger_day(account, Date.new(2026, 1, 17), start: 36_171.40, finish: 36_171.40)

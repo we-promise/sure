@@ -361,8 +361,8 @@ class AccountStatement < ApplicationRecord
 
     balance_lookup ||= self.class.balance_lookup_for(account, [ self ])
     checks = []
-    opening_ledger = opening_balance.present? && boundary_ledger_balance(opening_balance, opening_ledger_candidates(balance_lookup))
-    closing_ledger = closing_balance.present? && boundary_ledger_balance(closing_balance, closing_ledger_candidates(balance_lookup))
+    opening_ledger = opening_balance.present? && boundary_ledger_balance(opening_balance, opening_boundary_balance(balance_lookup), opening_window_balances(balance_lookup))
+    closing_ledger = closing_balance.present? && boundary_ledger_balance(closing_balance, closing_boundary_balance(balance_lookup), closing_window_balances(balance_lookup))
 
     if opening_ledger
       checks << reconciliation_check(
@@ -512,32 +512,33 @@ class AccountStatement < ApplicationRecord
       (statement_amount.to_d - ledger_amount.to_d).abs <= 0.01.to_d
     end
 
-    # The first candidate the statement amount matches, or the exact day when
-    # none does. Nil without a ledger balance on the exact day.
-    def boundary_ledger_balance(statement_amount, candidates)
-      exact = candidates.first
-      return nil if exact.nil?
-
-      candidates.find { |candidate| balance_matches?(statement_amount, candidate[:amount]) } || exact
+    # The first candidate the statement amount matches, or the boundary day
+    # when none does. Nil when nothing matches and the ledger has no balance on
+    # the boundary day.
+    def boundary_ledger_balance(statement_amount, exact, window)
+      [ exact, *window ].compact.find { |candidate| balance_matches?(statement_amount, candidate[:amount]) } || exact
     end
 
-    # End-of-day ledger balances in the opening window, the day before the
-    # period first: the start balance of period_start_on.
-    def opening_ledger_candidates(balance_lookup)
+    # The ledger balance just before the period, from the start balance of
+    # period_start_on. Nil when that day has no balance.
+    def opening_boundary_balance(balance_lookup)
       exact = balance_lookup.call(period_start_on, statement_currency)
-      return [] if exact.nil?
-
-      [ { date: period_start_on - 1, amount: exact.start_balance } ] +
-        end_of_day_balances(OPENING_BALANCE_WINDOW.map { |offset| period_start_on + offset }, balance_lookup)
+      { date: period_start_on - 1, amount: exact.start_balance } if exact
     end
 
-    # End-of-day ledger balances in the closing window, period_end_on first.
-    def closing_ledger_candidates(balance_lookup)
-      exact = balance_lookup.call(period_end_on, statement_currency)
-      return [] if exact.nil?
+    def opening_window_balances(balance_lookup)
+      end_of_day_balances(OPENING_BALANCE_WINDOW.map { |offset| period_start_on + offset }, balance_lookup)
+    end
 
-      [ { date: period_end_on, amount: exact.end_balance } ] +
-        end_of_day_balances(CLOSING_BALANCE_WINDOW.map { |offset| period_end_on + offset } - [ period_end_on ], balance_lookup)
+    # The ledger balance at the end of period_end_on. Nil when that day has
+    # no balance.
+    def closing_boundary_balance(balance_lookup)
+      exact = balance_lookup.call(period_end_on, statement_currency)
+      { date: period_end_on, amount: exact.end_balance } if exact
+    end
+
+    def closing_window_balances(balance_lookup)
+      end_of_day_balances(CLOSING_BALANCE_WINDOW.map { |offset| period_end_on + offset } - [ period_end_on ], balance_lookup)
     end
 
     def end_of_day_balances(dates, balance_lookup)
