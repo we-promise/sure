@@ -123,8 +123,8 @@ module PinnedHttp
       # so resolve HTTPS_PROXY (and NO_PROXY) explicitly via URI::HTTPS#find_proxy.
       options[:http_proxyaddr] = proxy.hostname
       options[:http_proxyport] = proxy.port
-      options[:http_proxyuser] = URI.decode_www_form_component(proxy.user) if proxy.user
-      options[:http_proxypass] = URI.decode_www_form_component(proxy.password) if proxy.password
+      options[:http_proxyuser] = URI.decode_uri_component(proxy.user) if proxy.user
+      options[:http_proxypass] = URI.decode_uri_component(proxy.password) if proxy.password
     end
 
     options

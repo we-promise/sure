@@ -99,10 +99,12 @@ class PinnedHttpTest < ActiveSupport::TestCase
   end
 
   test "request_options applies HTTPS_PROXY and respects NO_PROXY for https" do
-    with_proxy_env("HTTPS_PROXY" => "http://pipelock:8888", "NO_PROXY" => "internal.example.com") do
+    with_proxy_env("HTTPS_PROXY" => "http://user+1:p%40ss+word@pipelock:8888", "NO_PROXY" => "internal.example.com") do
       proxied = PinnedHttp.request_options("https://example.com/client.json", address: "93.184.216.34")
       assert_equal "pipelock", proxied[:http_proxyaddr]
       assert_equal 8888, proxied[:http_proxyport]
+      assert_equal "user+1", proxied[:http_proxyuser]
+      assert_equal "p@ss+word", proxied[:http_proxypass]
 
       bypassed = PinnedHttp.request_options("https://internal.example.com/client.json", address: "93.184.216.34")
       assert_not bypassed.key?(:http_proxyaddr)
