@@ -1,6 +1,6 @@
 class Eval::Langfuse::ExperimentRunner
   # The eval types process_batch can run. Checked before Langfuse is contacted.
-  SUPPORTED_EVAL_TYPES = %w[categorization merchant_detection].freeze
+  SUPPORTED_EVAL_TYPES = %w[categorization merchant_detection chat].freeze
 
   attr_reader :dataset, :model, :provider, :client, :provider_config
 
