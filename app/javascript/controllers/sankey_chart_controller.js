@@ -385,6 +385,8 @@ export default class extends Controller {
       .attr("width", (d) => d.x1 - d.x0)
       .attr("y", (d) => hitBands.get(d).y0)
       .attr("height", (d) => hitBands.get(d).y1 - hitBands.get(d).y0)
+      // Stays under its bar while a resize stretches the drawing.
+      .attr("data-settled-resize-keep-width", "")
       .attr("fill", "transparent");
 
     nodeGroups
