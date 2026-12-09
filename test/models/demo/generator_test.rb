@@ -180,6 +180,36 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
     assert_equal(-deposits.sum(:amount), totals[:contributions])
   end
 
+  test "demo bond positions cover open, coupon, settled and inflation-linked bonds" do
+    @family.update!(currency: "USD")
+    generator = Demo::Generator.new(seed: 42)
+    generator.send(:create_realistic_categories!, @family)
+    generator.send(:create_realistic_accounts!, @family)
+    generator.send(:generate_bond_positions!)
+
+    brokerage = @family.accounts.find_by!(name: "Charles Schwab Brokerage")
+    roth = @family.accounts.find_by!(name: "Fidelity Roth IRA")
+
+    assert_equal %w[fixed_coupon zero_coupon zero_coupon], brokerage.bond_positions.pluck(:subtype).sort
+    assert brokerage.bond_positions.all?(&:entry), "each position needs the purchase entry the UI creates"
+
+    settled = brokerage.bond_positions.where.not(closed_on: nil)
+    assert_equal 1, settled.count, "the matured bill should settle as it is created"
+    assert brokerage.entries.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").exists?
+
+    tips = roth.bond_positions.sole
+    assert tips.inflation_linked?
+    assert tips.open?
+    assert_equal BigDecimal("8000"), tips.amount
+    assert tips.rate_review_complete?, "the demo TIPS should not show up as needing a rate review"
+
+    [ brokerage, roth ].each do |account|
+      funded = account.entries.where(name: "Transfer to #{account.name}").sum(:amount)
+      assert_equal(-account.bond_positions.sum(:amount), funded, "#{account.name}'s purchases should be funded by transfers")
+    end
+  end
+
   # The demo family's loans were bare Loan.new records -- no rate, no term, and
   # the mortgage's principal a transaction rather than an opening valuation --
   # so none of them had a schedule to show. The mortgage is adjustable with

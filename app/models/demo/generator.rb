@@ -429,6 +429,9 @@ class Demo::Generator
       puts "   💰 Generating investment transactions..."
       generate_investment_transactions!
 
+      puts "   🧾 Generating bond positions..."
+      generate_bond_positions!
+
       puts "   🏡 Generating major purchases..."
       generate_major_purchases!
 
@@ -791,6 +794,31 @@ class Demo::Generator
         end
         date_cursor = date_cursor.next_month.beginning_of_month
       end
+    end
+
+    # ------------------------------------------------------- Bond positions --
+    # One position per shape the bond UI treats differently: a zero-coupon bill
+    # still accruing, a coupon note, a bill that has already matured (it settles
+    # as it is created, writing the settlement entry), and an inflation-linked
+    # bond past its first rate period. Each purchase is funded by a transfer so
+    # the account's cash does not go negative.
+    def generate_bond_positions!
+      create_demo_bond_position!(@schwab_brokerage, product_code: "us_t_note_10y", purchased_on: 26.months.ago.to_date,
+                                                    amount: 15_000, interest_rate: 4.25)
+      create_demo_bond_position!(@schwab_brokerage, product_code: "us_t_bill_52w", purchased_on: 20.months.ago.to_date,
+                                                    amount: 5_000, interest_rate: 4.8)
+      create_demo_bond_position!(@schwab_brokerage, product_code: "us_t_bill_52w", purchased_on: 4.months.ago.to_date,
+                                                    amount: 10_000, interest_rate: 4.1)
+      create_demo_bond_position!(@fidelity_roth_ira, product_code: "us_tips_10y", purchased_on: 30.months.ago.to_date,
+                                                     units: 80, nominal_per_unit: 100, first_period_rate: 3.9,
+                                                     inflation_margin: 1.6, inflation_rate_assumption: 2.8)
+    end
+
+    def create_demo_bond_position!(account, purchased_on:, **attributes)
+      position = account.bond_positions.new(purchased_on: purchased_on, **attributes)
+      position.validate!
+      create_transfer!(@chase_checking, account, position.amount, "Transfer to #{account.name}", purchased_on)
+      position.save_with_purchase_entry!
     end
 
     # --------------------------- Helpers for investment trade generation -----
