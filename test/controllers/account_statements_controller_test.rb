@@ -329,6 +329,25 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dd", text: I18n.l(Date.new(2026, 1, 18), format: :long)
   end
 
+  test "statement detail dates a match on the period's start balance to the start of its first day" do
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: @account,
+      file: uploaded_file(filename: "boundary_statement.csv", content_type: "text/csv")
+    )
+    statement.update!(period_start_on: Date.new(2026, 1, 18), period_end_on: Date.new(2026, 4, 18), opening_balance: 25_000, closing_balance: nil)
+    @account.balances.where(date: Date.new(2026, 1, 16)..Date.new(2026, 1, 18)).delete_all
+    @account.balances.create!(date: Date.new(2026, 1, 17), balance: 23_000, currency: "USD", start_cash_balance: 22_000, cash_inflows: 1_000)
+    @account.balances.create!(date: Date.new(2026, 1, 18), balance: 25_000, currency: "USD", start_cash_balance: 25_000)
+
+    get account_statement_url(statement)
+
+    assert_response :success
+    assert_select "dt", text: I18n.t("account_statements.show.ledger_date_start")
+    assert_select "dd", text: I18n.l(Date.new(2026, 1, 18), format: :long)
+    assert_select "dt", text: I18n.t("account_statements.show.ledger_date"), count: 0
+  end
+
   test "metadata form does not expose account select for managers" do
     statement = AccountStatement.create_from_upload!(
       family: @account.family,

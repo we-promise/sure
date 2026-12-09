@@ -369,7 +369,8 @@ class AccountStatement < ApplicationRecord
         key: "opening_balance",
         statement_amount: opening_balance,
         ledger_amount: opening_ledger[:amount],
-        ledger_date: opening_ledger[:date]
+        ledger_date: opening_ledger[:date],
+        ledger_at: opening_ledger[:at]
       )
     end
 
@@ -378,7 +379,8 @@ class AccountStatement < ApplicationRecord
         key: "closing_balance",
         statement_amount: closing_balance,
         ledger_amount: closing_ledger[:amount],
-        ledger_date: closing_ledger[:date]
+        ledger_date: closing_ledger[:date],
+        ledger_at: closing_ledger[:at]
       )
     end
 
@@ -496,13 +498,16 @@ class AccountStatement < ApplicationRecord
       )
     end
 
-    def reconciliation_check(key:, statement_amount:, ledger_amount:, ledger_date: nil)
+    # `ledger_at` says whether `ledger_amount` is the balance at the "start"
+    # or the "end" of `ledger_date`.
+    def reconciliation_check(key:, statement_amount:, ledger_amount:, ledger_date: nil, ledger_at: nil)
       difference = statement_amount.to_d - ledger_amount.to_d
       {
         key: key,
         statement_amount: statement_amount.to_d,
         ledger_amount: ledger_amount.to_d,
         ledger_date: ledger_date,
+        ledger_at: ledger_at,
         difference: difference,
         status: balance_matches?(statement_amount, ledger_amount) ? "matched" : "mismatched"
       }.compact
@@ -519,11 +524,12 @@ class AccountStatement < ApplicationRecord
       [ exact, *window ].compact.find { |candidate| balance_matches?(statement_amount, candidate[:amount]) } || exact
     end
 
-    # The ledger balance just before the period, from the start balance of
-    # period_start_on. Nil when that day has no balance.
+    # The ledger balance at the start of period_start_on. A balance update
+    # can make it differ from the day before's end balance, so it is dated to
+    # that day's start. Nil when that day has no balance.
     def opening_boundary_balance(balance_lookup)
       exact = balance_lookup.call(period_start_on, statement_currency)
-      { date: period_start_on - 1, amount: exact.start_balance } if exact
+      { date: period_start_on, amount: exact.start_balance, at: "start" } if exact
     end
 
     def opening_window_balances(balance_lookup)
@@ -534,7 +540,7 @@ class AccountStatement < ApplicationRecord
     # no balance.
     def closing_boundary_balance(balance_lookup)
       exact = balance_lookup.call(period_end_on, statement_currency)
-      { date: period_end_on, amount: exact.end_balance } if exact
+      { date: period_end_on, amount: exact.end_balance, at: "end" } if exact
     end
 
     def closing_window_balances(balance_lookup)
@@ -544,7 +550,7 @@ class AccountStatement < ApplicationRecord
     def end_of_day_balances(dates, balance_lookup)
       dates.filter_map do |date|
         balance = balance_lookup.call(date, statement_currency)
-        { date: date, amount: balance.end_balance } if balance
+        { date: date, amount: balance.end_balance, at: "end" } if balance
       end
     end
 

@@ -1038,7 +1038,8 @@ class AccountStatementTest < ActiveSupport::TestCase
     check = reconciliation_check_for(statement, "opening_balance")
     assert_equal "mismatched", check[:status]
     assert_equal BigDecimal("100"), check[:ledger_amount]
-    assert_equal Date.new(2026, 1, 17), check[:ledger_date]
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+    assert_equal "start", check[:ledger_at]
   end
 
   test "opening balance the ledger holds only three days before the period is mismatched" do
@@ -1052,14 +1053,33 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "mismatched", reconciliation_check_for(statement, "opening_balance")[:status]
   end
 
-  test "the balance before the period's first day wins when another day in the window holds the same opening balance" do
+  test "the start of the period's first day wins when another day in the window holds the same opening balance" do
     account = boundary_account
     ledger_day(account, Date.new(2026, 1, 16), start: 150, finish: 150)
     ledger_day(account, Date.new(2026, 1, 17), start: 150, finish: 150)
     ledger_day(account, Date.new(2026, 1, 18), start: 150, finish: 150)
     statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 150)
 
-    assert_equal Date.new(2026, 1, 17), reconciliation_check_for(statement, "opening_balance")[:ledger_date]
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+    assert_equal "start", check[:ledger_at]
+  end
+
+  # A balance update can make the period's start balance differ from the
+  # day before's end balance. A match on the start balance is dated to the
+  # start of the period's first day, not the end of the day before.
+  test "opening balance matched on the period's start balance is dated to the start of its first day" do
+    account = boundary_account
+    ledger_day(account, Date.new(2026, 1, 16), start: 22_000, finish: 22_000)
+    ledger_day(account, Date.new(2026, 1, 17), start: 22_000, finish: 23_000)
+    ledger_day(account, Date.new(2026, 1, 18), start: 25_000, finish: 25_000)
+    statement = boundary_statement(account, Date.new(2026, 1, 18), Date.new(2026, 4, 18), opening: 25_000)
+
+    check = reconciliation_check_for(statement, "opening_balance")
+    assert_equal "matched", check[:status]
+    assert_equal BigDecimal("25000"), check[:ledger_amount]
+    assert_equal Date.new(2026, 1, 18), check[:ledger_date]
+    assert_equal "start", check[:ledger_at]
   end
 
   test "opening balance matches the ledger's end of the day before the period when it differs from the period's start balance" do
@@ -1073,6 +1093,7 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "matched", check[:status]
     assert_equal BigDecimal("23000"), check[:ledger_amount]
     assert_equal Date.new(2026, 1, 17), check[:ledger_date]
+    assert_equal "end", check[:ledger_at]
   end
 
   test "period movement uses the two ledger balances that matched" do

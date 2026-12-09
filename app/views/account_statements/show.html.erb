@@ -164,7 +164,7 @@
                     </div>
                     <% if check[:ledger_date] %>
                       <div class="flex justify-between gap-3">
-                        <dt><%= t(".ledger_date") %></dt>
+                        <dt><%= check[:ledger_at] == "start" ? t(".ledger_date_start") : t(".ledger_date") %></dt>
                         <dd><%= l(check[:ledger_date], format: :long) %></dd>
                       </div>
                     <% end %>
