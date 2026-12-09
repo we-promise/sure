@@ -429,8 +429,8 @@ class Family < ApplicationRecord
     update!(bayes_settings: bayes_settings_object.merge(changes).to_stored)
   end
 
-  def auto_categorize_transactions_later(transactions, rule_run_id: nil)
-    Ai::GenerationRun.enqueue(:categorize, family: self, ids: transactions.pluck(:id), rule_run_id:)
+  def auto_categorize_transactions_later(transactions, rule_run_id: nil, user_id: nil)
+    Ai::GenerationRun.enqueue(:categorize, family: self, ids: transactions.pluck(:id), rule_run_id:, user_id:)
   end
 
   # Runs Bayes over the uncategorized transactions in scope the user hasn't
@@ -524,8 +524,8 @@ class Family < ApplicationRecord
     end
   end
 
-  def auto_detect_transaction_merchants_later(transactions, rule_run_id: nil)
-    Ai::GenerationRun.enqueue(:detect_merchants, family: self, ids: transactions.pluck(:id), rule_run_id:)
+  def auto_detect_transaction_merchants_later(transactions, rule_run_id: nil, user_id: nil)
+    Ai::GenerationRun.enqueue(:detect_merchants, family: self, ids: transactions.pluck(:id), rule_run_id:, user_id:)
   end
 
   # Memoized per user: the layout renders the account sidebar on every page

@@ -138,7 +138,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
 
     return ineligible if error_response?(ineligible)
 
-    entry.apply_immediate_rules_later(changed_from: rule_input)
+    entry.apply_immediate_rules_later(user:, changed_from: rule_input)
 
     {
       success: true,

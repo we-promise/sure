@@ -7,8 +7,10 @@ module RuleRun::AiProgress
   extend ActiveSupport::Concern
 
   class_methods do
-    def from_ai_job(window:, family_id:, rule_run_id: nil)
-      new(Family.find(family_id), window:, rule_run: (RuleRun.find_by(id: rule_run_id) if rule_run_id))
+    # user_id: the person who started the rule run, so each batch is checked again against the
+    # accounts they may categorize (Rule::AiEnrichment).
+    def from_ai_job(window:, family_id:, rule_run_id: nil, user_id: nil)
+      new(Family.find(family_id), window:, rule_run: (RuleRun.find_by(id: rule_run_id) if rule_run_id), user_id:)
     end
 
     # Ai::ShadowJob's: the transactions the primary was sent.
@@ -16,8 +18,9 @@ module RuleRun::AiProgress
   end
 
   # transaction_ids: the transactions to work on, when there's no window (a shadow run, a test).
-  def initialize(family, transaction_ids: [], window: nil, rule_run: nil)
+  def initialize(family, transaction_ids: [], window: nil, rule_run: nil, user_id: nil)
     @family = family
+    @user_id = user_id
     @transaction_ids = transaction_ids
     @window = window
     @rule_run = rule_run
@@ -42,6 +45,9 @@ module RuleRun::AiProgress
       matching_transaction_ids unless @window.taken?
       @window.examined_ids
     end
+
+    # The transactions of `scope` the person behind the rule run may still send (Rule::AiEnrichment).
+    def permitted(scope) = Rule::AiEnrichment.scope(scope, family:, user_id: @user_id)
 
     # The ids this job sends: those of its window that `scope_for` keeps.
     def matching_transaction_ids

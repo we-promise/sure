@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Rule::RunnerTest < ActiveSupport::TestCase
-  include EntriesTestHelper, ActiveJob::TestHelper
+  include EntriesTestHelper, ActiveJob::TestHelper, AiRuleScopeTestHelper
 
   setup do
     use_ai_routes
@@ -363,7 +363,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
 
   test "an AI job that reports before the run records its own changes keeps them" do
     # The job finishes inside rule.apply, before the runner writes its counts.
-    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |_transactions, rule_run_id:|
+    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |_transactions, rule_run_id:, **|
       RuleRun.find(rule_run_id).ai_handled!(handled: 4, modified: 4)
       true
     end.returns(true)
@@ -400,7 +400,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
 
   test "a rule with only an AI action counts a locked match as processed" do
     handed_to_ai = []
-    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |transactions, rule_run_id:|
+    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |transactions, rule_run_id:, **|
       handed_to_ai.concat(transactions.pluck(:id))
       true
     end.returns(true)
@@ -622,6 +622,78 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal "Check receipt", @whole_foods.reload.entry.notes
   end
 
+  # An AI action hands the transactions to the provider and locks the field it fills, so in a run a
+  # person started it only takes the accounts that person may categorize (Rule::AiEnrichment).
+  test "AI actions take only the accounts the member running the rule may categorize" do
+    probes = ai_scope_probes
+
+    run_ai_rule("auto_categorize", user: users(:family_member))
+
+    assert_equal probes.values_at(:shared, :member_private).sort, ai_batch_ids
+  end
+
+  test "AI actions run by an admin leave out a member's account not shared with them" do
+    probes = ai_scope_probes
+
+    run_ai_rule("auto_categorize", user: users(:family_admin))
+
+    assert_equal probes.values_at(:shared, :read_only, :admin_private).sort, ai_batch_ids
+  end
+
+  test "merchant detection takes the same accounts as AI categorization" do
+    probes = ai_scope_probes
+
+    run_ai_rule("auto_detect_merchants", user: users(:family_member))
+
+    assert_equal probes.values_at(:shared, :member_private).sort, ai_batch_ids(:detect_merchants)
+  end
+
+  test "AI actions in a run nobody started take every matched account" do
+    probes = ai_scope_probes
+
+    run_ai_rule("auto_categorize", user: nil, execution_type: "scheduled")
+
+    assert_equal probes.values.sort, ai_batch_ids
+  end
+
+  test "AI actions take nothing when the member who started the run is gone, and the other actions still run" do
+    probes = ai_scope_probes
+    family = families(:dylan_family)
+    category = family.categories.create!(name: "AI scope category")
+    rule = ai_scope_rule
+    rule.actions.create!(action_type: "set_transaction_category", value: category.id)
+
+    Rule::Runner.new(family, rules: [ rule ], execution_type: "manual", user_id: SecureRandom.uuid).run
+
+    assert_empty ai_batch_ids
+    assert_equal probes.values.sort, Transaction.where(category: category).pluck(:id).sort
+  end
+
+  test "AI actions leave the other actions of the rule on every matched account" do
+    probes = ai_scope_probes
+    family = families(:dylan_family)
+    category = family.categories.create!(name: "AI scope category")
+    rule = ai_scope_rule
+    rule.actions.create!(action_type: "set_transaction_category", value: category.id)
+
+    Rule::Runner.new(family, rules: [ rule ], execution_type: "manual", user_id: users(:family_member).id).run
+
+    assert_equal probes.values.sort, Transaction.where(category: category).pluck(:id).sort
+  end
+
+  test "an AI job leaves out an account whose share was revoked after the rule queued it" do
+    probes = ai_scope_probes
+    families(:dylan_family).categories.create!(name: "AI scope category")
+    run_ai_rule("auto_categorize", user: users(:family_member))
+    account_shares(:depository_shared_with_member).destroy!
+    requests = stub_ai(:categorize, returns: { categorizations: [] })
+
+    perform_enqueued_jobs(only: Ai::GenerationJob)
+
+    sent = requests.flat_map { _1.schema.dig(:properties, :categorizations, :items, :properties, :transaction_id, :enum) }
+    assert_equal [ probes[:member_private] ], sent
+  end
+
   private
     def ai_rule(name, match, *action_types)
       @family.rules.create!(
@@ -629,6 +701,10 @@ class Rule::RunnerTest < ActiveSupport::TestCase
         conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: match) ],
         actions: action_types.map { Rule::Action.new(action_type: _1) }
       )
+    end
+
+    def run_ai_rule(action_type, user:, execution_type: "manual")
+      Rule::Runner.new(families(:dylan_family), rules: [ ai_scope_rule(action_type) ], execution_type:, user_id: user&.id).run
     end
 
     def run_active_rules
