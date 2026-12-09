@@ -395,8 +395,38 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
     Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.submits.length") > 0 }
     assert_equal [ [ true, "1.23" ] ], page.evaluate_script("window.submits")
-    rate = page.evaluate_script("new FormData(document.querySelector(\"input[name='transfer[amount]']\").form).get('transfer[exchange_rate]')")
-    assert_equal 100, BigDecimal(rate).round(6)
+    rates = page.evaluate_script("window.submittedRates")
+    assert_equal 1, rates.size
+    assert_equal 100, BigDecimal(rates.first).round(6)
+  end
+
+  test "an exchange-rate quote arriving while a submit waits does not cancel it" do
+    eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1_000, currency: "EUR", accountable: Depository.new)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", rate: 0.92, date: Date.current)
+    amount_field = transfer_waiting_for_usd_lookup
+    # Hold the next quote too, then pick a EUR destination: its quote fills
+    # the rate field while the amount still waits for USD's rules.
+    page.execute_script(<<~JS)
+      const fetchBefore = window.fetch
+      window.heldQuotes = []
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/exchange_rate")) return fetchBefore(url, ...rest)
+        return new Promise((resolve) => window.heldQuotes.push(() => resolve(fetchBefore(url, ...rest))))
+      }
+    JS
+    select_ds("To", eur_account)
+    rate = find_field("transfer[exchange_rate]", visible: :all)
+    rate.execute_script("this.value = '0.9'")
+    attempt_submit
+    assert_equal [], page.evaluate_script("window.submits")
+
+    # The quote lands first: the form fills in the rate, the user did not.
+    page.execute_script("window.heldQuotes.forEach((release) => release())")
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until rate.value != "0.9" && rate.value.present? }
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.submits.length") > 0 }
+    assert_equal [ [ true, "12.00" ] ], page.evaluate_script("window.submits")
   end
 
   test "a refused submit is dropped when another currency switch supersedes its lookup" do
@@ -672,7 +702,10 @@ class MoneyFieldsTest < ApplicationSystemTestCase
         input.form.addEventListener("submit", (event) => {
           event.preventDefault()
           event.stopImmediatePropagation()
-          window.submits.push([ window.reformatted, new FormData(input.form).get("transfer[amount]") ])
+          const data = new FormData(input.form)
+          window.submits.push([ window.reformatted, data.get("transfer[amount]") ])
+          // The rate sent with it, from the same FormData.
+          window.submittedRates = [ ...(window.submittedRates || []), data.get("transfer[exchange_rate]") ]
         }, true)
       JS
     end
