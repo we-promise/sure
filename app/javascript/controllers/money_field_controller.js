@@ -417,7 +417,12 @@ export default class extends Controller {
       // Only text typed after a failed lookup was read without the installed
       // currency's rules; anything else was read with them. Checked before the
       // snapshot moves, since it compares with the previous switch's text.
-      this.readAtSwitch = this.lookupFailed && this.#editedSinceSwitch() ? { precision: null, delimiter: "" } : undefined;
+      // Text left as it was keeps the reading it had at the previous switch
+      // (unhinted after a failed lookup, through any number of them), until
+      // a lookup lands and reformats it.
+      if (this.#editedSinceSwitch()) {
+        this.readAtSwitch = this.lookupFailed ? { precision: null, delimiter: "" } : undefined;
+      }
       this.textAtSwitch = this.amountTarget.value;
     }
     this.lookupFailed = false;
@@ -545,6 +550,8 @@ export default class extends Controller {
       this.dispatch("reformatted");
       // Only now, with derived numbers (a calculated rate) up to date.
       this.#sendWaitingSubmit();
+      // The text now carries the landed currency's reading.
+      this.readAtSwitch = undefined;
       this.#rerenderAfterSwitch();
       this.#renderCalculator();
     }).catch(() => {
@@ -1307,8 +1314,10 @@ export default class extends Controller {
   // next to * or /, or inside brackets that are ("(150.000)*12"), as the
   // evaluator reads factors.
   #isFactorAt(text, start, end) {
+    // Signs before the number or bracket ("2*+1,234", "2*-(3)") are skipped,
+    // as the evaluator reads them as part of the factor.
     const touchesFactor = (from, to) =>
-      /[*/]/.test(text.slice(0, from).replace(/\s+$/, "").slice(-1)) ||
+      /[*/]$/.test(this.#withoutSigns(text.slice(0, from))) ||
       /[*/]/.test(text.slice(to).replace(/^\s+/, "").slice(0, 1));
     if (touchesFactor(start, end)) return true;
     // Each bracket around the number, from the innermost out.
@@ -1318,12 +1327,18 @@ export default class extends Controller {
       open = this.#openingBracketBefore(text, open);
       if (open === -1) return false;
       close = this.#closingBracketFrom(text, close);
-      // A sign before the bracket ("-(150.000)*") leaves it a factor.
-      const before = text.slice(0, open).replace(/[\s+-]+$/, "");
-      if (/[*/]$/.test(before) || touchesFactor(open, close === -1 ? text.length : close + 1)) return true;
+      if (touchesFactor(open, close === -1 ? text.length : close + 1)) return true;
       if (close === -1) return false;
       close += 1;
     }
+  }
+
+  // Text before a number without the signs (unary + or -) that end it: a
+  // sign follows the start, an operator or "(", a binary operator does not.
+  #withoutSigns(before) {
+    let text = before.replace(/\s+$/, "");
+    while (/(^|[+\-*/(])\s*[+-]$/.test(text)) text = text.slice(0, -1).replace(/\s+$/, "");
+    return text;
   }
 
   // The "(" that encloses position `from`, or -1.

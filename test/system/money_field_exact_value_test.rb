@@ -501,7 +501,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
 
   test "operands typed before a switch are the new currency's once retyped or a factor" do
     # [typed for JPY, then typed for USD, landed text]
-    [ [ "1,234+", [ [ :control, "a" ], "1,234+100" ], "101,23" ], [ "(150.000)*", [ "12" ], "1800.00" ] ].each do |before, after, landed|
+    [ [ "1,234+", [ [ :control, "a" ], "1,234+100" ], "101,23" ], [ "(150.000)*", [ "12" ], "1800.00" ],
+      # A signed factor ("*+1,234") is a factor too.
+      [ "2*+1,234+", [ "1" ], "3,47" ] ].each do |before, after, landed|
       visit new_transaction_path
       choose_currency "JPY"
       amount = find(AMOUNT)
@@ -532,6 +534,33 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-separator-currency-value='USD']"
     # 1234 + 100, not USD's typed reading of "1,234" (1.234).
     assert_selector(AMOUNT) { |input| input.value == "1334.00" }
+  end
+
+  test "text typed after a failed lookup keeps its reading through more failed lookups" do
+    visit new_transaction_path
+    choose_currency "JPY"
+    amount = find(AMOUNT)
+    # Lookups fail until the test lets them through.
+    page.execute_script(<<~JS)
+      const fetch = window.originalFetch ||= window.fetch
+      window.failLookups = true
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/") || !window.failLookups) return fetch(url, ...rest)
+        return Promise.reject(new TypeError("offline")).finally(() => setTimeout(() => { window.lookupsFailed = (window.lookupsFailed || 0) + 1 }, 0))
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.lookupsFailed") == 1 }
+    # Typed after the failed lookup: the unhinted reading, 1.234.
+    amount.send_keys "1.234"
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    Timeout.timeout(Capybara.default_max_wait_time) { sleep 0.05 until page.evaluate_script("window.lookupsFailed") == 2 }
+    # Not edited since, and this lookup lands.
+    page.execute_script("window.failLookups = false")
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # Still 1.234, not JPY's grouping reading (1234).
+    assert_selector(AMOUNT) { |input| input.value == "1.23" }
   end
 
   test "a lookup that lands after it was given up does not count as failed for the next switch" do
