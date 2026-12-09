@@ -86,6 +86,7 @@ en:
         clear: Clear
         comparison_basis: Compared with paying the current repayment and nothing extra, from today's balance.
         dated_note: Weekly and fortnightly extras are counted at the next repayment after each one is paid, so the interest saved is, if anything, understated.
+        extra: Extra
         extra_not_cleared: Even with this extra, the loan is not paid off by the original maturity. Try a larger amount.
         frequencies:
           fortnightly: Fortnightly
@@ -103,16 +104,22 @@ en:
         no_scheduled_repayments: No scheduled repayments remain on this loan, but a balance is still owing, so there is no repayment to add an extra to.
         not_applicable: There is nothing left to repay on this loan, so there is no extra repayment to model.
         payoff_with_extra: Payoff with extra
+        revised_schedule: Revised schedule
+        revised_schedule_intro: Each repayment with the extra, until the loan is paid off. Payment is the scheduled repayment; Extra is what you add in that period.
         total_cost: Total cost from today
         total_cost_not_cleared: Not paid off by the original maturity
         total_cost_saved: "%{amount} less than without the extra"
         variable_rate_notice: This loan's rate changes over time. These figures apply the rate changes already recorded; a change that has not been recorded yet will shift them.
       repayment_progress:
+        estimated_interest: Interest is estimated from the schedule.
+        incomplete_data: Some payments could not be converted to the loan's currency, so these totals may be incomplete.
         instalment: Payment %{number} · %{date}
         insurance: Insurance
         interest: Interest
         of_original: of %{amount}
+        paid_so_far: Paid so far · %{date}
         principal: Principal
+        principal_and_interest: Principal + interest
         repaid: Repaid
         total: Total
       schedule:
