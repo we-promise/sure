@@ -36,8 +36,8 @@ providers:
     chat-latest: { prompt: 5.0, completion: 30.0 }
     gpt-5.3-codex: { prompt: 1.75, completion: 14.0 }
     # GPT-5 models
-    # Sol promotion effective 2026-08-21, available at least through 2026-11-21.
-    gpt-5.6-sol: &gpt-5-6-sol { prompt: 4.0, completion: 20.0, long_context: { threshold: 272000, prompt: 8.0, completion: 30.0 } }
+    # Sol Standard rates checked against OpenAI on 2026-12-04; prior promotion was $4/$20.
+    gpt-5.6-sol: &gpt-5-6-sol { prompt: 5.0, completion: 30.0, long_context: { threshold: 272000, prompt: 10.0, completion: 45.0 } }
     # OpenAI routes the gpt-5.6 alias to GPT-5.6 Sol.
     gpt-5.6: *gpt-5-6-sol
     # Trusted-access cyber models; listed so they don't match the rows above.

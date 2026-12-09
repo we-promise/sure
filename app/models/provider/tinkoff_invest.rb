@@ -350,7 +350,7 @@ class Provider::TinkoffInvest < Provider
     def surfaced_kind(instrument_type)
       case instrument_type.to_s.downcase
       when "share" then "stock"
-      when "etf" then "fund"
+      when "etf" then "etf"
       when "bond" then "bond"
       end
     end
