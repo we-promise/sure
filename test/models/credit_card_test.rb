@@ -2118,6 +2118,37 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 11, 26), summary.next_due_date
   end
 
+  # The forecast's principal is the printed bill, so the cycle's interest is
+  # charged on it too: each day's recorded balance plus the 1,000 the records
+  # do not hold. 1,200 x 31 days (11 Oct-10 Nov) x 12% / 365 = 12.23, of
+  # which the 6 days to 16 Oct are 2.37.
+  test "the forecast charges interest on a printed bill the records do not fully hold" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1000, "USD"), summary.statement_gap
+    assert_equal Money.new(2.37, "USD"), summary.estimated_interest
+    assert_equal Money.new(1212.23, "USD"), summary.forecast
+  end
+
+  # The other side: the records hold 1,000 more than the printed 200, so the
+  # cycle accrues on 200. 200 x 31 x 12% / 365 = 2.04.
+  test "the forecast charges interest on a printed bill below what the records hold" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(-1000, "USD"), summary.statement_gap
+    assert_equal Money.new(202.04, "USD"), summary.forecast
+  end
+
   test "after an intro expires the forecast charges the step-up rate, not the intro rate" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: 0, after_intro_apr: 12, intro_apr_expires_on: Date.new(2026, 9, 1))
