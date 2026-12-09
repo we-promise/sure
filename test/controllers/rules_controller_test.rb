@@ -609,6 +609,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "th", text: /Queued\s+Processed\s+Modified\s+Blocked/
+    assert_select "p", text: I18n.t("rules.recent_runs.counts_note")
     assert_select "td", text: "10 / 7 / 4 / 3"
   end
 
