@@ -212,9 +212,13 @@ class PluggyAccount::Transactions::Processor
 
     # Installment n of a purchase belongs to the bill n - 1 months after it.
     # Recent installments carry that date, but older ones (Open Finance data
-    # from before mid-2025) come with every installment dated on, or days
-    # after, the purchase, which piles a whole purchase into one month. Those
-    # are moved n - 1 months on; any other date is the bank's and is kept.
+    # from before mid-2025) come with several installments of a purchase
+    # dated together, on or days after the purchase, each on its own bill
+    # (billId), which piles a whole purchase into one month. Those are moved
+    # n - 1 months on. Installments dated together on one bill were charged
+    # together (paid ahead, as Nubank's "antecipação"), and one alone near the
+    # purchase (installment 2 of a purchase late in the month) is already on
+    # the bill its date says: both keep the bank's date, as does any other.
     def installment_date(data, date)
       return date unless credit_card?
 
@@ -226,9 +230,34 @@ class PluggyAccount::Transactions::Processor
       return date if number < 2 || meta[:billPostDate].present?
 
       purchase = parse_date(meta[:purchaseDate])
-      return date if purchase.nil?
+      return date if purchase.nil? || date - purchase > INSTALLMENT_DATE_SLACK.in_days
+      return date if meta[:billId].present? && !stacked_installment_ids.include?(data.with_indifferent_access[:id].to_s)
 
-      date - purchase <= INSTALLMENT_DATE_SLACK.in_days ? purchase.next_month(number - 1) : date
+      purchase.next_month(number - 1)
+    end
+
+    # Ids of installments dated on the same day as another installment of the
+    # same purchase, each on a different bill.
+    def stacked_installment_ids
+      @stacked_installment_ids ||= begin
+        installments = Array(pluggy_account.raw_transactions_payload).filter_map do |row|
+          next unless row.is_a?(Hash)
+
+          row = row.with_indifferent_access
+          meta = row[:creditCardMetadata]
+          row if meta.is_a?(Hash) && meta.with_indifferent_access[:installmentNumber].to_i >= 2
+        end
+
+        groups = installments.group_by do |row|
+          meta = row[:creditCardMetadata].with_indifferent_access
+          [ parse_date(row[:date]), meta[:purchaseDate], meta[:totalInstallments] ]
+        end
+
+        groups.values.flat_map do |rows|
+          bills = rows.map { |row| row[:creditCardMetadata].with_indifferent_access[:billId] }
+          rows.size > 1 && bills.all?(&:present?) && bills.uniq.size == rows.size ? rows.map { |row| row[:id].to_s } : []
+        end.to_set
+      end
     end
 
     def credit_card?

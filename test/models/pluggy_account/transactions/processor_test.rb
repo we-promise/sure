@@ -236,6 +236,29 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal stacked, p.send(:installment_date, meta.(4, "billPostDate" => "2024-11-29"), stacked)
   end
 
+  # XP sends an older purchase's installments 2 to 6 on one day, each on its
+  # own bill; Nubank sends installments paid ahead together on the bill they
+  # were charged on, and installment 2 of a late-month purchase on the next
+  # bill's first days. Only the first are moved.
+  test "installments dated together are moved only when each is on its own bill" do
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    purchase = "2024-11-27T21:11:00.000Z"
+    row = ->(id, number, date, bill) {
+      { "id" => id, "date" => date, "creditCardMetadata" => { "purchaseDate" => purchase, "installmentNumber" => number, "totalInstallments" => 6, "billId" => bill } }
+    }
+    stacked = (2..6).map { |n| row.("xp-#{n}", n, "2024-11-29T03:00:00.000Z", "bill-#{n}") }
+    ahead = (2..6).map { |n| row.("nu-#{n}", n, "2024-11-28T03:00:00.000Z", "bill-ahead") }
+    alone = row.("nu-late", 2, "2024-12-03T03:00:00.000Z", "bill-dec")
+    card.stubs(:raw_transactions_payload).returns(stacked + ahead + [ alone ])
+    p = PluggyAccount::Transactions::Processor.new(card)
+
+    assert_equal Date.new(2024, 12, 27), p.send(:installment_date, stacked.first, Date.new(2024, 11, 29))
+    assert_equal Date.new(2025, 4, 27), p.send(:installment_date, stacked.last, Date.new(2024, 11, 29))
+    assert_equal Date.new(2024, 11, 28), p.send(:installment_date, ahead.last, Date.new(2024, 11, 28))
+    assert_equal Date.new(2024, 12, 3), p.send(:installment_date, alone, Date.new(2024, 12, 3))
+  end
+
   test "installment dates are left alone on bank accounts" do
     p = PluggyAccount::Transactions::Processor.new(pluggy_accounts(:one))
     data = { "creditCardMetadata" => { "purchaseDate" => "2024-11-27", "installmentNumber" => 3 } }
