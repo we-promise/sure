@@ -4,12 +4,14 @@ import { readAmountPaste } from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
   decimalOutputText,
+  fitsTypedNumber,
   formatAmountForDisplay,
   submittedAmountText,
   hasWholeNumberGrouping,
   isAmountExpression,
   normalizeOperators,
   precisionFromStep,
+  unroundedDecimalText,
 } from "utils/evaluate_amount_expression";
 
 // Whether the operator row was left open, per device. Shared by every money
@@ -378,7 +380,12 @@ export default class extends Controller {
       (start === 0 && end === input.value.length) ||
       (!this.#holdsExpression(input.value) && !afterOperator);
     if (!replacesAll) {
-      input.setRangeText(this.#pastedNumber(reading, text, false), start, end, "end");
+      const number = this.#caretText(this.#pastedNumber(reading, text, false), text, input.value, start, end);
+      if (number === null) {
+        this.#showHint(this.invalidExpressionHintValue);
+        return;
+      }
+      input.setRangeText(number, start, end, "end");
     } else {
       input.value = this.#pastedNumber(reading, text, true);
     }
@@ -836,7 +843,9 @@ export default class extends Controller {
   // bracket: text that is more than one plain amount.
   #holdsExpression(text) {
     const normalized = normalizeOperators(text);
-    return /[()]/.test(normalized) || /[\d)]\s*[+\-*/]/.test(normalized);
+    // An operator after an operand, as the evaluator reads one: a digit, a
+    // trailing decimal separator ("12.+4") or a closing bracket.
+    return /[()]/.test(normalized) || /[\d.,)]\s*[+\-*/]/.test(normalized);
   }
 
   // How pasted (or dropped) text reads as an amount in this field, or null
@@ -854,7 +863,10 @@ export default class extends Controller {
   // the decimal point the amount was pasted with, as a typed comma is kept.
   #pastedNumber({ pasted, precision, read }, text, whole) {
     if (!whole) {
-      return this.#withDecimal(pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read), pasted.decimal);
+      // Digits past what one typed number holds are rounded off, as the
+      // field rounds its own unrounded output (unroundedDecimalText).
+      const number = pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read);
+      return this.#withDecimal(fitsTypedNumber(number) ? number : unroundedDecimalText(number), pasted.decimal);
     }
     return this.#withDecimal(
       pasted.text === null
@@ -862,6 +874,21 @@ export default class extends Controller {
         : decimalOutputText(pasted.text, precision),
       pasted.decimal,
     );
+  }
+
+  // The number a paste or drop puts in at `start`..`end` of `value`, as
+  // typing it there would read: an explicit "+" stays where it is the
+  // operator ("12+4|" + "+5" is 12+4+5, not 12+45), and null when the
+  // number it joins ("1+2|" + a long one) would be longer than one typed
+  // number, which the field could not read.
+  #caretText(number, text, value, start, end) {
+    const before = value.slice(0, start);
+    const after = value.slice(end);
+    const plus = /^\s*\+/.test(text) && !/^[+-]/.test(number) && /[\d.,)]\s*$/.test(before);
+    const inserted = plus ? `+${number}` : number;
+    const joinedBefore = /^[+-]/.test(inserted) ? "" : before.match(/[\d.,]*$/)[0];
+    const joined = `${joinedBefore}${inserted}${after.match(/^[\d.,]*/)[0]}`;
+    return fitsTypedNumber(joined) ? inserted : null;
   }
 
   // Finds the text a drop put in by comparing the field with its text before
@@ -882,7 +909,15 @@ export default class extends Controller {
     if (before.trim() === "") {
       input.value = wholeText;
     } else {
-      input.setRangeText(atCaret, start, start + raw.length, "end");
+      const number = this.#caretText(atCaret, raw, before, start, start);
+      if (number === null) {
+        // Too long to read where it landed: the field is left as it was.
+        input.value = before;
+        input.setSelectionRange(start, start);
+        this.#showHint(this.invalidExpressionHintValue);
+      } else {
+        input.setRangeText(number, start, start + raw.length, "end");
+      }
     }
     // Listeners that ran on the drop's own "input" saw the raw text.
     input.dispatchEvent(new Event("input", { bubbles: true }));

@@ -924,6 +924,18 @@ describe("fixedAmountText", () => {
 describe("exact decimal arithmetic", () => {
   const tiny = "0.0049999999999999999999"
 
+  it("never rounds a tiny intermediate value to zero", () => {
+    const t = "0.000000000000000000000000000001"
+    const f = "10000000000000"
+    // t*t*0.1 is 1e-61, past the 60 decimals kept; five factors of 1e13
+    // bring it back to 10000.
+    const raw = `${t}*${t}*0.1*${f}*${f}*${f}*${f}*${f}`
+    assert.equal(evaluateAmountExpression(raw, { precision: 2 }), 10000)
+    assert.equal(fixedAmountText(evaluateAmountExpression(raw), 2, raw), "10000.00")
+    // A value next to a cent boundary still rounds on its exact digits.
+    assert.equal(fixedAmountText(evaluateAmountExpression(`${tiny}*1`), 2, `${tiny}*1`), "0.00")
+  })
+
   it("rounds an expression or a group like the bare literal", () => {
     for (const raw of [tiny, `(${tiny})`, `${tiny}+0`, `${tiny}*1`, `(${tiny})*1`, `0+(${tiny})`, `${tiny}-0`, `${tiny}/1`, `((${tiny}))`]) {
       const amount = evaluateAmountExpression(raw)
@@ -1092,6 +1104,14 @@ describe("the field's own output is valid input", () => {
     assert.equal(evaluateAmountExpression(written), Number(written))
     assert.equal(unroundedDecimalText("-0.00000000000000000000000000000001"), "0")
     assert.equal(unroundedDecimalText("12.50"), "12.5")
+  })
+
+  it("does not count leading zeros against the decimals that fit", () => {
+    const padded = `${"0".repeat(32)}1.25`
+    assert.equal(unroundedDecimalText(padded), "1.25")
+    assert.equal(unroundedDecimalText(`-${padded}`), "-1.25")
+    assert.equal(decimalOutputText(padded, null), "1.25")
+    assert.equal(unroundedDecimalText("0.5"), "0.5")
   })
 
   it("reads typed text to the same exact digits the paste uses", () => {
