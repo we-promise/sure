@@ -125,9 +125,11 @@ class Admin::SystemHealthTest < ApplicationSystemTestCase
     Apns::Client.expects(:new).never
     assert_enqueued_jobs 1, only: DeliverTestPushNotificationJob do
       click_button "Send test push notification"
-      assert_text "Test notification queued"
+      # The flash is transient: a refresh can replace it before Capybara reads
+      # the page. The request time and the queued device row persist.
+      assert_text "Latest test requested at"
+      assert_text "Queued"
     end
-    assert_text "Queued"
     assert_button "Send test push notification", disabled: true
     Apns::Client.unstub(:new)
     Apns::Client.any_instance.stubs(:deliver_test).returns(stub(ok?: true))
