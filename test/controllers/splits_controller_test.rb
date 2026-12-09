@@ -383,6 +383,30 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden Savings", response.body
   end
 
+  test "parts the owner splits from a transfer fee do not name an account a member cannot open" do
+    fee = create_transfer_fee_to_hidden_account
+
+    post transaction_split_path(fee), params: { split: { splits: [
+      { name: fee.name, amount: "-1", category_id: "" },
+      { name: fee.name, amount: "-1", category_id: "" }
+    ] } }
+    assert_redirected_to transactions_url
+    part = fee.reload.child_entries.first
+    assert_equal "Transfer fee — Transfer to Hidden Savings", part.name
+
+    sign_in users(:family_member)
+
+    get transactions_url
+    assert_response :success
+    assert_no_match "Hidden Savings", response.body
+
+    [ entry_path(part), entry_path(fee), edit_transaction_split_path(fee) ].each do |path|
+      get path
+      assert_response :success
+      assert_no_match "Hidden Savings", response.body, path
+    end
+  end
+
   test "destroy refuses while a part is linked as a transfer" do
     part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
     link_split_part_to_loan(part)

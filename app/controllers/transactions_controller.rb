@@ -54,8 +54,8 @@ class TransactionsController < ApplicationController
                              outflow_transaction: [ :category, { entry: :account } ]
                            }
                          },
-                         # A fee row's name hides the account on its transfer's other side.
-                         { transfer: { inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account } } }
+                         # A fee's or fee part's name hides the account on its transfer's other side.
+                         Transaction::NAME_PRELOAD
                        )
 
     @pagy, @transactions = pagy(base_scope, limit: safe_per_page(stored_params["per_page"]))

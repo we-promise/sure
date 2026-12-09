@@ -1079,7 +1079,7 @@ RSpec.configure do |config|
               currency: { type: :string },
               name: {
                 type: :string,
-                description: "On a transfer leg or transfer fee, the other account's name is replaced with \"another account\" when the caller cannot open that account."
+                description: "On a transfer leg, a transfer fee or a part split from a fee, the other account's name is replaced with \"another account\" when the caller cannot open that account."
               },
               notes: { type: :string, nullable: true },
               external_id: { type: :string, nullable: true },
