@@ -109,6 +109,24 @@ class OauthBasicTest < ActionDispatch::IntegrationTest
     assert_equal "invalid_grant", JSON.parse(response.body)["error"]
   end
 
+  # The refresh_token grant copies the old token's lifetime, so a 1-year token
+  # from a replica running the previous release stays 1-year when refreshed;
+  # the client keeps access by refreshing whenever the capped token stops working.
+  test "a client with a long-lived token keeps access by refreshing after the configured lifetime" do
+    oauth_app, access_token = create_public_client_token(expires_in: 1.year)
+
+    travel 2.hours + 1.second do
+      get "/api/v1/accounts", headers: { "Authorization" => "Bearer #{access_token.plaintext_token}" }
+      assert_response :unauthorized
+
+      refreshed = refresh_through_token_endpoint(oauth_app, access_token.plaintext_refresh_token)
+      assert_response :success
+
+      get "/api/v1/accounts", headers: { "Authorization" => "Bearer #{refreshed["access_token"]}" }
+      assert_response :success
+    end
+  end
+
   test "oauth token endpoint exists and handles requests" do
     post "/oauth/token", params: {
       grant_type: "authorization_code",
@@ -142,7 +160,7 @@ class OauthBasicTest < ActionDispatch::IntegrationTest
 
   private
 
-    def create_public_client_token
+    def create_public_client_token(expires_in: Doorkeeper.configuration.access_token_expires_in)
       oauth_app = Doorkeeper::Application.create!(
         name: "MCP Client",
         redirect_uri: "https://client.example.com/callback",
@@ -152,7 +170,7 @@ class OauthBasicTest < ActionDispatch::IntegrationTest
       access_token = Doorkeeper::AccessToken.create!(
         application: oauth_app,
         resource_owner_id: users(:family_admin).id,
-        expires_in: Doorkeeper.configuration.access_token_expires_in,
+        expires_in: expires_in,
         scopes: "read_write",
         use_refresh_token: true
       )
