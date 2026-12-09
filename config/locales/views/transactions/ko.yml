@@ -235,10 +235,10 @@ ko:
       not_manual_account: 대사 상태는 수동으로 입력한 계좌(은행 동기화 없음)에만 적용됩니다
       statuses:
         unreconciled: 대사 안 됨
-        cleared: 결제 완료
+        cleared: 명세서 확인됨
         reconciled: 대사 완료
       badge:
-        unreconciled_tooltip: 아직 명세서와 대조하지 않았습니다. 클릭하면 결제 완료로 표시합니다.
+        unreconciled_tooltip: 아직 명세서와 대조하지 않았습니다. 클릭하면 명세서 확인됨으로 표시합니다.
         cleared_tooltip: 명세서에서 확인했지만 아직 완전히 대사하지 않았습니다. 클릭하면 대사 완료로 표시합니다.
         reconciled_tooltip: 명세서 기간이 완전히 대사되었습니다. 클릭하면 대사 안 됨으로 되돌립니다.
     pending_duplicate_merge:

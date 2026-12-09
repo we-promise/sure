@@ -196,7 +196,7 @@ ko:
         import_transactions: 거래 내역 가져오기
         manage: 계좌 관리
         reconcile_all:
-          cleared: 모두 결제 완료로 표시
+          cleared: 모두 명세서 확인됨으로 표시
           confirm_accept: 모두 %{status}(으)로 표시
           confirm_body: 이 계좌의 모든 거래의 대사 상태가 바뀝니다. 업로드한 명세서는 그대로 유지됩니다.
           confirm_title: 모든 거래를 %{status}(으)로 표시할까요?
