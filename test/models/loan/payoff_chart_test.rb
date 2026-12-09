@@ -418,9 +418,9 @@ class Loan::PayoffChartTest < ActiveSupport::TestCase
     assert_equal payload[:scheduled_payoff_date], payload[:scheduled].last[:date]
   end
 
-  # The layout hard-codes `lang="en"`, so the chart cannot learn the locale
-  # from the document; the payload carries it for the tooltip's date and
-  # money formatting (Codex on we-promise/sure#3474).
+  # The chart does not read the locale from the document; the payload
+  # carries it for the tooltip's date and money formatting (Codex on
+  # we-promise/sure#3474).
   test "the payload carries the request locale for the tooltip" do
     loan = on_contract_loan
 
