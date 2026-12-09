@@ -29,14 +29,13 @@
             container_class: "w-full",
             data: { split_transaction_target: "nameInput" } %>
 
-      <%# A saved amount keeps its decimals (an old JPY 40.4 is not shown as 40),
-          capped at the 4 the entries table stores so the rows still add up. %>
-      <% amount_value, amount_precision = money_field_value(amount, currency: currency, min_precision: min_precision) %>
-      <% amount_precision = [ amount_precision, 4 ].min %>
+      <%# A saved amount keeps its decimals, capped at what the entries table
+          stores (see SplitsHelper#split_amount_field). %>
+      <% amount_value, amount_precision, amount_step = split_amount_field(amount, currency: currency, min_precision: min_precision) %>
       <%= row.money_field :amount,
             value: amount_value,
             precision: amount_precision,
-            step: amount_precision.zero? ? "1" : "0.#{"0" * (amount_precision - 1)}1",
+            step: amount_step,
             label: t("splits.new.amount_label"),
             placeholder: "0.00",
             required: true,
