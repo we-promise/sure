@@ -310,41 +310,46 @@ class AiGateTest < ActiveSupport::TestCase
 
   test "an interrupted request's wait and run are each added to the deadline once, and it's sent again" do
     local = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
-    running = occupy(Ai::Sequencer.gate_for(local), :interactive)
     transport = Ai::Transport::Compatible.new(local)
     instrumenter = Ai::Transport::Instrumenter.new(nil, endpoint: local)
     result = Queue.new
+    # A clock that moves only when the test moves it: sleeps overshoot by a third or more in a
+    # process macOS throttles, such as a launchd agent's, and the deadline takes exactly what passed.
+    clock = 100.0
 
-    thread = Thread.new do
-      with_ai_call_context(model: ai_model(endpoint: local), budget: 30) do
-        before = Ai::CallContext.current.deadline
-        sent = 0
-        Ai::Sequencer.with_lane(:prompt) do
-          transport.send(:attempt) do
-            transport.send(:mapping_errors) do
-              instrumenter.instrument("request.ruby_llm", {}) do
-                sent += 1
-                next if sent > 1
+    Ai::CallContext.stub(:now, -> { clock }) do
+      running = occupy(Ai::Sequencer.gate_for(local), :interactive)
+      thread = Thread.new do
+        with_ai_call_context(model: ai_model(endpoint: local), budget: 30) do
+          before = Ai::CallContext.current.deadline
+          sent = 0
+          Ai::Sequencer.with_lane(:prompt) do
+            transport.send(:attempt) do
+              transport.send(:mapping_errors) do
+                instrumenter.instrument("request.ruby_llm", {}) do
+                  sent += 1
+                  next if sent > 1
 
-                sleep 0.2
-                raise Ai::Gate::Interrupted, "an interactive request needed the model host"
+                  clock += 0.25
+                  raise Ai::Gate::Interrupted, "an interactive request needed the model host"
+                end
               end
             end
           end
+          result << [ sent, Ai::CallContext.current.deadline - before ]
         end
-        result << [ sent, Ai::CallContext.current.deadline - before ]
+      rescue StandardError => error
+        result << error
       end
-    rescue StandardError => error
-      result << error
+      wait_until { Ai::Sequencer.gate_for(local).waiters.any? }
+      clock += 0.5
+      running.release
+      thread.join(5)
     end
-    wait_until { Ai::Sequencer.gate_for(local).waiters.any? }
-    sleep 0.3
-    running.release
-    thread.join(5)
 
     sent, moved = result.pop(timeout: 1)
     assert_equal 2, sent
-    assert_in_delta 0.5, moved, 0.15, "0.3 s waiting plus 0.2 s running, each once"
+    assert_equal 0.75, moved, "0.5 s waiting plus 0.25 s running, each once"
   end
 
   test "a request interrupted twice is sent once more so that nothing interrupts it, and it ends" do
