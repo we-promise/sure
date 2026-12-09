@@ -360,8 +360,8 @@ For a production-ready setup with security scanning:
 1. **Download the example configuration:**
 
    ```bash
-   curl -o compose.ai.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.ai.yml
-   curl -o pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
+   curl -fsSL -o compose.ai.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.ai.yml
+   curl -fsSL -o pipelock.example.yaml https://github.com/we-promise/sure/releases/latest/download/pipelock.example.yaml
    ```
 
 2. **Set a secret key and your MCP credentials in `.env`:**
