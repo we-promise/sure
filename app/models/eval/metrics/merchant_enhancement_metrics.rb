@@ -41,9 +41,10 @@ class Eval::Metrics::MerchantEnhancementMetrics < Eval::Metrics::Base
       @wrong_website_results ||= website_results.reject(&:correct)
     end
 
-    # Of the websites the model gave, the share that were right.
+    # Of the websites the model gave, the share that were right; unknown when it gave none, so a
+    # run whose every call failed doesn't look perfectly precise.
     def precision
-      return 100.0 if website_results.empty?
+      return nil if website_results.empty?
 
       rate(website_results.count(&:correct), website_results.size)
     end

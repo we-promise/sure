@@ -26,11 +26,12 @@ class Eval::Runners::MerchantEnhancementRunner < Eval::Runners::Base
       merchants = batch_samples.map { |sample| { id: sample.id, name: sample.merchant_name } }
       start_time = Time.current
 
-      # Only the model call: a failure while recording would otherwise record the batch's samples
-      # again as errors. It fails the run instead (Eval::Runners::Base#run).
+      # Only an AI error from the model call is the batch's answer. Anything else (a cassette that
+      # no longer matches, a bug, a failure while recording) fails the run with the real error
+      # (Eval::Runners::Base#run) instead of scoring the batch as wrong.
       begin
         response = provider.enhance_provider_merchants(merchants: merchants, model: model)
-      rescue => e
+      rescue Ai::Error::Base => e
         return record_batch_errors(batch_samples, e, latency_per_sample(start_time, batch_samples))
       end
       per_sample_latency = latency_per_sample(start_time, batch_samples)

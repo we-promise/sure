@@ -91,6 +91,34 @@ class Eval::Runners::MerchantEnhancementRunnerTest < ActiveSupport::TestCase
     assert_equal 0, metrics["wrong_websites"]
   end
 
+  test "an AI error raised by the call records the batch as errored" do
+    Eval::GenerationClient.any_instance.stubs(:enhance_provider_merchants).raises(Ai::Error::RateLimited, "slow down")
+
+    metrics = Eval::Runners::MerchantEnhancementRunner.new(@run).run.metrics
+
+    assert_equal 5, metrics["samples_errored"]
+    assert_equal "slow down", result_for(@brand).actual_output["error"]
+  end
+
+  test "an unexpected error from the call fails the run with that error" do
+    Eval::GenerationClient.any_instance.stubs(:enhance_provider_merchants).raises(NoMethodError, "undefined method 'merchant_id'")
+
+    assert_raises(NoMethodError) { Eval::Runners::MerchantEnhancementRunner.new(@run).run }
+
+    assert_equal "failed", @run.reload.status
+    assert_equal 0, @run.results.count
+  end
+
+  test "precision is unknown when no sample was given a website" do
+    Eval::GenerationClient.any_instance.stubs(:enhance_provider_merchants)
+      .returns(provider_error_response(Ai::Error::RateLimited.new("slow down")))
+
+    metrics = Eval::Runners::MerchantEnhancementRunner.new(@run).run.metrics
+
+    assert_nil metrics["precision"]
+    assert_equal 0.0, metrics["accuracy"]
+  end
+
   test "a failure while recording fails the run instead of recording the batch again as errors" do
     answer(@brand => "netflix.com", @regional => "lidl.com", @cautious => nil, @person => nil, @local => nil)
     Eval::Sample.any_instance.stubs(:acceptable_domains).returns([ "netflix.com" ]).then.raises(ActiveRecord::StatementInvalid, "connection lost")
