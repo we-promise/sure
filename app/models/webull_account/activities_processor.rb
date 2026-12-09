@@ -14,9 +14,6 @@ class WebullAccount::ActivitiesProcessor
     [ /TRANSFER|ACAT|JOURNAL/, "Transfer" ]
   ].freeze
 
-  INFLOW_LABELS = %w[Dividend Interest Contribution].freeze
-  OUTFLOW_LABELS = %w[Withdrawal Fee].freeze
-
   def initialize(webull_account)
     @webull_account = webull_account
   end
@@ -59,12 +56,12 @@ class WebullAccount::ActivitiesProcessor
       quantity = parse_decimal(data[:filled_quantity])
       price = parse_decimal(data[:filled_price])
       date = first_date(data[:filled_time_at], data[:filled_time])
-      return if ticker.blank? || quantity.nil? || price.nil? || date.nil?
+      return if ticker.blank? || quantity.nil? || price.nil? || price.zero? || date.nil?
 
       security = resolve_security(ticker, name: data[:symbol_name])
       return unless security
 
-      sell = data[:side].to_s.upcase.start_with?("SELL")
+      sell = data[:side].to_s.upcase.start_with?("SELL", "SHORT")
       signed_quantity = sell ? -quantity.abs : quantity.abs
       fee = order_fee(data)
 
@@ -87,13 +84,14 @@ class WebullAccount::ActivitiesProcessor
       label = self.class.cash_label(data)
       return if label.nil?
 
+      # Webull signs net_amount positive for a credit; Sure stores inflows as negative amounts.
       net = parse_decimal(data[:net_amount]) || parse_decimal(data[:gross_amount])
       date = first_date(data[:settle_date], data[:trade_date], data[:biz_time])
       return if net.nil? || date.nil?
 
       result = import_adapter.import_transaction(
         external_id: data[:external_id],
-        amount: signed_cash_amount(net, label),
+        amount: -net,
         currency: extract_currency(data, fallback: account.currency),
         date: date,
         name: cash_name(data, label),
@@ -101,17 +99,6 @@ class WebullAccount::ActivitiesProcessor
         investment_activity_label: label
       )
       @transactions_count += 1 if result
-    end
-
-    # Sure stores outflows as positive amounts and inflows as negative ones.
-    def signed_cash_amount(net, label)
-      if INFLOW_LABELS.include?(label)
-        -net.abs
-      elsif OUTFLOW_LABELS.include?(label)
-        net.abs
-      else
-        -net
-      end
     end
 
     def cash_name(data, label)

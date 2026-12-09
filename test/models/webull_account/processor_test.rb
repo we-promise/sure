@@ -122,13 +122,18 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
       { "kind" => "order", "external_id" => "webull_order_2", "symbol" => "AAPL", "side" => "SELL",
         "filled_quantity" => "4", "filled_price" => "110", "filled_time_at" => "1772640000000" },
       { "kind" => "order", "external_id" => "webull_order_3", "symbol" => "AAPL", "side" => "BUY",
-        "filled_quantity" => "1", "filled_price" => "100", "place_time_at" => "1772726400000" }
+        "filled_quantity" => "1", "filled_price" => "100", "place_time_at" => "1772726400000" },
+      { "kind" => "order", "external_id" => "webull_order_4", "symbol" => "AAPL", "side" => "SHORT",
+        "filled_quantity" => "2", "filled_price" => "105", "filled_time_at" => "1772640000000" },
+      { "kind" => "order", "external_id" => "webull_order_5", "symbol" => "AAPL", "side" => "BUY",
+        "filled_quantity" => "1", "filled_price" => "0", "filled_time_at" => "1772640000000" }
     ])
 
     result = WebullAccount::ActivitiesProcessor.new(@webull_account).process
 
-    assert_equal 2, result[:trades]
+    assert_equal 3, result[:trades]
     assert_nil @account.entries.find_by(external_id: "webull_order_3")
+    assert_nil @account.entries.find_by(external_id: "webull_order_5")
     buy = @account.entries.find_by(external_id: "webull_order_1", source: "webull")
     sell = @account.entries.find_by(external_id: "webull_order_2", source: "webull")
     assert_equal BigDecimal("1000.52"), buy.amount.to_d
@@ -137,6 +142,10 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 3, 2), buy.date
     assert_equal(-440, sell.amount.to_d)
     assert_equal(-4, sell.entryable.qty.to_d)
+    short = @account.entries.find_by(external_id: "webull_order_4", source: "webull")
+    assert_equal(-210, short.amount.to_d)
+    assert_equal(-2, short.entryable.qty.to_d)
+    assert_equal "Sell", short.entryable.investment_activity_label
   end
 
   test "imports cash activity with Sure's sign convention and skips trade settlements" do
@@ -146,18 +155,24 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
       { "kind" => "cash", "external_id" => "webull_cash_2", "activity_type" => "TAX", "activity_sub_type" => "GP_TAX_WITHHELD",
         "net_amount" => "-0.48", "trade_date" => "2026-03-05" },
       { "kind" => "cash", "external_id" => "webull_cash_3", "activity_type" => "TRADE", "activity_sub_type" => "BUY",
-        "symbol" => "VTI", "net_amount" => "-1000", "trade_date" => "2026-03-03" }
+        "symbol" => "VTI", "net_amount" => "-1000", "trade_date" => "2026-03-03" },
+      { "kind" => "cash", "external_id" => "webull_cash_4", "activity_type" => "DEPOSIT", "activity_sub_type" => "ACH_REVERSE",
+        "net_amount" => "-500", "trade_date" => "2026-03-06" },
+      { "kind" => "cash", "external_id" => "webull_cash_5", "activity_type" => "FEES", "activity_sub_type" => "ADJUSTMENT",
+        "net_amount" => "25", "trade_date" => "2026-03-06" }
     ])
 
     result = WebullAccount::ActivitiesProcessor.new(@webull_account).process
 
-    assert_equal 2, result[:transactions]
+    assert_equal 4, result[:transactions]
     dividend = @account.entries.find_by(external_id: "webull_cash_1")
     tax = @account.entries.find_by(external_id: "webull_cash_2")
     assert_equal BigDecimal("-3.21"), dividend.amount.to_d
     assert_equal "Dividend", dividend.entryable.investment_activity_label
     assert_equal BigDecimal("0.48"), tax.amount.to_d
     assert_nil @account.entries.find_by(external_id: "webull_cash_3")
+    assert_equal 500, @account.entries.find_by(external_id: "webull_cash_4").amount.to_d
+    assert_equal(-25, @account.entries.find_by(external_id: "webull_cash_5").amount.to_d)
   end
 
   test "labels the cash activity types Webull reports" do
