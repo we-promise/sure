@@ -6,7 +6,7 @@ en:
       investment: Investments
     api_error:
       common_issues: 'Common issues:'
-      expired_credentials: Renew the bank's consent in Meu Pluggy and paste its new Item ID.
+      expired_credentials: Authorize MeuPluggy again in your application's Demo in the Pluggy Dashboard (or renew the bank's consent in Meu Pluggy), then paste the bank's Item ID if it changed.
       expired_credentials_label: 'Expired consent:'
       heading: Unable to connect to Pluggy
       invalid_token: Check the client ID and secret in Provider Settings.
@@ -65,7 +65,7 @@ en:
       item_already_connected: This Item ID is already connected.
       item_changed_during_sync: The Item ID changed while this connection was syncing. Sync it again to read the new item.
       item_id_required: Enter the Item ID, or open Pluggy Connect.
-      item_not_found: Pluggy has no item with this ID for these credentials. Check the Item ID.
+      item_not_found: Pluggy has no item with this ID for these credentials. Check the Item ID, and that it is in the Demo of the application this client ID belongs to.
       item_not_owned: This Item ID belongs to another Pluggy application.
       item_syncing: "This connection is syncing. Wait for it to finish, then change the Item ID."
       pluggy_unreachable: Could not reach Pluggy. Please try again.
@@ -118,7 +118,7 @@ en:
       no_accounts_description: This connection has no linked accounts yet.
       no_accounts_title: No accounts
       requires_update: Needs attention
-      requires_update_description: "Pluggy can no longer update this bank: its login failed, its consent expired, or Pluggy no longer accepts the connection's client ID and secret. Reconnect it in Settings → Bank sync → Pluggy, or for Meu Pluggy renew it at meu.pluggy.ai; if the credentials changed, enter the new ones in the connection's settings. Then sync again."
+      requires_update_description: "Pluggy can no longer update this bank: its login failed, its consent expired, or Pluggy no longer accepts the connection's client ID and secret. Reconnect it in Settings → Bank sync → Pluggy, or for Meu Pluggy authorize MeuPluggy again in the application's Demo in the Pluggy Dashboard, or renew the bank's consent at meu.pluggy.ai, and paste the Item ID if it changed; if the credentials changed, enter the new ones in the connection's settings. Then sync again."
       setup_action: Set Up New Accounts
       setup_description: "%{linked} of %{total} accounts linked. Choose account types for your newly imported Pluggy accounts."
       setup_needed: New accounts ready to set up
@@ -141,7 +141,7 @@ en:
       client_secret_placeholder: Your Pluggy application's client secret
       connection_name_label: Connection name
       connection_name_placeholder: Nubank
-      credentials_from_help: Each bank is its own connection. Banks from the same Pluggy application share its client ID and secret.
+      credentials_from_help: Each bank is its own connection. One person's banks come from the same Pluggy application and share its client ID and secret. For another person's banks, enter the client ID and secret of their application.
       credentials_from_label: Credentials
       credentials_from_new: Enter a client ID and secret
       credentials_from_option: Same as %{name}
@@ -153,17 +153,21 @@ en:
         message: Configure Active Record encryption keys before adding Pluggy credentials in production. Without them, Sure stores the client ID and secret in plaintext.
         title: Database encryption is not configured
       instructions:
-        authorize_meu_pluggy: Authorize MeuPluggy once for each bank in the application's demo.
-        connect_banks_html: Connect your banks in %{link}.
-        copy_item_id: Copy each bank's Item ID and add it below as its own connection.
-        create_application_html: In the %{link}, add the MeuPluggy connector to your application and create a development application. Copy its client ID and secret.
-        dashboard: Pluggy dashboard
-        eyebrow: Free for personal use with Meu Pluggy
+        add_connection: Below, add one connection per bank, with its Client ID, Client Secret and Item ID.
+        authorize_meu_pluggy_html: Click ▷ on the application's row to open its <strong>Demo</strong>, then <strong>Conectar Conta</strong> (Connect account). Choose <strong>MeuPluggy</strong>, not your bank and not the Sandbox, and sign in with your Meu Pluggy account. If Pluggy asks for your CPF and an approval in the bank's app, you picked the bank itself; go back and choose MeuPluggy. If MeuPluggy is not listed, turn it on in <strong>Customização → Conectores</strong> (Conectores Diretos tab, Pessoal group).
+        connect_banks_html: In %{link}, create your account and connect each bank. You authorize it in the bank's app, through Open Finance.
+        copy_credentials_html: In <strong>Aplicações</strong> (Applications), use the application that comes ready (Pluggy Demo App) or create one with <strong>Novo</strong>. Copy the <strong>Client ID</strong> from its row. The <strong>Client Secret</strong> is shown only when it is generated; if you didn't keep it, open the application with its gear icon and click <strong>Gerar novo secret</strong>.
+        copy_item_id_html: Under <strong>Itens Conectados</strong> (Connected items), each bank is an item named MeuPluggy. Click one; its <strong>Contas</strong> (Accounts) tab shows which bank it is, and the <strong>Item ID</strong> is above its name, with a copy button.
+        dashboard: Pluggy Dashboard
+        eyebrow: Free for personal use, with Meu Pluggy
         help_text: Pluggy setup guide
-      item_id_help: One Item ID per bank.
+        intro_html: Pluggy has two sites. In %{meu_pluggy} you connect your banks; in the %{dashboard} you get the credentials Sure uses to read them. Use the same account (the same email) on both. Each person in the household does this with their own account.
+        limits: Personal use is free, for up to 5 banks of the same person. Pluggy updates Meu Pluggy data once a day. MeuPluggy's authorization in the application lasts a year, and the Client Secret expires too (the application shows when). Ignore the Dashboard's trial, upgrade and production access notices; personal use needs none of them.
+        sign_in_dashboard_html: Sign in to the %{link} with your Meu Pluggy account.
+      item_id_help: One Item ID per bank, under Aplicações → Demo → Itens Conectados in the Pluggy Dashboard.
       item_id_label: Item ID
-      item_id_placeholder: Paste the Item ID from the Pluggy dashboard
-      item_id_renewal_help: When the bank's consent is renewed in Meu Pluggy, paste its new Item ID here.
+      item_id_placeholder: Paste the Item ID from the application's Demo
+      item_id_renewal_help: When you authorize MeuPluggy again in the application's Demo (the authorization lasts a year), the bank may come back under a new Item ID. Paste it here.
       keep_credential_placeholder: Leave blank to keep the current value
       reconnect_button: Reconnect
       reconnect_help: Log in to this bank again through Pluggy Connect when its login fails or its consent expires.

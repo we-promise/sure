@@ -6,24 +6,105 @@
 > Pluggy covers Brazilian institutions. For banks elsewhere, see [Plaid](plaid.md) and the other providers.
 
 > [!IMPORTANT]
-> Setting up a data provider is an **admin** action. If you're not an admin, ask your Sure administrator to configure Pluggy.
+> Adding a Pluggy connection in Sure is an **admin** action. If you're not an admin, ask your Sure administrator to add it with your Pluggy details (see [Household](#each-person-uses-their-own-pluggy-accounts)).
 
 > [!WARNING]
-> The steps on Pluggy's side below were last checked on **7 December 2026**, against Pluggy's documentation. Pluggy may have changed its dashboard, plans or connectors since. If a step no longer matches, follow Pluggy's own instructions and tell us so we can update this page.
+> The steps on Pluggy's side below were last checked on **9 December 2026**, against Pluggy's dashboard and documentation. Pluggy may have changed its dashboard, plans or connectors since. If a step no longer matches, follow [Pluggy's own guide](https://docs.pluggy.ai/pt/docs/guides/meu-pluggy-personal-use) and tell us so we can update this page.
 
-Each bank is **its own connection** in Sure. Connections from the same Pluggy application share its client ID and secret, and when you add a second bank you can copy them from one of your own connections.
+## Before you start: two Pluggy sites
+
+Pluggy has two sites with different jobs, and the setup uses both. Use the **same account (the same email)** on both.
+
+| Site | What it is | What you do there |
+| --- | --- | --- |
+| **[Meu Pluggy](https://meu.pluggy.ai)** | Your personal Pluggy account, for your own data. Free. | Connect your banks, each through Open Finance in the bank's app. |
+| **[Pluggy Dashboard](https://dashboard.pluggy.ai)** | Pluggy's site for developers. An *application* there holds the **Client ID** and **Client Secret** that Sure signs in with. | Link Meu Pluggy to an application, and copy its credentials and each bank's **Item ID**. |
+
+How the pieces fit:
+
+```
+your banks ──Open Finance──▶ Meu Pluggy ──MeuPluggy connector──▶ your application in the Dashboard
+                                                                  └─ one Item (Item ID) per bank ──▶ one Sure connection per bank
+```
+
+Personal use is free, for up to 5 banks of the same person, and keeps working after the Dashboard's trial ends. You don't need a paid plan, production access or due diligence: the Dashboard shows notices for all three (**Seu trial expirou**, **Fazer Upgrade Agora**, **Solicitar Acesso à Produção**, **Testar com dados reais**). Ignore them. They are for companies that read other people's data.
+
+The Dashboard is in Portuguese; the steps below use its labels.
 
 ## Option A: Meu Pluggy (free, for personal use)
 
-[Meu Pluggy](https://meu.pluggy.ai) lets you share your own banks' data with a Pluggy application of your own, for free.
+### 1. Connect your banks in Meu Pluggy
 
-1. **Connect your banks in Meu Pluggy.** Sign in at [meu.pluggy.ai](https://meu.pluggy.ai) and connect each bank through Open Finance.
-2. **Create an application.** In the [Pluggy dashboard](https://dashboard.pluggy.ai), add the **MeuPluggy** connector to your application and create a development application. Copy its **client ID** and **client secret**. New applications start with sandbox connectors only; MeuPluggy is what reaches your real banks.
-3. **Authorize MeuPluggy for each bank** in the application's demo (Pluggy Connect inside the dashboard). Each authorization creates one **Item**, one per bank.
-4. **Copy each Item ID** from the dashboard.
-5. In Sure, open **Settings → Bank sync → Pluggy** and add a connection per bank: its client ID and secret (or "Same as" one of your connections) and its **Item ID**. Sure checks the Item ID with Pluggy before saving it.
+Create an account at [meu.pluggy.ai](https://meu.pluggy.ai) and connect each bank. Each one is authorized on its own, in the bank's app (CPF, then the approval in the app). A bank you add later needs its own authorization, and step 3 again.
 
-When a bank's consent is renewed in Meu Pluggy, it may come back under a new Item ID: paste it into that connection's **Item ID** field.
+### 2. Get the Client ID and Client Secret in the Dashboard
+
+1. Sign in to [dashboard.pluggy.ai](https://dashboard.pluggy.ai) with the **same account** as Meu Pluggy. If you have no account there yet, create it with the same email.
+2. Open **Aplicações**. Use the application that comes ready (**Pluggy Demo App**), or create one with **Novo** (named "Sure", say). Either works; what matters is that you use the same one in steps 3 and 4.
+3. Copy the **Client ID** from the application's row.
+4. The **Client Secret** is shown only once, when it is generated. If you didn't keep it, open the application (the ⚙ on its row) and click **Gerar novo secret**. Keep it somewhere safe, such as a password manager. That page also shows when the secret expires (**Vence em …**).
+
+### 3. Authorize MeuPluggy in the application's Demo
+
+1. On the application's row in **Aplicações**, click ▷ to open its **Demo**.
+2. Click **Conectar Conta**.
+3. Choose **MeuPluggy**: not your bank, and not the Sandbox (Pluggy Bank).
+4. Sign in with your Meu Pluggy account and allow access. Each bank connected in Meu Pluggy becomes an item of this application.
+
+If Pluggy asks for your CPF and an approval in the bank's app, you chose the bank itself instead of MeuPluggy: go back and choose **MeuPluggy**. If MeuPluggy isn't in the list, turn it on in **Customização → Conectores** (tab **Conectores Diretos**, group **Pessoal**).
+
+### 4. Copy each bank's Item ID
+
+Still in the Demo, the left column, **Itens Conectados**, lists one item per bank. They are all named **MeuPluggy**, so click each one to tell them apart: its **Contas** tab shows the bank and its accounts, and the **Item ID** is the code above the name, with a copy button next to it.
+
+Keep the Item IDs: Pluggy offers no way to list Meu Pluggy items later other than this page.
+
+> [!CAUTION]
+> The trash icon next to each item deletes it from the application. Don't click it unless you mean to: Sure would stop reading that bank until you authorize MeuPluggy again.
+
+### 5. Add the connections in Sure
+
+Open **Settings → Bank sync → Pluggy**. For **each bank**, add a connection:
+
+- **Connection name**: the bank (Sure renames a connection left at its default name after the bank, when it can tell which bank it is).
+- **Credentials**: the Client ID and Client Secret from step 2. From the second bank on, pick **Same as …** one of your connections instead of typing them again.
+- **Item ID**: that bank's, from step 4.
+
+Sure checks the Item ID with Pluggy before saving. Click **Add Pluggy connection**, and the first sync starts.
+
+### 6. Set up the accounts
+
+After the first sync, the connection's card shows **Set Up New Accounts**: confirm which of the bank's accounts to add, and their types. See [After the first sync](#after-the-first-sync).
+
+### Each person uses their own Pluggy accounts
+
+A Meu Pluggy account holds one person's banks (Open Finance only shares a person's own accounts). In a household, **each person** does steps 1 to 4 with their own Meu Pluggy and Dashboard accounts, so each has their own application, Client ID and Client Secret.
+
+In Sure, connections are added by an admin:
+
+- If that person is an admin in Sure, they sign in as themselves and add their banks.
+- Otherwise an admin adds them, typing **that person's** Client ID and Client Secret. Don't pick **Same as …** one of your own connections for someone else's bank: your application can't read their items, and Sure refuses the Item ID. Name the connection after the bank and the person ("Nubank · Ana"), since a connection added by you is otherwise named after you.
+
+### Keeping it working
+
+- **Updates**: Pluggy updates Meu Pluggy data once a day. **Sync** in Sure reads what Pluggy has; it can't make Pluggy read the bank sooner.
+- **The authorization lasts a year.** MeuPluggy's access to your application expires one year after you granted it (step 3). Sure then shows the connection as **Needs attention**. Renew it by doing step 3 again. The bank may come back under a **new Item ID**: check the Demo (step 4), and if it changed, paste the new one into that connection's **Item ID** field in Sure.
+- **Each bank's consent in Meu Pluggy** has its own expiry, set when you authorized the bank in step 1. When it expires, renew it in Meu Pluggy.
+- **The Client Secret expires** on the date the application shows. Before then, generate a new one (**Gerar novo secret**, leaving the option to keep the old one checked, so it still works for 24 hours) and paste it into one of the connections that use it: Sure updates your other connections that used the old one.
+- Deleting your Meu Pluggy account ends the access at once.
+
+### Common problems
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| Pluggy asks for CPF and the bank's approval in step 3 | You chose the bank, not **MeuPluggy** | Go back and choose **MeuPluggy** |
+| "Contas de teste só podem conectar conectores sandbox" | MeuPluggy isn't on for the application | Turn it on in **Customização → Conectores** (Conectores Diretos, Pessoal); don't request production access |
+| "Pluggy has no item with this ID for these credentials" in Sure | The Item ID is from another application, or another person's | Use the Item ID from the Demo of the application whose Client ID you entered |
+| "Pluggy did not accept the client ID and secret" | Typo, or the secret expired or was replaced | Generate a new secret and paste it |
+| A connection shows **Needs attention** | The yearly authorization, or the bank's consent in Meu Pluggy, expired | See [Keeping it working](#keeping-it-working) |
+| You can't tell the MeuPluggy items apart | They are all named MeuPluggy | Click each one and read its **Contas** tab |
+
+For problems on Pluggy's side, write to meu-suporte@pluggy.ai from your Meu Pluggy email, or ask in Pluggy's Discord.
 
 ## Option B: Pluggy Connect (commercial Pluggy plan)
 
@@ -48,7 +129,7 @@ When such a connection's login fails or its consent expires, open it in **Settin
 
 ## When a connection needs attention
 
-A connection's card shows **Needs attention** when Pluggy can no longer update the bank: its login failed, it waits for an MFA code, the authorization was revoked or the consent expired. Pluggy keeps serving the data it read last, so balances stay but stop updating. Renew the consent in Meu Pluggy (Option A) or use **Reconnect** (Option B), then sync.
+A connection's card shows **Needs attention** when Pluggy can no longer update the bank: its login failed, it waits for an MFA code, the authorization was revoked or the consent expired. Pluggy keeps serving the data it read last, so balances stay but stop updating. With Meu Pluggy (Option A), renew what expired, as [Keeping it working](#keeping-it-working) explains; with Pluggy Connect (Option B), use **Reconnect**. Then sync.
 
 Pluggy limits requests per minute. A sync that hits the limit waits the time Pluggy asks for (up to a minute) and tries again.
 
