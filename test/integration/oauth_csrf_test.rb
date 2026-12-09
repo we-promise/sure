@@ -3,9 +3,8 @@ require "test_helper"
 # CSRF protection is globally disabled in the test environment
 # (config.action_controller.allow_forgery_protection = false in
 # config/environments/test.rb), so these tests toggle it on for their
-# duration — otherwise a regression of the doorkeeper_csrf_protection.rb
-# removal (accidentally reintroducing a blanket skip_forgery_protection)
-# would pass the full suite silently.
+# duration. Otherwise a blanket skip_forgery_protection on the Doorkeeper
+# controllers would pass the full suite silently.
 #
 # Sign-in happens BEFORE toggling protection on: SessionsController#create
 # isn't a Doorkeeper controller and the sign_in test helper doesn't carry a
@@ -124,13 +123,11 @@ class OauthCsrfTest < ActionDispatch::IntegrationTest
     assert_not Doorkeeper::Application.exists?(application.id)
   end
 
-  # These three tests hit POST /oauth/authorize directly — the consent-CSRF
-  # endpoint the PR description calls out as "confirmed concretely
-  # exploitable" via the plain form_tag in doorkeeper/authorizations/new.html.erb —
-  # rather than relying on AuthorizedApplicationsController/ApplicationsController
-  # coverage as a proxy for it. Doorkeeper's authorize params (client_id,
-  # redirect_uri, response_type, scope) travel on the POST request itself, not
-  # via a server-side session stash, so no separate seeding GET is required.
+  # These tests hit POST /oauth/authorize directly, the consent endpoint a
+  # cross-site form could otherwise submit for a signed-in user. Doorkeeper's
+  # authorize params (client_id, redirect_uri, response_type, scope) travel on
+  # the POST request itself, not via a server-side session stash, so no
+  # separate seeding GET is required.
   test "authorizing an OAuth application without a CSRF token is rejected" do
     user = users(:family_admin)
     sign_in user
@@ -189,5 +186,28 @@ class OauthCsrfTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_equal 1, Doorkeeper::AccessGrant.where(application: application).count
+  end
+
+  # Clients call the token endpoints from outside the browser session, so they
+  # must keep working without a CSRF token.
+  test "the token endpoint refreshes and revokes without a CSRF token" do
+    application = Doorkeeper::Application.create!(
+      name: "Test App", redirect_uri: "https://client.example.com/callback", scopes: "read", confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore Credential in URL
+      application: application, resource_owner_id: users(:family_admin).id, scopes: "read",
+      expires_in: 2.hours, use_refresh_token: true
+    )
+
+    ActionController::Base.allow_forgery_protection = true
+    post "/oauth/token", params: {
+      grant_type: "refresh_token", refresh_token: token.plaintext_refresh_token, client_id: application.uid
+    }
+    assert_response :success
+    refreshed = JSON.parse(response.body)
+
+    post "/oauth/revoke", params: { token: refreshed["access_token"], client_id: application.uid }
+    assert_response :success
+    assert Doorkeeper::AccessToken.by_token(refreshed["access_token"]).revoked?
   end
 end

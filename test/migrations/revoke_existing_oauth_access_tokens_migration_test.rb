@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20260829120000_revoke_existing_oauth_access_tokens")
+require Rails.root.join("db/migrate/20261209060000_revoke_existing_oauth_access_tokens")
 
 class RevokeExistingOauthAccessTokensMigrationTest < ActiveSupport::TestCase
   teardown do
