@@ -998,6 +998,49 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :no_balance, summary.status
   end
 
+  # A 60-day offset leaves two statements open: 10 Feb is due 11 Apr and
+  # 10 Mar is due 9 May, both after the 10 Apr close.
+  test "with a 60-day offset the oldest unpaid statement sets the deadline" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 60)
+    charge(card.account, Date.new(2026, 2, 1), 100)
+
+    as_of = Date.new(2026, 4, 10)
+    assert_equal Date.new(2026, 4, 11), card.next_payment_due_date(as_of: as_of)
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 4, 11), summary.due_date
+    assert_equal Date.new(2026, 6, 9), summary.last_due_date
+    assert_equal Money.new(100, "USD"), summary.earlier_bill_remaining
+  end
+
+  test "with a 60-day offset the oldest statement unpaid past its deadline is overdue and carries residual interest" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 60)
+    charge(card.account, Date.new(2026, 2, 1), 100)
+
+    on_due_date = card.statement_summary(as_of: Date.new(2026, 4, 11), viewer: users(:family_admin))
+    assert_equal :unpaid, on_due_date.status
+    assert_not on_due_date.residual_interest, "February's bill is still payable on 11 Apr"
+
+    day_after = card.statement_summary(as_of: Date.new(2026, 4, 12), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 4, 11), day_after.due_date
+    assert_equal :overdue, day_after.status
+    assert day_after.residual_interest
+  end
+
+  test "with a 60-day offset a paid oldest statement gives way to the next one's deadline and amount" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 60)
+    charge(card.account, Date.new(2026, 2, 1), 100)
+    charge(card.account, Date.new(2026, 2, 20), 50)
+    charge(card.account, Date.new(2026, 3, 15), -100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 4, 12), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 5, 9), summary.due_date
+    assert_equal Money.new(50, "USD"), summary.earlier_bill_remaining
+    assert_not summary.residual_interest
+  end
+
   # The printed bill is what was owed at the close, so the cycle accrues on
   # each day's recorded balance plus the 1,000 the records do not hold:
   # 1,200 x 6 days (11-16 Oct) x 12% / 365 = 2.37, not 0.39 on the 200.

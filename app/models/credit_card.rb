@@ -191,9 +191,10 @@ class CreditCard < ApplicationRecord
   # day in credit charges nothing. The days are summed and rounded once. The
   # current APR applies to the whole cycle.
   #
-  # Nothing accrues when the statement that closed on `last_close`, and the
-  # one before it, were each paid in full by their due dates: after a carried
-  # statement, issuers charge residual interest for one more cycle. An earlier
+  # Nothing accrues when the statement that closed on `last_close`, the one
+  # before it, and any older one whose due date falls after `last_close`,
+  # were each paid in full by their due dates: after a carried statement,
+  # issuers charge residual interest for one more cycle. An earlier
   # statement that cannot be read counts as not carried. Until the statement
   # is paid, the figure shows what the cycle is accruing, which is what it
   # costs if the payment misses that date.
@@ -446,29 +447,45 @@ class CreditCard < ApplicationRecord
       # An earlier bill still inside its own grace period is not carried yet.
       earlier_due = payment_due_date_for(earlier_close)
       return :residual if earlier == false && (earlier_due.nil? || earlier_due < as_of)
+      # An older statement still open after the last close counts the same way.
+      return :residual if open_earlier_closes(last_close).any? { |close, due| due < as_of && statement_paid_by_due_date?(scoped, close, as_of) == false }
 
       paid ? :grace : :accruing
     end
 
-    # A due offset as long as the cycle or longer leaves the statement before
-    # the last one due on or after the last close. While payments since its
-    # close have not covered it, its deadline, passed or not, is the one the
-    # cardholder has to meet first. Returns that deadline and what is still
-    # owed on that statement, or nil.
+    # A due offset as long as the cycle or longer leaves statements before the
+    # last one due on or after the last close. While payments since its close
+    # have not covered the oldest of them, its deadline, passed or not, is the
+    # one the cardholder has to meet first. Returns that deadline and what is
+    # still owed on that statement, or nil.
     def earlier_unpaid_bill(last_close, as_of)
-      earlier_close = previous_statement_close_date(as_of: last_close)
-      due = payment_due_date_for(earlier_close)
-      return nil if due.nil? || due < last_close
-
       scoped = account.entries.excluding_pending.excluding_split_parents
-      balance = closed_balance(earlier_close, scoped.where(date: ..earlier_close))
-      return nil if balance.nil? || !balance.positive?
+      open_earlier_closes(last_close).each do |earlier_close, due|
+        balance = closed_balance(earlier_close, scoped.where(date: ..earlier_close))
+        next if balance.nil? || !balance.positive?
 
-      credits = scoped.where(entryable_type: "Transaction", date: (earlier_close + 1)..as_of).where("amount < 0")
-      return nil unless all_in_currency?(credits, account.currency)
+        credits = scoped.where(entryable_type: "Transaction", date: (earlier_close + 1)..as_of).where("amount < 0")
+        return nil unless all_in_currency?(credits, account.currency)
 
-      paid = credits.sum(:amount).abs
-      { due: due, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
+        paid = credits.sum(:amount).abs
+        return { due: due, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
+      end
+      nil
+    end
+
+    # The closes before `last_close` whose due date falls on or after it,
+    # oldest first, with those due dates. A 60-day offset can leave two open.
+    def open_earlier_closes(last_close)
+      open = []
+      close = last_close
+      loop do
+        close = previous_statement_close_date(as_of: close)
+        due = payment_due_date_for(close)
+        break if due.nil? || due < last_close
+
+        open.unshift([ close, due ])
+      end
+      open
     end
 
     # An entry up to `last_day` is dated after the newest balance record, so
