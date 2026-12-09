@@ -1068,6 +1068,63 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.39"), summary.estimated_interest.amount
   end
 
+  # A balance update states the whole balance, so from 12 Oct the records hold
+  # the printed bill: 1,200 on 11 Oct plus 1,200 x 5 days (12-16 Oct), at
+  # 12% / 365 = 2.37, not 4.01 with the gap added on top.
+  test "a balance update after the close replaces the printed gap from its date" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    balance_update(card.account, Date.new(2026, 10, 12), 1200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+  end
+
+  # (1,200 + 1,300 x 5) x 12% / 365 = 2.53
+  test "a balance update to a different figure is charged as it stands" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    balance_update(card.account, Date.new(2026, 10, 12), 1300)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal BigDecimal("2.53"), summary.estimated_interest.amount
+  end
+
+  test "a balance update on the cycle's first day replaces the gap for the whole cycle" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    balance_update(card.account, Date.new(2026, 10, 11), 1200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+  end
+
+  test "a balance update after the day measured, or before the close, leaves the gap as it was" do
+    later = statement_card(close_day: 10, due_day: 26)
+    later.update!(apr: 12)
+    charge(later.account, Date.new(2026, 9, 20), 200)
+    stored_statement(later, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    balance_update(later.account, Date.new(2026, 10, 20), 1200)
+    later_summary = later.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal Money.new(1000, "USD"), later_summary.statement_gap
+    assert_equal BigDecimal("2.37"), later_summary.estimated_interest.amount
+
+    earlier = statement_card(close_day: 10, due_day: 26)
+    earlier.update!(apr: 12)
+    charge(earlier.account, Date.new(2026, 9, 20), 200)
+    balance_update(earlier.account, Date.new(2026, 10, 5), 1200)
+    stored_statement(earlier, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    earlier_summary = earlier.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal Money.new(0, "USD"), earlier_summary.statement_gap
+    assert_equal BigDecimal("2.37"), earlier_summary.estimated_interest.amount
+  end
+
   test "new purchases accrue nothing after a statement with no balance" do
     card = interest_card(close_day: 31, due_day: 25)
     charge(card.account, Date.new(2026, 9, 15), 1000)
