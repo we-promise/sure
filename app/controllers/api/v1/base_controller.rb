@@ -2,6 +2,7 @@
 
 class Api::V1::BaseController < ApplicationController
   include Doorkeeper::Rails::Helpers
+  include ApiUsageTracking
 
   InvalidFilterError = Class.new(StandardError)
 

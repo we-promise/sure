@@ -243,6 +243,7 @@ id:
           queue: Antrean
           size: Ukuran
           latency: Latensi
+          undelivered_ai_runs: "Eksekusi AI menunggu pengiriman ulang"
         values:
           healthy: Sehat
           unhealthy: Menurun
@@ -337,6 +338,7 @@ id:
             storage_probe: Pemeriksaan penyimpanan pgvector
             embedding_probe: Pemeriksaan endpoint embedding
             failure_reason: Alasan kegagalan
+            probe_cache_ttl: "Hasil disimpan selama"
           providers:
             openai: OpenAI
             openai_compatible: Kompatibel OpenAI
@@ -403,10 +405,13 @@ id:
             no_credit: "Layanan menolak permintaan karena saldo kunci sudah habis"
             unauthorized: "Layanan menolak kunci API"
             unreachable: "Layanan tidak dapat dijangkau"
+            images_refused: "Model tidak menerima gambar. PDF dengan lapisan teks tetap dapat diimpor."
+            render_failed: "pdftoppm (poppler-utils) tidak dapat merender halaman uji di kontainer ini. Periksa batas memori dan log worker."
           worker:
             run_coverage_notice: "Setiap pemeriksaan memverifikasi tepat satu proses worker -- mana saja yang mengambilnya dari antrean. Dengan lebih dari satu replika worker, hasil lulus tidak memastikan setiap worker sehat; jalankan pemeriksaan lagi untuk mengambil sampel lain."
             empty:
               title: Belum ada worker yang melapor
+              run_description: "Klik \"Jalankan pemeriksaan lagi\" untuk mengantrekan pemeriksaan. Hasilnya akan muncul di sini setelah proses worker menjalankannya."
             labels:
               process: Proses worker
               checked_at: Diperiksa
@@ -422,6 +427,14 @@ id:
               title: Pengaturan mana yang memerlukan mulai ulang?
               database_backed: "Pengaturan penyedia, model, dan kunci API yang diubah di Pengaturan → Self-Hosting disimpan di basis data. rails-settings-cached membatalkan cache bersama saat penulisan, sehingga web dan worker langsung menggunakan nilai baru untuk permintaan atau pekerjaan antrean berikutnya -- tanpa perlu mulai ulang."
               env_backed: "Konfigurasi embedding, dan nilai apa pun yang hanya diatur melalui variabel lingkungan, bersifat tetap saat setiap kontainer dimulai. Rails tidak dapat mengubah lingkungan kontainer lain, sehingga mengubahnya memerlukan mulai ulang atau pembuatan ulang layanan web dan worker -- dan alat deployment yang hanya memulai ulang salah satunya (rollout parsial, Secret yang diperbarui tanpa mulai ulang pod) tidak akan mengambil perubahan tersebut."
+            ran_by_description: "Pemeriksaan di atas berjalan di proses worker Sidekiq, tempat tugas AI -- respons asisten, pemrosesan PDF, embedding, kategorisasi otomatis, dan deteksi merchant -- juga berjalan. Setiap eksekusi mencatat proses mana yang menjalankannya dan apakah proses tersebut menggunakan konfigurasi yang sama dengan proses web ini."
+            ran_by_title: "Worker yang menjalankan pemeriksaan"
           local_setup:
             title: Pengaturan lokal yang disarankan
             description: Jalankan LLM melalui endpoint kompatibel OpenAI lokal Anda, simpan vektor dokumen di pgvector, dan arahkan pengaturan embedding ke endpoint embeddings yang kompatibel OpenAI. Image PostgreSQL harus menyertakan ekstensi vector, dan dimensi embedding harus cocok dengan model yang dipilih.
+          checked_ago: "diperiksa %{time_ago} lalu"
+          last_checked_in_worker: "Worker terakhir menjalankan pemeriksaan %{time_ago} lalu."
+          loading_results: "Memuat hasil pemeriksaan terbaru…"
+          run_checks_help: "Jalankan pemeriksaan untuk memverifikasi ketersediaan layanan. Worker menjalankannya, sama seperti saat menjalankan tugas AI."
+      run_ai_checks:
+        queued: "Pemeriksaan AI masuk antrean. Worker akan menjalankannya, dan hasilnya muncul di bawah setelah selesai, biasanya dalam satu menit."

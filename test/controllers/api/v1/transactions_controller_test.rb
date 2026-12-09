@@ -35,6 +35,68 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     Redis.new.del("api_rate_limit:#{@read_only_api_key.id}")
   end
 
+  test "index and show expose transformed merchant logos and explicit nulls" do
+    merchant = @family.merchants.create!(name: "Logo merchant")
+    @transaction.update!(merchant: merchant)
+    Setting.stubs(:brand_fetch_client_id).returns("current-client")
+    Setting.stubs(:brand_fetch_high_res_logos).returns(false)
+
+    [ nil, "https://images.example.com/logo.png", "https://cdn.brandfetch.io/example.com/icon/fallback/lettermark/w/400/h/400?c=old-client" ].each do |logo|
+      merchant.update_column(:logo_url, logo)
+      expected = logo&.sub("w/400/h/400?c=old-client", "w/40/h/40?c=current-client")
+      get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+      assert_response :success
+      expected.nil? ? assert_nil(response.parsed_body.fetch("merchant").fetch("logo_url")) : assert_equal(expected, response.parsed_body.fetch("merchant").fetch("logo_url"))
+
+      get api_v1_transactions_url, headers: api_headers(@api_key)
+      assert_response :success
+      row = response.parsed_body.fetch("transactions").find { |item| item["id"] == @transaction.id }
+      expected.nil? ? assert_nil(row.fetch("merchant").fetch("logo_url")) : assert_equal(expected, row.fetch("merchant").fetch("logo_url"))
+    end
+  end
+
+  test "transaction logo uses an absolute uploaded small variant URL" do
+    merchant = @family.merchants.create!(name: "Uploaded logo")
+    merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    @transaction.update!(merchant: merchant)
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+    assert_response :success
+    logo_url = response.parsed_body.fetch("merchant").fetch("logo_url")
+    assert_equal logo_api_v1_merchant_url(merchant, v: merchant.logo.blob.checksum), logo_url
+    anonymous = open_session
+    anonymous.get logo_url
+    assert_equal 401, anonymous.response.status
+    anonymous.get logo_url, headers: api_headers(@api_key)
+    assert_equal 200, anonymous.response.status
+    assert_equal "image/webp", anonymous.response.media_type
+    assert_equal "WEBP", anonymous.response.body.byteslice(8, 4)
+  end
+
+  test "transferred transactions omit logos belonging to the former family" do
+    merchant = @family.merchants.create!(name: "Former family logo")
+    merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+    @transaction.update!(merchant: merchant)
+    @transaction.entry.account.update!(owner: @user)
+    new_family = Family.create!(name: "Transferred family")
+
+    @user.transfer_to_family!(new_family, role: "admin")
+    assert_equal @family.id, merchant.reload.family_id
+    assert_equal new_family.id, @transaction.entry.account.reload.family_id
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@api_key)
+    assert_response :success
+    assert_nil response.parsed_body.fetch("merchant").fetch("logo_url")
+
+    get api_v1_transactions_url, headers: api_headers(@api_key)
+    assert_response :success
+    row = response.parsed_body.fetch("transactions").find { |item| item["id"] == @transaction.id }
+    assert_nil row.fetch("merchant").fetch("logo_url")
+
+    get logo_api_v1_merchant_url(merchant), headers: api_headers(@api_key)
+    assert_response :not_found
+  end
+
   # INDEX action tests
   test "should get index with valid API key" do
     get api_v1_transactions_url, headers: api_headers(@api_key)
@@ -1116,6 +1178,64 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "create on a shared account the member cannot write is forbidden" do
+    %w[read_only read_write].each do |permission|
+      key, entry = shared_member_key_and_entry(permission)
+
+      assert_no_difference "Entry.count" do
+        post api_v1_transactions_url,
+             params: { transaction: { account_id: entry.account_id, name: "Member purchase", amount: 5,
+                                      date: Date.current, currency: "USD", nature: "expense" } },
+             headers: api_headers(key)
+      end
+
+      assert_response :forbidden, "expected a #{permission} share to be refused"
+      response_data = JSON.parse(response.body)
+      assert_equal "forbidden", response_data["error"]
+      assert_equal "You do not have write access to this account", response_data["message"]
+    end
+  end
+
+  test "create on a full_control shared account succeeds" do
+    key, entry = shared_member_key_and_entry("full_control")
+
+    assert_difference "entry.account.entries.count", 1 do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: entry.account_id, name: "Member purchase", amount: 5,
+                                    date: Date.current, currency: "USD", nature: "expense" } },
+           headers: api_headers(key)
+    end
+
+    assert_response :created
+  end
+
+  test "create on an account the caller cannot see is not found" do
+    [ SecureRandom.uuid, families(:empty).accounts.create!(name: "Other family", balance: 0, currency: "USD",
+                                                           accountable: Depository.new).id ].each do |account_id|
+      assert_no_difference "Entry.count" do
+        post api_v1_transactions_url,
+             params: { transaction: reference_create_params({}).merge(account_id: account_id) },
+             headers: api_headers(@api_key)
+      end
+
+      assert_response :not_found
+      assert_equal "record_not_found", JSON.parse(response.body)["error"]
+    end
+  end
+
+  test "an unexpected error during create is still a 500" do
+    Entry.any_instance.stubs(:save).raises(StandardError, "boom")
+
+    assert_no_difference "Entry.count" do
+      post api_v1_transactions_url,
+           params: { transaction: reference_create_params({}) },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :internal_server_error
+    assert_equal "internal_server_error", JSON.parse(response.body)["error"]
+  end
+
   test "should reject create with invalid parameters" do
     transaction_params = {
       transaction: {
@@ -1185,7 +1305,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
       put api_v1_transaction_url(entry.transaction), params: { transaction: { nature: nature } }, headers: api_headers(@api_key)
 
       assert_response :success, nature
-      assert_equal expected, entry.reload.amount, nature
+      expected.nil? ? assert_nil(entry.reload.amount, nature) : assert_equal(expected, entry.reload.amount, nature)
     end
   end
 
