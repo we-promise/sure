@@ -1353,6 +1353,14 @@ components:
           format: uuid
         name:
           type: string
+        logo_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Merchant logo URL, or null when absent. Uploaded logos use
+            GET /api/v1/merchants/{id}/logo with normal API read authentication and
+            a blob-checksum version query. Third-party URLs require no Sure credentials.
+            Brandfetch URLs use the current instance settings.
     MerchantDetail:
       type: object
       required:
@@ -1367,6 +1375,14 @@ components:
           format: uuid
         name:
           type: string
+        logo_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Merchant logo URL, or null when absent. Uploaded logos use
+            GET /api/v1/merchants/{id}/logo with normal API read authentication and
+            a blob-checksum version query. Third-party URLs require no Sure credentials.
+            Brandfetch URLs use the current instance settings.
         type:
           type: string
           enum:
@@ -9063,6 +9079,21 @@ paths:
   "/api/v1/merchants":
     get:
       summary: List merchants
+      parameters:
+      - name: X-Sure-Client
+        in: header
+        required: false
+        description: Optional client category for daily installation telemetry. Also
+          supported on other authenticated API v1 endpoints; not authentication.
+        schema:
+          type: string
+          enum:
+          - sure_cli
+          - flutter_android
+          - flutter_ios
+          - swift_mobile
+          - other
+          - unknown
       tags:
       - Merchants
       security:
@@ -9148,6 +9179,45 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/merchants/{id}/logo":
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Visible merchant ID
+      schema:
+        type: string
+    - name: v
+      in: query
+      required: false
+      description: Blob checksum for stable cache identity
+      schema:
+        type: string
+    get:
+      summary: Download the uploaded merchant logo
+      tags:
+      - Merchants
+      security:
+      - apiKeyAuth: []
+      description: Requires read scope and merchant visibility. Returns the small
+        WebP directly, never a storage redirect. Cache privately; third-party logos
+        remain external URLs.
+      responses:
+        '200':
+          description: uploaded logo image
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: missing or invalid API credentials
+        '403':
+          description: read scope required
+        '404':
+          description: merchant not visible or uploaded logo absent
+        '429':
+          description: API rate limit exceeded
   "/api/v1/provider_connections":
     get:
       summary: Lists provider connection status summaries
@@ -11126,6 +11196,18 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Transaction"
+        '403':
+          description: account is shared with you without full control
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: account not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
         '422':
           description: validation error - missing required fields, malformed tag_ids,
             or a tag, category or merchant id the family cannot use
