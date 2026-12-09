@@ -11,7 +11,7 @@ he:
         choose_parent: 'יצירת ״%{name}״ תחת:'
         clear: ניקוי הקטגוריה
         create: יצירת ״%{name}״
-        create_as_subcategory: הוספה כתת-קטגוריה…
+        create_as_subcategory: הוספה כתת קטגוריה…
         create_error: לא ניתן היה ליצור את הקטגוריה. נא לנסות שוב.
         no_categories: לא נמצאו קטגוריות
         recent: אחרונות

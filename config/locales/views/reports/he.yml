@@ -121,7 +121,7 @@ he:
       add_account: הוספת חשבון
     biggest_expenses:
       title: ההוצאות הגדולות ביותר
-      one_time: חד-פעמית
+      one_time: חד פעמית
       limit_aria: מספר ההוצאות להצגה
       table:
         name: שם
@@ -153,7 +153,7 @@ he:
         csv: CSV
         excel: Excel
         pdf: PDF
-        google_sheets: פתיחה ב-Google Sheets
+        google_sheets: פתיחה בGoogle Sheets
       table:
         category: קטגוריה
         amount: סכום
@@ -190,7 +190,7 @@ he:
       no_changes: ההוצאות בכל הקטגוריות היו כרגיל.
       treemap_title: לאן הלך הכסף
       changes_title: מה השתנה
-      direct: "%{category} (ללא תת-קטגוריה)"
+      direct: "%{category} (ללא תת קטגוריה)"
       tooltip:
         path: "%{parent} › %{category}"
         total: "%{category}: %{amount}"
@@ -227,8 +227,8 @@ he:
       total_gains: סך הרווחים
       taxable_realized_note: ייתכן שהרווחים האלה חייבים במס
       unconverted_note:
-        one: "רווח אחד לא נכלל: אין שער חליפין ל-%{currency}"
-        other: "%{count} רווחים לא נכללו: אין שער חליפין ל-%{currency}"
+        one: "רווח אחד לא נכלל: אין שער חליפין ל%{currency}"
+        other: "%{count} רווחים לא נכללו: אין שער חליפין ל%{currency}"
       no_data: "-"
       view_details: הצגת פרטים
       holdings_count:
@@ -251,13 +251,13 @@ he:
       net_flow_description: סך השינוי נטו
     google_sheets_instructions:
       title_no_key: "נדרש מפתח API"
-      need_key: כדי לייבא נתונים ל-Google Sheets צריך מפתח API.
+      need_key: כדי לייבא נתונים לGoogle Sheets צריך מפתח API.
       step1: "מעבר אל הגדרות ← מפתחות API"
       step2: "יצירת מפתח API חדש עם הרשאת ״קריאה בלבד״"
-      step3: העתקת מפתח ה-API
+      step3: העתקת מפתח הAPI
       step4: "הוספת המפתח לכתובת הזו אחרי הסימן &, כך: api_key=YOUR_KEY"
       example: דוגמה
-      then_use: לאחר מכן, יש להשתמש בכתובת המלאה בנוסחה IMPORTDATA ב-Google Sheets.
+      then_use: לאחר מכן, יש להשתמש בכתובת המלאה בנוסחה IMPORTDATA בGoogle Sheets.
       go_to_api_keys: מעבר למפתחות API
       close: הבנתי
     print:
@@ -322,4 +322,4 @@ he:
         category: קטגוריה
         account: חשבון
         amount: סכום
-        one_time: חד-פעמית
+        one_time: חד פעמית

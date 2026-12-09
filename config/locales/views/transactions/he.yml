@@ -45,7 +45,7 @@ he:
       category_search_placeholder: חיפוש קטגוריות
       create_category: 'יצירת ״%{name}״'
       create_category_error: לא הצלחנו ליצור את הקטגוריה
-      create_as_subcategory: הוספה כתת-קטגוריה…
+      create_as_subcategory: הוספה כתת קטגוריה…
       choose_parent: 'יצירת ״%{name}״ תחת:'
       back_to_categories: חזרה
       date: תאריך
@@ -106,8 +106,8 @@ he:
       exclude_description: תנועות מוחרגות לא נכללות בחישובי התקציב ובדוחות.
       activity_type: סוג פעילות
       activity_type_description: סוג פעילות ההשקעה (קנייה, מכירה, דיבידנד וכו׳). מזוהה אוטומטית או נקבע ידנית.
-      one_time_title: "%{type} חד-פעמית"
-      one_time_description: תנועות חד-פעמיות לא נכללות בחלק מחישובי התקציב ובדוחות, כדי שיהיה קל יותר לראות מה באמת חשוב.
+      one_time_title: "%{type} חד פעמית"
+      one_time_description: תנועות חד פעמיות לא נכללות בחלק מחישובי התקציב ובדוחות, כדי שיהיה קל יותר לראות מה באמת חשוב.
       convert_to_trade_title: המרה לפעולת מסחר בנייר ערך
       convert_to_trade_description: המרת התנועה לפעולת קנייה או מכירה עם פרטי נייר הערך, לצורך מעקב אחרי תיק ההשקעות.
       convert_to_trade_button: המרה לפעולת מסחר
@@ -194,7 +194,7 @@ he:
       deleted_category: קטגוריה שכבר לא קיימת
       sources:
         ai: AI
-        bayes: מסווג ה-Bayes המקומי
+        bayes: מסווג הBayes המקומי
       labels:
         ai:
           current: AI
@@ -204,21 +204,21 @@ he:
           history: היסטוריית Bayes
     transaction:
       pending: ממתינה
-      pending_tooltip: תנועה ממתינה — עשויה להשתנות כשתיקלט
-      linked_with_provider: מקושרת ל-%{provider}
+      pending_tooltip: תנועה ממתינה, עשויה להשתנות כשתיקלט
+      linked_with_provider: מקושרת ל%{provider}
       activity_type_tooltip: סוג פעילות ההשקעה
       possible_duplicate: כפילות?
       potential_duplicate_tooltip: ייתכן שזו כפילות של תנועה אחרת
       review_recommended: לבדיקה
-      review_recommended_tooltip: הפרש גדול בסכום — מומלץ לבדוק אם זו כפילות
+      review_recommended_tooltip: הפרש גדול בסכום, מומלץ לבדוק אם זו כפילות
       scheduled: מתוזמנת
-      scheduled_tooltip: התאריך עתידי — לא תשפיע על היתרה עד אז
+      scheduled_tooltip: "התאריך עתידי: לא תשפיע על היתרה עד אז"
       split: מפוצלת
       split_tooltip: התנועה הזו פוצלה לכמה רשומות
       split_child_tooltip: חלק מתנועה מפוצלת
       transfer_hint: העברה?
       transfer_hint_dismiss: זו לא העברה
-      transfer_hint_tooltip: תנועה תואמת בחשבון אחר נראית כמו הצד השני של העברה — אפשר ללחוץ כדי להתאים ביניהן
+      transfer_hint_tooltip: תנועה תואמת בחשבון אחר נראית כמו הצד השני של העברה, אפשר ללחוץ כדי להתאים ביניהן
       view_merchant: צפייה בבית העסק
     merge_duplicate:
       success: התנועות מוזגו
@@ -308,7 +308,7 @@ he:
         rule_creation_failed: "התנועות שויכו לקטגוריה, אבל לא הצלחנו ליצור את הכלל (ייתכן שהוא כבר קיים)."
       entry_row:
         include_checkbox: "הכללת %{name}"
-        assign_category_select: "שיוך קטגוריה ל-%{name}"
+        assign_category_select: "שיוך קטגוריה ל%{name}"
     list:
       drag_drop_title: שחרור קובץ CSV לייבוא
       drag_drop_subtitle: העלאת תנועות ישירות
@@ -345,7 +345,7 @@ he:
       ticker_search_placeholder: חיפוש סימול...
       ticker_search_hint: אפשר לחפש לפי סימול או שם חברה, או להקליד סימול ידנית
       price_mismatch_title: ייתכן שהמחיר לא תואם
-      price_mismatch_message: "המחיר שהוזן (%{entered_price} למניה) שונה משמעותית ממחיר השוק הנוכחי של %{ticker} (%{market_price}). אם זה נראה שגוי, ייתכן שנבחר נייר הערך הלא נכון — אפשר להשתמש ב״הזנת סימול ידנית״ כדי לציין את הנכון."
+      price_mismatch_message: "המחיר שהוזן (%{entered_price} למניה) שונה משמעותית ממחיר השוק הנוכחי של %{ticker} (%{market_price}). אם זה נראה שגוי, ייתכן שנבחר נייר הערך הלא נכון. אפשר להשתמש ב״הזנת סימול ידנית״ כדי לציין את הנכון."
       quantity_label: כמות (מניות)
       quantity_placeholder: למשל 20
       quantity_hint: מספר המניות שנסחרו

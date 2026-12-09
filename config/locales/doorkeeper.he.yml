@@ -31,9 +31,9 @@ he:
       form:
         error: 'אופס! כדאי לבדוק אם יש שגיאות בטופס'
       help:
-        confidential: 'האפליקציה תפעל בסביבה שבה אפשר לשמור בסוד את ה-client secret. אפליקציות מובייל מקוריות (native) ואפליקציות עמוד יחיד (SPA) אינן נחשבות חסויות.'
+        confidential: 'האפליקציה תפעל בסביבה שבה אפשר לשמור בסוד את הclient secret. אפליקציות מובייל מקוריות (native) ואפליקציות עמוד יחיד (SPA) אינן נחשבות חסויות.'
         redirect_uri: 'שורה אחת לכל URI'
-        blank_redirect_uri: 'אפשר להשאיר את השדה ריק אם הספק מוגדר להשתמש ב-Client Credentials, ב-Resource Owner Password Credentials או בכל סוג הרשאה (grant type) אחר שלא דורש כתובת הפניה.'
+        blank_redirect_uri: 'אפשר להשאיר את השדה ריק אם הספק מוגדר להשתמש בClient Credentials, בResource Owner Password Credentials או בכל סוג הרשאה (grant type) אחר שלא דורש כתובת הפניה.'
         scopes: 'יש להפריד בין ההרשאות (scopes) ברווחים. אם השדה נשאר ריק, ייעשה שימוש בהרשאות ברירת המחדל.'
       edit:
         title: 'עריכת אפליקציה'
@@ -53,7 +53,7 @@ he:
         title: 'אפליקציה: %{name}'
         application_id: 'UID'
         secret: 'מפתח סודי (Secret)'
-        secret_hashed: 'המפתח הסודי נשמר כ-hash'
+        secret_hashed: 'המפתח הסודי נשמר כhash'
         scopes: 'הרשאות'
         confidential: 'חסויה'
         callback_urls: 'כתובות Callback'
@@ -69,7 +69,7 @@ he:
         go_back: 'חזרה'
       new:
         title: 'נדרש אישור'
-        prompt: 'לאשר ל-%{client_name} להשתמש בחשבון שלך?'
+        prompt: 'לאשר ל%{client_name} להשתמש בחשבון שלך?'
         able_to: 'האפליקציה תוכל'
       show:
         title: 'קוד אישור'
@@ -105,7 +105,7 @@ he:
         access_denied: 'בעל המשאב או שרת ההרשאות דחו את הבקשה.'
         invalid_scope: 'ההרשאה (scope) שהתבקשה לא תקינה, לא מוכרת או פגומה.'
         invalid_code_challenge_method:
-          zero: 'שרת ההרשאות לא תומך ב-PKCE, כי אין ערכי code_challenge_method מקובלים.'
+          zero: 'שרת ההרשאות לא תומך בPKCE, כי אין ערכי code_challenge_method מקובלים.'
           one: 'הערך של code_challenge_method חייב להיות %{challenge_methods}.'
           other: 'הערך של code_challenge_method חייב להיות אחד מאלה: %{challenge_methods}.'
         server_error: 'שרת ההרשאות נתקל במצב לא צפוי שמנע ממנו להשלים את הבקשה.'

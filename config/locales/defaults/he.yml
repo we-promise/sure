@@ -9,12 +9,12 @@ he:
     expand: "הרחבה"
   mcp:
     errors:
-      invalid_session_id: "מזהה סשן ה-MCP לא תקין"
+      invalid_session_id: "מזהה סשן הMCP לא תקין"
       unsupported_protocol_version: "גרסת פרוטוקול MCP לא נתמכת: %{version}"
   oauth:
     registration:
-      invalid_redirect_uris: "הערכים ב-redirect_uris חייבים להשתמש ב-https, ב-http בכתובת loopback או בסכימת URI של אפליקציה מקורית (native)"
-      invalid_client_name: "הערך של client_name לא יכול לכלול תווי בקרה דו-כיווניים"
+      invalid_redirect_uris: "הערכים בredirect_uris חייבים להשתמש בhttps, בhttp בכתובת loopback או בסכימת URI של אפליקציה מקורית (native)"
+      invalid_client_name: "הערך של client_name לא יכול לכלול תווי בקרה דו כיווניים"
       reserved_client_name: "הערך של client_name שמור לאפליקציות של Sure עצמה"
   activerecord:
     errors:
@@ -149,7 +149,7 @@ he:
       model_invalid: 'האימות נכשל: %{errors}'
       not_a_number: הערך אינו מספר
       not_an_integer: הערך חייב להיות מספר שלם
-      odd: הערך חייב להיות מספר אי-זוגי
+      odd: הערך חייב להיות מספר אי זוגי
       other_than: הערך חייב להיות שונה מ-%{count}
       present: השדה חייב להישאר ריק
       required: שדה חובה

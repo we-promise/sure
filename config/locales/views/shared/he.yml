@@ -6,17 +6,17 @@ he:
   shared:
     ai_turn_on:
       button: הפעלת AI
-      description: "%{feature}: התכונה משתמשת ב-AI, וה-AI כבוי אצלך."
+      description: "%{feature}: התכונה משתמשת בAI, והAI כבוי אצלך."
     ai_suggestion_failure:
       generation_failed: לא הצלחנו להשלים את הניתוח. מה שהזנת לא השתנה.
     preview: תצוגה מוקדמת
     exchange_rate_notes:
       missing:
-        one: "עדיין לא שמור שער חליפין מ-%{currencies} ל-%{currency}, ולכן ייתכן שסכומים ב-%{currencies} חסרים בחלק מהסיכומים."
-        other: "עדיין לא שמורים שערי חליפין מ-%{currencies} ל-%{currency}, ולכן ייתכן שסכומים במטבעות האלה חסרים בחלק מהסיכומים."
+        one: "עדיין לא שמור שער חליפין מ%{currencies} ל%{currency}, ולכן ייתכן שסכומים ב%{currencies} חסרים בחלק מהסיכומים."
+        other: "עדיין לא שמורים שערי חליפין מ%{currencies} ל%{currency}, ולכן ייתכן שסכומים במטבעות האלה חסרים בחלק מהסיכומים."
       stale:
-        one: "שער החליפין האחרון ל-%{currency} לא מעודכן: %{rates}. הסיכומים של היום מחושבים לפיו."
-        other: "שערי החליפין האחרונים ל-%{currency} לא מעודכנים: %{rates}. הסיכומים של היום מחושבים לפיהם."
+        one: "שער החליפין האחרון ל%{currency} לא מעודכן: %{rates}. הסיכומים של היום מחושבים לפיו."
+        other: "שערי החליפין האחרונים ל%{currency} לא מעודכנים: %{rates}. הסיכומים של היום מחושבים לפיהם."
       stale_rate: "%{from} מ-%{date}"
     dot_separator: "·"
     sync_toast:
@@ -75,8 +75,8 @@ he:
       body: "משימות הרקע לא מעובדות, ולכן ייתכן שהיתרות, השווי הנקי וסנכרון החשבונות לא מעודכנים או חסרים."
       cta: הצגת תקינות המערכת
       reasons:
-        redis_unreachable: "האפליקציה לא מצליחה להתחבר ל-Redis. כדאי לבדוק את REDIS_URL ולוודא ש-Redis פועל."
-        no_worker_processes: "אין אף תהליך worker של Sidekiq מחובר. יש להפעיל את קונטיינר ה-worker או את יחידת ה-systemd."
-        stale_heartbeat: "תהליך ה-worker של Sidekiq לא שלח לאחרונה אות חיים. ייתכן שהוא תקוע או שקרס."
-        ai_queues_not_polled: "אף worker לא מעבד את תורי ה-AI (צ׳אט, זיהוי בתי עסק, סיווג). כדאי לוודא שה-worker טוען את config/sidekiq.yml."
-        queue_backed_up: "המשימה הוותיקה ביותר בתור ממתינה מעבר לזמן ההשהיה המותר. ה-worker פעיל, אבל לא עומד בקצב."
+        redis_unreachable: "האפליקציה לא מצליחה להתחבר לRedis. כדאי לבדוק את REDIS_URL ולוודא שRedis פועל."
+        no_worker_processes: "אין אף תהליך worker של Sidekiq מחובר. יש להפעיל את קונטיינר הworker או את יחידת הsystemd."
+        stale_heartbeat: "תהליך הworker של Sidekiq לא שלח לאחרונה אות חיים. ייתכן שהוא תקוע או שקרס."
+        ai_queues_not_polled: "אף worker לא מעבד את תורי הAI (צ׳אט, זיהוי בתי עסק, סיווג). כדאי לוודא שהworker טוען את config/sidekiq.yml."
+        queue_backed_up: "המשימה הוותיקה ביותר בתור ממתינה מעבר לזמן ההשהיה המותר. הworker פעיל, אבל לא עומד בקצב."

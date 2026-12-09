@@ -11,10 +11,10 @@ he:
       label: ידני (גרירה לשינוי הסדר)
       label_short: ידני
     name_asc:
-      label: שם (א-ת)
+      label: שם (א ת)
       label_short: שם ↑
     name_desc:
-      label: שם (ת-א)
+      label: שם (ת א)
       label_short: שם ↓
   activerecord:
     attributes:
@@ -25,7 +25,7 @@ he:
         family_id: "%{moniker}"
         logo: לוגו
         name: שם
-        subtype: תת-סוג
+        subtype: תת סוג
       depository:
         subtype: סוג חשבון
       investment:

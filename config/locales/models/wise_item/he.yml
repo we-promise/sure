@@ -3,7 +3,7 @@ he:
   activerecord:
     attributes:
       wise_item:
-        sca_private_key: מפתח פרטי ל-SCA
+        sca_private_key: מפתח פרטי לSCA
     errors:
       models:
         wise_item:

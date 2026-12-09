@@ -13,7 +13,7 @@ he:
       unknown: לא ידועה
     coverage:
       status:
-        ambiguous: לא חד-משמעי
+        ambiguous: לא חד משמעי
         covered: מכוסה
         duplicate: כפול
         mismatched: לא תואם
@@ -36,7 +36,7 @@ he:
       files_hint: PDF, CSV או XLSX. עד %{max_size}MB לקובץ.
       files_label: קובצי דפי חשבון
       inbox_upload: העלאה
-      period_hint: "התקופה נקראת מתוך קובץ ה-PDF כשהיא מצוינת בו, או מתאריך שמופיע בשם הקובץ (למשל 2026-04). אפשר גם להגדיר אותה בדף החשבון."
+      period_hint: "התקופה נקראת מתוך קובץ הPDF כשהיא מצוינת בו, או מתאריך שמופיע בשם הקובץ (למשל 2026-04). אפשר גם להגדיר אותה בדף החשבון."
     index:
       account_label: חשבון
       confidence: "רמת התאמה: %{confidence}"
@@ -86,7 +86,7 @@ he:
       period_end_on: סוף התקופה
       period_start_on: תחילת התקופה
       reconciliation_title: התאמה
-      reconciliation_unavailable: יש להוסיף לדף החשבון תקופה ויתרת פתיחה או סגירה, ולוודא שקיימת ב-Sure היסטוריית יתרות לתאריכים האלה.
+      reconciliation_unavailable: יש להוסיף לדף החשבון תקופה ויתרת פתיחה או סגירה, ולוודא שקיימת בSure היסטוריית יתרות לתאריכים האלה.
       reject: דחייה
       save: שמירת דף החשבון
       statement_amount: בדף החשבון

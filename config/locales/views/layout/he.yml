@@ -22,7 +22,7 @@ he:
         transactions: תנועות
     auth:
       existing_account: כבר יש לך חשבון?
-      no_account: פעם ראשונה ב-%{product_name}?
+      no_account: פעם ראשונה ב%{product_name}?
       sign_in: כניסה
       sign_up: יצירת חשבון
     shared:

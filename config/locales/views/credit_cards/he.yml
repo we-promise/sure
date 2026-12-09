@@ -31,17 +31,17 @@ he:
       sophtron_balance_sign_credit: זכות (מגיע לך כסף מהבנק)
       sophtron_balance_sign_debt: חוב (מגיע לבנק כסף ממך)
       sophtron_balance_sign_description: מומלץ לקבוע ערך ידנית רק כשהסימן
-        שמתקבל מ-Sophtron אינו חד-משמעי. במצב אוטומטי ממשיכים להפוך את הסימן
+        שמתקבל מSophtron אינו חד משמעי. במצב אוטומטי ממשיכים להפוך את הסימן
         של יתרות ותנועות בכרטיס אשראי. קביעה ידנית מתקנת גם את סימני התנועות
         בכרטיס הזה בסנכרון הבא.
-      sophtron_balance_sign_label: משמעות היתרה ב-Sophtron
+      sophtron_balance_sign_label: משמעות היתרה בSophtron
       simplefin_balance_sign_auto: אוטומטי
       simplefin_balance_sign_credit: זכות (מגיע לך כסף מהבנק)
       simplefin_balance_sign_debt: חוב (מגיע לבנק כסף ממך)
       simplefin_balance_sign_description: מומלץ לקבוע ערך ידנית רק כשהסימן
-        שמתקבל מ-SimpleFIN אינו חד-משמעי. במצב אוטומטי ממשיכים להסתמך על
+        שמתקבל מSimpleFIN אינו חד משמעי. במצב אוטומטי ממשיכים להסתמך על
         היסטוריית התנועות ועל היתרה שמתקבלת מהספק.
-      simplefin_balance_sign_label: משמעות היתרה ב-SimpleFIN
+      simplefin_balance_sign_label: משמעות היתרה בSimpleFIN
       treat_balance_as_available_credit_description: יש להפעיל אם הבנק מדווח
         על יתרת הכרטיס כאשראי שנותר לניצול ולא כסכום החוב. במקרה כזה החוב מחושב
         לפי מסגרת האשראי שהבנק מדווח עליה, או לפי השדה ״אשראי זמין״ אם הבנק לא
@@ -90,5 +90,5 @@ he:
     new:
       title: הזנת פרטי כרטיס אשראי
     update:
-      sophtron_balance_sign_error: לא הצלחנו להחיל את משמעות היתרה ב-Sophtron.
+      sophtron_balance_sign_error: לא הצלחנו להחיל את משמעות היתרה בSophtron.
         ההגדרה הקודמת נשמרה. נא לנסות שוב.

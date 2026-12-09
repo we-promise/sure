@@ -2,4 +2,4 @@
 he:
   pdf_import_mailer:
     next_steps:
-      subject: "ניתוח מסמך ה-PDF שלך הושלם - %{product_name}"
+      subject: "ניתוח מסמך הPDF שלך הושלם - %{product_name}"

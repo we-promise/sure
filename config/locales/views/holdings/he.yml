@@ -23,7 +23,7 @@ he:
       unavailable: סנכרון נתוני שוק אינו זמין לניירות ערך ללא מקור מחירים מקוון.
       provider_error: לא הצלחנו לקבל את המחירים העדכניים. נא לנסות שוב בעוד כמה דקות.
     errors:
-      security_collision: "אי אפשר למפות מחדש: כבר יש לך אחזקה ב-%{ticker} בתאריך %{date}."
+      security_collision: "אי אפשר למפות מחדש: כבר יש לך אחזקה ב%{ticker} בתאריך %{date}."
     cost_basis_sources:
       manual: הוגדרה ידנית
       calculated: מפעולות מסחר
@@ -31,7 +31,7 @@ he:
     cost_basis_cell:
       unknown: "--"
       set: הגדרה
-      set_cost_basis_header: "הגדרת עלות רכישה ל-%{ticker}"
+      set_cost_basis_header: "הגדרת עלות רכישה ל%{ticker}"
       total_cost_basis_label: עלות רכישה כוללת
       per_share_label: "למניה"
       cancel: ביטול
@@ -90,8 +90,8 @@ he:
       search_security_placeholder: חיפוש לפי סימול או שם
       cancel: ביטול
       remap_security: שמירה
-      provider_disabled_warning: "עדכון המחירים מושהה — הספק %{provider} כבוי. אפשר לעבור לספק אחר למטה או להפעיל אותו מחדש בהגדרות."
-      truncated_history_warning: "היסטוריית המחירים זמינה רק החל מ-%{date}. לתאריכים מוקדמים יותר אין נתונים אצל הספק שנבחר — זה קורה כשהנכס נרשם למסחר אחרי תאריך הרכישה שלך, או כשהתוכנית הנוכחית אצל הספק כוללת רק חלון היסטורי מוגבל."
+      provider_disabled_warning: "עדכון המחירים מושהה: הספק %{provider} כבוי. אפשר לעבור לספק אחר למטה או להפעיל אותו מחדש בהגדרות."
+      truncated_history_warning: "היסטוריית המחירים זמינה רק החל מ-%{date}. לתאריכים מוקדמים יותר אין נתונים אצל הספק שנבחר. זה קורה כשהנכס נרשם למסחר אחרי תאריך הרכישה שלך, או כשהתוכנית הנוכחית אצל הספק כוללת רק חלון היסטורי מוגבל."
       switch_provider_label: החלפת ספק
       switch_provider_description: "הספק %{provider} כבוי. אפשר לחפש את נייר הערך הזה אצל ספק פעיל אחר."
       switch_provider_button: החלפה
@@ -100,7 +100,7 @@ he:
       provider_sent: "מהספק התקבל: %{ticker}"
       reset_to_provider: איפוס לערך מהספק
       reset_confirm_title: לאפס את נייר הערך לערך שמהספק?
-      reset_confirm_body: "נייר הערך ישתנה מ-%{current} בחזרה ל-%{original}, וכל פעולות המסחר הקשורות יועברו."
+      reset_confirm_body: "נייר הערך ישתנה מ%{current} בחזרה ל%{original}, וכל פעולות המסחר הקשורות יועברו."
       ticker_label: סימול
       trade_history_entry: "%{qty} מניות של %{security} במחיר %{price}"
       total_return_label: תשואה כוללת

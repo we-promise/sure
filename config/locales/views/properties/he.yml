@@ -37,13 +37,13 @@ he:
       avm_uk_only: "%{provider} תומכת רק בנכסי מגורים בבריטניה."
       avm_uprn_label: "UPRN"
       avm_uprn_placeholder: "100023336956"
-      avm_uprn_help: "מספר ה-UPRN (עד 12 ספרות) מזהה באופן ייחודי כל כתובת בבריטניה. אפשר למצוא אותו באתר findmyaddress.co.uk של GeoPlace או לברר ברשות המקומית. %{provider} משתמשת בו כדי להעריך את שווי הנכס בחינם."
+      avm_uprn_help: "מספר הUPRN (עד 12 ספרות) מזהה באופן ייחודי כל כתובת בבריטניה. אפשר למצוא אותו באתר findmyaddress.co.uk של GeoPlace או לברר ברשות המקומית. %{provider} משתמשת בו כדי להעריך את שווי הנכס בחינם."
       avm_county_label: "מחוז (לא חובה)"
       avm_town_label: "עיר או יישוב"
       avm_postcode_label: "מיקוד"
       avm_submit: "איתור הנכס"
       avm_preview_title: "אישור פרטי הנכס"
-      avm_preview_description: "אלה הנתונים ש-%{provider} מצאה. כדאי לבדוק את הפרטים לפני הוספת הנכס — עדיין לא נוצר דבר."
+      avm_preview_description: "אלה הנתונים ש%{provider} מצאה. כדאי לבדוק את הפרטים לפני הוספת הנכס. עדיין לא נוצר דבר."
       avm_descriptions:
         terrascoutx: "יש להזין שם לנכס ואת כתובתו. %{provider} תאתר את פרטי הנכס ואת השווי שקבע המחוז לצורכי מס לפי רשימת השומה האחרונה שלו. זו אינה הערכת שוק עדכנית."
       avm_roll_value_notes:
@@ -109,17 +109,17 @@ he:
         market_value: שווי שוק
         purchase_price: מחיר רכישה
         trend: מגמה
-        trend_in_currency: "מגמה ב-%{currency}"
+        trend_in_currency: "מגמה ב%{currency}"
         rate_unavailable: "שער החליפין לא זמין"
         purchase_costs: הוצאות נלוות לרכישה
-        purchase_costs_in_currency: "הוצאות נלוות לרכישה ב-%{currency}"
+        purchase_costs_in_currency: "הוצאות נלוות לרכישה ב%{currency}"
         cost_transactions:
           one: "תנועה אחת עם התגית %{tag}"
           other: "%{count} תנועות עם התגית %{tag}"
         cost_basis: עלות רכישה
-        cost_basis_in_currency: "עלות רכישה ב-%{currency}"
+        cost_basis_in_currency: "עלות רכישה ב%{currency}"
         gain_after_costs: רווח לאחר הוצאות
-        gain_after_costs_in_currency: "רווח לאחר הוצאות ב-%{currency}"
+        gain_after_costs_in_currency: "רווח לאחר הוצאות ב%{currency}"
         unknown: לא ידוע
         year_built: שנת בנייה
         edit_account_details: "עריכת פרטי החשבון"
@@ -133,7 +133,7 @@ he:
     refresh_valuation:
       queued: "רענון הערכת השווי התחיל. השווי החדש יופיע בקרוב."
       not_linked: "הנכס הזה לא מקושר לספק הערכות שווי."
-      not_configured: "%{provider} לא מוגדרת. כדי לרענן את ההערכה, יש להוסיף את מפתח ה-API שלה בהגדרות ← אירוח עצמי."
+      not_configured: "%{provider} לא מוגדרת. כדי לרענן את ההערכה, יש להוסיף את מפתח הAPI שלה בהגדרות ← אירוח עצמי."
     link_valuation:
       linked: "הנכס קושר אל %{provider} ושוויו עודכן."
       link_failed: "%{provider} לא הצליחה להעריך את שווי הנכס, ולכן הנכס לא קושר. כדאי לוודא שהכתובת נכונה ולנסות שוב."

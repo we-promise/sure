@@ -70,6 +70,6 @@ he:
         bootstrap: יצירת קטגוריות ברירת מחדל
         empty: לא נמצאו קטגוריות
         match_transfer: "התאמת העברה/תשלום"
-        one_time: "%{type} חד-פעמית"
+        one_time: "%{type} חד פעמית"
         income: "הכנסה"
         expense: "הוצאה"

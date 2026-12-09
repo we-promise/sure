@@ -45,15 +45,15 @@ he:
     invitations: הזמנות
     invite_codes: קודי הזמנה
     kraken_items: Kraken
-    llm_usage: שימוש ב-LLM
-    llm_usages: שימוש ב-LLM
+    llm_usage: שימוש בLLM
+    llm_usages: שימוש בLLM
     loans: הלוואות
     lunchflow_items: Lunch Flow
     mcp: שרת MCP
     merchants: בתי עסק
     mercury_items: Mercury
     messages: הודעות
-    mfa: אימות דו-שלבי
+    mfa: אימות דו שלבי
     monobank_items: Monobank
     oidc_accounts: חשבונות SSO
     onboardings: הגדרה ראשונית

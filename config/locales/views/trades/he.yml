@@ -28,7 +28,7 @@ he:
       trade_requires_security: לפעולות קנייה ומכירה חובה לבחור נייר ערך (סימול)
     trade:
       scheduled: מתוזמנת
-      scheduled_tooltip: התאריך עתידי — היתרה לא תושפע עד אז
+      scheduled_tooltip: "התאריך עתידי: היתרה לא תושפע עד אז"
     header:
       buy: קנייה
       sell: מכירה
@@ -66,7 +66,7 @@ he:
       delete_subtitle: אי אפשר לבטל את הפעולה הזאת
       delete_title: מחיקת פעולת המסחר
       details: פרטים
-      provider_disabled_warning: "עדכוני המחירים מושהים — הספק %{provider} כבוי. אפשר להפעיל אותו מחדש בהגדרות או לשייך את האחזקה לספק אחר."
+      provider_disabled_warning: "עדכוני המחירים מושהים: הספק %{provider} כבוי. אפשר להפעיל אותו מחדש בהגדרות או לשייך את האחזקה לספק אחר."
       exclude_subtitle: פעולת המסחר הזאת לא תיכלל בדוחות ובחישובים
       exclude_title: החרגה מהניתוח
       no_category: ללא קטגוריה

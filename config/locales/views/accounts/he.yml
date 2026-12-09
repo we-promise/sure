@@ -44,15 +44,15 @@ he:
     create:
       success: "החשבון נוצר (%{type})"
     logo_caption:
-      appstore: מ-App Store
-      brandfetch: מ-Brandfetch
-      duckduckgo: מ-DuckDuckGo
-      google: מ-Google
-      googleplay: מ-Google Play
+      appstore: מApp Store
+      brandfetch: מBrandfetch
+      duckduckgo: מDuckDuckGo
+      google: מGoogle
+      googleplay: מGoogle Play
       none: אין עדיין סמל
-      rustore: מ-RuStore
+      rustore: מRuStore
       uploaded: הועלה על ידך
-      yandex: מ-Yandex
+      yandex: מYandex
     logo_field:
       current: נוכחי
       domain_needed: כדי לבחור סמל, יש להזין את הדומיין של המוסד הפיננסי, למשל tbank.ru.
@@ -97,7 +97,7 @@ he:
       institution_domain_missing_logo_key_hint: משמש לאיתור הסמל של המוסד הפיננסי. הלוגואים של Brandfetch אינם זמינים כי לא הוגדר מזהה לקוח (client ID) של Brandfetch.
       institution_domain_settings_link: הוספה בהגדרות האירוח העצמי
       logo_label: סמל
-      logo_hint: אפשר גם להעלות תמונה משלך בפורמט PNG, JPEG, GIF, WebP או ICO בגודל של עד 1MB. היא תחליף את הלוגו מ-Brandfetch.
+      logo_hint: אפשר גם להעלות תמונה משלך בפורמט PNG, JPEG, GIF, WebP או ICO בגודל של עד 1MB. היא תחליף את הלוגו מBrandfetch.
       notes_label: הערות
       notes_placeholder: מקום למידע נוסף, כמו מספר חשבון, מספר סניף, קוד בנק, IBAN ועוד.
       exclude_from_reports: החרגה מכל הדוחות
@@ -112,7 +112,7 @@ he:
       accounts: חשבונות
       financekit_accounts:
         title: Apple Wallet
-        description: ניהול החיבורים והסנכרון של Apple Wallet באפליקציית Sure ל-iOS.
+        description: ניהול החיבורים והסנכרון של Apple Wallet באפליקציית Sure לiOS.
       cancel_sync: ביטול הסנכרון
       manual_accounts:
         other_accounts: חשבונות אחרים
@@ -148,7 +148,7 @@ he:
       sync_stale:
         message: הסנכרון האחרון לא הושלם
     show:
-      limited_fx_history_warning: "היסטוריית שערי החליפין זמינה רק החל מ-%{date}. בתנועות שקדמו לתאריך הזה המרות המטבע הן משוערות — זה קורה כשספק שערי החליפין מציע רק חלון היסטורי מוגבל."
+      limited_fx_history_warning: "היסטוריית שערי החליפין זמינה רק החל מ-%{date}. בתנועות שקדמו לתאריך הזה המרות המטבע הן משוערות. זה קורה כשספק שערי החליפין מציע רק חלון היסטורי מוגבל."
       tabs:
         activity: פעילות
         extra_repayments: תשלומים נוספים
@@ -209,7 +209,7 @@ he:
       logo_not_applied: החשבון נשמר, אבל לא הצלחנו להוריד את הסמל שנבחר. אפשר לנסות שוב או להעלות סמל משלך.
     sidebar:
       missing_data: חסרים נתונים היסטוריים
-      missing_data_description: "ב-%{product} נעשה שימוש בספקי צד שלישי כדי לקבל שערי חליפין היסטוריים, מחירי ניירות ערך ועוד. הנתונים האלה נדרשים לחישוב מדויק של יתרות החשבונות בעבר."
+      missing_data_description: "ב%{product} נעשה שימוש בספקי צד שלישי כדי לקבל שערי חליפין היסטוריים, מחירי ניירות ערך ועוד. הנתונים האלה נדרשים לחישוב מדויק של יתרות החשבונות בעבר."
       configure_providers: להגדרת הספקים.
       tabs:
         all: הכול
@@ -269,7 +269,7 @@ he:
       title: לנתק את החשבון מהספק?
       description_html: "החשבון <strong>%{account_name}</strong> ינותק מהספק <strong>%{provider_name}</strong> ויהפוך לחשבון ידני."
       warning_title: מה זה אומר
-      warning_wallet_connection: כל החשבונות בחיבור הזה של Apple Wallet ינותקו. התנועות והיתרות שלהם יישמרו. אפשר להתחבר מחדש דרך אפליקציית Sure ל-iOS עם הגדרה חדשה של Wallet.
+      warning_wallet_connection: כל החשבונות בחיבור הזה של Apple Wallet ינותקו. התנועות והיתרות שלהם יישמרו. אפשר להתחבר מחדש דרך אפליקציית Sure לiOS עם הגדרה חדשה של Wallet.
       warning_no_sync: החשבון לא יסתנכרן יותר אוטומטית עם הספק
       warning_manual_updates: יהיה צריך להוסיף תנועות ולעדכן יתרות ידנית
       warning_transactions_kept: כל התנועות והיתרות הקיימות יישמרו
