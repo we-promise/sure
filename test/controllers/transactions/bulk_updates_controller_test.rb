@@ -49,6 +49,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_jobs 1, only: ApplyImmediateRulesJob
     job = enqueued_jobs.find { |enqueued| enqueued[:job] == ApplyImmediateRulesJob }
     assert_equal entries.map(&:entryable_id).sort, job[:args].last["transaction_ids"].sort
+    assert_equal @user.id, job[:args].last["user_id"], "the run's AI actions take what the editor may categorize"
   end
 
   test "bulk update runs immediate rules only on transactions it changed" do

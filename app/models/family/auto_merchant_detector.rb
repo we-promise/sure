@@ -80,7 +80,7 @@ class Family::AutoMerchantDetector
     end
 
     def scope_for(ids)
-      family.transactions.where(id: ids).enrichable(:merchant_id)
+      permitted family.transactions.where(id: ids).enrichable(:merchant_id)
     end
 
     # Re-read, and locked until the batch commits, rather than taken from the list the prompt was

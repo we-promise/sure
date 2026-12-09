@@ -192,9 +192,9 @@ class Family::AutoCategorizer
     # Callers `preload`, not `includes`: the entries condition would turn `includes` into
     # outer joins, and Postgres refuses the apply step's FOR UPDATE on those.
     def scope_for(ids)
-      family.transactions.with_entry
-                         .where(id: ids, category_id: nil, entries: { excluded: false })
-                         .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
-                         .enrichable(:category_id)
+      permitted family.transactions.with_entry
+                                   .where(id: ids, category_id: nil, entries: { excluded: false })
+                                   .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
+                                   .enrichable(:category_id)
     end
 end
