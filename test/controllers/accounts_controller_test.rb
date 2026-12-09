@@ -366,6 +366,73 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Secret Txn 235"
   end
 
+  test "a sync summary shows posted dates only for currently accessible linked accounts" do
+    item = lunchflow_items(:one)
+    shared, unshared = link_two_accounts_to(item) do |provider, index|
+      provider.lunchflow_accounts.create!(account_id: "lf_activity_#{index}", name: "Synthetic", currency: "USD")
+    end
+    item.syncs.create!(status: "completed", sync_stats: { "posted_activity" => {
+      shared.id => { "provider" => "2025-01-03", "link_id" => shared.account_providers.find_by!(provider_type: "LunchflowAccount").id }, unshared.id => { "provider" => "2025-01-08" },
+      SecureRandom.uuid => { "provider" => "2025-01-10" }
+    } })
+
+    sign_in users(:family_member)
+    get accounts_url
+    assert_response :success
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 3), format: :long))
+    assert_select "##{dom_id(item)} dl dd", count: 2
+  end
+
+  test "a later unsuccessful attempt retains the previous bank date without repeating its discrepancy" do
+    item = @user.family.enable_banking_items.create!(name: "Bank", country_code: "DE", application_id: "app", client_certificate: "test")
+    link = item.enable_banking_accounts.create!(uid: "a", currency: "USD", name: "Checking",
+      raw_transactions_payload: [ { transaction_id: "unique", status: "BOOK", booking_date: "2025-01-08", transaction_amount: { amount: "12", currency: "USD" } } ])
+    account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)
+    AccountProvider.create!(provider: link, account: account)
+    previous = item.syncs.create!(status: "completed", completed_at: 1.day.ago, created_at: 1.day.ago)
+    EnableBankingItem::Syncer.new(item).collect_posted_activity(previous, provider_accounts: item.enable_banking_accounts, source: "enable_banking", family: @user.family, start_date: nil)
+    attempt = item.syncs.create!(status: "failed", error: "Synthetic fetch error", failed_at: Time.current)
+
+    get accounts_url
+    assert_response :success
+    assert_select "##{dom_id(item)} dl dd", text: /January 08, 2025/
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+    assert_includes response.body, "Synthetic fetch error"
+
+    attempt.update!(status: "syncing", error: nil, syncing_at: Time.current)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /January 08, 2025/
+
+    attempt.update!(status: "completed", completed_at: Time.current, sync_stats: { total_errors: 0 })
+    item.update!(status: :requires_update)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /January 08, 2025/
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
+  test "legacy stored bookings are readable and relinking the account discards the old observation" do
+    item = lunchflow_items(:one)
+    account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.lunchflow_accounts.first
+    link.update!(raw_transactions_payload: [ { id: "stored", date: "2025-01-03", amount: 10, isPending: false } ])
+    mapping = AccountProvider.create!(provider: link, account: account)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /January 03, 2025/
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+
+    item.syncs.create!(status: "completed", completed_at: 1.day.ago, sync_stats: { "posted_activity" => {
+      account.id => { "provider" => "2025-01-03", "missing" => "2025-01-03", "link_id" => mapping.id }
+    } })
+    mapping.destroy!
+    another = item.lunchflow_accounts.create!(account_id: "new", name: "New", currency: "USD")
+    AccountProvider.create!(account: account, provider: another)
+
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /No confirmed date/
+    assert_select "##{dom_id(item)} dl dd", text: /January 03, 2025/, count: 0
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
   test "an admin still sees the account names in a card's sync summary" do
     item = plaid_items(:one)
     link_two_accounts_to(item) do |p_item, index|

@@ -672,6 +672,21 @@ class Transaction < ApplicationRecord
     potential_posted_match_data&.dig("dismissed") == true
   end
 
+  # These ids can remain in a provider snapshot after a manual merge, a
+  # pending settlement or an identifier change. Legacy manual_merge is one
+  # object. Later versions append an object per merge.
+  def self.retired_provider_ids_by_account(account_ids)
+    rows = joins(:entry).where(entries: { account_id: account_ids })
+      .where("transactions.extra ?| array['manual_merge', 'auto_claimed_pending_ids', 'superseded_external_ids']")
+      .pluck("entries.account_id", Arel.sql("transactions.extra -> 'manual_merge'"),
+        Arel.sql("transactions.extra -> 'auto_claimed_pending_ids'"), Arel.sql("transactions.extra -> 'superseded_external_ids'"))
+
+    rows.each_with_object(Hash.new { |hash, key| hash[key] = Set.new }) do |(account_id, merges, claimed, superseded), ids|
+      ids[account_id].merge(Array.wrap(merges).filter_map { |merge| merge["merged_from_external_id"] if merge.is_a?(Hash) })
+      ids[account_id].merge(Array.wrap(claimed)).merge(Array.wrap(superseded))
+    end
+  end
+
   # Merge this pending transaction with its suggested posted match.
   # The pending entry is destroyed; the posted entry survives with attributes inherited from both sides.
   # Attribute inheritance: Date + Category from pending, Name + Merchant from posted (booked).

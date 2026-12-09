@@ -9,6 +9,10 @@ class LunchflowItem::Syncer < ProviderItem::Syncer
     # Lunchflow cannot provide activity labels (Buy, Sell, Dividend, etc.) for investment transactions,
     # which may affect budget accuracy.
     def collect_processing_warnings(sync, linked_lunchflow_accounts)
+      chosen_start = provider_item.sync_start_date
+      start_date = sync.window_start_date || (provider_item.family.local_date(chosen_start) if chosen_start)
+      collect_posted_activity(sync, provider_accounts: linked_lunchflow_accounts, source: "lunchflow", start_date: start_date, family: provider_item.family)
+
       investment_accounts = linked_lunchflow_accounts.select do |la|
         account = la.current_account
         account&.accountable_type.in?(%w[Investment Crypto])

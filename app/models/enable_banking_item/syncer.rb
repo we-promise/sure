@@ -78,6 +78,9 @@ class EnableBankingItem::Syncer
       # Collect transaction statistics
       collect_transaction_stats(sync, account_ids: linked_account_ids, source: "enable_banking")
 
+      collect_posted_activity(sync, provider_accounts: enable_banking_item.enable_banking_accounts,
+        source: "enable_banking", family: enable_banking_item.family, start_date: EnableBankingItem.where(id: enable_banking_item.id).pick(:sync_start_date))
+
       # Phase 4: Schedule balance calculations for linked accounts
       sync.update!(status_text: "Calculating balances...") if sync.respond_to?(:status_text)
       enable_banking_item.schedule_account_syncs(

@@ -90,6 +90,11 @@ module SyncStats
       tx_stats
     end
 
+    def collect_posted_activity(sync, provider_accounts:, source:, start_date:, family:)
+      dates = SyncStats::PostedActivity.new(provider_accounts, source: source, start_date: start_date, family: family).dates_by_account
+      merge_sync_stats(sync, { "posted_activity" => dates })
+    end
+
     # Collects holdings statistics.
     #
     # @param sync [Sync] The sync record to update

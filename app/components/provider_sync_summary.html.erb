@@ -27,6 +27,28 @@
       </div>
     <% end %>
 
+    <% if (activity = posted_activity).any? %>
+      <div>
+        <h4 class="text-primary font-medium mb-1"><%= t("provider_sync_summary.posted_activity.title") %></h4>
+        <dl class="space-y-2 privacy-sensitive">
+          <% activity.each do |name, ledger, provider, missing, observed_at| %>
+            <div>
+              <dt class="font-medium"><%= name %></dt>
+              <dd><%= t("provider_sync_summary.posted_activity.ledger", date: ledger ? l(ledger, format: :long) : t("provider_sync_summary.posted_activity.none")) %></dd>
+              <dd><%= t("provider_sync_summary.posted_activity.provider", date: provider ? l(provider, format: :long) : t("provider_sync_summary.posted_activity.unavailable")) %></dd>
+              <% if observed_at %>
+                <dd><%= t("provider_sync_summary.posted_activity.observed", date: l(observed_at, format: :long)) %></dd>
+              <% end %>
+              <% if missing %>
+                <dd class="text-warning"><%= t("provider_sync_summary.posted_activity.missing", date: l(missing, format: :long)) %></dd>
+              <% end %>
+            </div>
+          <% end %>
+        </dl>
+        <p class="mt-1 text-xs"><%= t("provider_sync_summary.posted_activity.coverage") %></p>
+      </div>
+    <% end %>
+
     <%# Transactions section - shown if provider collects transaction stats %>
     <% if has_transaction_stats? || activities_pending? %>
       <div>

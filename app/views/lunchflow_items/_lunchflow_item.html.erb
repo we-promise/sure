@@ -2,5 +2,6 @@
 <%= render ProviderItem::CardComponent.new(
       item: lunchflow_item,
       visible_accounts: visible_accounts,
+      posted_ledger_dates: @posted_ledger_dates,
       sync_stats_map: @lunchflow_sync_stats_map
     ) %>
