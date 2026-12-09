@@ -71,16 +71,37 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", price)
   end
 
-  test "dropped text reads as typed, and a symbol in it is refused with a hint" do
+  test "dropped text reads as pasted, and text that is no amount is refused with a hint" do
     visit new_transaction_path
     amount = find(AMOUNT)
     drop_into amount, "-(-25)"
     amount.send_keys :tab
     assert_selector(AMOUNT) { |input| input.value == "25.00" }
 
+    set_by_script amount, ""
+    # A statement's "$(25)" is -25, as pasting it gives.
     drop_into amount, "$(25)"
-    assert_selector(AMOUNT) { |input| input.value == "25.00" }
+    assert_selector(AMOUNT) { |input| input.value == "-25.00" }
+
+    drop_into amount, "abc"
+    assert_selector(AMOUNT) { |input| input.value == "-25.00" }
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+  end
+
+  test "an amount dropped after a sign or into an expression reads as pasted there" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    [ [ "-", "-1234.56" ], [ "100+", "100+1234.56" ] ].each do |typed, expected|
+      set_by_script amount, typed
+      drop_into amount, "$1,234.56"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+
+      # The same as pasting it there.
+      set_by_script amount, typed
+      paste_into amount, "$1,234.56"
+      assert_selector(AMOUNT) { |input| input.value == expected }
+    end
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 1334.56"
   end
 
   test "a value set by script is checked like a typed one" do
@@ -350,7 +371,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
         data.setData("text/plain", text)
         const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
         if (input.dispatchEvent(event)) {
-          input.setRangeText(text, 0, input.value.length, "end")
+          // Dropped at the end, and left selected, as the browser leaves it.
+          const start = input.value.length
+          input.setRangeText(text, start, start, "select")
           input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }))
         }
       JS
