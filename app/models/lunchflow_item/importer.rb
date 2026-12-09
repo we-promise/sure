@@ -330,8 +330,7 @@ class LunchflowItem::Importer
 
             pending_or_hold = lambda do |tx|
               next false unless tx.is_a?(Hash)
-              tx_ia = tx.with_indifferent_access
-              ActiveModel::Type::Boolean.new.cast(tx_ia[:isPending]) || LunchflowEntry::Processor.unidentified_hold?(tx_ia)
+              LunchflowEntry::Processor.pending_payload?(tx)
             end
 
             incoming_transactions = transactions_data[:transactions] || []

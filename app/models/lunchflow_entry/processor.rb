@@ -24,6 +24,11 @@ class LunchflowEntry::Processor
     fields.all? { |field| masked_card_text?(field) }
   end
 
+  def self.pending_payload?(data)
+    row = data.with_indifferent_access
+    unidentified_hold?(row) || ActiveModel::Type::Boolean.new.cast(row[:isPending])
+  end
+
   # lunchflow_transaction is the raw hash fetched from Lunchflow API and converted to JSONB
   # Transaction structure: { id, accountId, amount, currency, date, merchant, description, isPending }
   def initialize(lunchflow_transaction, lunchflow_account:, occurrence: 0)
@@ -231,7 +236,7 @@ class LunchflowEntry::Processor
 
     # Check if this transaction is marked as pending
     def is_pending?
-      unidentified_hold? || ActiveModel::Type::Boolean.new.cast(data[:isPending])
+      self.class.pending_payload?(data)
     end
 
     # Find an existing posted version of this pending transaction

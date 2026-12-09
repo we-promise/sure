@@ -410,6 +410,40 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(item)} dl .text-warning", count: 0
   end
 
+  test "a posted warning follows the remaining missing bookings after a pending edit and merge" do
+    item = lunchflow_items(:one)
+    account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.lunchflow_accounts.first
+    AccountProvider.create!(provider: link, account: account)
+    link.update!(raw_transactions_payload: [
+      { id: "edited", date: "2025-01-10", amount: 10, isPending: false },
+      { id: "merged", date: "2025-01-09", amount: 10, isPending: false }
+    ])
+    posted = create_transaction(account: account, date: "2025-01-03", user_modified: true)
+    edited = create_transaction(account: account, source: "lunchflow", external_id: "lunchflow_edited", date: "2025-01-03",
+      entryable: Transaction.new(extra: { lunchflow: { pending: true } }))
+    merged = create_transaction(account: account, source: "lunchflow", external_id: "lunchflow_merged", date: "2025-01-03",
+      entryable: Transaction.new(extra: { lunchflow: { pending: true }, potential_posted_match: { entry_id: posted.id } }))
+    sync = item.syncs.create!(status: "completed", completed_at: Time.current)
+    LunchflowItem::Syncer.new(item).collect_posted_activity(sync, provider_accounts: item.lunchflow_accounts, source: "lunchflow", family: @user.family, start_date: nil)
+
+    displayed_warnings = -> {
+      get accounts_url
+      assert_response :success
+      assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 10), format: :long))
+      css_select("##{dom_id(item)} dl .text-warning").map { |node| node.text.strip }
+    }
+    initial = displayed_warnings.call
+    edited.update!(user_modified: true)
+    after_edit = displayed_warnings.call
+    assert merged.entryable.merge_with_duplicate!
+    after_merge = displayed_warnings.call
+    assert_equal Date.new(2025, 1, 3), posted.reload.date
+
+    warning = ->(day) { I18n.t("provider_sync_summary.posted_activity.missing", date: I18n.l(Date.new(2025, 1, day), format: :long)) }
+    assert_equal [ [ warning.call(10) ], [ warning.call(9) ], [] ], [ initial, after_edit, after_merge ]
+  end
+
   test "legacy stored bookings are readable and relinking the account discards the old observation" do
     item = lunchflow_items(:one)
     account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)

@@ -1,5 +1,5 @@
-# The sync examines its cached bank data once. Only dates are retained for the
-# account summary, which never needs to decrypt transaction history or call a bank.
+# The sync examines its cached bank data once. Keep bank identifiers out of
+# readable sync stats, including the evidence needed to revisit missing bookings.
 class SyncStats::PostedActivity
   def self.ledger_dates(account_ids)
     dates = Entry.where(account_id: account_ids, entryable_type: "Transaction")
@@ -24,27 +24,34 @@ class SyncStats::PostedActivity
       reported[link.ledger_account_id] = latest
       [ link.ledger_account_id, newer ]
     end
-    missing = missing_dates(candidates)
+    missing = unrepresented_bookings(candidates)
 
     links.to_h do |link|
       id = link.ledger_account_id
-      [ id, { "link_id" => link.link_id, "provider" => reported[id]&.iso8601, "missing" => missing[id]&.iso8601 }.compact ]
+      dates = { "link_id" => link.link_id, "provider" => reported[id]&.iso8601 }.compact
+      if missing[id].present?
+        rows = missing.fetch(id).map { |date, external_id| [ date.iso8601, external_id ] }
+        dates["missing"] = rows.map(&:first).max
+        dates["missing_evidence"] = evidence_encryptor.encrypt_and_sign(rows, purpose: link.link_id)
+      end
+      [ id, dates ]
     end
   end
 
-  # Fill gaps in the current attempt with a date only. Older discrepancies
-  # were checked against an older ledger and must not become current alerts.
-  def fill_previous_dates!(stats_by_item, account_ids)
-    return if account_ids.empty? || stats_by_item.empty?
+  # Only the current observation can support a warning. A historical provider
+  # date is still useful when the latest attempt could not measure activity.
+  def prepare_for_display!(stats_by_item, ledger_dates)
+    return if ledger_dates.empty? || stats_by_item.empty?
 
     item_key = "#{@source}_item_id"
     links = @provider_accounts.joins(:account_provider)
-      .where(account_providers: { account_id: account_ids })
+      .where(account_providers: { account_id: ledger_dates.keys })
       .select(:id, item_key, :updated_at, "account_providers.id AS link_id", "account_providers.account_id AS ledger_account_id")
-    missing = links.reject do |link|
+    current, missing = links.partition do |link|
       dates = stats_by_item.dig(link[item_key], "posted_activity", link.ledger_account_id)
       dates && dates["link_id"] == link.link_id && dates["provider"].present?
     end
+    recheck_missing!(current, stats_by_item, ledger_dates, item_key)
     return if missing.empty?
 
     previous = previous_observations(missing.map(&:link_id), stats_by_item.keys)
@@ -59,6 +66,45 @@ class SyncStats::PostedActivity
   end
 
   private
+    def recheck_missing!(links, stats_by_item, ledger_dates, item_key)
+      gaps = links.filter_map do |link|
+        dates = stats_by_item.dig(link[item_key], "posted_activity", link.ledger_account_id)
+        [ link, dates ] if dates["missing"]
+      end
+      candidates = gaps.to_h do |link, dates|
+        ledger = ledger_dates[link.ledger_account_id]&.iso8601
+        rows = if dates["missing_evidence"] && (!ledger || dates["missing"] > ledger)
+          open_evidence(dates["missing_evidence"], link.link_id).select { |date, _id| !ledger || date > ledger }
+        else
+          []
+        end
+        [ link.ledger_account_id, rows ]
+      end
+      missing = unrepresented_bookings(candidates)
+      gaps.each do |link, dates|
+        id = link.ledger_account_id
+        stats = stats_by_item.fetch(link[item_key])
+        display = dates.except("missing", "missing_evidence")
+        display["missing"] = missing[id].map(&:first).max if missing[id].present?
+        stats_by_item[link[item_key]] = stats.merge("posted_activity" => stats.fetch("posted_activity").merge(id => display))
+      end
+    end
+
+    def evidence_encryptor
+      @evidence_encryptor ||= ActiveSupport::MessageEncryptor.new(
+        Rails.application.key_generator.generate_key("sync_stats/posted_activity", 32), serializer: JSON
+      )
+    end
+
+    def open_evidence(token, link_id)
+      return [] unless token.is_a?(String)
+
+      evidence_encryptor.decrypt_and_verify(token, purpose: link_id) || []
+    rescue ActiveSupport::MessageEncryptor::InvalidMessage
+      # An unreadable observation, for example after key rotation, cannot prove a gap.
+      []
+    end
+
     def previous_observations(link_ids, item_ids)
       type = @source == "enable_banking" ? "EnableBankingItem" : "LunchflowItem"
       # Only the newest dated measurement for each still-active link matters.
@@ -84,7 +130,7 @@ class SyncStats::PostedActivity
       return {} if links.empty?
 
       version = links.map { |link| [ link.id, link.updated_at.utc.iso8601(6) ] }.sort
-      Rails.cache.fetch([ "posted-bank-dates", @source, @family.timezone, version ], expires_in: 1.day) do
+      Rails.cache.fetch([ "posted-bank-dates-v2", @source, @family.timezone, version ], expires_in: 1.day) do
         @provider_accounts.where(id: links.map(&:id)).pluck(:id, :raw_transactions_payload).to_h do |id, payload|
           date = Array.wrap(payload).filter_map { |row| posted_date(row.with_indifferent_access) if row.is_a?(Hash) }.max
           [ id, date&.iso8601 ]
@@ -125,7 +171,7 @@ class SyncStats::PostedActivity
       [ latest, newer ]
     end
 
-    def missing_dates(candidates)
+    def unrepresented_bookings(candidates)
       newer = candidates.reject { |_, rows| rows.empty? }
       return {} if newer.empty?
 
@@ -139,8 +185,7 @@ class SyncStats::PostedActivity
         .each { |account_id, id| represented[account_id].add(id) }
 
       newer.to_h do |account_id, rows|
-        dates = rows.filter_map { |date, id| date unless represented[account_id].include?(id) }
-        [ account_id, dates.max ]
+        [ account_id, rows.reject { |_date, id| represented[account_id].include?(id) } ]
       end
     end
 
@@ -153,8 +198,7 @@ class SyncStats::PostedActivity
         amount = row.dig(:transaction_amount, :amount)
         date = row[:booking_date]
       else
-        return unless [ false, "false", 0, "0" ].include?(row[:isPending])
-        return if LunchflowEntry::Processor.unidentified_hold?(row)
+        return if LunchflowEntry::Processor.pending_payload?(row)
 
         amount = row[:amount]
         date = row[:date]
