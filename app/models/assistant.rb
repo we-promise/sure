@@ -23,6 +23,10 @@ module Assistant
     Function::RecordValuation,
     Function::GetValuations,
     Function::GetInsights,
+    # Bills: the whole subsystem is preview-gated, so its tools ride the same
+    # per-user flag as the surfaces they operate on. Each tool additionally
+    # re-checks the family's recurring feature gate and the user's
+    # account-access scope itself.
     Function::GetBills,
     Function::GetBillDetails,
     Function::GetPaycheckPlan,
@@ -30,7 +34,11 @@ module Assistant
     Function::CreateBill,
     Function::UpdateBill,
     Function::RecordBillPayment,
-    Function::PrepareTradeImport
+    # Prepares a broker trade CSV with the manual import's own steps and
+    # leaves it pending; nothing is imported until the user publishes it.
+    Function::PrepareTradeImport,
+    # Writes proposals that change nothing until a person approves them, and
+    # nothing in the app lists or approves them yet. Preview until it does.
     Function::SuggestSecurityClassification
   ].freeze
 
