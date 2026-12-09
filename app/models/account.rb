@@ -75,6 +75,7 @@ class Account < ApplicationRecord
   def reload(*)
     @scheduled_entry_flows = nil
     @current_holdings_total = nil
+    @supported_history = nil
     super
   end
 
@@ -979,6 +980,12 @@ class Account < ApplicationRecord
   # they keep showing them.
   def hides_balance_updates_by_default?
     linked? && balance_type != :non_cash
+  end
+
+  # The activity Filter menu offers to show synced balance updates on an
+  # account that hides them by default, once it has any.
+  def offers_balance_updates_filter?
+    hides_balance_updates_by_default? && entries.balance_updates.exists?
   end
 
   def owned_by?(user)

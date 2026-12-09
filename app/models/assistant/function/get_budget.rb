@@ -35,6 +35,14 @@ class Assistant::Function::GetBudget < Assistant::Function
         ```
         get_budget({ month: "#{Date.current.strftime('%Y-%m')}", prior_months: 2 })
         ```
+
+        Rollover: a category or subcategory line has `rollover_enabled: true` when
+        its unspent money carries into the next month, and `rolled_over_amount` when
+        money was carried in from earlier months; `available` already includes it.
+        Both keys are absent otherwise. A parent's `rolled_over_amount` includes what
+        its subcategories with their own budget carried, and a subcategory with
+        `inherits_parent_budget: true` shows its parent's, so don't add the amounts
+        of different lines together.
       INSTRUCTIONS
     end
   end
@@ -87,12 +95,7 @@ class Assistant::Function::GetBudget < Assistant::Function
       budget = if bootstrap
         Budget.find_or_bootstrap(family, start_date: start_date, user: user)
       else
-        budget_start, budget_end = Budget.period_for(start_date, family: family)
-        family.budgets.find_by(
-          start_date: budget_start,
-          end_date: budget_end,
-          user: family.personal_budgets? ? user : nil
-        )
+        Budget.find_existing(family, start_date: start_date, user: user)
       end
       return nil unless budget
 
@@ -145,6 +148,12 @@ class Assistant::Function::GetBudget < Assistant::Function
         percent_spent: format_percent(bc.percent_of_budget_spent || 0),
         status: category_status(bc)
       }
+
+      # Sparse: most lines don't roll over, and the keys would otherwise repeat
+      # on every line of every month returned.
+      payload[:rollover_enabled] = true if bc.rollover_enabled?
+      rolled_over = bc.display_rolled_over_amount
+      payload[:rolled_over_amount] = format_money(rolled_over) unless rolled_over.zero?
 
       if include_daily_suggestion
         suggestion = bc.suggested_daily_spending
