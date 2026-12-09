@@ -214,6 +214,8 @@ zh-CN:
         tooltip_projected: 预计：%{amount}
         tooltip_saved: 已存：%{amount}
         tooltip_target_relation: 目标 %{target} 的 %{percent}%
+        target_label: "目标 · %{amount}"
+        shortfall_label: "还差 %{amount}"
       catch_up:
         title: 每月多存 %{amount} 以赶上进度
         body: 当前进度 %{avg}/月 · 达成目标需要 %{required}/月。
