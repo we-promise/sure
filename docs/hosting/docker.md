@@ -39,12 +39,12 @@ Make sure you are in the directory you just created and run the following comman
 
 ```bash
 # Download the sample compose.yml file from the GitHub repository
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
+curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
 ```
 
 This command will do the following:
 
-1. Fetch the sample docker compose file from our public Github repository
+1. Fetch the sample docker compose file from the latest release, so it matches the `stable` image (the copy on `main` follows development)
 2. Creates a file in your current directory called `compose.yml` with the contents of the example file
 
 At this point, you should have `compose.yml` in your directory. It includes an optional `backup` service; see [Backups, upgrades and rollbacks](#backups-upgrades-and-rollbacks).
@@ -390,9 +390,9 @@ Sure ships with a separate compose file for AI-related features: `compose.exampl
 
 ```bash
 # Download both compose files
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
-curl --fail --location --silent --show-error --output compose.ai.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.ai.yml
-curl --fail --location --silent --show-error --output pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
+curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
+curl --fail --location --silent --show-error --output compose.ai.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.ai.yml
+curl --fail --location --silent --show-error --output pipelock.example.yaml https://github.com/we-promise/sure/releases/latest/download/pipelock.example.yaml
 
 # Set SECRET_KEY_BASE in .env first, as in Step 3 above. Existing install: keep the key
 # it runs with (see "Upgrading an install that is already running" below)
