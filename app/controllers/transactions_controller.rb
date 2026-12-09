@@ -721,8 +721,8 @@ class TransactionsController < ApplicationController
     # (Family::TransactionReferences). A foreign category or merchant is a 404,
     # as in the categorize flow, unless the caller only re-renders the form;
     # foreign tag ids are dropped, as in the bulk update. A merchant id that is
-    # already on the transaction is kept without a lookup: the drawer resends it
-    # with every unrelated change.
+    # already on the transaction is kept without a lookup, since resending it
+    # links nothing new.
     def scope_entryable_associations!(attrs, foreign_references:)
       if attrs[:category_id].present?
         attrs[:category_id] = resolve_reference(Current.family.transaction_category_id_for(attrs[:category_id]), foreign_references)

@@ -30,6 +30,15 @@ class Family::TransactionReferencesTest < ActiveSupport::TestCase
     assert_nil @family.transaction_merchant_id_for(foreign.id, user: @user)
   end
 
+  test "rejects another family's merchant even when it already sits on a visible transaction" do
+    foreign = @other_family.merchants.create!(name: "Foreign Merchant")
+    accounts(:depository).entries.create!(
+      name: "Linked earlier", date: Date.current, amount: 5, currency: "USD", entryable: Transaction.new(merchant: foreign)
+    )
+
+    assert_nil @family.transaction_merchant_id_for(foreign.id, user: @user)
+  end
+
   test "keeps only the family's own tag ids" do
     foreign = @other_family.tags.create!(name: "Foreign Tag")
 

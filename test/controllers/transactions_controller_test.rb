@@ -2684,7 +2684,7 @@ end
     end
 
     assert_response :unprocessable_entity
-    assert_not_includes response.body, "Foreign"
+    assert_not_includes response.body, foreign_category.id
   end
 
   test "update skips the merchant lookup when the merchant is unchanged" do

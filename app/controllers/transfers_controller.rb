@@ -102,6 +102,10 @@ class TransfersController < ApplicationController
     # Confirming or rejecting rewrites the kind of both legs
     return unless require_account_permission!(inflow_account, redirect_path: transactions_url)
 
+    # Resolved before the edit lock, so another family's category fails
+    # before any row is locked or written.
+    transfer_category_id if transfer_update_params.key?(:category_id)
+
     begin
       # The transfer row before any leg, the order unlinking, confirm! and
       # Entry#unsplit! take them in, so an edit racing an unlink cannot deadlock.
@@ -392,6 +396,17 @@ class TransfersController < ApplicationController
       params.require(:transfer).permit(:notes, :status, :category_id, :amount, :source_fee_amount, :destination_fee_amount, :investment_contribution)
     end
 
+    # Resolved through the family like the transaction form: another family's
+    # category is a 404, a blank one clears the category.
+    def transfer_category_id
+      return @transfer_category_id if defined?(@transfer_category_id)
+
+      category_id = transfer_update_params[:category_id]
+      @transfer_category_id = if category_id.present?
+        Current.family.transaction_category_id_for(category_id) || raise(ActiveRecord::RecordNotFound)
+      end
+    end
+
     def redirect_after_unsaved_update(alert)
       respond_to do |format|
         format.html { redirect_back_or_to transactions_url, alert: alert }
@@ -425,7 +440,7 @@ class TransfersController < ApplicationController
         # transaction itself. Dropping the automatic categorizers' claim keeps
         # it the user's even where it is the value the AI or Bayes had set.
         outflow.with_lock do
-          outflow.update!(category_id: transfer_update_params[:category_id])
+          outflow.update!(category_id: transfer_category_id)
           outflow.lock_attr!(:category_id)
           Transaction.drop_automatic_category_claims!([ outflow.id ])
         end

@@ -11,12 +11,14 @@ module Family::TransactionReferences
     categories.where(id: id).pick(:id)
   end
 
-  # Merchants follow the form's picker (#available_merchants_for), which also
-  # offers provider merchants on transactions the user can see.
+  # The family's own merchants, plus the provider merchants the form's picker
+  # offers (#available_merchants_for). Another family's merchant stays out even
+  # when it already sits on a visible transaction, as in the API.
   def transaction_merchant_id_for(id, user:)
     return if id.blank?
 
-    available_merchants_for(user).where(id: id).pick(:id)
+    merchants.where(id: id).pick(:id) ||
+      available_merchants_for(user).where(type: "ProviderMerchant", id: id).pick(:id)
   end
 
   def transaction_tag_ids_for(ids)
