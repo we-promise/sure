@@ -1,6 +1,16 @@
 class PluggyItemsController < ProviderItemsController
   before_action :require_admin!, only: :connect_token
 
+  # Each Pluggy bank is its own connection, added and set up in Settings → Bank
+  # sync, so linking a new account sends the user there with the Pluggy panel
+  # open rather than to one connection's account list.
+  def select_accounts
+    connect_path = settings_providers_path(pluggy: 1)
+    return redirect_to connect_path unless turbo_frame_request?
+
+    render partial: "pluggy_items/connect_in_settings", layout: false
+  end
+
   # A connection needs a Pluggy Item ID its credentials can read. With
   # "credentials_from", the credentials are copied from another of the
   # connecting user's own connections.

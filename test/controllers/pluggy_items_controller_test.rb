@@ -301,13 +301,51 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not @own_item.reload.pluggy_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).exists?
   end
 
-  test "select accounts asks which connection when the family has several" do
+  test "select accounts sends a new account to the Pluggy panel in Bank sync" do
     PluggyItem.create!(family: @family, name: "Itaú", client_id: "c", client_secret: "s", pluggy_item_id: "item-itau")
 
+    get select_accounts_pluggy_items_url, params: { accountable_type: "Depository" }, headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_select "turbo-frame#modal a[href=?][data-turbo=false]", settings_providers_path(pluggy: 1)
+    assert_includes response.body, I18n.t("pluggy_items.connect_in_settings.heading")
+  end
+
+  test "select accounts outside the modal redirects to the Pluggy panel" do
     get select_accounts_pluggy_items_url, params: { accountable_type: "Depository" }
 
-    assert_redirected_to settings_providers_path
-    assert_equal I18n.t("pluggy_items.select_accounts.select_connection"), flash[:alert]
+    assert_redirected_to settings_providers_path(pluggy: 1)
+  end
+
+  test "Bank sync opens the Pluggy panel when the link asks for it" do
+    get settings_providers_url(pluggy: 1)
+
+    assert_response :success
+    assert_select "details#pluggy-connection[data-controller=auto-open][data-auto-open-param-value=pluggy]"
+  end
+
+  test "the add-account menu offers Pluggy once, however many banks are connected" do
+    Family.any_instance.stubs(:can_connect_pluggy?).returns(true)
+    PluggyItem.create!(family: @family, name: "Itaú", client_id: "c", client_secret: "s", pluggy_item_id: "item-itau")
+
+    get new_depository_url(step: "method_select")
+
+    assert_response :success
+    assert_select "a[href*=?]", "pluggy_items/select_accounts", count: 1
+    assert_select "a[href*=?]", "pluggy_item_id", count: 0
+  end
+
+  test "linking an existing account offers each Pluggy connection" do
+    Family.any_instance.stubs(:can_connect_pluggy?).returns(true)
+    itau = PluggyItem.create!(family: @family, name: "Itaú", client_id: "c", client_secret: "s", pluggy_item_id: "item-itau")
+    account = @family.accounts.create!(name: "Manual", balance: 0, currency: "BRL", accountable: Depository.new, owner: users(:family_admin))
+
+    get select_provider_account_url(account)
+
+    assert_response :success
+    [ @own_item, itau ].each do |item|
+      assert_select "a[href=?]", select_existing_account_pluggy_items_path(account_id: account.id, pluggy_item_id: item.id)
+    end
   end
 
   test "an investment account links to the synthesized investment container, and only to it" do

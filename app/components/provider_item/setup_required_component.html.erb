@@ -1,6 +1,6 @@
 <%= turbo_frame_tag "modal" do %>
   <%= render DS::Dialog.new do |dialog| %>
-    <% dialog.with_header(title: dialog_t("title")) %>
+    <% dialog.with_header(title: title) %>
     <% dialog.with_body do %>
       <div class="space-y-4">
         <%= render DS::Alert.new(title: heading, message: description, variant: :warning) %>
@@ -17,7 +17,7 @@
         <div class="mt-4">
           <%= render DS::Link.new(
             text: link_text,
-            href: helpers.settings_providers_path,
+            href: href,
             variant: :primary,
             data: { turbo: false }
           ) %>

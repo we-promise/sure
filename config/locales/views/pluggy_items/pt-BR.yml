@@ -36,6 +36,16 @@ pt-BR:
       success: "%{count} conta(s) criada(s) com sucesso."
       transactions_incomplete: "%{failed} de %{total} transações não puderam ser importadas; a próxima sincronização tenta de novo."
       unexpected_error: Ocorreu um erro inesperado.
+    connect_in_settings:
+      description: Cada banco é uma conexão da Pluggy. Conecte bancos novos, e configure as contas dos bancos já conectados, em Sincronização bancária.
+      heading: Bancos da Pluggy são conectados em Sincronização bancária
+      link: Abrir a Pluggy em Sincronização bancária
+      steps:
+        connect_bank: Adicione o Item ID do banco como uma nova conexão, ou abra o Pluggy Connect
+        open_panel_html: Abra o painel da <strong>Pluggy</strong> em <strong>Configurações > Sincronização bancária</strong>
+        set_up_accounts_html: Use <strong>Configurar contas</strong> no banco para escolher quais contas adicionar
+      steps_title: 'No painel da Pluggy:'
+      title: Vincular com Pluggy
     connect_token:
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
       failed: A Pluggy não aceitou essas credenciais. Verifique o client ID e o secret.
