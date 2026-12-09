@@ -219,6 +219,35 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_equal [ other_tag ], @listed.tags_for(families(:empty)).to_a
   end
 
+  test "merging a placeholder preserves family proposals and their review times" do
+    family = families(:dylan_family)
+    other = families(:empty)
+    pending = @placeholder.classification_proposals.create!(family: other, region: "europe")
+    rejected = @placeholder.classification_proposals.create!(family: family, asset_class: "equity")
+    rejected.reject!
+    @listed.classification_proposals.create!(family: family, region: "north_america")
+    reviewed_at = rejected.updated_at
+    proposed_at = pending.updated_at
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ rejected.id, pending.id ].sort, @listed.classification_proposals.pluck(:id).sort
+    assert_equal [ "rejected", reviewed_at ], [ rejected.reload.status, rejected.updated_at ]
+    assert_equal [ "pending", proposed_at ], [ pending.reload.status, pending.updated_at ]
+  end
+
+  test "a proposal already reviewed on the destination wins a collision" do
+    family = families(:dylan_family)
+    @placeholder.classification_proposals.create!(family: family, region: "europe")
+    kept = @listed.classification_proposals.create!(family: family, region: "north_america")
+    kept.reject!
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal kept, @listed.classification_proposals.sole
+    assert_predicate kept.reload, :rejected?
+  end
+
   private
     def create_holding(security, date:, qty:, **attributes)
       @account.holdings.create!(security: security, date: date, qty: qty, price: 10, amount: qty * 10, currency: "USD", **attributes)
