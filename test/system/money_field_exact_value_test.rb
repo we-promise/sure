@@ -502,6 +502,25 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector(AMOUNT) { |input| input.value == "3679.00" }
   end
 
+  test "operands typed before a switch are the new currency's once retyped or a factor" do
+    # [typed for JPY, then typed for USD, landed text]
+    [ [ "1,234+", [ [ :control, "a" ], "1,234+100" ], "101,23" ], [ "(150.000)*", [ "12" ], "1800.00" ] ].each do |before, after, landed|
+      visit new_transaction_path
+      choose_currency "JPY"
+      amount = find(AMOUNT)
+      amount.send_keys before
+      hold_lookup
+      find("select[name='entry[currency]']").find("option[value='USD']").select_option
+      amount.send_keys(*after)
+      page.execute_script("window.releaseCurrency()")
+      assert_selector "[data-money-field-separator-currency-value='USD']"
+      # Retyped, "1,234" is USD's typed 1.234; a bracketed factor is never
+      # grouping, so 150.000 is 150, not 150000.
+      assert_selector(AMOUNT) { |input| input.value == landed }
+      page.execute_script("window.fetch = window.originalFetch")
+    end
+  end
+
   test "operands typed before a switch keep their reading when the text is added to" do
     visit new_transaction_path
     choose_currency "JPY"

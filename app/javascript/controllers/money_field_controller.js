@@ -162,6 +162,8 @@ export default class extends Controller {
       this.noteFormEdit = this.noteFormEdit.bind(this);
       this.form.addEventListener("input", this.noteFormEdit, true);
       this.form.addEventListener("change", this.noteFormEdit, true);
+      // A picker that rebuilds hidden inputs without either (the tags).
+      this.form.addEventListener("tag-select:change", this.noteFormEdit, true);
     }
 
     // A currency source can change before this controller connects (a parent
@@ -204,6 +206,7 @@ export default class extends Controller {
     this.form?.removeEventListener("keydown", this.noteSubmitAttempt, true);
     this.form?.removeEventListener("input", this.noteFormEdit, true);
     this.form?.removeEventListener("change", this.noteFormEdit, true);
+    this.form?.removeEventListener("tag-select:change", this.noteFormEdit, true);
     clearTimeout(this.submitAttemptTimer);
     clearTimeout(this.lookupTimer);
     this.amountTarget.removeEventListener("keydown", this.settleOnEnter);
@@ -256,7 +259,10 @@ export default class extends Controller {
       if (event !== this.keptDropEvent) this.#followKeptPaste();
       // Even an edit that restores the text the switch began with was made
       // for the new currency (see #editedSinceSwitch).
-      if (this.textAtSwitch !== undefined) this.amountTarget.dataset.editedSinceSwitch = "";
+      if (this.textAtSwitch !== undefined) {
+        this.amountTarget.dataset.editedSinceSwitch = "";
+        this.#noteEarlierTextEdit();
+      }
       // A submit refused while the lookup loaded was for the text then; one
       // still being edited is not sent on its own (see noteRefusedSubmit).
       this.submitAwaitingLookup = false;
@@ -652,7 +658,7 @@ export default class extends Controller {
     if (event.moneyFieldWritten) return;
     // The browser's own "change" for text typed before the submit comes
     // when the submit moves focus away from it: the value is the same.
-    if (this.valuesAtSubmit?.get(event.target) === this.#fieldValue(event.target)) return;
+    if (event.target.form && this.valuesAtSubmit?.get(event.target) === this.#fieldValue(event.target)) return;
     this.formChangedSinceSubmit = true;
   }
 
@@ -1224,6 +1230,8 @@ export default class extends Controller {
   set textAtSwitch(text) {
     // A new snapshot starts with no edit since it (see #editedSinceSwitch).
     delete this.amountTarget.dataset.editedSinceSwitch;
+    delete this.amountTarget.dataset.earlierTextEdited;
+    this.amountTarget.dataset.textBeforeEdit = text ?? "";
     if (text === undefined) {
       delete this.amountTarget.dataset.textAtSwitch;
     } else {
@@ -1339,23 +1347,89 @@ export default class extends Controller {
     const earlier = this.textAtSwitch;
     const value = this.amountTarget.value;
     if (!earlier || !value.startsWith(earlier) || value === earlier) return;
+    // Retyped, not added to: "1,234+100" typed over "1,234+" is the new
+    // currency's text throughout.
+    if ("earlierTextEdited" in this.amountTarget.dataset) return;
 
     const continued = /[\d.,]$/.test(earlier) && /^[\d.,]/.test(value.slice(earlier.length));
-    const normalized = normalizeOperators(earlier);
+    // Read against the whole text: a bracket the earlier text opened can
+    // close in what was added, and make its contents a factor.
+    const normalized = normalizeOperators(value);
     let rewritten = "";
     let last = 0;
     for (const match of earlier.matchAll(/\d[\d.,]*/g)) {
       const start = match.index;
       const end = start + match[0].length;
-      const before = normalized.slice(0, start).replace(/\s+$/, "").slice(-1);
-      const after = normalized.slice(end).replace(/^\s+/, "").slice(0, 1);
-      const factor = /[*/]/.test(before) || /[*/]/.test(after);
+      const factor = this.#isFactorAt(normalized, start, end);
       const plain = factor || (continued && end === earlier.length) ? null : exactAmountText(match[0], read);
       rewritten += earlier.slice(last, start) + (plain === null ? match[0] : separator === "," ? plain.replace(".", ",") : plain);
       last = end;
     }
     rewritten += earlier.slice(last);
     if (rewritten !== earlier) this.amountTarget.value = rewritten + value.slice(earlier.length);
+  }
+
+  // Notes an edit that changed the text the pending switch began with, not
+  // only text after it (see #keepEarlierOperands): its first change is
+  // before the end of that text.
+  #noteEarlierTextEdit() {
+    const dataset = this.amountTarget.dataset;
+    const previous = dataset.textBeforeEdit ?? "";
+    const value = this.amountTarget.value;
+    let same = 0;
+    while (same < previous.length && previous[same] === value[same]) same++;
+    if (same < this.textAtSwitch.length) dataset.earlierTextEdited = "";
+    dataset.textBeforeEdit = value;
+  }
+
+  // Whether the number at start..end of the (normalized) text is a factor:
+  // next to * or /, or inside brackets that are ("(150.000)*12"), as the
+  // evaluator reads factors.
+  #isFactorAt(text, start, end) {
+    const touchesFactor = (from, to) =>
+      /[*/]/.test(text.slice(0, from).replace(/\s+$/, "").slice(-1)) ||
+      /[*/]/.test(text.slice(to).replace(/^\s+/, "").slice(0, 1));
+    if (touchesFactor(start, end)) return true;
+    // Each bracket around the number, from the innermost out.
+    let open = start;
+    let close = end;
+    for (;;) {
+      open = this.#openingBracketBefore(text, open);
+      if (open === -1) return false;
+      close = this.#closingBracketFrom(text, close);
+      // A sign before the bracket ("-(150.000)*") leaves it a factor.
+      const before = text.slice(0, open).replace(/[\s+-]+$/, "");
+      if (/[*/]$/.test(before) || touchesFactor(open, close === -1 ? text.length : close + 1)) return true;
+      if (close === -1) return false;
+      close += 1;
+    }
+  }
+
+  // The "(" that encloses position `from`, or -1.
+  #openingBracketBefore(text, from) {
+    let depth = 0;
+    for (let index = from - 1; index >= 0; index--) {
+      if (text[index] === ")") depth++;
+      else if (text[index] === "(") {
+        if (depth === 0) return index;
+        depth--;
+      }
+    }
+    return -1;
+  }
+
+  // The ")" that closes the bracket enclosing position `from`, or -1 while
+  // it is still open.
+  #closingBracketFrom(text, from) {
+    let depth = 0;
+    for (let index = from; index < text.length; index++) {
+      if (text[index] === "(") depth++;
+      else if (text[index] === ")") {
+        if (depth === 0) return index;
+        depth--;
+      }
+    }
+    return -1;
   }
 
   // Where the pastes held inside an expression for the lookup are in the
