@@ -5,7 +5,6 @@ ko:
       sign_out: 로그아웃
       setup: 설정
       preferences: 환경설정
-      goals: 목표
       start: 시작
     logout:
       sign_out: 로그아웃
@@ -38,18 +37,6 @@ ko:
       currency: 통화
       date_format: 날짜 형식
       submit: 완료
-    goals:
-      title: 어떤 목적으로 사용하시나요?
-      subtitle: "%{product_name}를 개인 금융 도구로 사용하면서 갖고 있는 목표를 하나 이상 선택하세요."
-      unified_accounts: 모든 계좌를 한곳에서 확인
-      cashflow: 현금 흐름과 지출 파악
-      budgeting: 재무 계획 및 예산 관리
-      partner: 파트너와 함께 재무 관리
-      investments: 투자 추적
-      ai_insights: AI의 도움으로 내 재무 상황 파악
-      optimization: 계좌 분석 및 최적화
-      reduce_stress: 재무 관련 스트레스나 불안 줄이기
-      submit: 다음
     trial:
       title: 45일 동안 Sure를 사용해 보세요
       data_deletion: 그러면 데이터가 삭제됩니다

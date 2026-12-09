@@ -24,6 +24,9 @@ ko:
       from: 출금 계좌
       to: 입금 계좌
       date: 날짜
+      days_apart:
+        one: 1일 차이
+        other: "%{count}일 차이"
       actions: 작업
       separator: "·"
     bulk_actions:

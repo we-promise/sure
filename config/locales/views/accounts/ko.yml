@@ -207,6 +207,17 @@ ko:
       not_linked: 계좌가 제공업체에 연결되어 있지 않습니다.
       error: '계좌 연결 해제 실패: %{error}'
       generic_error: 예상치 못한 오류가 발생했습니다. 다시 시도해 주세요.
+    health_status:
+      negative_positions:
+        detail: "%{name}(%{ticker}): %{date}부터 0 미만, 최저 %{qty}"
+        hint: 매수나 이체 기록이 빠졌을 가능성이 높습니다. 빠진 거래를 추가하거나, 보유 수량을 0 미만으로 만든 거래를 수정하세요.
+        link: 보유 종목 검토
+        message: 일부 종목의 보유 수량이 0 미만이 되었습니다
+      sync_failed:
+        message: 마지막 동기화에 실패했습니다
+      sync_hint: 여기 표시된 수치가 최신이 아닐 수 있습니다. 다시 동기화하여 최신 상태로 맞추세요.
+      sync_stale:
+        message: 마지막 동기화가 끝나지 않았습니다
     select_provider:
       title: 연결할 제공업체를 선택하세요.
       description: "%{account_name}를 연결하는 데 사용할 제공업체를 선택하세요."

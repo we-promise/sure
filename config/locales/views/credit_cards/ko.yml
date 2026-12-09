@@ -46,9 +46,7 @@ ko:
         above_minimum: 이번 명세서의 청구액은 %{balance}이며 최소 결제액 %{minimum}보다 많습니다. 최소 금액만
           결제하면 남은 카드 잔액에 이 연이율이 적용됩니다.
         apr: 연이율(APR)
-        closes_on: 다음 명세서 마감일 %{date}
         credit_toward_next: 다음 명세서에 대한 크레딧
-        due_on: 결제일 %{date}
         edit_card_details: 카드 세부정보 수정
         since_last_statement: 지난 명세서 이후
         statement_balance: 명세서 잔액

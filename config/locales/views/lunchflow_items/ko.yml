@@ -88,7 +88,6 @@ ko:
       description: "%{product_name} 계정에 연결할 계좌를 선택하세요."
       link_accounts: 선택한 계좌 연결
       no_accounts_found: 계좌를 찾을 수 없습니다. API 키 구성을 확인하세요.
-      no_api_key: Lunch Flow API 키가 구성되지 않았습니다. 설정에서 구성해 주세요.
       no_name_placeholder: "(이름 없음)"
       title: Lunch Flow 계좌 선택
     select_existing_account:
@@ -100,16 +99,12 @@ ko:
       description: 이 계좌와 연결할 Lunch Flow 계좌를 선택하세요. 거래는 자동으로 동기화되고 중복 제거됩니다.
       link_account: 계좌 연결
       no_account_specified: 지정된 계좌가 없습니다.
-      no_accounts_found: Lunch Flow 계좌를 찾을 수 없습니다. API 키 구성을 확인하세요.
-      no_api_key: Lunch Flow API 키가 구성되지 않았습니다. 설정에서 구성해 주세요.
       no_name_placeholder: "(이름 없음)"
       title: "%{account_name}를 Lunch Flow와 연결"
     link_existing_account:
       account_already_linked: 이 계좌는 이미 제공업체에 연결되어 있습니다.
       api_error: 'API 오류: %{message}'
       invalid_account_name: 이름이 비어 있는 계좌는 연결할 수 없습니다.
-      lunchflow_account_already_linked: 이 Lunch Flow 계좌는 이미 다른 계좌에 연결되어 있습니다.
-      lunchflow_account_not_found: Lunch Flow 계좌를 찾을 수 없습니다
       missing_parameters: 필수 매개변수가 누락되었습니다.
       success: "%{account_name}를 Lunch Flow와 성공적으로 연결했습니다."
     setup_accounts:
@@ -118,7 +113,6 @@ ko:
       api_error: 'API 오류: %{message}'
       fetch_failed: 계좌를 가져오지 못했습니다.
       no_accounts_to_setup: 설정할 계좌가 없습니다
-      no_api_key: Lunch Flow API 키가 구성되지 않았습니다. 연결 설정을 확인하세요.
       page_title: Lunch Flow 계좌 설정
       account_types:
         skip: 이 계좌 건너뛰기

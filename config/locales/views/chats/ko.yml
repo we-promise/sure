@@ -5,7 +5,6 @@ ko:
     demo_banner_message: "Vercel AI Gateway가 제공하는 무료 LLM 토큰입니다. 테스트 목적으로 모델 가중치를 자주
       변경하므로 결과가 다를 수 있습니다. 대화가 어디로 가는지 확인하려면 Vercel의 문서를 참조하세요! \U0001F916"
     thinking: 생각 중...
-    ai_busy: 백그라운드 작업을 마친 뒤 바로 메시지에 응답하겠습니다.
     reservation:
       ready_html: 메시지에 바로 응답할 수 있도록 일부 백그라운드 작업을 미뤘습니다. %{countdown}초 뒤에 다시 시작되니 계속
         입력해 주세요!

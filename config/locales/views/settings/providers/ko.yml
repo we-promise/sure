@@ -256,8 +256,6 @@ ko:
         api_key_label: API 키
         api_key_placeholder_new: 여기에 API 키를 붙여넣으세요.
         api_key_placeholder_update: 업데이트하려면 새 API 키를 입력하세요.
-        base_url_label: 기본 URL(선택사항)
-        base_url_placeholder: https://lunchflow.app/api/v1(기본값)
         save_and_connect: 저장하고 연결하세요
         update_connection: 연결 업데이트
       akahu_panel:

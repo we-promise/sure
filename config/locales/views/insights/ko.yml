@@ -55,7 +55,6 @@ ko:
         other: 지난 %{count}일
       date_range: "%{from} ~ %{to}"
     figures:
-      vs_previous: 지난달 대비
       today: 오늘
       on_pace: 현재 추세 기준
       of_budget: 예산
@@ -71,7 +70,7 @@ ko:
       cash_flow_warning: 반복 거래 검토
       net_worth_milestone: 순자산 보고서 보기
       subscription_audit: 반복 거래 검토
-      savings_rate_change: 해당 달의 거래 보기
+      savings_rate_change: 해당 기간의 거래 보기
       idle_cash: 계좌로 이동
       budget: 예산 보기
       maintained_goal_depleted: 예비비 보기
@@ -83,11 +82,11 @@ ko:
         low: 현금 잔고가 부족해질 수 있습니다
         negative: 현금 잔고가 마이너스가 될 수 있습니다
       net_worth_milestone: '순자산 이정표: %{milestone}'
-      maintained_goal_depleted: "%{goal} 예비비이 유지 목표액 아래로 줄었습니다"
+      maintained_goal_depleted: "%{goal} 예비비가 유지 목표액 아래로 줄었습니다"
       subscription_audit: "%{name}가 아직 활성 상태인가요?"
       savings_rate_change:
-        up: "%{month} 저축률이 상승했습니다"
-        down: "%{month} 저축률이 하락했습니다"
+        up: 최근 3개월 동안 저축률이 올랐습니다
+        down: 최근 3개월 동안 저축률이 떨어졌습니다
       idle_cash: "%{account}의 유휴 현금"
       budget_at_risk:
         one: 예산에서 한 카테고리에 주의가 필요합니다.
@@ -110,11 +109,11 @@ ko:
       subscription_audit: "%{expected_on}에 예정되어 있던 %{name}(%{amount}) 거래가 아직 나타나지
         않았습니다. 구독이 취소되었거나 청구 일정이 변경되었을 수 있습니다."
       savings_rate_change:
-        up: "%{month}에는 수입의 %{current_rate}%를 저축하여 전월의 %{previous_rate}%보다 %{change_pp}%포인트
-          상승했습니다."
-        down: "%{month}에는 수입의 %{current_rate}%를 저축하여 전월의 %{previous_rate}%보다 %{change_pp}%포인트
-          하락했습니다."
-        down_negative: "%{month}에 벌어들인 것보다 더 많이 지출했습니다. 저축률이 전월 %{previous_rate}%에서
+        up: "%{from_month}부터 %{to_month}까지 평소 월수입 대비 저축률은 %{current_rate}%로, 직전 3개월의 %{previous_rate}%보다
+          %{change_pp}%포인트 올랐습니다."
+        down: "%{from_month}부터 %{to_month}까지 평소 월수입 대비 저축률은 %{current_rate}%로, 직전 3개월의 %{previous_rate}%보다
+          %{change_pp}%포인트 떨어졌습니다."
+        down_negative: "%{from_month}부터 %{to_month}까지 번 것보다 더 많이 지출했습니다. 저축률이 직전 3개월의 %{previous_rate}%에서
           %{current_rate}%로 떨어졌습니다."
       idle_cash: "%{account} 계좌에 %{balance}가 있으며, 지난 %{idle_days}일 동안 거래가 없었습니다."
       budget_at_risk:

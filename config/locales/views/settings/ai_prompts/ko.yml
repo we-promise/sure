@@ -3,10 +3,7 @@ ko:
   settings:
     ai_prompts:
       prompt_field:
-        provider_label: 제공업체
-        prompt_label: 프롬프트
         provider_openai: OpenAI
-        provider_anthropic: Anthropic
         reset: 기본값으로 재설정
         reset_confirm_title: 기본 프롬프트로 재설정하시겠습니까?
         reset_confirm_body: 이렇게 하면 사용자 정의 프롬프트가 삭제되고 내장된 기본 지침이 복원됩니다.

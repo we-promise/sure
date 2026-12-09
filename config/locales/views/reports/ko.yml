@@ -212,7 +212,7 @@ ko:
       step1: 설정 → API 키로 이동
       step2: '"읽기" 권한으로 새 API 키를 생성합니다.'
       step3: API 키 복사
-      step4: 이 URL에 &api_key=YOUR_KEY로 추가하세요.
+      step4: "이 URL에 &api_key=YOUR_KEY로 추가하세요." # pipelock:ignore
       example: 예
       then_use: 그런 다음 Google 스프레드시트에서 =IMPORTDATA()와 함께 전체 URL을 사용하세요.
       go_to_api_keys: API 키로 이동

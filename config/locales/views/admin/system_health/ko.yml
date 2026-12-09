@@ -112,8 +112,6 @@ ko:
       push_notification:
         title: Sure 테스트 알림
         body: Sure 계정에 대한 테스트 푸시 알림입니다.
-      verify_worker_ai:
-        queued: 백그라운드 작업 확인을 대기열에 추가했습니다. 작업 프로세스가 가져가면 아래에 표시되며, 보통 몇 초 정도 걸립니다.
       optional_services:
         title: 선택 서비스
         description: 선택적 운영자 통합입니다. 구성되지 않은 서비스는 참고용입니다. 이 검사는 설정만 확인하며, 연결을 테스트하거나
@@ -295,9 +293,6 @@ ko:
           no_queues: 등록된 대기열이 없습니다. 작업자가 실행되고 있지 않을 수 있습니다.
         ai:
           run_checks: 검사를 다시 실행하세요.
-          last_checked: 실시간 확인은 %{time_ago} 전에 완료되었습니다. 결과는 잠시 캐시됩니다.
-          not_checked_help: AI 상태 URL을 직접 열거나 검사를 실행하여 서비스 활성 상태를 확인하세요.
-          loading: 실시간 확인 실행 중…
           alerts:
             custom_openai:
               title: 이 사용자 정의 엔드포인트에서 호스팅된 벡터 저장소 확인에 실패했습니다.
@@ -472,22 +467,12 @@ ko:
             dimensions_mismatch: 임베딩 벡터 차원이 구성된 차원과 일치하지 않습니다.
             extension_not_enabled: PostgreSQL 벡터 확장이 활성화되지 않았습니다.
             table_not_found: vector_store_chunks 테이블을 찾을 수 없습니다.
-            render_missing_binary: 이 컨테이너에서는 pdftoppm 렌더러(poppler-utils)를 사용할 수 없습니다.
             timeout: 프로브 시간 초과 전에 서비스가 응답하지 않았습니다.
             request_failed: 서비스 요청이 실패했습니다.
             unsupported_provider: 제공업체가 이 검사를 지원하지 않습니다
           worker:
-            title: 작업자 확인
-            description: 위의 검사는 이 웹 프로세스에서 실행되었습니다. 대부분의 AI 작업(어시스턴트 응답, PDF 처리, 임베딩,
-              자동 분류 및 가맹점 감지)은 실제로 네트워크 액세스, DNS, 프록시 규칙 또는 로드된 자격 증명이 다를 수 있는 Sidekiq
-              작업자 프로세스에서 실행됩니다. 작업자의 자체 구성 및 연결을 확인하기 위해 검사를 대기열에 추가합니다.
-            verify_button: 작업자 구성 확인
-            coverage_notice: 각 검사는 해당 작업을 큐에서 가져간 작업 처리 프로세스 하나만 확인합니다. 프로세스가 여러 개라면
-              한 번의 성공으로 모든 프로세스가 정상이라고 판단할 수 없습니다. 다른 프로세스를 확인하려면 검사를 다시 큐에 넣으세요.
             empty:
               title: 아직 확인 결과를 보낸 작업 프로세스가 없습니다
-              description: 비동기 검사를 대기열에 추가하려면 "작업자 구성 확인"을 클릭하세요. 작업 프로세스가 검사를 가져가면
-                여기에 결과가 나타납니다.
             labels:
               process: 작업자 프로세스
               checked_at: 체크됨

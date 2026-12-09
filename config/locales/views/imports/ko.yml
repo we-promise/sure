@@ -532,9 +532,6 @@ ko:
       unknown_state_description: 가져오기가 예상치 못한 상태입니다. 가져오기 목록으로 돌아가세요.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: '처리 실패: %{error}'
-      errors:
-        provider_not_configured: AI 제공업체가 구성되지 않았습니다.
-        provider_no_pdf_support: AI 제공업체는 PDF 처리를 지원하지 않습니다.
       ready_for_review_title: 검토 준비 완료
       ready_for_review_description:
         one: 명세서의 거래 %{count}건이 아직 이 계좌에 없습니다. 검토 후 반영하여 추가하세요.

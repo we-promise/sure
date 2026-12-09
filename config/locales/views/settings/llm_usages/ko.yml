@@ -8,13 +8,10 @@ ko:
         start_date: 시작일
         end_date: 종료일
         filter: 필터
-        total_requests: 총 요청
         total_tokens: 총 토큰
         prompt: 프롬프트
         completion: 출력
         total_cost: 총 비용
-        avg_cost_per_request: 평균 비용/요청
-        based_on_requests: 전체 요청 %{total}건 중 비용 데이터가 있는 %{with_cost}건 기준
         cost_by_operation: 작업별 비용
         cost_by_model: 모델별 비용
         recent_usage: 최근 사용량
