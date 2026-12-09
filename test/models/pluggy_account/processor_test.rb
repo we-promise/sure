@@ -79,6 +79,34 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     @pluggy_account.stubs(:raw_payload).returns("type" => "CREDIT")
     @pluggy_account.stubs(:raw_transactions_payload).returns([])
     @pluggy_account.stubs(:current_balance).returns(1200.0)
+    Entry.stubs(:auto_exclude_stale_pending).returns(0)
+
+    PluggyAccount::Processor.new(@pluggy_account).process
+  end
+
+  test "a card's authorizations left pending are excluded after its transactions import" do
+    card_account = stub("Account", id: 2, accountable_type: "CreditCard", currency: "BRL", broadcast_sync_complete: true,
+                                   assign_attributes: true, save!: true, set_current_balance: true)
+    @pluggy_account.stubs(:current_account).returns(card_account)
+    @pluggy_account.stubs(:account_type).returns("CREDIT")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "CREDIT")
+    @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1" } ])
+    @pluggy_account.stubs(:current_balance).returns(0)
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:process).returns(success: true, total: 1, imported: 1, failed: 0, errors: [])
+
+    Entry.expects(:auto_exclude_stale_pending).with(account: card_account, days: 30, mark: true).returns(1)
+
+    PluggyAccount::Processor.new(@pluggy_account).process
+  end
+
+  test "a bank account's pending transactions are left to the bank" do
+    @pluggy_account.stubs(:account_type).returns("checking")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "checking")
+    @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1" } ])
+    @pluggy_account.stubs(:current_balance).returns(0)
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:process).returns(success: true, total: 1, imported: 1, failed: 0, errors: [])
+
+    Entry.expects(:auto_exclude_stale_pending).never
 
     PluggyAccount::Processor.new(@pluggy_account).process
   end
