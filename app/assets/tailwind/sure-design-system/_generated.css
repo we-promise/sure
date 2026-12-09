@@ -219,6 +219,7 @@
   --utility-shadow-border-xl: var(--shadow-xl), 0px 0px 0px 1px var(--color-alpha-black-50);
   --utility-border-primary: var(--color-alpha-black-300);
   --utility-border-secondary: var(--color-alpha-black-200);
+  --utility-border-checkbox: var(--color-alpha-black-700);
   --utility-border-subdued: var(--color-alpha-black-50);
   --utility-border-solid: var(--color-black);
   --utility-border-destructive: var(--color-red-500);
@@ -289,6 +290,7 @@
     --utility-shadow-border-xl: var(--shadow-xl), 0px 0px 0px 1px var(--color-alpha-white-50);
     --utility-border-primary: var(--color-alpha-white-500);
     --utility-border-secondary: var(--color-alpha-white-400);
+    --utility-border-checkbox: var(--color-alpha-white-600);
     --utility-border-subdued: var(--color-alpha-white-200);
     --utility-border-solid: var(--color-white);
     --utility-border-destructive: var(--color-red-400);
@@ -389,6 +391,11 @@
 @utility border-secondary {
   @apply border-alpha-black-200;
   @apply border-(--utility-border-secondary);
+}
+
+@utility border-checkbox {
+  @apply border-alpha-black-700;
+  @apply border-(--utility-border-checkbox);
 }
 
 @utility border-divider {
