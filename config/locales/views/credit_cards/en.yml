@@ -91,6 +91,7 @@ en:
         above_minimum: This statement came to %{balance}, above the %{minimum} minimum.
           Paying only the minimum leaves the balance on the card at this APR.
         unpaid_after_due_date: "%{remaining} of this statement is still unpaid and is charged interest at this APR."
+        earlier_unpaid_after_due_date: "%{remaining} of the earlier statement due %{date} is still unpaid and is charged interest at this APR."
         unpaid_after_payment: "%{remaining} of this statement is still unpaid. Interest is charged on it at this APR if it is not paid in full by the due date."
         annual_percentage_rate: Annual Percentage Rate
         apr: APR

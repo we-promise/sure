@@ -287,16 +287,19 @@ class CreditCard < ApplicationRecord
   # it, so an intro rate's expiry splits the cycle. The days are summed and
   # rounded once.
   #
-  # Nothing accrues when the statement that closed on `last_close`, and the
-  # one before it, were each paid in full by their due dates: after a carried
-  # statement, issuers charge residual interest for one more cycle. An earlier
+  # Nothing accrues when the statement that closed on `last_close`, the one
+  # before it, and any older one whose due date falls after `last_close`,
+  # were each paid in full by their due dates: after a carried statement,
+  # issuers charge residual interest for one more cycle. An earlier
   # statement that cannot be read counts as not carried. Until the statement
   # is paid, the figure shows what the cycle is accruing, which is what it
   # costs if the payment misses that date.
   #
   # An uploaded statement's printed balance is what was owed at the close, so
-  # every day of the cycle is charged on its recorded balance plus the
-  # statement gap (see statement_ledger).
+  # each day of the cycle is charged on its recorded balance plus the
+  # statement gap (see statement_ledger), up to the first balance update in
+  # the cycle: that states the whole balance, so from its date the records
+  # already hold the printed bill.
   #
   # nil without an APR, when an entry is in another currency, or when the
   # balance records have not been built yet, end before an entry up to the
@@ -317,7 +320,11 @@ class CreditCard < ApplicationRecord
     return nil if grace.nil?
     return Money.new(0, currency) if grace == :grace
 
-    rated_balance_days = cycle_rated_balance_days(scoped, first_day, last_day, offset: statement_gap_amount(last_close, scoped))
+    rated_balance_days = cycle_rated_balance_days(
+      scoped, first_day, last_day,
+      offset: statement_gap_amount(last_close, scoped),
+      offset_until: first_reconciliation_on(first_day, last_day)
+    )
     return nil if rated_balance_days.nil?
 
     interest = rated_balance_days / 100 / DAY_COUNT_BASES.fetch(day_count_convention)
@@ -590,29 +597,45 @@ class CreditCard < ApplicationRecord
       # An earlier bill still inside its own grace period is not carried yet.
       earlier_due = payment_due_date_for(earlier_close)
       return :residual if earlier == false && (earlier_due.nil? || earlier_due < as_of)
+      # An older statement still open after the last close counts the same way.
+      return :residual if open_earlier_closes(last_close).any? { |close, due| due < as_of && statement_paid_by_due_date?(scoped, close, as_of) == false }
 
       paid ? :grace : :accruing
     end
 
-    # A due offset longer than the cycle leaves the statement before the last
-    # one due after the last close. While payments since its close have not
-    # covered it, its deadline, passed or not, is the one the cardholder has
-    # to meet first. Returns that deadline and what is still owed on that
-    # statement, or nil.
+    # A due offset as long as the cycle or longer leaves statements before the
+    # last one due on or after the last close. While payments since its close
+    # have not covered the oldest of them, its deadline, passed or not, is the
+    # one the cardholder has to meet first. Returns that deadline and what is
+    # still owed on that statement, or nil.
     def earlier_unpaid_bill(last_close, as_of)
-      earlier_close = previous_statement_close_date(as_of: last_close)
-      due = payment_due_date_for(earlier_close)
-      return nil if due.nil? || due <= last_close
-
       scoped = account.entries.excluding_pending.excluding_split_parents
-      balance = closed_balance(earlier_close, scoped.where(date: ..earlier_close))
-      return nil if balance.nil? || !balance.positive?
+      open_earlier_closes(last_close).each do |earlier_close, due|
+        balance = closed_balance(earlier_close, scoped.where(date: ..earlier_close))
+        next if balance.nil? || !balance.positive?
 
-      credits = scoped.where(entryable_type: "Transaction", date: (earlier_close + 1)..as_of).where("amount < 0")
-      return nil unless all_in_currency?(credits, account.currency)
+        credits = scoped.where(entryable_type: "Transaction", date: (earlier_close + 1)..as_of).where("amount < 0")
+        return nil unless all_in_currency?(credits, account.currency)
 
-      paid = credits.sum(:amount).abs
-      { due: due, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
+        paid = credits.sum(:amount).abs
+        return { due: due, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
+      end
+      nil
+    end
+
+    # The closes before `last_close` whose due date falls on or after it,
+    # oldest first, with those due dates. A 60-day offset can leave two open.
+    def open_earlier_closes(last_close)
+      open = []
+      close = last_close
+      loop do
+        close = previous_statement_close_date(as_of: close)
+        due = payment_due_date_for(close)
+        break if due.nil? || due < last_close
+
+        open.unshift([ close, due ])
+      end
+      open
     end
 
     # An entry up to `last_day` is dated after the newest balance record, so
@@ -654,10 +677,10 @@ class CreditCard < ApplicationRecord
     # balance already includes the credits posted that day; on a card they are
     # its inflows, so adding them back gives the balance a payment does not
     # reduce until the next day. A day without a record keeps the last one's
-    # end balance. Each day's balance is moved by `offset` before it is
-    # clamped. nil when there are entries, or a printed balance at the close,
-    # but no balance records yet.
-    def cycle_rated_balance_days(scoped, first_day, last_day, offset: 0)
+    # end balance. Each day before `offset_until` (every day without one) has
+    # its balance moved by `offset` before it is clamped. nil when there are
+    # entries, or a printed balance at the close, but no balance records yet.
+    def cycle_rated_balance_days(scoped, first_day, last_day, offset: 0, offset_until: nil)
       records = account.balances
         .where(currency: account.currency, date: first_day..last_day)
         .pluck(:date, :end_balance, :cash_inflows)
@@ -679,15 +702,20 @@ class CreditCard < ApplicationRecord
 
       carried ||= 0
       (first_day..last_day).sum do |date|
+        moved_by = offset_until.nil? || date < offset_until ? offset : 0
         balance = if (record = records[date])
           _, end_balance, inflows = record
           carried = end_balance
-          [ end_balance + inflows + offset, 0 ].max
+          [ end_balance + inflows + moved_by, 0 ].max
         else
-          [ carried + offset, 0 ].max
+          [ carried + moved_by, 0 ].max
         end
         balance * (effective_apr(on: date) || 0)
       end
+    end
+
+    def first_reconciliation_on(from, to)
+      account.valuations.reconciliation.where(entries: { date: from..to }).minimum("entries.date")
     end
 
     # The printed balance at `last_close` less the records' balance there, or

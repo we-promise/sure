@@ -230,10 +230,11 @@ class I18nTest < ActiveSupport::TestCase
   end
 
   # The card Overview's minimum warnings after a partial payment, before and
-  # after the due date. Each locale that translates the full-statement warning
-  # carries both, with English's placeholders.
+  # after the due date, and when an earlier statement is the one past due.
+  # Each locale that translates the full-statement warning carries all three,
+  # with English's placeholders.
   def test_card_unpaid_warning_exists_beside_the_minimum_warning
-    keys = %w[unpaid_after_payment unpaid_after_due_date].map { |key| "credit_cards.tabs.overview.#{key}" }
+    keys = %w[unpaid_after_payment unpaid_after_due_date earlier_unpaid_after_due_date].map { |key| "credit_cards.tabs.overview.#{key}" }
     locales = I18n.available_locales.select do |locale|
       I18n.t("credit_cards.tabs.overview.above_minimum", locale: locale, fallback: false, default: nil)
     end
