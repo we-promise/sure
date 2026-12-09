@@ -60,6 +60,10 @@ en:
           start_principal: The principal balance at the beginning of this day
           start_value: The asset value at the beginning of this day
       chart:
+        balance_view:
+          current: Current
+          label: Balance shown
+          projected: Projected
         loan:
           actual: Recorded balance
           scheduled: Original schedule

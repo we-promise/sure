@@ -63,6 +63,10 @@ fr:
           start_principal: Le solde principal au début de cette journée
           start_value: La valeur de l'actif au début de cette journée
       chart:
+        balance_view:
+          current: Actuel
+          label: Solde affiché
+          projected: Prévisionnel
         loan:
           actual: Solde enregistré
           aria_actual_history_starts: L'historique du solde enregistré commence le %{date}.

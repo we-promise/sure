@@ -201,6 +201,26 @@ class UI::Account::Chart < ApplicationComponent
     end
   end
 
+  # An account with scheduled (future-dated) entries can switch its main
+  # figure between today's balance and the balance once they have posted.
+  # The current balance stays the default. Accounts that hold trades pick a
+  # view with their own select, whose tooltip already shows the projection.
+  def balance_view_toggle?
+    !account.supports_trades? && account.scheduled_entries_total_money.amount.abs.round.nonzero?
+  end
+
+  def projected_balance_display
+    account.projected_balance_money.format
+  end
+
+  def converted_projected_balance_display
+    return nil unless foreign_currency?
+
+    account.projected_balance_money.exchange_to(account.family.currency).format
+  rescue Money::ConversionError
+    nil
+  end
+
   def view
     @view ||= "balance"
   end

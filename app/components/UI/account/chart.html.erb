@@ -1,5 +1,5 @@
 <div id="<%= dom_id(account, :chart) %>" class="bg-container shadow-border-xs rounded-xl space-y-2">
-  <div class="flex justify-between flex-col-reverse lg:flex-row gap-2 px-4 pt-4 mb-2">
+  <div class="flex justify-between flex-col-reverse lg:flex-row gap-2 px-4 pt-4 mb-2" <%= tag.attributes(data: { controller: "balance-view" }) if balance_view_toggle? %>>
     <div class="space-y-2 w-full">
       <div class="flex items-center gap-1">
         <%= tag.p title, class: "text-sm font-medium text-secondary" %>
@@ -16,16 +16,39 @@
           <%= render "accounts/scheduled_balance_tooltip", account: account %>
         <% end %>
       </div>
-      <div class="flex flex-row gap-2 items-baseline">
-        <%= tag.p view_balance_display, class: "text-primary text-3xl font-medium truncate privacy-sensitive" %>
+      <%# One wrapper for both figures, so the parent's `space-y` spacing is the
+          same whichever of them is shown. %>
+      <div>
+        <div class="flex flex-row gap-2 items-baseline" <%= tag.attributes(data: { balance_view_target: "current" }) if balance_view_toggle? %>>
+          <%= tag.p view_balance_display, class: "text-primary text-3xl font-medium truncate privacy-sensitive" %>
 
-        <% if converted_balance_display %>
-          <%= tag.p converted_balance_display, class: "text-sm font-medium text-secondary privacy-sensitive" %>
+          <% if converted_balance_display %>
+            <%= tag.p converted_balance_display, class: "text-sm font-medium text-secondary privacy-sensitive" %>
+          <% end %>
+        </div>
+
+        <% if balance_view_toggle? %>
+          <div class="flex flex-row gap-2 items-baseline" data-balance-view-target="projected" hidden>
+            <%= tag.p projected_balance_display, class: "text-primary text-3xl font-medium truncate privacy-sensitive" %>
+
+            <% if converted_projected_balance_display %>
+              <%= tag.p converted_projected_balance_display, class: "text-sm font-medium text-secondary privacy-sensitive" %>
+            <% end %>
+          </div>
         <% end %>
       </div>
     </div>
 
     <div class="flex items-center gap-2">
+      <% if balance_view_toggle? %>
+        <%= render DS::SegmentedControl.new(aria_label: t("UI.account.chart.balance_view.label")) do |control| %>
+          <% control.with_segment(t("UI.account.chart.balance_view.current"), active: true,
+                data: { balance_view_target: "segment", action: "balance-view#select", balance_view_mode_param: "current" }) %>
+          <% control.with_segment(t("UI.account.chart.balance_view.projected"),
+                data: { balance_view_target: "segment", action: "balance-view#select", balance_view_mode_param: "projected" }) %>
+        <% end %>
+      <% end %>
+
       <% if account.supports_trades? %>
         <%= form_with url: account_path(account), method: :get, data: { controller: "auto-submit-form" } do |form| %>
           <% chart_view_hidden_fields.each do |name, value| %>
