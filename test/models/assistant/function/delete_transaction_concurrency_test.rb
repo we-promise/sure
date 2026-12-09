@@ -33,7 +33,7 @@ class Assistant::Function::DeleteTransactionConcurrencyTest < ActiveSupport::Tes
   test "a confirm of the transfer waits until deleting one of its legs is done" do
     function = Assistant::Function::DeleteTransaction.new(users(:family_admin))
     params = { "id" => @inflow.entryable_id }
-    params["preview_token"] = function.call(params)[:preview_token]
+    params["preview_token"] = Assistant::Function::PreviewDeleteTransaction.new(users(:family_admin)).call(params)[:preview_token]
 
     locked = Queue.new
     release = Queue.new

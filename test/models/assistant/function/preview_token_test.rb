@@ -1,8 +1,8 @@
 require "test_helper"
 
 class Assistant::Function::PreviewTokenTest < ActiveSupport::TestCase
-  # A rule tool that confirms its own write with a preview, as a delete_rule
-  # would. It declares no token purpose of its own.
+  # A rule tool that confirms its own write with a preview tool, as a
+  # delete_rule would.
   class ConfirmRule < Assistant::Function
     include Assistant::Function::RuleSupport
 
@@ -12,7 +12,20 @@ class Assistant::Function::PreviewTokenTest < ActiveSupport::TestCase
 
     def call(params = {})
       rule = find_rule(params["rule_id"])
-      confirm_with_preview(params, rule, -> { { rule_id: rule.id } }, done_key: :done) { { success: true, done: true } }
+      confirm_with_preview(params, rule, -> { { rule_id: rule.id } }, preview_tool: PreviewConfirmRule.name) { { success: true, done: true } }
+    end
+  end
+
+  class PreviewConfirmRule < Assistant::Function
+    include Assistant::Function::RuleSupport
+
+    def self.name
+      "preview_confirm_rule"
+    end
+
+    def call(params = {})
+      rule = find_rule(params["rule_id"])
+      preview_result(rule, { rule_id: rule.id }, for_tool: ConfirmRule.name)
     end
   end
 
@@ -24,12 +37,21 @@ class Assistant::Function::PreviewTokenTest < ActiveSupport::TestCase
       actions_attributes: [ { action_type: "set_transaction_category", value: categories(:food_and_drink).id } ]
     )
     @tool = ConfirmRule.new(@user)
+    @preview = PreviewConfirmRule.new(@user)
   end
 
-  test "a rule tool accepts the token from its own preview" do
-    token = @tool.call("rule_id" => @rule.id)[:preview_token]
+  test "a rule tool accepts the token from its preview tool" do
+    token = @preview.call("rule_id" => @rule.id)[:preview_token]
 
     assert_equal true, @tool.call("rule_id" => @rule.id, "preview_token" => token)[:done]
+  end
+
+  test "without a token a rule tool answers preview_required and names its preview tool" do
+    result = @tool.call("rule_id" => @rule.id)
+
+    assert_equal "preview_required", result[:error]
+    assert_equal "preview_confirm_rule", result[:preview_tool]
+    assert_nil result[:preview_token]
   end
 
   test "a rule tool refuses a token minted for apply_rule" do
@@ -39,8 +61,8 @@ class Assistant::Function::PreviewTokenTest < ActiveSupport::TestCase
     assert_equal "preview_required", @tool.call("rule_id" => @rule.id, "preview_token" => token)[:error]
   end
 
-  test "apply_rule refuses a token another rule tool minted for itself" do
-    token = @tool.call("rule_id" => @rule.id)[:preview_token]
+  test "apply_rule refuses a token minted for another rule tool" do
+    token = @preview.call("rule_id" => @rule.id)[:preview_token]
 
     result = Assistant::Function::ApplyRule.new(@user).call("rule_id" => @rule.id, "preview_token" => token)
 

@@ -152,14 +152,14 @@ At the time of writing, `tools/list` includes:
 | `get_categories` | Categories with hierarchy and pagination |
 | `create_goal` | Create a savings goal linked to depository accounts |
 | `set_opening_balance` | Set a manual account's opening balance and the date it applies from, reporting whether the current balance changes. Supports `dry_run` |
-| `unmatch_transfer` | Unlink a confirmed or pending transfer (by either transaction's id) so a wrong match can be redone; rejects the pairing for auto-match by default and deletes the transfer's fee transactions. [Previews first](#deletes-preview-first) |
+| `preview_unmatch_transfer` / `unmatch_transfer` | Unlink a confirmed or pending transfer (by either transaction's id) so a wrong match can be redone; rejects the pairing for auto-match by default and deletes the transfer's fee transactions. [Previews first](#deletes-preview-first) |
 | `update_transfer` | Switch a confirmed transfer into an investment or crypto account between an investment contribution (counted as spending) and a plain transfer, e.g. when a brokerage or crypto account only converts currency. Supports `dry_run` |
 | `create_tag` / `update_tag` | Manage tags |
 | `create_category` / `update_category` | Manage categories: create, rename, recolor, move between parents |
-| `delete_category` | Delete a category, optionally moving its transactions to a replacement. [Previews first](#deletes-preview-first) |
+| `preview_delete_category` / `delete_category` | Delete a category, optionally moving its transactions to a replacement. [Previews first](#deletes-preview-first) |
 | `create_transaction` | Create a transaction on an account the user can write to; retries with the same `external_id` return the existing one |
 | `update_transaction` | Edit a transaction's metadata (name, notes, category, merchant, tags, investment activity label) |
-| `delete_transaction` | Permanently delete a transaction and its ledger entry. [Previews first](#deletes-preview-first) |
+| `preview_delete_transaction` / `delete_transaction` | Permanently delete a transaction and its ledger entry. [Previews first](#deletes-preview-first) |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |
 | `review_transfer` | Confirm or reject a pending auto-matched transfer |
@@ -182,7 +182,7 @@ Every tool in `tools/list` carries MCP [tool annotations](https://modelcontextpr
 
 | Tools | `readOnlyHint` | `destructiveHint` | `idempotentHint` |
 |-------|----------------|-------------------|------------------|
-| Reads (`get_*` except `get_budget`, `list_account_statements`, `search_family_files`, `preview_rule`) | `true` | | |
+| Reads (`get_*` except `get_budget`, `list_account_statements`, `search_family_files`, `preview_*`) | `true` | | |
 | Additions (`create_*`, `import_bank_statement`, `upload_account_statement`, `record_bill_payment`, `suggest_security_classification`, `get_budget`, which creates a month's budget the first time it is read) | `false` | `false` | `true` only for `import_bank_statement` (per `pdf_import_id`), `upload_account_statement`, `suggest_security_classification` and `get_budget` |
 | Changes and deletions (`update_*`, `delete_*`, `apply_rule`, `match_transfer`, `review_transfer`, `unmatch_transfer`, `set_opening_balance`, `record_valuation`) | `false` | `true` | `true` except `apply_rule` and `match_transfer` |
 
@@ -190,16 +190,18 @@ Every tool in `tools/list` carries MCP [tool annotations](https://modelcontextpr
 
 ### Deletes preview first
 
-`delete_transaction`, `delete_category` and `unmatch_transfer` take two calls, like `apply_rule`:
+`delete_transaction`, `delete_category` and `unmatch_transfer` change something only with a `preview_token` from their read-only preview tool, as `apply_rule` needs one from `preview_rule`:
 
-1. Call without `preview_token`. Nothing changes. The result has `deleted: false` (`unmatched: false` for `unmatch_transfer`), a `preview` of what would go and a `preview_token`. The preview is the transaction, with a split's children or, for a transfer leg, the transfer, its other leg and the fee transactions deleted with it; the category with its transaction count, replacement, subcategories, budget allocations and the recurring bills left uncategorized; or the transfer with the fee transactions it would delete and whether the pairing would be rejected. An entry in an account the caller cannot open shows only `account: "another account"`, and a category's bills are listed only where the caller can open their accounts (`uncategorized_bill_count` counts them all).
-2. Call again with the same arguments and that `preview_token` to make the change.
+1. Call `preview_delete_transaction`, `preview_delete_category` or `preview_unmatch_transfer` with the arguments the change will take. Nothing changes. The result has a `preview` of what would go and a `preview_token`. The preview is the transaction, with a split's children or, for a transfer leg, the transfer, its other leg and the fee transactions deleted with it; the category with its transaction count, replacement, subcategories, budget allocations and the recurring bills left uncategorized; or the transfer with the fee transactions it would delete and whether the pairing would be rejected. An entry in an account the caller cannot open shows only `account: "another account"`, and a category's bills are listed only where the caller can open their accounts (`uncategorized_bill_count` counts them all).
+2. Call the delete tool with the same arguments and that `preview_token` to make the change.
 
-The token is bound to the user, the record and what the preview showed, and expires after 30 minutes. A token for another record, user or tool, or an expired one, returns `preview_required`. The confirming call locks the record and rebuilds the preview before it writes; if that differs from what the token was issued for (a changed transaction, split or fee; for a category, also a different `replacement_id`, new transactions or bills in it; for a transfer, a different `reject` or a new fee), the call returns `preview_stale` with a fresh preview and token. In every one of these cases nothing changes.
+The preview tools carry `readOnlyHint`, and the delete tools `destructiveHint`, so a client that asks before destructive calls asks once, on the call that makes the change, and an "always allow" given to a preview tool does not cover the delete.
+
+The token is bound to the delete tool, the user, the record and what the preview showed, and expires after 30 minutes. A delete call without a token, or with one for another record, user or tool, or an expired one, returns `preview_required` with `preview_tool` naming the preview tool to call. The confirming call locks the record and rebuilds the preview before it writes; if that differs from what the token was issued for (a changed transaction, split or fee; for a category, also a different `replacement_id`, new transactions or bills in it; for a transfer, a different `reject` or a new fee), the call returns `preview_stale` with a fresh preview and a token for the same delete tool. In every one of these cases nothing changes.
 
 `delete_transaction` and `unmatch_transfer` refuse a transfer with `transfer_spans_unwritable_account` when one of its fee transactions is in an account the caller cannot write, since deleting a leg or unlinking deletes the fees. The web's transfer unlink refuses the same case.
 
-Clients written against the earlier one-call contract get a preview instead of the change until they pass the token. `unmatch_transfer` no longer takes `dry_run`: a call without a token is the preview.
+Clients written against the earlier one-call contract get `preview_required` instead of the change until they call the preview tool and pass its token. `unmatch_transfer` no longer takes `dry_run`: `preview_unmatch_transfer` is the preview.
 
 ### Preview Tools
 

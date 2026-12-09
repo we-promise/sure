@@ -1648,8 +1648,8 @@ too. Any other `LLM_JSON_MODE` applies to every feature.
 The assistant reads and changes user data through function calling (tool use),
 with the same tools as the [MCP server](mcp.md#available-tools), defined in
 `app/models/assistant/function/`. `delete_transaction`,
-`delete_category` and `unmatch_transfer` [preview before they
-change anything](mcp.md#deletes-preview-first) in the chat too.
+`delete_category` and `unmatch_transfer` need a token from their
+read-only [preview tool](mcp.md#deletes-preview-first) in the chat too.
 
 ### PDF import
 

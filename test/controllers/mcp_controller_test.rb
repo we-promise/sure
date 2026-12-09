@@ -464,6 +464,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
         assert_equal fn_class.new(@user).annotations.deep_stringify_keys, tools.dig(fn_class.name, "annotations"), fn_class.name
       end
       assert_equal true, tools.dig("get_accounts", "annotations", "readOnlyHint")
+      assert_equal true, tools.dig("preview_delete_transaction", "annotations", "readOnlyHint")
       assert_equal true, tools.dig("delete_transaction", "annotations", "destructiveHint")
       assert_equal false, tools.dig("create_transaction", "annotations", "destructiveHint")
     end
@@ -738,17 +739,24 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "tools/call delete_transaction previews first and deletes only with the preview token" do
+  test "tools/call delete_transaction deletes only with the token from preview_delete_transaction" do
     transaction = transactions(:one)
 
     with_mcp_env do
-      post "/mcp", params: jsonrpc_request("tools/call", { name: "delete_transaction", arguments: { id: transaction.id } }, id: 9).to_json,
+      post "/mcp", params: jsonrpc_request("tools/call", { name: "delete_transaction", arguments: { id: transaction.id } }, id: 8).to_json,
+           headers: mcp_headers(@token)
+
+      refused = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
+      assert_equal "preview_required", refused["error"]
+      assert_equal "preview_delete_transaction", refused["preview_tool"]
+      assert Transaction.exists?(transaction.id), "a call without preview_token deleted the transaction"
+
+      post "/mcp", params: jsonrpc_request("tools/call", { name: "preview_delete_transaction", arguments: { id: transaction.id } }, id: 9).to_json,
            headers: mcp_headers(@token)
 
       preview = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
-      assert_equal false, preview["deleted"]
       assert_equal transaction.id, preview.dig("preview", "id")
-      assert Transaction.exists?(transaction.id), "a call without preview_token deleted the transaction"
+      assert Transaction.exists?(transaction.id), "preview_delete_transaction deleted the transaction"
 
       post "/mcp", params: jsonrpc_request("tools/call", { name: "delete_transaction", arguments: { id: transaction.id, preview_token: preview["preview_token"] } }, id: 10).to_json,
            headers: mcp_headers(@token)
@@ -758,15 +766,17 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "tools/call rejects delete_category for a guest" do
+  test "tools/call rejects delete_category and its preview for a guest" do
     category = categories(:food_and_drink)
 
     with_guest_mcp_env do
-      post "/mcp", params: jsonrpc_request("tools/call", { name: "delete_category", arguments: { id: category.id } }, id: 11).to_json,
-           headers: mcp_headers(@token)
+      %w[preview_delete_category delete_category].each_with_index do |tool, i|
+        post "/mcp", params: jsonrpc_request("tools/call", { name: tool, arguments: { id: category.id } }, id: 11 + i).to_json,
+             headers: mcp_headers(@token)
 
-      assert_response :ok
-      assert_equal(-32602, JSON.parse(response.body).dig("error", "code"))
+        assert_response :ok
+        assert_equal(-32602, JSON.parse(response.body).dig("error", "code"), tool)
+      end
       assert Category.exists?(category.id)
     end
   end

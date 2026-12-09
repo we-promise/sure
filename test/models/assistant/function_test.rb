@@ -132,11 +132,28 @@ class Assistant::FunctionTest < ActiveSupport::TestCase
   test "deletes are destructive and idempotent, and a function without a declaration has no annotations" do
     user = users(:family_admin)
 
-    [ Assistant::Function::DeleteTransaction, Assistant::Function::DeleteCategory ].each do |function_class|
+    [ Assistant::Function::DeleteTransaction, Assistant::Function::DeleteCategory, Assistant::Function::UnmatchTransfer ].each do |function_class|
       assert_equal({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         function_class.new(user).annotations)
     end
     assert_nil @function.annotations
+  end
+
+  test "each delete has a registered read-only preview tool and requires its preview_token" do
+    user = users(:family_admin)
+    pairs = {
+      Assistant::Function::DeleteTransaction => Assistant::Function::PreviewDeleteTransaction,
+      Assistant::Function::DeleteCategory => Assistant::Function::PreviewDeleteCategory,
+      Assistant::Function::UnmatchTransfer => Assistant::Function::PreviewUnmatchTransfer
+    }
+
+    pairs.each do |delete_class, preview_class|
+      assert_includes Assistant.function_classes(user), preview_class
+      assert_equal({ readOnlyHint: true, openWorldHint: false }, preview_class.new(user).annotations, preview_class.name)
+      assert_includes delete_class.new(user).params_schema[:required], "preview_token", delete_class.name
+      assert_not_includes preview_class.new(user).params_schema[:properties].keys, :preview_token, preview_class.name
+      assert_equal delete_class.new(user).params_schema[:properties].except(:preview_token), preview_class.new(user).params_schema[:properties], preview_class.name
+    end
   end
 
   test "to_ai_time_series rounds to the currency's own precision" do

@@ -7,12 +7,14 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
   setup do
     @user = users(:family_admin)
     @function = Assistant::Function::UnmatchTransfer.new(@user)
+    @preview = Assistant::Function::PreviewUnmatchTransfer.new(@user)
     @transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:credit_card), amount: 250)
     @transfer.outflow_transaction.update!(kind: "cc_payment")
   end
 
-  test "is registered for the assistant and MCP" do
+  test "is registered for the assistant and MCP with its preview tool" do
     assert_includes Assistant.function_classes(@user), Assistant::Function::UnmatchTransfer
+    assert_includes Assistant.function_classes(@user), Assistant::Function::PreviewUnmatchTransfer
   end
 
   test "unmatches a confirmed transfer by either transaction and rejects the pairing" do
@@ -68,16 +70,16 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
     assert_includes result[:message], "Outflow kind is now cc_payment"
   end
 
-  test "without a preview_token it previews the unlink, fee deletions included, and changes nothing" do
+  test "preview_unmatch_transfer shows the unlink, fee deletions included, and changes nothing" do
     transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 100)
     fee = create_transaction(account: accounts(:depository), name: "Transfer fee", amount: 2).entryable
     transfer.fee_transactions << fee
 
     assert_no_difference [ "Transfer.count", "RejectedTransfer.count", "Transaction.count" ] do
-      result = @function.call("transfer_id" => transfer.id)
+      result = @preview.call("transfer_id" => transfer.id)
 
       assert result[:success]
-      assert_equal false, result[:unmatched]
+      assert_not result.key?(:unmatched)
       assert_equal transfer.id, result[:preview][:transfer][:id]
       assert_equal true, result[:preview][:reject]
       assert_equal [ fee.id ], result[:preview][:transfer][:deleted_fee_transactions].map { |t| t[:id] }
@@ -85,29 +87,33 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
     end
   end
 
-  test "a dry_run call only previews" do
+  test "without a preview_token it changes nothing and points to preview_unmatch_transfer, dry_run or not" do
     assert_no_difference [ "Transfer.count", "RejectedTransfer.count" ] do
-      result = @function.call("transfer_id" => @transfer.id, "dry_run" => true)
+      [ {}, { "dry_run" => true } ].each do |extra|
+        result = @function.call({ "transfer_id" => @transfer.id }.merge(extra))
 
-      assert_equal false, result[:unmatched]
-      assert result[:preview_token].present?
+        assert_equal false, result[:success]
+        assert_equal "preview_required", result[:error]
+        assert_equal "preview_unmatch_transfer", result[:preview_tool]
+        assert_nil result[:preview_token]
+      end
     end
     assert_equal "cc_payment", @transfer.outflow_transaction.reload.kind
   end
 
   test "refuses a forged token, another transfer's token, another user's token, another tool's token and an expired one" do
     other = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 75)
-    other_token = @function.call("transfer_id" => other.id)[:preview_token]
-    foreign_token = Assistant::Function::UnmatchTransfer.new(users(:family_member)).tap { |f| f.stubs(:find_transfer).returns(@transfer) }
+    other_token = @preview.call("transfer_id" => other.id)[:preview_token]
+    foreign_token = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)).tap { |f| f.stubs(:find_transfer).returns(@transfer) }
       .call("transfer_id" => @transfer.id)[:preview_token]
-    delete_token = Assistant::Function::DeleteTransaction.new(@user).call("id" => @transfer.inflow_transaction_id)[:preview_token]
+    delete_token = Assistant::Function::PreviewDeleteTransaction.new(@user).call("id" => @transfer.inflow_transaction_id)[:preview_token]
     assert [ other_token, foreign_token, delete_token ].all?(&:present?)
 
     [ "forged", other_token, foreign_token, delete_token ].each do |token|
       assert_equal "preview_required", @function.call("transfer_id" => @transfer.id, "preview_token" => token)[:error]
     end
 
-    token = @function.call("transfer_id" => @transfer.id)[:preview_token]
+    token = @preview.call("transfer_id" => @transfer.id)[:preview_token]
     travel Assistant::Function::PreviewToken::PREVIEW_TOKEN_TTL + 1.minute do
       assert_equal "preview_required", @function.call("transfer_id" => @transfer.id, "preview_token" => token)[:error]
     end
@@ -115,12 +121,12 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
   end
 
   test "refuses a token previewed with another reject choice or before a fee was attached" do
-    token = @function.call("transfer_id" => @transfer.id, "reject" => false)[:preview_token]
+    token = @preview.call("transfer_id" => @transfer.id, "reject" => false)[:preview_token]
     result = @function.call("transfer_id" => @transfer.id, "preview_token" => token)
     assert_equal "preview_stale", result[:error]
     assert_equal true, result[:preview][:reject]
 
-    token = @function.call("transfer_id" => @transfer.id)[:preview_token]
+    token = @preview.call("transfer_id" => @transfer.id)[:preview_token]
     @transfer.fee_transactions << create_transaction(account: accounts(:depository), name: "Late fee", amount: 3).entryable
     result = @function.call("transfer_id" => @transfer.id, "preview_token" => token)
     assert_equal "preview_stale", result[:error]
@@ -130,7 +136,7 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
   end
 
   test "refuses a token when a fee is attached after the token was checked" do
-    token = @function.call("transfer_id" => @transfer.id)[:preview_token]
+    token = @preview.call("transfer_id" => @transfer.id)[:preview_token]
     change_after_token_check(@function) do
       @transfer.fee_transactions << create_transaction(account: accounts(:depository), name: "Late fee", amount: 3).entryable
     end
@@ -169,21 +175,26 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
   end
 
   test "requires exactly one of transaction_id or transfer_id" do
-    assert_equal "invalid_arguments", @function.call({})[:error]
-    assert_equal "invalid_arguments", @function.call("transfer_id" => @transfer.id, "transaction_id" => @transfer.inflow_transaction_id)[:error]
+    [ @function, @preview ].each do |function|
+      assert_equal "invalid_arguments", function.call({})[:error]
+      assert_equal "invalid_arguments", function.call("transfer_id" => @transfer.id, "transaction_id" => @transfer.inflow_transaction_id)[:error]
+    end
   end
 
   test "returns not_found for a transaction that is not in a transfer" do
-    result = @function.call("transaction_id" => transactions(:one).id)
-
-    assert_equal "not_found", result[:error]
+    [ @function, @preview ].each do |function|
+      assert_equal "not_found", function.call("transaction_id" => transactions(:one).id)[:error]
+    end
   end
 
   test "returns not_found unless both accounts are writable" do
     # family_member has a read-only share of the credit card
-    result = Assistant::Function::UnmatchTransfer.new(users(:family_member)).call("transfer_id" => @transfer.id)
+    [ Assistant::Function::UnmatchTransfer, Assistant::Function::PreviewUnmatchTransfer ].each do |function_class|
+      result = function_class.new(users(:family_member)).call("transfer_id" => @transfer.id)
 
-    assert_equal "not_found", result[:error]
+      assert_equal "not_found", result[:error]
+      assert_nil result[:preview_token]
+    end
     assert Transfer.exists?(@transfer.id)
   end
 
@@ -195,11 +206,13 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
     fee = create_transaction(account: accounts(:credit_card), name: "Card fee", amount: 2).entryable
     transfer.fee_transactions << fee
 
-    result = Assistant::Function::UnmatchTransfer.new(users(:family_member)).call("transfer_id" => transfer.id)
+    [ Assistant::Function::UnmatchTransfer, Assistant::Function::PreviewUnmatchTransfer ].each do |function_class|
+      result = function_class.new(users(:family_member)).call("transfer_id" => transfer.id)
 
-    assert_equal "transfer_spans_unwritable_account", result[:error]
-    assert_nil result[:preview]
-    assert_not_includes result.to_json, "Card fee"
+      assert_equal "transfer_spans_unwritable_account", result[:error]
+      assert_nil result[:preview]
+      assert_not_includes result.to_json, "Card fee"
+    end
     assert Transaction.exists?(fee.id)
   end
 
@@ -211,7 +224,7 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
     share = accounts(:connected).account_shares.create!(user: users(:family_member), permission: "full_control")
     function = Assistant::Function::UnmatchTransfer.new(users(:family_member))
     params = { "transfer_id" => transfer.id }
-    token = function.call(params)[:preview_token]
+    token = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)).call(params)[:preview_token]
     assert token.present?
 
     # A downgrade to read-only leaves the preview unchanged.
@@ -226,24 +239,25 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
   test "rechecks write access under the lock" do
     # As if the lookup had passed before the read-only share took effect.
     function = Assistant::Function::UnmatchTransfer.new(users(:family_member))
-    function.stubs(:find_transfer).returns(@transfer)
+    preview = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member))
+    [ function, preview ].each { |f| f.stubs(:find_transfer).returns(@transfer) }
 
-    result = unmatch({ "transfer_id" => @transfer.id }, function)
+    result = unmatch({ "transfer_id" => @transfer.id }, function, preview)
 
     assert_equal "not_found", result[:error]
     assert Transfer.exists?(@transfer.id)
   end
 
   test "returns not_found for another family's user" do
-    result = Assistant::Function::UnmatchTransfer.new(users(:empty)).call("transfer_id" => @transfer.id)
-
-    assert_equal "not_found", result[:error]
+    [ Assistant::Function::UnmatchTransfer, Assistant::Function::PreviewUnmatchTransfer ].each do |function_class|
+      assert_equal "not_found", function_class.new(users(:empty)).call("transfer_id" => @transfer.id)[:error]
+    end
     assert Transfer.exists?(@transfer.id)
   end
 
   private
-    def unmatch(params, function = @function)
-      token = function.call(params)[:preview_token]
+    def unmatch(params, function = @function, preview = @preview)
+      token = preview.call(params)[:preview_token]
       assert token.present?, "the preview issued no token"
       function.call(params.merge("preview_token" => token))
     end

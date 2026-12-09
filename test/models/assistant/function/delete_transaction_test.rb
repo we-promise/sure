@@ -8,28 +8,41 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     @user = users(:family_admin)
     @transaction = transactions(:one)
     @function = Assistant::Function::DeleteTransaction.new(@user)
+    @preview = Assistant::Function::PreviewDeleteTransaction.new(@user)
   end
 
-  test "without a preview_token it previews the deletion and deletes nothing" do
+  test "preview_delete_transaction shows the deletion, issues a token and writes nothing" do
     entry = @transaction.entry
 
-    result = @function.call("id" => @transaction.id)
+    result = assert_no_difference [ "Entry.count", "Transaction.count", "Transfer.count" ] do
+      @preview.call("id" => @transaction.id)
+    end
 
     assert_equal true, result[:success]
-    assert_equal false, result[:deleted]
+    assert_not result.key?(:deleted)
     assert_equal @transaction.id, result[:preview][:id]
     assert_equal entry.id, result[:preview][:entry_id]
     assert_equal entry.account.name, result[:preview][:account]
     assert_equal entry.amount.to_s, result[:preview][:amount]
     assert result[:preview_token].present?
+    assert_equal entry.updated_at, entry.reload.updated_at
+  end
+
+  test "without a preview_token it deletes nothing and points to preview_delete_transaction" do
+    result = @function.call("id" => @transaction.id)
+
+    assert_equal false, result[:success]
+    assert_equal "preview_required", result[:error]
+    assert_equal "preview_delete_transaction", result[:preview_tool]
+    assert_includes result[:message], "preview_delete_transaction"
+    assert_nil result[:preview_token]
     assert Transaction.exists?(@transaction.id)
-    assert Entry.exists?(entry.id)
   end
 
   test "deletes a transaction and its ledger entry with the token from its preview" do
     entry_id = @transaction.entry.id
 
-    result = delete_with_preview(@function, "id" => @transaction.id)
+    result = delete_with_preview("id" => @transaction.id)
 
     assert_equal true, result[:success]
     assert_equal true, result[:deleted]
@@ -41,13 +54,19 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     assert_nil Entry.find_by(id: entry_id)
   end
 
-  test "refuses a forged token, another transaction's token and another tool's token" do
+  test "refuses a forged token, another transaction's token and the tokens issued for other tools" do
     other = transactions(:transfer_out)
-    other_token = @function.call("id" => other.id)[:preview_token]
+    other_token = @preview.call("id" => other.id)[:preview_token]
     assert other_token.present?
 
-    category_token = Assistant::Function::DeleteCategory.new(@user).call("id" => categories(:food_and_drink).id)[:preview_token]
+    category_token = Assistant::Function::PreviewDeleteCategory.new(@user).call("id" => categories(:food_and_drink).id)[:preview_token]
     assert category_token.present?
+
+    # Issued for this transaction, but for unmatch_transfer.
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 100)
+    unmatch_token = Assistant::Function::PreviewUnmatchTransfer.new(@user).call("transaction_id" => transfer.outflow_transaction.id)[:preview_token]
+    assert unmatch_token.present?
+    assert_equal "preview_required", @function.call("id" => transfer.outflow_transaction.id, "preview_token" => unmatch_token)[:error]
 
     [ "forged", other_token, category_token ].each do |token|
       result = @function.call("id" => @transaction.id, "preview_token" => token)
@@ -59,7 +78,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   end
 
   test "refuses a token issued to another user, including one from another family" do
-    member_token = Assistant::Function::DeleteTransaction.new(users(:family_member)).call("id" => @transaction.id)[:preview_token]
+    member_token = Assistant::Function::PreviewDeleteTransaction.new(users(:family_member)).call("id" => @transaction.id)[:preview_token]
     assert member_token.present?, "family_member has full control of the account, so its preview issues a token"
 
     josh = users(:josh)
@@ -67,7 +86,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
       name: "Foreign checking", balance: 0, currency: "USD", accountable: Depository.new, owner: josh
     )
     foreign = create_transaction(account: foreign_account, name: "Foreign").entryable
-    foreign_token = Assistant::Function::DeleteTransaction.new(josh).call("id" => foreign.id)[:preview_token]
+    foreign_token = Assistant::Function::PreviewDeleteTransaction.new(josh).call("id" => foreign.id)[:preview_token]
     assert foreign_token.present?
 
     [ member_token, foreign_token ].each do |token|
@@ -79,7 +98,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   end
 
   test "refuses an expired token" do
-    token = @function.call("id" => @transaction.id)[:preview_token]
+    token = @preview.call("id" => @transaction.id)[:preview_token]
 
     travel Assistant::Function::PreviewToken::PREVIEW_TOKEN_TTL + 1.minute do
       assert_equal "preview_required", @function.call("id" => @transaction.id, "preview_token" => token)[:error]
@@ -88,7 +107,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   end
 
   test "refuses a token once the transaction changed, and returns a fresh preview" do
-    token = @function.call("id" => @transaction.id)[:preview_token]
+    token = @preview.call("id" => @transaction.id)[:preview_token]
     @transaction.entry.update!(amount: @transaction.entry.amount + 100)
 
     result = @function.call("id" => @transaction.id, "preview_token" => token)
@@ -103,7 +122,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   end
 
   test "refuses a token once the transaction changed after the token was checked" do
-    token = @function.call("id" => @transaction.id)[:preview_token]
+    token = @preview.call("id" => @transaction.id)[:preview_token]
     change_after_token_check(@function) { @transaction.entry.update!(amount: @transaction.entry.amount + 100) }
 
     result = @function.call("id" => @transaction.id, "preview_token" => token)
@@ -117,7 +136,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     children = entry.split!([ { name: "Food", amount: 70, category_id: nil }, { name: "Home", amount: 30, category_id: nil } ])
     params = { "id" => entry.transaction.id }
 
-    preview = @function.call(params)
+    preview = @preview.call(params)
     assert_equal children.map(&:id), preview[:preview][:split_children].map { |child| child[:entry_id] }
     assert_equal %w[70.0 30.0], preview[:preview][:split_children].map { |child| child[:amount] }
 
@@ -127,7 +146,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     assert_equal "preview_stale", result[:error]
     assert_equal %w[60.0 40.0], result[:preview][:split_children].map { |child| child[:amount] }
     assert Entry.exists?(entry.id)
-    assert_equal true, delete_with_preview(@function, params)[:deleted]
+    assert_equal true, delete_with_preview(params)[:deleted]
   end
 
   test "a transfer leg's preview shows the transfer and the fees it deletes, and a fee added since refuses the token" do
@@ -136,7 +155,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     transfer.fee_transactions << fee
     params = { "id" => transfer.outflow_transaction.id }
 
-    preview = @function.call(params)
+    preview = @preview.call(params)
     assert_equal transfer.id, preview[:preview][:transfer][:id]
     assert_equal transfer.inflow_transaction.id, preview[:preview][:transfer][:counterpart][:id]
     assert_equal [ fee.id ], preview[:preview][:transfer][:deleted_fee_transactions].map { |t| t[:id] }
@@ -156,7 +175,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     member = Assistant::Function::DeleteTransaction.new(users(:family_member))
     params = { "id" => transfer.outflow_transaction.id }
 
-    preview = member.call(params)
+    preview = member_preview.call(params)
 
     assert_equal({ account: "another account" }, preview[:preview][:transfer][:counterpart])
     assert_not_includes preview.to_json, hidden.name
@@ -170,9 +189,8 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
 
   test "a preview names a hidden account in English whatever the locale" do
     transfer = create_transfer(from_account: accounts(:depository), to_account: hidden_account, amount: 100)
-    member = Assistant::Function::DeleteTransaction.new(users(:family_member))
 
-    preview = I18n.with_locale(:de) { member.call("id" => transfer.outflow_transaction.id) }
+    preview = I18n.with_locale(:de) { member_preview.call("id" => transfer.outflow_transaction.id) }
 
     assert_equal({ account: "another account" }, preview[:preview][:transfer][:counterpart])
   end
@@ -182,7 +200,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     member = Assistant::Function::DeleteTransaction.new(users(:family_member))
     params = { "id" => transfer.outflow_transaction.id }
 
-    preview = member.call(params)
+    preview = member_preview.call(params)
 
     assert_equal [ "Transfer fee — Transfer to another account" ], preview[:preview][:transfer][:deleted_fee_transactions].map { |t| t[:name] }
     assert_not_includes preview.to_json, "Hidden Savings"
@@ -199,10 +217,9 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     transfer.outflow_transaction.entry.update!(name: "Brokerage top-up")
     member = Assistant::Function::DeleteTransaction.new(users(:family_member))
     params = { "id" => transfer.outflow_transaction.id }
-    preview = member.call(params)
+    preview = member_preview.call(params)
     assert_equal transfer.inflow_transaction.id, preview[:preview][:transfer][:counterpart][:id]
 
-    # The same instance confirms, as in one chat response.
     change_after_token_check(member) { share.destroy! }
     result = member.call(params.merge("preview_token" => preview[:preview_token]))
 
@@ -221,12 +238,14 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
       fee = create_transaction(account: other, name: "Incoming fee", amount: 2).entryable
       transfer.fee_transactions << fee
 
-      result = member.call("id" => transfer.outflow_transaction.id)
+      [ member, member_preview ].each do |function|
+        result = function.call("id" => transfer.outflow_transaction.id)
 
-      assert_equal false, result[:success]
-      assert_equal "transfer_spans_unwritable_account", result[:error]
-      assert_nil result[:preview_token]
-      assert_not_includes result.to_json, other.name
+        assert_equal false, result[:success]
+        assert_equal "transfer_spans_unwritable_account", result[:error]
+        assert_nil result[:preview_token]
+        assert_not_includes result.to_json, other.name
+      end
       assert Transfer.exists?(transfer.id)
       assert Transaction.exists?(fee.id)
     end
@@ -238,7 +257,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     transfer.outflow_transaction.entry.update!(name: "Savings top-up")
     member = Assistant::Function::DeleteTransaction.new(users(:family_member))
     params = { "id" => transfer.outflow_transaction.id }
-    token = member.call(params)[:preview_token]
+    token = member_preview.call(params)[:preview_token]
 
     change_after_token_check(member) do
       transfer.fee_transactions << create_transaction(account: hidden, name: "Hidden fee", amount: 2).entryable
@@ -262,7 +281,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     accounts(:investment).account_shares.create!(user: users(:family_member), permission: "full_control")
     member = Assistant::Function::DeleteTransaction.new(users(:family_member))
     params = { "id" => transfer.outflow_transaction.id }
-    token = member.call(params)[:preview_token]
+    token = member_preview.call(params)[:preview_token]
     assert token.present?
 
     # A downgrade to read-only leaves the preview unchanged.
@@ -274,7 +293,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   end
 
   test "a transaction outside splits and transfers previews neither" do
-    preview = @function.call("id" => @transaction.id)[:preview]
+    preview = @preview.call("id" => @transaction.id)[:preview]
 
     refute preview.key?(:split_children)
     refute preview.key?(:transfer)
@@ -301,25 +320,27 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
 
   test "does not let read-only collaborators preview or delete transactions" do
     transaction = transactions(:transfer_in)
-    function = Assistant::Function::DeleteTransaction.new(users(:family_member))
 
-    result = function.call("id" => transaction.id)
+    [ Assistant::Function::DeleteTransaction, Assistant::Function::PreviewDeleteTransaction ].each do |function_class|
+      result = function_class.new(users(:family_member)).call("id" => transaction.id)
 
-    assert_equal false, result[:success]
-    assert_equal "not_found", result[:error]
-    assert_nil result[:preview_token]
+      assert_equal false, result[:success]
+      assert_equal "not_found", result[:error]
+      assert_nil result[:preview_token]
+    end
     assert Transaction.exists?(transaction.id)
   end
 
   test "does not let a guest preview or delete a transaction in an account shared read-only" do
     account = @transaction.entry.account
     account.account_shares.create!(user: family_guest, permission: "read_only")
-    function = Assistant::Function::DeleteTransaction.new(family_guest)
 
-    result = function.call("id" => @transaction.id)
+    [ Assistant::Function::DeleteTransaction, Assistant::Function::PreviewDeleteTransaction ].each do |function_class|
+      result = function_class.new(family_guest).call("id" => @transaction.id)
 
-    assert_equal "not_found", result[:error]
-    assert_nil result[:preview_token]
+      assert_equal "not_found", result[:error]
+      assert_nil result[:preview_token]
+    end
     assert Transaction.exists?(@transaction.id)
   end
 
@@ -339,10 +360,12 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   test "rejects previewing or deleting a split child transaction" do
     Entry.any_instance.stubs(:split_child?).returns(true)
 
-    result = @function.call("id" => @transaction.id)
+    [ @function, @preview ].each do |function|
+      result = function.call("id" => @transaction.id)
 
-    assert_equal false, result[:success]
-    assert_equal "split_child", result[:error]
+      assert_equal false, result[:success]
+      assert_equal "split_child", result[:error]
+    end
     assert Transaction.exists?(@transaction.id)
   end
 
@@ -351,10 +374,12 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
     transfer = link_split_part_to_loan(part)
 
-    result = @function.call("id" => parent.transaction.id)
+    [ @function, @preview ].each do |function|
+      result = function.call("id" => parent.transaction.id)
 
-    assert_equal false, result[:success]
-    assert_equal "split_part_transferred", result[:error]
+      assert_equal false, result[:success]
+      assert_equal "split_part_transferred", result[:error]
+    end
     assert Entry.exists?(parent.id)
     assert Transfer.exists?(transfer.id)
   end
@@ -362,7 +387,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   test "refuses confirming a split delete when a part is linked as a transfer between the check and the lock" do
     parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
     part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
-    token = @function.call("id" => parent.transaction.id)[:preview_token]
+    token = @preview.call("id" => parent.transaction.id)[:preview_token]
     transfer = link_split_part_to_loan(part)
     # The unlocked check runs first and misses the transfer; the one under the split lock sees it.
     Entry.any_instance.stubs(:split_part_transferred?).returns(false).then.returns(true)
@@ -376,7 +401,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   end
 
   test "returns delete_aborted when a before_destroy guard aborts the destroy" do
-    token = @function.call("id" => @transaction.id)[:preview_token]
+    token = @preview.call("id" => @transaction.id)[:preview_token]
     Entry.any_instance.stubs(:destroy!).raises(ActiveRecord::RecordNotDestroyed)
 
     result = @function.call("id" => @transaction.id, "preview_token" => token)
@@ -389,7 +414,7 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
   test "reports deleted with a warning when the post-delete sync fails to enqueue" do
     # The transaction is already destroyed by the time sync_account_later runs,
     # so an enqueue failure must not be reported as a failed deletion.
-    token = @function.call("id" => @transaction.id)[:preview_token]
+    token = @preview.call("id" => @transaction.id)[:preview_token]
     Entry.any_instance.stubs(:destroy!)
     Entry.any_instance.stubs(:sync_account_later).raises(StandardError, "job backend unavailable")
 
@@ -407,9 +432,13 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
       )
     end
 
-    def delete_with_preview(function, params)
-      token = function.call(params)[:preview_token]
+    def member_preview
+      Assistant::Function::PreviewDeleteTransaction.new(users(:family_member))
+    end
+
+    def delete_with_preview(params)
+      token = @preview.call(params)[:preview_token]
       assert token.present?, "the preview issued no token"
-      function.call(params.merge("preview_token" => token))
+      @function.call(params.merge("preview_token" => token))
     end
 end

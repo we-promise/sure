@@ -9,23 +9,37 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
     @family = @user.family
     @category = categories(:food_and_drink)
     @fn = Assistant::Function::DeleteCategory.new(@user)
+    @preview = Assistant::Function::PreviewDeleteCategory.new(@user)
   end
 
-  test "without a preview_token it previews the deletion and deletes nothing" do
+  test "preview_delete_category shows the deletion, issues a token and writes nothing" do
     transaction = transactions(:one)
     replacement = categories(:income)
 
-    result = @fn.call("id" => @category.id, "replacement_id" => replacement.id)
+    result = assert_no_difference [ "Category.count", "BudgetCategory.count" ] do
+      @preview.call("id" => @category.id, "replacement_id" => replacement.id)
+    end
 
     assert_equal true, result[:success]
-    assert_equal false, result[:deleted]
+    assert_not result.key?(:deleted)
     assert_equal @category.name, result[:preview][:category][:name]
     assert_equal @category.transactions.count, result[:preview][:transaction_count]
     assert_equal replacement.name, result[:preview][:replacement][:name]
     assert_includes result[:preview][:subcategories], categories(:subcategory).name
     assert result[:preview_token].present?
-    assert Category.exists?(@category.id)
     assert_equal @category, transaction.reload.category
+    assert_equal categories(:subcategory).parent_id, @category.id
+  end
+
+  test "without a preview_token it deletes nothing and points to preview_delete_category" do
+    result = @fn.call("id" => @category.id)
+
+    assert_equal false, result[:success]
+    assert_equal "preview_required", result[:error]
+    assert_equal "preview_delete_category", result[:preview_tool]
+    assert_includes result[:message], "preview_delete_category"
+    assert Category.exists?(@category.id)
+    assert_equal @category, transactions(:one).reload.category
   end
 
   test "deletes category and uncategorizes its transactions with the token from its preview" do
@@ -60,7 +74,7 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
   end
 
   test "refuses a token previewed for another replacement" do
-    token = @fn.call("id" => @category.id)[:preview_token]
+    token = @preview.call("id" => @category.id)[:preview_token]
 
     result = @fn.call("id" => @category.id, "replacement_id" => categories(:income).id, "preview_token" => token)
 
@@ -70,7 +84,7 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
   end
 
   test "refuses a token once the category gained transactions, and returns a fresh preview" do
-    token = @fn.call("id" => @category.id)[:preview_token]
+    token = @preview.call("id" => @category.id)[:preview_token]
     create_transaction(name: "Late arrival", category: @category)
 
     result = @fn.call("id" => @category.id, "preview_token" => token)
@@ -81,7 +95,7 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
   end
 
   test "refuses a token once the category gained transactions after the token was checked" do
-    token = @fn.call("id" => @category.id)[:preview_token]
+    token = @preview.call("id" => @category.id)[:preview_token]
     change_after_token_check(@fn) { create_transaction(name: "Late arrival", category: @category) }
 
     result = @fn.call("id" => @category.id, "preview_token" => token)
@@ -92,7 +106,7 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
 
   test "previews the recurring bills it leaves uncategorized, and a bill added since refuses the token" do
     recurring_transactions(:netflix_subscription).update!(category: @category)
-    token = @fn.call("id" => @category.id, "replacement_id" => categories(:income).id).then do |result|
+    token = @preview.call("id" => @category.id, "replacement_id" => categories(:income).id).then do |result|
       assert_equal [ recurring_transactions(:netflix_subscription).id ], result[:preview][:uncategorized_bills].map { |bill| bill[:id] }
       result[:preview_token]
     end
@@ -114,24 +128,24 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
       last_occurrence_date: 1.month.ago.to_date, next_expected_date: 5.days.from_now.to_date
     )
 
-    preview = Assistant::Function::DeleteCategory.new(users(:family_member)).call("id" => @category.id)[:preview]
+    preview = Assistant::Function::PreviewDeleteCategory.new(users(:family_member)).call("id" => @category.id)[:preview]
 
     assert_equal [ recurring_transactions(:netflix_subscription).id ], preview[:uncategorized_bills].map { |bill| bill[:id] }
     assert_equal 2, preview[:uncategorized_bill_count]
     assert_not_includes preview.to_json, "Secret rent"
   end
 
-  test "refuses a forged token, another category's token, another user's token and an expired one" do
-    other_token = @fn.call("id" => categories(:income).id)[:preview_token]
-    member_token = Assistant::Function::DeleteCategory.new(users(:family_member)).call("id" => @category.id)[:preview_token]
-    transaction_token = Assistant::Function::DeleteTransaction.new(@user).call("id" => transactions(:one).id)[:preview_token]
+  test "refuses a forged token, another category's token, another user's token, another tool's token and an expired one" do
+    other_token = @preview.call("id" => categories(:income).id)[:preview_token]
+    member_token = Assistant::Function::PreviewDeleteCategory.new(users(:family_member)).call("id" => @category.id)[:preview_token]
+    transaction_token = Assistant::Function::PreviewDeleteTransaction.new(@user).call("id" => transactions(:one).id)[:preview_token]
     assert [ other_token, member_token, transaction_token ].all?(&:present?)
 
     [ "forged", other_token, member_token, transaction_token ].each do |token|
       assert_equal "preview_required", @fn.call("id" => @category.id, "preview_token" => token)[:error]
     end
 
-    token = @fn.call("id" => @category.id)[:preview_token]
+    token = @preview.call("id" => @category.id)[:preview_token]
     travel Assistant::Function::PreviewToken::PREVIEW_TOKEN_TTL + 1.minute do
       assert_equal "preview_required", @fn.call("id" => @category.id, "preview_token" => token)[:error]
     end
@@ -146,8 +160,8 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
   end
 
   test "blank replacement_id is rejected instead of uncategorizing" do
-    [ "", "   " ].each do |blank|
-      result = @fn.call("id" => @category.id, "replacement_id" => blank)
+    [ "", "   " ].product([ @fn, @preview ]).each do |blank, function|
+      result = function.call("id" => @category.id, "replacement_id" => blank)
 
       assert_equal "replacement_not_found", result[:error]
     end
@@ -164,9 +178,9 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
   end
 
   test "soft error when replacement is the category itself" do
-    result = @fn.call("id" => @category.id, "replacement_id" => @category.id)
-
-    assert_equal "invalid_replacement", result[:error]
+    [ @fn, @preview ].each do |function|
+      assert_equal "invalid_replacement", function.call("id" => @category.id, "replacement_id" => @category.id)[:error]
+    end
     assert Category.exists?(@category.id)
   end
 
@@ -174,15 +188,17 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
     other_family = Family.create!(name: "Other", currency: "USD", locale: "en", country: "US", timezone: "UTC")
     other_cat = other_family.categories.create!(name: "Foreign", color: "#e99537", lucide_icon: "shapes")
 
-    assert_equal "not_found", @fn.call("id" => other_cat.id)[:error]
-    assert_equal "replacement_not_found", @fn.call("id" => @category.id, "replacement_id" => other_cat.id)[:error]
+    [ @fn, @preview ].each do |function|
+      assert_equal "not_found", function.call("id" => other_cat.id)[:error]
+      assert_equal "replacement_not_found", function.call("id" => @category.id, "replacement_id" => other_cat.id)[:error]
+    end
     assert Category.exists?(other_cat.id)
     assert Category.exists?(@category.id)
   end
 
   private
     def delete_with_preview(params)
-      token = @fn.call(params)[:preview_token]
+      token = @preview.call(params)[:preview_token]
       assert token.present?, "the preview issued no token"
       @fn.call(params.merge("preview_token" => token))
     end

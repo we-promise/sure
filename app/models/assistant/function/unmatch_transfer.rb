@@ -14,12 +14,10 @@
 # Transfer fee transactions belong to the transfer and are deleted with it, as
 # in the UI; the result lists them and the affected accounts are resynced.
 #
-# Preview first: a call without preview_token changes nothing and returns
-# what would be undone, fee deletions included, plus a token; only a call with
-# that token unlinks (see PreviewToken).
+# It unlinks only with the preview_token from preview_unmatch_transfer (see
+# UnmatchTransferSupport and PreviewToken).
 class Assistant::Function::UnmatchTransfer < Assistant::Function
-  include Assistant::Function::TransferSupport
-  include Assistant::Function::PreviewToken
+  include Assistant::Function::UnmatchTransferSupport
 
   annotate :destructive, idempotent: true
 
@@ -44,12 +42,12 @@ class Assistant::Function::UnmatchTransfer < Assistant::Function
         auto-match won't suggest it again; pass reject: false to only unlink.
         Fee transactions attached to the transfer are deleted with it.
 
-        Always two calls. First call it without preview_token: nothing
-        changes, and it returns the transfer, the fee transactions it would
-        delete and a preview_token. Show that to the user, and only once they
-        confirm call it again with the same arguments and that preview_token.
-        The token expires after #{Assistant::Function::PreviewToken::PREVIEW_TOKEN_TTL.inspect} and is refused if the
-        transfer, its fees or reject changed since the preview.
+        Requires preview_token from preview_unmatch_transfer with the same
+        arguments. Show the user that preview and call this only once they
+        confirm. The token expires after
+        #{Assistant::Function::PreviewToken::PREVIEW_TOKEN_TTL.inspect}; if the transfer, its fees or reject changed
+        since the preview, nothing changes and a fresh preview with a new
+        token is returned.
       INSTRUCTIONS
     end
   end
@@ -60,39 +58,25 @@ class Assistant::Function::UnmatchTransfer < Assistant::Function
 
   def params_schema
     build_schema(
+      required: %w[preview_token],
       properties: {
-        transaction_id: {
-          type: "string",
-          description: "ID of either transaction in the transfer, from get_transactions. Omit when passing transfer_id."
-        },
-        transfer_id: {
-          type: "string",
-          description: "Transfer ID. Omit when passing transaction_id."
-        },
-        reject: {
-          type: "boolean",
-          description: "Also stop auto-match from suggesting this pairing again. Defaults to true."
-        },
-        preview_token: {
-          type: "string",
-          description: "preview_token from the preview call with the same arguments. Omit it to preview; nothing changes without it."
-        }
+        **transfer_properties,
+        preview_token: preview_token_property(Assistant::Function::PreviewUnmatchTransfer.name)
       }
     )
   end
 
   def call(params = {})
-    transfer = lookup_transfer(params)
-    return transfer if transfer.is_a?(Hash)
-    return unwritable_fee_error if unwritable_fees?(transfer)
+    subject = transfer_to_unmatch(params)
+    return subject if subject.is_a?(Hash)
 
-    # Only an explicit false skips the rejection; null counts as omitted.
-    reject = params["reject"].nil? || ActiveModel::Type::Boolean.new.cast(params["reject"])
-
+    transfer, reject = subject
     # The confirmation locks the transfer and rebuilds this preview before it
     # unlinks, so a fee attached since the preview refuses the token.
-    preview = -> { { reject: reject, transfer: serialize_transfer(transfer) } }
-    result = confirm_with_preview(params, transfer, preview, done_key: :unmatched) do |confirmed|
+    result = confirm_with_preview(
+      params, transfer, -> { preview(transfer, reject) },
+      preview_tool: Assistant::Function::PreviewUnmatchTransfer.name
+    ) do |confirmed|
       unmatch(transfer, reject, confirmed[:transfer])
     end
     result[:unmatched] ? report_unmatch(result) : result
@@ -135,31 +119,5 @@ class Assistant::Function::UnmatchTransfer < Assistant::Function
       end
 
       response
-    end
-
-    def serialize_transfer(transfer)
-      {
-        id: transfer.id,
-        name: transfer.name,
-        status: transfer.status,
-        outflow: serialize_transaction(transfer.outflow_transaction),
-        inflow: serialize_transaction(transfer.inflow_transaction),
-        deleted_fee_transactions: transfer.fee_transactions.order(:id).map { |t| serialize_transaction(t) }
-      }
-    end
-
-    def serialize_transaction(transaction)
-      entry = transaction.entry
-      {
-        id: transaction.id,
-        account_id: entry.account_id,
-        account: entry.account.name,
-        name: entry.name,
-        date: entry.date,
-        amount: entry.amount.abs.to_s,
-        amount_formatted: entry.amount_money.abs.format,
-        currency: entry.currency,
-        kind: transaction.kind
-      }
     end
 end
