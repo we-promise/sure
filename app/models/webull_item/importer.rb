@@ -22,10 +22,9 @@ class WebullItem::Importer
     end
 
     prune_unlinked_accounts(upstream_ids)
-    webull_item.upsert_webull_snapshot!(stats)
 
-    accounts_failed = stats.fetch("accounts_skipped", 0)
-    transactions_failed = stats.fetch("transactions_failed", 0)
+    accounts_failed = failures[:accounts]
+    transactions_failed = failures[:transactions]
     { success: accounts_failed.zero? && transactions_failed.zero?, accounts_failed: accounts_failed, transactions_failed: transactions_failed }
   rescue Provider::Webull::AuthenticationError => e
     webull_item.forget_access_token if e.error_type == :unauthorized
@@ -35,43 +34,37 @@ class WebullItem::Importer
 
   private
 
-    def stats
-      @stats ||= {}
-    end
-
-    def count(key, by = 1)
-      stats[key] = stats.fetch(key, 0) + by
+    def failures
+      @failures ||= Hash.new(0)
     end
 
     def import_accounts
       accounts = webull_provider.list_accounts.map { |account| WebullAccount.normalize_payload(account) }
-      stats["total_accounts"] = accounts.size
+      webull_item.upsert_webull_snapshot!(accounts)
 
       accounts.filter_map do |data|
         account_id = data[:account_id].to_s
         next if account_id.blank?
 
-        guarded("account", failure_stat: "accounts_skipped") do
+        guarded("account", failure: :accounts) do
           webull_account = webull_item.webull_accounts.find_or_initialize_by(account_id: account_id)
           webull_account.upsert_from_webull!(data, balance: webull_provider.get_balance(account_id: account_id))
-          count("accounts_imported")
         end
         account_id
       end
     end
 
     def import_holdings(webull_account)
-      positions = guarded("holdings", account_id: webull_account.id) { webull_provider.get_positions(account_id: webull_account.account_id) }
+      positions = guarded("holdings", webull_account: webull_account) { webull_provider.get_positions(account_id: webull_account.account_id) }
       return if positions.nil?
 
       webull_account.upsert_holdings_snapshot!(positions.map { |position| WebullAccount.normalize_payload(position) })
-      count("holdings_found", positions.size)
     end
 
     def import_activities(webull_account)
       start_date = history_start_date(webull_account)
-      orders = guarded("orders", account_id: webull_account.id) { webull_provider.get_orders(account_id: webull_account.account_id, start_date: start_date) }
-      cash = guarded("cash_activities", account_id: webull_account.id) { webull_provider.get_cash_activities(account_id: webull_account.account_id, start_date: start_date) }
+      orders = guarded("orders", webull_account: webull_account) { webull_provider.get_orders(account_id: webull_account.account_id, start_date: start_date) }
+      cash = guarded("cash_activities", webull_account: webull_account) { webull_provider.get_cash_activities(account_id: webull_account.account_id, start_date: start_date) }
       return if orders.nil? && cash.nil?
 
       records = filled_orders(orders.to_a).map { |order| activity_record("order", order) } +
@@ -84,18 +77,25 @@ class WebullItem::Importer
         raw_activities_payload: merged,
         last_activities_sync: orders && cash ? Time.current : webull_account.last_activities_sync
       )
-      count("activities_found", records.size)
     end
 
     # nil when the request failed, so a failure is never mistaken for an empty result.
-    def guarded(context, failure_stat: "transactions_failed", account_id: nil)
+    def guarded(context, failure: :transactions, webull_account: nil)
       yield
     rescue Provider::Webull::AuthenticationError
       raise
     rescue => e
-      Rails.logger.warn "WebullItem::Importer - Failed to import #{context}: #{e.class} - #{e.message}"
-      register_error(e, context: context, account_id: account_id)
-      count(failure_stat)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "Webull #{context} import failed: #{e.class} - #{e.message}",
+        source: self.class.name,
+        provider_key: "webull",
+        family: webull_item.family,
+        account_provider: webull_account&.account_provider,
+        metadata: { webull_item_id: webull_item.id, webull_account_id: webull_account&.id, context: context, error_class: e.class.name }.compact
+      )
+      failures[failure] += 1
       nil
     end
 
@@ -130,10 +130,5 @@ class WebullItem::Importer
       return if upstream_ids.empty?
 
       webull_item.unlinked_webull_accounts.where.not(account_id: upstream_ids).destroy_all
-    end
-
-    def register_error(error, **context)
-      stats["errors"] ||= []
-      stats["errors"] << { message: error.message, context: context.compact.to_s, timestamp: Time.current.iso8601 }
     end
 end

@@ -49,6 +49,25 @@ class WebullItemTest < ActiveSupport::TestCase
     @item.authorized_webull_provider!
   end
 
+  test "does not keep a token issued for keys replaced mid-request" do
+    item_id = @item.id
+    provider = Object.new
+    provider.define_singleton_method(:create_token) do
+      WebullItem.find(item_id).update!(app_secret: "rotated")
+      { token: "stale", expires: 1_900_000_000_000, status: "NORMAL" }
+    end
+    @item.stubs(:webull_provider).returns(provider)
+
+    assert_raises(Provider::Webull::AuthorizationPendingError) { @item.authorized_webull_provider! }
+
+    assert_nil @item.reload.access_token
+  end
+
+  test "normalizes the currency Webull reports" do
+    assert_equal "USD", WebullAccount.currency_for({ currency: "usd" })
+    assert_equal "USD", WebullAccount.currency_for({ currency: "US$" })
+  end
+
   test "changing the keys forgets the token" do
     @item.update!(access_token: "tok", access_token_status: "NORMAL")
 

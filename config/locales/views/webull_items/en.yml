@@ -2,6 +2,8 @@
 en:
   webull_items:
     default_connection_name: "Webull Connection"
+    provider_connection:
+      description: "Connect your Webull brokerage account"
     # Model method strings (i18n for item_model.rb)
     sync_status:
       no_accounts: "No accounts found"

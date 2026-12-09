@@ -44,7 +44,7 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "imports positions as holdings with cost basis" do
-    @webull_account.update!(raw_holdings_payload: [
+    @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [
       { "symbol" => "AAPL", "symbol_name" => "Apple Inc", "quantity" => "10", "last_price" => "150",
         "market_value" => "1500", "cost_price" => "120", "currency" => "USD", "instrument_type" => "EQUITY" }
     ])
@@ -59,13 +59,37 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "skips option positions" do
-    @webull_account.update!(raw_holdings_payload: [
+    @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [
       { "symbol" => "AAPL", "quantity" => "1", "last_price" => "5", "instrument_type" => "OPTION" }
     ])
 
     WebullAccount::HoldingsProcessor.new(@webull_account).process
 
     assert_empty @account.reload.holdings
+  end
+
+  test "dates holdings by when Webull reported them" do
+    @webull_account.update!(last_holdings_sync: 2.days.ago, raw_holdings_payload: [
+      { "symbol" => "AAPL", "quantity" => "10", "last_price" => "150", "market_value" => "1500" }
+    ])
+
+    WebullAccount::HoldingsProcessor.new(@webull_account).process
+
+    assert_equal [ 2.days.ago.to_date ], @account.reload.holdings.pluck(:date)
+  end
+
+  test "zeroes a position Webull no longer lists" do
+    @webull_account.update!(last_holdings_sync: 1.day.ago, raw_holdings_payload: [
+      { "symbol" => "AAPL", "quantity" => "10", "last_price" => "150", "market_value" => "1500" }
+    ])
+    WebullAccount::HoldingsProcessor.new(@webull_account).process
+    assert_equal 1, @account.reload.current_holdings.count
+
+    @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [])
+    WebullAccount::Processor.new(@webull_account).process
+
+    assert_empty @account.reload.current_holdings
+    assert_equal 0, @account.holdings.find_by!(date: Date.current).qty.to_d
   end
 
   test "imports filled orders as trades with signed quantities and fees" do
@@ -82,7 +106,7 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 2, result[:trades]
     buy = @account.entries.find_by(external_id: "webull_order_1", source: "webull")
     sell = @account.entries.find_by(external_id: "webull_order_2", source: "webull")
-    assert_equal 1000, buy.amount.to_d
+    assert_equal BigDecimal("1000.52"), buy.amount.to_d
     assert_equal 10, buy.entryable.qty.to_d
     assert_equal BigDecimal("0.52"), buy.entryable.fee.to_d
     assert_equal Date.new(2026, 3, 2), buy.date

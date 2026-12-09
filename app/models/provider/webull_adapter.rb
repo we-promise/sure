@@ -21,7 +21,7 @@ class Provider::WebullAdapter < Provider::Base
     [ {
       key: "webull",
       name: "Webull",
-      description: "Connect your Webull brokerage account",
+      description: I18n.t("webull_items.provider_connection.description"),
       can_connect: true,
       new_account_path: ->(accountable_type, return_to) {
         Rails.application.routes.url_helpers.select_accounts_webull_items_path(
@@ -53,45 +53,5 @@ class Provider::WebullAdapter < Provider::Base
 
   def item
     provider_account.webull_item
-  end
-
-  def can_delete_holdings?
-    false
-  end
-
-  def institution_domain
-    metadata = provider_account.institution_metadata
-    return nil unless metadata.present?
-
-    domain = metadata["domain"]
-    url = metadata["url"]
-
-    if domain.blank? && url.present?
-      begin
-        domain = URI.parse(url).host&.gsub(/^www\./, "")
-      rescue URI::InvalidURIError
-        Rails.logger.warn("Invalid institution URL for Webull account #{provider_account.id}: #{url}")
-      end
-    end
-
-    domain
-  end
-
-  def institution_name
-    metadata = provider_account.institution_metadata
-    return nil unless metadata.present?
-
-    metadata["name"] || item&.institution_name
-  end
-
-  def institution_url
-    metadata = provider_account.institution_metadata
-    return nil unless metadata.present?
-
-    metadata["url"] || item&.institution_url
-  end
-
-  def institution_color
-    item&.institution_color
   end
 end

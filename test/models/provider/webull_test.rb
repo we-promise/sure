@@ -73,7 +73,7 @@ class Provider::WebullTest < ActiveSupport::TestCase
 
   test "follows pagination keys" do
     provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
-    provider.stubs(:throttle!)
+    provider.stubs(:throttle_request)
     responses = [
       OpenStruct.new(code: 200, body: { data: [ { symbol: "AAPL" } ], pagination_key: "next" }.to_json),
       OpenStruct.new(code: 200, body: { data: [ { symbol: "VTI" } ] }.to_json)
@@ -83,6 +83,27 @@ class Provider::WebullTest < ActiveSupport::TestCase
     positions = provider.get_positions(account_id: "A1")
 
     assert_equal %w[AAPL VTI], positions.map { |p| p[:symbol] }
+  end
+
+  test "raises rather than return a history cut off at the page limit" do
+    provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
+    provider.stubs(:throttle_request)
+    Provider::Webull.stubs(:get).returns(OpenStruct.new(code: 200, body: { data: [], pagination_key: "next" }.to_json))
+
+    error = assert_raises(Provider::Webull::Error) { provider.get_positions(account_id: "A1") }
+
+    assert_equal :pagination_limit, error.error_type
+  end
+
+  test "keeps each history window inside one UTC year" do
+    provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
+    path = "/trading/activities/cash-activities/list"
+    provider.expects(:paginate).with(path, { account_id: "A1", start_time: "2025-06-01T00:00:00.000Z", end_time: "2025-12-31T23:59:59.999Z" }, throttled: false).returns([])
+    provider.expects(:paginate).with(path, { account_id: "A1", start_time: "2026-01-01T00:00:00.000Z", end_time: "2026-02-01T23:59:59.999Z" }, throttled: false).returns([])
+
+    Time.use_zone("America/New_York") do
+      provider.get_cash_activities(account_id: "A1", start_date: Date.new(2025, 6, 1), end_date: Date.new(2026, 2, 1))
+    end
   end
 
   test "splits history at calendar years" do

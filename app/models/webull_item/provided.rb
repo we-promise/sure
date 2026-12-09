@@ -3,10 +3,6 @@
 module WebullItem::Provided
   extend ActiveSupport::Concern
 
-  def syncer
-    WebullItem::Syncer.new(self)
-  end
-
   def webull_provider
     return nil unless credentials_configured?
 
@@ -19,9 +15,10 @@ module WebullItem::Provided
     raise Provider::Webull::ConfigurationError.new(I18n.t("webull_items.errors.provider_not_configured"), :not_configured) unless provider
     return provider if access_token_usable?
 
+    credentials = [ app_key, app_secret ]
     result = access_token.present? ? provider.check_token(access_token) : provider.create_token
     result = provider.create_token if result[:status].in?(%w[INVALID EXPIRED])
-    store_access_token!(result)
+    store_access_token!(result, credentials)
 
     unless access_token_usable?
       raise Provider::Webull::AuthorizationPendingError.new(I18n.t("webull_items.errors.approval_pending"), :approval_pending)
@@ -51,13 +48,18 @@ module WebullItem::Provided
 
   private
 
-    def store_access_token!(result)
-      update!(
-        access_token: result[:token].presence || access_token,
-        access_token_status: result[:status].to_s,
-        access_token_expires_at: token_expiry(result[:expires] || result[:expires_at]),
-        status: :good
-      )
+    # A token issued for keys that were replaced mid-request must not outlive them.
+    def store_access_token!(result, credentials)
+      with_lock do
+        next unless [ app_key, app_secret ] == credentials
+
+        update!(
+          access_token: result[:token].presence || access_token,
+          access_token_status: result[:status].to_s,
+          access_token_expires_at: token_expiry(result[:expires] || result[:expires_at]),
+          status: :good
+        )
+      end
     end
 
     # Webull documents epoch milliseconds; anything that is not a plausible epoch is ignored.

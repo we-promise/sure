@@ -16,7 +16,7 @@ class WebullAccount::Processor
     balance = total_balance
     account.update!(balance: balance, cash_balance: webull_account.cash_balance || 0, currency: webull_account.currency || account.currency)
 
-    holdings = webull_account.raw_holdings_payload.present?
+    holdings = webull_account.last_holdings_sync.present?
     activities = webull_account.raw_activities_payload.present?
     WebullAccount::HoldingsProcessor.new(webull_account).process if holdings
     WebullAccount::ActivitiesProcessor.new(webull_account).process if activities

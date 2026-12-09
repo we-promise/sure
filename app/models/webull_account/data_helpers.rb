@@ -47,72 +47,13 @@ module WebullAccount::DataHelpers
       nil
     end
 
-    def resolve_security(symbol, symbol_data = {})
-      ticker = symbol.to_s.upcase.strip
+    def resolve_security(symbol, name: nil)
+      ticker = symbol.to_s.strip.upcase
       return nil if ticker.blank?
 
-      security = Security.find_by(ticker: ticker)
-
-      if security && security.name&.start_with?("{")
-        new_name = extract_security_name(symbol_data, ticker)
-        Rails.logger.info "WebullAccount::DataHelpers - Fixing security name: #{security.name.first(50)}... -> #{new_name}"
-        security.update!(name: new_name)
-      end
-
-      return security if security
-
-      security_name = extract_security_name(symbol_data, ticker)
-
-      Rails.logger.info "WebullAccount::DataHelpers - Creating security: ticker=#{ticker}, name=#{security_name}"
-
-      Security.create!(
-        ticker: ticker,
-        name: security_name,
-        exchange_mic: extract_exchange(symbol_data),
-        country_code: extract_country_code(symbol_data)
-      )
-    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
-      Rails.logger.error "WebullAccount::DataHelpers - Failed to create security #{ticker}: #{e.message}"
-      Security.find_by(ticker: ticker)
-    end
-
-    def extract_security_name(symbol_data, fallback_ticker)
-      symbol_data = symbol_data.with_indifferent_access if symbol_data.respond_to?(:with_indifferent_access)
-
-      name = symbol_data[:name] || symbol_data[:description]
-
-      if name.blank? || name.is_a?(Hash) || name =~ /^(COMMON STOCK|CRYPTOCURRENCY|ETF|MUTUAL FUND)$/i
-        name = fallback_ticker
-      end
-
-      name = name.titleize if name == name.upcase && name.length > 4
-
-      name
-    end
-
-    def extract_exchange(symbol_data)
-      symbol_data = symbol_data.with_indifferent_access if symbol_data.respond_to?(:with_indifferent_access)
-
-      exchange = symbol_data[:exchange]
-      return nil unless exchange.is_a?(Hash)
-
-      exchange.with_indifferent_access[:mic_code] || exchange.with_indifferent_access[:id]
-    end
-
-    def extract_country_code(symbol_data)
-      symbol_data = symbol_data.with_indifferent_access if symbol_data.respond_to?(:with_indifferent_access)
-
-      currency = symbol_data[:currency]
-      currency = currency.dig(:code) if currency.is_a?(Hash)
-
-      case currency
-      when "USD"
-        "US"
-      when "CAD"
-        "CA"
-      when "GBP", "GBX"
-        "GB"
-      end
+      security = Security::Resolver.new(ticker, country_code: "US").resolve
+      security.update!(name: name) if name.present? && security.name.blank?
+      security
     end
 
     def extract_currency(data, fallback: nil)

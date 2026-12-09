@@ -2,6 +2,7 @@
 
 class WebullAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
+  extend CurrencyNormalizable
   include WebullAccount::DataHelpers
 
   if encryption_ready?
@@ -33,7 +34,7 @@ class WebullAccount < ProviderAccount
   end
 
   def self.currency_for(account_data)
-    normalize_payload(account_data)[:currency].presence || "USD"
+    parse_currency(normalize_payload(account_data)[:currency]) || "USD"
   end
 
   def self.default_accountable_attributes(accountable_type)
@@ -56,7 +57,7 @@ class WebullAccount < ProviderAccount
     }
 
     if balance
-      attributes[:currency] = balance[:total_asset_currency].presence || attributes[:currency]
+      attributes[:currency] = parse_currency(balance[:total_asset_currency]) || attributes[:currency]
       attributes[:current_balance] = parse_decimal(balance[:total_net_liquidation_value])
       attributes[:cash_balance] = parse_decimal(balance[:total_cash_balance]) || cash_from_currency_assets(balance, attributes[:currency])
     end

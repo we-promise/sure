@@ -61,21 +61,22 @@ class WebullAccount::ActivitiesProcessor
       date = first_date(data[:filled_time_at], data[:filled_time], data[:place_time])
       return if ticker.blank? || quantity.nil? || price.nil? || date.nil?
 
-      security = resolve_security(ticker, { name: data[:symbol_name] })
+      security = resolve_security(ticker, name: data[:symbol_name])
       return unless security
 
       sell = data[:side].to_s.upcase.start_with?("SELL")
       signed_quantity = sell ? -quantity.abs : quantity.abs
+      fee = order_fee(data)
 
       result = import_adapter.import_trade(
         external_id: data[:external_id],
         security: security,
         quantity: signed_quantity,
         price: price,
-        amount: signed_quantity * price,
+        amount: signed_quantity * price + fee.to_d,
         currency: extract_currency(data, fallback: account.currency),
         date: date,
-        fee: order_fee(data),
+        fee: fee,
         source: "webull",
         activity_label: sell ? "Sell" : "Buy"
       )

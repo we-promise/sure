@@ -11,7 +11,7 @@ module Family::WebullConnectable
 
   def create_webull_item!(app_key:, app_secret:, item_name: nil)
     webull_item = webull_items.create!(
-      name: item_name.presence || "Webull Connection",
+      name: item_name.presence || I18n.t("webull_items.default_connection_name"),
       app_key: app_key,
       app_secret: app_secret
     )
@@ -22,6 +22,6 @@ module Family::WebullConnectable
   end
 
   def has_webull_credentials?
-    webull_items.where.not(app_secret: nil).exists?
+    webull_items.active.with_credentials.exists?
   end
 end

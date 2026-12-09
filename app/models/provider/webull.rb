@@ -2,15 +2,17 @@
 
 class Provider::Webull
   include HTTParty
+  include Provider::RateLimitable
+  extend SslConfigurable
 
   headers "User-Agent" => "Sure Finance Webull Client"
-  default_options.merge!(verify: true, ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, timeout: 120)
+  default_options.merge!({ timeout: 120 }.merge(httparty_ssl_options))
 
   API_HOST = "api.webull.com"
   API_VERSION = "v3"
   MAX_PAGES = 200
   # Webull documents two calls per two seconds, but order history answers 429 at that pace.
-  THROTTLED_INTERVAL = 2.1
+  MIN_REQUEST_INTERVAL = 2.1
 
   TOKEN_NORMAL = "NORMAL"
 
@@ -34,7 +36,6 @@ class Provider::Webull
     @app_key = app_key.to_s.strip
     @app_secret = app_secret.to_s.strip
     @access_token = access_token.presence
-    @last_throttled_call_at = nil
     validate_configuration!
   end
 
@@ -52,12 +53,12 @@ class Provider::Webull
   end
 
   def get_balance(account_id:)
-    throttle!
+    throttle_request
     request(:get, "/trading/assets/balances/get", query: { account_id: account_id })
   end
 
   def get_positions(account_id:)
-    throttle!
+    throttle_request
     paginate("/trading/assets/positions/list", { account_id: account_id })
   end
 
@@ -129,19 +130,19 @@ class Provider::Webull
       pagination_key = nil
 
       MAX_PAGES.times do
-        throttle! if throttled
+        throttle_request if throttled
         page = request(:get, path, query: query.merge(pagination_key: pagination_key))
         items.concat(extract_list(page))
         pagination_key = page.is_a?(Hash) ? page[:pagination_key].presence : nil
-        break if pagination_key.nil?
+        return items if pagination_key.nil?
       end
 
-      items
+      raise Error.new("Webull returned more than #{MAX_PAGES} pages for #{path}", :pagination_limit)
     end
 
     def history(path, account_id, start_date, end_date, throttled: false)
       each_window(start_date, end_date).flat_map do |from, to|
-        query = { account_id: account_id, start_time: timestamp(from.beginning_of_day), end_time: timestamp(to.end_of_day) }
+        query = { account_id: account_id, start_time: timestamp(from.in_time_zone("UTC")), end_time: timestamp(to.in_time_zone("UTC").end_of_day) }
         paginate(path, query, throttled: throttled)
       end
     end
@@ -156,7 +157,7 @@ class Provider::Webull
       end
     end
 
-    # Webull rejects a time range that crosses a calendar year.
+    # Webull rejects a time range that crosses a UTC calendar year.
     def each_window(start_date, end_date)
       windows = []
       from = start_date.to_date
@@ -171,14 +172,6 @@ class Provider::Webull
 
     def timestamp(time)
       time.utc.strftime("%Y-%m-%dT%H:%M:%S.%LZ")
-    end
-
-    def throttle!
-      if @last_throttled_call_at
-        wait = THROTTLED_INTERVAL - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - @last_throttled_call_at)
-        sleep(wait) if wait.positive?
-      end
-      @last_throttled_call_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
 
     def with_retries(operation_name, max_retries: MAX_RETRIES)

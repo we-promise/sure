@@ -6,7 +6,7 @@ class WebullAccount::DataHelpersTest < ActiveSupport::TestCase
   class TestHelper
     include WebullAccount::DataHelpers
 
-    public :parse_decimal, :parse_date, :resolve_security, :extract_currency, :extract_security_name
+    public :parse_decimal, :parse_date, :resolve_security, :extract_currency
   end
 
   setup do
@@ -104,55 +104,17 @@ class WebullAccount::DataHelpersTest < ActiveSupport::TestCase
     assert_nil @helper.resolve_security(nil)
   end
 
-  test "resolve_security finds existing security" do
-    existing = Security.create!(ticker: "XYZTEST", name: "Test Security Inc")
+  test "resolve_security prefers the US listing of a ticker" do
+    Security.create!(ticker: "WBTEST", name: "Foreign Listing", exchange_operating_mic: "XTSE", country_code: "CA")
+    us = Security.create!(ticker: "WBTEST", name: "US Listing", exchange_operating_mic: "XNYS", country_code: "US")
 
-    result = @helper.resolve_security("xyztest")
-    assert_equal existing, result
+    assert_equal us, @helper.resolve_security("wbtest")
   end
 
-  test "resolve_security creates new security when not found" do
-    symbol_data = { name: "Test Company Inc" }
+  test "resolve_security names a new security from Webull" do
+    result = @helper.resolve_security("WBNEW", name: "Webull Test Co")
 
-    result = @helper.resolve_security("TEST", symbol_data)
-
-    assert_not_nil result
-    assert_equal "TEST", result.ticker
-    assert_equal "Test Company Inc", result.name
-  end
-
-  test "resolve_security upcases ticker" do
-    symbol_data = { name: "Lowercase Test" }
-
-    result = @helper.resolve_security("lower", symbol_data)
-
-    assert_equal "LOWER", result.ticker
-  end
-
-  test "resolve_security uses ticker as fallback name" do
-    # Use short ticker (<=4 chars) to avoid titleize behavior
-    result = @helper.resolve_security("XYZ1", {})
-
-    assert_equal "XYZ1", result.name
-  end
-
-  test "extract_security_name uses name field" do
-    result = @helper.extract_security_name({ name: "Apple Inc" }, "AAPL")
-    assert_equal "Apple Inc", result
-  end
-
-  test "extract_security_name falls back to description" do
-    result = @helper.extract_security_name({ description: "Microsoft Corp" }, "MSFT")
-    assert_equal "Microsoft Corp", result
-  end
-
-  test "extract_security_name uses ticker as fallback" do
-    result = @helper.extract_security_name({}, "GOOG")
-    assert_equal "GOOG", result
-  end
-
-  test "extract_security_name ignores generic type descriptions" do
-    result = @helper.extract_security_name({ name: "COMMON STOCK" }, "IBM")
-    assert_equal "IBM", result
+    assert_equal "WBNEW", result.ticker
+    assert_equal "Webull Test Co", result.name
   end
 end

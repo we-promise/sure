@@ -20,6 +20,7 @@ class WebullItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "Webull Cash ••0001", webull_account.name
     assert_equal BigDecimal("1500.25"), webull_account.current_balance
     assert_equal BigDecimal("250.25"), webull_account.cash_balance
+    assert_equal [ "ACC1" ], @item.reload.raw_payload.map { |account| account["account_id"] }
   end
 
   test "fetches positions and history for linked accounts only" do
@@ -51,7 +52,10 @@ class WebullItem::ImporterTest < ActiveSupport::TestCase
     @provider.stubs(:get_orders).returns([ { order_id: "o1", symbol: "VTI", side: "BUY", filled_quantity: "1", filled_price: "250" } ])
     @provider.stubs(:get_cash_activities).raises(Provider::Webull::Error.new("rejected", :bad_request))
 
-    result = WebullItem::Importer.new(@item, webull_provider: @provider).import
+    result = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "webull", account_provider: webull_account.account_provider).count }, 1 do
+      result = WebullItem::Importer.new(@item, webull_provider: @provider).import
+    end
 
     assert_not result[:success]
     assert_equal %w[webull_order_o1], webull_account.reload.raw_activities_payload.map { |a| a["external_id"] }

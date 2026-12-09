@@ -11,13 +11,19 @@ class WebullAccount::HoldingsProcessor
   end
 
   def process
-    return unless account.present?
+    return unless account.present? && snapshot_date
+
+    @imported = []
+    failed = false
 
     Array(@webull_account.raw_holdings_payload).each do |holding_data|
-      process_holding(holding_data.to_h.with_indifferent_access)
+      failed = true unless process_holding(holding_data.to_h.with_indifferent_access)
     rescue => e
+      failed = true
       Rails.logger.error "WebullAccount::HoldingsProcessor - Failed to process holding: #{e.class} - #{e.message}"
     end
+
+    zero_vanished_positions unless failed
   end
 
   def self.market_value(data)
@@ -40,28 +46,58 @@ class WebullAccount::HoldingsProcessor
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
+    def snapshot_date
+      @webull_account.last_holdings_sync&.to_date
+    end
+
+    def provider_id
+      @webull_account.account_provider&.id
+    end
+
     def process_holding(data)
-      return if data[:legs].present? || data[:instrument_type].to_s.match?(UNSUPPORTED_INSTRUMENT)
+      return true if data[:legs].present? || data[:instrument_type].to_s.match?(UNSUPPORTED_INSTRUMENT)
 
       ticker = data[:symbol].presence
       quantity = parse_decimal(data[:quantity])
       price = parse_decimal(data[:last_price])
-      return if ticker.blank? || quantity.nil? || price.nil?
+      return false if ticker.blank? || quantity.nil? || price.nil?
 
-      security = resolve_security(ticker, { name: data[:symbol_name] })
-      return unless security
+      security = resolve_security(ticker, name: data[:symbol_name])
+      return false unless security
 
       import_adapter.import_holding(
         security: security,
         quantity: quantity,
         amount: self.class.market_value(data),
         currency: extract_currency(data, fallback: account.currency),
-        date: Date.current,
+        date: snapshot_date,
         price: price,
         cost_basis: parse_decimal(data[:cost_price]),
-        account_provider_id: @webull_account.account_provider&.id,
+        account_provider_id: provider_id,
         source: "webull",
         delete_future_holdings: false
       )
+      @imported << security.id
+    end
+
+    # The latest provider snapshot is the account's current holdings, so a position Webull no longer lists gets a zero row.
+    def zero_vanished_positions
+      return unless provider_id
+
+      vanished_positions.each do |holding|
+        security = holding.provider_security || holding.security
+        next if account.holdings.where(security: [ security, holding.security ], date: snapshot_date, currency: holding.currency)
+          .where.not(account_provider_id: [ nil, provider_id ]).exists?
+
+        account.holdings.where(security: holding.security, date: snapshot_date, currency: holding.currency, account_provider_id: nil).delete_all
+        import_adapter.import_holding(security: security, quantity: 0, amount: 0, currency: holding.currency, date: snapshot_date,
+          price: holding.price, account_provider_id: provider_id, source: "webull", delete_future_holdings: false)
+      end
+    end
+
+    def vanished_positions
+      scope = account.holdings.where(account_provider_id: provider_id, date: ..snapshot_date)
+      scope.where(date: scope.maximum(:date)).where.not(qty: 0).includes(:security, :provider_security)
+        .reject { |holding| @imported.include?(holding.provider_security_id || holding.security_id) }
     end
 end
