@@ -481,6 +481,61 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     end
   end
 
+  test "every paste held for one lookup is read as a paste when it lands" do
+    visit new_transaction_path
+    choose_currency "EUR"
+    amount = find(AMOUNT)
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    # Typed for USD, with two pastes held in it.
+    amount.send_keys "100+"
+    paste_into amount, "1,234"
+    amount.send_keys "+"
+    paste_into amount, "2,345"
+    assert_selector(AMOUNT) { |input| input.value == "100+1,234+2,345" }
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # 100 + 1234 + 2345, not the first paste read as typed (1.234).
+    assert_selector(AMOUNT) { |input| input.value == "3679.00" }
+  end
+
+  test "operands typed before a switch keep their reading when the text is added to" do
+    visit new_transaction_path
+    choose_currency "JPY"
+    amount = find(AMOUNT)
+    # "1,234+" typed for JPY is 1234 plus something.
+    amount.send_keys "1,234+"
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    paste_into amount, "100"
+    assert_selector(AMOUNT) { |input| input.value == "1,234+100" }
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='USD']"
+    # 1234 + 100, not USD's typed reading of "1,234" (1.234).
+    assert_selector(AMOUNT) { |input| input.value == "1334.00" }
+  end
+
+  test "a lookup that lands after it was given up does not count as failed for the next switch" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    hold_lookup
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    # Given up after five seconds, then it lands after all.
+    sleep 5.5
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+    page.execute_script("window.fetch = window.originalFetch")
+
+    # Typed for JPY, which rejects this grouping; a switch to EUR must not
+    # read it with the unhinted rules of a failed lookup (150*12 = 1800).
+    amount.fill_in with: ""
+    amount.send_keys "150.000*12"
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    assert_selector(AMOUNT) { |input| input.value == "150.000*12" }
+    assert_selector "#{AMOUNT}:invalid"
+  end
+
   test "text retyped to the same while a switch loads still waits for the new currency" do
     visit new_transaction_path
     amount = find(AMOUNT)
@@ -574,6 +629,17 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   end
 
   private
+    # Holds the next currency lookup until window.releaseCurrency().
+    def hold_lookup
+      page.execute_script(<<~JS)
+        const fetch = window.originalFetch ||= window.fetch
+        window.fetch = (url, ...rest) => {
+          if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+          return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+        }
+      JS
+    end
+
     def set_by_script(input, text)
       page.execute_script(<<~JS, input, text)
         arguments[0].value = arguments[1]
