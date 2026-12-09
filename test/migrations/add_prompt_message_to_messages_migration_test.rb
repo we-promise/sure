@@ -7,7 +7,7 @@ class AddPromptMessageToMessagesMigrationTest < ActiveSupport::TestCase
   # Starts from the table before the migration. DDL is transactional in
   # Postgres, so the change is rolled back with the rest of the test.
   setup do
-    migration.down
+    run_quietly(:down)
     Message.reset_column_information
   end
 
@@ -23,7 +23,7 @@ class AddPromptMessageToMessagesMigrationTest < ActiveSupport::TestCase
     second = insert_message(chat, "UserMessage", 1.minute.ago)
     second_reply = insert_message(chat, "AssistantMessage", Time.current)
 
-    migration.up
+    run_quietly(:up)
     Message.reset_column_information
 
     assert_equal first, prompt_of(first_reply)
@@ -32,7 +32,7 @@ class AddPromptMessageToMessagesMigrationTest < ActiveSupport::TestCase
   end
 
   test "a reply loses its link, not its row, when its prompt is deleted" do
-    migration.up
+    run_quietly(:up)
     Message.reset_column_information
     chat = chats(:two)
     chat.messages.delete_all
@@ -46,8 +46,10 @@ class AddPromptMessageToMessagesMigrationTest < ActiveSupport::TestCase
   end
 
   private
-    def migration
-      @migration ||= AddPromptMessageToMessages.new.tap { |m| m.verbose = false }
+    # verbose is a process-wide class attribute: setting it on an instance
+    # silences every later migration in the run.
+    def run_quietly(direction)
+      ActiveRecord::Migration.suppress_messages { AddPromptMessageToMessages.new.public_send(direction) }
     end
 
     def insert_message(chat, type, created_at)
