@@ -107,7 +107,7 @@ class Assistant::Function::PrepareTradeImport < Assistant::Function
       return error("invalid_import_id", "replace_import_id must be an import_id from an earlier call.") unless valid_uuid?(params["replace_import_id"])
 
       replaced = family.imports.where(type: "TradeImport", status: "pending").find_by(id: params["replace_import_id"])
-      return error("import_not_found", "No pending trade import with that id is available to replace.") unless replaced
+      return import_not_found unless replaced&.accounts_writable_by?(user)
     end
 
     col_sep = params["col_sep"].presence || detect_col_sep(csv_content)
@@ -124,7 +124,15 @@ class Assistant::Function::PrepareTradeImport < Assistant::Function
     date_format_alternatives = params["date_format"].present? ? [] : other_readings(parsed, mapping["date"], date_format)
 
     import = Import.transaction do
-      replaced&.destroy!
+      if replaced
+        # Under the row lock publish_later claims with, so an import claimed
+        # since it was read above is left alone. Raised, not returned: a
+        # return inside a transaction commits it.
+        replaced.lock!
+        raise ActiveRecord::RecordNotFound unless replaced.pending?
+
+        replaced.destroy!
+      end
       family.imports.create!(
         type: "TradeImport",
         account: account,
@@ -141,6 +149,8 @@ class Assistant::Function::PrepareTradeImport < Assistant::Function
     end
 
     summary(import, mapping, headers, date_format_alternatives)
+  rescue ActiveRecord::RecordNotFound
+    import_not_found
   rescue ActiveRecord::RecordInvalid => e
     error("import_invalid", e.record.errors.full_messages.to_sentence)
   rescue CSV::MalformedCSVError => e
@@ -226,13 +236,13 @@ class Assistant::Function::PrepareTradeImport < Assistant::Function
     # Import.detect_date_format counts a partial parse as a reading, so a
     # format that reads some date only in part (13/01/2025 under %d/%m/%y is
     # 13 January 2020) could outscore the right one. It is not a candidate
-    # when another format reads that date whole. A date no format reads
-    # whole, such as one with a time after it, rules nothing out.
+    # when another format reads that date whole. A time after the date does
+    # not make a reading partial, as read_all ignores it too.
     def whole_reading_candidates(samples)
       candidates = date_format_candidates
       distinct_dates(samples).each do |sample|
-        partial, whole = candidates.partition { |format| Date._strptime(sample, format)&.key?(:leftover) }
-        candidates -= partial if whole.any? { |format| read_all([ sample ], format) }
+        partial = candidates.select { |format| Date._strptime(sample, format)&.key?(:leftover) && !read_all([ sample ], format) }
+        candidates -= partial if candidates.any? { |format| read_all([ sample ], format) }
       end
       candidates
     end
@@ -285,6 +295,10 @@ class Assistant::Function::PrepareTradeImport < Assistant::Function
 
     def date_format_candidates
       Family::DATE_FORMATS.map(&:last) + Import::CSV_ONLY_DATE_FORMATS.map(&:last)
+    end
+
+    def import_not_found
+      error("import_not_found", "No pending trade import with that id is available to replace.")
     end
 
     def error(key, message, **details)

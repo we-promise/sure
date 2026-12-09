@@ -138,6 +138,32 @@ class Assistant::Function::PrepareTradeImportTest < ActiveSupport::TestCase
     assert_equal [ "%m/%d/%Y" ], result[:date_format_alternatives]
   end
 
+  # 13/01/2025 10:30:00 under %d/%m/%y is 13 January 2020 with "25 10:30:00"
+  # left over, which is not a time, so %d/%m/%y reads it only in part.
+  test "a time after the date does not let a two-digit year read a four-digit one" do
+    csv = "Trade Date,Symbol,Quantity,Price,Currency,Description\n" \
+          "13/01/2025 10:30:00,AAPL,10,150.00,USD,Bought Apple\n" \
+          "05/03/25 10:30:00,MSFT,-2,410.50,USD,Sold Microsoft\n"
+
+    result = @fn.call("csv_content" => csv, "account_id" => @account.id)
+
+    assert_equal "%d/%m/%Y", result[:date_format]
+    assert_equal "2025-01-13", @family.imports.find(result[:import_id]).rows.ordered.first.date_iso
+    assert_equal [ 2 ], result[:invalid_rows].map { |row| row[:row_number] }
+  end
+
+  test "two-digit years with a time after them are still read" do
+    csv = "Trade Date,Symbol,Quantity,Price,Currency,Description\n" \
+          "05/03/25 10:30,AAPL,10,150.00,USD,Bought Apple\n" \
+          "13/03/25 10:30,MSFT,-2,410.50,USD,Sold Microsoft\n"
+
+    result = @fn.call("csv_content" => csv, "account_id" => @account.id)
+
+    assert_equal "%d/%m/%y", result[:date_format]
+    assert_equal 2, result[:valid_rows_count]
+    assert_equal "2025-03-13", @family.imports.find(result[:import_id]).rows.ordered.second.date_iso
+  end
+
   # Calling again to correct the date format must not leave the first,
   # wrongly dated import pending beside the corrected one.
   test "a correction replaces the pending import it names" do
@@ -163,6 +189,41 @@ class Assistant::Function::PrepareTradeImportTest < ActiveSupport::TestCase
 
     assert_equal "import_not_found", result[:error]
     assert Import.exists?(other.id)
+  end
+
+  # The imports page refuses to delete an import on an account the user
+  # cannot write, so replacing one must refuse too.
+  test "an import on an account the user cannot write is not replaced" do
+    other_account = @family.accounts.create!(name: "Member's own", balance: 0, currency: "USD", accountable: Investment.new, owner: users(:family_member))
+    other_account.account_shares.destroy_all
+    other = @family.imports.create!(type: "TradeImport", account: other_account, date_format: "%d/%m/%Y")
+
+    result = nil
+    assert_no_difference -> { Import.count } do
+      result = @fn.call("csv_content" => BROKER_CSV, "account_id" => @account.id, "replace_import_id" => other.id)
+    end
+
+    assert_equal "import_not_found", result[:error]
+    assert Import.exists?(other.id)
+  end
+
+  # Publishing claims the import under a row lock; a replace that read it
+  # as pending earlier must not delete it once it is claimed.
+  test "an import claimed for publishing while the file is read is not replaced" do
+    first = @fn.call("csv_content" => BROKER_CSV, "account_id" => @account.id)
+    claimed = @family.imports.find(first[:import_id])
+    @fn.define_singleton_method(:detect_date_format) do |*|
+      claimed.update_columns(status: "importing")
+      "%d/%m/%Y"
+    end
+
+    result = nil
+    assert_no_difference -> { Import.count } do
+      result = @fn.call("csv_content" => BROKER_CSV, "account_id" => @account.id, "replace_import_id" => claimed.id)
+    end
+
+    assert_equal "import_not_found", result[:error]
+    assert_equal "importing", claimed.reload.status
   end
 
   # An unreadable date is reported as an invalid row; it must not also hide
