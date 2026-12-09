@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Provider::TiingoTest < ActiveSupport::TestCase
+  include ProviderTestHelper
+
   setup do
     @provider = Provider::Tiingo.new("test_api_key")
     @provider.stubs(:throttle_request)
@@ -84,6 +86,22 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     security = result.data.first
     assert_equal "AAPL", security.symbol
     assert_equal "USD", security.currency
+  end
+
+  # The country searched with is the caller's, not the listing's: a result
+  # with no countryCode has no country rather than the caller's.
+  test "search_securities gives no country for a result without one" do
+    stub_client_get([ { "name" => "No Country Fund", "ticker" => "NOCTRY", "countryCode" => nil } ].to_json)
+
+    security = @provider.search_securities("NOCTRY", country_code: "GB").data.first
+
+    assert_nil security.country_code
+  end
+
+  test "search_securities keeps a result's own country" do
+    stub_client_get(vfv_search_body)
+
+    assert_equal "CA", @provider.search_securities("VFV", country_code: "GB").data.first.country_code
   end
 
   test "search_securities resolves CAD for a Canadian security via countryCode (VFV)" do
@@ -283,5 +301,39 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     month = Date.current.strftime("%Y-%m")
     store&.delete("tiingo:symbol_count:#{month}")
     %w[AAPL MSFT].each { |symbol| store&.delete("tiingo:symbol:#{month}:#{symbol}") }
+  end
+
+  test "client sets explicit open and read timeouts" do
+    options = @provider.send(:client).options
+
+    assert_equal 5, options.open_timeout
+    assert_equal 20, options.timeout
+  end
+
+  test "a timed-out request returns a failed response with the provider's Error" do
+    Faraday::Retry::Middleware.any_instance.stubs(:sleep)
+    search = stub_request(:get, %r{\Ahttps://api\.tiingo\.com/tiingo/utilities/search}).to_timeout
+    errors = capture_transformed_errors(@provider)
+
+    response = @provider.search_securities("TEST")
+
+    assert_not response.success?
+    assert_instance_of Provider::Tiingo::Error, response.error
+    assert_requested search, times: 4
+    assert_kind_of Faraday::ConnectionFailed, errors.last
+    assert_kind_of Net::OpenTimeout, errors.last.wrapped_exception
+  end
+
+  test "a read timeout is retried and returns a failed response with the provider's Error" do
+    Faraday::Retry::Middleware.any_instance.stubs(:sleep)
+    search = stub_request(:get, %r{\Ahttps://api\.tiingo\.com/tiingo/utilities/search}).to_raise(Net::ReadTimeout)
+    errors = capture_transformed_errors(@provider)
+
+    response = @provider.search_securities("TEST")
+
+    assert_not response.success?
+    assert_instance_of Provider::Tiingo::Error, response.error
+    assert_requested search, times: 4
+    assert_kind_of Faraday::TimeoutError, errors.last
   end
 end

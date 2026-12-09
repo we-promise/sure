@@ -9,6 +9,15 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:depository)
   end
 
+  # The select sits on the account form, not inside `fields_for :accountable`,
+  # so `label: true` would read Account's attribute name. The form passes the
+  # Depository one instead.
+  test "the account type select is labelled from the locale" do
+    get new_depository_url
+    assert_response :success
+    assert_select "label[for=account_subtype]", text: "Account type"
+  end
+
   # The provider link's visibility and the controller's gate are two
   # expressions of one rule, and they disagreed. ConnectorAuthorizable requires
   # `member_connectable? && Current.user&.member?`; the selector asked only
@@ -210,6 +219,19 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_path(@account)
     assert @account.reload.logo.attached?
     assert @account.logo_automatic?, "an upload is shown instead of Brandfetch"
+  end
+
+  # The form posts a blank subtype, which saves the depository too. Locking
+  # that change touches the account; the upload must still reach storage.
+  test "update stores an uploaded logo when the same submit changes the accountable" do
+    assert_nil @account.accountable.subtype
+
+    patch depository_path(@account), params: {
+      account: { subtype: "", logo: fixture_file_upload("square-placeholder.png", "image/png") }
+    }
+
+    assert_redirected_to account_path(@account)
+    assert_equal file_fixture("square-placeholder.png").binread, @account.reload.logo.download
   end
 
   test "update rejects a logo that is not an image" do

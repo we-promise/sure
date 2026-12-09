@@ -1,7 +1,5 @@
-class BrexItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
-
-  BLANK_TOKEN_SENTINELS = [ "", " ", "  ", "   ", "\t", "\n", "\r" ].freeze
+class BrexItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 

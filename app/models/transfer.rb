@@ -20,8 +20,21 @@ class Transfer < ApplicationRecord
   # (or its entry) is deleted, so the surviving leg never keeps a transfer kind
   # without a transfer.
   before_destroy :release_transactions
+  # Destroying locks this row before the fee transactions and the legs, the
+  # order confirm! and Entry#unsplit! take them in, so an unlink and a confirm
+  # or unsplit do not deadlock each other.
+  before_destroy :lock_row, prepend: true
+
+  # Raised by with_edit_lock when the transfer was deleted before its row lock
+  # was taken, as when Auto Match displaces a pending guess.
+  class Removed < StandardError; end
 
   class << self
+    # How long an edit waits for any row lock before giving up.
+    def edit_lock_timeout
+      "5s"
+    end
+
     # The outflow leg's kind for a transfer into this account. Transfer::Creator,
     # Family::DataImporter, auto-matching, rules and manual matches all call
     # it (the inflow leg is always funds_movement, see kind_for_leg).
@@ -176,6 +189,28 @@ class Transfer < ApplicationRecord
     !Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(kind_for_leg(outflow_transaction))
   end
 
+  # Runs the block in a transaction holding this transfer's row lock, taken and
+  # reloaded before the block runs. Auto Match locks a pending guess the same
+  # way before displacing it, so an edit can't write a fee or leg against a
+  # transfer that is being deleted. Every lock wait in the transaction is
+  # bounded by edit_lock_timeout, and raises ActiveRecord::LockWaitTimeout
+  # past it, so a long Auto Match run can't hold the request. The timeout is
+  # SET LOCAL, so it lasts until the outermost transaction ends; call this
+  # outside any open transaction.
+  def with_edit_lock
+    Transfer.transaction do
+      Transfer.connection.select_value(
+        Transfer.sanitize_sql_array([ "SELECT set_config('lock_timeout', ?, true)", Transfer.edit_lock_timeout ])
+      )
+      begin
+        lock!
+      rescue ActiveRecord::RecordNotFound
+        raise Removed
+      end
+      yield
+    end
+  end
+
   def reject!
     Transfer.transaction do
       RejectedTransfer.find_or_create_by!(inflow_transaction_id: inflow_transaction_id, outflow_transaction_id: outflow_transaction_id)
@@ -189,6 +224,10 @@ class Transfer < ApplicationRecord
   # once the user confirms the match.
   def confirm!
     Transfer.transaction do
+      # Raises RecordNotFound when the transfer was removed in the meantime,
+      # for example with an unsplit part, instead of giving its surviving leg a
+      # transfer kind.
+      Transfer.lock.find(id)
       update!(status: "confirmed")
 
       # The kind is determined by the DESTINATION account (inflow), matching Transfer::Creator logic
@@ -203,6 +242,14 @@ class Transfer < ApplicationRecord
       inflow_transaction.update!(kind: "funds_movement")
       outflow_transaction.update!(outflow_attrs)
     end
+
+    # The legs just stopped being ordinary transactions, so a bill suggestion
+    # detected from them can now be retired. A family that never syncs would
+    # otherwise keep it until someone reruns detection by hand. Scheduling
+    # waits for every enclosing transaction: the debounce timestamp lives in
+    # the cache, and a rolled-back confirmation must not supersede a queued run.
+    family = to_account.family
+    ActiveRecord.after_all_transactions_commit { RecurringTransaction.identify_patterns_for(family) }
   end
 
   def date
@@ -224,6 +271,18 @@ class Transfer < ApplicationRecord
   end
 
   private
+    # Reads the status under the lock. When a confirm committed after the
+    # caller loaded this transfer, the legs it loaded are stale too, so they are
+    # read again: release_transactions resets the kinds the confirm set.
+    def lock_row
+      current_status = Transfer.where(id: id).lock.pick(:status)
+      return if current_status.nil? || current_status == status
+
+      self.status = current_status
+      inflow_transaction&.reload
+      outflow_transaction&.reload
+    end
+
     def contribution_by_default?
       to_account.present? && Transfer.kind_for_account(to_account, from_account: from_account) == "investment_contribution"
     end
@@ -253,12 +312,15 @@ class Transfer < ApplicationRecord
             transaction.unlock_attr!(:kind) if transaction.locked?(:kind)
           end
           # The entry survives this destroy (only the Transfer join row and
-          # fee transactions go away), but its idempotency_key must not: a
-          # later retry of the original create request looks up that key,
-          # finds no Transfer anymore, and would otherwise hit the unique
+          # fee transactions go away), but a key Transfer::Creator gave it must
+          # not: a later retry of the original create request looks up that
+          # key, finds no Transfer anymore, and would otherwise hit the unique
           # index on the stale entry and raise instead of creating a new
-          # transfer (see Transfer::Creator#find_existing_transfer).
-          transaction.entry.update!(idempotency_key: nil) if transaction.entry&.idempotency_key.present?
+          # transfer (see Transfer::Creator#find_existing_transfer). Creator
+          # only makes confirmed transfers, so a pending one's key came from
+          # the transaction itself (the standalone form) and stays, letting
+          # that form's retry still find its entry.
+          transaction.entry.update!(idempotency_key: nil) if !pending? && transaction.entry&.idempotency_key.present?
         rescue ActiveRecord::RecordNotFound
         rescue NoMethodError
           next
