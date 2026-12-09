@@ -928,6 +928,34 @@ class CreditCardTest < ActiveSupport::TestCase
     assert summary.residual_interest
   end
 
+  test "an earlier statement unpaid past its deadline makes the bill overdue before the last statement's deadline" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+
+    # Due 25 Oct: still payable that day, overdue from the next
+    on_due_date = card.statement_summary(as_of: Date.new(2026, 10, 25), viewer: users(:family_admin))
+    assert_equal :unpaid, on_due_date.status
+
+    day_after = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 25), day_after.due_date
+    assert_equal Date.new(2026, 11, 24), day_after.last_due_date
+    assert_equal :overdue, day_after.status
+  end
+
+  test "an earlier statement paid late leaves the bill to the last statement's deadline, not overdue" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    charge(card.account, Date.new(2026, 10, 1), 40)
+    charge(card.account, Date.new(2026, 10, 27), -100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 28), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 11, 24), summary.due_date
+    assert_nil summary.earlier_bill_remaining
+    assert_equal :partial, summary.status
+  end
+
   # The printed bill is what was owed at the close, so the cycle accrues on
   # each day's recorded balance plus the 1,000 the records do not hold:
   # 1,200 x 6 days (11-16 Oct) x 12% / 365 = 2.37, not 0.39 on the 200.
