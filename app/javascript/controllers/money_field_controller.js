@@ -647,6 +647,9 @@ export default class extends Controller {
   // exchange-rate quote, a rate worked out from the amount) do not.
   noteFormEdit(event) {
     if (!this.submitAwaitingLookup || event.target === this.amountTarget || event.moneyFieldLeft) return;
+    // A value a form controller wrote itself (an exchange-rate quote or a
+    // worked-out rate in a money field) is no edit either.
+    if (event.moneyFieldWritten) return;
     // The browser's own "change" for text typed before the submit comes
     // when the submit moves focus away from it: the value is the same.
     if (this.valuesAtSubmit?.get(event.target) === this.#fieldValue(event.target)) return;
