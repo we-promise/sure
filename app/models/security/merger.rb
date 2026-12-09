@@ -78,6 +78,7 @@ class Security::Merger
         move_lots!(now)
         move_unless_target_has(Security::Price, :date, :currency)
         move_unless_target_has(Security::Split, :ex_date)
+        move_classification_proposals!
         move_taggings!
         source.reload.destroy!
         # After the source is gone, and without validating: another row of
@@ -141,6 +142,17 @@ class Security::Merger
       rows = model.where(security_id: from.id)
       rows.where(kept_row.exists).delete_all
       rows.update_all(security_id: into.id, updated_at: Time.current)
+    end
+
+    def move_classification_proposals!
+      source = from.classification_proposals
+      target = into.classification_proposals
+      # A reviewed decision survives a collision with a pending suggestion.
+      # Within the same review state, keep the destination's proposal.
+      target.pending.where(family_id: source.where.not(status: "pending").select(:family_id)).delete_all
+      source.where(family_id: target.select(:family_id)).delete_all
+      # Approval compares this time with the provider's classification time.
+      source.update_all(security_id: into.id)
     end
 
     def move_taggings!
