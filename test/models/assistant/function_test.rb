@@ -97,7 +97,7 @@ class Assistant::FunctionTest < ActiveSupport::TestCase
     assert_empty Assistant::PREVIEW_FUNCTION_CLASSES - function_classes
 
     # get_budget bootstraps a month that has no budget yet.
-    additive = %w[import_bank_statement upload_account_statement record_bill_payment get_budget]
+    additive = %w[import_bank_statement upload_account_statement record_bill_payment get_budget suggest_security_classification]
     destructive = %w[record_valuation match_transfer review_transfer unmatch_transfer apply_rule set_opening_balance]
 
     function_classes.each do |function_class|
