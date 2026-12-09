@@ -188,6 +188,19 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_equal %(<input name="authenticity_token" value="CSRF">\n), normalise_provider_item_html(%(<input name="authenticity_token" value="abc123">))
   end
 
+
+  test "a connection that still updates but needs the user soon shows its warning" do
+    Current.stubs(:user).returns(users(:family_admin))
+    item = pluggy_items(:one)
+    item.update!(status: :good, upstream_updated_at: 5.days.ago)
+    item.class.any_instance.stubs(:last_synced_at).returns(3.hours.ago)
+
+    html = ApplicationController.render(ProviderItem::CardComponent.new(item: item, visible_accounts: []), layout: false)
+
+    assert_includes html, I18n.t("pluggy_items.pluggy_item.warnings.upstream_stale.title", count: 5)
+    assert_includes html, ERB::Util.html_escape(I18n.t("pluggy_items.pluggy_item.warnings.upstream_stale.description", count: 5))
+  end
+
   private
     def render_card(options)
       Current.stubs(:user).returns(users(options[:user]))

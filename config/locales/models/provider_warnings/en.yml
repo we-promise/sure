@@ -23,3 +23,7 @@ en:
     truelayer_scheduling_failed:
       one: "TrueLayer import: balance update could not be scheduled for %{count} account"
       other: "TrueLayer import: balance update could not be scheduled for %{count} accounts"
+    pluggy_consent_expiring: "Pluggy: this bank's consent ends on %{date}. Renew it before then, or Pluggy will stop returning its data"
+    pluggy_upstream_stale:
+      one: "Pluggy has not read new data from this bank for %{count} day"
+      other: "Pluggy has not read new data from this bank for %{count} days"

@@ -156,4 +156,25 @@ class PluggyItemTest < ActiveSupport::TestCase
 
     assert_equal "Conta da casa", item.reload.name
   end
+
+  test "a consent ending within 14 days, or a bank not updated for 3 days, warns without blocking" do
+    travel_to Time.zone.parse("2026-12-09 12:00") do
+      item = pluggy_items(:one)
+      assert_nil item.connection_warning
+
+      item.consent_expires_at = Time.zone.parse("2026-12-19 12:00")
+      assert_equal({ code: :consent_expiring, date: Date.new(2026, 12, 19), count: 10 }, item.connection_warning)
+
+      item.consent_expires_at = 30.days.from_now
+      item.upstream_updated_at = 4.days.ago
+      assert_equal({ code: :upstream_stale, count: 4 }, item.connection_warning)
+
+      item.upstream_updated_at = 2.days.ago
+      assert_nil item.connection_warning
+
+      # An ended consent is requires_update's, which takes precedence.
+      item.assign_attributes(status: :requires_update, consent_expires_at: 1.day.ago, upstream_updated_at: 10.days.ago)
+      assert_nil item.connection_warning
+    end
+  end
 end
