@@ -413,15 +413,21 @@ function decimalText({ n, scale }) {
 function fromExact(exact) {
   if (exact === null) return null
   let { n, scale } = exact
-  // Past MAX_EXACT_DIGITS decimals the result is rounded there (half away
-  // from zero), not dropped to a float, so it stays one exact value for the
-  // preview, the bound check and the submit alike.
-  if (scale > MAX_EXACT_DIGITS) {
-    const divisor = 10n ** BigInt(scale - MAX_EXACT_DIGITS)
+  // Past MAX_EXACT_DIGITS decimals the result is rounded (half away from
+  // zero), not dropped to a float, so it stays one exact value for the
+  // preview, the bound check and the submit alike. It keeps at least
+  // MAX_EXACT_DIGITS significant digits, so a tiny intermediate value
+  // (1e-61 in "t*t*0.1*1e13*…") is never rounded to zero; the expression's
+  // length bounds how many decimals that can take.
+  if (n === 0n) scale = 0
+  const significant = (n < 0n ? -n : n).toString().length
+  const excess = Math.min(scale - MAX_EXACT_DIGITS, significant - MAX_EXACT_DIGITS)
+  if (excess > 0) {
+    const divisor = 10n ** BigInt(excess)
     const magnitude = n < 0n ? -n : n
     const rounded = (magnitude + divisor / 2n) / divisor
     n = n < 0n ? -rounded : rounded
-    scale = MAX_EXACT_DIGITS
+    scale -= excess
   }
   // A whole part this long is far past any amount; the caller's limit rejects it.
   if ((n < 0n ? -n : n).toString().length - scale > MAX_EXACT_DIGITS) return null
@@ -519,13 +525,20 @@ export function unroundedAmountText(amount, raw, options = {}) {
 // as the same value: "1/8589934592" is 0.000000000116415321826934814453125
 // exactly, one character too long to type, and is written rounded.
 export function unroundedDecimalText(text) {
-  let fitted = text
+  // Leading zeros carry nothing ("0001.25" is 1.25) and must not take the
+  // decimals' room.
+  let fitted = text.replace(/^([+-]?)0+(?=\d)/, "$1")
   if (fitted.length > MAX_TOKEN_LENGTH && fitted.includes(".")) {
     const decimals = Math.max(0, MAX_TOKEN_LENGTH - fitted.indexOf(".") - 1)
     fitted = roundDecimalText(fitted, decimals)
   }
   if (fitted.includes(".")) fitted = fitted.replace(/0+$/, "").replace(/\.$/, "")
   return fitted === "-0" ? "0" : fitted
+}
+
+// Whether `token` is short enough to be read as one typed number.
+export function fitsTypedNumber(token) {
+  return token.length <= MAX_TOKEN_LENGTH
 }
 
 // toFixed rounds away IEEE-754 float drift (e.g. "0.1+0.2" evaluates to
