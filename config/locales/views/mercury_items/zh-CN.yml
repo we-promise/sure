@@ -114,6 +114,7 @@ zh-CN:
       no_name_placeholder: （无名称）
       select_connection: 请在提供商设置中选择一个 Mercury 连接。
       title: 选择 Mercury 账户
+      credit_accounts_temporarily_unavailable: Mercury 信用账户暂时不可用，请重试。
       unexpected_error: 发生意外错误。请稍后再试。
     select_existing_account:
       account_already_linked: 此账户已关联到某个提供商
