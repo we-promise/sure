@@ -41,8 +41,8 @@ class IdentifyRecurringTransactionsJobTest < ActiveJob::TestCase
     Sync.for_family(@family).incomplete.find_each(&:destroy)
     RecurringTransaction::Pipeline.stubs(:with_family_lock).returns(false)
 
-    assert_enqueued_with(job: IdentifyRecurringTransactionsJob, args: [ @family.id, @scheduled_at ]) do
-      IdentifyRecurringTransactionsJob.perform_now(@family.id, @scheduled_at)
+    assert_enqueued_with(job: IdentifyRecurringTransactionsJob, args: [ @family.id, @token ]) do
+      IdentifyRecurringTransactionsJob.perform_now(@family.id, @token)
     end
   end
 
