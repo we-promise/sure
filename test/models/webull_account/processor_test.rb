@@ -58,9 +58,10 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 120, holding.cost_basis.to_d
   end
 
-  test "skips option positions" do
+  test "skips option and crypto positions" do
     @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [
-      { "symbol" => "AAPL", "quantity" => "1", "last_price" => "5", "instrument_type" => "OPTION" }
+      { "symbol" => "AAPL", "quantity" => "1", "last_price" => "5", "instrument_type" => "OPTION" },
+      { "symbol" => "BTCUSD", "quantity" => "1", "last_price" => "90000", "instrument_type" => "CRYPTO" }
     ])
 
     WebullAccount::HoldingsProcessor.new(@webull_account).process
@@ -94,18 +95,40 @@ class WebullAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, @account.holdings.find_by!(date: Date.current).qty.to_d
   end
 
+  test "keeps a locked cost basis when zeroing a position" do
+    travel_to 1.day.ago do
+      @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [
+        { "symbol" => "AAPL", "quantity" => "10", "last_price" => "150", "market_value" => "1500" }
+      ])
+      WebullAccount::HoldingsProcessor.new(@webull_account).process
+    end
+    aapl = @account.holdings.first.security
+    @account.holdings.create!(security: aapl, date: Date.current, qty: 10, price: 150, amount: 1500, currency: "USD")
+      .set_manual_cost_basis!(BigDecimal("99"))
+
+    @webull_account.update!(last_holdings_sync: Time.current, raw_holdings_payload: [])
+    WebullAccount::HoldingsProcessor.new(@webull_account).process
+
+    holding = @account.holdings.find_by!(date: Date.current)
+    assert_equal 0, holding.qty.to_d
+    assert holding.cost_basis_locked?
+  end
+
   test "imports filled orders as trades with signed quantities and fees" do
     @webull_account.update!(raw_activities_payload: [
       { "kind" => "order", "external_id" => "webull_order_1", "symbol" => "AAPL", "side" => "BUY",
         "filled_quantity" => "10", "filled_price" => "100", "filled_time" => "2026-03-02T15:30:00.000Z",
         "commission" => { "actual_commission" => "0.5" }, "fees" => [ { "actual_value" => "0.02" } ] },
       { "kind" => "order", "external_id" => "webull_order_2", "symbol" => "AAPL", "side" => "SELL",
-        "filled_quantity" => "4", "filled_price" => "110", "filled_time_at" => "1772640000000" }
+        "filled_quantity" => "4", "filled_price" => "110", "filled_time_at" => "1772640000000" },
+      { "kind" => "order", "external_id" => "webull_order_3", "symbol" => "AAPL", "side" => "BUY",
+        "filled_quantity" => "1", "filled_price" => "100", "place_time_at" => "1772726400000" }
     ])
 
     result = WebullAccount::ActivitiesProcessor.new(@webull_account).process
 
-    assert_equal 2, result[:trades]
+    assert_equal 3, result[:trades]
+    assert_equal Date.new(2026, 3, 5), @account.entries.find_by(external_id: "webull_order_3").date
     buy = @account.entries.find_by(external_id: "webull_order_1", source: "webull")
     sell = @account.entries.find_by(external_id: "webull_order_2", source: "webull")
     assert_equal BigDecimal("1000.52"), buy.amount.to_d

@@ -130,6 +130,25 @@ class WebullAccount::DataHelpersTest < ActiveSupport::TestCase
     assert result.offline?
   end
 
+  test "resolve_security does not take a foreign listing tagged US" do
+    Security::Resolver.any_instance.stubs(:resolve).returns(Security.create!(ticker: "WBTAGGED", name: "Tagged", exchange_operating_mic: "XTSE", country_code: "US"))
+
+    result = @helper.resolve_security("WBTAGGED")
+
+    assert_nil result.exchange_operating_mic
+    assert result.offline?
+  end
+
+  test "resolve_security skips a ticker whose only blank-exchange security is foreign" do
+    foreign = Security.create!(ticker: "WBBLANK", name: "Foreign", country_code: "CA")
+    Security::Resolver.any_instance.stubs(:resolve).returns(foreign)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "webull", category: "security_resolution").count }, 1 do
+      assert_nil @helper.resolve_security("WBBLANK")
+    end
+    assert_equal "CA", foreign.reload.country_code
+  end
+
   test "resolve_security names a new security from Webull" do
     result = @helper.resolve_security("WBNEW", name: "Webull Test Co")
 

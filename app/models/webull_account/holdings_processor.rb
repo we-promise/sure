@@ -4,7 +4,7 @@ class WebullAccount::HoldingsProcessor
   include WebullAccount::DataHelpers
   extend WebullAccount::DataHelpers
 
-  UNSUPPORTED_INSTRUMENT = /OPTION|FUTURE|EVENT/i
+  UNSUPPORTED_INSTRUMENT = /OPTION|FUTURE|EVENT|CRYPTO/i
 
   def initialize(webull_account)
     @webull_account = webull_account
@@ -89,7 +89,7 @@ class WebullAccount::HoldingsProcessor
         next if account.holdings.where(security: [ security, holding.security ], date: Date.current, currency: holding.currency)
           .where.not(account_provider_id: [ nil, provider_id ]).exists?
 
-        account.holdings.where(security: holding.security, date: Date.current, currency: holding.currency, account_provider_id: nil).delete_all
+        account.holdings.with_unlocked_cost_basis.where(security: holding.security, date: Date.current, currency: holding.currency, account_provider_id: nil).delete_all
         import_adapter.import_holding(security: security, quantity: 0, amount: 0, currency: holding.currency, date: Date.current,
           price: holding.price, account_provider_id: provider_id, source: "webull", delete_future_holdings: false)
       end

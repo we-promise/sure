@@ -49,7 +49,7 @@ class Provider::Webull
   end
 
   def list_accounts
-    extract_list(request(:get, "/trading/accounts/list"))
+    array_body(request(:get, "/trading/accounts/list"))
   end
 
   def get_balance(account_id:)
@@ -59,7 +59,7 @@ class Provider::Webull
 
   def get_positions(account_id:)
     throttle_request
-    paginate("/trading/assets/positions/list", { account_id: account_id })
+    array_body(request(:get, "/trading/assets/positions/list", query: { account_id: account_id }))
   end
 
   def get_orders(account_id:, start_date:, end_date: Date.current)
@@ -132,8 +132,8 @@ class Provider::Webull
       MAX_PAGES.times do
         throttle_request if throttled
         page = request(:get, path, query: query.merge(pagination_key: pagination_key))
-        items.concat(extract_list(page))
-        pagination_key = page.is_a?(Hash) ? page[:pagination_key].presence : nil
+        items.concat(page_data(page))
+        pagination_key = page[:pagination_key].presence
         return items if pagination_key.nil?
       end
 
@@ -147,12 +147,13 @@ class Provider::Webull
       end
     end
 
-    # An answer without a list is a failure, never an empty result: an empty positions list zeroes holdings.
-    def extract_list(payload)
-      return payload if payload.is_a?(Array)
+    # An answer without its documented list is a failure, never an empty result: an empty positions list zeroes holdings.
+    def array_body(payload)
+      payload.is_a?(Array) ? payload : raise(Error.new("Webull answered without a list", :unexpected_response))
+    end
 
-      list = payload.values_at(:data, :items, :list, :accounts, :positions, :orders, :activities).find { |value| value.is_a?(Array) } if payload.is_a?(Hash)
-      list || raise(Error.new("Webull answered without a list", :unexpected_response))
+    def page_data(page)
+      page.is_a?(Hash) && page[:data].is_a?(Array) ? page[:data] : raise(Error.new("Webull answered without a list", :unexpected_response))
     end
 
     # Webull rejects a time range that crosses a UTC calendar year.

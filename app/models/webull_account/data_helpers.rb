@@ -53,21 +53,37 @@ module WebullAccount::DataHelpers
       return nil if ticker.blank?
 
       security = Security::Resolver.new(ticker, country_code: "US").resolve
-      security = offline_us_security(ticker) unless security.ticker.to_s.casecmp?(ticker) && (security.country_code.presence || security.exchange_country) == "US"
+      security = offline_us_security(ticker) unless security.ticker.to_s.casecmp?(ticker) && (security.exchange_country || security.country_code) == "US"
+      return nil unless security
+
       security.update!(name: name) if name.present? && security.name.blank?
       security
     end
 
     def offline_us_security(ticker)
-      Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker).tap do |security|
-        if security.new_record?
-          security.offline = true
-          security.assign_country("US", source: "user_hint")
-        end
-        security.save! if security.changed?
+      security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker)
+      return security_conflict(ticker, security) if security.persisted? && security.country_code.present? && security.country_code != "US"
+
+      if security.new_record?
+        security.offline = true
+        security.assign_country("US", source: "user_hint")
+        security.save!
       end
+      security
     rescue ActiveRecord::RecordNotUnique
       Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true)
+    end
+
+    def security_conflict(ticker, security)
+      DebugLogEntry.capture(
+        category: "security_resolution",
+        level: "warn",
+        message: "Webull ticker #{ticker} only matches a non-US security; skipped",
+        source: "WebullAccount::DataHelpers",
+        provider_key: "webull",
+        metadata: { ticker: ticker, security_id: security.id, country_code: security.country_code }
+      )
+      nil
     end
 
     def extract_currency(data, fallback: nil)
