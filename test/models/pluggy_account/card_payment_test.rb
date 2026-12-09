@@ -60,9 +60,18 @@ class PluggyAccount::CardPaymentTest < ActiveSupport::TestCase
     assert_nil PluggyAccount::CardPayment.status_for(create_transaction(account: @card, amount: -500))
   end
 
+  # The code decides when Pluggy sent one; only an older row without it falls
+  # back to the English label.
+  test "a payment is recognised by Pluggy's category code before its label" do
+    assert_equal :awaiting_debit, PluggyAccount::CardPayment.status_for(card_payment(category: "Pagamento de fatura", category_id: "05100000"))
+    assert_nil PluggyAccount::CardPayment.status_for(card_payment(category_id: "05070000"))
+    assert_equal :awaiting_debit, PluggyAccount::CardPayment.status_for(card_payment)
+  end
+
   private
-    def card_payment(date: Date.current, amount: -500, category: "Credit card payment")
+    def card_payment(date: Date.current, amount: -500, category: "Credit card payment", category_id: nil)
+      pluggy = { "id" => SecureRandom.uuid, "category" => category, "category_id" => category_id }.compact
       Entry.create!(account: @card, name: "Pagamento recebido", date: date, currency: "USD", amount: amount,
-                    entryable: Transaction.new(extra: { "pluggy" => { "id" => SecureRandom.uuid, "category" => category } }))
+                    entryable: Transaction.new(extra: { "pluggy" => pluggy }))
     end
 end

@@ -14,6 +14,9 @@
 # Pluggy category, but it may pay a card that isn't in Sure, whose credit
 # never arrives.
 class PluggyAccount::CardPayment
+  # Pluggy's "Credit card payment" (GET /categories). The label is matched
+  # too, for rows imported before the code was kept that no sync reads again.
+  PLUGGY_CATEGORY_ID = "05100000"
   PLUGGY_CATEGORY = "Credit card payment"
 
   # Automatic matching pairs legs dated up to 4 days apart; one more day lets
@@ -46,7 +49,15 @@ class PluggyAccount::CardPayment
       transaction.standard? &&
       transaction.transfer.nil? &&
       transaction.extra.is_a?(Hash) &&
-      transaction.extra.dig("pluggy", "category") == PLUGGY_CATEGORY
+      pluggy_card_payment?(transaction.extra["pluggy"])
   end
   private_class_method :card_payment?
+
+  def self.pluggy_card_payment?(pluggy)
+    return false unless pluggy.is_a?(Hash)
+    return pluggy["category_id"] == PLUGGY_CATEGORY_ID if pluggy["category_id"].present?
+
+    pluggy["category"] == PLUGGY_CATEGORY
+  end
+  private_class_method :pluggy_card_payment?
 end
