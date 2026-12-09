@@ -95,6 +95,43 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     assert_selector(RATE) { |input| input.value == "2,500" }
   end
 
+  test "a drop that would leave an operator here is refused" do
+    paste_into_rate("0.7", clear: true)
+    assert_selector(RATE) { |input| input.value == "0.700" }
+    # "+1" read as a paste is 1, but put in after "0.700" its "+" is the
+    # operator, which a field without the calculator does not take.
+    execute_script(<<~JS, find(RATE))
+      const input = arguments[0]
+      input.focus()
+      const data = new DataTransfer()
+      data.setData("text/plain", "+1")
+      if (input.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true }))) {
+        input.setRangeText("+1", input.value.length, input.value.length, "select")
+        input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }))
+      }
+    JS
+    assert_selector(RATE) { |input| input.value == "0.700" }
+    assert_selector "#{RATE}:valid"
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+  end
+
+  test "a submit checks every field set without an input event, not only the first" do
+    insurance = "input[name='account[accountable_attributes][insurance_rate]']"
+    # Otherwise valid, so the browser's own check lets the submit through.
+    find("input[name='account[accountable_attributes][initial_balance]']").fill_in(with: "1000")
+    # Both set by a script, so their validity is stale until checked again.
+    execute_script(<<~JS, find(RATE), find(insurance))
+      arguments[0].value = "12+3"
+      arguments[1].value = "1+2"
+    JS
+    assert_selector "#{insurance}:valid"
+    execute_script("arguments[0].form.requestSubmit()", find(RATE))
+    # Not sent, and both fields flagged, not only the one whose guard ran.
+    assert_selector "#{RATE}:invalid"
+    assert_selector "#{insurance}:invalid"
+    assert_current_path edit_loan_path(accounts(:loan))
+  end
+
   test "a typographic minus left in the field can still be edited" do
     find(RATE).fill_in with: ""
     paste_into_rate("\u22120,100", clear: true)

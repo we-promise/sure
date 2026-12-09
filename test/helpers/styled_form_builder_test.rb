@@ -139,6 +139,10 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_nil without.at("[data-money-field-target=toggle]")
     assert_nil without.at("[data-money-field-target=operators]")
     assert_nil without.at("[data-money-field-target=preview]")
+    # The controller is told by the server, not only by a test's script.
+    controller = without.at("[data-controller~=money-field]")
+    assert_equal "false", controller["data-money-field-calculator-value"]
+    refute_empty controller["data-money-field-rejected-number-hint-value"].to_s
   end
 
   test "a field without the calculator words its bounds as a number" do

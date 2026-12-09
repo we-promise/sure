@@ -59,6 +59,8 @@ let operatorsIdCount = 0;
 // attempt like a submit button or Enter; wrapped once per form, it tells the
 // form's money fields so (see noteRefusedSubmit) before it validates.
 const SUBMIT_ATTEMPT_EVENT = "money-field:submit-attempt";
+// Asks every money field of a form to check its text again (see guardSubmit).
+const REVALIDATE_EVENT = "money-field:revalidate";
 const formsWithRequestSubmitNoted = new WeakSet();
 
 function noteRequestSubmit(form) {
@@ -180,6 +182,8 @@ export default class extends Controller {
     // being sent as typed ("12+4" read as 12 by Rails).
     this.guardSubmit = this.guardSubmit.bind(this);
     this.form?.addEventListener("submit", this.guardSubmit, true);
+    this.revalidate = () => this.updateValidity();
+    this.form?.addEventListener(REVALIDATE_EVENT, this.revalidate);
 
     // A currency source can change before this controller connects (a parent
     // controller syncing it in its own connect), and that "change" is missed.
@@ -213,6 +217,7 @@ export default class extends Controller {
   disconnect() {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
     this.form?.removeEventListener("submit", this.guardSubmit, true);
+    this.form?.removeEventListener(REVALIDATE_EVENT, this.revalidate);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.removeEventListener("input", this.updateValidity);
@@ -259,12 +264,17 @@ export default class extends Controller {
     // submit) is left alone, as the browser would.
     if (this.form.noValidate || event.submitter?.formNoValidate) return;
 
-    this.updateValidity();
-    if (this.amountTarget.checkValidity()) return;
+    // Every money field of the form checks its text again, not only this
+    // one: the first to block the submit stops the others' guards, and the
+    // browser then names the first invalid field of the form, as it would
+    // have, not merely this one.
+    this.form.dispatchEvent(new Event(REVALIDATE_EVENT));
+    const invalid = Array.from(this.form.elements).find((element) => element.willValidate && !element.validity.valid);
+    if (!invalid) return;
 
     event.preventDefault();
     event.stopImmediatePropagation();
-    this.amountTarget.reportValidity();
+    invalid.reportValidity();
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -1655,22 +1665,29 @@ export default class extends Controller {
     const input = this.amountTarget;
     const start = this.#droppedAt(raw, before);
     if (start === undefined) return false;
+    let refused = null;
     // Into an empty field the drop is the whole amount, as a paste there is.
     if (before.trim() === "") {
       input.value = wholeText;
     } else {
       const number = this.#caretText(atCaret, raw, before, start, start);
-      if (number === null) {
-        // Too long to read where it landed: the field is left as it was.
+      // Without the calculator the text it leaves must still be one plain
+      // number: "+1" dropped after "0.700" keeps its "+" as an operator,
+      // which such a field does not take.
+      const plain = number === null || this.#acceptsText(`${before.slice(0, start)}${number}${before.slice(start)}`);
+      if (number === null || !plain) {
+        // Not readable where it landed: the field is left as it was.
         input.value = before;
         input.setSelectionRange(start, start);
-        this.#showHint(this.invalidExpressionHintValue);
+        refused = number === null ? this.invalidExpressionHintValue : this.rejectedNumberHintValue;
       } else {
         input.setRangeText(number, start, start + raw.length, "end");
       }
     }
     // Listeners that ran on the drop's own "input" saw the raw text.
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    // Named after that "input", which is an edit and clears a hint.
+    if (refused) this.#showHint(refused);
     return true;
   }
 
