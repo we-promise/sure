@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "ostruct"
+
+class Provider::WebullTest < ActiveSupport::TestCase
+  SIGN_HEADERS = {
+    "x-app-key" => "my-app-key",
+    "x-timestamp" => "2026-12-08T12:00:00Z",
+    "x-signature-version" => "1.0",
+    "x-signature-algorithm" => "HMAC-SHA256",
+    "x-signature-nonce" => "11111111-2222-3333-4444-555555555555",
+    "host" => "api.webull.com"
+  }.freeze
+
+  def signature(path, query = {}, body = nil)
+    Provider::Webull.signature(
+      app_secret: "s3cr3t/+=",
+      path: path,
+      sign_params: SIGN_HEADERS.merge(query),
+      body: body.nil? ? nil : JSON.generate(body)
+    )
+  end
+
+  # Expected values follow the signing steps of Webull's Python SDK.
+  test "signs a request without query or body" do
+    assert_equal "2jSLInzl2av6yAJAmQJNaWVB8S5VOoFfQPAQKiPcY5U=", signature("/trading/accounts/list")
+  end
+
+  test "signs query parameters in sorted order" do
+    query = {
+      "account_id" => "ABC123",
+      "start_time" => "2026-01-01T00:00:00.000Z",
+      "end_time" => "2026-01-30T23:59:59.999Z"
+    }
+
+    assert_equal "/BSArJ5mB6lbrJ85S7njSfdzY2FBz6zc77nVKsRqm4I=",
+                 signature("/trading/orders/historical-orders/list", query)
+  end
+
+  test "signs the body digest, including an empty body" do
+    assert_equal "EPUciCIyfOZe94MdZuxPKZISXFNn2atf2qEDXSDbS1I=", signature("/auth/tokens/create", {}, {})
+    assert_equal "YKTtpJTgiteP3H2+B+P++b0/ji5Y+g6M2+FvP45N68o=",
+                 signature("/auth/tokens/check", {}, { token: "tok~en/+= é" })
+  end
+
+  test "sends the signature, version and access token headers" do
+    Provider::Webull.expects(:get).with do |url, options|
+      headers = options[:headers]
+      url == "https://api.webull.com/trading/accounts/list" &&
+        headers["x-app-key"] == "key" &&
+        headers["x-version"] == "v3" &&
+        headers["x-access-token"] == "token-1" &&
+        headers["x-signature"].present?
+    end.returns(OpenStruct.new(code: 200, body: [ { account_id: "A1" } ].to_json))
+
+    accounts = Provider::Webull.new(app_key: "key", app_secret: "secret", access_token: "token-1").list_accounts
+
+    assert_equal [ { account_id: "A1" } ], accounts
+  end
+
+  test "creates a token without sending an access token" do
+    Provider::Webull.expects(:post).with do |url, options|
+      url == "https://api.webull.com/auth/tokens/create" &&
+        options[:body] == "{}" &&
+        !options[:headers].key?("x-access-token")
+    end.returns(OpenStruct.new(code: 200, body: { token: "t", expires: 1, status: "PENDING" }.to_json))
+
+    result = Provider::Webull.new(app_key: "key", app_secret: "secret", access_token: "old").create_token
+
+    assert_equal "PENDING", result[:status]
+  end
+
+  test "follows pagination keys" do
+    provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
+    provider.stubs(:throttle!)
+    responses = [
+      OpenStruct.new(code: 200, body: { data: [ { symbol: "AAPL" } ], pagination_key: "next" }.to_json),
+      OpenStruct.new(code: 200, body: { data: [ { symbol: "VTI" } ] }.to_json)
+    ]
+    Provider::Webull.expects(:get).twice.returns(*responses)
+
+    positions = provider.get_positions(account_id: "A1")
+
+    assert_equal %w[AAPL VTI], positions.map { |p| p[:symbol] }
+  end
+
+  test "splits history at calendar years" do
+    provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
+    windows = provider.send(:each_window, Date.new(2024, 6, 1), Date.new(2026, 3, 1))
+
+    assert_equal [
+      [ Date.new(2024, 6, 1), Date.new(2024, 12, 31) ],
+      [ Date.new(2025, 1, 1), Date.new(2025, 12, 31) ],
+      [ Date.new(2026, 1, 1), Date.new(2026, 3, 1) ]
+    ], windows
+  end
+
+  test "an unauthorized response raises an authentication error" do
+    Provider::Webull.expects(:get).returns(OpenStruct.new(code: 401, body: "{}"))
+
+    assert_raises(Provider::Webull::AuthenticationError) do
+      Provider::Webull.new(app_key: "key", app_secret: "secret").list_accounts
+    end
+  end
+
+  test "a 417 is a lockout only when Webull says so" do
+    Provider::Webull.any_instance.stubs(:capture_response_error)
+    provider = Provider::Webull.new(app_key: "key", app_secret: "secret")
+
+    Provider::Webull.stubs(:get).returns(OpenStruct.new(code: 417, body: { error_code: "INVALID_PARAMETER", message: "start_time out of range" }.to_json))
+    error = assert_raises(Provider::Webull::Error) { provider.list_accounts }
+    assert_not_kind_of Provider::Webull::AuthenticationError, error
+    assert_match "start_time out of range", error.message
+
+    Provider::Webull.stubs(:get).returns(OpenStruct.new(code: 417, body: { error_code: "VERIFY_FAILURE_EXCEED_LIMIT" }.to_json))
+    assert_raises(Provider::Webull::AuthenticationError) { provider.list_accounts }
+  end
+
+  test "requires an app key and secret" do
+    assert_raises(Provider::Webull::ConfigurationError) { Provider::Webull.new(app_key: "", app_secret: "s") }
+    assert_raises(Provider::Webull::ConfigurationError) { Provider::Webull.new(app_key: "k", app_secret: "") }
+  end
+end

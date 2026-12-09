@@ -116,6 +116,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "trading212"     => [ ->(i) { i.ordered }, ->(i) { i.ordered } ],
     "truelayer"      => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "up"             => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
+    "webull"         => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered.includes(:syncs, :webull_accounts) } ],
     "wise"           => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered.includes(:syncs, :wise_accounts) } ]
   }.freeze
 
@@ -176,6 +177,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "trading212"     => ->(i) { i.ordered.with_attached_logo.includes(:trading212_accounts).sort_by(&:created_at) },
     "truelayer"      => ->(i) { i.connected.ordered.with_attached_logo.includes(:truelayer_accounts) },
     "up"             => ->(i) { i.ordered.with_attached_logo.includes(:up_accounts) },
+    "webull"         => ->(i) { i.ordered.with_attached_logo.includes(:accounts, webull_accounts: :account_provider) },
     "wise"           => ->(i) { i.ordered.includes(:wise_accounts, :accounts) }
   }.freeze
 
