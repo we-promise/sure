@@ -198,6 +198,10 @@ class CreditCard < ApplicationRecord
   # is paid, the figure shows what the cycle is accruing, which is what it
   # costs if the payment misses that date.
   #
+  # An uploaded statement's printed balance is what was owed at the close, so
+  # every day of the cycle is charged on its recorded balance plus the
+  # statement gap (see statement_ledger).
+  #
   # nil without an APR, when an entry is in another currency, or when the
   # balance records have not been built yet, end before an entry up to the
   # cycle's last day, or are missing behind a printed balance.
@@ -217,7 +221,7 @@ class CreditCard < ApplicationRecord
     return nil if grace.nil?
     return Money.new(0, currency) if grace == :grace
 
-    balance_days = cycle_balance_days(scoped, first_day, last_day)
+    balance_days = cycle_balance_days(scoped, first_day, last_day, offset: statement_gap_amount(last_close, scoped))
     return nil if balance_days.nil?
 
     interest = balance_days * daily_rate / 100
@@ -501,9 +505,10 @@ class CreditCard < ApplicationRecord
     # balance already includes the credits posted that day; on a card they are
     # its inflows, so adding them back gives the balance a payment does not
     # reduce until the next day. A day without a record keeps the last one's
-    # end balance. nil when there are entries, or a printed balance at the
-    # close, but no balance records yet.
-    def cycle_balance_days(scoped, first_day, last_day)
+    # end balance. Each day's balance is moved by `offset` before it is
+    # clamped. nil when there are entries, or a printed balance at the close,
+    # but no balance records yet.
+    def cycle_balance_days(scoped, first_day, last_day, offset: 0)
       records = account.balances
         .where(currency: account.currency, date: first_day..last_day)
         .pluck(:date, :end_balance, :cash_inflows)
@@ -528,11 +533,21 @@ class CreditCard < ApplicationRecord
         if (record = records[date])
           _, end_balance, inflows = record
           carried = end_balance
-          [ end_balance + inflows, 0 ].max
+          [ end_balance + inflows + offset, 0 ].max
         else
-          [ carried, 0 ].max
+          [ carried + offset, 0 ].max
         end
       end
+    end
+
+    # The printed balance at `last_close` less the records' balance there, or
+    # zero without a printed balance or a record to measure it against.
+    def statement_gap_amount(last_close, scoped)
+      printed = printed_closing_balance(last_close)
+      return 0 if printed.nil?
+
+      recorded = balance_record_on_or_before(last_close, scoped.where(date: ..last_close))
+      recorded ? printed.amount - recorded.amount : 0
     end
 
     def statement_settled?(as_of: Date.current)
