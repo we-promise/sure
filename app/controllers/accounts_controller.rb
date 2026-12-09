@@ -137,11 +137,15 @@ class AccountsController < ApplicationController
     txn_entryables = @entries.filter_map { |e| e.entryable if e.entryable_type == "Transaction" }
     ActiveRecord::Associations::Preloader.new(
       records: txn_entryables,
-      associations: {
-        transfer_as_outflow: { inflow_transaction: { entry: :account } },
-        # :category for the read-only category an inflow leg shows (Transaction#category_set_on_transfer_outflow?)
-        transfer_as_inflow: { outflow_transaction: [ :category, { entry: :account } ] }
-      }
+      associations: [
+        {
+          transfer_as_outflow: { inflow_transaction: { entry: :account } },
+          # :category for the read-only category an inflow leg shows (Transaction#category_set_on_transfer_outflow?)
+          transfer_as_inflow: { outflow_transaction: [ :category, { entry: :account } ] }
+        },
+        # A fee's or fee part's name hides the account on its transfer's other side.
+        *Transaction::NAME_PRELOAD
+      ]
     ).call
 
     Transaction::ActivitySecurityPreloader.new(@entries).preload

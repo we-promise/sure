@@ -133,6 +133,7 @@ class Transactions::CategorizesController < ApplicationController
         .excluding_split_parents
         .where(id: ids)
         .uncategorized_transactions
+        .preload(entryable: Transaction::NAME_PRELOAD)
         .to_a
     end
 end

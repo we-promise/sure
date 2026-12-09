@@ -23,7 +23,7 @@ class Transaction::Grouper::ByMerchantOrName < Transaction::Grouper
     def uncategorized_entries
       entries
         .uncategorized_transactions
-        .includes(entryable: :merchant)
+        .includes(entryable: [ :merchant, *Transaction::NAME_PRELOAD ])
         .order(entries: { date: :desc })
     end
 
