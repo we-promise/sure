@@ -22,11 +22,17 @@ class TransactionsController < ApplicationController
 
   def index
     @q = search_params
+    # q[budget_id] keeps the rows that budget's drill-down counts, within the
+    # accounts the user can see, as budget_id does in the API.
+    @budget_filter = Budget.find_viewable(@q[:budget_id], user: Current.user) if @q[:budget_id]
+    @q.delete(:budget_id) unless @budget_filter
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
-    @search = Transaction::Search.new(Current.family, filters: @q, accessible_account_ids: @accessible_account_ids)
+    @search = Transaction::Search.new(Current.family, filters: @q.except(:budget_id), accessible_account_ids: @accessible_account_ids, budget: @budget_filter)
 
+    # transactions_scope already joins entries; Transaction.reverse_chronological
+    # would join them a second time and slow the page count.
     base_scope = @search.transactions_scope
-                       .reverse_chronological
+                       .merge(Entry.reverse_chronological)
                        .includes(
                          { entry: :account },
                          :category, { merchant: { logo_attachment: :blob } }, :tags,
@@ -151,7 +157,7 @@ class TransactionsController < ApplicationController
       @entry.lock_saved_attributes!
       @entry.mark_user_modified!
       @entry.transaction.lock_attr!(:tag_ids) if @entry.transaction.tags.any?
-      @entry.apply_immediate_rules_later(user: Current.user)
+      @entry.apply_immediate_rules_later
 
       respond_with_created_entry(@entry)
     else
@@ -193,7 +199,7 @@ class TransactionsController < ApplicationController
       @entry.mark_user_modified!
       @entry.transaction.lock_attr!(:tag_ids) if @entry.transaction.tags.any?
       @entry.sync_account_later if sync_needed
-      @entry.apply_immediate_rules_later(user: Current.user, changed_from: rule_input)
+      @entry.apply_immediate_rules_later(changed_from: rule_input)
 
       notes_changed = @entry.saved_change_to_notes?
 
@@ -271,7 +277,7 @@ class TransactionsController < ApplicationController
     @entry.lock_saved_attributes!
     @entry.mark_user_modified!
     @entry.transaction.lock_attr!(:tag_ids)
-    @entry.apply_immediate_rules_later(user: Current.user, changed_from: rule_input)
+    @entry.apply_immediate_rules_later(changed_from: rule_input)
 
     respond_to do |format|
       # JSON stays first so Accept: */* callers keep the original response.
@@ -854,7 +860,7 @@ class TransactionsController < ApplicationController
       cleaned_params = params.fetch(:q, {})
               .permit(
                 :start_date, :end_date, :search, :amount,
-                :amount_operator, :active_accounts_only,
+                :amount_operator, :active_accounts_only, :budget_id,
                 accounts: [], account_ids: [],
                 categories: [], merchants: [], types: [], tags: [], status: [], ai_status: [],
                 attachment_status: [], reconcile_status: []

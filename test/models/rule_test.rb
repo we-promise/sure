@@ -10,6 +10,18 @@ class RuleTest < ActiveSupport::TestCase
     @groceries_category = @family.categories.create!(name: "Groceries")
   end
 
+  test "rejects setting and appending the notes in the same rule" do
+    rule = @family.rules.build(resource_type: "transaction")
+    rule.actions.build(action_type: "append_transaction_notes", value: "Check receipt")
+    rule.actions.build(action_type: "set_transaction_notes", value: "Reimbursable")
+
+    assert_not rule.valid?
+    assert rule.errors.of_kind?(:base, :conflicting_note_actions)
+
+    rule.actions.last.mark_for_destruction
+    assert rule.valid?
+  end
+
   test "displayed_action skips an unsaved action and option lists reset on reload" do
     rule = @family.rules.create!(resource_type: "transaction",
       actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @groceries_category.id) ])
@@ -195,6 +207,27 @@ class RuleTest < ActiveSupport::TestCase
     transaction_entry.reload
 
     assert_equal @groceries_category, transaction_entry.transaction.category
+  end
+
+  test "apply with an AI action counts only the other actions' changes as modified" do
+    use_ai_routes
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    tag = @family.tags.create!(name: "Groceries tag")
+    create_transaction(date: Date.current, account: @account, name: "Whole Foods 1").transaction.tags << tag
+    create_transaction(date: Date.current, account: @account, name: "Whole Foods 2")
+    rule = Rule.create!(
+      family: @family,
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [
+        Rule::Action.new(action_type: "set_transaction_tags", value: [ tag.id ]),
+        Rule::Action.new(action_type: "auto_categorize")
+      ]
+    )
+
+    result = rule.apply
+
+    assert_equal({ modified_count: 1, async: true }, result)
   end
 
   test "split_transaction rule end to end" do
@@ -608,28 +641,16 @@ class RuleTest < ActiveSupport::TestCase
     create_category_rule("Paused", apply_immediately: true, active: false)
 
     assert_no_enqueued_jobs(only: ApplyImmediateRulesJob) do
-      Rule.apply_immediately_later(@family, transaction.id, user: nil)
+      Rule.apply_immediately_later(@family, transaction.id)
     end
 
     create_category_rule("Immediate", apply_immediately: true)
 
-    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @family, { transaction_ids: [ transaction.id ], user_id: nil } ]) do
-      Rule.apply_immediately_later(@family, [ transaction.id, transaction.id, nil ], user: nil)
+    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @family, { transaction_ids: [ transaction.id ] } ]) do
+      Rule.apply_immediately_later(@family, [ transaction.id, transaction.id, nil ])
     end
     assert_no_enqueued_jobs(only: ApplyImmediateRulesJob) do
-      Rule.apply_immediately_later(@family, [], user: nil)
-    end
-  end
-
-  # The AI actions of the run take what the person who made the change may
-  # categorize (see Rule::AiEnrichment).
-  test "apply_immediately_later hands the run the person who made the change" do
-    transaction = create_transaction(account: @account, name: "Whole Foods").transaction
-    create_category_rule("Immediate", apply_immediately: true)
-    user = @family.users.first
-
-    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @family, { transaction_ids: [ transaction.id ], user_id: user.id } ]) do
-      Rule.apply_immediately_later(@family, transaction.id, user: user)
+      Rule.apply_immediately_later(@family, [])
     end
   end
 
@@ -638,7 +659,7 @@ class RuleTest < ActiveSupport::TestCase
     create_category_rule("Immediate", apply_immediately: true)
     ApplyImmediateRulesJob.stubs(:perform_later).raises(RuntimeError, "queue down")
 
-    assert_nil Rule.apply_immediately_later(@family, transaction.id, user: nil)
+    assert_nil Rule.apply_immediately_later(@family, transaction.id)
   end
 
   test "apply_immediately_later logs a job the adapter refuses" do
@@ -647,7 +668,7 @@ class RuleTest < ActiveSupport::TestCase
     ApplyImmediateRulesJob.stubs(:perform_later).returns(false)
     Rails.logger.expects(:error).with(regexp_matches(/could not enqueue ApplyImmediateRulesJob/))
 
-    assert_nil Rule.apply_immediately_later(@family, transaction.id, user: nil)
+    assert_nil Rule.apply_immediately_later(@family, transaction.id)
   end
 
   private

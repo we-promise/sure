@@ -39,6 +39,7 @@ class Holding::ForwardCalculator
       account.start_date.upto(Date.current).each do |date|
         trades = portfolio_cache.get_trades(date: date)
         next_portfolio = apply_trades(apply_splits(current_portfolio, date), trades)
+        apply_manual_cost_bases(next_portfolio, date)
         holdings.concat(build_holdings(next_portfolio, date))
         current_portfolio = next_portfolio
       end
@@ -79,6 +80,7 @@ class Holding::ForwardCalculator
           qty: qty,
           price: price.price,
           currency: price.currency,
+          price_at_parity: portfolio_cache.price_at_parity?(security_id, date, source: price_source),
           amount: qty * price.price,
           cost_basis: cost_basis_for(security_id, price.currency),
           cost_basis_unknown: cost_unknown?(security_id)
@@ -143,6 +145,22 @@ class Holding::ForwardCalculator
       end
 
       portfolio
+    end
+
+    # A figure the user locked for a date is the basis of the units held at
+    # the end of it, including transferred-in units nothing else could cost.
+    # The position is unknown again only while a lot of unknown cost entered
+    # after the figure is still held.
+    def apply_manual_cost_bases(portfolio, date)
+      manual_cost_bases.each do |security_id, by_date|
+        lock = by_date[date]
+        qty = portfolio[security_id]
+        next unless lock && qty&.positive?
+
+        book = @lot_books[security_id]
+        restate_at_manual_cost_basis(book, lock, qty)
+        @transferred_security_ids.delete(security_id) if book.lots.all?(&:unit_cost)
+      end
     end
 
     # Returns the current cost basis for a security, or nil if nothing is held

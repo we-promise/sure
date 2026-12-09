@@ -3,6 +3,19 @@ class Rule < ApplicationRecord
   POSITION_LOCK_NAMESPACE = 4013
 
   UnsupportedResourceTypeError = Class.new(StandardError)
+
+  # Raised by #apply when an action, or queuing an AI job afterwards, fails. The actions
+  # before it have already saved their changes, so the run still counts them; the error
+  # that stopped the rule is the cause.
+  class ApplyFailed < StandardError
+    attr_reader :modified_count
+
+    def initialize(message, modified_count:)
+      @modified_count = modified_count
+      super(message)
+    end
+  end
+
   SUPPORTED_RESOURCE_TYPES = %w[transaction].freeze
 
   belongs_to :family
@@ -40,6 +53,7 @@ class Rule < ApplicationRecord
   # Every rule must have at least 1 action
   validate :min_actions
   validate :no_duplicate_actions
+  validate :no_conflicting_note_actions
   validate :split_is_only_action
 
   # Switching a rule on records the transactions it already matches as delivered,
@@ -290,27 +304,26 @@ class Rule < ApplicationRecord
   # transaction ids a rule higher up already set it for; an action leaves those
   # transactions alone ("top rule wins").
   #
-  # With async (AI) actions, modified_count also counts the transactions handed
-  # to the AI; changed_now_count only counts what the other actions changed.
-  def apply(ignore_attribute_locks: false, rule_run: nil, scope: matching_scope, claimed_ids: {}, skip_action_types: [], user: nil)
+  # With async (AI) actions, modified_count only counts what the other actions
+  # changed; the AI jobs report their own changes through RuleRun#ai_handled!.
+  # When an action or an AI job's queuing fails, ApplyFailed carries what the
+  # actions changed before it.
+  def apply(ignore_attribute_locks: false, rule_run: nil, scope: matching_scope, claimed_ids: {}, skip_action_types: [])
     total_modified = 0
-    changed_now = 0
     has_async = false
 
     Rule::ActionExecutor.queue_ai_jobs_after do
       actions.each do |action|
         next if skip_action_types.include?(action.action_type)
 
-        excluded_ids = action.claimed_attributes.flat_map { |attribute| claimed_ids.fetch(attribute, []).to_a }.uniq
+        excluded_ids = action.blocking_attributes.flat_map { |attribute| claimed_ids.fetch(attribute, []).to_a }.uniq
         action_scope = Rule.excluding_transaction_ids(scope, excluded_ids)
-        result = action.apply(action_scope, ignore_attribute_locks: ignore_attribute_locks, rule_run: rule_run, user: user)
+        result = action.apply(action_scope, ignore_attribute_locks: ignore_attribute_locks, rule_run: rule_run)
 
         if result.is_a?(Hash) && result[:async]
           has_async = true
-          total_modified += result[:modified_count] || 0
         elsif result.is_a?(Integer)
           total_modified += result
-          changed_now += result
         else
           # Log unexpected result type but don't fail
           Rails.logger.warn("Rule#apply: Unexpected result type from action #{action.id}: #{result.class} (value: #{result.inspect})")
@@ -319,10 +332,12 @@ class Rule < ApplicationRecord
     end
 
     if has_async
-      { modified_count: total_modified, changed_now_count: changed_now, async: true }
+      { modified_count: total_modified, async: true }
     else
       total_modified
     end
+  rescue StandardError => error
+    raise ApplyFailed.new(error.message, modified_count: total_modified)
   end
 
   # Runs the "apply immediately" rules for transactions a person just created
@@ -331,14 +346,13 @@ class Rule < ApplicationRecord
   # run applies the rules anyway, so a failed enqueue must not fail the request.
   # Callers inside a database transaction call this after it, so the enqueue
   # is not deferred to an after-commit callback outside this rescue.
-  # user: the person who made the change (see Rule::AiEnrichment).
-  def self.apply_immediately_later(family, transaction_ids, user:)
+  def self.apply_immediately_later(family, transaction_ids)
     transaction_ids = Array(transaction_ids).compact.uniq
     return if transaction_ids.empty? || !family.rules.applied_immediately.exists?
 
     # perform_later returns false instead of raising when the adapter
     # refuses the job (see RulesController#enqueue_clear_ai_cache).
-    return if ApplyImmediateRulesJob.perform_later(family, transaction_ids: transaction_ids, user_id: user&.id)
+    return if ApplyImmediateRulesJob.perform_later(family, transaction_ids: transaction_ids)
 
     Rails.logger.error("Rule.apply_immediately_later could not enqueue ApplyImmediateRulesJob for family #{family.id}")
     nil
@@ -347,9 +361,8 @@ class Rule < ApplicationRecord
     nil
   end
 
-  # user: the person applying the rule (see Rule::AiEnrichment).
-  def apply_later(ignore_attribute_locks: false, user: nil)
-    RuleJob.perform_later(self, ignore_attribute_locks: ignore_attribute_locks, user_id: user&.id)
+  def apply_later(ignore_attribute_locks: false)
+    RuleJob.perform_later(self, ignore_attribute_locks: ignore_attribute_locks)
   end
 
   def primary_condition_title
@@ -492,6 +505,14 @@ class Rule < ApplicationRecord
       action_types = actions.reject(&:marked_for_destruction?).map(&:action_type)
 
       errors.add(:base, :duplicate_actions, types: action_types.inspect) if action_types.uniq.count != action_types.count
+    end
+
+    # Replacing and appending the notes in one rule would rewrite them on every
+    # run (the append re-adds its line after the replace, or the other way round).
+    def no_conflicting_note_actions
+      action_types = actions.reject(&:marked_for_destruction?).map(&:action_type)
+
+      errors.add(:base, :conflicting_note_actions) if (%w[set_transaction_notes append_transaction_notes] - action_types).empty?
     end
 
     # Actions after a split find the parent hidden, and actions before it change only the

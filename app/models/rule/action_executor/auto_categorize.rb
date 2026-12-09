@@ -1,6 +1,4 @@
 class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
-  include Rule::AiEnrichment
-
   def label
     base_label = "Auto-categorize transactions with AI"
 
@@ -29,6 +27,10 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
     end
   end
 
+  def self.ai_feature
+    :categorize
+  end
+
   def claimed_attributes
     [ :category_id ]
   end
@@ -39,7 +41,7 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
     false
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, user: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
     protected_scope = protected_transactions(transaction_scope)
     cached_transaction_ids = cached_transaction_ids(protected_scope)
     blocked_transaction_ids = protected_scope.pluck(:id) - cached_transaction_ids
@@ -54,14 +56,9 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
       return 0
     end
 
-    Rails.logger.info("Scheduling auto-categorization for #{enrichable_transactions.count} transactions")
-    queue_ai_jobs(enrichable_transactions, rule_run:) do |transactions|
-      rule.family.auto_categorize_transactions_later(transactions, rule_run_id: rule_run&.id, user_id: user&.id)
+    enqueue_ai_job(enrichable_transactions, rule_run:) do |transactions|
+      rule.family.auto_categorize_transactions_later(transactions, rule_run_id: rule_run&.id)
     end
-
-    # modified_count is the queued count: the jobs report what they actually
-    # changed through rule_run.complete_job!
-    { async: true, modified_count: enrichable_transactions.count }
   end
 
   private

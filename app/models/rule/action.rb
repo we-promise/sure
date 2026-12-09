@@ -10,6 +10,14 @@ class Rule::Action < ApplicationRecord
 
   scope :email_notifications, -> { where(action_type: EMAIL_NOTIFICATION) }
 
+  # The Ai features the AI actions of these rules need, in one query. Action types no executor
+  # knows are skipped: running them is the runner's failure to handle.
+  def self.ai_features_in(rule_ids)
+    feature_by_type = Rule::Registry::TransactionResource.ai_features_by_action_type
+    types = where(rule_id: rule_ids, action_type: feature_by_type.keys).distinct.pluck(:action_type)
+    feature_by_type.values_at(*types).uniq
+  end
+
   # Virtual attribute for the split_transaction form: `value` is a single string column, so the
   # split builder UI posts real, individually-named fields here instead of driving a JSON blob
   # through custom JS. build_split_value assembles them into `value` before validation runs.
@@ -96,8 +104,8 @@ class Rule::Action < ApplicationRecord
     CSV.parse_line(str.to_s) || []
   end
 
-  def apply(resource_scope, ignore_attribute_locks: false, rule_run: nil, user: nil)
-    executor.run(resource_scope, user: user, value: execution_value, ignore_attribute_locks: ignore_attribute_locks, rule_run: rule_run) || 0
+  def apply(resource_scope, ignore_attribute_locks: false, rule_run: nil)
+    executor.execute(resource_scope, value: execution_value, ignore_attribute_locks: ignore_attribute_locks, rule_run: rule_run) || 0
   end
 
   def options
@@ -113,6 +121,10 @@ class Rule::Action < ApplicationRecord
 
   def claimed_attributes
     executor.claimed_attributes
+  end
+
+  def blocking_attributes
+    executor.blocking_attributes
   end
 
   def reserves_claimed_attributes?

@@ -2,9 +2,9 @@ require "test_helper"
 
 class ApplyImmediateRulesJobTest < ActiveJob::TestCase
   include EntriesTestHelper
-  include AiRuleScopeTestHelper
 
   setup do
+    use_ai_routes
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Immediate test", balance: 1000, currency: "USD", accountable: Depository.new)
     @groceries = @family.categories.create!(name: "Groceries")
@@ -100,32 +100,13 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
     ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
   end
 
-  test "AI actions take the changed transactions the person who changed them may categorize" do
-    create_rule("AI", apply_immediately: true, action: Rule::Action.new(action_type: "auto_categorize"))
-
-    ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ], user_id: @account.owner.id)
-
-    assert_equal [ @changed.id ], ai_batch_ids
-  end
-
-  # Without a person (e.g. a change from a sync) they only take accounts every
-  # active member can see, and this family has members the account isn't
-  # shared with.
-  test "AI actions leave out an account some active member cannot see when nobody made the change" do
-    create_rule("AI", apply_immediately: true, action: Rule::Action.new(action_type: "auto_categorize"))
-
-    assert_no_enqueued_jobs only: AutoCategorizeJob do
-      ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
-    end
-  end
-
   test "leaves the toast of a rule that only hands transactions to the AI to its AI jobs" do
     create_rule("AI", apply_immediately: true, action: Rule::Action.new(action_type: "auto_categorize"))
 
     # Its AI job offers the result once it has changed something (RuleRun#complete_job!).
     Family.any_instance.expects(:broadcast_replace_to).never
-    assert_enqueued_jobs 1, only: AutoCategorizeJob do
-      ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ], user_id: @account.owner.id)
+    assert_enqueued_jobs 1, only: Ai::GenerationJob do
+      ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
     end
   end
 
@@ -141,10 +122,29 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
     )
 
     RuleRun.expects(:offer_immediate_result).with(@family).once
-    assert_enqueued_jobs 1, only: AutoCategorizeJob do
-      ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ], user_id: @account.owner.id)
+    assert_enqueued_jobs 1, only: Ai::GenerationJob do
+      ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
     end
     assert_equal [ tag ], @changed.reload.tags
+  end
+
+  test "offers what a rule changed while its AI job waits for delivery" do
+    tag = @family.tags.create!(name: "Food")
+    @family.rules.create!(
+      name: "Mixed", resource_type: "transaction", active: true, apply_immediately: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [
+        Rule::Action.new(action_type: "set_transaction_tags", value: tag.id),
+        Rule::Action.new(action_type: "auto_categorize")
+      ]
+    )
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)   # the queue refuses it: the outbox delivers it later
+
+    RuleRun.expects(:offer_immediate_result).with(@family).once
+    ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
+
+    assert_equal [ tag ], @changed.reload.tags
+    assert_equal "pending", RuleRun.for_family(@family).sole.status
   end
 
   test "leaves the emails of rules above to the nightly run" do
@@ -189,17 +189,6 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
     assert_enqueued_with(job: ApplyImmediateRulesJob) do
       ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
     end
-  end
-
-  test "still runs when the member who made the change is deleted while it waits" do
-    create_rule("Groceries", category: @groceries, apply_immediately: true)
-    member = @family.users.create!(email: "leaving-immediate@example.com", password: "Password123!", role: :member)
-    Rule.apply_immediately_later(@family, [ @changed.id ], user: member)
-    member.destroy!
-
-    perform_enqueued_jobs
-
-    assert_equal @groceries, @changed.reload.category
   end
 
   private

@@ -1,11 +1,10 @@
 require "test_helper"
 
 class Rule::RunnerTest < ActiveSupport::TestCase
-  include EntriesTestHelper
-  include ActiveJob::TestHelper
-  include AiRuleScopeTestHelper
+  include EntriesTestHelper, ActiveJob::TestHelper
 
   setup do
+    use_ai_routes
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Runner test", balance: 1000, currency: "USD", accountable: Depository.new)
     @groceries = @family.categories.create!(name: "Groceries")
@@ -190,76 +189,104 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal @dining, @whole_foods.reload.category
   end
 
-  test "an AI job that finishes before the runner is done still finishes the run" do
+  test "an AI job that finishes before the runner records the run still finishes it" do
     use_ai_routes
-    rule = create_ai_rule("auto_categorize")
-    Family.any_instance.stubs(:auto_categorize_transactions).returns(1)
+    stub_ai(:categorize, returns: { categorizations: [ { transaction_id: @whole_foods.id, category_name: @groceries.name } ] })
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize")
 
-    perform_enqueued_jobs do
-      Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual", user: users(:empty)).run
+    runs = perform_enqueued_jobs(only: Ai::GenerationJob) { Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run }
+
+    assert_equal [ "success", 0, 0 ], runs.last.reload.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
+    assert runs.last.finished?
+  end
+
+  test "a rule's first AI job finishing before its second action queues doesn't finish the run" do
+    use_ai_routes
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
+    seen = []
+    Ai::GenerationJob.any_instance.stubs(:enqueue).with do |*|
+      run = RuleRun.last
+      run.complete_job! if seen.empty?   # the first job is done before the second action counts its own
+      seen << run.reload.values_at(:status, :pending_jobs_count)
+      true
+    end.returns(true)
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
+
+    assert_equal [ "pending", 1 ], seen.first, "the second action counted its job before the first was queued"
+    assert_equal [ "pending", 1 ], run.values_at(:status, :pending_jobs_count), "the second job is still out"
+    assert_not run.finished?
+
+    run.complete_job!
+    assert_equal "success", run.reload.status
+  end
+
+  test "an AI job the queue refuses stays counted, and the run waits for its delivery" do
+    use_ai_routes
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(true).then.returns(false)
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
+
+    assert_equal [ "pending", 2, 2 ], run.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
+    assert_equal 2, Ai::GenerationRun.count
+  end
+
+  test "an action that raises after an AI action still queues the AI job the rule counted" do
+    use_ai_routes
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize")
+    rule.actions.create!(action_type: "set_transaction_category", value: @groceries.id)
+    Rule::ActionExecutor::SetTransactionCategory.any_instance.stubs(:execute).raises(StandardError, "boom")
+
+    run = nil
+    assert_enqueued_jobs 1, only: Ai::GenerationJob do
+      run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
     end
 
-    run = rule.rule_runs.sole
-    assert_equal "success", run.status
-    assert_equal 0, run.pending_jobs_count
-    assert_equal 1, run.transactions_modified
+    assert_equal [ "failed", 1, 1 ], run.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
   end
 
-  test "a rule's AI jobs start only once all its AI actions have counted theirs" do
+  test "when one of a rule's AI runs can't be saved, none is counted or queued" do
     use_ai_routes
-    rule = create_ai_rule("auto_categorize", "auto_detect_merchants")
-    Family.any_instance.stubs(:auto_categorize_transactions).returns(1)
-    Family.any_instance.stubs(:auto_detect_transaction_merchants).returns(1)
-    RuleRun.expects(:offer_immediate_result).once
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
+    Family.any_instance.stubs(:auto_detect_transaction_merchants_later).raises(ActiveRecord::StatementInvalid, "connection lost")
 
-    perform_enqueued_jobs do
-      Rule::Runner.new(@family, rules: [ rule ], execution_type: "immediate", transaction_ids: [ @whole_foods.id ], user: users(:empty)).run
+    run = nil
+    assert_no_enqueued_jobs only: Ai::GenerationJob do
+      run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
     end
 
-    run = rule.rule_runs.sole
-    assert_equal "success", run.status
-    assert_equal 0, run.pending_jobs_count
-    assert_equal 2, run.transactions_modified
+    assert_equal [ "failed", 0, 0 ], run.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
+    assert run.finished?
+    assert_equal 0, Ai::GenerationRun.count
   end
 
-  test "an AI job that can't be queued fails the run instead of leaving it pending" do
-    rule = create_ai_rule("auto_categorize")
-    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(false)
+  test "a mixed rule whose AI job the queue refuses counts what its other actions changed, and waits for delivery" do
+    use_ai_routes
+    rule = create_rule("Mixed", "o", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)
 
-    Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual", user: users(:empty)).run
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first.reload
 
-    run = rule.rule_runs.sole
-    assert_equal "failed", run.status
-    assert_equal 0, run.pending_jobs_count
-    assert_match "ActiveJob::EnqueueError", run.error_message
+    assert_equal [ @tag_a ], @other.reload.tags
+    assert_equal [ "pending", 2, 2, 1 ], run.values_at(:status, :transactions_processed, :transactions_modified, :pending_jobs_count)
+    assert_nil run.error_message
+    assert Ai::GenerationRun.sole.next_job, "the job is saved for Ai::GenerationDeliveryJob"
+    assert_equal 2, runner.changed_now_count
   end
 
-  test "the other AI batches are still queued when one can't be queued or recorded" do
-    create_transaction(account: @account, name: "Whole Foods Downtown")
-    rule = create_ai_rule("auto_categorize")
-    Provider::LlmConcept.stubs(:max_items_per_call).returns(1)
-    Family.any_instance.expects(:auto_categorize_transactions_later).twice.returns(false).then.returns(true)
-    RuleRun.any_instance.stubs(:fail_job!).raises(ActiveRecord::ConnectionNotEstablished, "connection lost")
+  test "an action that raises keeps the changes of the actions before it in the run" do
+    rule = create_rule("Two actions", "o", tags: [ @tag_a ], category: @groceries)
+    Rule::ActionExecutor::SetTransactionTags.any_instance.stubs(:execute).raises(StandardError, "boom")
 
-    Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual", user: users(:empty)).run
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first.reload
 
-    run = rule.rule_runs.sole
-    assert_equal "pending", run.status, "the queued batch still reports to the run"
-    assert_equal 2, run.pending_jobs_count
-  end
-
-  test "a batch that can't be queued is recorded again, as the same job, when recording it deadlocks" do
-    rule = create_ai_rule("auto_categorize")
-    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(false)
-    job_ids = []
-    RuleRun.any_instance.expects(:fail_job!).twice
-      .with { |job_id:, **| job_ids << job_id }
-      .raises(ActiveRecord::Deadlocked, "deadlock detected").then.returns(nil)
-    Rails.error.expects(:report).never
-
-    Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual", user: users(:empty)).run
-
-    assert_equal 1, job_ids.uniq.size
+    assert_equal [ "failed", 2, "StandardError: boom" ], run.values_at(:status, :transactions_modified, :error_message)
+    assert_equal 2, runner.changed_now_count
+    assert_equal [ "boom" ], runner.errors.map(&:message)
   end
 
   test "a rule above that cannot be matched does not stop the applied rule" do
@@ -295,6 +322,137 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal 1, runs.last.transactions_queued
   end
 
+  test "a rule with an AI action ends as a success with nothing changed when AI isn't set up" do
+    use_no_ai
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "scheduled").run.first.reload
+
+    assert_equal "success", run.status
+    assert_equal 0, run.transactions_modified
+    assert_equal 0, run.pending_jobs_count
+  end
+
+  test "a rule with an AI action records its other actions' changes as modified" do
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    @whole_foods.tags << @tag_a
+    rule = create_rule("Mixed", "o", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    # The AI action counted its job in the database (RuleRun#await_ai!).
+    run = runner.run.first.reload
+
+    # Whole Foods already carries the tag, so only the other match changes now.
+    assert_equal 1, runner.changed_now_count
+    assert_equal "pending", run.status
+    assert_equal 2, run.transactions_queued
+    assert_equal 2, run.transactions_processed
+    assert_equal 1, run.transactions_modified
+
+    assert_equal 0, run.transactions_blocked
+
+    # The AI's changes cannot take modified past the matched count.
+    run.ai_handled!(handled: 2, modified: 2)
+    run.complete_job!
+
+    assert_equal "success", run.reload.status
+    assert_equal 2, run.transactions_modified
+    assert_equal 0, run.transactions_blocked
+  end
+
+  test "an AI job that reports before the run records its own changes keeps them" do
+    # The job finishes inside rule.apply, before the runner writes its counts.
+    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |_transactions, rule_run_id:|
+      RuleRun.find(rule_run_id).ai_handled!(handled: 4, modified: 4)
+      true
+    end.returns(true)
+    extra = [ "Coffee shop", "Bookstore", "Toy outlet" ].map { |name| create_transaction(account: @account, name: name).transaction }
+    [ @whole_foods, extra.first, extra.second ].each { |transaction| transaction.tags << @tag_a }
+    rule = create_rule("Mixed", "o", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first   # as returned, not reloaded
+
+    assert_equal 5, run.transactions_queued
+    assert_equal 4, run.job_transactions_modified
+    # The tag changed 2 and the job 4; the sum is capped at the 5 matched.
+    assert_equal 5, run.transactions_modified
+  end
+
+  test "a rule with only an AI action records nothing modified until its job reports" do
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    rule = @family.rules.create!(
+      name: "AI only",
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "o") ],
+      actions: [ Rule::Action.new(action_type: "auto_categorize") ]
+    )
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first
+
+    assert_equal 0, runner.changed_now_count
+    assert_equal "pending", run.status
+    assert_equal 2, run.transactions_processed
+    assert_equal 0, run.transactions_modified
+  end
+
+  test "a rule with only an AI action counts a locked match as processed" do
+    handed_to_ai = []
+    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |transactions, rule_run_id:|
+      handed_to_ai.concat(transactions.pluck(:id))
+      true
+    end.returns(true)
+    @whole_foods.lock_attr!(:category_id)
+    rule = @family.rules.create!(
+      name: "AI only",
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "o") ],
+      actions: [ Rule::Action.new(action_type: "auto_categorize") ]
+    )
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first
+
+    # The lock keeps Whole Foods from the AI, yet the run still processed it.
+    assert_equal [ @other.id ], handed_to_ai
+    assert_equal 2, run.transactions_queued
+    assert_equal 2, run.transactions_processed
+  end
+
+  test "a rule without an AI action records processed and modified as before" do
+    @whole_foods.tags << @tag_a
+    rule = create_rule("Tags", "o", tags: [ @tag_a ])
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first
+
+    assert_equal "success", run.status
+    assert_equal 2, run.transactions_processed
+    assert_equal 1, run.transactions_modified
+  end
+
+  test "a run never records more modified than it matched" do
+    rule = create_rule("Two actions", "o", category: @groceries, tags: [ @tag_a ])
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first
+
+    assert_equal 2, run.transactions_queued
+    assert_equal 2, run.transactions_modified
+    assert_equal 2, runner.changed_now_count
+  end
+
+  test "a run with an AI action never records more modified than it matched" do
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    rule = create_rule("Two actions and AI", "o", name: "Renamed", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first.reload
+
+    assert_equal "pending", run.status
+    assert_equal 2, run.transactions_modified
+  end
+
   test "a failing rule is recorded and the remaining rules still run" do
     top = create_rule("Top", "Whole Foods", category: @groceries)
     create_rule("Bottom", "Hardware", name: "Renamed")
@@ -304,6 +462,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     runs = runner.run
 
     assert_equal "failed", runs.first.status
+    assert runs.first.reload.finished?
     assert_equal top, runs.first.rule
     assert_equal "Renamed", @other.reload.entry.name
     assert_equal [ "boom" ], runner.errors.map(&:message)
@@ -393,6 +552,17 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal @dining, children["Whole Foods other"].transaction.category
   end
 
+  test "a category rule looks its category up once, not again for its claims" do
+    5.times { |i| create_rule("Rule #{i}", "Whole Foods", category: i.even? ? @groceries : @dining) }
+
+    category_queries = []
+    callback = ->(*, payload) { category_queries << payload[:sql] if payload[:sql].include?('FROM "categories"') }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { run_active_rules }
+
+    assert_equal @groceries, @whole_foods.reload.category
+    assert_operator category_queries.size, :<=, 5, category_queries.join("\n")
+  end
+
   test "raises LockBusy while another run holds the family lock" do
     create_rule("Top", "Whole Foods", category: @groceries)
 
@@ -411,104 +581,53 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     other&.close
   end
 
-  # An AI action hands the transactions to the provider, so it only takes
-  # those the person running the rule may categorize, plus the accounts every
-  # active member can see. A run nobody started takes only the latter.
-  test "AI actions take the accounts the member running the rule may categorize" do
-    probes = ai_scope_probes
+  test "the rule higher up wins the notes field" do
+    create_rule("Top", "Whole Foods", notes: "Groceries run")
+    create_rule("Bottom", "Whole Foods", append_notes: "Check receipt")
 
-    run_ai_rule("auto_categorize", user: users(:family_member))
+    run_active_rules
 
-    assert_equal probes.values_at(:shared, :member_private).sort, ai_batch_ids
+    assert_equal "Groceries run", @whole_foods.reload.entry.notes
   end
 
-  test "AI actions run by an admin leave out a member's account not shared with them" do
-    probes = ai_scope_probes
+  test "lines from several appending rules add up" do
+    create_rule("Top", "Whole Foods", append_notes: "Check receipt")
+    create_rule("Bottom", "Whole", append_notes: "Reimbursable")
 
-    run_ai_rule("auto_categorize", user: users(:family_admin))
+    run_active_rules
+    run_active_rules
 
-    assert_equal probes.values_at(:shared, :admin_private).sort, ai_batch_ids
+    assert_equal "Check receipt\nReimbursable", @whole_foods.reload.entry.notes
   end
 
-  test "AI actions in a run nobody started take only accounts every active member can see" do
-    probes = ai_scope_probes
+  test "a blank note action above does not claim the notes" do
+    top = create_rule("Top", "Whole Foods", notes: "Placeholder")
+    top.actions.first.update_column(:value, " ")
+    blank_append = create_rule("Middle", "Whole Foods", append_notes: "Placeholder")
+    blank_append.actions.first.update_column(:value, "\n")
+    create_rule("Bottom", "Whole", notes: "Groceries run")
 
-    run_ai_rule("auto_categorize", user: nil, execution_type: "scheduled")
+    run_active_rules
 
-    assert_equal [ probes[:shared] ], ai_batch_ids
+    assert_equal "Groceries run", @whole_foods.reload.entry.notes
   end
 
-  test "merchant detection takes the same accounts as AI categorization" do
-    probes = ai_scope_probes
+  test "an appended note keeps a rule further down from replacing the notes" do
+    create_rule("Top", "Whole Foods", append_notes: "Check receipt")
+    create_rule("Bottom", "Whole Foods", notes: "Groceries run")
 
-    run_ai_rule("auto_detect_merchants", user: users(:family_member))
+    run_active_rules
+    run_active_rules
 
-    assert_equal probes.values_at(:shared, :member_private).sort, ai_batch_ids(AutoDetectMerchantsJob)
-  end
-
-  test "AI actions skip an account once it stops being shared" do
-    probes = ai_scope_probes
-    account_shares(:depository_shared_with_member).destroy!
-
-    run_ai_rule("auto_categorize", user: users(:family_member))
-
-    assert_equal [ probes[:member_private] ], ai_batch_ids
-  end
-
-  test "an AI job leaves out an account whose share was revoked after it was queued" do
-    use_ai_routes
-    probes = ai_scope_probes
-    run_ai_rule("auto_categorize", user: users(:family_member))
-    account_shares(:depository_shared_with_member).destroy!
-
-    Family.any_instance.expects(:auto_categorize_transactions).with([ probes[:member_private] ]).returns(1)
-    perform_enqueued_jobs(only: AutoCategorizeJob)
-  end
-
-  test "an AI job run by nobody sends only accounts every active member can see" do
-    use_ai_routes
-    probes = ai_scope_probes
-    AutoDetectMerchantsJob.perform_later(families(:dylan_family), transaction_ids: probes.values)
-
-    Family.any_instance.expects(:auto_detect_transaction_merchants).with([ probes[:shared] ]).returns(1)
-    perform_enqueued_jobs(only: AutoDetectMerchantsJob)
-  end
-
-  test "AI actions leave out an account shared read-only with the member running the rule" do
-    families(:dylan_family).users.create!(email: "third-member@example.com", password: "Password123!", role: :member)
-    probes = ai_scope_probes
-    read_only = create_transaction(account: accounts(:credit_card), name: "AI scope probe read only").entryable_id
-
-    run_ai_rule("auto_categorize", user: users(:family_member))
-
-    assert_equal probes.values_at(:shared, :member_private).sort, ai_batch_ids
-    assert_not_includes ai_batch_ids, read_only
-  end
-
-  test "AI actions leave the other actions of the rule on every matched account" do
-    probes = ai_scope_probes
-    family = families(:dylan_family)
-    category = family.categories.create!(name: "AI scope category")
-    rule = ai_scope_rule
-    rule.actions.create!(action_type: "set_transaction_category", value: category.id)
-
-    Rule::Runner.new(family, rules: [ rule ], execution_type: "manual", user: users(:family_member)).run
-
-    assert_equal probes.values.sort, Transaction.where(category: category).pluck(:id).sort
+    assert_equal "Check receipt", @whole_foods.reload.entry.notes
   end
 
   private
-    def run_ai_rule(action_type, user:, execution_type: "manual")
-      Rule::Runner.new(families(:dylan_family), rules: [ ai_scope_rule(action_type) ], execution_type: execution_type, user: user).run
-    end
-
-    def create_ai_rule(*action_types)
+    def ai_rule(name, match, *action_types)
       @family.rules.create!(
-        name: "AI",
-        resource_type: "transaction",
-        active: true,
-        conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
-        actions: action_types.map { |type| Rule::Action.new(action_type: type) }
+        name:, resource_type: "transaction", active: true,
+        conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: match) ],
+        actions: action_types.map { Rule::Action.new(action_type: _1) }
       )
     end
 
@@ -521,6 +640,8 @@ class Rule::RunnerTest < ActiveSupport::TestCase
       actions << Rule::Action.new(action_type: "set_transaction_category", value: category.id) if category
       actions << Rule::Action.new(action_type: "set_transaction_tags", value: tags.map(&:id)) if tags
       actions << Rule::Action.new(action_type: "set_transaction_name", value: options[:name]) if options[:name]
+      actions << Rule::Action.new(action_type: "set_transaction_notes", value: options[:notes]) if options[:notes]
+      actions << Rule::Action.new(action_type: "append_transaction_notes", value: options[:append_notes]) if options[:append_notes]
 
       @family.rules.create!(
         name: name,
