@@ -65,4 +65,33 @@ class Onchain::SecurityResolverTest < ActiveSupport::TestCase
     # choice would break their pricing to fix ours.
     assert_equal "yahoo_finance", resolved.reload.price_provider
   end
+
+  # Both syncs missed the row; the other one inserted it first. The losing
+  # insert is rejected by the uniqueness validation when the winner has
+  # committed, or by the unique index when both validated at the same time.
+  test "reuses the security a concurrent sync created first" do
+    winner = Security.create!(ticker: "CRYPTO:SOL", name: "Solana", exchange_operating_mic: Onchain::SecurityResolver::EXCHANGE_MIC)
+    resolver = Onchain::SecurityResolver.new(symbol: "SOL")
+    resolver.stubs(:existing_security).returns(nil).then.returns(winner)
+
+    assert_equal winner, resolver.resolve
+  end
+
+  test "reuses the winner when the unique index rejects the insert" do
+    winner = Security.create!(ticker: "CRYPTO:SOL", name: "Solana", exchange_operating_mic: Onchain::SecurityResolver::EXCHANGE_MIC)
+    resolver = Onchain::SecurityResolver.new(symbol: "SOL")
+    resolver.stubs(:existing_security).returns(nil).then.returns(winner)
+    Security.any_instance.stubs(:valid?).returns(true)
+
+    assert_equal winner, resolver.resolve
+    # The savepoint kept the surrounding transaction usable.
+    assert_equal 1, Security.where(ticker: "CRYPTO:SOL").count
+  end
+
+  test "re-raises a validation error other than a taken ticker" do
+    resolver = Onchain::SecurityResolver.new(symbol: "SOL")
+    Security.any_instance.stubs(:kind).returns("not-a-kind")
+
+    assert_raises(ActiveRecord::RecordInvalid) { resolver.resolve }
+  end
 end
