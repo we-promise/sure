@@ -130,7 +130,8 @@ class IncomeStatement::AccountSankey
     end
 
     # [from_account_id, to_account_id, amount in the family currency] for each
-    # confirmed transfer between two of the given accounts with either leg in
+    # transfer whose legs carry the transfer kinds (confirmed, or a pending
+    # match that gave them, Transfer#kinds_applied?) between two of the given accounts with either leg in
     # the period (legs can be days apart, so one may fall just outside it).
     # Neither leg may be excluded.
     def transfers_between(account_ids)
@@ -139,7 +140,7 @@ class IncomeStatement::AccountSankey
       outflows = legs.where(kind: %w[funds_movement cc_payment])
       in_period = legs.where(entries: { date: @period.start_date..@period.end_date })
 
-      between = Transfer.confirmed.where(outflow_transaction_id: outflows.select(:id), inflow_transaction_id: legs.select(:id))
+      between = Transfer.with_kinds_applied.where(outflow_transaction_id: outflows.select(:id), inflow_transaction_id: legs.select(:id))
 
       between.where(outflow_transaction_id: in_period.select(:id))
         .or(between.where(inflow_transaction_id: in_period.select(:id)))
