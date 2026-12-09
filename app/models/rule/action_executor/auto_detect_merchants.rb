@@ -7,6 +7,10 @@ class Rule::ActionExecutor::AutoDetectMerchants < Rule::ActionExecutor
     end
   end
 
+  def self.ai_feature
+    :detect_merchants
+  end
+
   def claimed_attributes
     [ :merchant_id ]
   end
@@ -25,13 +29,8 @@ class Rule::ActionExecutor::AutoDetectMerchants < Rule::ActionExecutor
       return 0
     end
 
-    Rails.logger.info("Scheduling auto-merchant-enrichment for #{enrichable_transactions.count} transactions")
-    queue_ai_jobs(enrichable_transactions, rule_run:) do |transactions|
+    enqueue_ai_job(enrichable_transactions, rule_run:) do |transactions|
       rule.family.auto_detect_transaction_merchants_later(transactions, rule_run_id: rule_run&.id)
     end
-
-    # modified_count is the queued count: the jobs report what they actually
-    # changed through rule_run.complete_job!
-    { async: true, modified_count: enrichable_transactions.count }
   end
 end
