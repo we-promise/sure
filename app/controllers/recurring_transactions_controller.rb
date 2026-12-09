@@ -354,11 +354,11 @@ class RecurringTransactionsController < ApplicationController
       end
 
       # Each row shows the entry's name as the user may read it, which looks at
-      # its transaction and, on a transfer fee, the transfer's two accounts
-      # (Entry#name_for).
+      # its transaction and, on a transfer fee or a part split from one, the
+      # transfer's two accounts (Entry#name_for).
       scope.order(date: :desc, created_at: :desc)
            .limit(PICKER_SHOWN)
-           .preload(:account, entryable: { transfer: { inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account } } })
+           .preload(:account, entryable: Transaction::NAME_PRELOAD)
     end
 
     # Entries already backing a bill get a "Part of X" chip rather than being

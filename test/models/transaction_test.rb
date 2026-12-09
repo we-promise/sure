@@ -1072,6 +1072,22 @@ class TransactionTest < ActiveSupport::TestCase
     assert_equal "Transfer fee — Transfer to another account", fee.name_for(account_ids_of(users(:family_member)))
   end
 
+  test "a split part of a transfer fee does not name the account on the transfer's other side" do
+    fee = transfer_to_hidden_account(source_fee_amount: 2).fee_transactions.sole
+    parts = fee.entry.split!([ { name: fee.entry.name, amount: 1 }, { name: "Bank charge", amount: 1 } ]).map(&:transaction)
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", parts.first.name_for(account_ids_of(users(:family_admin)))
+    assert_equal "Transfer fee — Transfer to another account", parts.first.name_for(account_ids_of(users(:family_member)))
+    assert_equal "Bank charge", parts.second.name_for(account_ids_of(users(:family_member)))
+  end
+
+  test "a split part of a transaction outside a transfer keeps its name" do
+    entry = create_transaction(account: shared_account, name: "Hidden Savings interest", amount: 10)
+    part = entry.split!([ { name: entry.name, amount: 4 }, { name: "Other", amount: 6 } ]).first
+
+    assert_equal "Hidden Savings interest", part.transaction.name_for(account_ids_of(users(:family_member)))
+  end
+
   test "a transaction outside a transfer keeps its name" do
     entry = create_transaction(account: shared_account, name: "Hidden Savings interest")
 
@@ -1089,6 +1105,8 @@ class TransactionTest < ActiveSupport::TestCase
 
     assert_includes ids, hidden_transfer.outflow_transaction_id
     assert_includes ids, hidden_transfer.fee_transactions.sole.id
+    fee_part = hidden_transfer.fee_transactions.sole.entry.split!([ { name: "Part", amount: 1 }, { name: "Part", amount: 1 } ]).first
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, fee_part.entryable_id
     assert_not_includes ids, open_transfer.outflow_transaction_id
     assert_not_includes ids, open_transfer.inflow_transaction_id
     assert_not_includes ids, plain.id

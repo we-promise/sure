@@ -211,11 +211,10 @@ class Assistant::Function::GetTransactions < Assistant::Function
     page_size = resolved_page_size(params)
     pagy = Pagy.new(count: pagy_query.count, page: resolved_page(params), limit: page_size)
     paginated_transactions = pagy_query.includes(
-      { entry: :account },
+      { entry: :account }, Transaction::NAME_PRELOAD,
       :category, :merchant, :tags,
       transfer_as_outflow: { inflow_transaction: { entry: :account } },
-      transfer_as_inflow: { outflow_transaction: { entry: :account } },
-      transfer: { inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account } }
+      transfer_as_inflow: { outflow_transaction: { entry: :account } }
     ).offset(pagy.offset).limit(pagy.limit)
 
     totals = search.totals

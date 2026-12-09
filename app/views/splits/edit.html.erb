@@ -38,7 +38,7 @@
         <% @children.each_with_index do |child, index| %>
           <%= render "splits/row",
                      index: index,
-                     name: child.name,
+                     name: entry_display_name(child),
                      amount: (-child.amount).to_f,
                      category_id: child.entryable.try(:category_id),
                      merchant_id: child.entryable.try(:merchant_id),
