@@ -89,7 +89,7 @@
                 <p class="text-sm font-medium text-primary"><%= item.aspsp_name || t("settings.providers.enable_banking_panel.connection_error") %></p>
                 <p class="text-xs text-destructive" title="<%= item.sync_error %>"><%= item.sync_error.truncate(50) %></p>
               </div>
-            <% elsif item.requires_update? %>
+            <% elsif item.requires_update? || item.session_expired? %>
               <div class="w-2 h-2 bg-warning rounded-full"></div>
               <div>
                 <p class="text-sm font-medium text-primary"><%= item.aspsp_name || t("settings.providers.enable_banking_panel.connection") %></p>
@@ -102,12 +102,6 @@
                 <p class="text-xs text-secondary">
                   <%= t("settings.providers.enable_banking_panel.session_expires", date: item.session_expires_at&.strftime("%b %d, %Y") || t("settings.providers.enable_banking_panel.unknown")) %>
                 </p>
-              </div>
-            <% elsif item.session_expired? %>
-              <div class="w-2 h-2 bg-warning rounded-full"></div>
-              <div>
-                <p class="text-sm font-medium text-primary"><%= item.aspsp_name || t("settings.providers.enable_banking_panel.connection") %></p>
-                <p class="text-xs text-destructive"><%= t("settings.providers.enable_banking_panel.session_expired_reconnect") %></p>
               </div>
             <% else %>
               <div class="w-2 h-2 bg-secondary rounded-full"></div>

@@ -116,6 +116,7 @@ class EnableBankingItem::Importer
   def initialize(enable_banking_item, enable_banking_provider:)
     @enable_banking_item = enable_banking_item
     @enable_banking_provider = enable_banking_provider
+    @session_id = enable_banking_item.session_id
   end
 
   def import
@@ -297,7 +298,7 @@ class EnableBankingItem::Importer
       # Handle session expiration status update (session-level failures only)
       if provider_error && (provider_error.expired_session? ||
           (session_level && [ :unauthorized, :not_found ].include?(provider_error.error_type)))
-        enable_banking_item.update!(status: :requires_update)
+        mark_requires_update_for_current_session
         return I18n.t("enable_banking_items.errors.session_invalid")
       end
 
@@ -312,6 +313,15 @@ class EnableBankingItem::Importer
         I18n.t("enable_banking_items.errors.api_error")
       else
         I18n.t("enable_banking_items.errors.unexpected")
+      end
+    end
+
+    # Only the session this importer started with may flag the item. If the user
+    # re-authorized mid-import, a late failure from the old session must not mark
+    # the new one as needing reconnection.
+    def mark_requires_update_for_current_session
+      enable_banking_item.with_lock do
+        enable_banking_item.update!(status: :requires_update) if enable_banking_item.session_id == @session_id
       end
     end
 
