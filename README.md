@@ -122,6 +122,8 @@ Render expects each button target branch to have a `render.yaml` at the reposito
 
 [![Deploy Sure on Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/sure)
 
+[![Sure on CoreHost: from US$2.30/mo](https://api.corehost.io/public/v1/apps/sure/badge/price?theme=light)](https://corehost.io/p/sure?utm_source=github&utm_medium=readme)
+
 ## License and Trademarks
 
 Maybe and Sure are both distributed under
