@@ -28,8 +28,10 @@ class RedbarkAccount::LoanDetailsProcessor
     return if details.blank?
     return unless details_fetched_this_sync?
 
-    apply_loan_terms
-    apply_rate
+    loan.with_schedule_lock do
+      apply_loan_terms
+      apply_rate
+    end
   end
 
   private
@@ -52,7 +54,9 @@ class RedbarkAccount::LoanDetailsProcessor
       fetched_at = redbark_account.account_details_fetched_at
       return false if fetched_at.blank?
 
-      fetched_at.to_date == as_of.to_date
+      # In the family's zone, as the syncer derives `as_of`; the stamp itself
+      # reads back in the app's zone.
+      redbark_account.redbark_item.family.local_date(fetched_at) == as_of.to_date
     end
 
     def account
@@ -72,8 +76,8 @@ class RedbarkAccount::LoanDetailsProcessor
     # The headline rate first, because it is the bank's own answer to "what is
     # this loan's rate". `lendingRates[]` is a product description: it can carry
     # several rate types, and `tiers` can split one of those into bands, so a
-    # single figure cannot be pulled from it unless exactly one candidate
-    # survives.
+    # single figure can be pulled from it only when the candidates agree, and
+    # tiered ones only when a band reaches the loan's balance.
     def reported_rate
       return @reported_rate if defined?(@reported_rate)
 
@@ -91,18 +95,66 @@ class RedbarkAccount::LoanDetailsProcessor
         return nil
       end
 
-      candidates = rates.select { |entry| entry.is_a?(Hash) && entry[:rateType].to_s.casecmp("VARIABLE").zero? }
-      # A tiered rate is several rates wearing one entry: which band applies
-      # depends on the balance, and the payload does not say which one the
-      # account sits in.
-      candidates = candidates.reject { |entry| Array(entry[:tiers]).any? }
+      variable = rates.select { |entry| entry.is_a?(Hash) && entry[:rateType].to_s.casecmp("VARIABLE").zero? }
+      # An untiered entry applies at any balance, so it is the answer whenever
+      # one is reported. Tiered entries are read only in its absence.
+      untiered, tiered = variable.partition { |entry| Array(entry[:tiers]).empty? }
+      candidates = untiered.any? ? untiered : tiered
+      return nil if candidates.empty?
 
-      if candidates.size > 1
-        capture("Redbark reported several variable rates; recording none", candidate_count: candidates.size)
+      # Compared as stored, so two figures that round to the same percentage
+      # are one rate. A candidate with no usable rate may be the one that
+      # applies, so it makes the answer unknown rather than dropping out.
+      # `to_percentage` is silent on a blank value, which for the headline rate
+      # is the usual case, so a blank candidate is logged here.
+      if candidates.any? { |entry| entry[:rate].blank? }
+        capture("Redbark reported a variable rate with no value; recording none")
         return nil
       end
 
-      to_percentage(candidates.first&.dig(:rate))
+      percentages = candidates.map { |entry| to_percentage(entry[:rate]) }
+      return nil if percentages.any?(&:nil?)
+
+      distinct = percentages.uniq
+      if distinct.size > 1
+        capture("Redbark reported several variable rates; recording none", rates: distinct.map(&:to_s))
+        return nil
+      end
+
+      # Which balance band applies is not reported, which matters only when no
+      # band reaches the loan's balance: then the rate that applies is missing.
+      if untiered.empty? && candidates.none? { |entry| band_holds_balance?(entry) }
+        capture("Redbark reported a tiered rate whose bands miss the loan's balance; recording none",
+                rate: distinct.first.to_s)
+        return nil
+      end
+
+      distinct.first
+    end
+
+    # A tier is read as a dollar band: an absent or blank minimum is zero and an
+    # absent or blank maximum is open. A tier in any other unit, or with bounds
+    # that do not parse, is not taken to hold the balance. Until a balances fetch
+    # succeeds the account holds a placeholder, so no band is taken to hold it.
+    def band_holds_balance?(entry)
+      return false if redbark_account.current_balance.nil?
+
+      tiers = Array(entry[:tiers])
+      balance = account.balance&.abs
+      return false if balance.nil?
+
+      tiers.any? do |tier|
+        next false unless tier.is_a?(Hash)
+
+        unit = tier[:unitOfMeasure].to_s
+        next false unless unit.blank? || unit.casecmp("DOLLAR").zero?
+
+        minimum = BigDecimal((tier[:minimumValue].presence || 0).to_s)
+        maximum = tier[:maximumValue].presence && BigDecimal(tier[:maximumValue].to_s)
+        balance >= minimum && (maximum.nil? || balance <= maximum)
+      rescue ArgumentError, TypeError
+        false
+      end
     end
 
     # The API reports fractions: "0.0675" is 6.75%. The schedule and
@@ -115,11 +167,12 @@ class RedbarkAccount::LoanDetailsProcessor
       # is stored is what is compared. A bank reporting 0.064994 one sync and
       # 0.064996 the next would otherwise record a new row each time for a
       # movement of a hundredth of a basis point.
-      rate = (decimal * 100).round(3)
+      rate = decimal * 100
       # The loan form caps a rate at Loan::MAX_INTEREST_RATE, and the model does
       # not check a schedule written any other way. A bank reporting 150% has
-      # sent something other than a rate.
-      return rate if rate.between?(0, Loan::MAX_INTEREST_RATE)
+      # sent something other than a rate. Checked before rounding, which would
+      # otherwise carry -0.0004% or 100.0004% onto the bound.
+      return rate.round(3) if rate.between?(0, Loan::MAX_INTEREST_RATE)
 
       capture("Redbark reported a rate outside 0..#{Loan::MAX_INTEREST_RATE}%; ignoring it", value: value.to_s)
       nil
@@ -146,36 +199,11 @@ class RedbarkAccount::LoanDetailsProcessor
         return
       end
 
-      return if record_first_sighting
-      record_change
-    end
-
-    # A loan whose rate was never recorded is not a loan whose rate just moved.
-    # Setting the base rate is the honest reading; a schedule row would claim a
-    # change happened on a day nothing is known to have happened.
-    #
-    # TRUE WHETHER OR NOT THE WRITE STUCK, deliberately. A blank rate that stays
-    # blank is either locked, which the user asked for and which must not be
-    # routed around through the schedule, or refused, in which case the rate is
-    # still blank next sync, so the next sync is a first sighting again and
-    # retries it. Falling through to `record_change` would date a change on a
-    # day nothing moved.
-    def record_first_sighting
-      return false if loan.interest_rate.present?
-
-      write({ interest_rate: reported_rate })
-      true
-    end
-
-    def record_change
-      in_force = loan.current_variable_rate(as_of)
-      return if in_force.present? && BigDecimal(in_force.to_s) == reported_rate
-
-      schedule = (loan.variable_rate_schedule || {}).stringify_keys
-      key = as_of.to_date.iso8601
-      return if schedule.key?(key) && BigDecimal(schedule[key].to_s) == reported_rate
-
-      write({ variable_rate_schedule: schedule.merge(key => reported_rate.to_s) })
+      # First sighting, unchanged rate and dated change are the loan's rules,
+      # shared with Plaid. A first sighting that is locked or refused leaves
+      # the rate blank, so the next sync is a first sighting again rather than
+      # a change dated on a day nothing moved.
+      write(loan.variable_rate_update_for(reported_rate, as_of: as_of))
     end
 
     # `rate_type` is blank on a loan nobody has classified. A bank calling its
@@ -266,13 +294,7 @@ class RedbarkAccount::LoanDetailsProcessor
     def write(attrs)
       return if attrs.blank?
 
-      # Enrichable logs the DataEnrichment before it saves, and a refused save
-      # does not roll that row back. The outer transaction does, so provenance
-      # never says Redbark supplied a value the loan rejected.
-      ActiveRecord::Base.transaction do
-        loan.enrich_attributes(attrs, source: SOURCE)
-        raise ActiveRecord::Rollback if loan.errors.any?
-      end
+      loan.enrich_attributes(attrs, source: SOURCE)
       return if loan.errors.empty?
 
       capture(

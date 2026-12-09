@@ -78,6 +78,17 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
+  test "refuses to create a Monarch import" do
+    assert_no_difference -> { @family.imports.count } do
+      post api_v1_imports_url,
+        params: { type: "MonarchImport", raw_file_content: "Date,Balance,Account\n2024-01-01,1.00,Checking\n" },
+        headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "unsupported_type", JSON.parse(response.body)["error"]
+  end
+
   test "should list imports" do
     get api_v1_imports_url, headers: api_headers(@api_key)
     assert_response :success
@@ -91,6 +102,70 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @import.uploaded?, import_data["status_detail"]["uploaded"]
     assert_equal @import.configured?, import_data["status_detail"]["configured"]
     assert_equal @import.complete? || @import.failed? || @import.revert_failed?, import_data["status_detail"]["terminal"]
+  end
+
+  test "lists a cancelled import by status and reports it as terminal" do
+    cancelled = @family.imports.create!(
+      type: "TransactionImport",
+      status: "cancelled",
+      raw_file_str: "date,amount,name\n01/01/2024,10.00,Cancelled"
+    )
+
+    get api_v1_imports_url(status: "cancelled"), headers: api_headers(@api_key)
+
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal [ cancelled.id ], json["data"].map { _1["id"] }
+    assert_equal "cancelled", json["data"].first["status"]
+    assert json["data"].first["status_detail"]["terminal"]
+  end
+
+  test "filters imports by status and type" do
+    get api_v1_imports_url, params: { status: "complete", type: "PdfImport" }, headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal [ imports(:pdf_processed).id ], JSON.parse(response.body)["data"].map { |data| data["id"] }
+  end
+
+  test "rejects an unknown status or type" do
+    {
+      status: "done",
+      type: "transactionimport"
+    }.each do |key, value|
+      get api_v1_imports_url, params: { key => value }, headers: api_headers(@api_key)
+
+      assert_response :unprocessable_entity
+      body = JSON.parse(response.body)
+      assert_equal "validation_failed", body["error"]
+      assert_match(/\A#{key} must be one of: /, body["errors"].sole)
+    end
+  end
+
+  test "rejects an empty status filter" do
+    get api_v1_imports_url, params: { status: "" }, headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+  end
+
+  test "filters keep imports of statements the member cannot view hidden" do
+    member_key = read_only_key_for(users(:family_member))
+    private_import = pdf_import_with_row(account: accounts(:investment))
+    shared_import = pdf_import_with_row(account: accounts(:depository))
+
+    get api_v1_imports_url, params: { type: "PdfImport", per_page: 100 }, headers: api_headers(member_key)
+
+    assert_response :success
+    listed_ids = JSON.parse(response.body)["data"].map { |import| import["id"] }
+    assert_includes listed_ids, shared_import.id
+    assert_not_includes listed_ids, private_import.id
+  end
+
+  test "caps per_page at 100 on imports and their rows" do
+    get api_v1_imports_url, params: { per_page: 150 }, headers: api_headers(@api_key)
+    assert_equal 100, JSON.parse(response.body)["meta"]["per_page"]
+
+    get rows_api_v1_import_url(@diagnostic_import), params: { per_page: 150 }, headers: api_headers(@api_key)
+    assert_equal 100, JSON.parse(response.body)["meta"]["per_page"]
   end
 
   test "should show import" do
@@ -235,6 +310,70 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     json_response = JSON.parse(response.body)
     assert_equal "not_found", json_response["error"]
+  end
+
+  test "should not list an import of a statement the member cannot view" do
+    member_key = read_only_key_for(users(:family_member))
+    private_import = pdf_import_with_row(account: accounts(:investment))
+    shared_import = pdf_import_with_row(account: accounts(:depository))
+
+    get api_v1_imports_url, params: { per_page: 100 }, headers: api_headers(member_key)
+
+    assert_response :success
+    json_response = JSON.parse(response.body)
+    listed_ids = json_response["data"].map { |import| import["id"] }
+    assert_not_includes listed_ids, private_import.id
+    assert_includes listed_ids, shared_import.id
+    assert_includes listed_ids, @diagnostic_import.id
+    assert_equal listed_ids.size, json_response["meta"]["total_count"]
+  end
+
+  test "should not show an import of a statement the member cannot view" do
+    member_key = read_only_key_for(users(:family_member))
+    private_import = pdf_import_with_row(account: accounts(:investment))
+
+    get api_v1_import_url(private_import), headers: api_headers(member_key)
+
+    assert_response :not_found
+    assert_equal "not_found", JSON.parse(response.body)["error"]
+
+    get api_v1_import_url(private_import), headers: api_headers(@read_only_api_key)
+    assert_response :success
+  end
+
+  test "should not list rows of an import of a statement the member cannot view" do
+    member_key = read_only_key_for(users(:family_member))
+    private_import = pdf_import_with_row(account: accounts(:investment))
+    shared_import = pdf_import_with_row(account: accounts(:depository))
+
+    get rows_api_v1_import_url(private_import), headers: api_headers(member_key)
+
+    assert_response :not_found
+    assert_equal "not_found", JSON.parse(response.body)["error"]
+
+    get rows_api_v1_import_url(shared_import), headers: api_headers(member_key)
+    assert_response :success
+    assert_equal [ "Statement line" ], JSON.parse(response.body)["data"].map { |row| row.dig("fields", "name") }
+
+    get rows_api_v1_import_url(private_import), headers: api_headers(@read_only_api_key)
+    assert_response :success
+    assert_equal 1, JSON.parse(response.body)["data"].size
+  end
+
+  test "should hide an unlinked statement import from a guest" do
+    guest = @family.users.create!(
+      first_name: "Guest", last_name: "Viewer", email: "guest-#{SecureRandom.hex(4)}@example.com",
+      password: "password", role: "guest", onboarded_at: Time.current
+    )
+    guest_key = read_only_key_for(guest)
+    unlinked_import = pdf_import_with_row(account: nil)
+
+    get api_v1_imports_url, params: { per_page: 100 }, headers: api_headers(guest_key)
+    assert_response :success
+    assert_not_includes JSON.parse(response.body)["data"].map { |import| import["id"] }, unlinked_import.id
+
+    get rows_api_v1_import_url(unlinked_import), headers: api_headers(guest_key)
+    assert_response :not_found
   end
 
   test "should require authentication for import row diagnostics" do
@@ -712,6 +851,43 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_empty data["errors"]
   end
 
+  test "should not preflight against an account the user cannot write" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+    csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
+    preflight = ->(account) do
+      post preflight_api_v1_imports_url,
+           params: {
+             raw_file_content: csv_content,
+             date_col_label: "date",
+             amount_col_label: "amount",
+             name_col_label: "name",
+             account_id: account.id
+           },
+           headers: api_headers(member_key)
+    end
+
+    # Not shared with the member: answered like an unknown id.
+    preflight.call(accounts(:investment))
+    assert_response :not_found
+
+    # Shared read only: visible, but not writable.
+    preflight.call(accounts(:credit_card))
+    assert_response :forbidden
+    assert_equal "forbidden", JSON.parse(response.body)["error"]
+
+    preflight.call(accounts(:depository))
+    assert_response :success
+  end
+
   test "should report missing required CSV headers during preflight" do
     csv_content = "name\nMissing Amount"
 
@@ -869,6 +1045,15 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     response_data = JSON.parse(response.body)
     assert_equal "invalid_import_type", response_data["error"]
     assert_not response_data.key?("errors")
+  end
+
+  test "should reject Monarch imports in preflight" do
+    post preflight_api_v1_imports_url,
+         params: { type: "MonarchImport", raw_file_content: "date,amount,name\n2023-01-01,-10.00,Test Transaction" },
+         headers: api_headers(@read_only_api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "invalid_import_type", JSON.parse(response.body)["error"]
   end
 
   test "should reject import types excluded from preflight" do
@@ -1284,6 +1469,75 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "importing", json_response["data"]["status"]
   end
 
+  test "returns the saved import when auto-publish cannot be enqueued" do
+    csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
+    ImportJob.stubs(:perform_later).raises(StandardError, "queue offline")
+
+    assert_difference("Import.count") do
+      post api_v1_imports_url,
+           params: {
+             raw_file_content: csv_content,
+             date_col_label: "date",
+             amount_col_label: "amount",
+             name_col_label: "name",
+             account_id: @account.id,
+             date_format: "%Y-%m-%d",
+             publish: "true"
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :internal_server_error
+    json_response = JSON.parse(response.body)
+    assert_equal "publish_failed", json_response["error"]
+    assert_match(/could not be queued/, json_response["message"])
+
+    import = Import.find(json_response["import_id"])
+    assert_equal 1, import.rows.count, "the saved rows are still available on retry"
+    assert_equal "pending", import.status
+  end
+
+  test "publish accepts a JSON boolean and 1 as true" do
+    csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
+
+    [ true, "1", " TRUE " ].each do |publish|
+      assert_enqueued_with(job: ImportJob) do
+        post api_v1_imports_url,
+             params: { raw_file_content: csv_content, date_col_label: "date", amount_col_label: "amount",
+                       name_col_label: "name", account_id: @account.id, date_format: "%Y-%m-%d", publish: publish }.to_json,
+             headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+      end
+
+      assert_response :created, publish.inspect
+      assert_equal "importing", JSON.parse(response.body)["data"]["status"]
+    end
+  end
+
+  test "a JSON null publish flag is absent: the import is created and not published" do
+    assert_no_enqueued_jobs(only: ImportJob) do
+      post api_v1_imports_url,
+           params: { raw_file_content: "date,amount,name\n2023-01-01,-10.00,Test", date_col_label: "date", amount_col_label: "amount",
+                     name_col_label: "name", account_id: @account.id, date_format: "%Y-%m-%d", publish: nil }.to_json,
+           headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+    end
+
+    assert_response :created
+    assert_not_equal "importing", JSON.parse(response.body)["data"]["status"]
+  end
+
+  test "a publish flag other than true/false/1/0 is a 422 and creates no import" do
+    [ "yes", "" ].each do |publish|
+      assert_no_difference("Import.count") do
+        post api_v1_imports_url,
+             params: { raw_file_content: "date,amount,name\n2023-01-01,-10.00,Test", publish: publish },
+             headers: api_headers(@api_key)
+      end
+
+      assert_response :unprocessable_entity, publish.inspect
+      assert_equal "publish must be true or false", JSON.parse(response.body)["message"]
+    end
+  end
+
   test "should not create import for account in another family" do
     other_family = Family.create!(name: "Other Family", currency: "USD", locale: "en")
     other_depository = Depository.create!(subtype: "checking")
@@ -1300,7 +1554,22 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     json_response = JSON.parse(response.body)
-    assert_includes json_response["errors"], "Account must belong to your family"
+    assert_equal [ "Account not found" ], json_response["errors"]
+  end
+
+  test "should not create import for unknown or malformed account id" do
+    csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
+
+    [ SecureRandom.uuid, "not-a-uuid" ].each do |account_id|
+      assert_no_difference("Import.count") do
+        post api_v1_imports_url,
+             params: { raw_file_content: csv_content, account_id: account_id },
+             headers: api_headers(@api_key)
+      end
+
+      assert_response :unprocessable_entity
+      assert_equal [ "Account not found" ], JSON.parse(response.body)["errors"]
+    end
   end
 
   test "should reject file upload exceeding max size" do
@@ -1380,6 +1649,45 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
   end
 
+  test "should not create import for account the user cannot write" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+    csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
+
+    create_import = ->(account) do
+      post api_v1_imports_url,
+           params: {
+             raw_file_content: csv_content,
+             date_col_label: "date",
+             amount_col_label: "amount",
+             name_col_label: "name",
+             account_id: account.id
+           },
+           headers: api_headers(member_key)
+    end
+
+    # Not shared with the member: answered like an unknown id.
+    assert_no_difference("Import.count") { create_import.call(accounts(:investment)) }
+    assert_response :unprocessable_entity
+    assert_equal [ "Account not found" ], JSON.parse(response.body)["errors"]
+
+    # Shared read only: visible, but not writable.
+    assert_no_difference("Import.count") { create_import.call(accounts(:credit_card)) }
+    assert_response :forbidden
+    assert_equal "forbidden", JSON.parse(response.body)["error"]
+
+    assert_difference("Import.count", 1) { create_import.call(accounts(:depository)) }
+    assert_response :created
+  end
+
   private
 
     def build_ndjson(records)
@@ -1388,5 +1696,30 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
 
     def api_headers(api_key)
       { "X-Api-Key" => api_key.plain_key }
+    end
+
+    def read_only_key_for(user)
+      ApiKey.create!(
+        user: user,
+        name: "Read-Only Key",
+        scopes: [ "read" ],
+        source: "web",
+        display_key: "test_ro_#{SecureRandom.hex(8)}"
+      ).tap { |key| Redis.new.del("api_rate_limit:#{key.id}") }
+    end
+
+    def pdf_import_with_row(account:)
+      statement = AccountStatement.create_from_upload!(
+        family: @family,
+        account: account,
+        file: uploaded_file(
+          filename: "statement-#{SecureRandom.hex(4)}.pdf",
+          content_type: "application/pdf",
+          content: file_fixture("imports/sample_bank_statement.pdf").binread + SecureRandom.hex(8)
+        )
+      )
+      PdfImport.create_from_statement!(statement: statement).tap do |import|
+        import.rows.create!(source_row_number: 1, date: "01-15-2024", amount: "-42.00", currency: "USD", name: "Statement line")
+      end
     end
 end

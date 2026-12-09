@@ -15,19 +15,22 @@ import { Controller } from "@hotwired/stimulus";
  * "collapsed" as the panel opens / closes.
  */
 export default class extends Controller {
-  static targets = ["button", "content"];
+  static targets = ["button", "content", "frame"];
 
   static values = {
     show: Boolean,
     placement: { type: String, default: "bottom-end" },
     offset: { type: Number, default: 6 },
     mobileFullwidth: { type: Boolean, default: true },
+    frameId: String,
+    frameSrc: String,
   };
 
   connect() {
     this.boundUpdate = this.update.bind(this);
     this.addEventListeners();
-    this.startAutoUpdate();
+    // A copy Turbo cached while open comes back visible without toggle() running.
+    if (this.show) this.startAutoUpdate();
   }
 
   // Derived from the content element's own class rather than tracked as
@@ -85,16 +88,41 @@ export default class extends Controller {
     this.contentTarget.classList.toggle("hidden", !nextShow);
     this.buttonTarget.setAttribute("aria-expanded", nextShow.toString());
     if (nextShow) {
+      this.mountFrame();
       this.update();
+      this.startAutoUpdate();
       this.focusFirstElement();
+    } else {
+      this.stopAutoUpdate();
     }
   };
+
+  // Lazy panels (frameSrc value) get their <turbo-frame> on first open only;
+  // connecting it with a src makes Turbo fetch it. Until then the panel is an
+  // empty slot, so a page with hundreds of popovers ships no frame markup
+  // for the ones never opened. Turbo marks the frame aria-busy while loading.
+  mountFrame() {
+    if (!this.hasFrameTarget || !this.frameSrcValue) return;
+    if (this.frameTarget.childElementCount > 0) return;
+
+    const frame = document.createElement("turbo-frame");
+    frame.id = this.frameIdValue;
+    frame.setAttribute("src", this.frameSrcValue);
+    const placeholder = document.createElement("div");
+    placeholder.className = "p-6 flex items-center justify-center";
+    const skeleton = document.createElement("div");
+    skeleton.className = "h-4 w-24 rounded-md bg-container-inset animate-pulse";
+    placeholder.append(skeleton);
+    frame.append(placeholder);
+    this.frameTarget.replaceChildren(frame);
+  }
 
   // Used as an action (a Cancel button in the panel), close() returns focus
   // to the trigger like Escape does, instead of dropping it to <body>.
   close(event) {
     this.contentTarget.classList.add("hidden");
     this.buttonTarget.setAttribute("aria-expanded", "false");
+    this.stopAutoUpdate();
     if (event) this.buttonTarget.focus();
   }
 

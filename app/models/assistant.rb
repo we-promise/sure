@@ -19,13 +19,10 @@ module Assistant
     Function::ListAccountStatements,
     Function::GetAccountStatement,
     Function::GetStatementCoverage,
+    Function::GetDocumentText,
     Function::RecordValuation,
     Function::GetValuations,
     Function::GetInsights,
-    # Bills: the whole subsystem is preview-gated, so its tools ride the same
-    # per-user flag as the surfaces they operate on. Each tool additionally
-    # re-checks the family's recurring feature gate and the user's
-    # account-access scope itself.
     Function::GetBills,
     Function::GetBillDetails,
     Function::GetPaycheckPlan,
@@ -33,22 +30,45 @@ module Assistant
     Function::CreateBill,
     Function::UpdateBill,
     Function::RecordBillPayment,
-    # Prepares a broker trade CSV with the manual import's own steps and
-    # leaves it pending; nothing is imported until the user publishes it.
     Function::PrepareTradeImport
+    Function::SuggestSecurityClassification
   ].freeze
 
-  # Guests may view family configuration but not change it, so these tools are
-  # left out of a guest's registry (chat and MCP alike).
+  # Guests may view family configuration (tags, categories, rules) but not
+  # change it, so these tools are left out of a guest's registry (chat and MCP
+  # alike). PreviewRule writes nothing, but it issues the token ApplyRule needs,
+  # and the web blocks guests from a rule's confirmation page too. A
+  # classification proposal is a family-level write as well.
   FAMILY_CONFIG_FUNCTION_CLASSES = [
     Function::CreateTag,
     Function::UpdateTag,
     Function::CreateCategory,
     Function::UpdateCategory,
-    Function::DeleteCategory
+    Function::DeleteCategory,
+    Function::CreateRule,
+    Function::UpdateRule,
+    Function::ApplyRule,
+    Function::PreviewRule,
+    Function::SuggestSecurityClassification
+  ].freeze
+
+  # These declare an AI feature but must stay visible so callers get the
+  # function's own fallback or refusal instead of an unknown tool.
+  ALWAYS_LISTED_FUNCTION_CLASSES = [
+    Function::SearchFamilyFiles
   ].freeze
 
   class << self
+    # The first LLM provider chat can use, or nil: what "Dig in with AI" and the bills
+    # AI review check before offering a chat. Every other feature asks the router.
+    def builtin_provider
+      Provider::Registry.llm_provider_order.each do |name|
+        provider = Provider::Registry.get_provider(name)
+        return provider if provider
+      end
+      nil
+    end
+
     def for_chat(chat)
       implementation_for(chat).for_chat(chat)
     end
@@ -70,6 +90,7 @@ module Assistant
       classes = [
         Function::GetTransactions,
         Function::GetRecurringTransactions,
+        Function::GetUncategorizedTransactions,
         Function::GetAccounts,
         Function::GetHoldings,
         Function::GetBalanceSheet,
@@ -106,10 +127,14 @@ module Assistant
 
       classes += PREVIEW_FUNCTION_CLASSES if user&.preview_features_enabled?
       classes -= FAMILY_CONFIG_FUNCTION_CLASSES if user&.guest?
-      classes
+      classes.select { |fn_class| ALWAYS_LISTED_FUNCTION_CLASSES.include?(fn_class) || ai_feature_available?(fn_class, user) }
     end
 
     private
+      def ai_feature_available?(fn_class, user)
+        feature = fn_class.ai_feature
+        feature.nil? || user.nil? || Ai.available?(feature, family: user.family, user:)
+      end
 
       def implementation_for(chat)
         raise Error, "chat is required" if chat.blank?

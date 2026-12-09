@@ -1388,6 +1388,12 @@ abstract class AppLocalizations {
   /// **'Failed to delete chats'**
   String get chatListDeleteFailed;
 
+  /// Banner on the chat list screen when some pages of chats failed to load.
+  ///
+  /// In en, this message translates to:
+  /// **'Some chats may be missing. The list didn\'t finish loading.'**
+  String get chatListIncomplete;
+
   /// Error-state heading on the chat list screen.
   ///
   /// In en, this message translates to:
@@ -2119,6 +2125,426 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t load transactions'**
   String get budgetCategoryTransactionsLoadFailed;
+
+  /// Menu item title for the Cash Flow report in the More screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash Flow'**
+  String get moreCashFlow;
+
+  /// Subtitle for the Cash Flow menu item in the More screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Income, spending and savings by category'**
+  String get moreCashFlowSubtitle;
+
+  /// App bar title of the Cash Flow report screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash Flow'**
+  String get cashFlowTitle;
+
+  /// Period chip: the current month (web MTD), or the whole current custom month when the family has a custom month start day.
+  ///
+  /// In en, this message translates to:
+  /// **'This month'**
+  String get cashFlowPeriodCurrentMonth;
+
+  /// Period chip: the previous month (web LM), following the family's custom month start day when set.
+  ///
+  /// In en, this message translates to:
+  /// **'Last month'**
+  String get cashFlowPeriodLastMonth;
+
+  /// Period chip: last 30 days (web 30D).
+  ///
+  /// In en, this message translates to:
+  /// **'Last 30 days'**
+  String get cashFlowPeriodLast30Days;
+
+  /// Period chip: last 90 days (web 90D).
+  ///
+  /// In en, this message translates to:
+  /// **'Last 90 days'**
+  String get cashFlowPeriodLast90Days;
+
+  /// Period chip: current year to date (web YTD).
+  ///
+  /// In en, this message translates to:
+  /// **'Year to date'**
+  String get cashFlowPeriodCurrentYear;
+
+  /// Period chip: last 365 days (web 365D).
+  ///
+  /// In en, this message translates to:
+  /// **'Last 365 days'**
+  String get cashFlowPeriodLast365Days;
+
+  /// Summary label and segment label for income.
+  ///
+  /// In en, this message translates to:
+  /// **'Income'**
+  String get cashFlowIncome;
+
+  /// Summary label and segment label for expenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Expenses'**
+  String get cashFlowExpenses;
+
+  /// Summary label for income minus expenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Net savings'**
+  String get cashFlowNetSavings;
+
+  /// Savings rate shown under net savings, e.g. '18.2% savings rate'.
+  ///
+  /// In en, this message translates to:
+  /// **'{rate} savings rate'**
+  String cashFlowSavingsRate(String rate);
+
+  /// Section header for the expense category chart and list.
+  ///
+  /// In en, this message translates to:
+  /// **'Expenses by category'**
+  String get cashFlowExpensesByCategory;
+
+  /// Section header for the income category chart and list.
+  ///
+  /// In en, this message translates to:
+  /// **'Income by category'**
+  String get cashFlowIncomeByCategory;
+
+  /// Category row subtitle with its share of total expenses.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent} of expenses'**
+  String cashFlowShareOfExpenses(String percent);
+
+  /// Category row subtitle with its share of total income.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent} of income'**
+  String cashFlowShareOfIncome(String percent);
+
+  /// Empty state title when the period has no categorized cash flow.
+  ///
+  /// In en, this message translates to:
+  /// **'No income or expenses in this period'**
+  String get cashFlowEmpty;
+
+  /// Empty state subtitle on the Cash Flow screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another period or pull to refresh.'**
+  String get cashFlowEmptySubtitle;
+
+  /// Shown in the category section when the expense side is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No expenses in this period'**
+  String get cashFlowNoExpenses;
+
+  /// Shown in the category section when the income side is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No income in this period'**
+  String get cashFlowNoIncome;
+
+  /// Error state title when the cash flow request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load cash flow'**
+  String get cashFlowLoadFailed;
+
+  /// Error state message when the device is offline and no report is loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline. Cash flow is calculated by your Sure server, so it needs a connection.'**
+  String get cashFlowOffline;
+
+  /// Badge shown when the displayed report could not be refreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'Outdated'**
+  String get cashFlowOutdated;
+
+  /// Empty state of the category transactions screen.
+  ///
+  /// In en, this message translates to:
+  /// **'No transactions in this period'**
+  String get cashFlowTransactionsEmpty;
+
+  /// Error state of the category transactions screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load transactions'**
+  String get cashFlowTransactionsLoadFailed;
+
+  /// Pill on a split parent in the transaction list.
+  ///
+  /// In en, this message translates to:
+  /// **'Split'**
+  String get splitBadge;
+
+  /// Title of the split section on a split parent's detail screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Split entries'**
+  String get splitSectionTitle;
+
+  /// Description above the list of split children.
+  ///
+  /// In en, this message translates to:
+  /// **'This transaction has been split into the following entries.'**
+  String get splitSectionDescription;
+
+  /// Title of the split section on a split child's detail screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of split'**
+  String get splitChildTitle;
+
+  /// Description shown on a split child's detail screen.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry is part of a split transaction. Edit the split to change it.'**
+  String get splitChildDescription;
+
+  /// Notice on the edit screen of a split child, whose fields are read-only.
+  ///
+  /// In en, this message translates to:
+  /// **'Split entries can\'t be edited directly. Use Edit split below.'**
+  String get splitChildEditLocked;
+
+  /// Notice on the edit screen while the split lookup is pending or has failed; the form is read-only.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking whether this transaction is split. The fields stay locked until that finishes.'**
+  String get splitStatusUnknownLocked;
+
+  /// Category label for a split entry without a category.
+  ///
+  /// In en, this message translates to:
+  /// **'(uncategorized)'**
+  String get splitUncategorized;
+
+  /// Button and section title that opens the split editor for an unsplit transaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Split transaction'**
+  String get splitTransactionButton;
+
+  /// Description of the split action on the detail screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Split this transaction into multiple entries with different categories and amounts.'**
+  String get splitTransactionDescription;
+
+  /// Button that opens the split editor for an existing split.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit split'**
+  String get splitEditButton;
+
+  /// Button that removes a split and restores the original transaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsplit'**
+  String get splitUnsplitButton;
+
+  /// Title of the unsplit confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsplit transaction'**
+  String get splitUnsplitTitle;
+
+  /// Body of the unsplit confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'This will remove all split entries and restore the original transaction.'**
+  String get splitUnsplitConfirm;
+
+  /// Snackbar after a split is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction unsplit successfully'**
+  String get splitUnsplitSuccess;
+
+  /// Fallback snackbar when removing a split fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to unsplit transaction'**
+  String get splitUnsplitFailed;
+
+  /// Shown on the detail screen while offline, since splits need the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the internet to load or edit split details.'**
+  String get splitOfflineNotice;
+
+  /// Shown when the split details request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load split details.'**
+  String get splitLoadFailed;
+
+  /// App bar title of the split editor when creating a split.
+  ///
+  /// In en, this message translates to:
+  /// **'Split transaction'**
+  String get splitEditorNewTitle;
+
+  /// App bar title of the split editor when editing a split.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit split'**
+  String get splitEditorEditTitle;
+
+  /// Label for the parent transaction amount in the split editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Original amount'**
+  String get splitEditorOriginalAmount;
+
+  /// Heading of one row in the split editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Split #{number}'**
+  String splitEditorRowLabel(int number);
+
+  /// Label for a split row's name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get splitEditorNameLabel;
+
+  /// Placeholder for a split row's name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Split name'**
+  String get splitEditorNamePlaceholder;
+
+  /// Validation error for an empty split row name.
+  ///
+  /// In en, this message translates to:
+  /// **'Name is required'**
+  String get splitEditorNameRequired;
+
+  /// Label for a split row's amount field.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount'**
+  String get splitEditorAmountLabel;
+
+  /// Helper text explaining the sign convention for split amounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter amounts in the same direction as the original transaction. Use a minus sign for a part that goes the other way.'**
+  String get splitEditorAmountHelper;
+
+  /// Validation error for an empty split amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount is required'**
+  String get splitEditorAmountRequired;
+
+  /// Validation error for an unparseable split amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid amount'**
+  String get splitEditorAmountInvalid;
+
+  /// Validation error for a zero split amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount can\'t be zero'**
+  String get splitEditorAmountZero;
+
+  /// Validation error when a split amount has more decimals than the currency allows.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at most {decimals} decimal places'**
+  String splitEditorAmountTooPrecise(int decimals);
+
+  /// Label for a split row's category picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get splitEditorCategoryLabel;
+
+  /// Button that adds a row to the split editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Add split'**
+  String get splitEditorAddRow;
+
+  /// Tooltip for the button that removes a split row.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove split'**
+  String get splitEditorRemoveRow;
+
+  /// Label of the remaining-to-allocate indicator.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining'**
+  String get splitEditorRemaining;
+
+  /// Shown while the split rows do not add up to the original amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Split amounts must equal the original transaction amount.'**
+  String get splitEditorAmountsMustMatch;
+
+  /// Save button label when creating a split.
+  ///
+  /// In en, this message translates to:
+  /// **'Split transaction'**
+  String get splitEditorSubmitNew;
+
+  /// Save button label when editing a split.
+  ///
+  /// In en, this message translates to:
+  /// **'Update split'**
+  String get splitEditorSubmitEdit;
+
+  /// Snackbar after a split is created.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction split successfully'**
+  String get splitEditorSaved;
+
+  /// Snackbar after a split is updated.
+  ///
+  /// In en, this message translates to:
+  /// **'Split updated successfully'**
+  String get splitEditorUpdated;
+
+  /// Fallback snackbar when saving a split fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save split'**
+  String get splitEditorSaveFailed;
+
+  /// Shown in the split editor while offline.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline. Splits can only be saved while connected.'**
+  String get splitEditorOffline;
+
+  /// Snackbar when deleting a split parent or child directly.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsplit this transaction before deleting it.'**
+  String get transactionsListSplitDeleteBlocked;
+
+  /// Snackbar when a delete is blocked because the split lookup failed while online.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check whether this transaction is split. Please try again.'**
+  String get transactionsListSplitStatusUnknown;
 }
 
 class _AppLocalizationsDelegate
