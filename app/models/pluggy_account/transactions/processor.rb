@@ -22,9 +22,7 @@ class PluggyAccount::Transactions::Processor
       return { success: true, total: 0, imported: 0, skipped: 0, failed: 0, errors: [] }
     end
 
-    transactions = pluggy_account.raw_transactions_payload
-    transactions = transactions.reject { |transaction| transaction.is_a?(Hash) && pending?(transaction.with_indifferent_access) } unless pending_enabled?
-    transactions = transactions.reject { |transaction| transaction.is_a?(Hash) && stale_authorization?(transaction.with_indifferent_access) }
+    transactions = importable_rows
 
     imported_count = 0
     skipped_ids = []
@@ -56,6 +54,24 @@ class PluggyAccount::Transactions::Processor
     }
   end
 
+  # What the snapshot's rows dated after `today` add to the account, in its
+  # currency and signed as their entries: a card's upcoming installments.
+  # Pluggy's card balance already counts them, while Sure leaves an entry
+  # dated in the future out of the balance until its day (Entry#scheduled?),
+  # so the anchor is Pluggy's figure less this. Pending rows are left out, as
+  # Account#scheduled_entries_total_money leaves them out of the projection.
+  def scheduled_total(today: Date.current)
+    importable_rows.sum(BigDecimal("0")) do |row|
+      next 0 unless row.is_a?(Hash)
+
+      data = row.with_indifferent_access
+      booking = booking(data)
+      next 0 if booking.nil? || pending?(data) || booking[:date] <= today || booking[:currency] != account.currency
+
+      booking[:amount]
+    end
+  end
+
   private
 
     def account
@@ -75,21 +91,13 @@ class PluggyAccount::Transactions::Processor
       external_id = (data[:id] || data[:transaction_id]).to_s
       return nil if external_id.blank?
 
-      # A purchase in another currency carries the operation's amount and
-      # currency plus `amountInAccountCurrency`, the figure the account (e.g. a
-      # BRL card bill) is actually charged. Book that one in the account's
-      # currency and keep the operation's in extra, as Monobank does.
-      fx = foreign_operation(data)
-      amount = parse_transaction_amount(fx ? data.merge(amount: fx[:account_amount]) : data)
-      return nil if amount.nil?
+      booking = booking(data)
+      return nil if booking.nil?
 
-      date = parse_date(data[:date] || data[:transaction_date] || data[:posted_at])
-      return nil if date.nil?
-      date = installment_date(data, date)
+      amount, currency, date, fx = booking.values_at(:amount, :currency, :date, :fx)
 
       # Pluggy sends some rows with an empty description.
       name = data[:description].presence || merchant_name(data).presence || I18n.t("pluggy_items.transaction_default_name")
-      currency = fx ? account.currency : extract_currency(data, fallback: account.currency)
 
       # Build provider-specific metadata for transaction.extra
       extra = build_extra_metadata(data)
@@ -113,6 +121,36 @@ class PluggyAccount::Transactions::Processor
         # sends (say, fx_from) is dropped instead of kept from an older sync.
         replace_extra_namespaces: [ "pluggy" ]
       )
+    end
+
+    # The rows this import books: pending ones only when they are imported at
+    # all, and never a card authorization left pending (#stale_authorization?).
+    def importable_rows
+      rows = pluggy_account.raw_transactions_payload || []
+      rows = rows.reject { |row| row.is_a?(Hash) && pending?(row.with_indifferent_access) } unless pending_enabled?
+      rows.reject { |row| row.is_a?(Hash) && stale_authorization?(row.with_indifferent_access) }
+    end
+
+    # The amount, currency and date a row is booked with; nil for a row
+    # without an amount or a date. A purchase in another currency carries the
+    # operation's amount and currency plus `amountInAccountCurrency`, the
+    # figure the account (e.g. a BRL card bill) is actually charged. It is
+    # booked at that one in the account's currency, and the operation's is
+    # kept in extra (fx), as Monobank does.
+    def booking(data)
+      fx = foreign_operation(data)
+      amount = parse_transaction_amount(fx ? data.merge(amount: fx[:account_amount]) : data)
+      return if amount.nil?
+
+      date = parse_date(data[:date] || data[:transaction_date] || data[:posted_at])
+      return if date.nil?
+
+      {
+        amount: amount,
+        currency: fx ? account.currency : extract_currency(data, fallback: account.currency),
+        date: installment_date(data, date),
+        fx: fx
+      }
     end
 
     def parse_transaction_amount(data)
