@@ -121,6 +121,14 @@ class Assistant::FunctionTest < ActiveSupport::TestCase
     end
   end
 
+  test "an import retried with the same pdf_import_id is idempotent, unlike other additions" do
+    user = users(:family_admin)
+
+    assert_equal true, Assistant::Function::ImportBankStatement.new(user).annotations[:idempotentHint]
+    assert_equal true, Assistant::Function::UploadAccountStatement.new(user).annotations[:idempotentHint]
+    assert_equal false, Assistant::Function::RecordBillPayment.new(user).annotations[:idempotentHint]
+  end
+
   test "deletes are destructive and idempotent, and a function without a declaration has no annotations" do
     user = users(:family_admin)
 
