@@ -885,6 +885,20 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 10, 25), summary.due_date
     assert_equal Date.new(2026, 11, 24), summary.last_due_date
     assert_not summary.residual_interest, "September's bill is still within its grace period"
+    assert_equal Money.new(100, "USD"), summary.earlier_bill_remaining
+  end
+
+  test "the earlier bill's own amount is what is due by its deadline, not the last statement's" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    charge(card.account, Date.new(2026, 9, 20), 50)
+    charge(card.account, Date.new(2026, 10, 5), -30)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 12), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert_equal Money.new(120, "USD"), summary.remaining
+    assert_equal Money.new(70, "USD"), summary.earlier_bill_remaining
   end
 
   test "a paid earlier statement gives way to the last statement's deadline when the due offset is longer than the cycle" do
@@ -896,7 +910,9 @@ class CreditCardTest < ActiveSupport::TestCase
 
     as_of = Date.new(2026, 10, 12)
     assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
-    assert_equal Date.new(2026, 11, 24), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).due_date
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 11, 24), summary.due_date
+    assert_nil summary.earlier_bill_remaining
   end
 
   test "an earlier statement unpaid past its deadline stays the next deadline and charges residual interest" do
