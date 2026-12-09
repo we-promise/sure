@@ -21,22 +21,53 @@ jobs:
       contents: write
       pull-requests: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       BRANCH: automation/refresh-llm-pricing
+      PLAID_CLIENT_ID: foo
+      PLAID_SECRET: bar
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432 # pipelock:ignore
+      REDIS_URL: redis://localhost:6379
+      RAILS_ENV: test
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+      redis:
+        image: redis
+        ports:
+          - 6379:6379
+        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
     steps:
       - name: Check out main
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           ref: main
 
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libvips postgresql-client libpq-dev
+
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
         with:
           ruby-version: .ruby-version
+          bundler-cache: true
 
       - name: Refresh prices
         run: bin/update_llm_pricing > "$RUNNER_TEMP/llm-pricing.md"
+
+      - name: Validate refreshed pricing before publishing
+        run: |
+          bin/rails db:create db:schema:load
+          # Keep independent cost expectations: do not rewrite assertions to
+          # agree with downloaded prices. A mismatch requires human review.
+          bin/rails test test/models/llm_usage_test.rb test/lib/llm_pricing_updater_test.rb test/models/provider/openai/usage_cost_test.rb
 
       - name: Open the pull request
         env:
@@ -66,6 +97,4 @@ jobs:
             --title "Refresh LLM pricing from LiteLLM" --body-file "$RUNNER_TEMP/llm-pricing.md"
 
           # Pull requests opened with GITHUB_TOKEN do not trigger pull_request workflows.
-          if ! gh workflow run pr.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"; then
-            echo "::warning::Could not dispatch pr.yml for $BRANCH"
-          fi
+          gh workflow run pr.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
