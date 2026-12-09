@@ -585,11 +585,12 @@ class SureImportTest < ActiveSupport::TestCase
       } }
     ]))
 
-    assert_enqueued_with job: ImportJob, args: [ @import ] do
+    assert_enqueued_with job: ImportJob do
       @import.publish_later(user: users(:family_admin))
     end
 
     assert_equal "importing", @import.status
+    assert_equal [ @import, { publish_token: @import.reread_token } ], enqueued_jobs.last[:args].then { |args| ActiveJob::Arguments.deserialize(args) }
   end
 
   test "publish_later raises custom error when preflight passes but import is not publishable" do

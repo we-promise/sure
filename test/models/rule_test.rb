@@ -10,6 +10,18 @@ class RuleTest < ActiveSupport::TestCase
     @groceries_category = @family.categories.create!(name: "Groceries")
   end
 
+  test "rejects setting and appending the notes in the same rule" do
+    rule = @family.rules.build(resource_type: "transaction")
+    rule.actions.build(action_type: "append_transaction_notes", value: "Check receipt")
+    rule.actions.build(action_type: "set_transaction_notes", value: "Reimbursable")
+
+    assert_not rule.valid?
+    assert rule.errors.of_kind?(:base, :conflicting_note_actions)
+
+    rule.actions.last.mark_for_destruction
+    assert rule.valid?
+  end
+
   test "displayed_action skips an unsaved action and option lists reset on reload" do
     rule = @family.rules.create!(resource_type: "transaction",
       actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @groceries_category.id) ])
@@ -195,6 +207,27 @@ class RuleTest < ActiveSupport::TestCase
     transaction_entry.reload
 
     assert_equal @groceries_category, transaction_entry.transaction.category
+  end
+
+  test "apply with an AI action counts only the other actions' changes as modified" do
+    use_ai_routes
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    tag = @family.tags.create!(name: "Groceries tag")
+    create_transaction(date: Date.current, account: @account, name: "Whole Foods 1").transaction.tags << tag
+    create_transaction(date: Date.current, account: @account, name: "Whole Foods 2")
+    rule = Rule.create!(
+      family: @family,
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [
+        Rule::Action.new(action_type: "set_transaction_tags", value: [ tag.id ]),
+        Rule::Action.new(action_type: "auto_categorize")
+      ]
+    )
+
+    result = rule.apply
+
+    assert_equal({ modified_count: 1, async: true }, result)
   end
 
   test "split_transaction rule end to end" do
@@ -675,12 +708,13 @@ class RuleTest < ActiveSupport::TestCase
     member = users(:family_member)
     accounts(:credit_card).account_shares.find_by!(user: member).update!(permission: "read_write")
     shared = create_transaction(account: accounts(:credit_card), name: "Notes probe")
-    # Stands in for a notes action (#4346), which writes the entry's notes.
-    Rule::ActionExecutor::ExcludeTransaction.any_instance.stubs(:written_attributes).returns([ :notes ])
-    notes = { action_type: "exclude_transaction" }
 
-    assert_equal [ shared.entryable_id ], owned_rule(member, "Notes probe", [ notes ]).matching_resources.pluck(:id)
-    assert_empty owned_rule(member, "Notes probe", [ notes, { action_type: "set_transaction_name", value: "Renamed" } ]).matching_resources
+    %w[set_transaction_notes append_transaction_notes].each do |action_type|
+      notes = { action_type: action_type, value: "Checked" }
+
+      assert_equal [ shared.entryable_id ], owned_rule(member, "Notes probe", [ notes ]).matching_resources.pluck(:id), action_type
+      assert_empty owned_rule(member, "Notes probe", [ notes, { action_type: "set_transaction_name", value: "Renamed" } ]).matching_resources, action_type
+    end
   end
 
   test "only its owner or an admin can manage a rule" do

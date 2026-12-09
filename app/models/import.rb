@@ -31,6 +31,14 @@ class Import < ApplicationRecord
     end
   end
   MappingError = Class.new(StandardError)
+  # A second publish (or a reread) already owns the record: the caller should
+  # refresh rather than queue another job. Subclasses RuntimeError so existing
+  # callers that treat an unpublishable import as a runtime failure still do.
+  AlreadyClaimedError = Class.new(RuntimeError)
+  EnqueueFailedError = Class.new(StandardError)
+  # ArgumentError so a blank date found while reconciling a row still takes the
+  # existing "offer it for review" rescue instead of being dropped.
+  InvalidRowDataError = Class.new(ArgumentError)
 
   # A hard-killed worker (OOM, SIGKILL during deploy) loses its in-flight job
   # permanently, wedging the record in importing/reverting with no UI recourse.
@@ -59,6 +67,11 @@ class Import < ApplicationRecord
       "imports.errors.interrupted",
       default: "The background worker was interrupted before this finished. Imported data was rolled back — you can safely try again."
     )
+  end
+
+  # User-facing (shown as the import's error and as the publish request's alert).
+  def self.blank_date_error_message
+    I18n.t("imports.errors.blank_dates", default: "Enter a date for every row before publishing.")
   end
 
   # Shared CSV upload/content limit for web and API imports, including preflight.
@@ -113,10 +126,14 @@ class Import < ApplicationRecord
   belongs_to :account_statement, optional: true
   belongs_to :import_session, optional: true
   belongs_to :published_by, class_name: "User", optional: true
+  # A tool's derived import keeps its source so a retry returns the same draft.
+  belongs_to :source_import, class_name: "Import", optional: true
 
   before_validation :set_default_number_format
   before_validation :ensure_utf8_encoding
   before_save :ensure_utf8_encoding
+  # A claim's kind lasts only as long as the claim: every write that leaves `importing` ends it.
+  before_save { self.claim = nil unless importing? }
   normalizes :client_chunk_id, with: ->(value) { value.strip.presence }
 
   scope :ordered, -> { order(created_at: :desc) }
@@ -133,6 +150,7 @@ class Import < ApplicationRecord
     pending: "pending",
     complete: "complete",
     importing: "importing",
+    cancelled: "cancelled",
     reverting: "reverting",
     revert_failed: "revert_failed",
     failed: "failed"
@@ -300,24 +318,32 @@ class Import < ApplicationRecord
 
   # user: who publishes; checked and recorded with the status change. nil
   # only for a publish no user asked for.
+  # The claim token is also stored in reread_token: a delayed reread job must
+  # not match it, and a failing enqueue must not release a newer attempt's claim.
   def publish_later(user:)
-    previous = claim_for_publish!(user)
+    token = SecureRandom.uuid
+    previous = claim_for_publish!(user, token)
 
-    begin
-      ImportJob.perform_later(self)
-    rescue StandardError
-      release_publish_claim!(previous)
-      raise
+    enqueued = begin
+      ImportJob.perform_later(self, publish_token: token)
+    rescue StandardError => e
+      release_publish_claim!(previous, token)
+      raise EnqueueFailedError, e.message
     end
+
+    return enqueued if enqueued
+
+    release_publish_claim!(previous, token)
+    raise EnqueueFailedError, "Import job could not be enqueued"
   end
 
   # Re-checks the import and its publisher, and marks it importing, under
   # the publish lock wizard edits hold and the row lock a statement's
-  # account change takes (PdfImport#assign_account!), so a second publish
-  # finds it importing and no edit writes after the claim.
+  # account change (PdfImport#assign_account!) and a reread take, so a
+  # second publish finds it claimed and no edit writes after the claim.
   # Returns the status and publisher it replaced, as read under the lock.
-  def claim_for_publish!(user)
-    with_publish_lock { claim_under_row_lock!(user) }
+  def claim_for_publish!(user, token)
+    with_publish_lock { claim_under_row_lock!(user, token) }
   end
 
   # Serialises a wizard edit (ImportGuestGuardable) with a publish, so an
@@ -346,17 +372,21 @@ class Import < ApplicationRecord
     5
   end
 
-  def claim_under_row_lock!(user)
+  def claim_under_row_lock!(user, token)
     with_lock do
+      # complete means a competing request finished publishing between the
+      # controller's check and this claim; importing means another job owns it.
+      raise AlreadyClaimedError, "Import is already claimed" if importing? || reverting? || complete?
       raise AlreadyPublishedError, "Import #{id} is #{status}" unless changeable?
       raise MaxRowCountExceededError if row_count_exceeded?
+      raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
       raise NotPublishableError, "Import was uploaded but has rows to fix before it can be published." unless publishable?
 
       refusal = user && publish_refusal_for(user)
       raise PublishNotAllowedError.new(refusal) if refusal
 
       previous = { status: status, published_by_id: published_by_id }
-      update!(status: :importing, published_by: user)
+      update!(status: :importing, published_by: user, reread_token: token, claim: "publish")
       previous
     end
   end
@@ -371,12 +401,6 @@ class Import < ApplicationRecord
     raise
   end
   private :claim_under_row_lock!, :release_publish_lock
-
-  # A job that never got queued leaves nothing to finish the import, so it
-  # goes back to how the claim found it and can be published again.
-  def release_publish_claim!(previous)
-    with_lock { update!(previous) if importing? }
-  end
 
   # Whether the web wizard may still change the import: one published is
   # being, or has been, written into the family, and an import session's
@@ -406,7 +430,7 @@ class Import < ApplicationRecord
     %w[importing reverting].include?(status) && updated_at < cutoff
   end
 
-  def publish
+  def publish(publish_token: nil)
     # A redelivered or stray ImportJob must not re-import data that already
     # committed (types without row dedup would double-apply), and must not
     # race a revert that owns the record. A failed import is deliberately NOT
@@ -423,16 +447,50 @@ class Import < ApplicationRecord
       return
     end
 
+    # Consume the claim under the row lock before doing any work. A duplicate
+    # delivery can then no longer pass the check while another one is importing,
+    # and a reread that took over in the meantime keeps its own claim untouched.
+    claimed = false
+    if publish_token.present?
+      with_lock do
+        unless importing? && reread_token == publish_token
+          DebugLogEntry.capture(
+            category: "background_jobs",
+            level: "warn",
+            message: "Import publish skipped: stale publish claim",
+            source: self.class.name,
+            family: family,
+            metadata: { record_type: type, record_id: id, status: status }
+          )
+          return
+        end
+
+        update!(reread_token: nil)
+        claimed = true
+      end
+    end
+
     raise MaxRowCountExceededError if row_count_exceeded?
+    raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
 
     import!
 
     family.sync_later
     EntryScheduledSyncJob.schedule_for_entries(entries)
 
-    update! status: :complete
+    if publish_token.present?
+      with_lock { update!(status: :complete, reread_token: nil) if importing? }
+    else
+      update!(status: :complete, reread_token: nil)
+    end
   rescue => error
-    update! status: :failed, error: error.message
+    raise if publish_token.present? && !claimed   # the claim was never checked: let the job retry
+
+    if publish_token.present? && claimed
+      with_lock { update!(status: :failed, error: error.message, reread_token: nil) if importing? }
+    elsif publish_token.blank? && !complete?   # a PdfImport completes with its ledger transaction
+      update!(status: :failed, error: error.message, reread_token: nil)
+    end
   end
 
   def revert_later
@@ -459,7 +517,8 @@ class Import < ApplicationRecord
 
       update!(
         status: reverting? ? :revert_failed : :failed,
-        error: error_message
+        error: error_message,
+        reread_token: nil
       )
     end
 
@@ -536,12 +595,12 @@ class Import < ApplicationRecord
         ticker: csv_value(row, ticker_col_label, "ticker").to_s,
         exchange_operating_mic: csv_value(row, exchange_operating_mic_col_label, "exchange_operating_mic").to_s,
         price: sanitize_number(csv_value(row, price_col_label, "price")).to_s,
-        amount: sanitize_number(csv_value(row, amount_col_label, "amount", "balance")).to_s,
+        amount: sanitize_number(csv_value(row, amount_col_label, *csv_fallback_headers(:amount, "amount", "balance")), parentheses_negative: amount_type_strategy != "custom_column").to_s,
         currency: (csv_value(row, currency_col_label, "currency") || default_currency).to_s,
         name: (csv_value(row, name_col_label, "name") || default_row_name).to_s,
         category: csv_value(row, category_col_label, "category").to_s,
         tags: csv_value(row, tags_col_label, "tags").to_s,
-        entity_type: csv_value(row, entity_type_col_label, "entity_type", "account_type", "type").to_s,
+        entity_type: csv_value(row, entity_type_col_label, *csv_fallback_headers(:entity_type, "entity_type", "account_type", "type")).to_s,
         notes: csv_value(row, notes_col_label, "notes").to_s
       }
     end
@@ -563,7 +622,7 @@ class Import < ApplicationRecord
         end
 
         updated_mappings.each { |m| m.save(validate: false) }
-        mapping_class.where.not(id: updated_mappings.map(&:id)).destroy_all
+        mappings.where(type: mapping_class.name).where.not(id: updated_mappings.map(&:id)).destroy_all
       end
     end
   end
@@ -764,6 +823,16 @@ class Import < ApplicationRecord
   end
 
   private
+    # A job that never got queued leaves nothing to finish the import, so it
+    # goes back to how the claim found it and can be published again. Only
+    # if this attempt still owns the claim: a reread or a later publish that
+    # took over in the meantime keeps its own.
+    def release_publish_claim!(previous, token)
+      with_lock do
+        update!(**previous, reread_token: nil) if importing? && reread_token == token
+      end
+    end
+
     # Hook for import types that also maintain state outside their own rows and
     # entries -- PdfImport records statement reconciliation on entries it did
     # not create, and destroying its own entries does not unwind that. Runs
@@ -795,6 +864,12 @@ class Import < ApplicationRecord
       rows_count > max_row_count
     end
 
+    def blank_dates?
+      # Account imports may leave the optional balance date blank; only block
+      # imports whose row validation already requires a date.
+      required_column_keys.include?(:date) && rows.any? { _1.date.blank? }
+    end
+
     def import!
       # no-op, subclasses can implement for customization of algorithm
     end
@@ -805,6 +880,11 @@ class Import < ApplicationRecord
 
     def default_currency
       account&.currency || family.currency
+    end
+
+    # Headers tried when a mapped column's cell is blank. Subclasses can narrow them.
+    def csv_fallback_headers(_field, *headers)
+      headers
     end
 
     def csv_value(row, label, *aliases)
@@ -874,7 +954,10 @@ class Import < ApplicationRecord
     #
     # @param value [String, nil] the raw cell value from the CSV
     # @return [String] a normalized number like "1234.56", or "" if invalid
-    def sanitize_number(value)
+    # parentheses_negative: read accounting notation, "(1,234.56)", as a negative
+    # amount. Only pass it for a column that is itself the signed value; magnitude
+    # columns (custom-column type strategy, YNAB Inflow/Outflow) stay unsigned.
+    def sanitize_number(value, parentheses_negative: false)
       return "" if value.nil?
 
       format = NUMBER_FORMATS[number_format]
@@ -882,6 +965,13 @@ class Import < ApplicationRecord
 
       # First, normalize spaces and remove any characters that aren't numbers, delimiters, separators, or minus signs
       sanitized = value.to_s.strip
+
+      # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
+      negative = false
+      if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))
+        negative = true
+        sanitized = wrapped[1].strip
+      end
 
       # Handle French/Scandinavian format specially
       if format[:delimiter] == " "
@@ -917,6 +1007,8 @@ class Import < ApplicationRecord
       unless sanitized =~ /\A-?\d+\.?\d*\z/
         return ""
       end
+
+      sanitized = "-#{sanitized}" if negative && !sanitized.start_with?("-") && !sanitized.to_d.zero?
 
       sanitized
     end
