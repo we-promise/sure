@@ -17,7 +17,7 @@ he:
     roles:
       admin: "מנהל"
       member: "חבר"
-      super_admin: "מנהל-על"
+      super_admin: "מנהל על"
     user_menu:
       aria_label: "פתיחת תפריט החשבון"
       version: "גרסה"

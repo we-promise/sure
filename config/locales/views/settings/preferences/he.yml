@@ -28,7 +28,7 @@ he:
         budget_subtitle: הגדרת ההתנהגות של התקציבים שלך
         month_start_day: חודש התקציב מתחיל ביום
         month_start_day_hint: קביעת היום שבו מתחיל חודש התקציב (למשל, יום המשכורת)
-        month_start_day_warning: התקציבים וחישובי ה-MTD (מתחילת החודש) יתבססו על יום ההתחלה הזה במקום על ה-1 בכל חודש.
+        month_start_day_warning: התקציבים וחישובי הMTD (מתחילת החודש) יתבססו על יום ההתחלה הזה במקום על ה-1 בכל חודש.
         investment_contributions_as_spending: ספירת השקעות כהוצאה
         investment_contributions_as_spending_hint: כסף שעובר לחשבונות השקעה נספר כהוצאה בתקציבים, בדוחות ובתרשים תזרים המזומנים. כשהאפשרות כבויה, הוא מוצג ככסף שהושקע.
         personal_budgets: תקציבים אישיים

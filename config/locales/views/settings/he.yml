@@ -16,7 +16,7 @@ he:
       general_section_title: כללי
       imports_label: ייבוא
       exports_label: ייצוא
-      llm_usage_label: שימוש ב-LLM
+      llm_usage_label: שימוש בLLM
       logout: יציאה
       merchants_label: בתי עסק
       providers_label: ספקים

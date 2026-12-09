@@ -5,7 +5,7 @@ he:
       show:
         page_title: "ניפוי שגיאות"
         title: "יומן אירועים לניפוי שגיאות"
-        subtitle: "אירועים תפעוליים משמעותיים עבור מנהלי-על. החדשים מוצגים ראשונים."
+        subtitle: "אירועים תפעוליים משמעותיים עבור מנהלי על. החדשים מוצגים ראשונים."
         empty: "לא נמצאו אירועים ביומן."
         missing_value: "-"
         filters:
@@ -29,7 +29,7 @@ he:
           source: "מקור"
           message: "הודעה"
           context: "הקשר"
-          metadata: "מטא-נתונים"
+          metadata: "מטא נתונים"
           view_metadata: "הצגה"
         context:
           provider: "provider=%{value}"

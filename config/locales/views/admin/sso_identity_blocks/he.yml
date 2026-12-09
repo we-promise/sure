@@ -2,4 +2,4 @@ he:
   admin:
     sso_identity_blocks:
       destroy:
-        success: "אפשר שוב להיכנס או ליצור חשבון באמצעות זהות ה-SSO."
+        success: "אפשר שוב להיכנס או ליצור חשבון באמצעות זהות הSSO."

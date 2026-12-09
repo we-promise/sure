@@ -14,7 +14,7 @@ he:
     reject:
       success: הבקשה נדחתה
     super_admin_bar:
-      super_admin: מנהל-על
+      super_admin: מנהל על
       jobs: משימות
       impersonating: התחזות למשתמש
       leave: יציאה

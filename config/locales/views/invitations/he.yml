@@ -29,7 +29,7 @@ he:
       role_label: תפקיד
       role_member: חבר
       submit: שליחת ההזמנות
-      subtitle: הזמנה של כמה אנשים להצטרף לחשבון %{moniker} ב-%{product_name}
+      subtitle: הזמנה של כמה אנשים להצטרף לחשבון %{moniker} ב%{product_name}
       title: הזמנת כמה אנשים
     create:
       failure: שליחת ההזמנה נכשלה
@@ -47,5 +47,5 @@ he:
       role_label: תפקיד
       role_member: חבר
       submit: שליחת הזמנה
-      subtitle: שליחת הזמנה להצטרף לחשבון %{moniker} ב-%{product_name}
+      subtitle: שליחת הזמנה להצטרף לחשבון %{moniker} ב%{product_name}
       title: הזמנת אדם נוסף

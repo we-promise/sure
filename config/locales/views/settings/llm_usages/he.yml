@@ -4,7 +4,7 @@ he:
     llm_usages:
       show:
         page_title: "שימוש ועלויות LLM"
-        subtitle: "מעקב אחר השימוש ב-AI והעלויות המשוערות"
+        subtitle: "מעקב אחר השימוש בAI והעלויות המשוערות"
         start_date: "תאריך התחלה"
         end_date: "תאריך סיום"
         filter: "סינון"

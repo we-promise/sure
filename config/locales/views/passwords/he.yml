@@ -1,7 +1,7 @@
 ---
 he:
   passwords:
-    disabled: "אי אפשר לשנות את הסיסמה ב-Sure. יש לנהל את הסיסמה דרך ספק הזהויות."
+    disabled: "אי אפשר לשנות את הסיסמה בSure. יש לנהל את הסיסמה דרך ספק הזהויות."
     edit:
       password: סיסמה חדשה
       password_challenge: סיסמה נוכחית

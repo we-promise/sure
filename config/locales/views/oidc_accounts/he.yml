@@ -15,7 +15,7 @@ he:
       verify_hint: כך אפשר לוודא שרק לך יש אפשרות לחבר חשבונות חיצוניים לפרופיל שלך.
       submit_link: חיבור החשבון
       create_heading: יצירת חשבון חדש
-      create_description_html: "לא נמצא חשבון עם כתובת האימייל <strong>%{email}</strong>. אפשר ללחוץ למטה כדי ליצור חשבון חדש באמצעות הזהות שלך ב-%{provider}."
+      create_description_html: "לא נמצא חשבון עם כתובת האימייל <strong>%{email}</strong>. אפשר ללחוץ למטה כדי ליצור חשבון חדש באמצעות הזהות שלך ב%{provider}."
       info_email: "אימייל:"
       info_name: "שם:"
       submit_create: יצירת חשבון
@@ -28,8 +28,8 @@ he:
       no_pending_oidc: לא נמצא אימות OIDC ממתין
       title: השלמת פרטי החשבון
       heading: יצירת החשבון שלך
-      description: כדי להשלים את יצירת החשבון באמצעות הזהות שלך ב-%{provider}, יש לאשר את הפרטים.
-      email_label: אימייל (מספק ה-SSO)
+      description: כדי להשלים את יצירת החשבון באמצעות הזהות שלך ב%{provider}, יש לאשר את הפרטים.
+      email_label: אימייל (מספק הSSO)
       first_name_label: שם פרטי
       first_name_placeholder: השם הפרטי שלך
       last_name_label: שם משפחה

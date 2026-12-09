@@ -10,13 +10,13 @@ he:
     post_logout:
       logout_successful: יצאת מהחשבון בהצלחה.
     openid_connect:
-      account_linked: "החשבון חובר בהצלחה ל-%{provider}"
+      account_linked: "החשבון חובר בהצלחה ל%{provider}"
       failed: האימות באמצעות OpenID Connect נכשל.
-      legacy_issuer_relink_required: צריך לאמת מחדש את חיבור ה-OIDC הישן הזה. כדי לחבר אותו שוב, יש להזין את הסיסמה שלך ב-Sure; אם אין לך סיסמה מקומית, יש לפנות למנהל המערכת.
+      legacy_issuer_relink_required: צריך לאמת מחדש את חיבור הOIDC הישן הזה. כדי לחבר אותו שוב, יש להזין את הסיסמה שלך בSure; אם אין לך סיסמה מקומית, יש לפנות למנהל המערכת.
     failure:
       failed: האימות נכשל.
-      sso_provider_unavailable: "ספק ה-SSO אינו זמין כרגע. אפשר לנסות שוב מאוחר יותר או לפנות למנהל המערכת."
-      sso_invalid_response: "התקבלה תשובה לא תקינה מספק ה-SSO. נא לנסות שוב."
+      sso_provider_unavailable: "ספק הSSO אינו זמין כרגע. אפשר לנסות שוב מאוחר יותר או לפנות למנהל המערכת."
+      sso_invalid_response: "התקבלה תשובה לא תקינה מספק הSSO. נא לנסות שוב."
       sso_failed: "האימות בכניסה יחידה (SSO) נכשל. נא לנסות שוב."
     mobile_sso_start:
       redirecting_html: "מעבירים אותך למסך הכניסה... אם המעבר לא קורה אוטומטית, <a href=\"%{url}\">אפשר ללחוץ כאן</a>."

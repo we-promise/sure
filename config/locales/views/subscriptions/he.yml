@@ -6,18 +6,18 @@ he:
       page_title: "שדרוג"
       account_settings: "הגדרות חשבון"
       sign_out: "יציאה"
-      contribute_and_support_sure: "תרומה ותמיכה ב-Sure"
+      contribute_and_support_sure: "תרומה ותמיכה בSure"
       cta: "ממשיכים לתמוך בפיתוח הקוד של הפרויקט!"
       header:
         support: "תמיכה בפרויקט"
         sure: "Sure"
         today: "עוד היום"
-      redirect_to_stripe: "בשלב הבא נעביר אותך ל-Stripe, שמטפלת עבורנו בכרטיסי האשראי."
+      redirect_to_stripe: "בשלב הבא נעביר אותך לStripe, שמטפלת עבורנו בכרטיסי האשראי."
       trialing: "מספר הימים שנותרו עד למחיקת הנתונים שלך: %{days}"
       trial_over: "תקופת הניסיון שלך הסתיימה"
     create:
-      welcome: "ברוכים הבאים ל-Sure!"
+      welcome: "ברוכים הבאים לSure!"
       trial_already_used: "כבר התחלת או סיימת תקופת ניסיון. כדי להמשיך, יש לשדרג."
     success:
-      welcome_with_contribution: "ברוכים הבאים ל-Sure! תודה רבה על התרומה."
+      welcome_with_contribution: "ברוכים הבאים לSure! תודה רבה על התרומה."
       contribution_failed: "משהו השתבש בעיבוד התרומה. אפשר לנסות שוב."

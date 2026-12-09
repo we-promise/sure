@@ -19,7 +19,7 @@ he:
       heading: נדרשת הגדרה של Redis
       subheading: כדי שהתקנת Sure באירוח העצמי שלך תעבוד, צריך להגדיר את Redis כראוי.
       why_required_title: למה צריך את Redis?
-      why_required_body: Sure משתמשת ב-Redis כדי להפעיל את משימות הרקע של Sidekiq, כמו סנכרון נתוני חשבונות, עיבוד ייבוא ופעולות רקע נוספות ששומרות על הנתונים הפיננסיים שלך מעודכנים.
+      why_required_body: Sure משתמשת בRedis כדי להפעיל את משימות הרקע של Sidekiq, כמו סנכרון נתוני חשבונות, עיבוד ייבוא ופעולות רקע נוספות ששומרות על הנתונים הפיננסיים שלך מעודכנים.
       view_setup_guide: למדריך ההגדרה
       setup_guide_hint: כדי להגדיר את Redis, אפשר לעקוב אחרי מדריך ההגדרה המלא של Docker
       refresh_hint: "אחרי הגדרת Redis, יש לרענן את הדף כדי להמשיך."
@@ -28,7 +28,7 @@ he:
       title: מה חדש
     release_notes_unavailable:
       name: הערות הגרסה לא זמינות
-      body_html: "<p>לא ניתן לטעון כרגע את הערות הגרסה העדכניות. אפשר לנסות שוב מאוחר יותר, או להיכנס ישירות אל <a href='https://github.com/we-promise/sure/releases' target='_blank' rel='noopener noreferrer'>דף הגרסאות שלנו ב-GitHub</a>.</p>"
+      body_html: "<p>לא ניתן לטעון כרגע את הערות הגרסה העדכניות. אפשר לנסות שוב מאוחר יותר, או להיכנס ישירות אל <a href='https://github.com/we-promise/sure/releases' target='_blank' rel='noopener noreferrer'>דף הגרסאות שלנו בGitHub</a>.</p>"
     privacy:
       title: מדיניות פרטיות
       heading: מדיניות פרטיות
@@ -96,7 +96,7 @@ he:
           invested: "הושקע"
         title: "תרשים Sankey חדש"
         preview: "תצוגה מוקדמת"
-        preview_tooltip: "התרשים הזה יחליף את התצוגה שלמעלה, כי הוא משתמש ב-API חדש שמשותף גם לאפליקציית Swift לנייד."
+        preview_tooltip: "התרשים הזה יחליף את התצוגה שלמעלה, כי הוא משתמש בAPI חדש שמשותף גם לאפליקציית Swift לנייד."
         group_by_label: "הצגת תזרימים לפי"
         group_by_category: "קטגוריה"
         group_by_account: "חשבון"
@@ -107,7 +107,7 @@ he:
         feedback_loading: "טופס המשוב בטעינה…"
         feedback_unavailable: "אי אפשר לשלוח משוב כרגע. אפשר לנסות שוב מאוחר יותר."
         feedback_thanks: "תודה על העזרה בשיפור התרשים!"
-        feedback_privacy: "התשובה שלך נשלחת ל-PostHog. יש לתאר את הבעיה בלי מספרי חשבון, יתרות או פרטים פיננסיים אישיים אחרים."
+        feedback_privacy: "התשובה שלך נשלחת לPostHog. יש לתאר את הבעיה בלי מספרי חשבון, יתרות או פרטים פיננסיים אישיים אחרים."
         feedback_submit: "שליחת משוב"
         sort_label: "מיון תזרימים"
         sort_auto: "אוטומטי"

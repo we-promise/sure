@@ -13,7 +13,7 @@ he:
           other: "הנתונים יימחקו בעוד %{count} ימים"
         not_contributing_prefix: "כרגע"
         not_contributing_emphasis: "אין תרומה פעילה"
-        contributions_note: "תרומות ל-%{product_name} יוצגו כאן."
+        contributions_note: "תרומות ל%{product_name} יוצגו כאן."
         manage: "ניהול"
         choose_level: "בחירת רמה"
         payment_via_stripe: "תשלום דרך Stripe"
