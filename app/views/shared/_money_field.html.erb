@@ -129,8 +129,9 @@
           reserved while empty so the toggle and currency don't move when a
           result appears. In a narrow field (a phone, or a narrow column) it
           moves to the line under the amount (under any hint), so a long
-          expression keeps the full width of the row. %>
-      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive pointer-coarse:group-data-[calculator-preview=hide]/money-field:hidden pointer-coarse:group-data-[calculator-preview=keep]/money-field:invisible @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:sr-only"
+          expression keeps the full width of the row. While the touch bar is
+          open a hint hidden in the field does not take that line from it. %>
+      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive pointer-coarse:group-data-[calculator-preview=hide]/money-field:hidden pointer-coarse:group-data-[calculator-preview=keep]/money-field:invisible @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full pointer-coarse:group-data-[calculator-hint=hide]/money-field:@max-sm:basis-full @max-sm:empty:sr-only"
             aria-live="polite"
             data-money-field-target="preview"></span>
 
