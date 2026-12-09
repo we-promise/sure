@@ -359,14 +359,24 @@ export default class extends Controller {
   // rate written here clears a stale invalid text the user left in it.
   #setExchangeRate(value) {
     this.exchangeRateFieldTarget.value = value;
-    this.exchangeRateFieldTarget.dispatchEvent(new Event("input", { bubbles: true }));
+    this.#announceWritten(this.exchangeRateFieldTarget);
   }
 
   // The destination amount is a money field, which tracks its validity on
   // "input"; a stale invalid text would otherwise block submit while hidden.
   #clearDestinationAmount() {
     this.destinationAmountTarget.value = "";
-    this.destinationAmountTarget.dispatchEvent(new Event("input", { bubbles: true }));
+    this.#announceWritten(this.destinationAmountTarget);
+  }
+
+  // The "input" for a value this form wrote (a quote, a worked-out rate, a
+  // cleared amount), marked so a submit waiting for the amount's currency
+  // lookup does not take it for the user's edit (see money_field's
+  // noteFormEdit).
+  #announceWritten(input) {
+    const event = new Event("input", { bubbles: true });
+    event.moneyFieldWritten = true;
+    input.dispatchEvent(event);
   }
 
   // Money fields whose currency follows an account picker read it from these
