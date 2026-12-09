@@ -2335,6 +2335,49 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(202.04, "USD"), summary.forecast
   end
 
+  # A balance update to the printed 1,200 on 12 Oct puts the 1,000 the
+  # records lacked into the balance updates, so it is no longer owed twice:
+  # 1,200 + 1,000 accrued - 1,000 gap, plus 1,200 x 31 x 12% / 365 = 12.23.
+  test "the forecast counts the printed bill once after a balance update in the open cycle" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    balance_update(card.account, Date.new(2026, 10, 12), 1200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1000, "USD"), summary.accrued
+    assert_equal Money.new(1212.23, "USD"), summary.forecast
+  end
+
+  # The update to 1,300 is the balance from 12 Oct: 1,300, plus
+  # (1,200 + 1,300 x 30) x 12% / 365 = 13.22.
+  test "the forecast after a balance update to a different figure starts from that figure" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    balance_update(card.account, Date.new(2026, 10, 12), 1300)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1313.22, "USD"), summary.forecast
+  end
+
+  test "a balance update dated after the day measured leaves the forecast on the printed bill" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+    balance_update(card.account, Date.new(2026, 10, 20), 1300)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(0, "USD"), summary.accrued
+    assert_equal Money.new(1212.23, "USD"), summary.forecast
+  end
+
   test "after an intro expires the forecast charges the step-up rate, not the intro rate" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: 0, after_intro_apr: 12, intro_apr_expires_on: Date.new(2026, 9, 1))

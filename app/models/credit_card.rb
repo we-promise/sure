@@ -381,7 +381,7 @@ class CreditCard < ApplicationRecord
       daily_rate: daily_rate(on: as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
-      forecast: next_statement_forecast(remaining, accrued, interest&.second),
+      forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of)),
       earlier_bill_remaining: earlier_bill&.dig(:remaining)
     )
   ensure
@@ -550,15 +550,24 @@ class CreditCard < ApplicationRecord
 
     # What the statement building now will come to if nothing more is charged:
     # what is still owed on the closed bill, what has been charged since, and
-    # the `interest` the open cycle adds by its close (none without an APR).
-    # nil when any part is unknown.
-    def next_statement_forecast(remaining, accrued, interest)
+    # the `interest` the open cycle adds by its close (none without an APR),
+    # less any statement `gap` the balance updates since the close already
+    # count. nil when any part is unknown.
+    def next_statement_forecast(remaining, accrued, interest, gap = nil)
       return nil if remaining.nil? || accrued.nil?
 
       interest = Money.new(0, account.currency) if apr.blank?
       return nil if interest.nil?
 
-      remaining + accrued + interest
+      forecast = remaining + accrued + interest
+      gap ? forecast - gap : forecast
+    end
+
+    # A balance update since the close states the whole balance, so the
+    # accrued figure already holds the gap between the printed bill and the
+    # records. nil when there is no such update.
+    def open_cycle_gap(ledger, last_close, as_of)
+      ledger[:statement_gap] if first_reconciliation_on(last_close + 1, as_of)
     end
 
     # Once the closed bill is settled, its due date is no longer the next one
