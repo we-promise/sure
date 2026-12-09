@@ -956,6 +956,48 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :partial, summary.status
   end
 
+  # Sep 10 + 30 days is 10 Oct, the next close: the September bill is still
+  # payable on that day and overdue from the next.
+  test "a bill due on the next close stays the deadline on that day" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 30)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+
+    on_close = Date.new(2026, 10, 10)
+    assert_equal Date.new(2026, 10, 10), card.next_payment_due_date(as_of: on_close)
+    summary = card.statement_summary(as_of: on_close, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 10), summary.due_date
+    assert_equal Money.new(100, "USD"), summary.earlier_bill_remaining
+    assert_equal :unpaid, summary.status
+
+    day_after = card.statement_summary(as_of: Date.new(2026, 10, 11), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 10), day_after.due_date
+    assert_equal :overdue, day_after.status
+  end
+
+  test "a bill due the day before the next close rolls into the next statement, and one due the day after does not" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 29)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    assert_equal Date.new(2026, 11, 8), card.next_payment_due_date(as_of: Date.new(2026, 10, 10))
+
+    card.update!(due_days_after_close: 31)
+    assert_equal Date.new(2026, 10, 11), card.next_payment_due_date(as_of: Date.new(2026, 10, 10))
+  end
+
+  test "a bill due on the next close and paid that day gives way to the next deadline" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 30)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    charge(card.account, Date.new(2026, 10, 10), -100)
+
+    as_of = Date.new(2026, 10, 10)
+    assert_equal Date.new(2026, 11, 9), card.next_payment_due_date(as_of: as_of)
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_nil summary.earlier_bill_remaining
+    assert_equal :no_balance, summary.status
+  end
+
   # The printed bill is what was owed at the close, so the cycle accrues on
   # each day's recorded balance plus the 1,000 the records do not hold:
   # 1,200 x 6 days (11-16 Oct) x 12% / 365 = 2.37, not 0.39 on the 200.

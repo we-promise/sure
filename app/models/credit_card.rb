@@ -450,15 +450,15 @@ class CreditCard < ApplicationRecord
       paid ? :grace : :accruing
     end
 
-    # A due offset longer than the cycle leaves the statement before the last
-    # one due after the last close. While payments since its close have not
-    # covered it, its deadline, passed or not, is the one the cardholder has
-    # to meet first. Returns that deadline and what is still owed on that
-    # statement, or nil.
+    # A due offset as long as the cycle or longer leaves the statement before
+    # the last one due on or after the last close. While payments since its
+    # close have not covered it, its deadline, passed or not, is the one the
+    # cardholder has to meet first. Returns that deadline and what is still
+    # owed on that statement, or nil.
     def earlier_unpaid_bill(last_close, as_of)
       earlier_close = previous_statement_close_date(as_of: last_close)
       due = payment_due_date_for(earlier_close)
-      return nil if due.nil? || due <= last_close
+      return nil if due.nil? || due < last_close
 
       scoped = account.entries.excluding_pending.excluding_split_parents
       balance = closed_balance(earlier_close, scoped.where(date: ..earlier_close))
