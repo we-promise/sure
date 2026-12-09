@@ -64,6 +64,36 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#{uncategorized_form_selector} p.text-secondary.privacy-sensitive", text: /\/m avg/
   end
 
+  test "show localizes the abbreviated budget month and recent transaction dates" do
+    ensure_tailwind_build
+    users(:family_admin).update!(locale: "de")
+    @budget.update!(start_date: Date.new(2026, 3, 1), end_date: Date.new(2026, 3, 31))
+    create_transaction(
+      date: Date.new(2026, 3, 7),
+      account: accounts(:depository),
+      amount: 42,
+      category: @parent_category,
+      name: "Synthetic March expense"
+    )
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    assert_response :success
+    assert_select "dt", text: "Ausgaben Mär 2026"
+    assert_select "p.text-secondary.text-xs.uppercase", text: "7. Mär"
+  end
+
+  test "show preserves the abbreviated English budget month" do
+    ensure_tailwind_build
+    users(:family_admin).update!(locale: "en")
+    @budget.update!(start_date: Date.new(2026, 3, 1), end_date: Date.new(2026, 3, 31))
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    assert_response :success
+    assert_select "dt", text: "Mar 2026 spending"
+  end
+
   test "updating a subcategory adjusts the parent budget by the same delta" do
     assert_changes -> { @parent_budget_category.reload.budgeted_spending.to_f }, from: 500.0, to: 550.0 do
       patch budget_budget_category_path(@budget, @electric_budget_category),
@@ -170,6 +200,7 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
       name: "BUG_1059_REPRO_INFLOW"
     )
     @family.auto_match_transfers!
+    Transfer.pending.find_each(&:confirm!)
 
     get budget_budget_category_path(@budget, BudgetCategory.uncategorized.id)
     assert_response :success
@@ -177,6 +208,32 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
       "matched cc_payment outflow must not appear in Uncategorized drilldown"
     refute_includes @response.body, "BUG_1059_REPRO_INFLOW",
       "matched funds_movement inflow must not appear in Uncategorized drilldown"
+  end
+
+  test "view all transactions lists only what the drill-down counts" do
+    ensure_tailwind_build
+    month = Date.current.prev_month
+    @budget.update!(start_date: month.beginning_of_month, end_date: month.end_of_month)
+    create_transaction(date: month.beginning_of_month, account: accounts(:depository), amount: 40,
+      category: @parent_category, name: "Synthetic posted bill")
+    pending = create_transaction(date: month.beginning_of_month, account: accounts(:depository), amount: 60,
+      category: @parent_category, name: "Synthetic pending bill")
+    pending.transaction.update!(extra: { plaid: { pending: true } })
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    assert_response :success
+    assert @response.body.include?("Synthetic posted bill"), "drawer lists the posted payment"
+    refute @response.body.include?("Synthetic pending bill"), "drawer leaves out the pending payment"
+
+    view_all = css_select("a").find { |link| link.text.strip == "View all category transactions" }
+    assert view_all, "drawer has a view all transactions link"
+
+    get view_all["href"]
+
+    assert_response :success
+    assert @response.body.include?("Synthetic posted bill"), "full list shows the posted payment"
+    refute @response.body.include?("Synthetic pending bill"), "full list leaves out the pending payment"
   end
 
   test "show and update do not leak another member's personal budget category" do
@@ -214,6 +271,7 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
       name: "MORTGAGE_REPRO_INFLOW"
     )
     @family.auto_match_transfers!
+    Transfer.pending.find_each(&:confirm!)
 
     get budget_budget_category_path(@budget, BudgetCategory.uncategorized.id)
     assert_response :success

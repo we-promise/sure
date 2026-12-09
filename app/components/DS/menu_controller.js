@@ -26,7 +26,9 @@ export default class extends Controller {
   connect() {
     this.boundUpdate = this.update.bind(this);
     this.addEventListeners();
-    this.startAutoUpdate();
+    // Every menu renders closed, so one that connects open is a copy Turbo
+    // cached while it was open, brought back by Back.
+    this.close();
   }
 
   // Derived from the content element's own class rather than tracked as
@@ -117,13 +119,17 @@ export default class extends Controller {
     this.buttonTarget.setAttribute("aria-expanded", nextShow.toString());
     if (nextShow) {
       this.update();
+      this.startAutoUpdate();
       this.#focusFirstMenuItem();
+    } else {
+      this.stopAutoUpdate();
     }
   };
 
   close() {
     this.contentTarget.classList.add("hidden");
     this.buttonTarget.setAttribute("aria-expanded", "false");
+    this.stopAutoUpdate();
   }
 
   #menuItems() {

@@ -1,4 +1,4 @@
-<div class="space-y-4">
+<div id="sophtron-providers-panel" class="space-y-4">
   <%= render "settings/providers/setup_steps",
              steps: [
                t("sophtron_items.sophtron_panel.setup_instructions.step_1_html", url: "https://www.sophtron.com").html_safe,
@@ -27,12 +27,14 @@
     <%= form.text_field :user_id,
                         label: t("sophtron_items.sophtron_panel.fields.user_id.label"),
                         placeholder: is_new_record ? t("sophtron_items.sophtron_panel.fields.user_id.placeholder_new") : t("sophtron_items.sophtron_panel.fields.user_id.placeholder_edit"),
-                        type: :password %>
+                        type: :password,
+                        value: nil %>
 
     <%= form.text_field :access_key,
                         label: t("sophtron_items.sophtron_panel.fields.access_key.label"),
                         placeholder: is_new_record ? t("sophtron_items.sophtron_panel.fields.access_key.placeholder_new") : t("sophtron_items.sophtron_panel.fields.access_key.placeholder_edit"),
-                        type: :password %>
+                        type: :password,
+                        value: nil %>
 
     <%= form.text_field :base_url,
                         label: t("sophtron_items.sophtron_panel.fields.base_url.label"),

@@ -18,18 +18,8 @@ class Provider::Registry
       raise Error.new("Provider '#{name}' not found in registry")
     end
 
-    # Resolves the LLM provider for batch/PDF flows, honoring Setting.llm_provider
-    # the way chat does: prefer the configured provider, but fall back to whichever
-    # one actually has credentials so an install that swaps providers (or has only
-    # one configured) keeps working. Returns nil when neither is configured —
-    # callers guard on that.
-    def preferred_llm_provider
-      order = Setting.llm_provider == "anthropic" ? %i[anthropic openai] : %i[openai anthropic]
-      order.each do |name|
-        provider = get_provider(name)
-        return provider if provider
-      end
-      nil
+    def llm_provider_order
+      Setting.llm_provider == "anthropic" ? %i[anthropic openai] : %i[openai anthropic]
     end
 
     def plaid_provider_for_region(region)
@@ -84,7 +74,7 @@ class Provider::Registry
         uri_base = ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base
         model = ENV["OPENAI_MODEL"].presence || Setting.openai_model
 
-        if uri_base.present? && model.blank?
+        if Provider::Openai.custom_endpoint?(uri_base) && model.blank?
           Rails.logger.error("Custom OpenAI provider configured without a model; please set OPENAI_MODEL or Setting.openai_model")
           return nil
         end
@@ -133,6 +123,14 @@ class Provider::Registry
         Provider::AlphaVantage.new(api_key)
       end
 
+      def mansa
+        api_key = ENV["MANSA_API_KEY"].presence || Setting.mansa_api_key # pipelock:ignore
+
+        return nil unless api_key.present?
+
+        Provider::Mansa.new(api_key)
+      end
+
       def mfapi
         Provider::Mfapi.new
       end
@@ -172,6 +170,22 @@ class Provider::Registry
 
         Provider::Realie.new(api_key)
       end
+
+      def chimnie
+        api_key = ENV["CHIMNIE_API_KEY"].presence || Setting.chimnie_api_key # pipelock:ignore
+
+        return nil unless api_key.present?
+
+        Provider::Chimnie.new(api_key)
+      end
+
+      def terrascoutx
+        api_key = ENV["TERRASCOUTX_API_KEY"].presence || Setting.terrascoutx_api_key # pipelock:ignore
+
+        return nil unless api_key.present?
+
+        Provider::Terrascoutx.new(api_key)
+      end
   end
 
   def initialize(concept)
@@ -204,11 +218,11 @@ class Provider::Registry
       when :exchange_rates
         %i[twelve_data yahoo_finance moex_public frankfurter]
       when :securities
-        %i[twelve_data yahoo_finance tiingo eodhd alpha_vantage mfapi binance_public moex_public tinkoff_invest]
+        %i[twelve_data yahoo_finance tiingo eodhd alpha_vantage mfapi binance_public moex_public tinkoff_invest mansa]
       when :llm
         %i[openai anthropic]
       when :property_valuations
-        %i[rentcast realie]
+        %i[rentcast realie chimnie terrascoutx]
       else
         %i[plaid_us plaid_eu github openai anthropic]
       end

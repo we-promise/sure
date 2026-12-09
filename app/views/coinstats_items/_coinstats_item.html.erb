@@ -1,4 +1,6 @@
-<%# locals: (coinstats_item:) %>
+<%# locals: (coinstats_item:, visible_accounts:) %>
+
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(coinstats_item, visible_accounts) %>
 
 <%= tag.div id: dom_id(coinstats_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
@@ -7,11 +9,7 @@
         <div class="flex items-center gap-2">
           <%= icon "chevron-right", class: "group-open:rotate-90 motion-safe:transition-transform motion-safe:duration-150" %>
 
-          <div class="flex items-center justify-center h-8 w-8 bg-success/10 rounded-full">
-            <div class="flex items-center justify-center">
-              <%= tag.p coinstats_item.institution_display_name.first.upcase, class: "text-success text-xs font-medium" %>
-            </div>
-          </div>
+          <%= render ProviderLogo.new(provider_key: :coinstats) %>
 
           <div class="pl-1 text-sm">
             <div class="flex items-center gap-2">
@@ -34,7 +32,7 @@
             <% else %>
               <p class="text-secondary">
                 <% if coinstats_item.last_synced_at %>
-                  <% if coinstats_item.sync_status_summary %>
+                  <% if whole_connection_visible && coinstats_item.sync_status_summary %>
                     <%= t(".status_with_summary", timestamp: time_ago_in_words(coinstats_item.last_synced_at), summary: coinstats_item.sync_status_summary) %>
                   <% else %>
                     <%= t(".status", timestamp: time_ago_in_words(coinstats_item.last_synced_at)) %>
@@ -66,6 +64,7 @@
             <% end %>
 
             <%= render DS::Menu.new do |menu| %>
+              <% sync_schedule_menu_item(menu, coinstats_item) %>
               <% menu.with_item(
                 variant: "button",
                 text: t(".delete"),
@@ -82,8 +81,8 @@
 
     <% unless coinstats_item.scheduled_for_deletion? %>
       <div class="space-y-4 mt-4">
-        <% if coinstats_item.accounts.any? %>
-          <%= render "accounts/index/account_groups", accounts: coinstats_item.accounts %>
+        <% if visible_accounts.any? %>
+          <%= render "accounts/index/account_groups", accounts: visible_accounts %>
         <% end %>
 
         <%# Sync summary (collapsible) - using shared ProviderSyncSummary component %>
@@ -94,10 +93,11 @@
            end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
-          provider_item: coinstats_item
+          provider_item: coinstats_item, show_account_details: whole_connection_visible,
+          show_account_counts: whole_connection_visible
         ) %>
 
-        <% if coinstats_item.accounts.empty? %>
+        <% if Current.user&.admin? && coinstats_item.accounts.empty? %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_wallets_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_wallets_message") %></p>

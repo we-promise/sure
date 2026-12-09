@@ -25,7 +25,7 @@ class RegistrationsController < ApplicationController
     else
       family = Family.new
       @user.family = family
-      @user.role = User.role_for_new_family_creator
+      @creating_new_family = true
     end
 
     if signup_with_invite_claim!
@@ -50,7 +50,7 @@ class RegistrationsController < ApplicationController
     end
 
     def user_params(specific_param = nil)
-      params = self.params.require(:user).permit(:name, :email, :password, :password_confirmation, :invite_code, :invitation)
+      params = self.params.require(:user).permit(:email, :password, :password_confirmation, :invite_code, :invitation)
       specific_param ? params[specific_param] : params
     end
 
@@ -63,6 +63,11 @@ class RegistrationsController < ApplicationController
       success = false
 
       ActiveRecord::Base.transaction do
+        if @creating_new_family
+          User.lock_first_user_role!
+          @user.role = User.role_for_new_family_creator
+        end
+
         unless @user.save
           raise ActiveRecord::Rollback
         end

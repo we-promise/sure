@@ -16,7 +16,6 @@ class SessionsController < ApplicationController
   end
 
   def new
-    store_pending_invitation_if_valid
     # Clear any stale mobile/desktop SSO session flag from an abandoned flow
     session.delete(:mobile_sso)
     session.delete(:desktop_sso)
@@ -46,18 +45,18 @@ class SessionsController < ApplicationController
     user = nil
 
     if AuthConfig.local_login_enabled?
-      user = User.authenticate_by(email: params[:email], password: params[:password])
+      user = User.authenticate_by_email(email: params[:email], password: params[:password])
     else
       # Local login is disabled. Only allow attempts when an emergency super-admin
       # override is enabled and the email belongs to a super-admin.
       if AuthConfig.local_admin_override_enabled?
-        candidate = User.find_by(email: params[:email])
+        candidate = User.find_by_email_with_legacy_fallback(params[:email])
         unless candidate&.super_admin?
           redirect_to new_session_path, alert: t("sessions.create.local_login_disabled")
           return
         end
 
-        user = User.authenticate_by(email: params[:email], password: params[:password])
+        user = User.authenticate_by_email(email: params[:email], password: params[:password])
       else
         redirect_to new_session_path, alert: t("sessions.create.local_login_disabled")
         return
@@ -65,19 +64,29 @@ class SessionsController < ApplicationController
     end
 
     if user
+      # Check before starting the MFA challenge, not just after — otherwise a
+      # deactivated user's correct password still sets session[:mfa_user_id],
+      # and completing MFA later (e.g. after being reactivated) would finish
+      # a login whose first factor was accepted while inactive.
+      unless user.active?
+        flash.now[:alert] = t(".account_deactivated")
+        render :new, status: :unprocessable_entity
+        return
+      end
+
       if user.otp_required?
         log_super_admin_override_login(user)
-        session[:mfa_user_id] = user.id
+        begin_mfa_handoff(user, password_fingerprint: user.password_fingerprint)
         redirect_to verify_mfa_path
       else
         log_super_admin_override_login(user)
-        @session = create_session_for(user)
-        unless @session
-          redirect_to new_session_path, alert: t("sessions.openid_connect.failed")
-          return
+        @session = create_session_for(user, password_fingerprint: user.password_fingerprint)
+
+        if @session
+          redirect_to root_path
+        else
+          redirect_to new_session_path, alert: t("sessions.create.account_deactivated")
         end
-        flash[:notice] = t("invitations.accept_choice.joined_household") if accept_pending_invitation_for(user)
-        redirect_to root_path
       end
     else
       flash.now[:alert] = t(".invalid_credentials")
@@ -123,9 +132,10 @@ class SessionsController < ApplicationController
     redirect_to new_session_path, notice: t(".logout_successful")
   end
 
+  # Start the mobile OIDC flow using the currently enabled provider route.
   def mobile_sso_start
     provider = params[:provider].to_s
-    configured_providers = Rails.configuration.x.auth.sso_providers.map { |p| p[:name].to_s }
+    configured_providers = AuthConfig.sso_providers.map { |p| p[:name].to_s }
 
     unless configured_providers.include?(provider)
       mobile_sso_redirect(error: "invalid_provider", message: "SSO provider not configured")
@@ -156,7 +166,7 @@ class SessionsController < ApplicationController
   # like the mobile flow (reusing its auto-submitting form).
   def desktop_sso_start
     provider = params[:provider].to_s
-    configured_providers = Rails.configuration.x.auth.sso_providers.map { |p| p[:name].to_s }
+    configured_providers = AuthConfig.sso_providers.map { |p| p[:name].to_s }
 
     unless configured_providers.include?(provider)
       redirect_to new_session_path, alert: t("sessions.openid_connect.failed")
@@ -216,7 +226,7 @@ class SessionsController < ApplicationController
     end
 
     if user.otp_required?
-      session[:mfa_user_id] = user.id
+      begin_mfa_handoff(user)
       redirect_to verify_mfa_path
     else
       @session = create_session_for(user)
@@ -224,11 +234,11 @@ class SessionsController < ApplicationController
         redirect_to new_session_path, alert: t("sessions.openid_connect.failed")
         return
       end
-      flash[:notice] = t("invitations.accept_choice.joined_household") if accept_pending_invitation_for(user)
       redirect_to root_path
     end
   end
 
+  # Validate live provider and issuer settings before completing web or mobile login.
   def openid_connect
     auth = request.env["omniauth.auth"]
 
@@ -239,7 +249,20 @@ class SessionsController < ApplicationController
     end
 
     if SsoIdentityBlock.blocked?(provider: auth.provider, uid: auth.uid)
-      reject_removed_sso_identity(auth.provider)
+      reject_sso_login(auth.provider, reason: "removed_identity")
+      return
+    end
+
+    provider_config = OidcIdentity.provider_config_for(auth.provider)
+    unless provider_config
+      reject_sso_login(auth.provider, reason: "provider_not_configured")
+      return
+    end
+
+    begin
+      verified_issuer = OidcIdentity.verified_issuer_for!(auth, provider_config)
+    rescue OidcIdentity::IssuerMismatch
+      reject_sso_login(auth.provider, reason: "issuer_mismatch")
       return
     end
 
@@ -247,8 +270,37 @@ class SessionsController < ApplicationController
     oidc_identity = OidcIdentity.find_by(provider: auth.provider, uid: auth.uid)
 
     if oidc_identity
+      if OidcIdentity.oidc_provider_config?(provider_config, auth.provider) && oidc_identity.issuer.blank?
+        require_legacy_oidc_relink(auth, verified_issuer)
+        return
+      end
+
+      unless oidc_identity.issuer_matches_config?(provider_config)
+        reject_sso_login(auth.provider, reason: "issuer_mismatch")
+        return
+      end
+
       # Existing OIDC identity found - authenticate the user
       user = oidc_identity.user
+
+      # Check before recording authentication/audit success — a deactivated
+      # user's credentials being valid shouldn't show up in the audit trail
+      # as a successful login when access is actually being denied.
+      unless user.active?
+        Rails.logger.warn("[AUTH] Rejected OIDC login for deactivated user_id=#{user.id}")
+
+        if session[:mobile_sso].present?
+          session.delete(:mobile_sso)
+          mobile_sso_redirect(error: "account_deactivated", message: t("sessions.create.account_deactivated"))
+        elsif session[:desktop_sso].present?
+          session.delete(:desktop_sso)
+          redirect_to "sure://sso/callback?error=account_deactivated", allow_other_host: true
+        else
+          redirect_to new_session_path, alert: t("sessions.create.account_deactivated")
+        end
+        return
+      end
+
       oidc_identity.record_authentication!
       oidc_identity.sync_user_attributes!(auth)
 
@@ -274,28 +326,32 @@ class SessionsController < ApplicationController
         return
       end
 
-      # Store id_token and provider for RP-initiated logout
-      session[:id_token_hint] = auth.credentials&.id_token if auth.credentials&.id_token
+      # Store id_token and provider for RP-initiated logout. The two move
+      # together: a callback that returns no id_token has to clear the
+      # previous one. Updating the provider while keeping a stale hint makes
+      # #destroy send the token minted by an earlier provider to this
+      # provider's end-session endpoint (CWE-200).
+      id_token = auth.credentials&.id_token
+      session[:id_token_hint] = id_token.presence
       session[:sso_login_provider] = auth.provider
 
       # MFA check: If user has MFA enabled, require verification
       if user.otp_required?
-        session[:mfa_user_id] = user.id
+        begin_mfa_handoff(user, from_oidc: true)
         redirect_to verify_mfa_path
       else
-        @session = create_session_for(user)
+        @session = create_session_for(user, preserve_oidc_handoff: true)
         unless @session
           redirect_to new_session_path, alert: t("sessions.openid_connect.failed")
           return
         end
-        flash[:notice] = t("invitations.accept_choice.joined_household") if accept_pending_invitation_for(user)
         redirect_to root_path
       end
     else
       # Mobile SSO with no linked identity - cache pending auth and redirect
       # back to the app with a linking code so the user can link or create an account
       if session[:mobile_sso].present?
-        handle_mobile_sso_onboarding(auth)
+        handle_mobile_sso_onboarding(auth, issuer: verified_issuer)
         return
       end
 
@@ -308,20 +364,15 @@ class SessionsController < ApplicationController
         return
       end
 
-      # No existing OIDC identity - need to link to account
-      # Store auth data in session and redirect to linking page
-      session[:pending_oidc_auth] = {
-        provider: auth.provider,
-        uid: auth.uid,
-        email: auth.info&.email,
-        name: auth.info&.name,
-        first_name: auth.info&.first_name,
-        last_name: auth.info&.last_name
-      }
+      # No existing OIDC identity - need to link to account.
+      # Preserve the verified issuer across the local-password step.
+      session[:pending_oidc_auth] = pending_oidc_auth(auth, verified_issuer)
+      session.delete(:pending_oidc_legacy_relink)
       redirect_to link_oidc_account_path
     end
   end
 
+  # Normalize provider failures and return to the matching web or mobile login flow.
   def failure
     # Sanitize reason to known values only
     known_reasons = %w[sso_provider_unavailable sso_invalid_response sso_failed]
@@ -362,11 +413,47 @@ class SessionsController < ApplicationController
   end
 
   private
-    def reject_removed_sso_identity(provider)
+    # Store the provider identity and trusted issuer for deferred account linking.
+    def pending_oidc_auth(auth, issuer)
+      {
+        "provider" => auth.provider,
+        "uid" => auth.uid,
+        "email" => auth.info&.email,
+        "name" => auth.info&.name,
+        "first_name" => auth.info&.first_name,
+        "last_name" => auth.info&.last_name,
+        "issuer" => issuer
+      }
+    end
+
+    # Require explicit relinking when a legacy identity has no trusted issuer.
+    def require_legacy_oidc_relink(auth, issuer)
+      SsoAuditLog.log_login_failed!(
+        provider: auth.provider,
+        request: request,
+        reason: "issuer_unverified"
+      )
+
+      if session.delete(:mobile_sso).present?
+        mobile_sso_redirect(
+          error: "issuer_relink_required",
+          message: t("sessions.openid_connect.legacy_issuer_relink_required")
+        )
+      elsif session.delete(:desktop_sso).present?
+        redirect_to "sure://sso/callback?error=issuer_relink_required", allow_other_host: true
+      else
+        session[:pending_oidc_auth] = pending_oidc_auth(auth, issuer)
+        session[:pending_oidc_legacy_relink] = true
+        redirect_to link_oidc_account_path, alert: t("sessions.openid_connect.legacy_issuer_relink_required")
+      end
+    end
+
+    # Reject the login and record its provider-specific diagnostic reason.
+    def reject_sso_login(provider, reason:)
       SsoAuditLog.log_login_failed!(
         provider: provider,
         request: request,
-        reason: "removed_identity"
+        reason: reason
       )
 
       if session.delete(:mobile_sso).present?
@@ -378,7 +465,21 @@ class SessionsController < ApplicationController
       end
     end
 
+    # Issue mobile credentials behind a short-lived, single-use exchange code.
     def handle_mobile_sso_callback(user)
+      # openid_connect already checked user.active? before dispatching here,
+      # but record_authentication!/sync_user_attributes!/audit logging run in
+      # between — reload right before actually minting a token to narrow that
+      # window, same reasoning as Authentication#create_session_for. Treats a
+      # concurrently purged user (reload raises RecordNotFound) the same as
+      # inactive instead of letting it fall through to a generic 404.
+      unless user_reloadable_and_active?(user)
+        Rails.logger.warn("[AUTH] Rejected mobile SSO token issuance for deactivated user_id=#{user.id}")
+        session.delete(:mobile_sso)
+        mobile_sso_redirect(error: "account_deactivated", message: t("sessions.create.account_deactivated"))
+        return
+      end
+
       device_info = session.delete(:mobile_sso)
 
       unless device_info.present?
@@ -386,8 +487,21 @@ class SessionsController < ApplicationController
         return
       end
 
-      device = MobileDevice.upsert_device!(user, device_info.symbolize_keys)
-      token_response = device.issue_token!
+      begin
+        device = MobileDevice.upsert_device!(user, device_info.symbolize_keys)
+      rescue ActiveRecord::RecordInvalid => e
+        Rails.logger.warn("[Mobile SSO] Device save failed: #{e.record.errors.full_messages.join(', ')}")
+        mobile_sso_redirect(error: "device_error", message: "Unable to register device")
+        return
+      end
+
+      begin
+        token_response = device.issue_token!
+      rescue User::InactiveError
+        Rails.logger.warn("[AUTH] Rejected mobile SSO token issuance for deactivated user_id=#{user.id}")
+        mobile_sso_redirect(error: "account_deactivated", message: t("sessions.create.account_deactivated"))
+        return
+      end
 
       # Store tokens behind a one-time authorization code instead of passing in URL
       authorization_code = SecureRandom.urlsafe_base64(32)
@@ -405,11 +519,9 @@ class SessionsController < ApplicationController
       )
 
       mobile_sso_redirect(code: authorization_code)
-    rescue ActiveRecord::RecordInvalid => e
-      Rails.logger.warn("[Mobile SSO] Device save failed: #{e.record.errors.full_messages.join(', ')}")
-      mobile_sso_redirect(error: "device_error", message: "Unable to register device")
     end
 
+    # Hand the desktop app a short-lived authorization code bound to its PKCE challenge.
     def handle_desktop_sso_callback(user)
       context = (session.delete(:desktop_sso) || {}).with_indifferent_access
       code_challenge = context[:code_challenge]
@@ -431,7 +543,8 @@ class SessionsController < ApplicationController
       redirect_to "sure://sso/callback?code=#{code}", allow_other_host: true
     end
 
-    def handle_mobile_sso_onboarding(auth)
+    # Start mobile account onboarding with the authenticated provider and issuer.
+    def handle_mobile_sso_onboarding(auth, issuer:)
       device_info = session.delete(:mobile_sso)
       email = auth.info&.email
 
@@ -448,7 +561,7 @@ class SessionsController < ApplicationController
           first_name: auth.info&.first_name,
           last_name: auth.info&.last_name,
           name: auth.info&.name,
-          issuer: auth.extra&.raw_info&.iss || auth.extra&.raw_info&.[]("iss"),
+          issuer: issuer,
           device_info: device_info,
           allow_account_creation: allow_creation
         },
@@ -466,14 +579,27 @@ class SessionsController < ApplicationController
       )
     end
 
+    # Return a mobile SSO result through the application callback URI.
     def mobile_sso_redirect(params = {})
       redirect_to "sureapp://oauth/callback?#{params.to_query}", allow_other_host: true
     end
 
+    # A concurrent purge between the initial check and this fast-path
+    # re-check raises RecordNotFound on reload; treat it the same as
+    # inactive instead of letting it fall through to StoreLocation's
+    # generic not-found handler.
+    def user_reloadable_and_active?(user)
+      user.reload.active?
+    rescue ActiveRecord::RecordNotFound
+      false
+    end
+
+    # Scope session management to the currently authenticated user.
     def set_session
       @session = Current.user.sessions.find(params[:id])
     end
 
+    # Record use of the emergency local-login override for a super administrator.
     def log_super_admin_override_login(user)
       # Only log when local login is globally disabled but an emergency
       # super-admin override is enabled.
@@ -490,6 +616,7 @@ class SessionsController < ApplicationController
       demo["hosts"].include?(request.host)
     end
 
+    # Resolve the linked provider logout endpoint and build its logout redirect.
     def build_idp_logout_url(oidc_identity, id_token)
       # Find the provider configuration using unified loader (supports both YAML and DB providers)
       provider_config = ProviderLoader.load_providers.find do |p|
@@ -514,6 +641,21 @@ class SessionsController < ApplicationController
 
           return nil unless end_session_endpoint.present?
 
+          # The endpoint comes out of the provider's discovery document, so the
+          # app does not choose it. Forwarding the ID token to a cleartext
+          # endpoint would put the user's claims in a plain URL (CWE-319), so
+          # fall back to a local logout instead.
+          endpoint_uri = begin
+            URI.parse(end_session_endpoint)
+          rescue URI::InvalidURIError
+            nil
+          end
+
+          unless endpoint_uri&.scheme == "https" && endpoint_uri.host.present?
+            Rails.logger.warn("[SSO] Ignoring non-HTTPS end_session_endpoint for #{oidc_identity.provider}")
+            return nil
+          end
+
           # Build the logout URL with post_logout_redirect_uri
           post_logout_redirect = "#{request.base_url}/auth/logout/callback"
           params = {
@@ -531,6 +673,7 @@ class SessionsController < ApplicationController
       end
     end
 
+    # Build the standard discovery URL while preserving an issuer trailing slash.
     def discovery_url_for(issuer)
       if issuer.end_with?("/")
         "#{issuer}.well-known/openid-configuration"

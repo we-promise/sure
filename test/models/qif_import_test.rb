@@ -84,6 +84,22 @@ class QifImportTest < ActiveSupport::TestCase
     ^
   QIF
 
+  # Lexware FinanzManager and other German exports name the entry "Eröffnungssaldo".
+  QIF_WITH_GERMAN_OPENING_BALANCE = <<~QIF
+    !Type:Bank
+    D1/ 1'20
+    U500.00
+    T500.00
+    PEröffnungssaldo
+    L[Girokonto]
+    ^
+    D3/ 1'20
+    U100.00
+    T100.00
+    PFirst Deposit
+    ^
+  QIF
+
   # A minimal investment QIF with two securities, trades, a dividend, and a cash transfer.
   SAMPLE_INVST_QIF = <<~QIF
     !Type:Security
@@ -183,6 +199,167 @@ class QifImportTest < ActiveSupport::TestCase
     ^
   QIF
 
+  QIF_WITH_ACCOUNTS = <<~QIF
+    !Account
+    NQIF Checking
+    TBank
+    ^
+    !Type:Bank
+    D1/ 1'24
+    U-25.00
+    T-25.00
+    PCoffee Shop
+    ^
+    !Account
+    NQIF Visa
+    TCCard
+    ^
+    !Type:CCard
+    D1/ 2'24
+    U-50.00
+    T-50.00
+    PGrocery Store
+    ^
+  QIF
+
+  QIF_WITH_MIXED_ACCOUNT_TYPES = <<~QIF
+    !Account
+    NQIF Checking
+    TBank
+    ^
+    !Type:Bank
+    D1/ 1'24
+    U-25.00
+    T-25.00
+    PCoffee Shop
+    ^
+    !Type:Security
+    NACME
+    SACME
+    TStock
+    ^
+    !Account
+    NQIF Brokerage
+    TInvst
+    ^
+    !Type:Invst
+    D1/ 2'24
+    NBuy
+    YACME
+    I66.10
+    Q2
+    U132.20
+    T132.20
+    ^
+  QIF
+
+  QIF_WITH_BALANCE_ONLY_ACCOUNT = <<~QIF
+    !Account
+    NBalance Only
+    TBank
+    ^
+    !Type:Bank
+    D1/ 1'24
+    U500.00
+    T500.00
+    POpening Balance
+    ^
+    !Account
+    NQIF Checking
+    TBank
+    ^
+    !Type:Bank
+    D1/ 2'24
+    U-25.00
+    T-25.00
+    PCoffee Shop
+    ^
+  QIF
+
+  # Money owed on a credit card or loan is negative in QIF, like a charge.
+  QIF_WITH_LIABILITY_ACCOUNTS = <<~QIF
+    !Account
+    NQIF Visa
+    TCCard
+    ^
+    !Type:CCard
+    D1/ 1'24
+    U-500.00
+    T-500.00
+    POpening Balance
+    ^
+    D1/20'24
+    U-50.00
+    T-50.00
+    PGrocery Store
+    ^
+    !Account
+    NQIF Car Loan
+    TOth L
+    ^
+    !Type:Oth L
+    D1/ 1'24
+    U-10,000.00
+    T-10,000.00
+    POpening Balance
+    ^
+  QIF
+
+  QIF_PAID_OFF_LOAN = <<~QIF
+    !Type:Oth L
+    D1/ 1'24
+    U-10,000.00
+    T-10,000.00
+    POpening Balance
+    L[Car Loan]
+    ^
+    D2/15'24
+    U4,000.00
+    T4,000.00
+    PLoan Payment
+    ^
+    D3/15'24
+    U6,000.00
+    T6,000.00
+    PLoan Payment
+    ^
+  QIF
+
+  QIF_WITH_SPLIT_TAGS = <<~QIF
+    !Type:Bank
+    D1/ 1'24
+    U-100.00
+    T-100.00
+    PTagged Split Store
+    L--Split--
+    SFood/TRIP2025
+    $-60.00
+    EGroceries
+    STravel/KEEP
+    $-40.00
+    ETrain
+    ^
+  QIF
+
+  QIF_WITH_ROUNDING_SPLIT_MISMATCH = <<~QIF
+    !Type:Bank
+    D1/ 1'24
+    U-100.00
+    T-100.00
+    PRounded Split Store
+    L--Split--
+    SFood
+    $-60.00
+    SHousehold
+    $-39.99
+    ^
+    D1/ 2'24
+    U-20.00
+    T-20.00
+    PCoffee Shop
+    ^
+  QIF
+
   # ── QifParser: valid? ───────────────────────────────────────────────────────
 
   test "valid? returns true for QIF content" do
@@ -205,6 +382,115 @@ class QifImportTest < ActiveSupport::TestCase
   test "account_type ignores Tag and Cat sections" do
     qif = "!Type:Tag\nNMyTag\n^\n!Type:Cat\nNMyCat\n^\n!Type:Bank\nD1/1'24\nT100.00\nPTest\n^\n"
     assert_equal "Bank", QifParser.account_type(qif)
+  end
+
+  # Lexware FinanzManager exports some accounts with the non-standard type "Oth T".
+  QIF_WITH_UNKNOWN_ACCOUNT_TYPE = <<~QIF
+    !Type:Cat
+    NFood
+    DFood expenses
+    ^
+    !Type:Oth T
+    D1/ 1'20
+    T500.00
+    POpening Balance
+    L[Tagesgeld]
+    ^
+    D3/ 1'20
+    T-25.00
+    PGrocery Store
+    LFood
+    ^
+  QIF
+
+  test "account_type reads an unknown account type as Bank" do
+    assert_equal "Bank", QifParser.account_type(QIF_WITH_UNKNOWN_ACCOUNT_TYPE)
+  end
+
+  test "account_type ignores Class and Memorized sections" do
+    qif = "!Type:Class\nNBusiness\n^\n!Type:Memorized\nKC\nPRent\n^\n!Type:CCard\nD1/1'24\nT-10.00\nPTest\n^\n"
+    assert_equal "CCard", QifParser.account_type(qif)
+    assert_empty QifParser.unknown_account_types(qif)
+  end
+
+  test "account_type matches standard account types regardless of case" do
+    qif = "!Type:ccard\nD1/1'24\nT-10.00\nPTest\n^\n"
+
+    assert_equal "CCard", QifParser.account_type(qif)
+    assert_empty QifParser.unknown_account_types(qif)
+    assert_equal [ "CCard" ], QifParser.parse(qif).map(&:account_type)
+  end
+
+  test "account metadata types are matched like section types" do
+    qif = <<~QIF
+      !Account
+      NBrokerage
+      Tinvst
+      ^
+      !Type:invst
+      D1/2'24
+      NBuy
+      YACME
+      I10.00
+      Q2
+      T20.00
+      ^
+      !Account
+      NTagesgeld
+      TOth T
+      ^
+      !Type:Oth T
+      D1/3'24
+      T-5.00
+      PKiosk
+      ^
+    QIF
+
+    assert_equal [ "Invst", nil ], QifParser.parse_accounts(qif).map(&:account_type)
+    assert_equal [ "Invst" ], QifParser.parse_investment_transactions(qif).map(&:account_type)
+    assert_equal [ [ "Kiosk", "Bank" ] ], QifParser.parse(qif).map { |t| [ t.payee, t.account_type ] }
+    assert_equal [ "Oth T" ], QifParser.unknown_account_types(qif)
+  end
+
+  test "an unknown account metadata type leaves the section type in place" do
+    qif = <<~QIF
+      !Account
+      NVisa
+      TOth T
+      ^
+      !Type:CCard
+      D1/3'24
+      T-5.00
+      PKiosk
+      ^
+    QIF
+
+    assert_equal [ "CCard" ], QifParser.parse(qif).map(&:account_type)
+    assert_empty QifParser.unknown_account_types(qif)
+  end
+
+  test "unknown_account_types lists each non-standard account type once" do
+    qif = QIF_WITH_UNKNOWN_ACCOUNT_TYPE + "!Type:Oth T\nD4/1'20\nT-5.00\nPKiosk\n^\n!Type:Bank\nD5/1'20\nT-1.00\nPBakery\n^\n"
+
+    assert_equal [ "Oth T" ], QifParser.unknown_account_types(qif)
+    assert_empty QifParser.unknown_account_types(SAMPLE_QIF)
+    assert_empty QifParser.unknown_account_types(nil)
+  end
+
+  test "parse reads the transactions of an unknown account type like a bank account" do
+    transactions = QifParser.parse(QIF_WITH_UNKNOWN_ACCOUNT_TYPE)
+
+    assert_equal [ "Grocery Store" ], transactions.map(&:payee)
+    assert_equal [ "Bank" ], transactions.map(&:account_type)
+    assert_equal BigDecimal("500"), QifParser.parse_opening_balance(QIF_WITH_UNKNOWN_ACCOUNT_TYPE)[:amount]
+    assert_equal [ "1/1/2020", "3/1/2020" ], QifParser.extract_raw_dates(QIF_WITH_UNKNOWN_ACCOUNT_TYPE)
+  end
+
+  test "parse_accounts extracts QIF account metadata" do
+    accounts = QifParser.parse_accounts(QIF_WITH_ACCOUNTS)
+
+    assert_equal [ "QIF Checking", "QIF Visa" ], accounts.map(&:name)
+    assert_equal [ "Bank", "CCard" ], accounts.map(&:account_type)
   end
 
   # ── QifParser: parse (transactions) ─────────────────────────────────────────
@@ -246,6 +532,13 @@ class QifImportTest < ActiveSupport::TestCase
     assert_equal [],             transactions[0].tags
     assert_equal [],             transactions[1].tags
     assert_equal [ "TRIP2025" ], transactions[2].tags
+  end
+
+  test "parse associates transactions with QIF account metadata" do
+    transactions = QifParser.parse(QIF_WITH_ACCOUNTS)
+
+    assert_equal [ "QIF Checking", "QIF Visa" ], transactions.map(&:account_name)
+    assert_equal [ "Bank", "CCard" ], transactions.map(&:account_type)
   end
 
   # ── QifParser: parse_categories ─────────────────────────────────────────────
@@ -309,6 +602,26 @@ class QifImportTest < ActiveSupport::TestCase
     assert_nil QifParser.parse_opening_balance("")
   end
 
+  test "parse skips an Eröffnungssaldo transaction" do
+    transactions = QifParser.parse(QIF_WITH_GERMAN_OPENING_BALANCE)
+
+    assert_equal [ "First Deposit" ], transactions.map(&:payee)
+  end
+
+  test "parse_opening_balance reads an Eröffnungssaldo entry" do
+    ob = QifParser.parse_opening_balance(QIF_WITH_GERMAN_OPENING_BALANCE)
+
+    assert_equal Date.new(2020, 1, 1), ob[:date]
+    assert_equal BigDecimal("500"), ob[:amount]
+  end
+
+  test "parse_opening_balance reads an Eröffnungssaldo entry from a Windows-1252 file" do
+    content = QIF_WITH_GERMAN_OPENING_BALANCE.encode("Windows-1252").b
+
+    assert_equal BigDecimal("500"), QifParser.parse_opening_balance(content)[:amount]
+    assert_equal [ "First Deposit" ], QifParser.parse(content).map(&:payee)
+  end
+
   # ── QifParser: split transactions ──────────────────────────────────────────
 
   test "parse flags split transactions" do
@@ -318,6 +631,19 @@ class QifImportTest < ActiveSupport::TestCase
 
     assert split_txn.split, "Expected split transaction to be flagged"
     refute normal_txn.split, "Expected normal transaction not to be flagged"
+  end
+
+  test "parse preserves ordered split line details" do
+    transactions = QifParser.parse(QIF_WITH_SPLITS)
+    split_txn = transactions.find { |t| t.payee == "Grocery & Hardware Store" }
+
+    assert_equal 2, split_txn.split_lines.length
+    assert_equal "Food & Dining", split_txn.split_lines.first.category
+    assert_equal "-100.00", split_txn.split_lines.first.amount
+    assert_equal "Groceries", split_txn.split_lines.first.memo
+    assert_equal "Household", split_txn.split_lines.second.category
+    assert_equal "-50.00", split_txn.split_lines.second.amount
+    assert_equal "Supplies", split_txn.split_lines.second.memo
   end
 
   test "parse returns correct count including split transactions" do
@@ -396,6 +722,35 @@ class QifImportTest < ActiveSupport::TestCase
     assert row.category.blank?
   end
 
+  test "generates rows with QIF account metadata" do
+    @import.update!(account: nil, raw_file_str: QIF_WITH_ACCOUNTS)
+    @import.generate_rows_from_csv
+
+    coffee = @import.rows.find_by!(name: "Coffee Shop")
+    grocery = @import.rows.find_by!(name: "Grocery Store")
+
+    assert_equal "QIF Checking", coffee.account
+    assert_equal "Bank", coffee.resource_type
+    assert_equal "QIF Visa", grocery.account
+    assert_equal "CCard", grocery.resource_type
+  end
+
+  test "generates rows for mixed transaction and investment QIF sections" do
+    @import.update!(account: nil, raw_file_str: QIF_WITH_MIXED_ACCOUNT_TYPES)
+    @import.generate_rows_from_csv
+
+    assert_equal 2, @import.rows.count
+
+    coffee = @import.rows.find_by!(name: "Coffee Shop")
+    buy = @import.rows.find_by!(entity_type: "Buy")
+
+    assert_equal "QIF Checking", coffee.account
+    assert_equal "Bank", coffee.resource_type
+    assert_equal "QIF Brokerage", buy.account
+    assert_equal "Invst", buy.resource_type
+    assert_equal "ACME", buy.ticker
+  end
+
   test "requires_csv_workflow? is false" do
     refute @import.requires_csv_workflow?
   end
@@ -403,6 +758,51 @@ class QifImportTest < ActiveSupport::TestCase
   test "qif_account_type returns CCard for credit card QIF" do
     @import.update!(raw_file_str: SAMPLE_QIF)
     assert_equal "CCard", @import.qif_account_type
+  end
+
+  test "an unknown account type is imported like a bank account" do
+    @import.update!(raw_file_str: QIF_WITH_UNKNOWN_ACCOUNT_TYPE)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_equal "Bank", @import.qif_account_type
+    assert_equal [ "Oth T" ], @import.unknown_qif_account_types
+    assert_not_empty @import.valid_date_formats_with_preview
+    assert_equal [ "Grocery Store" ], @import.rows.map(&:name)
+    assert_equal [ "Food" ], @import.row_categories
+
+    @import.import!
+
+    manager = Account::OpeningBalanceManager.new(@account)
+    assert_equal Date.new(2020, 1, 1), manager.opening_date
+    assert_equal BigDecimal("500"), manager.opening_balance
+  end
+
+  test "changing the date format resets the parsed split categories" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D7.25.20
+      T-500.00
+      PLandlord
+      SRent
+      $-400.00
+      SUtilities
+      $-100.00
+      ^
+    QIF
+    @import.qif_date_format = "%d.%m.%Y"
+    assert_empty @import.split_categories
+    refute @import.has_split_transactions?
+
+    @import.qif_date_format = "%m.%d.%Y"
+
+    assert_equal [ "Rent", "Utilities" ], @import.split_categories
+    assert @import.has_split_transactions?
+  end
+
+  test "unknown_qif_account_types is empty for standard QIF files" do
+    @import.update!(raw_file_str: SAMPLE_QIF)
+    assert_empty @import.unknown_qif_account_types
   end
 
   test "row_categories excludes blank categories" do
@@ -455,12 +855,165 @@ class QifImportTest < ActiveSupport::TestCase
     refute @import.has_split_transactions?
   end
 
-  test "split_categories is empty when splits use --Split-- placeholder" do
+  test "split_categories uses split line categories when splits use --Split-- placeholder" do
     @import.update!(raw_file_str: QIF_WITH_SPLIT_PLACEHOLDER)
     @import.generate_rows_from_csv
 
-    assert_empty @import.split_categories
+    assert_equal [ "Clothing", "Food", "Home Improvement" ], @import.split_categories
+    assert_includes @import.row_categories, "Clothing"
+    assert_includes @import.row_categories, "Food"
+    assert_includes @import.row_categories, "Home Improvement"
     refute_includes @import.row_categories, "--Split--"
+  end
+
+  test "import! creates split children from QIF split lines" do
+    @import.update!(raw_file_str: QIF_WITH_SPLITS)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_difference "Entry.count", 4 do
+      @import.import!
+    end
+
+    parent = @account.entries.find_by!(name: "Grocery & Hardware Store")
+    assert parent.excluded?
+    assert parent.split_parent?
+    assert_equal @import, parent.import
+
+    children = parent.child_entries.includes(:entryable).order(:amount)
+    assert_equal 2, children.count
+
+    supplies = children.find { |entry| entry.name == "Supplies" }
+    groceries = children.find { |entry| entry.name == "Groceries" }
+
+    assert_not_nil groceries
+    assert_not_nil supplies
+    assert_in_delta 100, groceries.amount, 0.01
+    assert_equal "Food & Dining", groceries.entryable.category.name
+    assert_equal "Groceries", groceries.notes
+    assert_equal @import, groceries.import
+    assert groceries.import_locked?
+
+    assert_in_delta 50, supplies.amount, 0.01
+    assert_equal "Household", supplies.entryable.category.name
+    assert_equal "Supplies", supplies.notes
+    assert_equal @import, supplies.import
+    assert supplies.import_locked?
+  end
+
+  test "revert removes split transactions imported into an existing account" do
+    @import.update!(raw_file_str: QIF_WITH_SPLITS)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_difference "Entry.count", 4 do
+      @import.import!
+    end
+
+    assert_difference "Entry.count", -4 do
+      @import.revert
+    end
+
+    assert @import.reload.pending?, @import.error
+    assert_empty @import.entries
+  end
+
+  test "import! creates split children from QIF split lines with detected non-default date format" do
+    qif = <<~QIF
+      !Type:Bank
+      D31/ 1'24
+      U-30.00
+      T-30.00
+      PMarket and tram
+      L--Split--
+      SFood
+      $-10.00
+      STransport
+      $-20.00
+      ^
+    QIF
+
+    @import.update!(raw_file_str: qif)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_equal "%d/%m/%Y", @import.reload.qif_date_format
+
+    @import.import!
+
+    parent = @account.entries.find_by!(name: "Market and tram")
+    assert_equal Date.new(2024, 1, 31), parent.date
+    assert parent.split_parent?
+    assert_equal [ 10, 20 ], parent.child_entries.order(:amount).pluck(:amount).map(&:to_i)
+    assert_equal [ "Food", "Transport" ], parent.child_entries.includes(entryable: :category).map { |entry| entry.entryable.category.name }.sort
+  end
+
+  test "import! preserves deselected split categories and tags" do
+    @import.update!(
+      raw_file_str: QIF_WITH_SPLIT_TAGS,
+      column_mappings: (@import.column_mappings || {}).merge(
+        "qif_selected_categories" => [ "Travel" ],
+        "qif_selected_tags" => [ "KEEP" ]
+      )
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    @import.import!
+
+    parent = @account.entries.find_by!(name: "Tagged Split Store")
+    groceries = parent.child_entries.includes(entryable: :tags).find_by!(name: "Groceries")
+    train = parent.child_entries.includes(entryable: :tags).find_by!(name: "Train")
+
+    assert_nil groceries.entryable.category
+    assert_empty groceries.entryable.tags
+    assert_equal "Travel", train.entryable.category.name
+    assert_equal [ "KEEP" ], train.entryable.tags.map(&:name)
+  end
+
+  test "import! applies a tag repeated on a split line once" do
+    qif = <<~QIF
+      !Type:Bank
+      D1/ 1'24
+      U-100.00
+      T-100.00
+      PRepeated Tag Store
+      L--Split--
+      SFood/KEEP:KEEP
+      $-60.00
+      EGroceries
+      STravel
+      $-40.00
+      ETrain
+      ^
+    QIF
+
+    @import.update!(raw_file_str: qif)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    @import.import!
+
+    parent = @account.entries.find_by!(name: "Repeated Tag Store")
+    groceries = parent.child_entries.find_by!(name: "Groceries")
+    assert_equal [ "KEEP" ], groceries.entryable.taggings.map { |tagging| tagging.tag.name }
+  end
+
+  test "import! skips split creation when split line totals do not match parent" do
+    @import.update!(raw_file_str: QIF_WITH_ROUNDING_SPLIT_MISMATCH)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_difference "Transaction.count", 2 do
+      @import.import!
+    end
+
+    rounded_parent = @account.entries.find_by!(name: "Rounded Split Store")
+    coffee = @account.entries.find_by!(name: "Coffee Shop")
+
+    refute rounded_parent.split_parent?
+    refute rounded_parent.excluded?
+    assert_not_nil coffee
   end
 
   test "categories_selected? is false before sync_mappings" do
@@ -485,6 +1038,56 @@ class QifImportTest < ActiveSupport::TestCase
     refute import_without_account.publishable?
   end
 
+  test "publishable? allows QIF account metadata without selected account" do
+    import_without_account = QifImport.create!(family: @family)
+    import_without_account.update!(raw_file_str: QIF_WITH_ACCOUNTS)
+    import_without_account.generate_rows_from_csv
+
+    assert import_without_account.publishable?
+  end
+
+  test "import! creates accounts from QIF metadata and routes transactions" do
+    @import.update!(account: nil, raw_file_str: QIF_WITH_ACCOUNTS)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_difference "Account.count", 2 do
+      @import.import!
+    end
+
+    checking = @family.accounts.find_by!(name: "QIF Checking")
+    visa = @family.accounts.find_by!(name: "QIF Visa")
+
+    assert_equal @import, checking.import
+    assert_equal "Depository", checking.accountable_type
+    assert_equal @import, visa.import
+    assert_equal "CreditCard", visa.accountable_type
+
+    coffee = checking.entries.find_by!(name: "Coffee Shop", entryable_type: "Transaction")
+    grocery = visa.entries.find_by!(name: "Grocery Store", entryable_type: "Transaction")
+
+    assert_in_delta 25, coffee.amount, 0.01
+    assert_in_delta 50, grocery.amount, 0.01
+  end
+
+  test "import! routes mixed transaction and investment sections independently" do
+    @import.update!(account: nil, raw_file_str: QIF_WITH_MIXED_ACCOUNT_TYPES)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_difference "Transaction.count", 1 do
+      assert_difference "Trade.count", 1 do
+        @import.import!
+      end
+    end
+
+    checking = @family.accounts.find_by!(name: "QIF Checking")
+    brokerage = @family.accounts.find_by!(name: "QIF Brokerage")
+
+    assert checking.entries.exists?(name: "Coffee Shop", entryable_type: "Transaction")
+    assert brokerage.entries.exists?(entryable_type: "Trade")
+  end
+
   # ── Opening balance handling ─────────────────────────────────────────────────
 
   test "Opening Balance row is not generated as a transaction row" do
@@ -505,6 +1108,68 @@ class QifImportTest < ActiveSupport::TestCase
     assert manager.has_opening_anchor?
     assert_equal Date.new(2020, 1, 1), manager.opening_date
     assert_equal BigDecimal("500"),    manager.opening_balance
+  end
+
+  test "import! sets opening anchor from an Eröffnungssaldo entry" do
+    @import.update!(raw_file_str: QIF_WITH_GERMAN_OPENING_BALANCE)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_equal 1, @import.rows.count
+    refute @import.rows.exists?(name: "Eröffnungssaldo")
+
+    @import.import!
+
+    manager = Account::OpeningBalanceManager.new(@account)
+    assert manager.has_opening_anchor?
+    assert_equal Date.new(2020, 1, 1), manager.opening_date
+    assert_equal BigDecimal("500"), manager.opening_balance
+  end
+
+  test "import! creates declared account that only has an opening balance" do
+    @import.update!(account: nil, raw_file_str: QIF_WITH_BALANCE_ONLY_ACCOUNT)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+
+    assert_difference "Account.count", 2 do
+      @import.import!
+    end
+
+    balance_only = @family.accounts.find_by!(name: "Balance Only")
+    manager = Account::OpeningBalanceManager.new(balance_only)
+
+    assert manager.has_opening_anchor?
+    assert_equal Date.new(2024, 1, 1), manager.opening_date
+    assert_equal BigDecimal("500"), manager.opening_balance
+  end
+
+  test "import! sets the opening balance of declared liability accounts to the amount owed" do
+    @import.update!(account: nil, raw_file_str: QIF_WITH_LIABILITY_ACCOUNTS)
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    @import.import!
+
+    card = @family.accounts.find_by!(name: "QIF Visa")
+    loan = @family.accounts.find_by!(name: "QIF Car Loan")
+
+    assert_equal "CreditCard", card.accountable_type
+    assert_equal "OtherLiability", loan.accountable_type
+    assert_equal BigDecimal("500"), Account::OpeningBalanceManager.new(card).opening_balance
+    assert_equal BigDecimal("10000"), Account::OpeningBalanceManager.new(loan).opening_balance
+    assert_equal BigDecimal("550"), Balance::ForwardCalculator.new(card).calculate.last.balance
+  end
+
+  test "import! leaves a paid-off loan at zero when importing into a selected loan account" do
+    loan = @family.accounts.create!(name: "Car Loan", balance: 0, currency: "USD", accountable: Loan.new)
+    import = QifImport.create!(family: @family, account: loan, raw_file_str: QIF_PAID_OFF_LOAN)
+    import.generate_rows_from_csv
+    import.sync_mappings
+    import.import!
+
+    manager = Account::OpeningBalanceManager.new(loan)
+    assert_equal Date.new(2024, 1, 1), manager.opening_date
+    assert_equal BigDecimal("10000"), manager.opening_balance
+    assert_equal BigDecimal("0"), Balance::ForwardCalculator.new(loan).calculate.last.balance
   end
 
   test "import! moves opening anchor back when transactions predate it" do
@@ -1122,5 +1787,189 @@ class QifImportTest < ActiveSupport::TestCase
     formats = @import.valid_date_formats_with_preview
 
     assert_empty formats
+  end
+
+  # ── Declared date order (!Option:MDY / !Option:DMY) ─────────────────────────
+
+  MDY_DOT_QIF = <<~QIF
+    !Option:MDY
+    !Type:CCard
+    D6.12.26
+    U69.99
+    T69.99
+    PFirst Purchase
+    ^
+    D6.5.26
+    U169.99
+    T169.99
+    PSecond Purchase
+    ^
+  QIF
+
+  DOT_QIF_WITHOUT_OPTION = <<~QIF
+    !Type:Bank
+    D6.12.20
+    T-10.00
+    PFirst Store
+    ^
+    D6.5.20
+    T-20.00
+    PSecond Store
+    ^
+  QIF
+
+  test "date_order reads the declared date order" do
+    assert_equal "MDY", QifParser.date_order(MDY_DOT_QIF)
+    assert_equal "DMY", QifParser.date_order("!option:dmy\r\n!Type:Bank\r\n")
+    assert_nil QifParser.date_order(DOT_QIF_WITHOUT_OPTION)
+    assert_nil QifParser.date_order(nil)
+  end
+
+  test "date_order reads the declared date order behind a UTF-8 byte order mark" do
+    assert_equal "MDY", QifParser.date_order("\uFEFF" + MDY_DOT_QIF)
+    assert_equal "MDY", QifParser.date_order(("\xEF\xBB\xBF" + MDY_DOT_QIF).b)
+  end
+
+  test "date_order reads the declared date order with CR-only line endings" do
+    assert_equal "MDY", QifParser.date_order(MDY_DOT_QIF.gsub("\n", "\r"))
+  end
+
+  test "generate_rows_from_csv reads month-first dotted dates with CR-only line endings" do
+    @import.update!(raw_file_str: MDY_DOT_QIF.gsub("\n", "\r"))
+    @import.generate_rows_from_csv
+
+    assert_equal "%m.%d.%Y", @import.reload.qif_date_format
+    assert_equal "2026-06-12", @import.rows.find_by(name: "First Purchase").date
+  end
+
+  test "generate_rows_from_csv reads month-first dotted dates when the file declares MDY" do
+    @import.update!(raw_file_str: MDY_DOT_QIF)
+    @import.generate_rows_from_csv
+
+    assert_equal "%m.%d.%Y", @import.reload.qif_date_format
+    assert_equal "2026-06-12", @import.rows.find_by(name: "First Purchase").date
+    assert_equal "2026-06-05", @import.rows.find_by(name: "Second Purchase").date
+  end
+
+  test "generate_rows_from_csv reads day-first dates when the file declares DMY" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Option:DMY
+      !Type:Bank
+      D04-06-2020
+      T-10.00
+      PFirst Store
+      ^
+      D01-10-2020
+      T-20.00
+      PSecond Store
+      ^
+    QIF
+    @import.generate_rows_from_csv
+
+    assert_equal "%d-%m-%Y", @import.reload.qif_date_format
+    assert_equal "2020-06-04", @import.rows.find_by(name: "First Store").date
+  end
+
+  test "generate_rows_from_csv keeps day-first dotted dates when no order is declared" do
+    @import.update!(raw_file_str: DOT_QIF_WITHOUT_OPTION)
+    @import.generate_rows_from_csv
+
+    assert_equal "%d.%m.%Y", @import.reload.qif_date_format
+    assert_equal "2020-12-06", @import.rows.find_by(name: "First Store").date
+  end
+
+  test "generate_rows_from_csv detects month-first dotted dates without a declared order" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Type:Bank
+      D7.10.20
+      T-10.00
+      PFirst Store
+      ^
+      D7.25.20
+      T-20.00
+      PSecond Store
+      ^
+    QIF
+    @import.generate_rows_from_csv
+
+    assert_equal "%m.%d.%Y", @import.reload.qif_date_format
+    assert_equal 2, @import.rows.count
+  end
+
+  test "generate_rows_from_csv keeps year-first dates when the file declares an order" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Option:MDY
+      !Type:Bank
+      D2020-06-04
+      T-10.00
+      PFirst Store
+      ^
+    QIF
+    @import.generate_rows_from_csv
+
+    assert_equal "%Y-%m-%d", @import.reload.qif_date_format
+  end
+
+  test "generate_rows_from_csv falls back to all formats when the declared order does not fit the dates" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Option:MDY
+      !Type:Bank
+      D29.03.2021
+      T-10.00
+      PFirst Store
+      ^
+    QIF
+    @import.generate_rows_from_csv
+
+    assert_equal "%d.%m.%Y", @import.reload.qif_date_format
+    assert_equal "2021-03-29", @import.rows.find_by(name: "First Store").date
+  end
+
+  test "generate_rows_from_csv checks dates in every section against the declared order" do
+    @import.update!(raw_file_str: <<~QIF)
+      !Option:MDY
+      !Type:Bank
+      D04.06.2020
+      T-10.00
+      PFirst Store
+      ^
+      !Type:Bank
+      D29.03.2021
+      T-20.00
+      PSecond Store
+      ^
+    QIF
+    @import.generate_rows_from_csv
+
+    assert_equal "%d.%m.%Y", @import.reload.qif_date_format
+    assert_equal "2020-06-04", @import.rows.find_by(name: "First Store").date
+    assert_equal "2021-03-29", @import.rows.find_by(name: "Second Store").date
+  end
+
+  test "extract_raw_dates reads every transaction section" do
+    content = <<~QIF
+      !Type:Bank
+      D04.06.2020
+      ^
+      !Type:Cat
+      NFood
+      DFood expenses
+      ^
+      !Type:Bank
+      D29.03.2021
+      ^
+    QIF
+
+    assert_equal %w[04.06.2020 29.03.2021], QifParser.extract_raw_dates(content)
+  end
+
+  test "valid_date_formats_with_preview offers month-first dotted dates" do
+    @import.update!(raw_file_str: MDY_DOT_QIF)
+    formats = @import.valid_date_formats_with_preview
+
+    mdy = formats.find { |f| f[:format] == "%m.%d.%Y" }
+    assert_equal "MM.DD.YYYY", mdy[:label]
+    assert_equal "2026-06-12", mdy[:preview]
+    assert_includes formats.map { |f| f[:format] }, "%d.%m.%Y"
   end
 end

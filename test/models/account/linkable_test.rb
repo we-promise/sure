@@ -42,6 +42,37 @@ class Account::LinkableTest < ActiveSupport::TestCase
     refute @account.linked_to?("SimplefinAccount")
   end
 
+  test "linked_to? uses preloaded account_providers without querying" do
+    plaid_account = plaid_accounts(:one)
+    AccountProvider.create!(account: @account, provider: plaid_account)
+
+    account = Account.includes(:account_providers).find(@account.id)
+
+    assert_queries_count(0) do
+      assert account.linked_to?("PlaidAccount")
+      refute account.linked_to?("SimplefinAccount")
+      assert account.linked_to?(%w[SimplefinAccount PlaidAccount])
+    end
+  end
+
+  test "linked_to? accepts an array of provider types when not preloaded" do
+    plaid_account = plaid_accounts(:one)
+    AccountProvider.create!(account: @account, provider: plaid_account)
+
+    assert @account.reload.linked_to?(%w[SimplefinAccount PlaidAccount])
+    refute @account.linked_to?(%w[SimplefinAccount UpAccount])
+  end
+
+  test "supports_category_matcher? uses preloaded account_providers without querying" do
+    AccountProvider.create!(account: @account, provider: plaid_accounts(:one))
+
+    account = Account.includes(:account_providers, :plaid_account).find(@account.id)
+
+    assert_queries_count(0) do
+      assert account.supports_category_matcher?
+    end
+  end
+
   test "supports_category_matcher? returns true for Plaid-linked accounts" do
     plaid_account = plaid_accounts(:one)
     AccountProvider.create!(account: @account, provider: plaid_account)
@@ -56,7 +87,27 @@ class Account::LinkableTest < ActiveSupport::TestCase
     assert @account.supports_category_matcher?
   end
 
-  test "supports_category_matcher? returns false for unlinked and non-Plaid accounts" do
+  test "supports_category_matcher? returns true for Up-linked accounts" do
+    up_item = UpItem.create!(family: @family, name: "Test Up", access_token: "up-access-token")
+    up_account = UpAccount.create!(up_item: up_item, name: "Up Spending", account_id: "up_acc_1", currency: "AUD")
+    AccountProvider.create!(account: @account, provider: up_account)
+
+    assert @account.supports_category_matcher?
+  end
+
+  test "supports_category_matcher? returns true for Monobank-linked accounts" do
+    AccountProvider.create!(account: @account, provider: monobank_accounts(:black_card))
+
+    assert @account.supports_category_matcher?
+  end
+
+  test "supports_category_matcher? returns true for Redbark-linked accounts" do
+    AccountProvider.create!(account: @account, provider: redbark_accounts(:savings_account))
+
+    assert @account.supports_category_matcher?
+  end
+
+  test "supports_category_matcher? returns false for unlinked accounts and providers without a matcher" do
     refute @account.supports_category_matcher?
 
     simplefin_item = SimplefinItem.create!(

@@ -122,7 +122,7 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     assert_equal BigDecimal("100.00"), cost_basis
   end
 
-  test "institution_reports_total_basis? matches Vanguard, Fidelity, and Schwab org metadata" do
+  test "institution_reports_total_basis? matches Vanguard, Fidelity, Schwab, and E*Trade org metadata" do
     cases = {
       { "name" => "Vanguard" }                          => true,
       { "name" => "VANGUARD BROKERAGE" }                => true,
@@ -130,6 +130,8 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
       { "domain" => "vanguard.com" }                    => true,
       { "domain" => "401k.fidelity.com" }               => true,
       { "name" => "Charles Schwab", "domain" => "schwab.com" } => true,
+      { "name" => "E*Trade" }                           => true,
+      { "domain" => "us.etrade.com" }                   => true,
       { "name" => "Chase" }                             => false,
       {}                                                => false
     }
@@ -165,6 +167,20 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     assert_in_delta 46.33, cost_basis.to_f, 0.01
   end
 
+  test "cost_basis from E*Trade is divided by qty (#3618)" do
+    # Same failure mode as Vanguard/Fidelity (#1718) and Schwab (#2626):
+    # E*Trade's cost_basis is total position cost, not per-share.
+    cost_basis = @processor.send(
+      :normalize_cost_basis,
+      BigDecimal("3850.00"),
+      BigDecimal("100"),
+      "cost_basis",
+      true # institution_reports_total_basis?
+    )
+
+    assert_in_delta 38.50, cost_basis.to_f, 0.01
+  end
+
   test "missing cost basis fields return nil" do
     payload = {
       "market_value" => "10108.16"
@@ -177,4 +193,202 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     assert_nil source_key
     assert_nil cost_basis
   end
+
+  test "lots of the same security combine into one position" do
+    # SimpleFIN reports one record per lot. A 401k splitting employee deferral
+    # from employer match sends two records for the same fund, and `holdings` is
+    # uniquely indexed on (account_id, security_id, date, currency), so importing
+    # them separately made the second overwrite the first.
+    security = securities(:aapl)
+    processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
+
+    processor.stubs(:holdings_data).returns([
+      { "id" => "lot-b", "symbol" => "AAPL", "shares" => "11.891485", "market_value" => "3070.14", "cost_basis" => "200.00" },
+      { "id" => "lot-a", "symbol" => "AAPL", "shares" => "2.378397",  "market_value" => "614.05",  "cost_basis" => "250.00" }
+    ])
+    processor.stubs(:account).returns(accounts(:investment))
+    processor.stubs(:resolve_security).returns(security)
+    processor.stubs(:institution_reports_total_basis?).returns(false)
+
+    # The processor logs simplefin_account.id per lot, so the stub has to
+    # answer it as well as account_provider.
+    processor.stubs(:simplefin_account).returns(
+      stub(id: "sfa-test", name: "Test Investment Account", account_provider: nil)
+    )
+    processor.send(:simplefin_account).stubs(:with_lock).yields
+
+    # A plain recorder rather than a mocha argument matcher, so the assertions
+    # read against the real keyword arguments.
+    recorder = Class.new do
+      attr_reader :calls
+
+      def initialize = @calls = []
+
+      def import_holding(**kwargs)
+        @calls << kwargs
+        Struct.new(:id, :security_id, :qty, :amount, :currency, :date, :external_id)
+              .new("h", kwargs[:security].id, kwargs[:quantity], kwargs[:amount],
+                   kwargs[:currency], kwargs[:date], kwargs[:external_id])
+      end
+    end.new
+
+    processor.stubs(:import_adapter).returns(recorder)
+
+    processor.process
+
+    assert_equal 1, recorder.calls.size, "expected the two lots to collapse into a single position"
+
+    position = recorder.calls.first
+    assert_in_delta 14.269882, position[:quantity].to_f, 0.000001
+    assert_in_delta 3684.19,   position[:amount].to_f,   0.01
+
+    # cost_basis is stored per share, so lots combine as a share-weighted
+    # average: (11.891485*200 + 2.378397*250) / 14.269882
+    assert_in_delta 208.333, position[:cost_basis].to_f, 0.01
+
+    # price is re-derived from the combined position
+    assert_in_delta 258.1781, position[:price].to_f, 0.01
+  end
+
+  test "each day's sync keeps its own holding row" do
+    # The external_id carries the snapshot date, so the next day's sync
+    # creates a new row instead of finding yesterday's by id and moving it
+    # forward. Without that, the account never has more than one row per
+    # security and its holdings history collapses onto the latest day.
+    account = accounts(:investment)
+    security = Security.create!(ticker: "DAILY", name: "Daily Snapshot Fund")
+    processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
+    processor.stubs(:account).returns(account)
+    processor.stubs(:resolve_security).returns(security)
+    processor.stubs(:institution_reports_total_basis?).returns(false)
+    processor.stubs(:simplefin_account).returns(
+      stub(id: "sfa-test", name: "Test Investment Account", account_provider: nil)
+    )
+    processor.send(:simplefin_account).stubs(:with_lock).yields
+
+    first_day = Date.current
+
+    processor.stubs(:holdings_data).returns([
+      { "id" => "lot-a", "symbol" => "DAILY", "shares" => "10", "market_value" => "1000" }
+    ])
+    processor.process
+
+    travel_to 1.day.from_now do
+      processor.stubs(:holdings_data).returns([
+        { "id" => "lot-a", "symbol" => "DAILY", "shares" => "12", "market_value" => "1260" }
+      ])
+      processor.process
+    end
+
+    holdings = account.holdings.where(security: security).order(:date)
+
+    assert_equal [ first_day, first_day + 1 ], holdings.map(&:date)
+    assert_equal [ 10, 12 ], holdings.map { |h| h.qty.to_i }
+    assert_equal [ "simplefin_lot-a_#{first_day}", "simplefin_lot-a_#{first_day + 1}" ], holdings.map(&:external_id)
+  end
+
+  test "a position with any unknown-basis lot reports no aggregate basis" do
+    # Averaging only the lots that reported a basis would apply that figure to
+    # shares whose cost is unknown, fabricating cost and gain/loss.
+    security = securities(:aapl)
+    processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
+
+    processor.stubs(:holdings_data).returns([
+      { "id" => "lot-known",   "symbol" => "AAPL", "shares" => "10", "market_value" => "2000.00", "cost_basis" => "100.00" },
+      { "id" => "lot-unknown", "symbol" => "AAPL", "shares" => "10", "market_value" => "2000.00" }
+    ])
+    processor.stubs(:account).returns(accounts(:investment))
+    processor.stubs(:resolve_security).returns(security)
+    processor.stubs(:institution_reports_total_basis?).returns(false)
+    processor.stubs(:simplefin_account).returns(
+      stub(id: "sfa-test", name: "Test Investment Account", account_provider: nil)
+    )
+    processor.send(:simplefin_account).stubs(:with_lock).yields
+
+    recorder = Class.new do
+      attr_reader :calls
+
+      def initialize = @calls = []
+
+      def import_holding(**kwargs)
+        @calls << kwargs
+        Struct.new(:id, :security_id, :qty, :amount, :currency, :date, :external_id)
+              .new("h", kwargs[:security].id, kwargs[:quantity], kwargs[:amount],
+                   kwargs[:currency], kwargs[:date], kwargs[:external_id])
+      end
+    end.new
+
+    processor.stubs(:import_adapter).returns(recorder)
+
+    processor.process
+
+    assert_equal 1, recorder.calls.size
+    position = recorder.calls.first
+
+    # quantity and value still aggregate
+    assert_in_delta 20.0,   position[:quantity].to_f, 0.000001
+    assert_in_delta 4000.0, position[:amount].to_f,   0.01
+
+    # but the basis is unknown for the position as a whole, NOT $100/share
+    assert_nil position[:cost_basis]
+  end
+
+  test "an explicit zero market_value is kept instead of falling back to purchase_price" do
+    # A delisted, worthless position: SimpleFIN reports market_value 0.00 but a
+    # non-zero purchase_price. Falling back to the purchase price stored it at
+    # its cost, overstating holdings and the balance history's derived cash.
+    position = process_single_holding(
+      "id" => "lot-worthless", "symbol" => "AAPL", "shares" => "1.00",
+      "market_value" => "0.00", "cost_basis" => "100.00", "purchase_price" => "100.00"
+    )
+
+    assert_in_delta 1.0, position[:quantity].to_f, 0.000001
+    assert_equal 0, position[:amount].to_d
+    assert_equal 0, position[:price].to_d
+    assert_in_delta 100.0, position[:cost_basis].to_f, 0.01
+  end
+
+  test "a missing, unparseable, non-finite or negative market_value still falls back to purchase_price" do
+    [ nil, "", "n/a", "NaN", "-Infinity", "-100.00" ].each do |raw|
+      holding = { "id" => "lot-a", "symbol" => "AAPL", "shares" => "2", "purchase_price" => "50.00" }
+      holding["market_value"] = raw unless raw.nil?
+
+      position = process_single_holding(holding)
+
+      assert_in_delta 100.0, position[:amount].to_f, 0.01, "market_value=#{raw.inspect}"
+      assert_in_delta 50.0, position[:price].to_f, 0.01, "market_value=#{raw.inspect}"
+    end
+  end
+
+  private
+    def process_single_holding(holding)
+      processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
+      processor.stubs(:holdings_data).returns([ holding ])
+      processor.stubs(:account).returns(accounts(:investment))
+      processor.stubs(:resolve_security).returns(securities(:aapl))
+      processor.stubs(:institution_reports_total_basis?).returns(false)
+      processor.stubs(:simplefin_account).returns(
+        stub(id: "sfa-test", name: "Test Investment Account", account_provider: nil)
+      )
+      processor.send(:simplefin_account).stubs(:with_lock).yields
+
+      recorder = Class.new do
+        attr_reader :calls
+
+        def initialize = @calls = []
+
+        def import_holding(**kwargs)
+          @calls << kwargs
+          Struct.new(:id, :security_id, :qty, :amount, :currency, :date, :external_id)
+                .new("h", kwargs[:security].id, kwargs[:quantity], kwargs[:amount],
+                     kwargs[:currency], kwargs[:date], kwargs[:external_id])
+        end
+      end.new
+      processor.stubs(:import_adapter).returns(recorder)
+
+      processor.process
+
+      assert_equal 1, recorder.calls.size
+      recorder.calls.first
+    end
 end

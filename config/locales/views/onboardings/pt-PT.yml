@@ -1,0 +1,97 @@
+---
+pt-PT:
+  onboardings:
+    header:
+      sign_out: Terminar sessão
+      setup: Configuração
+      preferences: Preferências
+      tools: Ferramentas/IA
+      start: Iniciar
+    logout:
+      sign_out: Terminar sessão
+    show:
+      title: Vamos configurar a sua conta
+      subtitle: Primeiro, vamos configurar o seu perfil.
+      first_name: Primeiro Nome
+      first_name_placeholder: Primeiro Nome
+      last_name: Apelido
+      last_name_placeholder: Apelido
+      group_name: Nome do grupo
+      group_name_placeholder: Nome do grupo
+      household_name: Nome do agregado familiar
+      household_name_placeholder: Nome do agregado familiar
+      moniker_prompt: "Vai utilizar o %{product_name} com ..."
+      moniker_family: Membros da família (apenas consigo ou com o parceiro, adolescentes, etc.)
+      moniker_group: Grupo de pessoas (empresa, clube, associação, qualquer outro tipo)
+      country: País
+      submit: Continuar
+    preferences:
+      title: Configure as suas preferências
+      subtitle: Vamos configurar as suas preferências.
+      example: Conta de exemplo
+      preview: Pré-visualize como os dados são apresentados com base nas preferências.
+      color_theme: Tema de cores
+      theme_system: Sistema
+      theme_light: Claro
+      theme_dark: Escuro
+      locale: Idioma
+      currency: Moeda
+      date_format: Formato de data
+      submit: Concluir
+    tools:
+      title: Sinta-se em casa.
+      subtitle: Algumas escolhas para tornar o %{product_name} seu.
+      starting_point:
+        eyebrow: O seu ponto de partida
+        title: O que tem utilizado?
+        description: Escolha as ferramentas que utiliza para gerir as finanças do seu agregado familiar.
+        select: Selecione as suas ferramentas
+        other_placeholder: Outra ferramenta (opcional)
+        hint: Selecione todas as que se aplicam. Ajuda-nos a sugerir um ponto de partida, não significa que seja possível importar os dados.
+        tools:
+          nothing_yet: Nenhuma ainda
+          other: Outra
+      ai:
+        eyebrow: A sua preferência de IA
+        title: Como gostaria de utilizar o %{product_name}?
+        description: A decisão é sua. Escolha o que lhe fizer mais sentido.
+        default: Predefinido
+        modes:
+          none:
+            title: Sem IA
+            description: Faça a gestão das suas finanças sem o assistente da aplicação.
+          builtin:
+            title: IA incorporada
+            description: Ative o assistente da aplicação, com o fornecedor de IA desta instância.
+          external:
+            title: Utilize o seu próprio agente de IA
+            description: Utilize o seu próprio assistente, ligado com a sua permissão.
+        panels:
+          admin_on: Como administrador, isto também constitui o consentimento do seu agregado familiar para as funcionalidades de IA executadas em segundo plano, como a categorização.
+          admin_off: Como administrador, isto também retira o seu consentimento para as funcionalidades de IA executadas em segundo plano, como a categorização. Só se mantêm ativas se outro administrador tiver a IA ativada.
+          none:
+            title: O seu assistente mantém-se desativado.
+            body: Isto desativa o assistente da aplicação na sua conta.
+          builtin:
+            title: O seu assistente é ativado.
+            body: Isto ativa o assistente da aplicação na sua conta. O fornecedor de IA que utiliza, e se está disponível, continua a depender das definições de IA desta instância.
+            not_configured: Ainda não há nenhum fornecedor de IA configurado nesta instância. Um administrador pode adicionar um em Definições → Self-Hosting.
+            unavailable: As definições de IA atuais do seu agregado familiar não executam o assistente da aplicação, pelo que este não responderá até que um administrador as altere.
+          external:
+            title: Ligue o seu agente quando quiser.
+            body: Isto mantém a IA ativada na sua conta. Quando o seu agregado familiar estiver configurado para chat externo, as conversas usam o seu assistente externo em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua a tratar das importações, da categorização e dos restantes processos como registo principal dos seus dados. O seu agente pode interagir com ele através de MCP ou sure-cli; para o ligar, aceda a Definições → MCP. Esta escolha não configura o serviço de chat nem cria, altera ou remove nenhuma ligação.
+      submit: Seguinte
+    trial:
+      title: Experimente o Sure durante 45 dias
+      data_deletion: Os dados serão eliminados depois
+      description_html: A partir de hoje pode analisar bem o produto.<br/>Se gostar, aloje-o por si ou contribua para continuar a utilizá-lo aqui.
+      try_button: Experimentar o Sure durante 45 dias
+      continue_trial: Continuar o período experimental
+      upgrade: Atualizar
+      how_it_works: Como as coisas funcionam aqui
+      today: Hoje
+      today_description: Terá acesso gratuito ao Sure durante 45 dias no nosso AWS.
+      in_40_days: Em 40 dias (%{date})
+      in_40_days_description: Notificá-lo-emos para o lembrar de exportar os seus dados.
+      in_45_days: Em 45 dias (%{date})
+      in_45_days_description: Eliminamos os seus dados — contribua para continuar a utilizar o Sure aqui!

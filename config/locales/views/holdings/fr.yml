@@ -5,13 +5,12 @@ fr:
       brokerage_cash: Liquidités de courtage
     cost_basis_cell:
       cancel: Annuler
-      or_per_share_label: 'Ou saisir par action :'
+      per_share_label: "Par action"
       overwrite_confirm_body: Cela remplacera le coût de revient actuel de %{current}.
       overwrite_confirm_title: Écraser le coût de revient ?
-      per_share: par action
       save: Enregistrer
       set: Définir
-      set_cost_basis_header: Définir le coût de revient pour %{ticker} (%{qty} actions)
+      set_cost_basis_header: Définir le coût de revient pour %{ticker}
       total_cost_basis_label: Coût de revient total
       unknown: "--"
     cost_basis_sources:
@@ -30,6 +29,9 @@ fr:
       shares: "%{qty} actions"
       unknown: "--"
     index:
+      positions:
+        one: "%{count} position"
+        other: "%{count} positions"
       average_cost: Coût moyen
       holdings: Holdings
       name: Nom
@@ -37,6 +39,17 @@ fr:
       no_holdings: Aucun holding à afficher.
       return: Rendement total
       weight: Poids
+    lots:
+      title: Lots
+      opening: Détenu avant la première transaction boursière
+      unknown: Coût unitaire inconnu
+      per_unit: "%{amount} par unité"
+      total_cost_label: Total payé pour ce lot
+      total_cost_hint: Le coût total du lot au moment de son acquisition. Supprimer sa transaction boursière supprime le lot et le coût que vous avez défini.
+      save: Enregistrer
+      unlock: Effacer le coût manuel
+      provider_cost_hint: 'Votre fournisseur indique le coût de cette position : le coût de ses lots ne peut donc pas être défini.'
+      provider_cost_clear_hint: Un coût que vous avez défini précédemment peut toujours être effacé.
     missing_price_tooltip:
       description: Cet investissement a des valeurs manquantes et nous ne pouvons
         pas calculer son rendement ou sa valeur.

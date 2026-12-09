@@ -21,19 +21,21 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("messages.create.chat_not_found"), flash[:alert]
   end
 
-  test "cannot create a message if AI is disabled" do
+  test "redirects to the chat instead of creating a message if AI is disabled" do
     @user.update!(ai_enabled: false)
 
-    post chat_messages_url(@chat), params: { message: { content: "Hello", ai_model: "gpt-4.1" } }
+    assert_no_difference("Message.count") do
+      post chat_messages_url(@chat), params: { message: { content: "Hello", ai_model: "gpt-4.1" } }
+    end
 
-    assert_response :forbidden
+    assert_redirected_to chat_path(@chat)
   end
 
   test "report_timeout fails an undelivered assistant message" do
     BackgroundJobHealth.stubs(:snapshot).returns({})
     BackgroundJobHealth.stubs(:summary).returns("")
 
-    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending, created_at: 5.minutes.ago)
+    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending, created_at: (sent = 5.minutes.ago), updated_at: sent)
 
     post report_timeout_chat_message_url(@chat, pending)
 
@@ -48,7 +50,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
   test "report_timeout declines retryably when the message is still too young" do
     Chat.stubs(:undelivered_response_timeout).returns(10.minutes)
 
-    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending, created_at: 5.minutes.ago)
+    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending, created_at: (sent = 5.minutes.ago), updated_at: sent)
 
     post report_timeout_chat_message_url(@chat, pending)
 
@@ -63,7 +65,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     BackgroundJobHealth.stubs(:snapshot).returns({})
     BackgroundJobHealth.stubs(:summary).returns("")
 
-    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending, created_at: 5.minutes.ago)
+    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending, created_at: (sent = 5.minutes.ago), updated_at: sent)
 
     Chat.stubs(:undelivered_response_timeout).returns(10.minutes)
     post report_timeout_chat_message_url(@chat, pending)
@@ -73,6 +75,17 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     post report_timeout_chat_message_url(@chat, pending)
     assert_response :ok
     assert_not Message.exists?(pending.id)
+  end
+
+  test "report_timeout is forbidden when AI is disabled" do
+    @user.update!(ai_enabled: false)
+
+    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending, created_at: (sent = 5.minutes.ago), updated_at: sent)
+
+    post report_timeout_chat_message_url(@chat, pending)
+
+    assert_response :forbidden
+    assert Message.exists?(pending.id)
   end
 
   test "report_timeout cannot touch another user's chat" do

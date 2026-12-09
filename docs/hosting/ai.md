@@ -17,23 +17,52 @@ Sure has **two separate AI systems** that operate independently. Understanding t
 
 ### 1. Chat Assistant (conversational)
 
-The interactive chat where users ask questions about their finances. Routes through one of two backends:
+The interactive chat where users ask questions about their finances. Routes through one of two backends, or is turned off:
 
-- **Builtin** (default): Uses the OpenAI-compatible provider configured via `OPENAI_ACCESS_TOKEN` / `OPENAI_URI_BASE` / `OPENAI_MODEL`. Calls Sure's function tools directly (get_accounts, get_transactions, etc.).
+- **Builtin** (default): Uses the LLM provider selected by `LLM_PROVIDER`: the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN` / `OPENAI_URI_BASE` / `OPENAI_MODEL`, the default) or the [native Anthropic provider](#anthropic-native). Calls Sure's function tools directly (get_accounts, get_transactions, etc.).
 - **External**: Delegates the entire conversation to a remote AI agent. The agent calls back to Sure via MCP to access financial data. Set `ASSISTANT_TYPE=external` as a global override, or configure each family's assistant type in Settings.
+- **None in app** (`mcp_only`): Removes the in-app chat for the household: the right-hand chat sidebar and its toggle, the mobile Assistant tab, and the buttons that start a chat. Bring your own agent and connect it through [MCP](mcp.md), which keeps working. Set `ASSISTANT_TYPE=mcp_only` to remove the chat for every family.
 
 ### 2. Auto-Categorization and Merchant Detection (background)
 
-Background jobs that classify transactions and detect merchants. These **always** use the OpenAI-compatible provider (`OPENAI_ACCESS_TOKEN`), regardless of what the chat assistant uses. They rely on structured function calling with JSON schemas, not conversational chat.
+Background jobs that classify transactions and detect merchants. These use the LLM provider selected by `LLM_PROVIDER` (OpenAI-compatible or native Anthropic; categorization uses [Jev](#jev-typesafe-for-categorization) instead when the instance chooses it), regardless of what the chat assistant uses. They rely on structured output with JSON schemas, not conversational chat.
 
 ### What this means in practice
 
 | Setting | Chat assistant | Auto-categorization |
 |---------|---------------|---------------------|
-| `ASSISTANT_TYPE=builtin` (default) | Uses OpenAI provider | Uses OpenAI provider |
-| `ASSISTANT_TYPE=external` | Uses external agent | Still uses OpenAI provider |
+| `ASSISTANT_TYPE=builtin` (default) | Uses the LLM provider | Uses the LLM provider |
+| `ASSISTANT_TYPE=external` | Uses external agent | Still uses the LLM provider |
+| `ASSISTANT_TYPE=mcp_only` | None in app; connect your own agent via MCP | Unchanged; uses the configured categorization provider |
 
-If you use an external agent for chat, you still need `OPENAI_ACCESS_TOKEN` set for auto-categorization and merchant detection to work. The two systems are fully independent.
+If you use an external agent for chat, you still need an LLM provider configured (`OPENAI_ACCESS_TOKEN` or `ANTHROPIC_API_KEY`) for auto-categorization and merchant detection to work. The two systems are fully independent.
+
+With `mcp_only`, the buttons that start a chat go too, including the bills AI review. Smart fill and smart configuration don't start a chat, so they follow each member's own AI switch, like the other AI features. Insights never use AI: their text comes from templates.
+
+### Where AI jobs run (Sidekiq lanes)
+
+AI work runs in the Sidekiq `worker`, in capsules of its own, so a slow model can't hold up syncs, balance recalculation and scheduled jobs. Each AI feature has a lane, and each lane a queue. The capsules are defined in `config/sidekiq.yml`:
+
+| Capsule | Queues | Threads | Jobs |
+|------|--------|---------|------|
+| default | `scheduled`, `high_priority`, `medium_priority`, `low_priority`, `default` | `RAILS_MAX_THREADS - RAILS_AI_MAX_THREADS` (3 - 1 = 2) | syncs, balances, rules, imports, scheduled jobs |
+| ai_chat | `ai_interactive` | `RAILS_AI_MAX_THREADS` (default `1`) | chat |
+| ai | `ai_prompt` and `ai_background`, in turns (prompt first if you turn that on) | `RAILS_AI_MAX_THREADS` (default `1`) | PDF processing and document indexing (`ai_prompt`); auto-categorization, merchant detection and enhancement (`ai_background`) |
+
+- `RAILS_MAX_THREADS` sizes the worker's database pool, as before, and is split between the default and `ai` capsules. It must be greater than `RAILS_AI_MAX_THREADS` (so at least `2` by default): a capsule with 0 threads stops the worker from starting ("Concurrency of 0 is not supported"). The `ai_chat` threads come on top; each holds a database connection only for each query, so the pool doesn't usually need to grow. Puma reads the same variable, so if you lower it for the web service to save memory, set the worker's separately.
+- **`RAILS_AI_MAX_THREADS=0`** (or a negative value) leaves both AI capsules out of that worker. With several workers sharing one local model host, set it on all but one, so one worker sends that host its AI work.
+- **Chat has its own threads,** as many as `RAILS_AI_MAX_THREADS`, so it never waits for a background job's thread. With **Local model, one household** turned on, it goes first at a local model too (next point).
+- **With Local model, one household turned on, a local model host takes requests in lane order.** Each worker asks a llama.cpp server how many slots it has (`/props`) and sends it at most that many AI requests at once, or the endpoint's parallel requests (one by default) for another server. A PDF import or document waits for a slot; a background job that finds none free runs again a few seconds later, and a chat or another interactive request interrupts background work, which is sent again afterwards; a request interrupted twice then runs to its end. The interrupted request's work is lost, and llama.cpp stops reading a long prompt only between batches, so a chat can wait for one batch. With two or more slots, one is kept for interactive requests. Local requests give up connecting after 10 seconds, so a host that's off doesn't hold a slot. Through an HTTP proxy, an interrupt frees the server only if the proxy also closes its connection to it, and a dead host answers only after the proxy's own timeout, so put local model hosts in `NO_PROXY`. Each worker process keeps its own count, so use one worker process with this setting. With the setting off (the default), Sure sends local requests as they come and the server queues them itself.
+- **Prompt and background work take turns.** The `ai` capsule picks between `ai_prompt` and `ai_background` at random on each fetch, as PDF import and categorization shared one queue before, so a long PDF backlog can't stop categorization. For a household running a local model on its own hardware, **Settings → Self-hosting → Local model, one household** (or `AI_LOCAL_CHAT_FIRST=true`) runs waiting PDF imports and document indexing before background work instead; background work then waits while any prompt work is queued. Neither interrupts the AI job already running. Auto-categorization, merchant-detection and merchant-enhancement jobs run one batch each, of at most `LLM_MAX_ITEMS_PER_CALL` items (default `25`), fewer if the batch doesn't fit the context window, and enqueue the rest at the back of the queue, so a large run takes turns with other families' work; PDF import and chat jobs can make several calls. With one AI thread, a PDF import waits behind the AI job already running.
+- **Visible waiting:** a chat that waits for another interactive request at its local model host says "Waiting in line ..." in its bubble. A chat still in the queue, or waiting for its model host, isn't given up on. `AI_RESPONSE_TIMEOUT` counts from when its job starts.
+- **Chat reservation:** with **Local model, one household** turned on, while you click into or type in the chat box, and chat's model is local, that host starts no new PDF or background AI request for 60 seconds, so your message reaches the model next. PDF requests wait, and background jobs come back later; a request that is already running isn't interrupted until you send the message, which also ends the hold. Back-to-back holds stop after 15 minutes and resume 60 seconds later, so background AI work gets a turn. While work is put off, a bubble above the chat box shows the countdown, or says one is still finishing. A cloud model holds nothing. With an external assistant, whose own models may be on any of your local model hosts, typing and the assistant's whole answer hold new background requests off all of them; PDF requests still start, and a request or a local Jev batch already running finishes first. With the setting off, nothing is held.
+- **One AI thread suits a model that serves one request at a time,** such as a local model on CPU: background calls then run back to back, keeping the model's prompt cache warm. If your provider serves requests in parallel (hosted APIs, or a local server with several slots), raise `RAILS_AI_MAX_THREADS`, and `RAILS_MAX_THREADS` by the same amount so the default capsule keeps its threads. It also sets how many chats the worker answers at once, external assistant chats included. An agent that answers one chat at a time, such as OpenClaw on one local model, gains nothing from more: the next chat only waits in the agent instead of in the queue, with its time already running.
+- **The worker must load `config/sidekiq.yml`,** as `bundle exec sidekiq` does by default. A worker started with its own queue list (`sidekiq -q …`, a custom Helm `worker.command`) doesn't get the AI capsules. If no worker polls `ai_interactive`, `ai_prompt` and `ai_background`, **System health** (`/admin/system_health`) and the site-wide banner report "No worker is processing the AI queues", and the chat page warns that responses may not be delivered. Keep `-C config/sidekiq.yml`; adding `-q ai_interactive -q ai_prompt -q ai_background` also works, but AI jobs then share that worker's threads, and chat has no threads of its own.
+- **System health:** AI backlog doesn't count towards "queue backed up" (a large merchant-detection run can queue for hours), but "Oldest job age" still includes it. Check the queue table or `/sidekiq` to see which queue is waiting.
+- **Upgrading:** AI jobs moved from `ai_high_priority` and `ai_low_priority` to the three lane queues, and chat got the `ai_chat` capsule. The `ai` capsule still drains the old two queues for one release, so jobs already queued there run once (`ai_low_priority`'s in the prompt lane, so they wait for a local model host rather than being put back); while they hold jobs, System health also reports a worker that doesn't poll them. A custom `sidekiq.yml` needs the new queues and the `ai_chat` capsule (copy the shipped one): a worker started with the old file leaves chats unanswered, and System health reports "No worker is processing the AI queues". Each worker running the AI capsules has `RAILS_AI_MAX_THREADS` more threads, for chat.
+- **Upgrading from before the AI queues:** AI jobs moved from `high_priority` (chat), `medium_priority` and `scheduled` to the AI queues. Chat jobs already queued under the old queue names still run once, in the default capsule; the background AI jobs changed class too, and their old classes still run them for one release (see below).
+- **Large batches:** Sure doesn't limit `LLM_MAX_ITEMS_PER_CALL`. A batch is cut to fit the context window (`LLM_CONTEXT_WINDOW` minus the reply limit and the prompt itself), and a batch that still overflows, or whose answer stops at the reply limit, is halved and sent again. On OpenAI's own API and on Anthropic the window counts only when `LLM_CONTEXT_WINDOW` is set, so their batches are capped by `LLM_MAX_ITEMS_PER_CALL` alone; raise `ANTHROPIC_MAX_TOKENS` (default `4096`) with the batch size so fewer answers get cut.
+- **Upgrading:** every background AI feature now runs as `Ai::GenerationJob`. The old job classes (`AutoCategorizeJob`, `AutoDetectMerchantsJob`, `EnhanceProviderMerchantsJob`, and `WorkerAiHealthCheckJob` for the worker check) stay for one release, so a job already queued under one, in whichever queue and including its retries, still runs and hands its work to the new job, and a rule run waiting on it still finishes. They're removed in the next release, so upgrade through this one rather than skipping it.
 
 ## Quickstart: OpenAI Token
 
@@ -118,23 +147,97 @@ OPENAI_ACCESS_TOKEN=sk-proj-...
 
 # Optional: Request timeout in seconds (default: 60)
 # OPENAI_REQUEST_TIMEOUT=60
+
+# Optional: extra HTTP headers as a JSON object (see "Extra HTTP Headers" below)
+# OPENAI_EXTRA_HEADERS='{"x-opencode-session":"{session_id}"}'
 ```
 
 **Recommended models:**
+- `gpt-6.1-sol` - Latest Sol model for complex financial analysis; assistant tools require the native Responses API
+- `gpt-6-sol` - Strong reasoning for multi-step financial analysis; use the native OpenAI provider and Responses API for reasoning with function tools
 - `gpt-4.1` - Default, best balance of speed and quality
-- `gpt-5` - Latest model, highest quality (more expensive)
+- `gpt-5` - Earlier-generation reasoning model
 - `gpt-4o-mini` - Cheaper, good quality
 
 **Pricing:** See [OpenAI Pricing](https://openai.com/api/pricing/)
 
-### Google Gemini (via OpenRouter)
+GPT-6.1 Sol and GPT-6 Sol use the native Responses API for assistant tools.
+Leave the custom Base URL setting empty when connecting directly to OpenAI.
+GPT-6.1 Sol does not support tool calling in Chat Completions, or the `none`
+and `minimal` reasoning efforts. See the [model documentation](https://developers.openai.com/api/docs/models/gpt-6.1-sol).
+Increase the LLM context budget for cloud reasoning models; the default 2048-token
+context is intended for small local models. PDF import is described in
+[PDF import](#pdf-import).
+
+### Anthropic (native)
+
+Sure talks to Anthropic's Messages API directly. It serves chat (streamed), auto-categorization, merchant detection and enhancement, bill setup suggestions, and PDF imports (Claude reads the PDF itself; no vision setting needed).
+
+```bash
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=your-anthropic-api-key # pipelock:ignore
+
+# Optional
+# ANTHROPIC_MODEL=claude-sonnet-4-6
+# ANTHROPIC_MAX_TOKENS=4096
+# ANTHROPIC_REQUEST_TIMEOUT=600
+# ANTHROPIC_BASE_URL=
+```
+
+Or in the UI: **Settings** → **Self-Hosting** → **AI Provider** → **Anthropic (Claude)**, then API Key, Base URL and Default Model. An env var disables its field; `LLM_PROVIDER` locks the provider choice.
+
+| Variable | Default | What it does |
+|----------|---------|--------------|
+| `LLM_PROVIDER` | `openai` | `anthropic` selects this provider. If the selected provider has no key, Sure uses the other one. While a custom OpenAI-compatible provider is configured (`OPENAI_URI_BASE` with an access token and model), chat still goes to it, so remove those settings when switching. |
+| `ANTHROPIC_API_KEY` | — | API key. `ANTHROPIC_ACCESS_TOKEN` also works and wins if both are set. |
+| `ANTHROPIC_MODEL` | `claude-sonnet-4-6` | Model for chat and all background jobs. Must start with `claude` unless a base URL is set. |
+| `ANTHROPIC_MAX_TOKENS` | `4096` | Reply limit, sent with every request (the Messages API requires one). |
+| `ANTHROPIC_REQUEST_TIMEOUT` | `600` | HTTP timeout per call, in seconds. |
+| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Anthropic-compatible endpoint. Requires `ANTHROPIC_MODEL`. |
+
+How it differs from the OpenAI-compatible provider:
+
+- **The token budget only when you set it.** `LLM_CONTEXT_WINDOW` (default `2048`) does less here:
+  - **Every provider:** below `4096`, the chat's system prompt lists accounts and categories only as counts, and the model fetches them with tools.
+  - **OpenAI-compatible:** it is also the budget, with `LLM_MAX_RESPONSE_TOKENS`, for sizing auto-categorization, merchant and bill batches, and for trimming chat history on Chat Completions endpoints (`LLM_MAX_HISTORY_TOKENS`). The native OpenAI Responses API keeps history on OpenAI's side, so nothing is trimmed there.
+  - **Native Anthropic:** background batches are sized to the window only when `LLM_CONTEXT_WINDOW` is set by env or in the settings; the 2048 default doesn't apply, so batches keep their `LLM_MAX_ITEMS_PER_CALL` items. Chat history is sent whole. Set `LLM_CONTEXT_WINDOW` by env (e.g. `200000`) so the prompt lists accounts and categories; its UI field is in the OpenAI panel.
+- **The reply limit is always sent.** A reply that needs more than `ANTHROPIC_MAX_TOKENS` is cut off, and on Claude 5 models the model's thinking counts toward it. For background batches Sure splits the batch and asks again; elsewhere raise the limit if long answers come back incomplete.
+- **Structured output.** Background features ask for JSON through Anthropic's native structured output, with the same schema OpenAI's strict mode gets; `LLM_JSON_MODE` doesn't apply.
+- **Its own timeout.** `ANTHROPIC_REQUEST_TIMEOUT` replaces `OPENAI_REQUEST_TIMEOUT`. `AI_RESPONSE_TIMEOUT` still covers the whole chat turn. `OPENAI_EXTRA_HEADERS` and `OPENAI_SUPPORTS_*` don't apply.
+
+**Bedrock, Vertex and proxies:** `ANTHROPIC_BASE_URL` can point at any endpoint that speaks the Anthropic Messages API, such as a gateway in front of AWS Bedrock or Google Vertex AI. Set `ANTHROPIC_MODEL` to that endpoint's model ID (for Bedrock, e.g. `anthropic.claude-sonnet-4-5-20250929-v1:0`); the `claude` prefix check is skipped. Sure sends the key as an Anthropic API key (`x-api-key`) and doesn't sign AWS or Google requests itself.
+
+### Google Gemini
+
+You can connect to Google Gemini either directly via Google AI Studio's OpenAI-compatible endpoint or via OpenRouter.
+
+**Recommended Gemini models:**
+
+- `gemini-4-argon` - Flagship frontier reasoning model; 1M token context, native multimodal and deep multi-step reasoning for complex financial analysis, code execution, and agentic workflows
+- `gemini-3.8-flash` - Best all-around choice; fast, strong reasoning, and reliable tool calling for chat and finance tools
+- `gemini-3.5-flash-lite` - Ultra-low cost and fast; ideal for background categorization and merchant detection
+- `gemini-3.1-pro-preview` - Best for complex financial analysis, portfolio queries, and multi-year trends
+- `gemini-2.5-flash` - Previous-generation budget model; fast and dependable fallback
+- `gemini-2.5-pro` - Previous-generation model for complex financial analysis
+
+#### Direct via Google AI Studio
+
+[Google AI Studio](https://aistudio.google.com/) provides direct API access to Gemini models with a free tier and an OpenAI-compatible endpoint:
+
+```bash
+OPENAI_ACCESS_TOKEN=your-google-ai-studio-api-key # pipelock:ignore
+OPENAI_URI_BASE=https://generativelanguage.googleapis.com/v1beta/openai
+OPENAI_MODEL=gemini-3.8-flash
+```
+
+#### Via OpenRouter
 
 [OpenRouter](https://openrouter.ai/) provides access to many models including Gemini:
 
 ```bash
 OPENAI_ACCESS_TOKEN=your-openrouter-api-key
 OPENAI_URI_BASE=https://openrouter.ai/api/v1
-OPENAI_MODEL=google/gemini-2.0-flash-exp
+OPENAI_MODEL=google/gemini-3.8-flash
 ```
 
 **Why OpenRouter?**
@@ -143,11 +246,9 @@ OPENAI_MODEL=google/gemini-2.0-flash-exp
 - Automatic fallbacks
 - Usage tracking
 
-**Recommended Gemini models via OpenRouter:**
-- `google/gemini-2.5-flash` - Fast and capable
-- `google/gemini-2.5-pro` - High quality, good for complex queries
+### Anthropic Claude via OpenRouter (OpenAI-compatible)
 
-### Anthropic Claude (via OpenRouter)
+This route uses the OpenAI-compatible provider and its token budget. To call Anthropic directly, use the [native Anthropic provider](#anthropic-native).
 
 ```bash
 OPENAI_ACCESS_TOKEN=your-openrouter-api-key
@@ -159,6 +260,27 @@ OPENAI_MODEL=anthropic/claude-3.5-sonnet
 - `anthropic/claude-sonnet-4.5` - Excellent reasoning, good with financial data
 - `anthropic/claude-haiku-4.5` - Fast and cost-effective
 
+### Jev (TypeSafe) for categorization
+
+Jev is a decision model: it picks each transaction's category from your list and reports a calibrated confidence, instead of generating text. It only categorizes; chat, merchant detection and PDF import keep using the LLM provider.
+
+```bash
+JEV_API_KEY=...                                        # your TypeSafe key, or your OpenRouter key
+# JEV_ENDPOINT=https://api.typesafe.ai/v1/systemone   # the default; or https://openrouter.ai/api/alpha/decisions for Jev through OpenRouter
+# JEV_MODEL=jev-latest                                 # the default; ~typesafe/jev-latest through OpenRouter
+CATEGORIZATION_PROVIDER=jev                            # or choose it on the Self-Hosting page
+```
+
+- **One choice for the instance.** Since v0.7.7 the Jev choice applies to every family on the instance (it was per family before). On upgrade, an instance with one family keeps that family's choice; on an instance with several, every family goes back to the LLM provider until an admin chooses Jev again. Per-feature model lists come with the AI settings pages in a later release.
+- **Endpoints.** TypeSafe-style endpoints ending in `/v1/systemone` work, including a self-hosted server; Jev through OpenRouter (`https://openrouter.ai/api/alpha/decisions`) works with your OpenRouter key as `JEV_API_KEY` and `JEV_MODEL=~typesafe/jev-latest` (or a version, such as `typesafe/jev-1.14`). OpenRouter's free decisions model is `parallel/decisions-fast:free`, used in the live tests for that route. Other hosted servers that speak the same `/v1/systemone` protocol work the same way, with their own key as `JEV_API_KEY`; for example Decision Models: `JEV_ENDPOINT=https://api.decisionmodels.io/v1/systemone` and `JEV_MODEL=s1-pro` (model list: https://decisionmodels.io/models). Anything else isn't supported: Sure leaves an unsupported endpoint out, logs a warning and categorizes with the LLM provider, and the settings form refuses one.
+- **Self-hosted servers.** An `http://` endpoint is treated as a server on your own network, on any host (not only localhost). Sure sends it one request at a time; set `JEV_CONCURRENCY` to send more.
+- **Confidence threshold.** Only answers from TypeSafe's Jev are held back by the threshold, since only its confidence has been checked: on its own API (`api.typesafe.ai`), or a model whose name contains `typesafe` elsewhere. Other decision models' answers, and a self-hosted server's, always apply.
+- **No failover.** When Jev is chosen and fails, the batch is never sent to the LLM provider instead. A timeout, rate limit or outage is retried later; a rejected key or spent credit ends the run, so start it again once the key or credit is fixed.
+- **At most 254 categories.** Jev picks from a list of at most 255 options, one of them "no category", so a family with more categories can't be categorized with Jev: its runs fail and say so.
+- **Concurrency and timeout.** Jev answers one transaction per request, so a batch runs as parallel requests: 8 at a time on TypeSafe's API (`JEV_CONCURRENCY`), each with `JEV_REQUEST_TIMEOUT` seconds (default 30).
+- **Usage.** Each Jev request is a row on the LLM Usage page, grouped per batch.
+- **Shadow comparison.** With a shadow rate above 0, a sample of categorization batches also runs on the provider you didn't choose, as a separate background job, and the Self-Hosting page shows how often the two agree. Its answers are never applied.
+
 ### Other Providers
 
 Any service offering an OpenAI-compatible API should work:
@@ -166,6 +288,33 @@ Any service offering an OpenAI-compatible API should work:
 - [Together AI](https://together.ai/) - Various open models
 - [Anyscale](https://www.anyscale.com/) - Llama models
 - [Replicate](https://replicate.com/) - Various models
+
+### Extra HTTP Headers
+
+Some gateways require custom headers on requests to OpenAI-compatible
+endpoints (e.g. OpenRouter's `HTTP-Referer`). Set `OPENAI_EXTRA_HEADERS`
+to a JSON object mapping header names to values:
+
+```bash
+# Single-quoted so the shell does not interpret braces or quotes.
+# A value containing the literal {session_id} is replaced with the chat's UUID
+# on each chat request, identifying the conversation rather than the install.
+OPENAI_EXTRA_HEADERS='{"x-opencode-session":"{session_id}"}'
+
+# Static value instead — sent on every OpenAI-provider request, including
+# batch jobs (auto-categorize, merchant detection, PDF processing):
+OPENAI_EXTRA_HEADERS='{"x-opencode-session":"b3f1c2d4-0000-0000-0000-000000000000"}'
+```
+
+Behavior:
+
+- A value containing the literal `{session_id}` is substituted with the chat's UUID on each chat request, so requests are attributable per conversation. Batch flows only receive static (non-`{session_id}`) headers, because a session only exists for a chat. If your gateway requires the header on every endpoint, use a static value.
+- Extra headers are attached to **chat requests** made by the OpenAI-compatible provider. Batch flows (auto-categorize, merchant detection, PDF processing) only receive static headers.
+- Values are stringified: nested JSON objects/arrays become Ruby inspect-style strings, not valid JSON. Header values must be plain strings.
+- User headers merge over the client's managed headers — setting `Authorization` here would override the access token.
+- Unset, blank, malformed, or non-object JSON is ignored with an error in the logs; chat keeps working. The raw value is never logged.
+- Static headers are sent on OpenAI vector-store calls and on configured OpenAI health probes (model list, chat and tool checks), which use the same client builder. Embedding calls still refuse a static-header endpoint: RubyLLM can't send headers there. A gateway that requires the header only on embeddings is not supported.
+- ENV-only: there is no settings-page equivalent. The value is re-read every time a provider client is built (nothing is cached), but updating the environment requires restarting the app.
 
 ## Local LLM Setup (Ollama)
 
@@ -220,7 +369,7 @@ OPENAI_MODEL=llama3.1:13b
 # have enough prompt budget for categories + schemas before transaction rows are added.
 LLM_CONTEXT_WINDOW=8192
 
-# Slow local models often need a longer HTTP timeout once the prompt budget issue is fixed.
+# Slow local models often need a longer per-request HTTP timeout once the prompt budget issue is fixed.
 OPENAI_REQUEST_TIMEOUT=180
 
 # Chained tool calls per turn. Each iteration is another call to the model, so
@@ -232,7 +381,7 @@ ASSISTANT_MAX_TOOL_CALL_ITERATIONS=2
 # nothing, so this covers every call the turn makes, not just the first token.
 # Size it as a sum:
 #   (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) * OPENAI_REQUEST_TIMEOUT
-#     + tool execution + queue wait
+#     + tool execution
 # Here (1 + 2) * 180 = 540s of model time, plus headroom, so 720.
 AI_RESPONSE_TIMEOUT=720
 
@@ -245,8 +394,10 @@ AI_DEBUG_MODE=true
 - The `OPENAI_ACCESS_TOKEN` can be any non-empty value (Ollama ignores it)
 - If you don't set a model, chats will fail with a validation error
 - Auto-categorization uses a conservative default `LLM_CONTEXT_WINDOW=2048`, so large category lists or schemas can exhaust the prompt budget before any transactions are sent
-- If requests start timing out after raising `LLM_CONTEXT_WINDOW`, increase `OPENAI_REQUEST_TIMEOUT` too; these are separate limits
-- Responses from custom providers are **not streamed** — the chat shows "Thinking…" until the entire reply is generated, and a turn that chains tool calls stays there through every round, since tool-call responses have no text to display. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution and queue wait — a sum, not simply a larger number than the per-call limit
+- Ollama caps each model's context at **4096 tokens by default** and truncates longer requests silently. Sure sends the assistant's tool definitions with every request, so a small context can cut off tool results mid-turn and the assistant then answers that it has no financial data even though `get_accounts` runs fine. Set the context to at least `LLM_CONTEXT_WINDOW` plus headroom for tool definitions, tool results, and the reply. Sure talks to Ollama's OpenAI-compatible endpoint, which cannot set `num_ctx` per request — bake the limit into the model with a Modelfile (`PARAMETER num_ctx 16384`, then `ollama create` a model from it and point `OPENAI_MODEL` at that model) or set the server-wide default by starting `ollama serve` with `OLLAMA_CONTEXT_LENGTH=16384` — and raise the two together if long chats or large batches come back truncated
+- If requests start timing out after raising `LLM_CONTEXT_WINDOW`, increase `OPENAI_REQUEST_TIMEOUT` too; these are separate limits. You can also set this in **Settings → Self-Hosting → OpenAI → Request Timeout** when the environment variable is not configured.
+- Responses from custom providers are **not streamed** — the chat shows "Thinking…" until the entire reply is generated, and a turn that chains tool calls stays there through every round, since tool-call responses have no text to display. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution — a sum, not simply a larger number than the per-call limit
+- AI jobs run one at a time by default (`RAILS_AI_MAX_THREADS=1`), which suits a local model with one slot; see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes) before raising it
 
 ### Docker Compose Example
 
@@ -267,6 +418,8 @@ services:
     image: ollama/ollama:latest
     ports:
       - "11434:11434"
+    environment:
+      - OLLAMA_CONTEXT_LENGTH=${OLLAMA_CONTEXT_LENGTH:-16384} # must cover LLM_CONTEXT_WINDOW plus tool definitions and the reply
     volumes:
       - ollama_data:/root/.ollama
     # Uncomment if you have an NVIDIA GPU
@@ -331,16 +484,31 @@ Similar requirements to categorization:
 For self-hosted deployments, you can configure AI settings through the web interface:
 
 1. Go to **Settings** → **Self-Hosting**
-2. Scroll to the **AI Provider** section
-3. Configure the provider:
+2. Scroll to the **AI Provider** section and choose **OpenAI** or **Anthropic (Claude)**
+3. Configure the provider (OpenAI fields shown; for Anthropic see [Anthropic (native)](#anthropic-native)):
    - **Access Token** - Your API key
    - **API Base URL** - Custom endpoint (leave blank for OpenAI)
    - **Model** - Model name (required for custom endpoints)
    - **JSON Mode** - Structured-output format; `Auto` suits most models
-4. Optionally tune **Token Budget** — Context Window, Max Response Tokens and Max Items Per Batch. The defaults are conservative so small-context local models work out of the box; raise them for cloud or large-context models.
+4. Optionally set **Max Items Per Batch** under the provider choice; it applies to every provider. For OpenAI-compatible endpoints, also tune **Token Budget** — Context Window and Max Response Tokens. The defaults are conservative so small-context local models work out of the box; raise them for cloud or large-context models.
 5. Optionally set **Chat Response Timeout** — how long the chat waits for a whole turn before showing a "no response" error (default 90s). Raise it for slow local models; see [Chat Errors While the Model Is Still Generating](#chat-errors-while-the-model-is-still-generating).
 
 **Note:** Environment variables take precedence over UI settings. When an env var is set, the corresponding UI field is disabled.
+
+**Give the `web` and `worker` containers the same AI variables.** Each process reads its own
+environment: the web container decides which AI buttons and actions are offered, and the worker
+runs the AI jobs. When their AI variables differ, a feature can be offered that the worker can't
+run, or hidden although it would work. Settings saved in the UI are shared by both.
+
+**Which AI features are available** is decided in one place for every feature except chat, from
+the same settings: a button, rule action or MCP tool appears only when a configured model can do
+the work. For example, **Enhance merchants** appears on an install with only an Anthropic key, as
+merchant enhancement runs on Anthropic too.
+
+Chat, and the buttons that open it (the Bills AI review and prompt chips, **Review with AI** and
+**Dig in with AI**), keep their own check: the user's AI switch and a configured provider. They can
+appear when a custom endpoint has no model, or when chat doesn't accept the configured model, and
+then every chat turn fails with an error.
 
 ## External AI Assistant
 
@@ -446,7 +614,7 @@ curl -X POST https://your-sure-instance/mcp \
 
 ### OpenClaw Gateway Example
 
-[OpenClaw](https://github.com/luckyPipewrench/openclaw) is an AI agent gateway that exposes agents as OpenAI-compatible endpoints. If your agent runs behind OpenClaw, configure it like this:
+[OpenClaw](https://github.com/openclaw/openclaw) is an AI agent gateway that exposes agents as OpenAI-compatible endpoints. If your agent runs behind OpenClaw, configure it like this:
 
 ```bash
 ASSISTANT_TYPE=external
@@ -459,6 +627,14 @@ EXTERNAL_ASSISTANT_AGENT_ID=your-agent-name
 - The gateway must have `chatCompletions.enabled: true` in its config
 - The agent's MCP config must point to Sure's `/mcp` endpoint with the correct `MCP_API_TOKEN`
 - The URL format is always `/v1/chat/completions` (OpenAI-compatible)
+- With OpenClaw 2026.11 and a smaller model, show the model Sure's tools directly. Tool Search, on by default, keeps MCP tools out of the prompt until the model searches for them; a model that doesn't search answers that it has no Sure tools. Turning it off alone adds every OpenClaw tool too, which can overflow a 64k context, so keep only a minimal set besides:
+
+  ```json5
+  tools: { profile: "minimal", alsoAllow: ["bundle-mcp"], toolSearch: false }
+  ```
+
+  To check, start a new OpenClaw session (an old one repeats its earlier answers) and look for `tools/call` requests to `/mcp` in Sure's log.
+- Through Pipelock's MCP proxy, use Pipelock 3.7 or later. Earlier versions answer Sure's `405` to the optional `GET /mcp` stream with a `502`.
 
 **Kubernetes in-cluster example** (agent in a different namespace):
 ```bash
@@ -483,7 +659,7 @@ it implements.
 
 ### Security with Pipelock
 
-When [Pipelock](https://github.com/luckyPipewrench/pipelock) is enabled (`pipelock.enabled=true` in Helm, or the `pipelock` service in Docker Compose), Sure configures two mediated routes:
+When [Pipelock](https://github.com/pipelab-org/pipelock) is enabled (`pipelock.enabled=true` in Helm, or the `pipelock` service in Docker Compose), Sure configures two mediated routes:
 
 - **Outbound** (Sure -> agent): routed through Pipelock's forward proxy via `HTTPS_PROXY`
 - **Inbound** (agent -> Sure /mcp): routed through Pipelock's MCP reverse proxy (port 8889)
@@ -508,7 +684,7 @@ pipelock:
         action: block
 ```
 
-See the [Pipelock documentation](https://github.com/luckyPipewrench/pipelock) for tool policy configuration details.
+See the [Pipelock documentation](https://github.com/pipelab-org/pipelock) for tool policy configuration details.
 
 ### Network Policies (Kubernetes)
 
@@ -725,6 +901,9 @@ an account roster and category names. The roster collapses to counts beyond
 25 accounts, categories beyond 60 names, and both collapse whenever the
 configured context window is below 4096 tokens.
 
+A family admin can replace the static half from **Settings → AI Prompts**
+without a redeploy; see [Custom System Prompts](#custom-system-prompts).
+
 ### Adding a New Assistant Type
 
 To add a custom assistant implementation:
@@ -900,6 +1079,8 @@ Langfuse helps you:
 
 4. Restart Sure
 
+Sure sends completed observations through Langfuse's v4 OpenTelemetry ingestion path. Existing keys and host settings still apply. See the [Langfuse migration and validation notes](langfuse.md#langfuse-v4) before upgrading an existing project.
+
 All LLM operations will now be logged to Langfuse, including:
 - Chat messages and responses
 - Auto-categorization requests
@@ -941,6 +1122,48 @@ All LLM operations will now be logged to Langfuse, including:
 - Account credentials
 
 **For maximum privacy:** Self-host Langfuse on your own infrastructure.
+
+### Tracing modes: content or metadata
+
+AI calls made through Sure's AI transports are traced in one of two modes, never both. Health
+probes aren't traced in either: they carry no family data and run each time an admin opens the
+health page. The mode follows the variables you already set:
+
+| You set | Mode | What leaves the server |
+|---|---|---|
+| `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` | `content` | Prompts, outputs, token usage, the model and endpoint, Sure's error class, and the job's correlation id as the Langfuse session |
+| Only `OTLP_ENDPOINT` (and `OTLP_HEADERS` for authentication) | `metadata` | Model, settings, finish reason, token counts and latency, as OpenTelemetry spans to any OTLP backend (Langfuse, Tempo, Jaeger, OpenObserve). No prompts, tool results or answers |
+| Both | `content`, with a warning in the log | As `content` |
+| Neither | off | Nothing |
+
+```bash
+# metadata mode: cost and latency without sending financial data to a tracing backend
+OTLP_ENDPOINT=https://otel.example.com/v1/traces
+OTLP_HEADERS=Authorization=Basic%20${OTLP_BASIC_AUTH}
+```
+
+`OTLP_HEADERS` uses the OpenTelemetry form, `key=value` pairs separated by commas, with values
+URL-encoded. In `metadata` mode traces lose the endpoint name, Sure's error class and errors
+raised before a request is sent.
+
+### Usage: one row per request, shown per call
+
+The LLM usage page shows one row per AI call. A call that took several requests (a retried
+`429` or `503`, for example) opens to show each request with its status, tokens, cost and error,
+and the totals count calls. If you query the `llm_usages` table yourself, group by
+`COALESCE(call_id, id)` to count calls: older rows, and rows from features that don't use the
+transports, have no `call_id` and are calls of one request.
+
+### Outbound proxy
+
+Sure resolves the proxy once for its AI clients: `HTTPS_PROXY`, then `HTTP_PROXY`, whatever the
+scheme of the server it calls, honouring `NO_PROXY` (CIDR blocks such as `10.0.0.0/8` included).
+Loopback addresses (`127.0.0.0/8`, `::1`, `localhost`) never go through the proxy. `NO_PROXY`
+matches a host exactly as written: `127.0.0.1` doesn't cover `localhost`.
+
+This covers the OpenAI and OpenAI-compatible clients, the external assistant, and the AI health
+probes. Anthropic's client library takes no proxy setting, so native Anthropic calls that don't
+use the transports go direct, unless `HTTP_PROXY` is set (the only variable that library reads).
 
 ## Testing and Evaluation
 
@@ -1001,16 +1224,110 @@ Good test queries that exercise different capabilities:
 
 ### Cloud Costs
 
-Typical costs for OpenAI (as of early 2025):
+**Full pricing table last verified: October 17, 2026.** Every model
+listed in [`config/llm_pricing.yml`](../../config/llm_pricing.yml) was checked
+against official sources on that date, except the Claude and OpenAI rows: those
+were last reviewed on November 1, 2026, without re-checking the Gemini rows.
+The file's `verified_on` supplies the full-table verification date shown on
+the LLM usage screen. This is a manual review date, not a claim that providers
+changed every price that day.
 
-- **gpt-4.1:** ~$5-15 per 1M input tokens, ~$15-60 per 1M output tokens
-- **gpt-5:** ~2-3x more expensive than gpt-4.1
-- **gpt-4o-mini:** ~$0.15 per 1M input tokens (very cheap)
+The **Refresh LLM pricing** workflow runs on every release tag and on demand.
+It runs `bin/update_llm_pricing`, which reads
+[LiteLLM's price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json)
+and then opens a pull request. While that pull request is open, later runs
+skip, so nothing overwrites a review in progress. The pull request rewrites listed
+rows whose prices changed and adds new Claude and GPT tier releases (for
+example `claude-opus-6` or `gpt-6.2-sol`). Its description lists the changes
+and any rows LiteLLM does not have. Check each change against the provider's
+pricing page before merging. After adding a newer release, point the family or
+tier fallback alias at it. Bump `verified_on` only after reviewing every row.
+
+Rates are USD per million tokens at the Standard tier. The source coverage is:
+
+| Models in the code | Official pricing source |
+| --- | --- |
+| GPT-6 Astra, GPT-6 Sol/6.1 Sol, GPT-6.1 Terra, GPT-6 Luna, GPT-5.6 (and its `gpt-5.6` alias for Sol), GPT-5.6/5.5 Cyber, GPT-5.5, GPT-5.4, GPT-5.3 Codex, GPT-5.2, GPT-5.1, GPT-5, GPT-4.1, GPT-4o, o1/o1-pro, o3, o4-mini, chat-latest (including listed variants) | [OpenAI pricing](https://developers.openai.com/api/docs/pricing) |
+| GPT-5.2/5.1 Chat aliases | [GPT-5.2 Chat](https://developers.openai.com/api/docs/models/gpt-5.2-chat-latest), [GPT-5.1 Chat](https://developers.openai.com/api/docs/models/gpt-5.1-chat-latest) |
+| o1-mini | [o1-mini](https://developers.openai.com/api/docs/models/o1-mini) |
+| Gemini 4 Argon, 3.8/3.7/3.6/3.5 Flash, 3.5/3.1 Flash-Lite, 3.1 Pro, 3 Flash, 2.5 Pro/Flash | [Google pricing](https://ai.google.dev/gemini-api/docs/pricing) |
+| Claude Fable 5/5.1, Opus 4/4.1/4.5/4.6/4.7/4.8/5/5.5, Sonnet 4/4.5/4.6/5/5.5, Haiku 4.5/5.5 | [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
+
+#### Dated pricing changes
+
+| Model | Input / output | Latest relevant published date found |
+| --- | --- | --- |
+| Gemini 4 Argon | $2 / $10 | October 2026: launch promotional pricing through November 30, 2026 ($4 / $20 standard starting December 1, 2026) |
+| GPT-6.1 Sol | $2 / $10 | September 29, 2026: launch pricing |
+| GPT-6 Sol | $2 / $10 | September 22, 2026: launch pricing |
+| GPT-5.6 Sol | $5 / $30 | Current Standard rates verified December 4, 2026; prior $4 / $20 promotion was available at least through November 21. Exact transition date not established. |
+| GPT-5.6 Terra | $2 / $12 | July 30, 2026: price reduction |
+| GPT-5.6 Luna | $0.20 / $1.20 | July 30, 2026: price reduction |
+| Claude Opus 4.7 | $5 / $25 | April 16, 2026: published launch rate; corrects Sure's erroneous $15 / $75 |
+| Claude Opus 4.6 | $5 / $25 | February 5, 2026: published base launch rate; corrects Sure's erroneous $15 / $75 |
+
+Dates above come from the [OpenAI changelog](https://developers.openai.com/api/docs/changelog),
+the [Gemini API documentation](https://ai.google.dev/gemini-api/docs/pricing),
+and the [Opus 4.7](https://www.anthropic.com/news/claude-opus-4-7) and
+[Opus 4.6](https://www.anthropic.com/news/claude-opus-4-6) announcements.
+For other listed rates, the latest price-change date was **not established**;
+their current prices were verified on October 17. Google's pricing page lists
+launch promotional pricing for Gemini 4 Argon ($2.00 / $10.00) through November 30, 2026,
+and Gemini 3.8, 3.7, and 3.6 Flash through December 31, 2026.
+
+GPT-5.6 Sol was separately rechecked on December 4 against its
+[official model page](https://developers.openai.com/api/docs/models/gpt-5.6-sol):
+$5 / $30 per million input/output tokens, or $10 / $45 above 272,000 input tokens.
+This targeted check does not advance the complete-table `verified_on` date.
+
+#### Context tiers and estimate limits
+
+OpenAI's listed GPT-6 Astra, GPT-6 Sol, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Luna,
+GPT-5.6, GPT-5.5/Pro and GPT-5.4/Pro
+rates increase above 272,000 input tokens: input doubles and output increases
+by 50% for the entire request. GPT-5.4 mini/nano retain their flat rates.
+Gemini 4 Argon is $2.00 / $10.00 through November 2026 ($4.00 / $20.00 standard starting
+December 2026) across its 1,048,576 token (1M) unified context window.
+Gemini 2.5 Pro changes from $1.25 / $10 to $2.50 / $15 above 200,000 input
+tokens. Gemini 3.1 Pro (and 3.1 Pro Preview) changes from $2.00 / $12.00 to
+$4.00 / $18.00 above 200,000 input tokens. Gemini 3.8 Flash, 3.7 Flash, and
+3.6 Flash are $0.75 / $3.75 through 2026 ($1.50 / $7.50 starting 2027).
+Gemini 3.5 Flash is $1.50 / $9.00, Gemini 3.5 Flash-Lite is $0.30 / $2.50,
+Gemini 3.1 Flash-Lite is $0.25 / $1.50, Gemini 3 Flash is $0.50 / $3.00,
+and Gemini 2.5 Flash remains $0.30 / $2.50.
+Claude Haiku 5.5 changes from $0.10 / $0.50 to $0.50 / $2.50 above 100,000
+prompt tokens, counting cache reads and writes. Other Claude models use
+standard rates throughout their context window. Claude cache reads cost 0.1x
+input, except Opus 5.5 and Sonnet 5.5 (0.05x) and Fable 5.1 (0.025x).
+A Claude model released after the last review (for example `claude-opus-6`)
+is estimated at the newest listed rate of its family (Fable, Opus, Sonnet or
+Haiku) until the table is updated. Likewise, an unlisted release of an OpenAI
+tier (for example `gpt-6.2-sol` or `gpt-7-astra`) is estimated at the newest
+listed Astra, Sol, Terra or Luna rate. A listed version row covers its dated snapshots but not
+later versions, so other unlisted OpenAI models (for example `gpt-5.9`) show
+no estimate instead of an older model's rate.
+
+Sure estimates individual requests using these tiers. Aggregate categorization
+previews assume short requests. For [OpenRouter's official API endpoints](https://openrouter.ai/docs/cookbook/administration/usage-accounting), saved
+usage prefers a valid nonnegative provider-reported `usage.cost` in USD, including
+zero, over the token-price estimate. Other endpoints, or responses with absent or
+invalid costs, use the bundled estimates. Unknown models can therefore have a
+recorded post-call cost even when their pre-run estimate is N/A. Saved usage costs
+are not recalculated. Estimates exclude regional premiums,
+alternative service tiers, tool charges and audio-specific rates. Anthropic
+five-minute cache writes and reads are included when reported. For Claude models
+reached through an OpenAI-compatible endpoint, `cached_tokens` are priced at the
+Claude cache-read rate. OpenAI and Gemini cache discounts and
+cache-write/storage charges are not currently modeled.
+Custom endpoints may charge different rates.
+
+For comparison, GPT-4.1 is $2 input / $8 output, GPT-5 is $1.25 / $10,
+and GPT-4o mini is $0.15 / $0.60.
 
 **Typical usage:**
 - Chat message: 500-2000 tokens (input) + 100-500 tokens (output)
 - Auto-categorization: 1000-3000 tokens per 25 transactions
-- Cost per chat message: $0.01-0.05 for gpt-4.1
+- Cost per chat message: about $0.0018-0.008 for GPT-4.1 at the token counts above
 
 **Optimization tips:**
 1. Use `gpt-4o-mini` for categorization
@@ -1082,6 +1399,30 @@ ollama list  # See what's installed
 ollama pull model-name  # Install a model
 ```
 
+### Chat Fails With a Bare "404" (Model Without Function Calling)
+
+**Symptom:** The assistant answers every message with an unexplained `404` (or
+another opaque provider error), while the same endpoint and model work for
+auto-categorization.
+
+**Cause:** The assistant reads accounts, transactions, and holdings through
+function calls, so every chat request carries a `tools` payload. A model
+without function-calling support rejects it — OpenRouter answers `404` for
+models such as `tngtech/deepseek-r1t2-chimera:free`.
+
+**Confirm it:** Open **System health → AI status**
+(`/admin/system_health?tab=ai`). **Function calling (tools)** reports *Not
+supported by the effective provider/model* when the endpoint served the plain
+chat check but rejected the same request carrying tools, and *Tools accepted,
+but the model called none* when the model answered with text instead of
+calling the tool.
+
+**Fix:** Set `OPENAI_MODEL` to a model your provider documents as supporting
+tools/function calling — see [For Chat Assistant](#for-chat-assistant) above —
+then run the checks again. Free tiers are a poor place to look: providers
+commonly log their prompts and completions for training, and the assistant
+sends your accounts, transactions, and holdings in every tool call.
+
 ### "Fixed prompt tokens exceed context budget"
 
 **Symptom:** Auto-categorization or merchant detection fails immediately with an error like:
@@ -1134,7 +1475,7 @@ Then restart both `web` and `worker` so the new env var is loaded. If you are us
 
 - `OPENAI_REQUEST_TIMEOUT` (default `60`) — applies to **each HTTP call** to the model, on its own.
 - `ASSISTANT_MAX_TOOL_CALL_ITERATIONS` (default `8`) — how many chained tool-call rounds one turn may make. A turn costs up to `1 + this` model calls. On the final permitted round the model is offered no tools, so it answers in text instead of erroring.
-- `AI_RESPONSE_TIMEOUT` (default `90`) — covers the **whole turn**, and its clock starts when the message is queued, so Sidekiq queue time counts against it.
+- `AI_RESPONSE_TIMEOUT` (default `90`) — covers the **whole turn**. Its clock starts when the reply's job starts. A message whose job hasn't started within it is given up on too, unless it's still in the queue of a running worker (see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes)). A worker answers `RAILS_AI_MAX_THREADS` chats at once (one by default), so a chat can wait in the queue for another one's turn.
 
 Responses from custom OpenAI-compatible providers are **not streamed**, so nothing appears in the chat until the entire reply is generated. Worse, the assistant only shows text once a response actually contains some — a tool-call-only response produces nothing to display — so a turn that chains several tool calls sits on "Thinking…" through all of them. At the defaults the worst case is nine sequential model calls plus eight tool-round executions.
 
@@ -1142,7 +1483,7 @@ Responses from custom OpenAI-compatible providers are **not streamed**, so nothi
 
 ```text
 AI_RESPONSE_TIMEOUT ≥ (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT
-                      + tool execution + queue wait
+                      + tool execution
 ```
 
 You have two levers, and the cheaper one is usually the tool-call cap, because it divides the first term. With `ASSISTANT_MAX_TOOL_CALL_ITERATIONS=2` a turn costs at most three model calls instead of nine, cutting the timeout you need by two-thirds. The trade-off is that genuinely long tool chains fail earlier, with a clear "exceeded the tool-call limit" error rather than a timeout.
@@ -1157,7 +1498,7 @@ Keeping the full eight iterations at 300s per call would instead need `9 × 300 
 
 If `AI_RESPONSE_TIMEOUT` ends up below what the turn actually takes, you get a generic "no response" instead of the specific timeout error, and the job keeps running and burning tokens after the chat has given up.
 
-`AI_RESPONSE_TIMEOUT` can also be set at **Settings → Self-Hosting → OpenAI → Chat Response Timeout**, which takes effect without a restart. The environment variable wins if both are set. The minimum accepted value is `30`.
+`OPENAI_REQUEST_TIMEOUT` and `AI_RESPONSE_TIMEOUT` can also be set at **Settings → Self-Hosting → OpenAI → Timeouts**, which takes effect without a restart when the corresponding environment variable is not configured. Environment variables win over the settings fields. The minimum accepted chat response timeout is `30`.
 
 Restart `web` and `worker` after changing the environment variables, and make sure your Docker Compose file forwards them into the containers.
 
@@ -1233,18 +1574,74 @@ byte-identical on every request (providers cache and discount an
 exactly-repeated prefix), and a trailing `## Session context` block holding
 everything volatile (date, currency, account roster, categories).
 
-To customize:
-1. Fork the repository
-2. Edit the `STATIC_INSTRUCTIONS` constant (keep customizations there so the
-   prompt stays cacheable; only put genuinely per-request data in the session
-   context builders)
-3. Rebuild and deploy
-
 **What you can customize:**
 - Tone and personality
 - Response format
 - Rules and constraints
 - Domain expertise
+
+#### In the browser (per family, no redeploy)
+
+A family admin can edit the prompts at **Settings → AI Prompts**. Overrides are
+stored per family, so one family's edits never affect another on the same
+deployment. Four prompts are editable: the chat system prompt, the transaction
+categorizer, the merchant detector and the "Dig in with AI" message. The
+categorizer and merchant detector each have one override, whichever provider
+runs them. Upgrading from two per-provider overrides keeps the one for the
+provider in use; if the two differed, the page shows the other until you next
+save it.
+
+Each field opens with its built-in default instructions, or the family override
+if one was saved. Leaving a field blank falls back to the default, and clicking
+**Reset to default** asks for confirmation before restoring the original text.
+A status label and live character counter sit below each field, with an override
+cap of 20,000 characters per prompt.
+
+The categorizer and merchant detector ship three built-in variants: a detailed
+one for OpenAI, a terse one for smaller models on a custom OpenAI-compatible
+endpoint (`OPENAI_URI_BASE` set), and Anthropic's own. An override replaces
+whichever one runs, and each field opens with the variant your models receive.
+The built-in prompts live in `app/prompts/`, one folder per variant.
+
+Overriding the chat prompt gives up some prompt caching. The static half is
+byte-stable so providers discount the repeated prefix; a family that overrides it
+gets its own prefix, which no longer shares a cache entry with other families on
+the same API key. The first request after each edit also pays full price. The
+result is a small, temporary increase in cost.
+
+Evals always score the default. `Eval::Runners::ChatRunner` reads
+`STATIC_INSTRUCTIONS` directly, which keeps eval scores reproducible. Editing a
+family's prompt does not change them.
+
+Custom OpenAI-compatible endpoints need a little more care. The categorizer and
+merchant parsers look for a `{"categorizations": [...]}` or `{"merchants": [...]}`
+wrapper key, but Sure also asks for that key in a per-request message your
+override does not replace, so rewording or dropping the example JSON is safe on
+its own. Parsing breaks when an override *contradicts* the output format:
+asking for reasoning before the answer, a different wrapper key, YAML, or tags
+around the result. Smaller local models tend to follow the system prompt over
+the per-request one. Because of that, the editor still warns when a custom
+OpenAI override drops the example JSON: the request-level fallback usually
+covers it, but the warning is a precaution for models that don't fall back
+that way.
+
+That risk applies to every mode except a strict schema the endpoint honors:
+`none` applies no constraint, `json_object` guarantees JSON but not the shape,
+and `auto` (the default) tries `strict`, then `json_object`, then `none`, moving
+on when the answer doesn't parse or more than half the results come back empty.
+Native OpenAI (strict schema) and Anthropic (native structured output) enforce
+the shape server-side. In `auto`, bill setup and PDF import ask an
+OpenAI-compatible server for `json_object`, then no format if it answers 400,
+as they did before; set `LLM_JSON_MODE=strict` to give them the strict schema
+too. Any other `LLM_JSON_MODE` applies to every feature.
+
+#### In code (the default every family starts from)
+
+1. Fork the repository
+2. Edit the `STATIC_INSTRUCTIONS` constant (keep customizations there so the
+   prompt stays cacheable; only put genuinely per-request data in the session
+   context builders)
+3. Rebuild and deploy
 
 ### Function Calling
 
@@ -1265,7 +1662,9 @@ Read and analysis:
 
 Write:
 - `update_transaction`, `update_budget`, `create_goal`
-- `create_tag` / `update_tag`, `create_category` / `update_category`
+- `unmatch_transfer` - Unlink a wrongly matched transfer
+- `update_transfer` - Count a transfer into an investment account as spending or as a plain transfer
+- `create_tag` / `update_tag`, `create_category` / `update_category` / `delete_category`
 
 Documents:
 - `import_bank_statement` - Import bank statement data
@@ -1275,7 +1674,99 @@ These are defined in `app/models/assistant/function/`. Preview tools
 (Statement Vault, `get_valuations`, `get_insights`) are listed in
 [mcp.md](mcp.md#preview-tools).
 
+### PDF import
+
+Sure reads an uploaded PDF in one of four ways, then checks what the model returned:
+
+| Way | When | Sent to the provider |
+|---|---|---|
+| **PDF** | The model reads PDFs natively (Anthropic, OpenAI's own API) and the file is within the provider's inline limit: at most 100 pages, and 32 MiB on OpenAI or 23.25 MiB (24,379,392 bytes) on Anthropic, whose 32 MB request limit must also hold the file's base64 encoding | The PDF file itself |
+| **Text** | The PDF has a text layer | The text layer, a batch of pages at a time |
+| **Images** | The model reads images (OpenAI's vision models, Anthropic, and any custom OpenAI-compatible server) | Each page as a 150 dpi image at high detail |
+| **OCR** | An OCR model is set up (from the next config release; see below) | Each page as an image to the OCR model, then its transcription to the text model |
+
+- **PDF import runs only on a model with PDF support, as before:** OpenAI's vision models,
+  Claude, and a custom OpenAI-compatible server unless `OPENAI_SUPPORTS_PDF_PROCESSING=false`,
+  which turns PDF import off, text PDFs included.
+- **A custom server whose model takes no images needs no setting.** PDFs with a text layer import as
+  text. A scan is refused and fails with the reason. System health shows the PDF vision check as not
+  supported when it recognizes the refusal (llama.cpp's and Ollama's "image input is not supported"),
+  and as failing when the server words it differently. Set `OPENAI_SUPPORTS_PDF_PROCESSING=false`
+  only to turn PDF import off.
+- **Auto, the default, tries them in that order**, skipping a way the model can't do. A scan
+  with no text layer is never sent as empty text. The next statement for the same account and
+  model starts from the way that last passed.
+- **"Read as"** on the upload form, and on the chat tool, picks one way. A way the model can't do
+  is greyed out with the reason. An import can be **read again** another way before anything is
+  published.
+- **Pages are batched, not capped at five.** Transaction extraction can batch pages across a long
+  statement once the document has been classified as a statement, so a long statement costs more
+  requests, and a scan costs more image tokens than it did at the old low detail. Classification
+  reads at most three batches before giving up, so a document it doesn't recognize as a statement
+  may not have every page read.
+- **Checks.** Every statement extraction is checked without knowing the answer: the opening
+  balance plus every row makes the closing balance (using the balances printed in the text when
+  they're found, or those the model reported for an image-only scan). Amount and date checks run
+  only when source text is available — a text layer or an OCR transcription — so every amount
+  appears in that text and most dates match the date printed next to their amount. When Auto's
+  extraction fails, it tries the next way. If none passes, the best one is kept and flagged: the
+  import shows which checks failed, and publishing asks for confirmation. The date check is a
+  heuristic tuned on two statements.
+- **Pages are rendered by `pdftoppm`** (poppler-utils, in the Docker image) in a child process
+  with an empty environment, a 30-second timeout, CPU and memory limits, and a page range; a page
+  over 25 million pixels is refused. A missing `pdftoppm` shows as such on the AI status page.
+- **OpenAI-compatible servers never get the PDF file itself**: llama.cpp and Gemini's compatible
+  API refuse it, and OpenRouter charges to parse it.
+
+**OCR.** OCR models (a local model such as Unlimited-OCR-2 on llama.cpp, read through chat with
+its own prompt, or Mistral and Cohere's OCR services) are supported in the code, but there is no
+setting for them yet: they become configurable with the AI settings tables. Until then "Read as:
+OCR" is greyed out, and a scan is read as images on a vision model. Cohere's OCR (`parse-v5.0`,
+one page image per request) has been tested live; Mistral's hasn't. A llama.cpp OCR model needs
+`--special` so its table tags reach Sure.
+
 ### Vector Store (Document Search)
+
+**Since the AI plumbing's documents release:**
+
+- When the backend asks Sure to embed, embeddings go through the same HTTP stack as every other
+  AI call (proxy, retries, usage rows on the usage page under `embed` and `search_documents`).
+  That's pgvector, whose column size comes from `EMBEDDING_DIMENSIONS`, as before. OpenAI's own
+  vector store embeds the files and the query on its side, so don't expect a `search_documents`
+  embedding usage row from that backend.
+- Searches drop matches scoring under 0.3, the default threshold, on OpenAI's vector store and
+  on pgvector. It's a score cutoff, not a guarantee: in the example measured on OpenAI's store it
+  removed the other statements a question about one statement used to get as context, but a
+  passage from another document can still score above it. **The threshold is calibrated on OpenAI's store** (a relevant hit scored 0.84, wrong ones
+  0.14–0.17). pgvector's scores depend on the embedding model: in testing, unrelated text scored
+  0.47 on Gemini's `gemini-embedding-001` and 0.77 on `granite-embedding-small-english-r2`, so
+  0.3 rarely filters there. **From a later release the threshold is a setting per embedding
+  model**, for both stores, with 0.3 as the default.
+- **Embedding dimensions must still match the chunks table.** Sure doesn't ask the model for a
+  size (some models refuse it). A model that returns a different size fails clearly
+  (`expected 1024 dimensions, got 3072` in the debug log) and nothing is stored. Resolving a
+  model whose size doesn't match the database comes in a later release; until then, see
+  [Troubleshooting pgvector and embeddings](#troubleshooting-pgvector-and-embeddings) below.
+- **A custom OpenAI-compatible server (`OPENAI_URI_BASE` with a token) no longer gets OpenAI's
+  vector store by default.** If your proxy serves OpenAI's Files and Vector Stores APIs and you use
+  document search through it, set `VECTOR_STORE_PROVIDER=openai` when you upgrade. Without it,
+  uploads aren't indexed, searches find nothing, and deleting a family can't delete its store.
+- **OpenAI vector store:** documents show *processing* until OpenAI has indexed them, and
+  *unreadable* when the index is empty (a scan: OpenAI's file search reads text layers only).
+  Removing a document deletes its file from OpenAI's Files API; if that fails, the local row and
+  the store attachment are kept, so retrying the removal can find and delete the file. Deleting a
+  family removes its store on a best-effort basis: the adapter keeps the store and its attachments
+  when any file deletion fails, but the family's store id is gone, so there is no later retry.
+  **Files left behind by a family deletion, or documents removed before this release, can't be
+  traced to a row and stay in your OpenAI account**: check the cleanup warnings, then list them in
+  OpenAI's dashboard (Storage → Files, purpose `assistants`). Delete only files you can confirm
+  nothing uses any more: an unfamiliar name doesn't make a file an orphan, as it may belong to a
+  current Sure document or another app. When you can't tell, leave it.
+- New statements uploaded directly to the vault are indexed for search only if the uploader's AI
+  switch is on (checked again when the indexing job runs). Indexing triggered by an explicit PDF
+  import doesn't depend on that switch, and jobs queued before this check was added have no
+  uploader to recheck.
+
 
 Sure's AI assistant can search documents that have been uploaded to a family's vault. Under the hood, documents are indexed in a **vector store** so the assistant can retrieve relevant passages when answering questions (Retrieval-Augmented Generation).
 
@@ -1297,7 +1788,7 @@ Sure's AI assistant can search documents that have been uploaded to a family's v
 
 ##### OpenAI (Default)
 
-No extra configuration is needed. If you already have `OPENAI_ACCESS_TOKEN` set for the AI assistant, document search works automatically. OpenAI manages chunking, embedding, and retrieval.
+No extra configuration is needed. If you already have `OPENAI_ACCESS_TOKEN` set for the AI assistant, document search works automatically. OpenAI manages chunking, embedding, and retrieval. With a custom `OPENAI_URI_BASE`, set `VECTOR_STORE_PROVIDER=openai` too, and only if that server serves OpenAI's Files and Vector Stores APIs.
 
 ```bash
 # Already set for AI chat - document search uses the same token
@@ -1309,7 +1800,7 @@ OPENAI_ACCESS_TOKEN=sk-proj-...
 Use PostgreSQL's pgvector extension for fully local document search. All data stays on your infrastructure.
 
 **Requirements:**
-- Use the `pgvector/pgvector:pg16-trixie` Docker image instead of `postgres:16` (drop-in replacement)
+- Use the `pgvector/pgvector:pg18-trixie` Docker image instead of `postgres:18` (drop-in replacement: both are PostgreSQL 18 images and share the `/var/lib/postgresql` volume layout; to move an existing PostgreSQL 16 database, see [PostgreSQL major version upgrades](docker.md#postgresql-major-version-upgrades))
 - An embedding model served via an OpenAI-compatible `/v1/embeddings` endpoint (e.g. Ollama with `mxbai-embed-large`)
 - Run the migration with `VECTOR_STORE_PROVIDER=pgvector` to create the `vector_store_chunks` table
 
@@ -1320,9 +1811,18 @@ VECTOR_STORE_PROVIDER=pgvector
 # Embedding model configuration
 EMBEDDING_MODEL=mxbai-embed-large         # Default: mxbai-embed-large
 EMBEDDING_DIMENSIONS=1024                 # Default: 1024 (must match your model)
-EMBEDDING_URI_BASE=http://ollama:11434/v1 # Falls back to OPENAI_URI_BASE if not set
-EMBEDDING_ACCESS_TOKEN=                   # Falls back to OPENAI_ACCESS_TOKEN if not set
+EMBEDDING_URI_BASE=http://ollama:11434/v1 # Falls back to the OpenAI API Base URL (ENV or Settings) if not set
+EMBEDDING_ACCESS_TOKEN=                   # Falls back to OPENAI_ACCESS_TOKEN, or to the token saved in Settings for the OpenAI URL
 ```
+
+The fallbacks include values saved in **Settings** → **Self-Hosting**. Before this release they
+read only `OPENAI_URI_BASE` and `OPENAI_ACCESS_TOKEN` from the environment, so an install that set
+its OpenAI endpoint in Settings sent embeddings to `https://api.openai.com/v1/` without a key. The
+access token saved in Settings is sent only to the OpenAI URL it was saved with: a separate
+`EMBEDDING_URI_BASE` that needs a key needs `EMBEDDING_ACCESS_TOKEN`. `OPENAI_ACCESS_TOKEN` set in
+the environment still goes to a separate `EMBEDDING_URI_BASE` when `EMBEDDING_ACCESS_TOKEN` is
+empty, as it did before this release. An inherited OpenAI URL without a version, such as
+`https://gateway.example`, gets `/v1` as it does for chat.
 
 Sure enables the `vector` extension when it first provisions the chunks table,
 provided the database user has permission. If the AI status page reports that
@@ -1403,11 +1903,14 @@ volumes:
 #### Verifying the Configuration
 
 Super admins can open **System health → AI status** at
-`/admin/system_health?tab=ai`. Opening that URL runs bounded, non-destructive
-live checks against the effective configuration:
+`/admin/system_health?tab=ai`. The tab shows the results of bounded,
+non-destructive live checks against the effective configuration:
 
 - OpenAI-compatible and Anthropic providers must return the configured model
   from their models API.
+- The configured model must complete one trivial function call, sent the way
+  the assistant sends its own tools. A model that serves plain chat but rejects
+  or ignores the `tools` parameter cannot answer questions about your data.
 - The hosted OpenAI vector-store adapter must answer a list request without
   creating or changing a store.
 - The pgvector adapter must have its extension enabled, its chunks table
@@ -1416,17 +1919,120 @@ live checks against the effective configuration:
   returned vector must match `EMBEDDING_DIMENSIONS`. The test vector is not
   stored.
 
+The checks run in a Sidekiq worker, where AI work runs, never in the web
+request: opening the tab makes no AI request. **Run checks again** queues them
+(`Ai::ProbeJob`, on the `ai_background` queue), and the tab reloads
+with the results when the worker finishes. A click while a run is queued
+queues another; running the checks twice is harmless. So the checks need a
+worker running the AI capsule (`RAILS_AI_MAX_THREADS` of at least 1); with
+none, the tab says the worker appears to be down. The automatic reload needs
+Action Cable on Redis; in development, reload the tab to see the results.
+
 When `OPENAI_URI_BASE` points outside OpenAI's hosted API, the page labels the
 selected provider **OpenAI-compatible** and identifies a known effective
 provider from the endpoint (for example Ollama, OpenRouter, Together, Kilo, or
 Cloudflare Workers AI/AI Gateway). Unrecognized services are shown as **Custom
 endpoint**.
 
-Results are cached for 60 seconds by default. **Run checks again** bypasses the
-cache. Set `AI_HEALTH_PROBE_TIMEOUT` to change the default five-second request
-timeout and `AI_HEALTH_PROBE_CACHE_TTL` to change the cache duration. Failed
-checks are written as system-wide entries in **Settings → Debug logs** and to
+Each result shows how long ago it was checked, and is kept for 60 seconds by
+default from the end of the run; after that the tab shows it as not checked until the checks run again.
+Set `AI_HEALTH_PROBE_CACHE_TTL` to keep results longer, and
+`AI_HEALTH_PROBE_TIMEOUT` to change the default five-second request timeout.
+Five seconds is too short for a model running on CPU, such as llama.cpp without
+a GPU: the function-calling check can take 20 seconds there and shows as a
+timeout, so set `AI_HEALTH_PROBE_TIMEOUT=60` or more. The PDF checks give the
+model the same output limit an import does (`LLM_MAX_RESPONSE_TOKENS`, or
+`ANTHROPIC_MAX_TOKENS`), so a reasoning model has room to answer. Failed checks
+are written as system-wide entries in **Settings → Debug logs** and to
 `Rails.logger`; endpoints are redacted and credentials are never included.
+
+The results are kept in Sidekiq's Redis, which the web and worker processes
+share on every install, so the tab shows them however `Rails.cache` is set up.
+
+#### Which Worker Ran the Checks
+
+A worker can differ from `web` in network access, DNS, proxy rules, or even
+which credentials it loaded, especially in Kubernetes deployments using
+workload-specific overrides or a Secret updated without a pod restart. Each
+run of the checks records the worker process that ran them, and the tab lists
+it: its process identity, when it checked, whether its effective
+configuration matches what `web` resolved, and the probe outcomes. A
+configuration that differs from `web` also means the tab's results, which are
+looked up by `web`'s configuration, show as not checked.
+
+A few things this does and doesn't prove:
+
+- **One run checks one worker.** Sidekiq doesn't broadcast a job to every
+  process, so a passing result confirms the process named on it is healthy —
+  not your whole fleet. With multiple worker replicas, run the checks again
+  to sample another; only the 5 most recently checked-in distinct processes
+  are kept (`WorkerAiHealth::MAX_RESULTS`) — a 6th eviction can push out an
+  older entry before its own `WorkerAiHealth::RETENTION` (15 minutes) is up —
+  and a result older than `WorkerAiHealth::STALE_AFTER` displays as **Stale**
+  rather than pass/fail.
+- **Which settings need a restart depends on how they're set.** Provider,
+  model, and API-key settings changed in **Settings → Self-Hosting** are
+  stored in the database and take effect automatically for the next request
+  or queued job on both `web` and `worker` — no restart needed. Embedding
+  configuration, and anything only set through an environment variable, is
+  fixed when each container starts; changing it requires restarting or
+  recreating **both** `web` and `worker`. The AI status tab labels this
+  distinction next to the worker results.
+
+#### Troubleshooting Pgvector and Embeddings
+
+The AI status page reports separate failures for the PostgreSQL storage check
+and the embedding endpoint check.
+
+If PostgreSQL reports that the `vector` extension is not enabled, make sure the
+database image includes pgvector, then enable the extension as a database owner
+or superuser:
+
+```bash
+sudo -u postgres psql -d sure_production -c "CREATE EXTENSION IF NOT EXISTS vector;"
+```
+
+If `vector_store_chunks` is missing, confirm the migration state and re-run the
+conditional vector-store migration with the pgvector provider selected:
+
+```bash
+RAILS_ENV=production bundle exec rails db:migrate:status
+VECTOR_STORE_PROVIDER=pgvector RAILS_ENV=production bundle exec rails db:migrate:redo VERSION=<migration_version>
+```
+
+If the embedding check reports a dimensions mismatch, align
+`EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` with the embedding provider's
+documented vector size. For example, `gemini-embedding-2-preview` returns 3072
+dimensions by default, so a matching configuration is:
+
+```bash
+EMBEDDING_MODEL=gemini-embedding-2-preview
+EMBEDDING_DIMENSIONS=3072
+```
+
+Changing only `EMBEDDING_DIMENSIONS` does not reshape an existing pgvector
+column. If `vector_store_chunks` was already created with a different size,
+back up the database and source documents, remove the indexed documents from
+Sure, then alter or recreate the `embedding` column/table before uploading the
+documents again. Dropping the empty chunks table lets Sure recreate it with the
+new vector size:
+
+```bash
+docker compose -f compose.example.ai.yml exec web bin/rails runner \
+  'ActiveRecord::Base.connection_pool.with_connection { |connection| connection.drop_table(VectorStore::Pgvector::TABLE_NAME, if_exists: true) }'
+```
+
+Restart Sure after changing environment values so the new settings are present
+in both web and worker processes. If the embedding live check times out, raise
+the health-check probe timeout in the service environment:
+
+```bash
+AI_HEALTH_PROBE_TIMEOUT=180
+```
+
+If normal AI chat calls also time out, raise `OPENAI_REQUEST_TIMEOUT`
+separately; it controls OpenAI-compatible LLM requests, not the health-check
+probe budget.
 
 You can also check the adapter from the Rails console:
 
@@ -1471,6 +2077,29 @@ throttle('chats/create', limit: 10, period: 1.minute) do |req|
 end
 ```
 
+## External chat assistant
+
+The External assistant delegates chat to a remote OpenAI-compatible agent gateway. It is separate from the Builtin LLM provider described above.
+
+Configure it in **Settings → Self-Hosting → AI Assistant**, or with:
+
+```bash
+ASSISTANT_TYPE=external
+EXTERNAL_ASSISTANT_URL=https://your-agent-host/v1/chat/completions
+EXTERNAL_ASSISTANT_TOKEN=your-gateway-token # pipelock:ignore
+EXTERNAL_ASSISTANT_MODEL=openclaw/main
+```
+
+Configuration behavior:
+
+- `EXTERNAL_ASSISTANT_URL` is the full chat-completions endpoint. Sure sends requests to this URL verbatim; it does not append `/v1/chat/completions`.
+- The Settings form requires an agent selection. After the URL and token are saved, Sure requests the sibling `/v1/models` endpoint and shows the returned entries as agent choices. If you change the endpoint or token and the previously selected agent is not offered there, Sure saves the new connection and asks you to pick an agent again.
+- The selected value is sent as the OpenAI-compatible `model` routing value, such as `openclaw/main`. This selects an external agent. It does not select or change the LLM configured behind that agent.
+- The gateway must return standard streaming chat-completion events (`choices[0].delta.content`) followed by `data: [DONE]`.
+- An authentication, endpoint, or agent-selection failure comes from the external gateway. Check the gateway's response and logs when Sure reports an HTTP error.
+
+Upgrading: deployments that set only the URL and token keep working. When no agent is selected, Sure uses `openclaw/main`, which matches the previous implicit `main` agent. `EXTERNAL_ASSISTANT_AGENT_ID` is still read for existing deployments and maps to `openclaw/<id>` until an agent is selected. Once a model is selected in Settings or with `EXTERNAL_ASSISTANT_MODEL`, the agent routing header always follows that model. New configurations should use `EXTERNAL_ASSISTANT_MODEL`.
+
 ## Resources
 
 - [OpenAI Documentation](https://platform.openai.com/docs)
@@ -1492,4 +2121,4 @@ For issues with AI features:
 
 ---
 
-**Last Updated:** August 2026
+**Last Updated:** September 2026
