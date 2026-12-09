@@ -1599,6 +1599,24 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_operator transaction_lock, :<, entry_write
   end
 
+  test "create and update refuse an explicitly blank currency" do
+    assert_no_difference "Entry.count" do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Blank code", amount: 5, date: Date.current, currency: " ", nature: "expense" } },
+           headers: api_headers(@api_key)
+    end
+    assert_response :unprocessable_entity
+    assert_equal "Currency can't be blank", JSON.parse(response.body)["message"]
+
+    entry = create_transaction(account: @account, amount: 25, currency: "EUR", name: "Kept")
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { currency: " ", name: "Renamed" } },
+          headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_equal "Currency can't be blank", JSON.parse(response.body)["message"]
+    assert_equal [ "EUR", "Kept" ], entry.reload.attributes.values_at("currency", "name")
+  end
+
   test "should protect transaction from provider sync when updated with user_modified true" do
     update_params = {
       transaction: {

@@ -11248,8 +11248,8 @@ paths:
                     currency:
                       type: string
                       description: Currency code Sure supports (ISO 4217, or a crypto
-                        code such as BTC), case-insensitive (defaults to family currency).
-                        An unknown code returns 422.
+                        code such as BTC), case-insensitive. Defaults to the family
+                        currency when omitted. A blank or unknown code returns 422.
                     category_id:
                       type: string
                       format: uuid
@@ -11390,8 +11390,9 @@ paths:
                       type: string
                       description: Currency code Sure supports (ISO 4217, or a crypto
                         code such as BTC), case-insensitive. The amount is kept as
-                        stored, only its currency changes. An unknown code returns
-                        422, as does a change on a split parent or a transfer leg.
+                        stored, only its currency changes, and a custom exchange rate
+                        is cleared. A blank or unknown code returns 422, as does a
+                        change on a split parent or a transfer leg.
                     category_id:
                       type: string
                       format: uuid

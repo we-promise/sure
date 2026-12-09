@@ -104,6 +104,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     return render_validation_error("Unknown tag id") if unknown_tag_ids?
     return render_validation_error("Unknown category id") if unknown_category_id?
     return render_validation_error("Unknown merchant id") if unknown_merchant_id?
+    return render_blank_currency if blank_currency?
     return render_unknown_currency if unknown_currency?
 
     @entry = account.entries.new(entry_params_for_create)
@@ -149,6 +150,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
+    return render_blank_currency if blank_currency?
     return render_unknown_currency if unknown_currency?
 
     return render_split_parent_change if split_parent_change?
@@ -473,6 +475,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       code.to_s.strip.upcase.presence
     end
 
+    # Only an omitted currency defaults (on create) or stays (on update).
+    def blank_currency?
+      params[:transaction].key?(:currency) && requested_currency.nil?
+    end
+
     # Entry does not check the code, and one Money does not know would be
     # stored and then fail every read of the transaction's amount.
     def unknown_currency?
@@ -491,6 +498,10 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
     def render_split_parent_change
       render_validation_error("Split parent amount, currency, date, and type cannot be changed directly. Use the split editor.")
+    end
+
+    def render_blank_currency
+      render_validation_error("Currency can't be blank")
     end
 
     def render_unknown_currency
