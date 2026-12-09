@@ -33,6 +33,15 @@ class Provider::Tapline < Provider
 
   UNIT_PATTERN = /(?:#|\b(?:apt|apartment|unit|ste|suite)\b\.?)\s*([a-z0-9-]+)\s*\z/i
 
+  # USPS abbreviations, so "Taylor Street" and Zillow's "Taylor St" match.
+  STREET_WORD_ABBREVIATIONS = {
+    "street" => "st", "avenue" => "ave", "boulevard" => "blvd", "drive" => "dr", "road" => "rd",
+    "lane" => "ln", "court" => "ct", "place" => "pl", "terrace" => "ter", "circle" => "cir",
+    "parkway" => "pkwy", "highway" => "hwy", "square" => "sq", "trail" => "trl",
+    "north" => "n", "south" => "s", "east" => "e", "west" => "w",
+    "northeast" => "ne", "northwest" => "nw", "southeast" => "se", "southwest" => "sw"
+  }.freeze
+
   def self.provides_valuation_history?
     true
   end
@@ -87,16 +96,22 @@ class Provider::Tapline < Provider
       match["zpid"]
     end
 
-    # Suggestions are fuzzy, so a neighbouring house, the same street in
-    # another ZIP, or another unit in the same building must not be taken
-    # as the user's home.
+    # Suggestions are fuzzy, so a neighbouring house, another street with the
+    # same house number, the same street in another ZIP, or another unit in
+    # the same building must not be taken as the user's home.
     def location_match?(suggestion, line1:, postal_code:)
       entered_house = line1.to_s[/\A\s*(\d+)/, 1]
+      entered_street = line1.to_s.sub(UNIT_PATTERN, "").sub(/\A\s*\d+/, "")
       entered_zip = postal_code.to_s.strip[/\A(\d{5})(?:-\d{4})?\z/, 1]
 
       entered_house.present? && suggestion["streetNumber"].to_s == entered_house &&
+        normalize_street(entered_street).present? && normalize_street(suggestion["streetName"]) == normalize_street(entered_street) &&
         entered_zip.present? && suggestion["zipCode"].to_s == entered_zip &&
         suggestion["unitNumber"].to_s.upcase == line1.to_s[UNIT_PATTERN, 1].to_s.upcase
+    end
+
+    def normalize_street(street)
+      street.to_s.downcase.delete(".,").split.map { |word| STREET_WORD_ABBREVIATIONS.fetch(word, word) }
     end
 
     def fetch_zestimate_history(zpid)
@@ -112,7 +127,7 @@ class Provider::Tapline < Provider
         next unless point["y"].to_d.positive?
 
         [ Time.at(point["x"].to_i / 1000).utc.to_date, BigDecimal(point["y"].to_s) ]
-      end.presence
+      end.sort_by(&:first).presence
     end
 
     # Zillow gives the Zestimate range as percentages below and above it.

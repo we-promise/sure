@@ -77,7 +77,7 @@ class Provider::TaplineTest < ActiveSupport::TestCase
     assert_not_requested :get, HISTORY_URL
   end
 
-  test "returns ten years of monthly Zestimates from the home's own series when asked" do
+  test "returns ten years of monthly Zestimates from the home's own series, oldest first, when asked" do
     stub_locations(suggestion)
     stub_request(:get, HOME_URL).to_return(status: 200, body: home)
     history = stub_request(:get, HISTORY_URL)
@@ -89,9 +89,9 @@ class Provider::TaplineTest < ActiveSupport::TestCase
         "zpid" => "15067360", "metric" => "zestimate", "period" => "ten_years",
         "series" => [
           { "name" => "This home", "points" => [
-            { "x" => 1_483_142_400_000, "y" => 1_010_407 },
+            { "x" => 1_764_460_800_000, "y" => 1_119_500 },
             { "x" => 1_485_820_800_000, "y" => 0 },
-            { "x" => 1_764_460_800_000, "y" => 1_119_500 }
+            { "x" => 1_483_142_400_000, "y" => 1_010_407 }
           ] },
           { "name" => "Sale", "points" => [ { "x" => 1_500_000_000_000, "y" => 900_000 } ] }
         ]
@@ -126,9 +126,10 @@ class Provider::TaplineTest < ActiveSupport::TestCase
     assert_requested home_request
   end
 
-  test "rejects a suggestion with a different house number, unit or ZIP" do
+  test "rejects a suggestion with a different house number, street, unit or ZIP" do
     [
       { "streetNumber" => "1428" },
+      { "streetName" => "Mason St" },
       { "unitNumber" => "1" },
       { "zipCode" => "94109" }
     ].each do |overrides|
@@ -140,6 +141,15 @@ class Provider::TaplineTest < ActiveSupport::TestCase
       assert_equal I18n.t("providers.tapline.errors.location_mismatch"), response.error.message
     end
     assert_not_requested :get, HOME_URL
+  end
+
+  test "matches a street name written out in full against Zillow's abbreviation" do
+    stub_request(:get, LOCATIONS_URL)
+      .with(query: hash_including("query" => "1426 Taylor Street Apt. 2, San Francisco, CA, 94133"))
+      .to_return(status: 200, body: { "items" => [ suggestion ] }.to_json)
+    stub_request(:get, HOME_URL).to_return(status: 200, body: home)
+
+    assert fetch_taylor_st(line1: "1426 Taylor Street Apt. 2").success?
   end
 
   test "refuses a lookup entered without a ZIP code" do
