@@ -85,7 +85,7 @@ class MediolanumImport < Import
   end
 
   def required_column_keys
-    %i[date amount]
+    %i[date amount name]
   end
 
   def column_keys
@@ -98,6 +98,7 @@ class MediolanumImport < Import
     case key
     when :date then DATE_HEADERS
     when :amount then MONEY_HEADERS
+    when :name then DESC_HEADERS
     else []
     end
   end
@@ -176,10 +177,10 @@ class MediolanumImport < Import
           [ credit.abs, credit_raw ]
         elsif debit && !debit.zero?
           [ -debit.abs, debit_raw ]
-        elsif credit_raw.present? || debit_raw.present?
-          [ nil, credit_raw.presence || debit_raw ]
         else
-          [ nil, "" ]
+          # Prefer an unparseable nonblank cell for Clean; skip true zeros.
+          malformed = [ debit_raw, credit_raw ].find { |raw| raw.present? && bank_amount(raw).nil? }
+          [ nil, malformed.to_s ]
         end
       end
     end

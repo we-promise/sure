@@ -102,7 +102,7 @@ class RevolutImport < Import
   end
 
   def required_column_keys
-    %i[date amount]
+    %i[date amount name]
   end
 
   def column_keys
@@ -115,6 +115,7 @@ class RevolutImport < Import
     case key
     when :date then DATE_HEADERS
     when :amount then AMOUNT_HEADERS
+    when :name then DESC_HEADERS
     else []
     end
   end

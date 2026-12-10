@@ -72,6 +72,24 @@ class RevolutImportTest < ActiveSupport::TestCase
     assert_equal 1, import.rows.count
   end
 
+  test "preset does not overwrite an explicitly supplied separator" do
+    csv = [
+      "Type;Product;Completed Date;Description;Amount;Currency;State;\"Extra,,,,,,,,\"",
+      "Card;Current;2026-08-01;Coffee;-3.50;EUR;COMPLETED;x"
+    ].join("\n")
+
+    import = @family.imports.create!(
+      type: "RevolutImport",
+      col_sep: ";",
+      raw_file_str: csv
+    )
+
+    import.preset_for_uploaded_csv
+    assert_equal ";", import.col_sep
+    import.generate_rows_from_csv
+    assert_equal 1, import.rows.count
+  end
+
   test "keeps malformed amount rows for clean validation" do
     import = revolut_import(<<~CSV)
       Type,Product,Completed Date,Description,Amount,Currency,State

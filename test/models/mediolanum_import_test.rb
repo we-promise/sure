@@ -94,6 +94,23 @@ class MediolanumImportTest < ActiveSupport::TestCase
     assert rows.second.valid?
   end
 
+  test "keeps malformed debit when the credit cell is numeric zero" do
+    csv = <<~CSV
+      Operazione;Descrizione;Uscite;Entrate
+      31/07/2026;BAD DEBIT;not-a-number;0
+      31/07/2026;GOOD;;10,00
+    CSV
+
+    import = mediolanum_import(csv)
+    import.generate_rows_from_csv
+
+    rows = import.rows.order(:source_row_number)
+    assert_equal 2, rows.size
+    assert_equal "not-a-number", rows.first.amount
+    assert_not rows.first.valid?
+    assert rows.second.valid?
+  end
+
   test "publish uses mapped account currency instead of family default" do
     account = accounts(:depository)
     account.update!(currency: "EUR")
