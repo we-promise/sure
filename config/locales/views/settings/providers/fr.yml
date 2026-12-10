@@ -252,9 +252,13 @@ fr:
         etherscan_api_key_placeholder: Collez une clé d'API Etherscan
         etherscan_hint: La lecture d'Ethereum fonctionne sans clé. Ajouter une clé Etherscan ne fait qu'augmenter la limite de débit pour Ethereum.
         keep_etherscan_api_key: Laissez vide pour conserver la clé existante
+        keep_nodereal_api_key: Laissez vide pour conserver la clé existante
         keyless_body: Sure ne lit que des données publiques de la chaîne. Aucune clé, phrase de récupération ni signature n'est en jeu, et rien ne peut être dépensé.
         keyless_title: Lecture seule, aucune clé requise
         manage_wallets: Gérer les portefeuilles
+        nodereal_api_key_label: Clé d'API NodeReal (BNB Smart Chain)
+        nodereal_api_key_placeholder: Collez une clé d'API NodeReal
+        nodereal_hint: "BNB Smart Chain n'a pas d'explorateur public sans clé : elle est lue via NodeReal. Créez une clé d'API MegaNode gratuite sur nodereal.io et collez-la ici pour suivre des portefeuilles BNB Smart Chain."
         save: Enregistrer
         sync_start_date_hint: Les transferts antérieurs à cette date sont ignorés. Laissez vide pour importer tout ce que l'explorateur remonte.
         sync_start_date_label: Ignorer les transferts avant le
