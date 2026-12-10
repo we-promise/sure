@@ -783,13 +783,29 @@ class User < ApplicationRecord
     order.is_a?(Hash) ? order : {}
   end
 
-  # Stores a new order for some or all accounts of one account group. The
-  # given accounts take the positions they already hold in the group's
-  # current order (saved order first, then the rest by name, as displayed),
-  # so a subgroup can be reordered on its own without moving the others.
-  # Ids the user cannot access are dropped so the stored preference never
-  # references foreign accounts.
+  # Stores the order of one account group. Ids the user cannot access are
+  # dropped so the stored preference never references foreign accounts.
   def update_manual_account_order(group_key, account_ids)
+    group_key = group_key.to_s
+    return false unless Accountable::TYPES.map(&:underscore).include?(group_key)
+    return false unless account_ids.is_a?(Array)
+
+    requested_ids = account_ids.map(&:to_s).uniq.first(MANUAL_ACCOUNT_ORDER_LIMIT)
+    accessible_ids = accessible_accounts.where(id: requested_ids, accountable_type: group_key.camelize).pluck(:id).to_set
+    ordered_ids = requested_ids.select { |id| accessible_ids.include?(id) }
+
+    with_locked_preferences do |prefs|
+      prefs["manual_account_order"] = manual_account_order.merge(group_key => ordered_ids)
+    end
+  end
+
+  # Stores a new order for the accounts of one sidebar subgroup (see
+  # AccountGrouping) of an account group. The given accounts take the
+  # positions they already hold in the group's manual order, as AccountOrder
+  # lists it for the sidebar, so a subgroup is reordered without moving the
+  # accounts of the other subgroups or dropping their saved positions. Ids
+  # the user cannot access are dropped.
+  def update_manual_subgroup_account_order(group_key, account_ids)
     group_key = group_key.to_s
     return false unless Accountable::TYPES.map(&:underscore).include?(group_key)
     return false unless account_ids.is_a?(Array)
@@ -797,10 +813,8 @@ class User < ApplicationRecord
     requested_ids = account_ids.map(&:to_s).uniq.first(MANUAL_ACCOUNT_ORDER_LIMIT)
 
     with_locked_preferences do |prefs|
-      group_ids = accessible_accounts.where(accountable_type: group_key.camelize).pluck(:id, :name)
-        .sort_by { |id, name| [ name.to_s.downcase, id.to_s ] }.map(&:first)
-      saved_ids = Array(manual_account_order[group_key]) & group_ids
-      current_ids = saved_ids + (group_ids - saved_ids)
+      group_accounts = accessible_accounts.where(accountable_type: group_key.camelize).select(:id, :name, :accountable_type).to_a
+      current_ids = AccountOrder.new("manual").sort(group_accounts, manual_order: manual_account_order).map(&:id)
 
       moved_ids = requested_ids & current_ids
       moved_set = moved_ids.to_set

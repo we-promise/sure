@@ -249,8 +249,16 @@ class AccountsController < ApplicationController
   end
 
   # Saves the drag-and-drop order of one account group for the current user.
+  # A sidebar subgroup sends only its own accounts, which move among the
+  # positions they hold so the other subgroups keep their order.
   def reorder
-    if Current.user.update_manual_account_order(params[:group], params[:account_ids])
+    saved = if params[:subgroup].present?
+      Current.user.update_manual_subgroup_account_order(params[:group], params[:account_ids])
+    else
+      Current.user.update_manual_account_order(params[:group], params[:account_ids])
+    end
+
+    if saved
       head :ok
     else
       head :unprocessable_entity

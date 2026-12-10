@@ -2579,7 +2579,19 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     patch reorder_accounts_url, params: { group: "depository", account_ids: [ foreign.id, @account.id ] }, as: :json
 
     assert_response :success
-    assert_not_includes @user.reload.manual_account_order["depository"], foreign.id
+    assert_equal [ @account.id ], @user.reload.manual_account_order["depository"]
+  end
+
+  test "reorder of a sidebar subgroup keeps the other accounts' positions" do
+    first = @user.family.accounts.create!(name: "A first", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
+    last = @user.family.accounts.create!(name: "Z last", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
+    @user.update_manual_account_order("depository", [ first.id, @account.id, accounts(:connected).id, last.id ])
+
+    # The sortable list of one subgroup sends only that subgroup's accounts.
+    patch reorder_accounts_url(group: "depository", subgroup: "subgroup-token"), params: { account_ids: [ last.id, first.id ] }, as: :json
+
+    assert_response :success
+    assert_equal [ last.id, @account.id, accounts(:connected).id, first.id ], @user.reload.manual_account_order["depository"].first(4)
   end
 
   test "reorder rejects an unknown group" do
