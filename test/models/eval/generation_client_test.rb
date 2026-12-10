@@ -56,6 +56,16 @@ class Eval::GenerationClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "remembers the items a call never sent, when the endpoint failed part-way through the batch" do
+    result = Ai::Result.new(value: { merchants: [ { merchant_id: "1", business_url: "netflix.com" } ] }, remaining: [ { id: 2, name: "Lidl" } ])
+    Ai::Generations::EnhanceMerchants.any_instance.stubs(:call).returns(result)
+
+    response = @client.enhance_provider_merchants(merchants: [ { id: 1, name: "Netflix" }, { id: 2, name: "Lidl" } ])
+
+    assert_equal [ "1" ], response.data.map(&:merchant_id)
+    assert_equal [ "2" ], @client.unreached_ids
+  end
+
   private
     def eval_prompt = @client.ai_config(:enhance_merchants).routes_for(:enhance_merchants).first.prompt
 end

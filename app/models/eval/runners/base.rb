@@ -101,10 +101,17 @@ class Eval::Runners::Base
       { "error" => error.message, "error_class" => error.class.name }
     end
 
-    # The error of a sample the model gave no answer for, with how much of its batch was answered:
-    # none means the whole answer was unusable or empty, some means the model left this one out.
-    def no_answer_error(batch_samples, missing)
-      "no answer for this sample (the model answered #{batch_samples.size - missing.size} of #{batch_samples.size} in its batch)"
+    # Samples of a batch with no answer. Those the generation never sent are an outage
+    # (Eval::Outage::NotReached); the rest the model left out, and the error says how much of the
+    # batch it answered: none means the whole answer was unusable or empty.
+    def record_missing(batch_samples, missing, per_sample_latency)
+      unreached_ids = provider.respond_to?(:unreached_ids) ? provider.unreached_ids : []
+      unreached, unanswered = missing.partition { unreached_ids.include?(_1.id.to_s) }
+      record_batch_errors(unreached, Eval::Outage::NotReached.new, per_sample_latency) if unreached.any?
+      return if unanswered.empty?
+
+      answered = batch_samples.size - missing.size
+      record_batch_errors(unanswered, "no answer for this sample (the model answered #{answered} of #{batch_samples.size} in its batch)", per_sample_latency)
     end
 
     def log_progress(message)

@@ -81,6 +81,17 @@ class Eval::Runners::MerchantEnhancementRunnerTest < ActiveSupport::TestCase
     assert_equal 4, metrics["samples_errored"]
   end
 
+  test "samples the generation never sent are an outage, not the model's omissions" do
+    answer(@brand => "netflix.com")
+    Eval::GenerationClient.any_instance.stubs(:unreached_ids).returns([ @regional, @cautious, @person ].map { _1.id.to_s })
+
+    run = Eval::Runners::MerchantEnhancementRunner.new(@run).run
+
+    assert_equal "Eval::Outage::NotReached", result_for(@regional).metadata["error_class"]
+    assert_equal "no answer for this sample (the model answered 1 of 5 in its batch)", result_for(@local).actual_output["error"]
+    assert run.reload.failed?, "3 of 5 samples not reached is an outage"
+  end
+
   test "a failed call records every sample of the batch as errored" do
     Eval::GenerationClient.any_instance.stubs(:enhance_provider_merchants)
       .returns(provider_error_response(StandardError.new("quota exceeded")))

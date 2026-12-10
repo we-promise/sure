@@ -47,7 +47,7 @@ class Eval::Runners::MerchantEnhancementRunner < Eval::Runners::Base
       answers = enhancements.index_by { _1.merchant_id.to_s }
       # A sample the generation skipped has no answer: an error, not a null that could score as right.
       missing = batch_samples.reject { answers.key?(_1.id.to_s) }
-      record_batch_errors(missing, no_answer_error(batch_samples, missing), per_sample_latency) if missing.any?
+      record_missing(batch_samples, missing, per_sample_latency)
 
       (batch_samples - missing).each do |sample|
         raw_url = answers[sample.id.to_s].business_url

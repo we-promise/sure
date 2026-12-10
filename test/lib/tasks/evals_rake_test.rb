@@ -33,6 +33,16 @@ class EvalsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "an EVAL_BASELINE that isn't an accuracy stops the gate before it runs" do
+    finish_run_with(status: "completed", metrics: { "accuracy" => 90.0 })
+    Eval::Runners::MerchantEnhancementRunner.any_instance.expects(:run).never
+
+    with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_BASELINE" => "abc") do
+      _, err = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      assert_match "EVAL_BASELINE must be an accuracy from 0 to 100", err
+    end
+  end
+
   test "a run that measured an outage fails the regression gate as an infrastructure failure" do
     finish_run_with(status: "failed", metrics: { "accuracy" => 0.0 }, error_message: "Eval::Outage: 5 of 5 samples failed with an outage")
 

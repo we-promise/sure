@@ -1,10 +1,17 @@
 # What a finished run measured instead of the model, when more than half its samples failed with
 # an error that marks a route down in production (Ai::DownMarks::FAILOVER: a timeout, a 5xx or
-# 429, no connection, a bad key, no credit, a missing model) or found the feature unavailable.
+# 429, no connection, a bad key, no credit, a missing model), found the feature unavailable, or
+# was never sent because the endpoint failed part-way through its batch.
 # A model's wrong, unusable or missing answers are its accuracy, not an outage.
 class Eval::Outage < StandardError
   SHARE = 0.5
-  ERRORS = [ *Ai::DownMarks::FAILOVER, Ai::Error::Unavailable ].freeze
+
+  # A sample the generation never sent: the endpoint failed part-way through its batch.
+  class NotReached < StandardError
+    def initialize(message = "not reached: the endpoint failed part-way through the batch") = super
+  end
+
+  ERRORS = [ *Ai::DownMarks::FAILOVER, Ai::Error::Unavailable, NotReached ].freeze
 
   # Nil when the run measured the model.
   def self.of(eval_run)

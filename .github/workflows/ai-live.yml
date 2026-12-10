@@ -100,8 +100,9 @@ jobs:
           done
           echo "failed=${failed}" >> "$GITHUB_OUTPUT"
 
+      # A fork PR's token can't comment; its results stay in the job log.
       - name: Post the results
-        if: steps.evals.outcome == 'success'
+        if: steps.evals.outcome == 'success' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

@@ -30,24 +30,28 @@ class Eval::GenerationClient
     @endpoint, @model_name, @budget = endpoint, model, budget
   end
 
+  # The ids, as strings, of the items the last call never sent: the endpoint failed part-way
+  # through the batch (Ai::Result#remaining), so they have no answer through no fault of the model.
+  def unreached_ids = @unreached_ids.to_a
+
   # json_mode overrides every request's (the Langfuse runner forces strict on null-heavy batches).
   def auto_categorize(transactions:, user_categories:, json_mode: nil, **)
     respond(:categorize, json_mode) do
-      value = Ai::Generations::CategorizeTransactions.new(transactions:, categories: user_categories, family: nil).call!
+      value = generate(Ai::Generations::CategorizeTransactions.new(transactions:, categories: user_categories, family: nil))
       value[:categorizations].map { Categorization.new(**_1.slice(:transaction_id, :category_name, :confidence, :probabilities)) }
     end
   end
 
   def auto_detect_merchants(transactions:, user_merchants:, json_mode: nil, **)
     respond(:detect_merchants, json_mode) do
-      value = Ai::Generations::DetectMerchants.new(transactions:, merchants: user_merchants, family: nil).call!
+      value = generate(Ai::Generations::DetectMerchants.new(transactions:, merchants: user_merchants, family: nil))
       value[:merchants].map { DetectedMerchant.new(**_1.slice(:transaction_id, :business_name, :business_url)) }
     end
   end
 
   def enhance_provider_merchants(merchants:, json_mode: nil, **)
     respond(:enhance_merchants, json_mode) do
-      value = Ai::Generations::EnhanceMerchants.new(merchants:, family: nil).call!
+      value = generate(Ai::Generations::EnhanceMerchants.new(merchants:, family: nil))
       value[:merchants].map { EnhancedMerchant.new(**_1.slice(:merchant_id, :business_url)) }
     end
   end
@@ -94,7 +98,14 @@ class Eval::GenerationClient
   end
 
   private
+    def generate(generation)
+      result = generation.call
+      @unreached_ids = result.remaining_ids.map(&:to_s)
+      result.value!
+    end
+
     def respond(feature, json_mode)
+      @unreached_ids = []
       data = Ai::Capsule.outside { Ai::Config.with(ai_config(feature, json_mode:)) { yield } }
       Provider::Response.new(success?: true, data:, error: nil)
     rescue Ai::Error::Base => error

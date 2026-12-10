@@ -61,7 +61,7 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
     def record_batch_results(batch_samples, merchants_detected, per_sample_latency)
       # A sample the generation skipped has no answer: an error, not a null that could score as right.
       missing = batch_samples.reject { |sample| merchants_detected.any? { _1.transaction_id.to_s == sample.id.to_s } }
-      record_batch_errors(missing, no_answer_error(batch_samples, missing), per_sample_latency) if missing.any?
+      record_missing(batch_samples, missing, per_sample_latency)
 
       (batch_samples - missing).each do |sample|
         # Find the merchant detection result for this sample

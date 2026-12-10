@@ -423,10 +423,16 @@ namespace :evals do
       exit 0
     end
 
-    # EVAL_BASELINE, the accuracy the dataset's recording scores (CI starts with no runs), else the
+    # EVAL_BASELINE, an accuracy measured elsewhere (CI and a fresh database have no runs), else the
     # model's last completed run.
-    baseline_accuracy = ENV["EVAL_BASELINE"].presence&.to_f ||
-                        dataset.runs.completed.for_model(model).order(created_at: :desc).first&.metrics&.dig("accuracy")
+    baseline_accuracy =
+      if (raw_baseline = ENV["EVAL_BASELINE"].presence)
+        Float(raw_baseline, exception: false).tap do |value|
+          abort("EVAL_BASELINE must be an accuracy from 0 to 100, not #{raw_baseline.inspect}") unless value&.between?(0, 100)
+        end
+      else
+        dataset.runs.completed.for_model(model).order(created_at: :desc).first&.metrics&.dig("accuracy")
+      end
 
     # Run new evaluation
     eval_run = Eval::Run.create!(

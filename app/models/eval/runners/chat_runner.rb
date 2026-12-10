@@ -5,6 +5,10 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
   protected
 
     def process_samples
+      # Chat builds its own instructions (build_instructions), so a candidate prompt would score as
+      # the default one: stop before any sample rather than record that.
+      raise ArgumentError, "EVAL_PROMPT doesn't apply to chat evals" if ENV["EVAL_PROMPT"].present?
+
       all_samples = samples.to_a
       log_progress("Processing #{all_samples.size} chat samples")
 
