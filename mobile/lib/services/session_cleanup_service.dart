@@ -9,6 +9,7 @@ import '../providers/transaction_splits_provider.dart';
 import '../providers/transactions_provider.dart';
 import 'log_service.dart';
 import 'offline_storage_service.dart';
+import 'session_guard.dart';
 
 /// Clears data that belongs to the authenticated user while preserving
 /// device-level configuration such as the backend URL, theme, privacy mode,
@@ -23,7 +24,9 @@ class SessionCleanupService {
     required MerchantsProvider merchantsProvider,
     required TagsProvider tagsProvider,
     required TransactionSplitsProvider transactionSplitsProvider,
-  })  : _clearOfflineData = offlineStorage.clearAllData,
+    required SessionGuard sessionGuard,
+  })  : _invalidateSession = sessionGuard.invalidate,
+        _clearOfflineData = offlineStorage.clearAllData,
         _clearMemory = [
           accountsProvider.clearAccounts,
           transactionsProvider.clearSessionData,
@@ -37,17 +40,28 @@ class SessionCleanupService {
 
   @visibleForTesting
   SessionCleanupService.forTesting({
+    required VoidCallback invalidateSession,
     required Future<void> Function() clearOfflineData,
     required List<VoidCallback> clearMemory,
-  })  : _clearOfflineData = clearOfflineData,
+  })  : _invalidateSession = invalidateSession,
+        _clearOfflineData = clearOfflineData,
         _clearMemory = clearMemory;
 
+  final VoidCallback _invalidateSession;
   final Future<void> Function() _clearOfflineData;
   final List<VoidCallback> _clearMemory;
 
-  Future<void> clear() async {
+  Future<void> clear() => _clear(includeOfflineData: true);
+
+  Future<void> clearMemory() => _clear(includeOfflineData: false);
+
+  Future<void> _clear({required bool includeOfflineData}) async {
     Object? firstError;
     StackTrace? firstStackTrace;
+
+    // Make every operation already awaiting I/O stale before anything is
+    // erased, so it cannot restore the outgoing session afterward.
+    _invalidateSession();
 
     // Drop tokens and cached models first so no stale information remains
     // visible while the persistent database is being cleared.
@@ -60,11 +74,13 @@ class SessionCleanupService {
       }
     }
 
-    try {
-      await _clearOfflineData();
-    } catch (error, stackTrace) {
-      firstError ??= error;
-      firstStackTrace ??= stackTrace;
+    if (includeOfflineData) {
+      try {
+        await _clearOfflineData();
+      } catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
     }
 
     if (firstError != null) {

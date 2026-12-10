@@ -16,6 +16,13 @@ class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
   final DeviceService _deviceService = DeviceService();
   final Future<void> Function()? _clearSessionData;
+  final Future<void> Function()? _clearSessionMemory;
+  final VoidCallback? _invalidateSessionWork;
+  Future<void> _pendingLogoutCleanup = Future<void>.value();
+  int _nextSessionMarker = 0;
+  int? _sessionMarker;
+  String? _sessionOwnerId;
+  int _authenticationAttempt = 0;
 
   User? _user;
   AuthTokens? _tokens;
@@ -58,9 +65,17 @@ class AuthProvider with ChangeNotifier {
   String? get ssoLastName => _ssoLastName;
   bool get ssoAllowAccountCreation => _ssoAllowAccountCreation;
   bool get ssoHasPendingInvitation => _ssoHasPendingInvitation;
+  int? get sessionMarker => _sessionMarker;
+  String? get sessionOwnerId => _sessionOwnerId;
+  int get authenticationAttempt => _authenticationAttempt;
 
-  AuthProvider({Future<void> Function()? clearSessionData})
-      : _clearSessionData = clearSessionData {
+  AuthProvider({
+    Future<void> Function()? clearSessionData,
+    Future<void> Function()? clearSessionMemory,
+    VoidCallback? invalidateSessionWork,
+  })  : _clearSessionData = clearSessionData,
+        _clearSessionMemory = clearSessionMemory,
+        _invalidateSessionWork = invalidateSessionWork {
     _loadStoredAuth();
   }
 
@@ -84,10 +99,12 @@ class AuthProvider with ChangeNotifier {
         if (_apiKey != null) {
           _isApiKeyAuth = true;
           ApiConfig.setApiKeyAuth(_apiKey!);
+          _recordAuthenticatedSession();
         }
       } else {
         _tokens = await _authService.getStoredTokens();
         _user = await _authService.getStoredUser();
+        if (_tokens != null) _recordAuthenticatedSession();
 
         // If tokens exist but are expired, try to refresh only when online
         if (_tokens != null && _tokens!.isExpired) {
@@ -101,7 +118,7 @@ class AuthProvider with ChangeNotifier {
           if (isOnline) {
             await _refreshToken();
           } else {
-            await logout();
+            await _invalidateAuthentication();
           }
         }
       }
@@ -137,6 +154,7 @@ class AuthProvider with ChangeNotifier {
     required String password,
     String? otpCode,
   }) async {
+    _authenticationAttempt++;
     _errorMessage = null;
     _mfaRequired = false;
     _isLoading = true;
@@ -145,6 +163,8 @@ class AuthProvider with ChangeNotifier {
       _showMfaInput = false;
     }
     notifyListeners();
+
+    await _waitForLogoutCleanup();
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -163,6 +183,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
+        _recordAuthenticatedSession();
         _mfaRequired = false;
         _showMfaInput = false; // Reset on successful login
         _updateTelemetryUser(_user);
@@ -224,9 +245,12 @@ class AuthProvider with ChangeNotifier {
   Future<bool> loginWithApiKey({
     required String apiKey,
   }) async {
+    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+
+    await _waitForLogoutCleanup();
 
     try {
       final result = await _authService.loginWithApiKey(apiKey: apiKey);
@@ -239,6 +263,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _apiKey = apiKey;
         _isApiKeyAuth = true;
+        _recordAuthenticatedSession();
         ApiConfig.setApiKeyAuth(apiKey);
         _clearTelemetryUser();
         _addTelemetryBreadcrumb(
@@ -280,9 +305,12 @@ class AuthProvider with ChangeNotifier {
     required String lastName,
     String? inviteCode,
   }) async {
+    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+
+    await _waitForLogoutCleanup();
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -298,6 +326,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
+        _recordAuthenticatedSession();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb('auth', 'signup_success');
         _isLoading = false;
@@ -329,9 +358,12 @@ class AuthProvider with ChangeNotifier {
       _authService.fetchSsoProviders();
 
   Future<void> startSsoLogin(String provider) async {
+    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+
+    await _waitForLogoutCleanup();
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -365,9 +397,12 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<bool> handleSsoCallback(Uri uri) async {
+    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+
+    await _waitForLogoutCleanup();
 
     try {
       final result = await _authService.handleSsoCallback(uri);
@@ -375,6 +410,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
+        _recordAuthenticatedSession();
         _ssoOnboardingPending = false;
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -432,6 +468,7 @@ class AuthProvider with ChangeNotifier {
     required String email,
     required String password,
   }) async {
+    _authenticationAttempt++;
     if (_ssoLinkingCode == null) {
       _errorMessage = 'No pending SSO session. Please try signing in again.';
       notifyListeners();
@@ -441,6 +478,8 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+
+    await _waitForLogoutCleanup();
 
     try {
       final result = await _authService.ssoLink(
@@ -452,6 +491,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
+        _recordAuthenticatedSession();
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -486,6 +526,7 @@ class AuthProvider with ChangeNotifier {
     String? firstName,
     String? lastName,
   }) async {
+    _authenticationAttempt++;
     if (_ssoLinkingCode == null) {
       _errorMessage = 'No pending SSO session. Please try signing in again.';
       notifyListeners();
@@ -495,6 +536,8 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+
+    await _waitForLogoutCleanup();
 
     try {
       final result = await _authService.ssoCreateAccount(
@@ -506,6 +549,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
+        _recordAuthenticatedSession();
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -554,7 +598,41 @@ class AuthProvider with ChangeNotifier {
     _ssoHasPendingInvitation = false;
   }
 
-  Future<void> logout() async {
+  void _recordAuthenticatedSession() {
+    _sessionMarker = ++_nextSessionMarker;
+    _sessionOwnerId = _user?.id;
+  }
+
+  Future<void> _waitForLogoutCleanup() async {
+    while (true) {
+      final pending = _pendingLogoutCleanup;
+      await pending;
+      if (identical(pending, _pendingLogoutCleanup)) return;
+    }
+  }
+
+  Future<void> logout() => _endSession(clearLocalData: true);
+
+  Future<bool> logoutIfCurrentSession({
+    required int marker,
+    required int authenticationAttempt,
+    String? userId,
+  }) async {
+    final sameSession = marker == _sessionMarker;
+    final sameUser = userId != null && userId == _sessionOwnerId;
+    if (authenticationAttempt != _authenticationAttempt ||
+        (!sameSession && !sameUser)) {
+      return false;
+    }
+    await logout();
+    return true;
+  }
+
+  Future<void> _invalidateAuthentication() =>
+      _endSession(clearLocalData: false);
+
+  Future<void> _endSession({required bool clearLocalData}) {
+    _invalidateSessionWork?.call();
     _tokens = null;
     _user = null;
     _apiKey = null;
@@ -563,9 +641,21 @@ class AuthProvider with ChangeNotifier {
     _mfaRequired = false;
     _showMfaInput = false;
     _clearSsoOnboardingState();
+    if (clearLocalData) {
+      _sessionMarker = null;
+      _sessionOwnerId = null;
+    }
     ApiConfig.clearApiKeyAuth();
-    notifyListeners();
 
+    final cleanup = _pendingLogoutCleanup.then(
+      (_) => _performLogoutCleanup(clearLocalData: clearLocalData),
+    );
+    _pendingLogoutCleanup = cleanup;
+    notifyListeners();
+    return cleanup;
+  }
+
+  Future<void> _performLogoutCleanup({required bool clearLocalData}) async {
     try {
       await _authService.logout();
     } catch (e, stackTrace) {
@@ -577,15 +667,28 @@ class AuthProvider with ChangeNotifier {
       );
     }
 
-    try {
-      await _clearSessionData?.call();
-    } catch (e, stackTrace) {
-      _logAuthException('Local session cleanup', e);
-      _captureTelemetryException(
-        e,
-        stackTrace,
-        operation: 'auth.local_session_cleanup',
-      );
+    if (clearLocalData) {
+      try {
+        await _clearSessionData?.call();
+      } catch (e, stackTrace) {
+        _logAuthException('Local session cleanup', e);
+        _captureTelemetryException(
+          e,
+          stackTrace,
+          operation: 'auth.local_session_cleanup',
+        );
+      }
+    } else {
+      try {
+        await _clearSessionMemory?.call();
+      } catch (e, stackTrace) {
+        _logAuthException('Local session invalidation', e);
+        _captureTelemetryException(
+          e,
+          stackTrace,
+          operation: 'auth.local_session_invalidation',
+        );
+      }
     }
 
     _safeTelemetry(() async {
@@ -609,11 +712,11 @@ class AuthProvider with ChangeNotifier {
         return true;
       } else {
         // Token refresh failed, clear auth state
-        await logout();
+        await _invalidateAuthentication();
         return false;
       }
     } catch (e) {
-      await logout();
+      await _invalidateAuthentication();
       return false;
     }
   }
