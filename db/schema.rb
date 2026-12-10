@@ -361,6 +361,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "last_synced_at"
     t.boolean "needs_reconciliation", default: false, null: false
     t.uuid "onchain_wallet_item_id", null: false
+    t.date "pending_materialization_start_date"
     t.uuid "security_id", null: false
     t.string "status", default: "discovering", null: false
     t.datetime "updated_at", null: false
