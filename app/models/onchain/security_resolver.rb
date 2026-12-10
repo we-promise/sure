@@ -21,8 +21,8 @@ class Onchain::SecurityResolver
 
   class << self
     # @return [Security, nil] nil when the symbol cannot be a ticker
-    def resolve(symbol:, name: nil)
-      new(symbol: symbol, name: name).resolve
+    def resolve(symbol:, name: nil, canonicalize: true)
+      new(symbol: symbol, name: name, canonicalize: canonicalize).resolve
     end
 
     # Whether this symbol resolves to something the price provider can quote.
@@ -48,9 +48,10 @@ class Onchain::SecurityResolver
     end
   end
 
-  def initialize(symbol:, name: nil)
+  def initialize(symbol:, name: nil, canonicalize: true)
     @symbol = symbol
     @name = name
+    @canonicalize = canonicalize
   end
 
   def resolve
@@ -63,7 +64,7 @@ class Onchain::SecurityResolver
   def ticker_symbol
     return @ticker_symbol if defined?(@ticker_symbol)
 
-    candidate = Onchain::AssetSymbol.canonical(symbol)
+    candidate = @canonicalize ? Onchain::AssetSymbol.canonical(symbol) : symbol.to_s.strip.upcase
     @ticker_symbol = SYMBOL_PATTERN.match?(candidate) ? candidate : nil
   end
 
@@ -77,9 +78,15 @@ class Onchain::SecurityResolver
     # Deliberately ignores exchange_operating_mic. A Security for this ticker may
     # already exist under another MIC (an exchange provider created it first);
     # reusing it keeps one asset in one record instead of splitting holdings
-    # across two rows for the same coin.
+    # across two rows for the same coin. When several MICs exist, an online row
+    # wins, since an offline one is never priced, then our own row, so the
+    # choice does not depend on row order.
     def existing_security
-      security = Security.find_by(ticker: ticker)
+      security = Security.where(ticker: ticker).order(
+        :offline,
+        Arel.sql(Security.sanitize_sql_array([ "CASE WHEN UPPER(exchange_operating_mic) = ? THEN 0 ELSE 1 END", EXCHANGE_MIC ])),
+        :created_at
+      ).first
       return nil if security.nil?
 
       # A blank price_provider falls back to whichever provider happens to be
@@ -88,7 +95,15 @@ class Onchain::SecurityResolver
       # another integration deliberately chose is left alone: the CRYPTO: prefix
       # is shared with the exchange integrations, and stomping their choice would
       # break their pricing to fix ours.
-      security.update!(price_provider: PRICE_PROVIDER) if security.price_provider.blank?
+      #
+      # A row without a provider that was stored offline is a fallback written
+      # when an earlier resolution failed, not a decision that it has no price:
+      # adopting it without bringing it back online would never price it.
+      if security.price_provider.blank?
+        attributes = { price_provider: PRICE_PROVIDER }
+        attributes.merge!(offline: false, offline_reason: nil, failed_fetch_count: 0, failed_fetch_at: nil) if security.offline?
+        security.update!(attributes)
+      end
 
       security
     end

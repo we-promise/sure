@@ -131,7 +131,7 @@ class BinanceAccount::HoldingsProcessor
     end
 
     def resolve_security(ticker, symbol)
-      BinanceAccount::SecurityResolver.resolve(ticker, symbol)
+      BinanceAccount::SecurityResolver.resolve(ticker, symbol, binance_account: binance_account)
     end
 
     def fetch_price(symbol)
