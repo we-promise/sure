@@ -1,11 +1,30 @@
 class MintImport < Import
   after_create :set_mappings
 
+  DEFAULT_COLUMN_MAPPINGS = {
+    signage_convention: "inflows_positive",
+    date_col_label: "Date",
+    date_format: "%m/%d/%Y",
+    name_col_label: "Description",
+    amount_col_label: "Amount",
+    currency_col_label: "Currency",
+    account_col_label: "Account Name",
+    category_col_label: "Category",
+    tags_col_label: "Labels",
+    notes_col_label: "Notes",
+    entity_type_col_label: "Transaction Type"
+  }.freeze
+
+  def self.default_column_mappings
+    DEFAULT_COLUMN_MAPPINGS
+  end
+
   def generate_rows_from_csv
     rows.destroy_all
 
-    mapped_rows = csv_rows.map do |row|
+    mapped_rows = csv_rows.map.with_index(1) do |row, index|
       {
+        source_row_number: index,
         account: row[account_col_label].to_s,
         date: row[date_col_label].to_s,
         amount: signed_csv_amount(row).to_s,
@@ -69,31 +88,31 @@ class MintImport < Import
     CSV.parse(template, headers: true)
   end
 
+  # The Transaction Type column carries the direction, so the amount is read as
+  # a magnitude whatever its sign.
   def signed_csv_amount(csv_row)
-    amount = csv_row[amount_col_label]
+    amount = sanitize_number(with_leading_zero(csv_row[amount_col_label])).to_d.abs
     type = csv_row["Transaction Type"]
 
     if type == "credit"
-      amount.to_d
+      amount
     else
-      amount.to_d * -1
+      amount * -1
     end
   end
 
   private
-    def set_mappings
-      self.signage_convention = "inflows_positive"
-      self.date_col_label = "Date"
-      self.date_format = "%m/%d/%Y"
-      self.name_col_label = "Description"
-      self.amount_col_label = "Amount"
-      self.currency_col_label = "Currency"
-      self.account_col_label = "Account Name"
-      self.category_col_label = "Category"
-      self.tags_col_label = "Labels"
-      self.notes_col_label = "Notes"
-      self.entity_type_col_label = "Transaction Type"
+    # sanitize_number needs a digit before the decimal separator, so ".50"
+    # becomes "0.50" first.
+    def with_leading_zero(value)
+      separator = NUMBER_FORMATS.dig(number_format, :separator)
+      return value if value.nil? || separator.blank?
 
+      value.to_s.strip.sub(/\A-?(?=#{Regexp.escape(separator)}\d)/) { |sign| "#{sign}0" }
+    end
+
+    def set_mappings
+      assign_attributes(self.class.default_column_mappings)
       save!
     end
 end

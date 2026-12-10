@@ -1,26 +1,90 @@
 ---
 es:
   transactions:
+    bulk_updates:
+      new:
+        cancel: Cancelar
+        category_label: Categoría
+        category_prompt: Selecciona una categoría
+        date_label: Fecha
+        header_title: Editar transacciones
+        merchant_label: Comercio
+        merchant_prompt: Selecciona un comercio
+        name_label: Nombre
+        name_placeholder: Introduce un nombre que se aplicará a las transacciones seleccionadas
+        no_change: "(sin cambios)"
+        none: (ninguno)
+        notes_label: Notas
+        notes_placeholder: Introduce una nota que se aplicará a las transacciones seleccionadas
+        overview: Resumen
+        reconciled_status_hint: Solo se aplica a cuentas introducidas manualmente (sin sincronización bancaria).
+        reconciled_status_label: Estado de conciliación
+        save: Guardar
+        tags_label: Etiquetas
+        transactions_section: Transacciones
+    unknown_name: Transacción desconocida
+    selection_bar:
+      duplicate: Duplicar
+      edit: Editar
+      reconcile: Conciliar
+      selected: seleccionadas
     form:
+      details: Detalles
       account: Cuenta
       account_prompt: Selecciona una cuenta
       amount: Importe
       category: Categoría
+      category_label: Categoría
       category_prompt: Selecciona una categoría
+      category_search_placeholder: Buscar categorías
+      create_category: Crear "%{name}"
+      create_category_error: No se ha podido crear la categoría
+      create_as_subcategory: Añadir como subcategoría…
+      choose_parent: 'Crear "%{name}" dentro de:'
+      back_to_categories: Atrás
       date: Fecha
       description: Descripción
       description_placeholder: Describe la transacción
+      description_placeholder_optional: "Déjalo en blanco para usar el nombre de la categoría/comercio, o selecciona uno primero"
       expense: Gasto
       income: Ingreso
+      merchant_label: Comercio
       none: (ninguno)
       note_label: Notas
       note_placeholder: Introduce una nota
+      create_tag: Crear
+      create_merchant: Crear
+      create_merchant_error: No se ha podido crear el comercio
+      merchant_search_placeholder: Buscar o crear comercio
+      no_matching_categories: No hay categorías que coincidan
       submit: Añadir transacción
+      tag_search_placeholder: Buscar o crear etiqueta
       tags_label: Etiquetas
       transfer: Transferencia
+    create:
+      created: Transacción creada
+    update:
+      updated: Transacción actualizada
     new:
       new_transaction: Nueva transacción
+    transaction_category:
+      set_on_outflow: La categoría pertenece al lado de salida de esta transferencia y solo se puede cambiar allí
     show:
+      category_set_on_hidden_outflow: Este es el lado de entrada de una transferencia. Su categoría pertenece al lado de salida, en una cuenta a la que no tienes acceso, y solo se puede cambiar allí.
+      category_set_on_outflow: Este es el lado de entrada de una transferencia. Su categoría pertenece al lado de salida y solo se puede cambiar allí, para que los presupuestos la cuenten una sola vez.
+      keep_both: No, mantener ambas
+      loan_payment: Pago de préstamo
+      mark_recurring: Marcar como recurrente
+      create_bill: Crear un recibo
+      mark_recurring_subtitle: Haz seguimiento de esta transacción como recurrente. La variación del importe se calcula automáticamente a partir de transacciones similares de los últimos 6 meses.
+      mark_recurring_title: Transacción recurrente
+      applied_to_title: Recibos que paga
+      applied_to_detail: "%{amount} para el recibo que vence el %{date}"
+      applied_to_unreviewed: Pendiente de revisar
+      merge_duplicate: Sí, combinarlas
+      potential_duplicate_description: Esta transacción pendiente puede ser la misma que la transacción contabilizada de abajo. Si es así, combínalas para evitar contarlas dos veces.
+      potential_duplicate_title: Posible duplicado detectado
+      transfer: Transferencia
       account_label: Cuenta
       amount: Importe
       category_label: Categoría
@@ -29,27 +93,271 @@ es:
       delete_subtitle: Esto eliminará permanentemente la transacción, afectará tus saldos históricos y no se podrá deshacer.
       delete_title: Eliminar transacción
       details: Detalles
-      merchant_label: Comerciante
+      attachments: Adjuntos
+      exclude: Excluir
+      exclude_description: Las transacciones excluidas se eliminarán de los cálculos y presupuestos e informes.
+      activity_type: Tipo de actividad
+      activity_type_description: Tipo de actividad de inversión (Compra, Venta, Dividendo, etc.). Detectado automáticamente o configurado manualmente.
+      one_time_title: Transacción puntual %{type}
+      one_time_description: Las transacciones puntuales se excluirán de ciertos cálculos de presupuesto e informes para ayudarte a ver lo que es realmente importante.
+      convert_to_trade_title: Convertir en operación de valores
+      convert_to_trade_description: Convierte esta transacción en una operación de compra o venta con detalles del valor para el seguimiento de la cartera.
+      convert_to_trade_button: Convertir en operación
+      transfer_matcher_description: Conecta esta transacción con su contrapartida en otra cuenta.
+      pending_duplicate_merger_title: ¿Duplicado de una transacción contabilizada?
+      pending_duplicate_merger_description: Fusiona manualmente esta transacción pendiente con su versión contabilizada.
+      pending_duplicate_merger_button: Abrir fusionador
+      merchant_label: Comercio
       name_label: Nombre
       nature: Tipo
-      none: "(ninguno)"
+      none: (ninguno)
       note_label: Notas
       note_placeholder: Introduce una nota
       overview: Resumen
       settings: Configuración
       tags_label: Etiquetas
-      uncategorized: "(sin categorizar)"
+      tab_transactions: Transacciones
+      tab_upcoming: Próximas
+      uncategorized: (sin categorizar)
+      additional_details: Detalles adicionales
+      payee: Beneficiario
+      description: Descripción
+      memo: Concepto
+      original_description: Descripción original
+      payment_channel: Canal de pago
+      transaction_code: Código de la transacción
+      provider_extras: Extras del proveedor
+      plaid_payment_meta_label: Metadatos del pago · %{name}
+      plaid_counterparty_label: Contraparte %{index}
+      provider_extra_fields:
+        by_order_of: Por orden de
+        confidence_level: Nivel de confianza
+        entity_id: ID de la entidad
+        logo_url: URL del logotipo
+        name: Nombre
+        payee: Beneficiario
+        payer: Ordenante
+        phone_number: Teléfono
+        ppd_id: PPD ID
+        reason: Motivo
+        reference_number: Número de referencia
+        type: Tipo
+        website: Sitio web
+      transfer_or_debt_payment: ¿Transferencia o pago de deuda?
+      open_matcher: Abrir emparejador
+      convert: Convertir
+    activity_labels:
+      buy: Compra
+      sell: Venta
+      sweep_in: Transferencia de barrido (entrada)
+      sweep_out: Transferencia de barrido (salida)
+      dividend: Dividendo
+      reinvestment: Reinversión
+      interest: Interés
+      fee: Comisión
+      transfer: Transferencia
+      contribution: Aportación
+      withdrawal: Retirada
+      exchange: Intercambio
+      other: Otros
+    mark_recurring: Marcar como recurrente
+    mark_recurring_subtitle: Realiza el seguimiento como una transacción recurrente. La variación del importe se calcula automáticamente basándose en transacciones similares de los últimos 6 meses.
+    mark_recurring_title: Transacción recurrente
+    potential_duplicate_title: Posible duplicado detectado
+    potential_duplicate_description: Esta transacción pendiente podría ser la misma que la transacción confirmada a continuación. Si es así, combínalas para evitar una doble contabilización.
+    merge_duplicate:
+      success: Transacciones combinadas correctamente
+      failure: No se pudieron combinar las transacciones
+    keep_both: No, mantener ambas
+    split_parent_row:
+      split_label: Dividida
+    transfer_match:
+      auto_matched: Emparejada automáticamente
+      auto_matched_short: Auto
+      auto_matched_tooltip_html: "%{amount} en %{account} el %{date}. Haz clic para revisarla."
+      auto_matched_tooltip_hidden: Una transacción en una cuenta que no puedes ver.
+      confirm_match: Confirmar coincidencia
+      payment_confirmed: El pago está confirmado
+      reject_match: Rechazar coincidencia
+      transfer_confirmed: La transferencia está confirmada
+    transaction:
+      pending: Pendiente
+      pending_tooltip: Transacción pendiente — puede cambiar al confirmarse
+      linked_with_provider: Vinculado con %{provider}
+      activity_type_tooltip: Tipo de actividad de inversión
+      possible_duplicate: ¿Duplicada?
+      potential_duplicate_tooltip: Esto puede ser un duplicado de otra transacción
+      review_recommended: Revisar
+      review_recommended_tooltip: Gran diferencia de importe — se recomienda revisar para comprobar si es un duplicado
+      scheduled: Programada
+      scheduled_tooltip: 'Con fecha futura: no afectará a tu saldo hasta entonces'
+      split: Dividida
+      split_tooltip: Esta transacción se ha dividido en varias entradas
+      split_child_tooltip: Parte de una transacción dividida
+      transfer_hint: "¿Transferencia?"
+      transfer_hint_dismiss: No es una transferencia
+      transfer_hint_tooltip: Una transacción equivalente en otra cuenta parece el otro lado de una transferencia; haz clic para emparejarlas
+      view_merchant: Ver comercio
+    dismiss_duplicate:
+      success: Mantenidas como transacciones separadas
+      failure: No se pudo descartar la sugerencia de duplicado
+    reconcile:
+      success: Marcada como %{status}
+      failure: No se ha podido actualizar el estado de conciliación
+      unavailable: La conciliación no está activada para esta familia
+      not_manual_account: El estado de conciliación solo se aplica a cuentas introducidas manualmente (sin sincronización bancaria)
+      statuses:
+        unreconciled: Sin conciliar
+        cleared: Comprobada
+        reconciled: Conciliada
+      badge:
+        unreconciled_tooltip: Aún no se ha comprobado con un extracto. Haz clic para marcarla como comprobada.
+        cleared_tooltip: Confirmada en un extracto, pero aún sin conciliar del todo. Haz clic para marcarla como conciliada.
+        reconciled_tooltip: Periodo del extracto conciliado por completo. Haz clic para volver a sin conciliar.
+    pending_duplicate_merge:
+      possible_duplicate: ¿Duplicado?
+      possible_duplicate_short: ¿Dup?
+      review_recommended: Revisar
+      review_recommended_short: Rev
+      confirm_title: Fusionar con la transacción contabilizada (%{posted_amount})
+      reject_title: Mantener como transacciones separadas
+    summary:
+      total_transactions: Total de transacciones
+      scheduled_count:
+        one: incluida %{count} programada
+        other: incluidas %{count} programadas
+      income: Ingresos
+      expenses: Gastos
+      inflow: Entradas
+      outflow: Salidas
     header:
       edit_categories: Editar categorías
       edit_imports: Editar importaciones
-      edit_merchants: Editar comerciantes
+      edit_merchants: Editar comercios
       edit_tags: Editar etiquetas
       import: Importar
     index:
+      title: Transacciones
       transaction: transacción
       transactions: transacciones
+      import: Importar
+      new_rule: Nueva regla
+      edit_rules: Editar reglas
+      edit_categories: Editar categorías
+      edit_tags: Editar etiquetas
+      edit_merchants: Editar comercios
+      edit_imports: Editar importaciones
+      new_transaction: Nueva transacción
+      categorize_button:
+        one: Categorizar (1)
+        other: Categorizar (%{count})
+    categorizes:
+      show:
+        exit: Salir
+        skip: Omitir
+        remaining:
+          one: Queda 1 transacción sin categorizar
+          other: Quedan %{count} transacciones sin categorizar
+        transaction_count:
+          one: 1 transacción
+          other: '%{count} transacciones'
+        transactions_hint: Desmarca para excluir una transacción, o asígnale una categoría distinta directamente en su fila.
+        assign_category: Asignar una categoría
+        assign_category_prompt: → asignar
+        filter_placeholder: Buscar categorías...
+        col_transaction: Transacción
+        col_date: Fecha
+        col_amount: Importe
+        col_category: Categoría
+        type_income: Ingreso
+        type_expense: Gasto
+        create_rule_label: Crear regla de categorización
+        rule_description_prefix: Las futuras transacciones de %{type} cuyo nombre contenga
+        rule_description_suffix: también recibirán esta categoría.
+        no_categories: No hay categorías coincidentes
+        all_done: Todas las transacciones están categorizadas
+      create:
+        categorized:
+          one: 1 transacción categorizada
+          other: '%{count} transacciones categorizadas'
+        rule_creation_failed: Transacciones categorizadas, pero no se pudo crear la regla (puede que ya exista).
+      entry_row:
+        include_checkbox: Incluir %{name}
+        assign_category_select: Asignar categoría a %{name}
+    list:
+      drag_drop_title: Suelta el CSV para importar
+      drag_drop_subtitle: Sube transacciones directamente
+      transaction: transacción
+      transactions: transacciones
+    toggle_recurring_section: Alternar próximas transacciones recurrentes
+    search:
+      filters:
+        account: Cuenta
+        date: Fecha
+        type: Tipo
+        status: Estado
+        reconcile_status: Conciliación
+        amount: Importe
+        category: Categoría
+        tag: Etiqueta
+        merchant: Comercio
+        ai: IA
+        attachment: Adjunto
+    convert_to_trade:
+      title: Convertir en operación de valores
+      description: Convierte esta transacción en una operación con detalles del valor
+      date_label: 'Fecha:'
+      account_label: 'Cuenta:'
+      amount_label: 'Importe:'
+      security_label: Valor
+      security_prompt: Selecciona un valor...
+      security_custom: + Introducir ticker personalizado
+      security_not_listed_hint: ¿No ves tu valor? Selecciona "Introducir ticker personalizado" al final de la lista.
+      ticker_placeholder: AAPL
+      ticker_hint: Introduce el símbolo del ticker de la acción/ETF (ej. AAPL, MSFT)
+      ticker_search_placeholder: Buscar un ticker...
+      ticker_search_hint: Busca por símbolo de ticker o nombre de empresa, o escribe un ticker personalizado
+      price_mismatch_title: Es posible que el precio no coincida
+      price_mismatch_message: Tu precio (%{entered_price}/acción) difiere significativamente del precio de mercado actual de %{ticker} (%{market_price}). Si esto parece incorrecto, es posible que hayas seleccionado el valor equivocado — intenta usar "Introducir ticker personalizado" para especificar el correcto.
+      quantity_label: Cantidad (Acciones)
+      quantity_placeholder: ej. 20
+      quantity_hint: Número de acciones negociadas
+      price_label: Precio por acción
+      price_placeholder: ej. 52.15
+      price_hint: Precio por acción (%{currency})
+      qty_or_price_hint: Introduce al menos la cantidad O el precio. El otro se calculará a partir del importe de la transacción (%{amount}).
+      trade_type_label: Tipo de operación
+      trade_type_hint: Comprar o vender acciones de un valor
+      exchange_label: Bolsa (Opcional)
+      exchange_placeholder: XNAS
+      exchange_hint: Deja en blanco para detectar automáticamente
+      cancel: Cancelar
+      submit: Convertir en operación
+      success: Transacción convertida en operación correctamente
+      conversion_note: 'Convertido desde la transacción: %{original_name} (%{original_date})'
+      errors:
+        not_investment_account: Solo las transacciones en cuentas de inversión pueden convertirse en operaciones
+        already_converted: Esta transacción ya ha sido convertida o excluida
+        enter_ticker: Por favor, introduce un símbolo de ticker
+        security_not_found: El valor seleccionado ya no existe. Por favor, selecciona otro.
+        select_security: Por favor, selecciona o introduce un valor
+        enter_qty_or_price: Por favor, introduce la cantidad o el precio por acción. El otro se calculará a partir del importe de la transacción.
+        invalid_qty_or_price: Cantidad o precio no válidos. Por favor, introduce valores positivos válidos.
+        conversion_failed: 'Error al convertir la transacción: %{error}'
+        unexpected_error: 'Error inesperado durante la conversión: %{error}'
     searches:
       filters:
+        account_filter:
+          filter_accounts: Filtrar cuentas
+        category_filter:
+          filter_category: Filtrar categoría
+        date_filter:
+          start_date: Fecha de inicio
+          end_date: Fecha de fin
+        merchant_filter:
+          filter_merchants: Filtrar comercios
+        tag_filter:
+          filter_tags: Filtrar etiquetas
         amount_filter:
           equal_to: Igual a
           greater_than: Mayor que
@@ -61,10 +369,27 @@ es:
           on_or_after: en o después de %{date}
           on_or_before: en o antes de %{date}
           transfer: Transferencia
+          confirmed: Confirmada
+          pending: Pendiente
+          ai_current: IA
+          ai_history: Historial de IA
+          attachment_with: Con adjunto
+          attachment_without: Sin adjunto
+        attachment_filter:
+          with: Con adjunto
+          without: Sin adjunto
+        ai_filter:
+          current: IA
+          current_description: La categoría sigue siendo la asignada automáticamente (IA o Bayes).
+          history: Historial de IA
+          history_description: Se categorizó automáticamente, pero la categoría se ha cambiado después.
         type_filter:
           expense: Gasto
           income: Ingreso
           transfer: Transferencia
+        status_filter:
+          confirmed: Confirmada
+          pending: Pendiente
       menu:
         account_filter: Cuenta
         amount_filter: Importe
@@ -73,7 +398,10 @@ es:
         category_filter: Categoría
         clear_filters: Limpiar filtros
         date_filter: Fecha
-        merchant_filter: Comerciante
+        loading: Cargando filtros...
+        merchant_filter: Comercio
+        reconcile_status_filter: Conciliación
+        status_filter: Estado
         tag_filter: Etiqueta
         type_filter: Tipo
       search:
@@ -82,3 +410,26 @@ es:
         less_than: menor que
       form:
         toggle_selection_checkboxes: Alternar todas las casillas
+        search_placeholder: Buscar transacciones ...
+        filter: Filtrar
+    attachments:
+      cannot_exceed: No se pueden superar los %{count} adjuntos por transacción
+      uploaded_one: Adjunto subido correctamente
+      uploaded_many: '%{count} adjuntos subidos correctamente'
+      failed_upload: 'Error al subir el adjunto: %{error}'
+      no_files_selected: No se han seleccionado archivos para subir
+      attachment_deleted: Adjunto eliminado correctamente
+      failed_delete: 'Error al eliminar el adjunto: %{error}'
+      upload_failed: Error al subir el adjunto. Inténtalo de nuevo o contacta con soporte.
+      delete_failed: Error al eliminar el adjunto. Inténtalo de nuevo o contacta con soporte.
+      upload: Subir
+      no_attachments: Aún no hay adjuntos
+      select_up_to: Selecciona hasta %{count} archivos (imágenes o PDF, máx. %{size}MB cada uno) • %{used} de %{count} usados
+      files:
+        one: Archivo (1)
+        other: Archivos (%{count})
+      browse_to_add: Explora para añadir archivos
+      max_reached: Se ha alcanzado el límite de archivos (%{count}/%{max}). Elimina un archivo existente para subir otro.
+    duplicate_resolution:
+      merge_duplicate: Sí, combinarlas
+      keep_both: No, mantener ambas

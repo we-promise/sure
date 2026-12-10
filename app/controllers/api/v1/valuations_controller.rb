@@ -1,9 +1,36 @@
 # frozen_string_literal: true
 
 class Api::V1::ValuationsController < Api::V1::BaseController
-  before_action :ensure_read_scope, only: [ :show ]
+  include Pagy::Backend
+
+  before_action :ensure_read_scope, only: [ :index, :show ]
   before_action :ensure_write_scope, only: [ :create, :update ]
   before_action :set_valuation, only: [ :show, :update ]
+  before_action :ensure_write_permission, only: [ :update ]
+  # The typed readers raise a 422 that the actions' catch-all rescues would
+  # turn into a 500, so they run here.
+  before_action :set_search, only: :index
+  before_action :set_upsert, only: :create
+
+  def index
+    @per_page = safe_per_page_param
+
+    @pagy, @entries = pagy(
+      @search.valuations_scope.includes(:account, :entryable).reverse_chronological,
+      page: safe_page_param,
+      limit: @per_page
+    )
+
+    render :index
+  rescue => e
+    Rails.logger.error "ValuationsController#index error: #{e.message}"
+    Rails.logger.error e.backtrace.join("\n")
+
+    render json: {
+      error: "internal_server_error",
+      message: "An unexpected error occurred"
+    }, status: :internal_server_error
+  end
 
   def show
     render :show
@@ -13,7 +40,7 @@ class Api::V1::ValuationsController < Api::V1::BaseController
 
     render json: {
       error: "internal_server_error",
-      message: "Error: #{e.message}"
+      message: "An unexpected error occurred"
     }, status: :internal_server_error
   end
 
@@ -45,12 +72,17 @@ class Api::V1::ValuationsController < Api::V1::BaseController
       return
     end
 
-    account = current_resource_owner.family.accounts.find(valuation_account_id)
+    account = current_resource_owner.family.accounts.writable_by(current_resource_owner).find(valuation_account_id)
+    existing_write = false
 
     create_success = false
     error_payload = nil
 
     ActiveRecord::Base.transaction do
+      account.lock! if @upsert
+      existing_write = account.entries.valuations.exists?(date: valuation_params[:date]) if @upsert
+
+      # upsert=true only affects response status; reconciliation owns write behavior.
       result = account.create_reconciliation(
         balance: valuation_params[:amount],
         date: valuation_params[:date]
@@ -87,7 +119,7 @@ class Api::V1::ValuationsController < Api::V1::BaseController
       return
     end
 
-    render :show, status: :created
+    render :show, status: @upsert && existing_write ? :ok : :created
 
   rescue ActiveRecord::RecordNotFound
     render json: {
@@ -100,7 +132,7 @@ class Api::V1::ValuationsController < Api::V1::BaseController
 
     render json: {
       error: "internal_server_error",
-      message: "Error: #{e.message}"
+      message: "An unexpected error occurred"
     }, status: :internal_server_error
   end
 
@@ -181,17 +213,26 @@ class Api::V1::ValuationsController < Api::V1::BaseController
 
     render json: {
       error: "internal_server_error",
-      message: "Error: #{e.message}"
+      message: "An unexpected error occurred"
     }, status: :internal_server_error
   end
 
   private
 
+    # Valuation entries on accounts the caller can at least read.
+    def accessible_valuation_entries
+      family = current_resource_owner.family
+      family.entries.where(
+        entryable_type: "Valuation",
+        account_id: family.accounts.accessible_by(current_resource_owner).select(:id)
+      )
+    end
+
     def set_valuation
-      @entry = current_resource_owner.family
-                 .entries
-                 .where(entryable_type: "Valuation")
-                 .find(params[:id])
+      # Load through accessible accounts only: a valuation on an account the
+      # caller cannot see is a 404. Write access is checked next
+      # (ensure_write_permission).
+      @entry = accessible_valuation_entries.find(params[:id])
       @valuation = @entry.entryable
     rescue ActiveRecord::RecordNotFound
       render json: {
@@ -200,12 +241,21 @@ class Api::V1::ValuationsController < Api::V1::BaseController
       }, status: :not_found
     end
 
-    def ensure_read_scope
-      authorize_scope!(:read)
+    # A valuation the caller can see but not change is a 403, not a 404.
+    def ensure_write_permission
+      require_api_account_permission!(@entry.account, resource: "valuation")
     end
 
     def ensure_write_scope
       authorize_scope!(:write)
+    end
+
+    def set_search
+      @search = Valuation::Search.new(accessible_valuation_entries, filters: {
+        account_id: uuid_filter_param(:account_id),
+        start_date: date_filter_param(:start_date),
+        end_date: date_filter_param(:end_date)
+      })
     end
 
     def valuation_account_id
@@ -214,5 +264,12 @@ class Api::V1::ValuationsController < Api::V1::BaseController
 
     def valuation_params
       params.require(:valuation).permit(:amount, :date, :notes)
+    end
+
+    # The top-level flag wins over valuation[upsert]; both are validated first.
+    def set_upsert
+      top_level = boolean_filter_param(:upsert)
+      nested = boolean_filter_param(:upsert, within: :valuation)
+      @upsert = top_level.nil? ? nested : top_level
     end
 end

@@ -3,26 +3,109 @@ pt-BR:
   onboardings:
     header:
       sign_out: Sair
+      setup: Configuração
+      preferences: Preferências
+      tools: Ferramentas/IA
+      start: Iniciar
+    logout:
+      sign_out: Sair
+    show:
+      title: Vamos configurar sua conta
+      subtitle: Primeiro, vamos completar seu perfil.
+      first_name: Nome
+      first_name_placeholder: Nome
+      last_name: Sobrenome
+      last_name_placeholder: Sobrenome
+      group_name: Nome do grupo
+      group_name_placeholder: Nome do grupo
+      household_name: Nome da família
+      household_name_placeholder: Nome da família
+      moniker_prompt: Vou usar o %{product_name} com...
+      moniker_family: Membros da família (só você ou com cônjuge, filhos etc.)
+      moniker_group: Um grupo de pessoas (empresa, clube, associação ou qualquer outro tipo)
+      country: País
+      submit: Continuar
     preferences:
+      title: Configure suas preferências
+      subtitle: Vamos configurar suas preferências.
+      example: Conta de exemplo
+      preview: Visualização de como os dados são exibidos com base nas preferências.
+      color_theme: Tema de cores
+      theme_system: Sistema
+      theme_light: Claro
+      theme_dark: Escuro
+      locale: Idioma
       currency: Moeda
       date_format: Formato de data
-      example: Conta exemplo
-      locale: Idioma
-      preview: Visualize como os dados são exibidos com base nas preferências.
       submit: Concluir
-      subtitle: Vamos configurar suas preferências.
-      title: Configure suas preferências
-    profile:
-      country: País
-      first_name: Primeiro Nome
-      household_name: Nome da Família
-      last_name: Sobrenome
-      profile_image: Imagem do Perfil
-      submit: Continuar
-      subtitle: Vamos completar seu perfil.
-      title: Vamos configurar o básico
-    show:
-      message: Estamos muito empolgados por você estar aqui. No próximo passo, faremos
-        algumas perguntas para completar seu perfil e então deixar tudo configurado.
-      setup: Configurar conta
-      title: Conheça o %{product_name}
+    tools:
+      title: Fique à vontade.
+      subtitle: Algumas escolhas para deixar o %{product_name} do seu jeito.
+      starting_point:
+        eyebrow: Seu ponto de partida
+        title: O que você tem usado?
+        description: Escolha as ferramentas que você usa para controlar as finanças da sua casa.
+        select: Selecione suas ferramentas
+        other_placeholder: Outra ferramenta (opcional)
+        hint: Escolha todas as que se aplicam. Isso nos ajuda a sugerir um ponto de partida, sem presumir compatibilidade de importação.
+        tools:
+          nothing_yet: Nada ainda
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
+          other: Outra
+      ai:
+        eyebrow: Sua preferência de IA
+        title: Como você gostaria de usar o %{product_name}?
+        description: Você está no controle. Escolha o que fizer mais sentido para você.
+        default: Padrão
+        modes:
+          none:
+            title: Sem IA
+            description: Controle suas finanças sem o assistente do app.
+          builtin:
+            title: IA integrada
+            description: Ative o assistente do app, usando o provedor de IA desta instância.
+          external:
+            title: Use seu próprio agente de IA
+            description: Use seu próprio assistente, conectado com sua permissão.
+        panels:
+          admin_on: Como administrador, isto também vale como consentimento da sua família para os recursos de IA que rodam em segundo plano, como a categorização.
+          admin_off: Como administrador, isto também retira seu consentimento para os recursos de IA que rodam em segundo plano, como a categorização. Eles só continuam ativos se outro administrador estiver com a IA ativada.
+          none:
+            title: Seu assistente fica desativado.
+            body: Isso desativa o assistente do app para sua conta.
+          builtin:
+            title: Seu assistente é ativado.
+            body: Isso ativa o assistente do app para sua conta. Qual provedor de IA ele usa, e se ele está disponível, ainda depende das configurações de IA desta instância.
+            not_configured: Ainda não há nenhum provedor de IA configurado nesta instância. Um administrador pode adicionar um em Configurações → Auto-hospedagem.
+            unavailable: As configurações de IA atuais da sua família não executam o assistente do app, então ele não vai responder até que um administrador as altere.
+          external:
+            title: Conecte seu agente quando estiver pronto.
+            body: Isso mantém a IA ativada para sua conta. Quando sua família estiver configurada para chat externo, as conversas usam o assistente externo configurado em vez do assistente integrado do %{product_name}, na mesma interface de chat. O %{product_name} continua cuidando das importações, da categorização e de outros processos do registro oficial dos seus dados. Seu agente pode interagir com ele pelo MCP ou pelo sure-cli; veja Configurações → MCP para conectar. Esta escolha não configura o backend do chat nem cria, altera ou remove nenhuma conexão.
+      submit: Próximo
+    trial:
+      title: Experimente o Sure por 45 dias
+      data_deletion: Os dados serão excluídos depois
+      description_html: A partir de hoje você pode testar o produto a fundo.<br/>Se gostar, hospede você mesmo ou contribua para continuar usando aqui.
+      try_button: Experimentar Sure por 45 dias
+      continue_trial: Continuar teste
+      upgrade: Fazer upgrade
+      how_it_works: Como funciona
+      today: Hoje
+      today_description: Você terá acesso gratuito ao Sure por 45 dias em nosso AWS.
+      in_40_days: Em 40 dias (%{date})
+      in_40_days_description: Notificaremos você para lembrar de exportar seus dados.
+      in_45_days: Em 45 dias (%{date})
+      in_45_days_description: Excluímos seus dados — contribua para continuar usando o Sure aqui!

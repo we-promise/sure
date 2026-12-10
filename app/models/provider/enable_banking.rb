@@ -2,11 +2,23 @@ require "cgi"
 
 class Provider::EnableBanking
   include HTTParty
+  extend SslConfigurable
 
   BASE_URL = "https://api.enablebanking.com".freeze
 
+  # Progressive fallback windows (days) for retrying a transactions fetch when
+  # an ASPSP rejects the requested period (WRONG_TRANSACTIONS_PERIOD) without
+  # suggesting a corrected date_from in the response payload.
+  FALLBACK_TRANSACTIONS_DATE_FROM_DAYS = [ 89, 60, 30 ].freeze
+
+  # Progressive fallback windows (days) for retrying an authorization request when
+  # an ASPSP rejects the requested consent duration (e.g. Trade Republic caps at
+  # exactly 90 days). Mirrors FALLBACK_TRANSACTIONS_DATE_FROM_DAYS's proven pattern.
+  CONSENT_FALLBACK_DAYS = [ 180, 90, 45, 30 ].freeze
+  CONSENT_SAFETY_MARGIN_SECONDS = 60 # shaved off every attempt to guard against clock/network drift
+
   headers "User-Agent" => "Sure Finance Enable Banking Client"
-  default_options.merge!(verify: true, ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, timeout: 120)
+  default_options.merge!({ timeout: 120 }.merge(httparty_ssl_options))
 
   attr_reader :application_id, :private_key
 
@@ -34,30 +46,42 @@ class Provider::EnableBanking
   # @param aspsp_name [String] Name of the ASPSP from get_aspsps
   # @param aspsp_country [String] Country code for the ASPSP
   # @param redirect_url [String] URL to redirect user back to after auth
-  # @param state [String] Optional state parameter to pass through
+  # @param state [String, nil] State parameter to pass through
   # @param psu_type [String] "personal" or "business"
+  # @param maximum_consent_validity [Integer, nil] Max consent duration in seconds from ASPSP
+  #   (nil = use configured default, currently 180 days, see ENABLE_BANKING_CONSENT_DAYS)
+  # @param language [String, nil] Two-letter language code (e.g. "fr", "en")
+  # @param auth_method [String, nil] Name of a specific authentication method to use (from the ASPSP's
+  #   auth_methods list). Required to drive DECOUPLED/EMBEDDED banks that expose several methods; when nil
+  #   Enable Banking falls back to the ASPSP's default method.
   # @return [Hash] Contains :url and :authorization_id
-  def start_authorization(aspsp_name:, aspsp_country:, redirect_url:, state: nil, psu_type: "personal")
-    body = {
-      access: {
-        valid_until: (Time.current + 90.days).iso8601
-      },
-      aspsp: {
-        name: aspsp_name,
-        country: aspsp_country
-      },
-      state: state,
-      redirect_url: redirect_url,
-      psu_type: psu_type
-    }.compact
+  def start_authorization(aspsp_name:, aspsp_country:, redirect_url:, state: nil,
+                          psu_type: "personal", maximum_consent_validity: nil, language: nil, auth_method: nil)
+    last_error = nil
 
-    response = self.class.post(
-      "#{BASE_URL}/auth",
-      headers: auth_headers.merge("Content-Type" => "application/json"),
-      body: body.to_json
-    )
+    consent_seconds_ladder(maximum_consent_validity).each do |seconds|
+      valid_until = Time.current + seconds.seconds
+      body = build_authorization_body(
+        aspsp_name: aspsp_name, aspsp_country: aspsp_country, redirect_url: redirect_url,
+        state: state, psu_type: psu_type, language: language, auth_method: auth_method,
+        valid_until: valid_until
+      )
 
-    handle_response(response)
+      response = self.class.post(
+        "#{BASE_URL}/auth",
+        headers: auth_headers.merge("Content-Type" => "application/json"),
+        body: body.to_json
+      )
+
+      begin
+        return handle_response(response).merge(requested_valid_until: valid_until)
+      rescue EnableBankingError => e
+        raise unless e.wrong_consent_validity?
+        last_error = e
+      end
+    end
+
+    raise last_error
   rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
     raise EnableBankingError.new("Exception during POST request: #{e.message}", :request_failed)
   end
@@ -110,12 +134,13 @@ class Provider::EnableBanking
 
   # Get account details
   # @param account_id [String] The account ID (UID from Enable Banking)
+  # @param psu_headers [Hash] Optional PSU context headers required by some ASPSPs
   # @return [Hash] Account details
-  def get_account_details(account_id:)
+  def get_account_details(account_id:, psu_headers: {})
     encoded_id = CGI.escape(account_id.to_s)
     response = self.class.get(
       "#{BASE_URL}/accounts/#{encoded_id}/details",
-      headers: auth_headers
+      headers: auth_headers.merge(safe_psu_headers(psu_headers))
     )
 
     handle_response(response)
@@ -125,12 +150,13 @@ class Provider::EnableBanking
 
   # Get account balances
   # @param account_id [String] The account ID (UID from Enable Banking)
+  # @param psu_headers [Hash] Optional PSU context headers required by some ASPSPs
   # @return [Hash] Balance information
-  def get_account_balances(account_id:)
+  def get_account_balances(account_id:, psu_headers: {})
     encoded_id = CGI.escape(account_id.to_s)
     response = self.class.get(
       "#{BASE_URL}/accounts/#{encoded_id}/balances",
-      headers: auth_headers
+      headers: auth_headers.merge(safe_psu_headers(psu_headers))
     )
 
     handle_response(response)
@@ -143,34 +169,139 @@ class Provider::EnableBanking
   # @param date_from [Date, nil] Start date for transactions
   # @param date_to [Date, nil] End date for transactions
   # @param continuation_key [String, nil] For pagination
+  # @param transaction_status [String, nil] Filter: "BOOK", "PDNG", or nil for all
+  # @param psu_headers [Hash] Optional PSU context headers required by some ASPSPs
+  # @param strategy [String, nil] "longest" asks Enable Banking for the longest period
+  #   the ASPSP allows (date_from is still applied as a lower bound, date_to is ignored)
   # @return [Hash] Transactions and continuation_key for pagination
-  def get_account_transactions(account_id:, date_from: nil, date_to: nil, continuation_key: nil)
+  def get_account_transactions(account_id:, date_from: nil, date_to: nil,
+                               continuation_key: nil, transaction_status: nil, psu_headers: {}, strategy: nil, retry_attempt: 0)
     encoded_id = CGI.escape(account_id.to_s)
     query_params = {}
-    query_params[:transaction_status] = "BOOK" # Only accounted transactions
+    query_params[:transaction_status] = transaction_status if transaction_status.present?
     query_params[:date_from] = date_from.to_date.iso8601 if date_from
     query_params[:date_to] = date_to.to_date.iso8601 if date_to
     query_params[:continuation_key] = continuation_key if continuation_key
+    query_params[:strategy] = strategy if strategy.present?
 
     response = self.class.get(
       "#{BASE_URL}/accounts/#{encoded_id}/transactions",
-      headers: auth_headers,
+      headers: auth_headers.merge(safe_psu_headers(psu_headers)),
       query: query_params.presence
     )
 
     handle_response(response)
+  rescue EnableBankingError => e
+    next_date_from = next_transactions_date_from(e, date_from, retry_attempt)
+
+    if next_date_from
+      get_account_transactions(
+        account_id: account_id,
+        date_from: next_date_from,
+        date_to: date_to,
+        continuation_key: continuation_key,
+        transaction_status: transaction_status,
+        psu_headers: psu_headers,
+        strategy: strategy,
+        retry_attempt: retry_attempt + 1
+      )
+    else
+      raise
+    end
   rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
     raise EnableBankingError.new("Exception during GET request: #{e.message}", :request_failed)
   end
 
   private
 
+    # Decides the next date_from to retry a transactions fetch with after an
+    # ASPSP rejects the requested window with WRONG_TRANSACTIONS_PERIOD.
+    #
+    # Some ASPSPs (e.g. certain PT banks) return this error WITHOUT a corrected
+    # date_from in the payload, which defeated the previous single-shot retry.
+    # In that case we step through progressively shorter windows so the sync can
+    # still succeed instead of surfacing a generic error. Returns nil when no
+    # further retry should be attempted.
+    def next_transactions_date_from(error, current_date_from, retry_attempt)
+      return nil unless error.wrong_transactions_period?
+      return nil if retry_attempt > FALLBACK_TRANSACTIONS_DATE_FROM_DAYS.length
+
+      current = current_date_from&.to_date
+
+      # Prefer the ASPSP-suggested date on the first retry (original behaviour),
+      # but only when it actually moves the window forward.
+      if retry_attempt.zero?
+        corrected = error.corrected_date_from
+        return corrected if corrected.present? && (current.nil? || corrected > current)
+      end
+
+      # Otherwise pick the first progressively-shorter window that advances the
+      # window forward, skipping any window that is not newer than the current
+      # date_from. Moving strictly forward guarantees progress and termination.
+      FALLBACK_TRANSACTIONS_DATE_FROM_DAYS
+        .map { |days| days.days.ago.to_date }
+        .find { |candidate| current.nil? || candidate > current }
+    end
+
+    # Builds the ladder of consent durations (seconds) to try, most-preferred first:
+    # 1. The ASPSP's own advertised limit (authoritative) if present and sane,
+    #    capped defensively at our own configured ceiling.
+    # 2. Progressively shorter fallback rungs (only ones strictly shorter than the
+    #    first, so the ladder always makes forward progress and terminates).
+    # Every rung is shaved by a small safety margin so client/server clock drift
+    # and network latency can never push the *actual* requested duration over the
+    # rung's exact boundary (root cause of #2857).
+    def consent_seconds_ladder(maximum_consent_validity)
+      cap_seconds = Rails.configuration.x.enable_banking.consent_days.days.to_i
+      aspsp_seconds = normalized_consent_seconds(maximum_consent_validity)
+
+      primary = [ aspsp_seconds || cap_seconds, cap_seconds ].min
+      fallback_seconds = CONSENT_FALLBACK_DAYS.map(&:days).map(&:to_i).select { |s| s < primary }
+
+      ([ primary ] + fallback_seconds).map { |s| s - consent_safety_margin(s) }.uniq
+    end
+
+    def consent_safety_margin(seconds)
+      [ CONSENT_SAFETY_MARGIN_SECONDS, seconds - 1 ].min
+    end
+
+    def normalized_consent_seconds(value)
+      seconds = Integer(value)
+      seconds.positive? ? seconds : nil
+    rescue TypeError, ArgumentError
+      nil
+    end
+
+    def build_authorization_body(aspsp_name:, aspsp_country:, redirect_url:, state:, psu_type:, language:, auth_method:, valid_until:)
+      body = {
+        access: {
+          valid_until: valid_until.iso8601,
+          balances: true,
+          transactions: true
+        },
+        aspsp: {
+          name: aspsp_name,
+          country: aspsp_country
+        },
+        state: state,
+        redirect_url: redirect_url,
+        psu_type: psu_type
+      }
+      body[:language] = language if language.present?
+      body[:auth_method] = auth_method if auth_method.present?
+      body.compact
+    end
+
+    def safe_psu_headers(headers)
+      headers.except("Authorization", :Authorization, "Accept", :Accept, "Content-Type", :"Content-Type")
+    end
+
     def extract_private_key(certificate_pem)
       # Extract private key from PEM certificate
       OpenSSL::PKey::RSA.new(certificate_pem)
     rescue OpenSSL::PKey::RSAError => e
       Rails.logger.error "Enable Banking: Failed to parse private key: #{e.message}"
-      raise EnableBankingError.new("Invalid private key in certificate: #{e.message}", :invalid_certificate)
+      raise EnableBankingError.new("Invalid private key: #{e.message}", :invalid_certificate)
     end
 
     def generate_jwt
@@ -207,20 +338,33 @@ class Provider::EnableBanking
       when 204
         {}
       when 400
-        raise EnableBankingError.new("Bad request to Enable Banking API: #{response.body}", :bad_request)
+        response_data = parse_error_response_body(response)
+        raise EnableBankingError.new("Bad request to Enable Banking API: #{response.body}", :bad_request, response_data: response_data)
       when 401
         raise EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized)
       when 403
         raise EnableBankingError.new("Access forbidden - check your application permissions", :access_forbidden)
       when 404
         raise EnableBankingError.new("Resource not found", :not_found)
+      when 408
+        raise EnableBankingError.new("Request timeout from Enable Banking API", :timeout)
       when 422
-        raise EnableBankingError.new("Validation error from Enable Banking API: #{response.body}", :validation_error)
+        response_data = parse_response_body(response)
+        raise EnableBankingError.new("Validation error from Enable Banking API: #{response.body}", :validation_error, response_data: response_data)
       when 429
         raise EnableBankingError.new("Rate limit exceeded. Please try again later.", :rate_limited)
       else
-        raise EnableBankingError.new("Failed to fetch data: #{response.code} #{response.message} - #{response.body}", :fetch_failed)
+        response_data = parse_error_response_body(response)
+        raise EnableBankingError.new("Failed to fetch data: #{response.code} #{response.message} - #{response.body}", :fetch_failed, response_data: response_data)
       end
+    end
+
+    def parse_error_response_body(response)
+      return {} if response.body.blank?
+
+      JSON.parse(response.body, symbolize_names: true)
+    rescue JSON::ParserError
+      { raw_body: response.body.to_s }
     end
 
     def parse_response_body(response)
@@ -233,11 +377,49 @@ class Provider::EnableBanking
     end
 
     class EnableBankingError < StandardError
-      attr_reader :error_type
+      attr_reader :error_type, :response_data
 
-      def initialize(message, error_type = :unknown)
+      def initialize(message, error_type = :unknown, response_data: nil)
         super(message)
         @error_type = error_type
+        @response_data = response_data
+      end
+
+      # Different ASPSPs signal the same "requested date range exceeds the
+      # allowed lookback" condition with different payload shapes. Most use
+      # `{"error": "WRONG_TRANSACTIONS_PERIOD"}` (422), but some (e.g. N26)
+      # instead return `{"code": "PERIOD_INVALID", "detail": "dateFrom=...,dateTo=..."}`
+      # with a plain string `detail`, not a hash. (Issue #1262)
+      def wrong_transactions_period?
+        return false unless response_data.is_a?(Hash)
+
+        response_data[:error] == "WRONG_TRANSACTIONS_PERIOD" || response_data[:code] == "PERIOD_INVALID"
+      end
+
+      # WRONG_REQUEST_PARAMETERS is a generic error code shared by several unrelated
+      # validation failures (e.g. a bad redirect_url, handled separately by the
+      # controller). Match on the message text so we only retry with a shorter
+      # consent window for the specific rejection this ladder is meant to recover
+      # from, instead of silently masking other validation errors.
+      def wrong_consent_validity?
+        error_type == :validation_error && response_data.is_a?(Hash) &&
+          response_data[:error] == "WRONG_REQUEST_PARAMETERS" &&
+          response_data[:message].to_s.match?(/consent validity/i)
+      end
+
+      def corrected_date_from
+        detail = response_data.is_a?(Hash) ? response_data[:detail] : nil
+        return nil unless detail.is_a?(Hash)
+
+        value = detail[:date_from]
+
+        if value.is_a?(Date)
+          value
+        elsif value.present?
+          Date.iso8601(value)
+        end
+      rescue ArgumentError
+        nil
       end
     end
 end

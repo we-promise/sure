@@ -10,12 +10,12 @@
     <meta name="robots" content="noindex, nofollow">
   </head>
 
-  <body class="bg-white text-gray-900 antialiased print-body">
+  <body class="bg-container text-primary antialiased print-body">
     <div class="print-container">
       <%= yield %>
     </div>
 
-    <script>
+    <script nonce="<%= content_security_policy_nonce %>">
       // Auto-trigger print dialog when page loads
       window.onload = function() {
         // Small delay to ensure styles are loaded

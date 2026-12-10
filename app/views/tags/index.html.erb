@@ -1,16 +1,15 @@
-<header class="flex items-center justify-between">
-  <h1 class="text-primary text-xl font-medium"><%= t(".tags") %></h1>
-
-<div class="flex items-center gap-2">
-  <%= render DS::Menu.new do |menu| %>
-    <% menu.with_item(
-          variant: "button",
-          text: "Delete all",
-          href: destroy_all_tags_path,
-          method: :delete,
-          icon: "trash-2",
-          confirm: CustomConfirm.for_resource_deletion("all tags", high_severity: true)) %>
-  <% end %>
+<%= content_for :page_title, t(".tags") %>
+<%= content_for :page_actions do %>
+  <% unless Current.user&.guest? %>
+    <%= render DS::Menu.new do |menu| %>
+      <% menu.with_item(
+            variant: "button",
+            text: t(".delete_all"),
+            href: destroy_all_tags_path,
+            method: :delete,
+            icon: "trash-2",
+            confirm: CustomConfirm.for_noun_deletion("all tags", high_severity: true)) %>
+    <% end %>
 
     <%= render DS::Link.new(
       text: t(".new"),
@@ -19,10 +18,8 @@
       icon: "plus",
       frame: :modal
     ) %>
-
-</div>
-
-</header>
+  <% end %>
+<% end %>
 
 <div class="bg-container rounded-xl shadow-border-xs p-4">
   <% if @tags.any? %>
@@ -35,7 +32,10 @@
 
       <div class="bg-container rounded-lg shadow-border-xs">
         <div class="overflow-hidden rounded-lg">
-          <%= render partial: @tags, spacer_template: "shared/ruler" %>
+          <% @tags.each_with_index do |tag, index| %>
+            <%= render "shared/ruler" if index.positive? %>
+            <%= render "tags/tag", tag: tag, has_transactions: @tag_ids_with_transactions.key?(tag.id) %>
+          <% end %>
         </div>
       </div>
     </div>
@@ -44,12 +44,14 @@
       <div class="text-center flex flex-col items-center max-w-[300px]">
         <p class="text-primary mb-1 font-medium text-sm"><%= t(".empty") %></p>
 
-        <%= render DS::Link.new(
-          text: t(".new"),
-          icon: "plus",
-          href: new_tag_path,
-          frame: :modal
-        ) %>
+        <% unless Current.user&.guest? %>
+          <%= render DS::Link.new(
+            text: t(".new"),
+            icon: "plus",
+            href: new_tag_path,
+            frame: :modal
+          ) %>
+        <% end %>
       </div>
     </div>
   <% end %>

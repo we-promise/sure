@@ -2,27 +2,110 @@
 en:
   onboardings:
     header:
-      sign_out: Log out
+      sign_out: Sign out
+      setup: Setup
+      preferences: Preferences
+      tools: Tools/AI
+      start: Start
+    logout:
+      sign_out: Sign out
+    show:
+      title: Let's set up your account
+      subtitle: First things first, let's get your profile set up.
+      first_name: First name
+      first_name_placeholder: First name
+      last_name: Last name
+      last_name_placeholder: Last name
+      group_name: Group name
+      group_name_placeholder: Group name
+      household_name: Household name
+      household_name_placeholder: Household name
+      moniker_prompt: "Will be using %{product_name} with ..."
+      moniker_family: Family members (just yourself or with partner, teens, etc.)
+      moniker_group: Group of people (company, club, association, any other type)
+      country: Country
+      submit: Continue
     preferences:
+      title: Configure your preferences
+      subtitle: Let's configure your preferences.
+      example: Example account
+      preview: Preview how data displays based on preferences.
+      color_theme: Color theme
+      theme_system: System
+      theme_light: Light
+      theme_dark: Dark
+      locale: Language
       currency: Currency
       date_format: Date format
-      example: Example account
-      locale: Language
-      preview: Preview how data displays based on preferences.
       submit: Complete
-      subtitle: Let's configure your preferences.
-      title: Configure your preferences
-    profile:
-      country: Country
-      first_name: First Name
-      household_name: Household Name
-      last_name: Last Name
-      profile_image: Profile Image
-      submit: Continue
-      subtitle: Let's complete your profile.
-      title: Let's set up the basics
-    show:
-      message: We’re really excited you’re here. In the next step we’ll ask you a
-        few questions to complete your profile and then get you all set up.
-      setup: Set up account
-      title: Meet %{product_name}
+    tools:
+      title: Make yourself at home.
+      subtitle: A couple of choices to make %{product_name} yours.
+      starting_point:
+        eyebrow: Your starting point
+        title: What have you been using?
+        description: Choose the tools you use to manage your household finances.
+        select: Select your tools
+        other_placeholder: Other tool (optional)
+        hint: Choose all that apply. This helps us suggest a starting point, not assume import compatibility.
+        tools:
+          nothing_yet: Nothing yet
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
+          other: Other
+      ai:
+        eyebrow: Your AI preference
+        title: How would you like to use %{product_name}?
+        description: You're in control. Choose what feels right for you.
+        default: Default
+        modes:
+          none:
+            title: No AI
+            description: Manage your finances without the in-app assistant.
+          builtin:
+            title: Built-in AI
+            description: Turn on the in-app assistant, using this instance's AI provider.
+          external:
+            title: Bring your own AI agent
+            description: Use your own assistant, connected with your permission.
+        panels:
+          admin_on: As an admin, this is also your household's consent for AI features that run in the background, like categorization.
+          admin_off: As an admin, this also withdraws your consent for AI features that run in the background, like categorization. They stay on only if another admin has AI turned on.
+          none:
+            title: Your assistant stays off.
+            body: This turns off the in-app assistant for your account.
+          builtin:
+            title: Your assistant turns on.
+            body: This turns on the in-app assistant for your account. Which AI provider it uses, and whether it's available, still depends on this instance's AI settings.
+            not_configured: No AI provider is set up on this instance yet. An admin can add one in Settings → Self-Hosting.
+            unavailable: Your household's current AI settings don't run the in-app assistant, so it won't answer until an admin changes them.
+          external:
+            title: Connect your agent when you're ready.
+            body: This keeps AI enabled for your account. When your household is configured for external chat, conversations use your configured external assistant instead of %{product_name}'s built-in assistant, in the same chat interface. %{product_name} still handles imports, categorization, and other system-of-record processes. Your agent can interact with it through MCP or sure-cli; see Settings → MCP to connect. This choice does not configure the chat backend or create, change, or remove any connection.
+      submit: Next
+    trial:
+      title: Try Sure for 45 days
+      data_deletion: Data will be deleted then
+      description_html: Starting today you can give the product a good look.<br/>If you like it, self-host or contribute to continue using it here.
+      try_button: Try Sure for 45 days
+      continue_trial: Continue trial
+      upgrade: Upgrade
+      how_it_works: How things work here
+      today: Today
+      today_description: You'll get free access to Sure for 45 days on our AWS.
+      in_40_days: In 40 days (%{date})
+      in_40_days_description: We'll notify you to remind you to export your data.
+      in_45_days: In 45 days (%{date})
+      in_45_days_description: We delete your data — contribute to continue using Sure here!

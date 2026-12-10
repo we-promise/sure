@@ -1,12 +1,12 @@
-# Sure Mobile - Technical Documentation
+# Sure Flutter - Technical Documentation
 
 ## Project Overview
 
-Sure Mobile is the mobile application for the [Sure Personal Finance Management System](https://github.com/we-promise/sure), developed with Flutter framework and supporting both Android and iOS platforms. This application provides core mobile functionality for the Sure finance management system, allowing users to view and manage their financial accounts anytime, anywhere.
+Sure Flutter is a mobile client for the [Sure Finances Management System](https://github.com/we-promise/sure), developed with Flutter framework and supporting both Android and iOS platforms. This application provides core mobile functionality for the Sure Finances management system, allowing users to view and manage their financial accounts anytime, anywhere.
 
 ### Backend Relationship
 
-This application is a client app for the Sure Finance Management System and requires connection to the Sure backend server (Rails API) to function properly. Backend project: https://github.com/we-promise/sure
+This application is a client app for the Sure Finances Management System and requires connection to the Sure backend server (Rails API) to function properly. Backend project: https://github.com/we-promise/sure
 
 ## Core Features
 
@@ -258,6 +258,12 @@ The app interacts with the backend through the following API endpoints:
 
 ### Accounts
 - `GET /api/v1/accounts` - Get account list (supports pagination)
+
+### Transaction Splits
+- `GET /api/v1/transactions/:id/split` - Get a split (404 "Transaction is not split" when not split, told apart from a missing transaction's 404; a child id resolves to its parent)
+- `POST /api/v1/transactions/:id/split` - Split a transaction
+- `PATCH /api/v1/transactions/:id/split` - Replace every child of a split
+- `DELETE /api/v1/transactions/:id/split` - Unsplit
 
 ### Health Check
 - `GET /sessions/new` - Verify backend service availability

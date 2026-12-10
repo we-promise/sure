@@ -2,26 +2,101 @@
 tr:
   onboardings:
     header:
+      tools: Araçlar/YZ
+      preferences: Tercihler
+      setup: Kurulum
+      sign_out: Çıkış yap
+      start: Başla
+    logout:
       sign_out: Çıkış yap
     preferences:
+      color_theme: Renk teması
       currency: Para birimi
       date_format: Tarih formatı
       example: Örnek hesap
       locale: Dil
-      preview: Tercihlere göre verilerin nasıl görüneceğini önizleyin.
+      preview: Tercihlere göre verilerin nasıl görüntüleneceğinin önizlemesi.
       submit: Tamamla
       subtitle: Tercihlerinizi yapılandıralım.
+      theme_dark: Koyu
+      theme_light: Açık
+      theme_system: Sistem
       title: Tercihlerinizi yapılandırın
-    profile:
+    show:
       country: Ülke
       first_name: Ad
-      household_name: Hane Adı
+      first_name_placeholder: Ad
+      group_name: Grup adı
+      group_name_placeholder: Grup adı
+      household_name: Hane adı
+      household_name_placeholder: Hane adı
       last_name: Soyad
-      profile_image: Profil Resmi
+      last_name_placeholder: Soyad
+      moniker_family: Aile üyeleri (yalnız siz ya da eşiniz, çocuklarınızla birlikte
+        vb.)
+      moniker_group: Bir grup insan (şirket, kulüp, dernek veya başka herhangi bir
+        tür)
+      moniker_prompt: "%{product_name}'i şunlarla kullanacaksınız: ..."
       submit: Devam et
-      subtitle: Profilinizi tamamlayalım.
-      title: Temel bilgileri ayarlayalım
-    show:
-      message: Burada olduğunuz için çok heyecanlıyız. Sonraki adımda profilinizi tamamlamak için size birkaç soru soracağız ve ardından her şeyi ayarlayacağız.
-      setup: Hesabı ayarla
-      title: Maybe ile Tanışın
+      subtitle: Önce profilinizi tamamlayalım.
+      title: Hesabınızı kuralım
+    tools:
+      title: Kendinizi evinizde hissedin.
+      subtitle: '%{product_name} uygulamasını size göre ayarlamak için birkaç seçim.'
+      starting_point:
+        eyebrow: Başlangıç noktanız
+        title: Şimdiye kadar ne kullandınız?
+        description: Hane finanslarınızı yönetmek için kullandığınız araçları seçin.
+        select: Araçlarınızı seçin
+        other_placeholder: Başka bir araç (isteğe bağlı)
+        hint: Uygun olanların hepsini seçin. Bu, size bir başlangıç noktası önermemize yardımcı olur; içe aktarma uyumluluğu anlamına gelmez.
+        tools:
+          nothing_yet: Henüz hiçbiri
+          other: Diğer
+      ai:
+        eyebrow: Yapay zeka tercihiniz
+        title: '%{product_name} uygulamasını nasıl kullanmak istersiniz?'
+        description: Kontrol sizde. Size uygun olanı seçin.
+        default: Varsayılan
+        modes:
+          none:
+            title: Yapay zeka olmadan
+            description: Finanslarınızı uygulama içi asistan olmadan yönetin.
+          builtin:
+            title: Yerleşik yapay zeka
+            description: Bu sunucunun yapay zeka sağlayıcısını kullanan uygulama içi asistanı açın.
+          external:
+            title: Kendi yapay zeka ajanınızı kullanın
+            description: İzninizle bağlanan kendi asistanınızı kullanın.
+        panels:
+          admin_on: Yönetici olarak bu, aynı zamanda hanenizin kategorizasyon gibi arka planda çalışan yapay zeka özelliklerine verdiği onay anlamına gelir.
+          admin_off: Yönetici olarak bu, aynı zamanda kategorizasyon gibi arka planda çalışan yapay zeka özellikleri için verdiğiniz onayı geri çeker. Bu özellikler yalnızca başka bir yöneticide yapay zeka açıksa açık kalır.
+          none:
+            title: Asistanınız kapalı kalır.
+            body: Bu, hesabınız için uygulama içi asistanı kapatır.
+          builtin:
+            title: Asistanınız açılır.
+            body: Bu, hesabınız için uygulama içi asistanı açar. Hangi yapay zeka sağlayıcısını kullanacağı ve kullanılabilir olup olmadığı yine bu sunucunun yapay zeka ayarlarına bağlıdır.
+            not_configured: Bu sunucuda henüz bir yapay zeka sağlayıcısı ayarlanmamış. Bir yönetici Ayarlar → Kendi Sunucunda Barındırma bölümünden ekleyebilir.
+            unavailable: Hanenizin mevcut yapay zeka ayarları uygulama içi asistanı çalıştırmıyor; bir yönetici bu ayarları değiştirene kadar asistan yanıt vermez.
+          external:
+            title: Hazır olduğunuzda ajanınızı bağlayın.
+            body: Bu, hesabınız için yapay zekayı açık tutar. Haneniz harici sohbet için yapılandırıldığında, konuşmalar aynı sohbet arayüzünde %{product_name} uygulamasının yerleşik asistanı yerine harici asistanınızı kullanır. %{product_name}, verilerinizin ana kaydı olarak içe aktarmaları, kategorizasyonu ve diğer süreçleri yürütmeye devam eder. Ajanınız onunla MCP veya sure-cli üzerinden etkileşime girebilir; bağlamak için Ayarlar → MCP bölümüne gidin. Bu seçim sohbet hizmetini yapılandırmaz ve herhangi bir bağlantı oluşturmaz, değiştirmez veya kaldırmaz.
+      submit: Sonraki
+    trial:
+      continue_trial: Denemeye devam et
+      data_deletion: Veriler daha sonra silinecek
+      description_html: Bugünden itibaren ürünü detaylı test edebilirsiniz.<br/>Beğenirseniz,
+        kendiniz barındırın veya burada kullanmaya devam etmek için katkıda bulunun.
+      how_it_works: Nasıl çalışır
+      in_40_days: 40 gün içinde (%{date})
+      in_40_days_description: Verilerinizi dışa aktarmanızı hatırlatmak için sizi
+        bilgilendireceğiz.
+      in_45_days: 45 gün içinde (%{date})
+      in_45_days_description: Verilerinizi siliyoruz — Sure'u burada kullanmaya devam
+        etmek için katkıda bulunun!
+      title: Sure'u 45 gün deneyin
+      today: Bugün
+      today_description: AWS'mizde Sure'a 45 gün ücretsiz erişim elde edeceksiniz.
+      try_button: Sure'u 45 gün dene
+      upgrade: Yükselt

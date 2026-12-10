@@ -25,7 +25,7 @@ class InvestmentTest < ActiveSupport::TestCase
   end
 
   test "tax_treatment returns taxable for standard accounts" do
-    %w[brokerage mutual_fund angel trust ugma utma other].each do |subtype|
+    %w[brokerage cash_management mutual_fund angel trust ugma utma other].each do |subtype|
       investment = Investment.new(subtype: subtype)
       assert_equal :taxable, investment.tax_treatment, "Expected #{subtype} to be taxable"
     end
@@ -99,6 +99,10 @@ class InvestmentTest < ActiveSupport::TestCase
     assert_equal :tax_advantaged, investment.tax_treatment
   end
 
+  test "tax_treatment returns tax_advantaged for French AV" do
+    investment = Investment.new(subtype: "assurance_vie")
+    assert_equal :tax_advantaged, investment.tax_treatment
+  end
   # Generic account types
 
   test "tax_treatment returns tax_deferred for generic pension and retirement" do
@@ -129,11 +133,55 @@ class InvestmentTest < ActiveSupport::TestCase
   end
 
   test "all subtypes have valid region values" do
-    valid_regions = [ "us", "uk", "ca", "au", "eu", nil ]
+    valid_regions = [ "us", "uk", "ca", "au", "eu", "in", nil ]
 
     Investment::SUBTYPES.each do |key, metadata|
       assert_includes valid_regions, metadata[:region],
         "Subtype #{key} has invalid region: #{metadata[:region]}"
     end
+  end
+
+  # India account types
+
+  test "India pension subtypes have tax_advantaged treatment" do
+    %w[nps apy epf].each do |subtype|
+      investment = Investment.new(subtype: subtype)
+      assert_equal :tax_advantaged, investment.tax_treatment, "Expected #{subtype} to be tax_advantaged"
+    end
+  end
+
+  test "EPF is an India subtype available to INR users" do
+    assert_equal "in", Investment::SUBTYPES.dig("epf", :region)
+    assert_equal "Employees' Provident Fund", Investment::SUBTYPES.dig("epf", :long)
+
+    india_group = Investment.subtypes_grouped_for_select(currency: "INR").first[1]
+    assert_includes india_group.map(&:last), "epf"
+  end
+
+  test "India equity subtypes are taxable" do
+    %w[indian_stocks indian_equity indian_etf].each do |subtype|
+      investment = Investment.new(subtype: subtype)
+      assert_equal :taxable, investment.tax_treatment, "Expected #{subtype} to be taxable"
+    end
+  end
+
+  test "life insurance is tax_advantaged" do
+    investment = Investment.new(subtype: "life_insurance")
+    assert_equal :tax_advantaged, investment.tax_treatment
+  end
+
+  test "India subtypes all belong to the 'in' region" do
+    india_keys = Investment::SUBTYPES.keys.select { |k| Investment::SUBTYPES.dig(k, :region) == "in" }
+    assert india_keys.any?, "Expected at least one India subtype"
+    india_keys.each do |key|
+      assert_equal "in", Investment::SUBTYPES.dig(key, :region), "Expected #{key} to have region 'in'"
+    end
+  end
+
+  test "subtypes_grouped_for_select places India region first for INR users" do
+    grouped = Investment.subtypes_grouped_for_select(currency: "INR")
+    assert grouped.any?, "grouped should not be empty"
+    first_group_label = grouped.first[0]
+    assert_equal I18n.t("accounts.subtype_regions.in"), first_group_label
   end
 end

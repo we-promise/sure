@@ -93,16 +93,17 @@ namespace :evals do
       provider: provider,
       model: model,
       name: run_name,
-      status: "pending"
+      status: "pending",
+      provider_config: split_config
     )
 
-    runner = dataset.runner_class.new(eval_run)
+    runner = runner_class_for(dataset, provider).new(eval_run)
 
     puts "Running evaluation..."
     start_time = Time.current
 
     begin
-      result = runner.run
+      result = Ai::Capsule.outside { runner.run }
       duration = (Time.current - start_time).round(1)
 
       puts
@@ -167,7 +168,7 @@ namespace :evals do
       )
 
       runner = dataset.runner_class.new(eval_run)
-      runner.run
+      Ai::Capsule.outside { runner.run }
     end
 
     puts
@@ -200,10 +201,10 @@ namespace :evals do
 
   desc "Generate report for specific runs"
   task :report, [ :run_ids ] => :environment do |_t, args|
-    run_ids = (args[:run_ids] || ENV["RUN_IDS"])&.split(",")
+    run_ids = run_ids_from(args[:run_ids], args.extras, "RUN_IDS")
 
     runs = if run_ids.present?
-      Eval::Run.where(id: run_ids)
+      runs_for!(run_ids)
     else
       Eval::Run.completed.order(created_at: :desc).limit(5)
     end
@@ -233,39 +234,165 @@ namespace :evals do
     end
   end
 
-  desc "Quick smoke test to verify provider configuration"
-  task smoke_test: :environment do
-    puts "Running smoke test..."
+  desc "Report the Bayes -> provider cascade (provider accuracy on the residual Bayes declines)"
+  task :cascade, [ :bayes_run_id, :provider_run_ids ] => :environment do |_t, args|
+    bayes_id = args[:bayes_run_id] || ENV["BAYES"]
+    provider_ids = run_ids_from(args[:provider_run_ids], args.extras, "PROVIDERS")
 
-    provider = Provider::Registry.get_provider(:openai)
-
-    unless provider
-      puts "FAIL: OpenAI provider not configured"
-      puts "Set OPENAI_ACCESS_TOKEN environment variable or configure in settings"
+    if bayes_id.blank? || provider_ids.blank?
+      puts "Usage: rake evals:cascade[bayes_run_id,provider_run_id1,provider_run_id2]"
+      puts "   or: BAYES=<run_id> PROVIDERS=<id1>,<id2> rake evals:cascade"
+      puts
+      puts "Produce the runs first, all on the same split:"
+      puts "  PROVIDER=bayes SPLIT_ROLE=test rake 'evals:run[categorization_golden_v2,naive-bayes]'"
+      puts "  PROVIDER=jev SPLIT_ROLE=test rake 'evals:run[categorization_golden_v2,jev-latest]'"
       exit 1
     end
 
-    puts "  Provider: #{provider.provider_name}"
-    puts "  Model: #{provider.instance_variable_get(:@default_model)}"
+    bayes_run = runs_for!([ bayes_id ]).first
+    provider_runs = runs_for!(provider_ids)
 
-    # Test with a single categorization sample
-    result = provider.auto_categorize(
-      transactions: [
-        { id: "test", amount: 10, classification: "expense", description: "McDonalds" }
-      ],
-      user_categories: [
-        { id: "1", name: "Food & Drink", classification: "expense" }
-      ]
+    puts Eval::Reporters::CascadeReport.new(bayes_run: bayes_run, provider_runs: provider_runs)
+  end
+
+  desc "Analyze a candidate run against a baseline (calibration, disagreement, verdict)"
+  task :analyze, [ :baseline_run_id, :candidate_run_id ] => :environment do |_t, args|
+    baseline_id = args[:baseline_run_id] || ENV["BASELINE"]
+    candidate_id = args[:candidate_run_id] || ENV["CANDIDATE"]
+
+    if baseline_id.blank? || candidate_id.blank?
+      puts "Usage: rake evals:analyze[baseline_run_id,candidate_run_id]"
+      puts "   or: BASELINE=<run_id> CANDIDATE=<run_id> rake evals:analyze"
+      puts
+      puts "The candidate is the provider under evaluation; the baseline is what"
+      puts "it would replace. Both runs must cover the same dataset."
+      exit 1
+    end
+
+    baseline = Eval::Run.find(baseline_id)
+    candidate = Eval::Run.find(candidate_id)
+
+    puts "=" * 80
+    puts "Candidate Analysis"
+    puts "=" * 80
+    puts "  Dataset:   #{candidate.dataset.name}"
+    puts "  Baseline:  #{baseline.provider}:#{baseline.model}"
+    puts "  Candidate: #{candidate.provider}:#{candidate.model}"
+    puts
+
+    puts Eval::Reporters::ComparisonReporter.new([ baseline, candidate ]).to_table
+    puts
+
+    puts "-" * 80
+    puts "Confidence calibration -- #{candidate.provider}:#{candidate.model}"
+    puts "-" * 80
+    puts Eval::Metrics::Calibration.new(candidate).to_table
+    puts
+
+    disagreement = Eval::Reporters::DisagreementReport.new(baseline, candidate)
+    puts "-" * 80
+    puts "Disagreement"
+    puts "-" * 80
+    puts disagreement.to_table
+    puts
+
+    puts "-" * 80
+    puts Eval::Reporters::Recommendation.new(
+      baseline: baseline,
+      candidate: candidate,
+      disagreement: disagreement
+    ).to_table
+    puts
+  end
+
+  desc "Quick smoke test to verify the categorize route works"
+  task smoke_test: :environment do
+    puts "Running smoke test..."
+
+    route = Ai::Config.current.routes_for(:categorize).first   # Jev too: the generation answers through its judgement
+    unless route
+      puts "FAIL: no model is configured for categorization"
+      puts "Set OPENAI_ACCESS_TOKEN or ANTHROPIC_API_KEY, or configure a provider in settings"
+      exit 1
+    end
+
+    puts "  Endpoint: #{route.endpoint.name}"
+    puts "  Model: #{route.model.name}"
+
+    # One categorization sample through the production generation and prompt.
+    generation = Ai::Generations::CategorizeTransactions.new(
+      transactions: [ { id: "test", amount: 10, classification: "expense", description: "McDonalds" } ],
+      categories: [ { id: "1", name: "Food & Drink", is_subcategory: false, parent_id: nil } ],
+      family: nil
     )
+    result = Ai::Capsule.outside { generation.call(plan: Ai::Plan.new(feature: :categorize, lane: :background, routes: [ route ])) }
 
-    if result.success?
-      category = result.data.first&.category_name
-      puts "  Test result: #{category || 'null'}"
+    # A success can still hold no answer for the sample (skipped as too long for the model); an
+    # explicit null category is an answer.
+    answer = result.value[:categorizations].find { _1[:transaction_id] == "test" } if result.success?
+    if answer
+      puts "  Test result: #{answer[:category_name] || 'null'}"
       puts
       puts "PASS: Provider is working correctly"
     else
-      puts "FAIL: #{result.error.message}"
+      puts "FAIL: #{result.error&.message || result.availability&.reason || 'the model gave no answer for the sample'}"
       exit 1
+    end
+  end
+
+  # EVAL_RECORDED=1: replay the model's answers from test/vcr_cassettes/ai/evals/ instead of
+  # calling it (the free gate on every AI change: parsing, coercion and mapping, not prompt
+  # quality, since a changed prompt was never shown to the model). With RECORD_CASSETTES=1 too,
+  # record them. The cassette's name carries the dataset's recording digest and the runner's
+  # batching, so editing a sample's input or context, or a setting that splits the requests
+  # differently (LLM_CONTEXT_WINDOW), leaves no cassette rather than replaying the wrong answers.
+  # A missing cassette skips the check, saying so; with EVAL_REQUIRE_RECORDING=1 (CI) it fails.
+  def with_recorded_responses(dataset_name, model, batching: nil, &block)
+    return block.call unless ENV["EVAL_RECORDED"] == "1"
+
+    require "vcr"
+    require "webmock"
+    digest = Eval::Dataset.find_by!(name: dataset_name).recording_digest
+    name = [ "ai/evals/#{dataset_name}", model.parameterize, digest, batching ].compact.join("_")
+    recording = ENV["RECORD_CASSETTES"] == "1"
+    path = Rails.root.join("test/vcr_cassettes/#{name}.yml")
+    unless recording || path.exist?
+      message = "No recorded responses at #{path.relative_path_from(Rails.root)}. Record them with RECORD_CASSETTES=1; " \
+                "if an older cassette for it is there, the dataset's inputs or the batching settings changed, " \
+                "or the dataset was imported before its sample ids were stable and needs importing again."
+      abort(message) if ENV["EVAL_REQUIRE_RECORDING"] == "1"
+
+      puts "#{message} Skipping."
+      return nil
+    end
+
+    WebMock.enable!
+    VCR.configure do |config|
+      config.cassette_library_dir = Rails.root.join("test/vcr_cassettes").to_s
+      config.hook_into :webmock
+      %w[OPENAI_ACCESS_TOKEN ANTHROPIC_API_KEY].each { |key| config.filter_sensitive_data("<#{key}>") { ENV[key].presence } }
+      # Keys saved in Settings reach the requests through the installed endpoints, not ENV.
+      Ai::Config.current.endpoints.each do |endpoint|
+        config.filter_sensitive_data("<#{endpoint.name.upcase}_API_KEY>") { endpoint.api_key.presence }
+        endpoint.extra_headers.each_key do |header|
+          config.filter_sensitive_data("<#{endpoint.name.upcase}_#{header.to_s.upcase.tr("-", "_")}>") { endpoint.extra_headers[header].presence }
+        end
+      end
+      config.filter_sensitive_data("<JEV_API_KEY>") { Ai::LegacyEnvConfig::Jev.api_key } # pipelock:ignore
+      # A gateway's session or routing cookie isn't needed to replay and isn't ours to publish.
+      # Nor is the recorder's OpenAI organization and project.
+      config.before_record do |interaction|
+        interaction.response.headers.delete("Set-Cookie")
+        redact_recorder_ids(interaction.response.headers)
+      end
+    end
+    VCR.use_cassette(name, record: recording ? :all : :none, drop_unused_requests: recording, match_requests_on: %i[method uri], &block)
+  end
+
+  # Header names are matched in any case, as an adapter may hand them over lowercased.
+  def redact_recorder_ids(headers)
+    headers.each_key do |key|
+      headers[key] = [ "<redacted>" ] if %w[openai-organization openai-project].include?(key.to_s.downcase)
     end
   end
 
@@ -278,6 +405,8 @@ namespace :evals do
     dataset = Eval::Dataset.find_by(name: dataset_name)
 
     unless dataset
+      abort("Dataset '#{dataset_name}' not found.") if ENV["EVAL_REQUIRE_RECORDING"] == "1"
+
       puts "Dataset '#{dataset_name}' not found. Skipping CI regression test."
       exit 0
     end
@@ -295,7 +424,8 @@ namespace :evals do
     )
 
     runner = dataset.runner_class.new(eval_run)
-    result = runner.run
+    result = with_recorded_responses(dataset_name, model, batching: runner.batching_key) { Ai::Capsule.outside { runner.run } }
+    next if result.nil?
 
     current_accuracy = result.metrics["accuracy"] || 0
 
@@ -305,18 +435,27 @@ namespace :evals do
 
     if baseline_run
       baseline_accuracy = baseline_run.metrics["accuracy"] || 0
-      puts "  Baseline Accuracy: #{baseline_accuracy}%"
-
       accuracy_diff = current_accuracy - baseline_accuracy
-
-      if accuracy_diff < -5
-        puts
-        puts "REGRESSION DETECTED!"
-        puts "Accuracy dropped by #{accuracy_diff.abs}% (threshold: 5%)"
-        exit 1
-      end
-
+      puts "  Baseline Accuracy: #{baseline_accuracy}%"
       puts "  Difference: #{accuracy_diff > 0 ? '+' : ''}#{accuracy_diff.round(2)}%"
+    end
+
+    # Answers a dataset marks as never acceptable (a website for a private person, say) fail the
+    # run whatever the accuracy. Printed after the results and before any verdict, so a run that
+    # also regressed still names them.
+    hard_failures = result.metrics["hard_failures"].to_i
+    if hard_failures > 0
+      puts
+      puts "HARD FAILURES!"
+      puts "#{hard_failures} sample(s) answered where only null is acceptable: " \
+           "#{Array(result.metrics["hard_failure_samples"]).join(", ")}"
+    end
+
+    if baseline_run && accuracy_diff < -5
+      puts
+      puts "REGRESSION DETECTED!"
+      puts "Accuracy dropped by #{accuracy_diff.abs}% (threshold: 5%)"
+      exit 1
     end
 
     if current_accuracy < threshold
@@ -325,6 +464,8 @@ namespace :evals do
       puts "Accuracy #{current_accuracy}% is below required #{threshold}%"
       exit 1
     end
+
+    exit 1 if hard_failures > 0
 
     puts
     puts "CI Regression Test PASSED"
@@ -536,6 +677,12 @@ namespace :evals do
         exit 1
       end
 
+      unless Eval::Langfuse::ExperimentRunner::SUPPORTED_EVAL_TYPES.include?(dataset.eval_type)
+        puts "Error: Langfuse experiments don't run #{dataset.eval_type} datasets yet " \
+             "(supported: #{Eval::Langfuse::ExperimentRunner::SUPPORTED_EVAL_TYPES.join(", ")})"
+        exit 1
+      end
+
       puts "=" * 80
       puts "Running Langfuse Experiment"
       puts "=" * 80
@@ -553,7 +700,7 @@ namespace :evals do
         )
 
         start_time = Time.current
-        result = runner.run(run_name: run_name)
+        result = Ai::Capsule.outside { runner.run(run_name: run_name) }
         duration = (Time.current - start_time).round(1)
 
         puts
@@ -748,14 +895,76 @@ namespace :evals do
 
   private
 
+    # Bayes is trained per-family rather than called as a provider, so it needs
+    # its own runner regardless of the dataset's eval_type.
+    def runner_class_for(dataset, provider)
+      return Eval::Runners::BayesRunner if provider.to_s == "bayes"
+
+      dataset.runner_class
+    end
+
+    # A run restricted to one side of the train/test split. Only set when asked
+    # for: an unsplit run still evaluates the whole dataset, which is what the
+    # existing single-provider benchmarks do.
+    # Rake binds only the arguments a task declares, so `rake 'x[a,b,c]'` on a
+    # two-argument task puts "c" in `extras` rather than dropping it. Reading
+    # both means the comma form works for any number of ids and the CLI needs
+    # no second separator.
+    def run_ids_from(value, extras, env_key)
+      ids = value.present? ? [ value, *extras ] : ENV[env_key].to_s.split(",")
+
+      ids.map(&:strip).reject(&:blank?)
+    end
+
+    # All-or-nothing: `where(id: ids)` returns whatever matched, so a single
+    # mistyped id would quietly narrow the report rather than fail, and the
+    # output gives no hint that a run is missing. Comparing like for like
+    # against ids the caller asked for by name is the only way to tell the
+    # difference between "this run scored badly" and "this run was never read".
+    def runs_for!(ids)
+      runs = Eval::Run.where(id: ids).to_a
+      missing = ids - runs.map(&:id)
+
+      if missing.any?
+        puts "Error: no run found for #{missing.join(', ')}"
+        exit 1
+      end
+
+      runs
+    end
+
+    def split_config
+      role = ENV["SPLIT_ROLE"].presence
+      return {} if role.blank?
+
+      {
+        "split_role" => role,
+        "split_seed" => (ENV["SPLIT_SEED"].presence || Eval::Runners::SampleSplit::DEFAULT_SEED).to_i,
+        "split_ratio" => (ENV["SPLIT_RATIO"].presence || Eval::Runners::SampleSplit::DEFAULT_TRAIN_RATIO).to_f
+      }
+    end
+
     def format_metric_value(value)
       case value
+      when nil
+        # Distinguishes "the provider reported nothing" from a measured zero.
+        # Printing a bare blank reads as a value of none, which for cost is the
+        # difference between free and unmeasured.
+        "not reported"
       when Float
-        value.round(4)
+        format_metric_float(value)
       when BigDecimal
-        value.to_f.round(4)
+        format_metric_float(value.to_f)
       else
         value
       end
+    end
+
+    # Per-sample costs run around 1e-5, which 4 decimal places renders as 0.0 —
+    # reporting a paid provider as free. Small magnitudes keep more places.
+    def format_metric_float(value)
+      return value.round(4) if value.zero? || value.abs >= 0.01
+
+      value.round(8)
     end
 end

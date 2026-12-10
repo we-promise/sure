@@ -1,60 +1,187 @@
-<header class="flex justify-between items-center text-primary font-medium">
-  <h1 class="text-xl"><%= t(".accounts") %></h1>
-  <div class="flex items-center gap-5">
-    <div class="flex items-center gap-2">
-      <%= icon(
-            "refresh-cw",
-            as_button: true,
-            size: "sm",
-            href: sync_all_accounts_path,
-            disabled: Current.family.syncing?,
-            frame: :_top
-          ) %>
-      <%= render DS::Link.new(
-        text: "New account",
-        href: new_account_path(return_to: accounts_path),
-        variant: "primary",
-        icon: "plus",
-        frame: :modal
-      ) %>
-    </div>
-  </div>
-</header>
+<%= content_for :page_title, t(".accounts") %>
+<%= content_for :page_actions do %>
+  <%= render "accounts/sync_controls", family: Current.family %>
+  <%= render DS::Link.new(
+    text: t(".new_account"),
+    href: new_account_path(return_to: accounts_path),
+    variant: "primary",
+    icon: "plus",
+    frame: :modal
+  ) %>
+<% end %>
 
-<% if @manual_accounts.empty? && @plaid_items.empty? && @simplefin_items.empty? && @lunchflow_items.empty? && @enable_banking_items.empty? && @coinstats_items.empty? && @coinbase_items.empty? && @mercury_items.empty? && @snaptrade_items.empty? %>
+<% if accounts_index_empty? %>
   <%= render "empty" %>
 <% else %>
   <div class="space-y-2">
+    <% if @financekit_accounts.any? %>
+      <%= render "accounts/index/financekit_accounts", accounts: @financekit_accounts %>
+    <% end %>
+
     <% if @plaid_items.any? %>
-      <%= render @plaid_items.sort_by(&:created_at) %>
+      <% @plaid_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
 
     <% if @simplefin_items.any? %>
-      <%= render @simplefin_items.sort_by(&:created_at) %>
+      <% @simplefin_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
 
     <% if @lunchflow_items.any? %>
-      <%= render @lunchflow_items.sort_by(&:created_at) %>
+      <% @lunchflow_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @redbark_items.any? %>
+      <% @redbark_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @akahu_items.any? %>
+      <% @akahu_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @up_items.any? %>
+      <% @up_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @monobank_items.any? %>
+      <% @monobank_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
 
     <% if @enable_banking_items.any? %>
-      <%= render @enable_banking_items.sort_by(&:created_at) %>
+      <% @enable_banking_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @truelayer_items.any? %>
+      <% @truelayer_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
 
     <% if @coinstats_items.any? %>
-      <%= render @coinstats_items.sort_by(&:created_at) %>
+      <% @coinstats_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @onchain_wallet_items.any? %>
+      <%# Rendered by name rather than as a collection: the model's default
+          partial is the provider settings row, and this is the accounts card. %>
+      <% @onchain_wallet_items.sort_by(&:created_at).each do |onchain_wallet_item| %>
+        <%= render "onchain_wallet_items/wallet_card",
+                   onchain_wallet_item: onchain_wallet_item,
+                   card: @onchain_wallet_cards.fetch(onchain_wallet_item.id) %>
+      <% end %>
+    <% end %>
+
+    <% if @sophtron_items.any? %>
+      <% @sophtron_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
 
     <% if @mercury_items.any? %>
-      <%= render @mercury_items.sort_by(&:created_at) %>
+      <% @mercury_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
-    
+
+    <% if @brex_items.any? %>
+      <% @brex_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
     <% if @coinbase_items.any? %>
-      <%= render @coinbase_items.sort_by(&:created_at) %>
+      <% @coinbase_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @binance_items.any? %>
+      <% @binance_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @kraken_items.any? %>
+      <% @kraken_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @coinspot_items.any? %>
+      <% @coinspot_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @trading212_items.any? %>
+      <% @trading212_items.each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @sharesight_items.any? %>
+      <% @sharesight_items.each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @wise_items.any? %>
+      <% @wise_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @trade_republic_items.any? %>
+      <% @trade_republic_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
 
     <% if @snaptrade_items.any? %>
-      <%= render @snaptrade_items.sort_by(&:created_at) %>
+      <% @snaptrade_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @ibkr_items.any? %>
+      <% @ibkr_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @indexa_capital_items.any? %>
+      <% @indexa_capital_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @questrade_items.any? %>
+      <% @questrade_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
+    <% if @fio_items.any? %>
+      <% @fio_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
     <% end %>
 
     <% if @manual_accounts.any? %>

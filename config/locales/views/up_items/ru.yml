@@ -1,0 +1,125 @@
+---
+ru:
+  family:
+    up:
+      create_up_item:
+        default_name: Подключение Up
+  providers:
+    up:
+      description: Подключайте счета австралийского банка Up с помощью персонального токена доступа
+      name: Up
+  up_account:
+    fallback: Счёт Up
+  up_item:
+    errors:
+      account_processing_failed: Не удалось синхронизировать счёт Up
+      account_sync_schedule_failed: Не удалось запланировать синхронизацию счёта Up
+      sync_failed: Не удалось синхронизировать подключение Up
+      transactions_failed: Не удалось получить операции Up
+    institution_summary:
+      count:
+        one: '%{count} учреждение'
+        other: '%{count} учреждения'
+        few: '%{count} учреждения'
+        many: '%{count} учреждений'
+      none: Нет подключённых учреждений
+      one: 1 учреждение
+    sync_status:
+      all_synced:
+        one: '%{count} счёт синхронизирован'
+        other: '%{count} счёта синхронизировано'
+        few: '%{count} счёта синхронизировано'
+        many: '%{count} счетов синхронизировано'
+      no_accounts: Счета не найдены
+      partial: 'Синхронизировано: %{linked}, требуют настройки: %{unlinked}'
+  up_items:
+    complete_account_setup:
+      all_skipped: Счета Up не были созданы.
+      creation_failed: Не удалось создать счета Up.
+      no_accounts: Не выбрано ни одного счёта Up.
+      success:
+        one: Создан %{count} счёт Up.
+        other: Создано %{count} счёта Up.
+        few: Создано %{count} счёта Up.
+        many: Создано %{count} счетов Up.
+    create:
+      success: Подключение Up сохранено.
+    destroy:
+      success: Подключение Up запланировано на удаление.
+      unlink_failed: Не удалось отключить подключение Up
+    link_accounts:
+      link_failed: Ни один счёт не был связан.
+      no_accounts_selected: Выберите хотя бы один счёт.
+      no_credentials_configured: Сначала настройте Up в настройках провайдеров.
+      success:
+        one: Связан %{count} счёт Up.
+        other: Связано %{count} счёта Up.
+        few: Связано %{count} счёта Up.
+        many: Связано %{count} счетов Up.
+      unsupported_account_type: Up не поддерживает этот тип счёта.
+    link_existing_account:
+      account_already_linked: Этот счёт уже связан с провайдером.
+      no_account_selected: Выберите счёт Up для связывания.
+      success: Счёт Up связан с %{account_name}.
+      up_account_already_linked: Этот счёт Up уже связан.
+    provider_panel:
+      access_token_label: Персональный токен доступа
+      access_token_placeholder: Вставьте персональный токен доступа Up
+      add_connection: Добавить подключение Up
+      connection_name_label: Название подключения
+      connection_name_placeholder: Основной Up
+      default_connection_name: Подключение Up
+      disconnect: Отключить
+      disconnect_confirm: Вы уверены, что хотите отключить %{name}?
+      keep_access_token_placeholder: Оставьте пустым, чтобы сохранить текущий токен
+      setup_accounts: Настроить счета
+      sync: Синхронизировать
+      syncing: Синхронизация...
+      update_connection: Обновить подключение
+    select_accounts:
+      cancel: Отмена
+      description: Выберите счета Up для добавления.
+      link_accounts: Связать счета
+      no_accounts_found: Несвязанные счета Up не найдены.
+      no_credentials_configured: Сначала настройте Up в настройках провайдеров.
+      title: Связать счета Up
+    select_existing_account:
+      account_already_linked: Этот счёт уже связан с провайдером.
+      cancel: Отмена
+      description: Выберите несвязанный счёт Up, чтобы связать его с этим счётом.
+      link_account: Связать счёт
+      no_accounts_found: Несвязанные счета Up не найдены.
+      no_credentials_configured: Сначала настройте Up в настройках провайдеров.
+      title: Связать счёт Up с %{account_name}
+    setup_accounts:
+      account_type_label: Тип счёта
+      account_types:
+        depository: Денежный счёт
+        loan: Кредит
+        skip: Пропустить
+      all_accounts_linked: Все счета Up уже связаны.
+      api_error: Не удалось получить счета Up.
+      cancel: Отмена
+      choose_account_type: Выберите тип счёта
+      choose_account_type_description: Пропустите счета, которые не хотите отслеживать.
+      create_accounts: Создать счета
+      fetch_failed: Не удалось получить счета
+      no_accounts_to_setup: Нет счетов для настройки
+      no_credentials: Сначала настройте учётные данные Up.
+      subtitle: Выберите, как каждый счёт Up будет отображаться в Sure.
+      title: Связать счета Up
+    up_item:
+      delete: Удалить
+      deletion_in_progress: Идёт удаление
+      error: Ошибка
+      no_accounts_description: Получите счета Up и выберите, какие из них связать.
+      no_accounts_title: Счета ещё не импортированы
+      setup_action: Настроить счета
+      setup_description: 'Связано счетов: %{linked} из %{total}.'
+      setup_needed: Требуется настройка счетов
+      status_never: Ещё не синхронизировалось
+      status: Синхронизировано %{timestamp} назад
+      status_with_summary: Синхронизировано %{timestamp} назад · %{summary}
+      syncing: Синхронизация
+    update:
+      success: Подключение Up обновлено.

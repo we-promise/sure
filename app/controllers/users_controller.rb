@@ -6,12 +6,13 @@ class UsersController < ApplicationController
     if @user.resend_confirmation_email
       redirect_to settings_profile_path, notice: t(".success")
     else
-      redirect_to settings_profile_path, alert: t("no_pending_change")
+      redirect_to settings_profile_path, alert: t(".no_pending_change")
     end
   end
 
   def update
     @user = Current.user
+    return if admin_family_change_requested? && !ensure_admin
 
     if email_changed?
       if @user.initiate_email_change(user_params[:email])
@@ -26,21 +27,30 @@ class UsersController < ApplicationController
       end
     else
       was_ai_enabled = @user.ai_enabled
-      @user.update!(user_params.except(:redirect_to, :delete_profile_image))
-      @user.profile_image.purge if should_purge_profile_image?
+      # Lives in the preferences JSON, written under a row lock so concurrent
+      # preference writes aren't lost, rather than through update below.
+      @user.update_show_balance_updates(user_params[:show_balance_updates]) if user_params.key?(:show_balance_updates)
+      if @user.update(user_params.except(:redirect_to, :delete_profile_image, :show_balance_updates))
+        @user.profile_image.purge if should_purge_profile_image?
 
-      # Add a special notice if AI was just enabled or disabled
-      notice = if !was_ai_enabled && @user.ai_enabled
-        "AI Assistant has been enabled successfully."
-      elsif was_ai_enabled && !@user.ai_enabled
-        "AI Assistant has been disabled."
+        # Add a special notice if AI was just enabled or disabled
+        notice = if !was_ai_enabled && @user.ai_enabled
+          "AI Assistant has been enabled successfully."
+        elsif was_ai_enabled && !@user.ai_enabled
+          "AI Assistant has been disabled."
+        else
+          t(".success")
+        end
+
+        respond_to do |format|
+          format.html { handle_redirect(notice) }
+          format.json { head :ok }
+        end
       else
-        t(".success")
-      end
-
-      respond_to do |format|
-        format.html { handle_redirect(notice) }
-        format.json { head :ok }
+        respond_to do |format|
+          format.html { redirect_to settings_profile_path, alert: @user.errors.full_messages.to_sentence }
+          format.json { render json: { errors: @user.errors.full_messages }, status: :unprocessable_entity }
+        end
       end
     end
   end
@@ -78,12 +88,18 @@ class UsersController < ApplicationController
         redirect_to root_path
       when "preferences"
         redirect_to settings_preferences_path, notice: notice
-      when "goals"
-        redirect_to goals_onboarding_path
+      when "tools", "goals"
+        redirect_to tools_onboarding_path
       when "trial"
         redirect_to trial_onboarding_path
+      when "appearance"
+        redirect_to settings_appearance_path, notice: notice
       when "ai_prompts"
         redirect_to settings_ai_prompts_path, notice: notice
+      when "chats"
+        redirect_to chats_path, notice: notice
+      when "back"
+        redirect_back_or_to settings_profile_path, notice: notice
       else
         redirect_to settings_profile_path, notice: notice
       end
@@ -103,10 +119,18 @@ class UsersController < ApplicationController
     end
 
     def user_params
+      family_attrs = [ :name, :currency, :country, :date_format, :timezone, :locale, :month_start_day, :id ]
+      if Current.user.admin?
+        family_attrs.push(:personal_budgets, :household_budget_enabled, :investment_contributions_as_spending, :manual_reconciliation) # Needed for updating existing family
+        family_attrs.push(:moniker, :default_account_sharing)
+        family_attrs << { enabled_currencies: [] }
+      end
+
       params.require(:user).permit(
         :first_name, :last_name, :email, :profile_image, :redirect_to, :delete_profile_image, :onboarded_at,
         :show_sidebar, :default_period, :default_account_order, :show_ai_sidebar, :ai_enabled, :theme, :set_onboarding_preferences_at, :set_onboarding_goals_at, :locale,
-        family_attributes: [ :name, :currency, :country, :date_format, :timezone, :locale, :id ],
+        :rule_prompts_disabled, :show_balance_updates,
+        family_attributes: family_attrs,
         goals: []
       )
     end
@@ -115,7 +139,26 @@ class UsersController < ApplicationController
       @user = Current.user
     end
 
+    def admin_family_change_requested?
+      family_attrs = params.dig(:user, :family_attributes)
+      return false if family_attrs.blank?
+
+      moniker_changed = family_attrs[:moniker].present? && family_attrs[:moniker] != Current.family.moniker
+      sharing_changed = family_attrs[:default_account_sharing].present? && family_attrs[:default_account_sharing] != Current.family.default_account_sharing
+      enabled_currencies_changed = family_attrs.key?(:enabled_currencies)
+      personal_budgets_changed = family_attrs.key?(:personal_budgets)
+      household_budget_enabled_changed = family_attrs.key?(:household_budget_enabled)
+      investment_contributions_as_spending_changed = family_attrs.key?(:investment_contributions_as_spending)
+      manual_reconciliation_changed = family_attrs.key?(:manual_reconciliation)
+
+      moniker_changed || sharing_changed || enabled_currencies_changed || personal_budgets_changed || household_budget_enabled_changed ||
+        investment_contributions_as_spending_changed || manual_reconciliation_changed
+    end
+
     def ensure_admin
-      redirect_to settings_profile_path, alert: I18n.t("users.reset.unauthorized") unless Current.user.admin?
+      return true if Current.user.admin?
+
+      redirect_to settings_profile_path, alert: I18n.t("users.reset.unauthorized")
+      false
     end
 end

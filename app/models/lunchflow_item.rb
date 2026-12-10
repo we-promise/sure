@@ -1,5 +1,7 @@
-class LunchflowItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable
+class LunchflowItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
+
+  DEFAULT_BASE_URL = "https://lunchflow.app/api/v1".freeze
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -12,30 +14,37 @@ class LunchflowItem < ApplicationRecord
 
   validates :name, presence: true
   validates :api_key, presence: true, on: :create
+  validate :sync_start_date_must_be_valid
 
   belongs_to :family
-  has_one_attached :logo
+  has_one_attached :logo, dependent: :purge_later
 
   has_many :lunchflow_accounts, dependent: :destroy
   has_many :accounts, through: :lunchflow_accounts
 
   scope :active, -> { where(scheduled_for_deletion: false) }
+  scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(api_key: [ nil, "" ]) }
 
-  def destroy_later
-    update!(scheduled_for_deletion: true)
-    DestroyJob.perform_later(self)
+  # The family's credentialed connection with this id, or its only one.
+  def self.resolve_for(family:, lunchflow_item_id: nil)
+    normalized_id = lunchflow_item_id.to_s.strip.presence
+    return family.lunchflow_items.active.with_credentials.find_by(id: normalized_id) if normalized_id.present?
+
+    credentialed_items = family.lunchflow_items.active.with_credentials.ordered
+    credentialed_items.first if credentialed_items.one?
   end
 
-  def import_latest_lunchflow_data
+  def import_latest_lunchflow_data(sync_start_date: nil)
     provider = lunchflow_provider
     unless provider
       Rails.logger.error "LunchflowItem #{id} - Cannot import: Lunchflow provider is not configured (missing API key)"
       raise StandardError.new("Lunchflow provider is not configured")
     end
 
-    LunchflowItem::Importer.new(self, lunchflow_provider: provider).import
+    LunchflowItem::Importer.new(self, lunchflow_provider: provider, sync_start_date: sync_start_date).import
   rescue => e
     Rails.logger.error "LunchflowItem #{id} - Failed to import data: #{e.message}"
     raise
@@ -103,11 +112,16 @@ class LunchflowItem < ApplicationRecord
     unlinked_count = unlinked_accounts_count
 
     if total_accounts == 0
-      "No accounts found"
+      I18n.t("lunchflow_items.lunchflow_item.sync_status.no_accounts")
     elsif unlinked_count == 0
-      "#{linked_count} #{'account'.pluralize(linked_count)} synced"
+      I18n.t("lunchflow_items.lunchflow_item.sync_status.synced", count: linked_count)
     else
-      "#{linked_count} synced, #{unlinked_count} need setup"
+      I18n.t(
+        "lunchflow_items.lunchflow_item.sync_status.partial_setup",
+        count: unlinked_count,
+        linked: linked_count,
+        unlinked: unlinked_count
+      )
     end
   end
 
@@ -153,6 +167,28 @@ class LunchflowItem < ApplicationRecord
   end
 
   def effective_base_url
-    base_url.presence || "https://lunchflow.app/api/v1"
+    return DEFAULT_BASE_URL if base_url.blank?
+
+    uri = URI.parse(base_url)
+    return DEFAULT_BASE_URL unless uri.is_a?(URI::HTTPS)
+    return DEFAULT_BASE_URL unless uri.host == "lunchflow.app"
+    return DEFAULT_BASE_URL unless [ "", "/", "/api/v1", "/api/v1/" ].include?(uri.path)
+    return DEFAULT_BASE_URL unless uri.query.blank?
+    return DEFAULT_BASE_URL unless uri.fragment.blank?
+
+    DEFAULT_BASE_URL
+  rescue URI::InvalidURIError
+    DEFAULT_BASE_URL
   end
+
+  private
+
+    def sync_start_date_must_be_valid
+      if sync_start_date.nil?
+        # A value that isn't a date casts to nil; reject it instead of clearing the saved date.
+        errors.add(:sync_start_date, :invalid) if sync_start_date_before_type_cast.present?
+      elsif sync_start_date.to_date > Date.current
+        errors.add(:sync_start_date, :invalid)
+      end
+    end
 end

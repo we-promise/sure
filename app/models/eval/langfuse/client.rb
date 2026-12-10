@@ -1,8 +1,29 @@
 class Eval::Langfuse::Client
+  extend SslConfigurable
+
   BASE_URLS = {
     us: "https://us.cloud.langfuse.com/api/public",
     eu: "https://cloud.langfuse.com/api/public"
   }.freeze
+
+  # OpenSSL 3.x version threshold for CRL workaround
+  # See: https://github.com/ruby/openssl/issues/619
+  OPENSSL_3_VERSION = 0x30000000
+
+  # CRL-related OpenSSL error codes that can be safely bypassed
+  # These errors occur when CRL (Certificate Revocation List) is unavailable
+  def self.crl_errors
+    @crl_errors ||= begin
+      errors = [
+        OpenSSL::X509::V_ERR_UNABLE_TO_GET_CRL,
+        OpenSSL::X509::V_ERR_CRL_HAS_EXPIRED,
+        OpenSSL::X509::V_ERR_CRL_NOT_YET_VALID
+      ]
+      # V_ERR_UNABLE_TO_GET_CRL_ISSUER may not exist in all OpenSSL versions
+      errors << OpenSSL::X509::V_ERR_UNABLE_TO_GET_CRL_ISSUER if defined?(OpenSSL::X509::V_ERR_UNABLE_TO_GET_CRL_ISSUER)
+      errors.freeze
+    end
+  end
 
   class Error < StandardError; end
   class ConfigurationError < Error; end
@@ -56,64 +77,51 @@ class Eval::Langfuse::Client
     get("/dataset-items", datasetName: dataset_name, page: page, limit: limit)
   end
 
-  # Dataset run operations (for experiments)
-  def create_dataset_run_item(run_name:, dataset_item_id:, trace_id: nil, observation_id: nil, metadata: {})
-    post("/dataset-run-items", {
-      runName: run_name,
-      datasetItemId: dataset_item_id,
+  def create_experiment_item(name:, input:, output:, expected_output:, experiment_id:, experiment_name:, dataset_id:, item_id:, metadata: {}, start_time: nil)
+    @tracing ||= LangfuseTracing.new(public_key: @public_key, secret_key: @secret_key, host: @base_url.delete_suffix("/api/public"), auto_flush: false)
+    observation = @tracing.trace(
+      name: name,
+      input: input,
+      environment: "experiment",
+      start_time: start_time,
+      attributes: {
+        "langfuse.experiment.id" => experiment_id,
+        "langfuse.experiment.name" => experiment_name,
+        "langfuse.experiment.dataset.id" => dataset_id,
+        "langfuse.experiment.item.id" => item_id,
+        "langfuse.experiment.item.expected_output" => expected_output.to_json
+      }
+    )
+    attributes = { "langfuse.experiment.item.root_observation_id" => observation.span_id }
+    metadata.each { |key, value| attributes["langfuse.experiment.item.metadata.#{key}"] = value.is_a?(String) ? value : value.to_json }
+    observation.set_attributes(attributes)
+    observation.end(output: output)
+    observation
+  end
+
+  def flush_experiment_items
+    return unless @tracing
+
+    unless @tracing.flush == OpenTelemetry::SDK::Trace::Export::SUCCESS
+      raise ApiError, "Failed to export Langfuse experiment items"
+    end
+  end
+
+  def create_score(trace_id:, observation_id:, name:, value:, comment: nil, data_type: "NUMERIC")
+    post("/scores", {
       traceId: trace_id,
       observationId: observation_id,
-      metadata: metadata
+      name: name,
+      value: value,
+      comment: comment,
+      dataType: data_type,
+      environment: "experiment"
     }.compact)
   end
 
-  # Trace operations
-  def create_trace(name:, input: nil, output: nil, metadata: {}, session_id: nil, user_id: nil)
-    # Generate trace ID upfront so we can return it
-    trace_id = SecureRandom.uuid
-
-    post("/ingestion", {
-      batch: [
-        {
-          id: SecureRandom.uuid,
-          type: "trace-create",
-          timestamp: Time.current.iso8601,
-          body: {
-            id: trace_id,
-            name: name,
-            input: input,
-            output: output,
-            metadata: metadata,
-            sessionId: session_id,
-            userId: user_id
-          }.compact
-        }
-      ]
-    })
-
-    # Return the trace ID we generated
-    trace_id
-  end
-
-  # Score operations
-  def create_score(trace_id:, name:, value:, comment: nil, data_type: "NUMERIC")
-    post("/ingestion", {
-      batch: [
-        {
-          id: SecureRandom.uuid,
-          type: "score-create",
-          timestamp: Time.current.iso8601,
-          body: {
-            id: SecureRandom.uuid,
-            traceId: trace_id,
-            name: name,
-            value: value,
-            comment: comment,
-            dataType: data_type
-          }.compact
-        }
-      ]
-    })
+  def shutdown
+    @tracing&.shutdown
+    @tracing = nil
   end
 
   def configured?
@@ -176,12 +184,24 @@ class Eval::Langfuse::Client
       http.read_timeout = 30
       http.open_timeout = 10
 
-      # Fix for OpenSSL 3.x CRL checking issues
+      # Apply SSL configuration from centralized config
+      http.verify_mode = self.class.net_http_verify_mode
+      http.ca_file = self.class.ssl_ca_file if self.class.ssl_ca_file.present?
+
+      # Fix for OpenSSL 3.x CRL checking issues (only when verification is enabled)
       # See: https://github.com/ruby/openssl/issues/619
-      http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-      if OpenSSL::OPENSSL_VERSION_NUMBER >= 0x30000000
-        # Disable CRL checking which can fail on some certificates
-        http.verify_callback = ->(_preverify_ok, _store_ctx) { true }
+      # Only bypass CRL-specific errors, not all certificate verification
+      if self.class.ssl_verify? && OpenSSL::OPENSSL_VERSION_NUMBER >= OPENSSL_3_VERSION
+        crl_error_codes = self.class.crl_errors
+        http.verify_callback = ->(preverify_ok, store_ctx) {
+          # Bypass only CRL-specific errors (these fail when CRL is unavailable)
+          # For all other errors, preserve the original verification result
+          if crl_error_codes.include?(store_ctx.error)
+            true
+          else
+            preverify_ok
+          end
+        }
       end
 
       response = http.request(request)

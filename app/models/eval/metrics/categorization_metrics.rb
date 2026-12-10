@@ -11,9 +11,12 @@ class Eval::Metrics::CategorizationMetrics < Eval::Metrics::Base
       hierarchical_accuracy: hierarchical_accuracy,
       samples_processed: total_count,
       samples_correct: correct_count,
+      samples_errored: error_count,
+      error_rate: error_rate,
       avg_latency_ms: avg_latency_ms,
       total_cost: total_cost,
       cost_per_sample: cost_per_sample,
+      calibration: calibration.to_h,
       by_difficulty: metrics_by_difficulty,
       by_category: metrics_by_category
     }
@@ -37,7 +40,7 @@ class Eval::Metrics::CategorizationMetrics < Eval::Metrics::Base
       null_expected_results = results.where(null_expected: true)
       return 100.0 if null_expected_results.empty?
 
-      correct = null_expected_results.where(null_returned: true).count
+      correct = null_expected_results.where(null_returned: true, correct: true).count
       total = null_expected_results.count
 
       (correct.to_f / total * 100).round(2)

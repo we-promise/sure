@@ -1,26 +1,77 @@
 ---
 fr:
-  breadcrumbs:
-    home: Accueil
-    dashboard: Tableau de bord
-    accounts: Comptes
-    merchants: Marchands
-    categories: Catégories
-    tags: Étiquettes
-    rules: Règles
-    transactions: Transactions
-    budgets: Budgets
-    imports: Importations
-    chats: Assistant
+  concerns:
+    self_hostable:
+      redis_configured: Redis est maintenant correctement configuré ! Vous pouvez maintenant configurer votre application Sure.
   shared:
+    dot_separator: "·"
+    cancel: Annuler
     confirm_modal:
       accept: Confirmer
       body_html: "<p>Vous ne pourrez pas annuler cette action</p>"
       cancel: Annuler
       title: Êtes-vous sûr ?
+    custom_confirm:
+      default_body: Ceci n’est pas réversible.
+      default_btn_text: Confirmer
+      default_title: Êtes-vous sûr ?
+      resource_deletion_title: "Supprimer %{resource} ?"
+      resource_deletion_body: "Êtes-vous sûr de vouloir supprimer %{resource} ? Ceci n’est pas réversible."
+      resource_deletion_btn_text: "Supprimer %{resource}"
+    exchange_rate_tabs:
+      calculate_rate_tab: Calculer le taux FX
+      convert_tab: Convertir avec le taux FX
+      destination_amount: Montant de destination
+      exchange_rate: Taux de change
+      exchange_rate_help: Choisissez comment entrer le montant.
+    family_moniker:
+      group_plural: Groupes
+      group_singular: Groupe
+      plural: Familles
+      singular: Famille
     money_field:
+      above_max: Saisissez un montant inférieur ou égal à %{max}.
+      below_min: Saisissez un montant supérieur ou égal à %{min}.
+      invalid_amount: Saisissez un montant ou une expression valide.
       label: Montant
+      operator_add: Additionner
+      operator_divide: Diviser
+      operator_equals: Calculer
+      calculator_show: Afficher la calculatrice
+      calculator_hide: Masquer la calculatrice
+      expression_placeholder: "p. ex. %{example}"
+      operator_multiply: Multiplier
+      operator_subtract: Soustraire
+    preview: Aperçu
+    exchange_rate_notes:
+      missing:
+        one: 'Aucun taux de change de %{currencies} vers %{currency} n''est encore enregistré : certains totaux peuvent donc exclure les montants en %{currencies}.'
+        other: 'Aucun taux de change de %{currencies} vers %{currency} n''est encore enregistré : certains totaux peuvent donc exclure les montants dans ces devises.'
+      stale:
+        one: 'Le dernier taux de change vers %{currency} n''est plus à jour : %{rates}. Les totaux du jour l''utilisent.'
+        other: 'Les derniers taux de change vers %{currency} ne sont plus à jour : %{rates}. Les totaux du jour les utilisent.'
+      stale_rate: "%{from} du %{date}"
+    require_admin: Seuls les administrateurs peuvent effectuer cette action
+    sidekiq_health_banner:
+      body: 'Les tâches en arrière-plan ne sont pas traitées : les soldes, le patrimoine net et les synchronisations de comptes peuvent donc être obsolètes ou absents.'
+      cta: Voir la santé du système
+      reasons:
+        ai_queues_not_polled: Aucun worker ne traite les files d'attente IA (discussion, détection des marchands, catégorisation). Vérifiez que le worker charge config/sidekiq.yml.
+        no_worker_processes: Aucun processus worker Sidekiq n'est connecté. Démarrez le conteneur worker ou l'unité systemd.
+        queue_backed_up: La plus ancienne tâche en file d'attente attend au-delà du budget de latence. Le worker est actif mais prend du retard.
+        redis_unreachable: L'application ne parvient pas à joindre Redis. Vérifiez votre REDIS_URL et que Redis fonctionne.
+        stale_heartbeat: Le worker Sidekiq n'a pas envoyé de signal de vie récemment. Il est peut-être bloqué ou a planté.
+      title: Certaines données sont peut-être obsolètes
+    sync_toast:
+      message: Nouvelles données disponibles
+      refresh: Actualiser
     syncing_notice:
       syncing: Synchronisation des données de compte...
+    transaction_tabs:
+      expense: Dépense
+      income: Revenu
+      transfer: Transfert
     trend_change:
-      no_change: "pas de changement"
+      no_change: pas de changement
+    require_non_guest: Les invités ne peuvent pas effectuer cette action
+    require_connector_owner: Vous ne pouvez gérer que les connexions que vous avez ajoutées

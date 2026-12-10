@@ -1,8 +1,10 @@
-<%= render DS::Dialog.new(frame: "drawer") do |dialog| %>
-  <% dialog.with_header(hide_close_icon: true) do %>
-    <%= render "transactions/header", entry: @entry %>
+<%= render DS::Dialog.new(frame: "drawer", responsive: true) do |dialog| %>
+  <% dialog.with_header(custom_header: true) do %>
+    <div class="flex items-start justify-between gap-4">
+      <%= render "transactions/header", entry: @entry %>
+      <%= dialog.close_button %>
+    </div>
   <% end %>
-
   <% dialog.with_body do %>
     <%# Potential duplicate alert %>
     <% if @entry.transaction.has_potential_duplicate? %>
@@ -14,312 +16,483 @@
             <div class="flex-1 space-y-2">
               <h4 class="text-sm font-medium text-primary"><%= t("transactions.show.potential_duplicate_title") %></h4>
               <p class="text-sm text-secondary"><%= t("transactions.show.potential_duplicate_description") %></p>
-
               <div class="mt-3 p-3 rounded bg-container border border-primary">
                 <div class="flex items-center justify-between">
                   <div>
                     <p class="text-sm font-medium text-primary"><%= potential_match.name %></p>
                     <p class="text-xs text-secondary"><%= potential_match.date.strftime("%b %d, %Y") %> • <%= potential_match.account.name %></p>
                   </div>
-                  <p class="text-sm font-medium <%= potential_match.amount.negative? ? "text-green-600" : "text-primary" %>">
+                  <p class="text-sm font-medium privacy-sensitive <%= potential_match.amount.negative? ? "text-green-600" : "text-primary" %>">
                     <%= format_money(-potential_match.amount_money) %>
                   </p>
                 </div>
               </div>
-
               <div class="flex items-center gap-2 mt-3">
-                <%= button_to t("transactions.show.merge_duplicate"),
-                    merge_duplicate_transaction_path(@entry.transaction),
-                    method: :post,
-                    class: "btn btn--primary btn--sm",
-                    data: { turbo_frame: "_top" } %>
-                <%= button_to t("transactions.show.keep_both"),
-                    dismiss_duplicate_transaction_path(@entry.transaction),
-                    method: :post,
-                    class: "btn btn--outline btn--sm",
-                    data: { turbo_frame: "_top" } %>
+                <%= render DS::Button.new(
+                  text: t("transactions.show.merge_duplicate"),
+                  href: merge_duplicate_transaction_path(@entry.transaction),
+                  variant: :primary,
+                  size: :sm,
+                  data: { turbo_method: :post, turbo_frame: "_top" }
+                ) %>
+                <%= render DS::Button.new(
+                  text: t("transactions.show.keep_both"),
+                  href: dismiss_duplicate_transaction_path(@entry.transaction),
+                  variant: :outline,
+                  size: :sm,
+                  data: { turbo_method: :post, turbo_frame: "_top" }
+                ) %>
               </div>
             </div>
           </div>
         </div>
       <% end %>
     <% end %>
-
     <%= render "entries/protection_indicator", entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) %>
-
     <% dialog.with_section(title: t(".overview"), open: true) do %>
-      <div class="pb-4">
+      <div class="space-y-2">
+        <% split_locked = @entry.split_child? || @entry.split_parent? %>
+        <% edit_locked = !can_edit_entry? %>
+        <% annotate_locked = !can_annotate_entry? %>
+        <%# Name, category, merchant and tags each get their own form: rules
+            (immediate ones included) can change them while the drawer is open,
+            and a shared form would send their stale values back on the next
+            save of a neighbouring field, overwriting and locking the rule's
+            result. %>
+        <%= styled_form_with model: @entry,
+              url: transaction_path(@entry),
+              data: { controller: "auto-submit-form" } do |f| %>
+          <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%# "change", not "blur": leaving the field untouched must not send its stale value. %>
+          <%= f.text_field :name,
+                label: t(".name_label"),
+                disabled: @entry.split_child? || edit_locked,
+                "data-auto-submit-form-target": "auto",
+                "data-autosubmit-trigger-event": "change" %>
+        <% end %>
         <%= styled_form_with model: @entry,
               url: transaction_path(@entry),
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
-
-          <%= f.text_field :name,
-                label: t(".name_label"),
-                "data-auto-submit-form-target": "auto" %>
-
+          <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
           <%= f.date_field :date,
                 label: t(".date_label"),
-                max: Date.current,
-                disabled: @entry.linked?,
+                disabled: @entry.linked? || split_locked || edit_locked,
                 "data-auto-submit-form-target": "auto" %>
-
           <% unless @entry.transaction.transfer? %>
             <div class="flex items-center gap-2">
               <%= f.select :nature,
-                    [["Expense", "outflow"], ["Income", "inflow"]],
+                    [[t("shared.transaction_tabs.expense"), "outflow"], [t("shared.transaction_tabs.income"), "inflow"]],
                     { container_class: "w-1/3", label: t(".nature"), selected: @entry.amount.negative? ? "inflow" : "outflow" },
-                    { data: { "auto-submit-form-target": "auto" }, disabled: @entry.linked? } %>
-
+                    { data: { "auto-submit-form-target": "auto" }, disabled: @entry.linked? || split_locked || edit_locked } %>
               <%= f.money_field :amount, label: t(".amount"),
                     container_class: "w-2/3",
                     auto_submit: true,
                     min: 0,
                     value: @entry.amount.abs,
-                    disabled: @entry.linked?,
-                    disable_currency: @entry.linked? %>
+                    disabled: @entry.linked? || split_locked || edit_locked,
+                    disable_currency: @entry.linked? || split_locked || edit_locked %>
             </div>
-
-            <%= f.fields_for :entryable do |ef| %>
-              <%= ef.collection_select :category_id,
-                      Current.family.categories.alphabetically,
-                    :id, :name,
-                    { label: t(".category_label"),
-                      class: "text-subdued", include_blank: t(".uncategorized") },
-                    "data-auto-submit-form-target": "auto" %>
+          <% end %>
+        <% end %>
+        <% if @entry.transaction.category_editable? || @entry.transaction.category_set_on_transfer_outflow? %>
+          <%= styled_form_with model: @entry,
+                url: transaction_path(@entry),
+                data: { controller: "auto-submit-form" } do |f| %>
+            <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+            <% if @entry.transaction.category_editable? %>
+              <%= f.fields_for :entryable do |ef| %>
+                <%= render DS::CategorySelect.new(
+                      form: ef,
+                      categories: Current.family.categories.alphabetically_by_hierarchy,
+                      selected_id: ef.object.category_id,
+                      disabled: annotate_locked,
+                      auto_submit: true,
+                      blank_label: t(".uncategorized"),
+                      locked: Current.family.categories_locked?
+                    ) %>
+              <% end %>
+            <% elsif @entry.transaction.category_set_on_transfer_outflow? %>
+              <% outflow_category = transfer_outflow_category(@entry.transaction) %>
+              <div class="space-y-1">
+                <div class="opacity-60 cursor-not-allowed">
+                  <%= f.fields_for :entryable do |ef| %>
+                    <%= render DS::CategorySelect.new(
+                          form: ef,
+                          categories: [],
+                          selected_category: outflow_category || transfer_category,
+                          disabled: true
+                        ) %>
+                  <% end %>
+                </div>
+                <p class="text-xs text-secondary"><%= outflow_category ? t(".category_set_on_outflow") : t(".category_set_on_hidden_outflow") %></p>
+              </div>
             <% end %>
           <% end %>
-
         <% end %>
+        <%= render "transactions/category_provenance", entry: @entry %>
       </div>
     <% end %>
-
     <% dialog.with_section(title: t(".details")) do %>
-      <div class="pb-4">
+      <div class="space-y-2">
         <%= styled_form_with model: @entry,
               url: transaction_path(@entry),
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
+          <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
           <% unless @entry.transaction.transfer? %>
             <%= f.select :account,
                 options_for_select(
-                  Current.family.accounts.alphabetically.pluck(:name, :id),
+                  accessible_accounts.alphabetically.pluck(:name, :id),
                   @entry.account_id
                 ),
                 { label: t(".account_label") },
                 { disabled: true } %>
-
             <%= f.fields_for :entryable do |ef| %>
-
-              <%= ef.collection_select :merchant_id,
-                    Current.family.available_merchants.alphabetically,
-                    :id, :name,
-                    { include_blank: t(".none"),
-                      label: t(".merchant_label"),
-                      class: "text-subdued" },
-                    "data-auto-submit-form-target": "auto" %>
-
-              <%= ef.select :tag_ids,
-                    Current.family.tags.alphabetically.pluck(:name, :id),
-                    {
-                      include_blank: t(".none"),
-                      multiple: true,
-                      label:    t(".tags_label")
-                    },
-                    { "data-controller": "multi-select", "data-auto-submit-form-target": "auto" } %>
+              <%= render DS::MerchantSelect.new(
+                    form: ef,
+                    method: :merchant_id,
+                    merchants: Current.family.available_merchants_for(Current.user).with_attached_logo.alphabetically,
+                    selected_id: ef.object.merchant_id,
+                    include_blank: t(".none"),
+                    label: t(".merchant_label"),
+                    disabled: !can_annotate_entry?,
+                    auto_submit: true
+                  ) %>
             <% end %>
           <% end %>
-
-          <%= f.text_area :notes,
-                  label: t(".note_label"),
-                  placeholder: t(".note_placeholder"),
-                  rows: 5,
-                  "data-auto-submit-form-target": "auto" %>
-
         <% end %>
+        <% unless @entry.transaction.transfer? %>
+          <%= styled_form_with model: @entry,
+                url: transaction_path(@entry),
+                data: { controller: "auto-submit-form" } do |f| %>
+            <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+            <%= f.fields_for :entryable do |ef| %>
+              <%= render DS::TagSelect.new(
+                    form: ef,
+                    tags: Current.family.tags.alphabetically,
+                    selected_ids: ef.object.tag_ids,
+                    disabled: !can_annotate_entry?,
+                    auto_submit: true,
+                    update_url: tags_transaction_path(@entry)
+                  ) %>
+            <% end %>
+          <% end %>
+        <% end %>
+        <%= render "transactions/notes", entry: @entry, can_annotate: can_annotate_entry? %>
       </div>
     <% end %>
 
+    <% dialog.with_section(title: t(".attachments")) do %>
+      <%= render "transactions/attachments", transaction: @entry.transaction, can_upload: can_annotate_entry?, can_delete: can_edit_entry? %>
+    <% end %>
+
     <% if (details = build_transaction_extra_details(@entry)) %>
-      <% dialog.with_section(title: "Additional details", open: false) do %>
+      <% dialog.with_section(title: t(".additional_details"), open: false) do %>
         <div class="px-3 py-2 space-y-3">
-          <% if details[:kind] == :simplefin %>
-            <% sf = details[:simplefin] %>
-            <% if sf.present? %>
+          <% if details[:kind] == :simplefin || details[:kind] == :plaid %>
+            <%# build_transaction_extra_details already drops blank values, so every
+                key present here has something to show. Its keys double as locale
+                keys: payee/description/memo for SimpleFIN, original_description/
+                payment_channel/transaction_code for Plaid. %>
+            <% named_details = details[details[:kind]] %>
+            <% if named_details.present? %>
               <dl class="space-y-2">
-                <% if sf[:payee].present? %>
-                  <div class="flex items-center justify-between gap-2">
-                    <dt class="text-secondary text-sm">Payee</dt>
-                    <dd class="text-sm text-primary"><%= sf[:payee] %></dd>
-                  </div>
-                <% end %>
-                <% if sf[:description].present? %>
-                  <div class="flex items-center justify-between gap-2">
-                    <dt class="text-secondary text-sm">Description</dt>
-                    <dd class="text-sm text-primary"><%= sf[:description] %></dd>
-                  </div>
-                <% end %>
-                <% if sf[:memo].present? %>
-                  <div class="flex items-center justify-between gap-2">
-                    <dt class="text-secondary text-sm">Memo</dt>
-                    <dd class="text-sm text-primary"><%= sf[:memo] %></dd>
-                  </div>
+                <% named_details.each do |key, value| %>
+                  <%= render DS::DetailRow.new(label: t(".#{key}"), value: value) %>
                 <% end %>
               </dl>
             <% end %>
-
             <% if details[:provider_extras].present? %>
               <div class="pt-2">
-                <h4 class="text-sm text-secondary mb-1">Provider extras</h4>
+                <h4 class="text-sm text-secondary mb-1"><%= t(".provider_extras") %></h4>
                 <dl class="space-y-2">
                   <% details[:provider_extras].each do |ex| %>
-                    <div class="flex items-center justify-between gap-2">
-                      <dt class="text-secondary text-sm"><%= ex[:key] %></dt>
-                      <dd class="text-sm text-primary truncate max-w-[60%]" title="<%= ex[:title] %>"><%= ex[:value] %></dd>
-                    </div>
+                    <% if ex[:multiline] %>
+                      <div class="space-y-1">
+                        <dt class="text-secondary text-sm"><%= ex[:key] %></dt>
+                        <dd>
+                          <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words"><%= ex[:value] %></pre>
+                        </dd>
+                      </div>
+                    <% else %>
+                      <%= render DS::DetailRow.new(label: ex[:key], value: ex[:value]) %>
+                    <% end %>
                   <% end %>
                 </dl>
               </div>
             <% end %>
           <% else %>
-            <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto"><%= details[:raw] %></pre>
+            <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words"><%= details[:raw] %></pre>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+    <%# Split children list for split parent %>
+    <% if @entry.split_parent? %>
+      <% dialog.with_section(title: t("splits.show.title"), open: true) do %>
+        <div class="px-3 py-2 space-y-2">
+          <p class="text-xs text-secondary"><%= t("splits.show.description") %></p>
+          <% @entry.child_entries.in_split_order.includes(:entryable).each do |child| %>
+            <div class="flex items-center justify-between p-2 rounded-lg border border-primary">
+              <div>
+                <p class="text-sm font-medium text-primary"><%= child.name %></p>
+                <p class="text-xs text-secondary"><%= child.entryable.try(:category)&.name || t("splits.new.uncategorized") %></p>
+              </div>
+              <p class="text-sm font-medium privacy-sensitive <%= child.amount.negative? ? "text-green-600" : "text-primary" %>">
+                <%= format_money(-child.amount_money) %>
+              </p>
+            </div>
+          <% end %>
+          <div class="flex items-center gap-3 pt-2">
+            <%= render DS::Link.new(
+              text: t("splits.child.edit_split"),
+              icon: "pencil",
+              variant: "ghost",
+              size: :sm,
+              href: edit_transaction_split_path(@entry),
+              frame: :modal
+            ) %>
+            <%= render DS::Button.new(
+              text: t("splits.show.unsplit_button"),
+              icon: "undo-2",
+              variant: "ghost",
+              size: :sm,
+              class: "text-destructive",
+              href: transaction_split_path(@entry),
+              method: :delete,
+              confirm: CustomConfirm.new(title: t("splits.show.unsplit_title"), body: t("splits.show.unsplit_confirm"), btn_text: t("splits.show.unsplit_button"), destructive: true),
+              frame: "_top"
+            ) %>
+          </div>
+        </div>
+      <% end %>
+    <% end %>
+
+    <%# For split child, show parent info and actions %>
+    <% if @entry.split_child? %>
+      <% dialog.with_section(title: t("splits.child.title"), open: true) do %>
+        <div class="px-3 py-2">
+          <% parent = @entry.parent_entry %>
+          <% if parent %>
+            <div class="p-3 rounded-lg border border-secondary space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-sm font-medium text-primary"><%= parent.name %></p>
+                  <p class="text-xs text-secondary"><%= parent.date.strftime("%b %d, %Y") %></p>
+                </div>
+                <p class="text-sm font-medium privacy-sensitive text-primary">
+                  <%= format_money(-parent.amount_money) %>
+                </p>
+              </div>
+              <div class="flex items-center gap-3 border-t border-primary pt-2">
+                <%= render DS::Link.new(
+                  text: t("splits.child.edit_split"),
+                  icon: "pencil",
+                  variant: "ghost",
+                  size: :sm,
+                  href: edit_transaction_split_path(parent),
+                  frame: :modal
+                ) %>
+                <%= render DS::Button.new(
+                  text: t("splits.child.unsplit"),
+                  icon: "undo-2",
+                  variant: "ghost",
+                  size: :sm,
+                  class: "text-destructive",
+                  href: transaction_split_path(parent),
+                  method: :delete,
+                  confirm: CustomConfirm.new(title: t("splits.show.unsplit_title"), body: t("splits.show.unsplit_confirm"), btn_text: t("splits.show.unsplit_button"), destructive: true),
+                  frame: "_top"
+                ) %>
+              </div>
+            </div>
           <% end %>
         </div>
       <% end %>
     <% end %>
 
-    <% dialog.with_section(title: t(".settings")) do %>
-      <div class="pb-4">
-        <%= styled_form_with model: @entry,
-              url: transaction_path(@entry),
-              class: "p-3",
-              data: { controller: "auto-submit-form" } do |f| %>
-          <div class="flex cursor-pointer items-center gap-4 justify-between">
-            <div class="text-sm space-y-1">
-              <h4 class="text-primary"><%= t(".exclude") %></h4>
-              <p class="text-secondary"><%= t(".exclude_description") %></p>
-            </div>
-
-            <%= f.toggle :excluded, { data: { auto_submit_form_target: "auto" } } %>
-          </div>
-        <% end %>
-      </div>
-
-      <% if @entry.account.investment? || @entry.account.crypto? %>
-        <div class="pb-4">
-          <%= styled_form_with model: @entry,
-                url: transaction_path(@entry),
-                class: "p-3",
-                data: { controller: "auto-submit-form" } do |f| %>
-            <%= f.fields_for :entryable do |ef| %>
+    <% if can_edit_entry? %>
+      <% dialog.with_section(title: t(".settings")) do %>
+        <% unless @entry.split_parent? %>
+          <div class="pb-4">
+            <%= styled_form_with model: @entry,
+                  url: transaction_path(@entry),
+                  class: "p-3",
+                  data: { controller: "auto-submit-form" } do |f| %>
+              <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
               <div class="flex cursor-pointer items-center gap-4 justify-between">
                 <div class="text-sm space-y-1">
-                  <h4 class="text-primary"><%= t(".activity_type") %></h4>
-                  <p class="text-secondary"><%= t(".activity_type_description") %></p>
+                  <h4 class="text-primary"><%= t(".exclude") %></h4>
+                  <p class="text-secondary"><%= t(".exclude_description") %></p>
                 </div>
-
-                <%= ef.select :investment_activity_label,
-                      options_for_select(
-                        [["—", nil]] + Transaction::ACTIVITY_LABELS.map { |l| [t("transactions.activity_labels.#{l.parameterize(separator: '_')}"), l] },
-                        @entry.entryable.investment_activity_label
-                      ),
-                      { label: false },
-                      { class: "form-field__input border border-secondary rounded-lg px-3 py-1.5 max-w-40 text-sm",
-                        data: { auto_submit_form_target: "auto" } } %>
+                <%= f.toggle :excluded, { data: { auto_submit_form_target: "auto" } } %>
               </div>
             <% end %>
-          <% end %>
-        </div>
-      <% end %>
-
-      <div class="pb-4">
-        <%= styled_form_with model: @entry,
-              url: transaction_path(@entry),
-              class: "p-3",
-              data: { controller: "auto-submit-form" } do |f| %>
-          <%= f.fields_for :entryable do |ef| %>
-            <div class="flex cursor-pointer items-center gap-4 justify-between">
-              <div class="text-sm space-y-1">
-                <h4 class="text-primary"><%= t(".one_time_title", type: @entry.amount.negative? ? t("transactions.form.income") : t("transactions.form.expense")) %></h4>
-                <p class="text-secondary"><%= t(".one_time_description") %></p>
-              </div>
-
-              <%= ef.toggle :kind, {
-                    checked: @entry.transaction.one_time?,
-                    data: { auto_submit_form_target: "auto" }
-                  }, "one_time", "standard" %>
-            </div>
-          <% end %>
-        <% end %>
-
-        <div class="flex items-center justify-between gap-4 p-3">
-          <div class="text-sm space-y-1">
-            <h4 class="text-primary">Transfer or Debt Payment?</h4>
-            <p class="text-secondary">Transfers and payments are special types of transactions that indicate money movement between 2 accounts.</p>
           </div>
-
-          <%= render DS::Link.new(
-            text: "Open matcher",
-            icon: "arrow-left-right",
-            variant: "outline",
-            href: new_transaction_transfer_match_path(@entry),
-            frame: :modal
-          ) %>
-        </div>
-
-        <!-- Convert to Trade (Investment Accounts Only, not already converted) -->
-        <% if @entry.account.investment? && @entry.entryable.is_a?(Transaction) && !@entry.excluded? %>
-          <div class="flex items-center justify-between gap-2 p-3">
+        <% end %>
+        <% if @entry.account.investment? || @entry.account.crypto? %>
+          <div class="pb-4">
+            <%= styled_form_with model: @entry,
+                  url: transaction_path(@entry),
+                  class: "p-3",
+                  data: { controller: "auto-submit-form" } do |f| %>
+              <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= f.fields_for :entryable do |ef| %>
+                <div class="flex cursor-pointer items-center gap-4 justify-between">
+                  <div class="text-sm space-y-1">
+                    <h4 class="text-primary"><%= t(".activity_type") %></h4>
+                    <p class="text-secondary"><%= t(".activity_type_description") %></p>
+                  </div>
+                  <%= ef.select :investment_activity_label,
+                        options_for_select(
+                          [["—", nil]] + Transaction::ACTIVITY_LABELS.map { |l| [investment_activity_label_name(l), l] },
+                          @entry.entryable.investment_activity_label
+                        ),
+                        { label: false },
+                        { class: "form-field__input border border-secondary rounded-lg px-3 py-1.5 max-w-40 text-sm",
+                          data: { auto_submit_form_target: "auto" } } %>
+                </div>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+        <% unless @entry.split_child? %>
+          <div class="pb-4">
+            <%= styled_form_with model: @entry,
+                  url: transaction_path(@entry),
+                  class: "p-3",
+                  data: { controller: "auto-submit-form" } do |f| %>
+              <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= f.fields_for :entryable do |ef| %>
+                <div class="flex cursor-pointer items-center gap-4 justify-between">
+                  <div class="text-sm space-y-1">
+                    <h4 class="text-primary"><%= t(".one_time_title", type: @entry.amount.negative? ? t("transactions.form.income") : t("transactions.form.expense")) %></h4>
+                    <p class="text-secondary"><%= t(".one_time_description") %></p>
+                  </div>
+                  <%= ef.toggle :kind, {
+                        checked: @entry.transaction.one_time?,
+                        data: { auto_submit_form_target: "auto" }
+                      }, "one_time", "standard" %>
+                </div>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+        <%# Split Transaction %>
+        <% if @entry.transaction.splittable? %>
+          <div class="flex items-center justify-between gap-4 p-3">
             <div class="text-sm space-y-1">
-              <h4 class="text-primary">Convert to Security Trade</h4>
-              <p class="text-secondary">Convert this transaction into a security trade (buy/sell) by providing ticker, shares, and price.</p>
+              <h4 class="text-primary"><%= t("splits.show.button_title") %></h4>
+              <p class="text-secondary"><%= t("splits.show.button_description") %></p>
             </div>
-
-            <%= render DS::Button.new(
-              text: "Convert",
+            <%= render DS::Link.new(
+              text: t("splits.show.button"),
+              icon: "split",
               variant: "outline",
-              icon: "arrow-right-left",
-              href: convert_to_trade_transaction_path(@entry.transaction),
-              method: :get,
+              href: new_transaction_split_path(@entry),
               frame: :modal
             ) %>
           </div>
         <% end %>
-
-        <!-- Mark as Recurring Form -->
-        <div class="flex items-center justify-between gap-2 p-3">
-          <div class="text-sm space-y-1">
-            <h4 class="text-primary"><%= t(".mark_recurring_title") %></h4>
-            <p class="text-secondary"><%= t(".mark_recurring_subtitle") %></p>
+        <% unless @entry.split_child? %>
+          <div class="flex items-center justify-between gap-4 p-3">
+            <div class="text-sm space-y-1">
+              <h4 class="text-primary"><%= t(".transfer_or_debt_payment") %></h4>
+              <p class="text-secondary"><%= t(".transfer_matcher_description") %></p>
+            </div>
+            <%= render DS::Link.new(
+              text: t(".open_matcher"),
+              icon: "arrow-left-right",
+              variant: "outline",
+              href: new_transaction_transfer_match_path(@entry),
+              frame: :modal
+            ) %>
           </div>
+          <!-- Pending Duplicate Merger -->
+          <% if @entry.entryable.is_a?(Transaction) && @entry.entryable.pending? %>
+            <div class="flex items-center justify-between gap-4 p-3">
+              <div class="text-sm space-y-1">
+                <h4 class="text-primary"><%= t("transactions.show.pending_duplicate_merger_title") %></h4>
+                <p class="text-secondary"><%= t("transactions.show.pending_duplicate_merger_description") %></p>
+              </div>
+              <%= render DS::Link.new(
+                text: t("transactions.show.pending_duplicate_merger_button"),
+                icon: "merge",
+                variant: "outline",
+                href: new_transaction_pending_duplicate_merges_path(@entry),
+                frame: :modal
+              ) %>
+            </div>
+          <% end %>
+          <!-- Convert to Trade (trade-capable accounts, not already converted) -->
+          <% if @entry.account.supports_trades? && @entry.entryable.is_a?(Transaction) && !@entry.excluded? %>
+            <div class="flex items-center justify-between gap-2 p-3">
+              <div class="text-sm space-y-1">
+                <h4 class="text-primary"><%= t(".convert_to_trade_title") %></h4>
+                <p class="text-secondary"><%= t(".convert_to_trade_description") %></p>
+              </div>
+              <%= render DS::Button.new(
+                text: t(".convert"),
+                variant: "outline",
+                icon: "arrow-right-left",
+                href: convert_to_trade_transaction_path(@entry.transaction),
+                method: :get,
+                frame: :modal
+              ) %>
+            </div>
+          <% end %>
+          <%# Which bills this transaction paid. Bills has always linked out to
+              transactions; without this the trip back was a dead end. Loading
+              and preview-gating live with BillsHelper#entry_bill_allocations. %>
+          <% applied_to = entry_bill_allocations(@entry) %>
+          <% if applied_to.any? %>
+            <div class="p-3 space-y-2">
+              <h4 class="text-sm text-primary"><%= t(".applied_to_title") %></h4>
+              <% applied_to.each do |allocation| %>
+                <% occurrence = allocation.recurring_occurrence %>
+                <div class="flex items-center justify-between gap-2 text-sm">
+                  <div>
+                    <%= link_to occurrence.recurring_transaction.display_name,
+                                bill_path(occurrence.recurring_transaction, occurrence: occurrence.id),
+                                class: "text-primary font-medium hover:underline",
+                                data: { turbo_frame: "drawer", turbo_prefetch: false } %>
+                    <p class="text-secondary text-xs privacy-sensitive">
+                      <%= t(".applied_to_detail",
+                            amount: format_money(allocation.allocated_amount_money),
+                            date: l(occurrence.due_on, format: :long)) %>
+                    </p>
+                  </div>
+                  <% if allocation.allocation_suggested? %>
+                    <span class="text-xs text-warning"><%= t(".applied_to_unreviewed") %></span>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+          <% end %>
 
-          <%= render DS::Button.new(
-            text: t(".mark_recurring"),
-            variant: "outline",
-            icon: "repeat",
-            href: mark_as_recurring_transaction_path(@entry.transaction),
-            method: :post,
-            frame: "_top"
-          ) %>
-        </div>
-
-        <!-- Delete Transaction Form -->
-        <div class="flex items-center justify-between gap-2 p-3">
-          <div class="text-sm space-y-1">
-            <h4 class="text-primary"><%= t(".delete_title") %></h4>
-            <p class="text-secondary"><%= t(".delete_subtitle") %></p>
+          <!-- Mark as Recurring Form -->
+          <%= render "transactions/mark_recurring", entry: @entry %>
+        <% end %>
+        <%# Delete Transaction Form - hidden for split children %>
+        <% unless @entry.split_child? %>
+          <div class="flex items-center justify-between gap-2 p-3">
+            <div class="text-sm space-y-1">
+              <h4 class="text-primary"><%= t(".delete_title") %></h4>
+              <p class="text-secondary"><%= t(".delete_subtitle") %></p>
+            </div>
+            <%= render DS::Button.new(
+              text: t(".delete"),
+              variant: "outline-destructive",
+              href: entry_path(@entry),
+              method: :delete,
+              confirm: CustomConfirm.for_noun_deletion("transaction"),
+              frame: "_top"
+            ) %>
           </div>
-
-          <%= render DS::Button.new(
-            text: t(".delete"),
-            variant: "outline-destructive",
-            href: entry_path(@entry),
-            method: :delete,
-            confirm: CustomConfirm.for_resource_deletion("transaction"),
-            frame: "_top"
-          ) %>
+        <% end %>
         </div>
-      </div>
+      <% end %>
     <% end %>
   <% end %>
 <% end %>

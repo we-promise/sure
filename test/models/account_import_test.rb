@@ -7,6 +7,38 @@ class AccountImportTest < ActiveSupport::TestCase
     @subject = @import = imports(:account)
   end
 
+  test "csv_template uses ISO dates" do
+    first_row = @import.csv_template.first
+
+    assert_equal "2024-01-01", first_row["Balance Date"]
+  end
+
+  test "generates rows from legacy account export headers with template labels" do
+    import_csv = <<~CSV
+      id,name,type,subtype,balance,currency,created_at
+      account-1,Main Checking,Depository,checking,1000.00,USD,2024-01-01T00:00:00Z
+    CSV
+
+    @import.update!(
+      raw_file_str: import_csv,
+      entity_type_col_label: "Account type*",
+      name_col_label: "Name*",
+      amount_col_label: "Balance*",
+      currency_col_label: "Currency",
+      date_col_label: "Balance Date",
+      date_format: "%Y-%m-%d"
+    )
+
+    @import.generate_rows_from_csv
+    row = @import.rows.reload.first
+
+    assert row.valid?
+    assert_equal "Depository", row.entity_type
+    assert_equal "Main Checking", row.name
+    assert_equal "1000.00", row.amount
+    assert row.date.blank?
+  end
+
   test "import creates accounts with valuations" do
     import_csv = <<~CSV
       type,name,amount,currency
@@ -164,6 +196,7 @@ class AccountImportTest < ActiveSupport::TestCase
 
   test "dry_run returns expected counts" do
     @import.rows.create!(
+      source_row_number: 1,
       entity_type: "depository",
       name: "Test Account",
       amount: "1000.00",
@@ -175,5 +208,25 @@ class AccountImportTest < ActiveSupport::TestCase
 
   test "max_row_count is limited to 50" do
     assert_equal 50, @import.max_row_count
+  end
+
+  # The accountable class came from a user-supplied mapping value straight
+  # through `constantize`, so any constant in the app could be instantiated
+  # and attached to an account.
+  test "import! refuses an account type that is not an accountable" do
+    @import.update!(
+      raw_file_str: "name,type,balance,currency\nSneaky,User,100.00,USD",
+      entity_type_col_label: "type",
+      name_col_label: "name",
+      amount_col_label: "balance",
+      currency_col_label: "currency"
+    )
+    @import.generate_rows_from_csv
+    @import.mappings.account_types.find_by(key: "User")&.update!(value: "User") ||
+      Import::AccountTypeMapping.create!(import: @import, key: "User", value: "User")
+
+    assert_no_difference "Account.count" do
+      assert_raises(ArgumentError) { @import.import! }
+    end
   end
 end

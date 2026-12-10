@@ -5,17 +5,49 @@ de:
       account:
         balance: Kontostand
         currency: Währung
-        family: Familie
-        family_id: Familie
+        family: "%{moniker}"
+        family_id: "%{moniker}"
         name: Name
         subtype: Untertyp
+        logo: "Logo"
+      depository:
+        subtype: Kontotyp
+      investment:
+        subtype: Investmenttyp
+      loan:
+        subtype: Kreditart
     models:
       account: Konto
       account/credit: Kreditkarte
       account/depository: Bankkonto
-      account/investment: Investition
+      account/investment: Investment
       account/loan: Darlehen
       account/other_asset: Sonstiges Vermögen
       account/other_liability: Sonstige Verbindlichkeit
       account/property: Immobilie
       account/vehicle: Fahrzeug
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: "muss ein PNG-, JPEG-, GIF-, WebP- oder ICO-Bild sein"
+              too_large: "darf höchstens %{max_size} MB groß sein"
+            base:
+              cost_tag_other_family: "Der Kosten-Tag muss einer deiner eigenen Tags sein."
+  account_order:
+    balance_asc:
+      label: Saldo (aufsteigend)
+      label_short: Saldo ↑
+    balance_desc:
+      label: Saldo (absteigend)
+      label_short: Saldo ↓
+    manual:
+      label: Manuell (per Ziehen sortieren)
+      label_short: Manuell
+    name_asc:
+      label: Name (A–Z)
+      label_short: Name ↑
+    name_desc:
+      label: Name (Z–A)
+      label_short: Name ↓

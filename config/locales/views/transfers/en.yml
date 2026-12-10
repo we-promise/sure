@@ -3,15 +3,25 @@ en:
   transfers:
     create:
       success: Transfer created
+      exchange_rate_unavailable: Exchange rate unavailable for selected currencies and date
+      date_invalid: is invalid
+      stale_form: This form was already submitted with different details. Please refresh the page and try again.
     destroy:
       success: Transfer removed
     form:
       amount: Amount
+      bank_charges: Bank Charges
+      outgoing_fee: Outgoing transfer fee
+      incoming_fee: Incoming transfer fee
       date: Date
+      destination_amount: Destination amount
+      destination_amount_display: "Destination amount: %{amount}"
+      exchange_rate_display: "Exchange rate: %{rate}"
       expense: Expense
       from: From
       income: Income
       select_account: Select account
+      source_amount: Source amount
       submit: Create transfer
       to: To
       transfer: Transfer
@@ -23,9 +33,30 @@ en:
         transactions.
       delete_title: Remove transfer?
       details: Details
+      investment_contribution_subtitle: Count this transfer as spending in budgets and
+        reports. Turn it off when the brokerage or crypto account only converts the
+        money into another currency.
+      investment_contribution_title: Investment contribution
+      mark_recurring: Mark as recurring
+      mark_recurring_subtitle: Track this transfer as a recurring pattern in the upcoming
+        feed and recurring page.
+      mark_recurring_title: Mark transfer as recurring
       note_label: Notes
       note_placeholder: Add a note to this transfer
       overview: Overview
       settings: Settings
+      from: From
+      to: To
+      date: Date
+      transfer_amount: Transfer amount
+      transaction: Transaction
+      total: Total
+      bank_charges: Bank Charges
+      source_fee: Source fee
+      destination_fee: Destination fee
+      category: Category
+      uncategorized: Uncategorized
     update:
+      busy: This transfer is being updated elsewhere, so nothing was saved. Please try again.
+      removed: This transfer was replaced or removed, so your changes weren't saved.
       success: Transfer updated

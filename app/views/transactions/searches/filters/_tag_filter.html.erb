@@ -1,30 +1,35 @@
 <%# locals: (form:) %>
 <div data-controller="list-filter">
-  <div class="relative">
-    <input type="search" autocomplete="off" placeholder="Filter tags" data-list-filter-target="input" data-action="input->list-filter#filter" class="block w-full bg-container border border-secondary rounded-md py-2 pl-10 pr-3 focus:ring-gray-500 sm:text-sm">
-    <%= icon("search", class: "absolute inset-y-0 left-2 top-1/2 transform -translate-y-1/2") %>
-  </div>
+  <%= render DS::SearchInput.new(
+        variant: :embedded,
+        placeholder: t(".filter_tags"),
+        aria_label: t(".filter_tags"),
+        data: {
+          list_filter_target: "input",
+          action: "input->list-filter#filter"
+        }
+      ) %>
   <div class="my-2" id="list" data-list-filter-target="list">
-    <% Current.family.tags.alphabetically.each do |tag| %>
+    <% ([ Tag.untagged ] + Current.family.tags.alphabetically).each do |tag| %>
       <div class="filterable-item flex items-center gap-2 p-2" data-filter-name="<%= tag.name %>">
         <%= form.check_box :tags,
                            {
                              multiple: true,
-                             checked: @q[:tags]&.include?(tag.name),
+                             checked: @q[:tags]&.include?(tag.filter_value),
                              class: "checkbox checkbox--light"
                            },
-                           tag.name,
+                           tag.filter_value,
                            nil %>
-        <%= form.label :tags, value: tag.name, class: "text-sm text-primary flex items-center gap-2" do %>
-          <%= render DS::FilledIcon.new(
-            variant: :text,
-            hex_color: tag.color || Tag::UNCATEGORIZED_COLOR,
-            text: tag.name,
-            size: "sm",
-            rounded: true
-          ) %>
-
-          <%= tag.name %>
+        <%= form.label :tags, value: tag.filter_value, class: "text-sm text-primary flex items-center gap-2" do %>
+          <% tag_color = tag.color.presence || Tag::UNCATEGORIZED_COLOR %>
+          <span class="border text-sm font-medium px-3 py-1 rounded-full inline-flex items-center gap-2"
+                style="
+                  background-color: color-mix(in oklab, <%= tag_color %> 10%, transparent);
+                  border-color: color-mix(in oklab, <%= tag_color %> 20%, transparent);
+                  color: <%= tag_color %>;">
+                <span class="size-1.5 rounded-full" style="background-color: <%= tag_color %>;"></span>
+            <%= tag.name %>
+          </span>
         <% end %>
       </div>
     <% end %>

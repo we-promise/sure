@@ -12,6 +12,13 @@ class AuthConfig
       !!Rails.configuration.x.auth.local_admin_override_enabled
     end
 
+    # Whether a registered passkey may be used to sign in on its own, skipping
+    # both the password and the TOTP step. Defaults to true when unconfigured.
+    def passkey_login_enabled?
+      value = Rails.configuration.x.auth.passkey_login_enabled
+      value.nil? ? true : !!value
+    end
+
     # When the local login form should be visible on the login page.
     # - true when local login is enabled for everyone
     # - true when admin override is enabled (super-admin only backend guard)
@@ -73,8 +80,32 @@ class AuthConfig
       domains.map(&:downcase).include?(domain)
     end
 
+    # Load normalized enabled providers live so cache refreshes take effect without rebooting.
     def sso_providers
-      Rails.configuration.x.auth.sso_providers || []
+      if FeatureFlags.db_sso_providers?
+        # Load live DB-backed providers so login paths see provider changes
+        # without an app restart; avoid memoizing stale OmniAuth config here.
+        # Validate live settings using the same builders as middleware registration,
+        # including YAML fallback entries that may have no client credentials.
+        registered_providers = Rails.configuration.x.auth.sso_providers || []
+        ProviderLoader.load_providers.filter_map do |config|
+          registration = OmniauthProviderRegistry.registration_for(config)
+          next unless registration
+
+          # Only OIDC routes are dynamic; other strategies still need boot-time registration.
+          unless registration.strategy == :openid_connect
+            next unless registered_providers.any? do |registered|
+              registered = registered.deep_symbolize_keys
+              registered[:name].to_s == registration.config[:name].to_s &&
+                registered[:strategy].to_s == registration.strategy.to_s
+            end
+          end
+
+          registration.config
+        end
+      else
+        Rails.configuration.x.auth.sso_providers || []
+      end
     end
   end
 end

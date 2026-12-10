@@ -1,0 +1,123 @@
+# Fills in the website of a family's provider merchants that have none, so ProviderMerchant can
+# generate their logos, and merges duplicates that turn out to share a website. The requester of
+# :enhance_merchants: Ai::GenerationJob runs it one batch at a time.
+class ProviderMerchant::Enhancer
+  include Ai::Requester
+  ai_feature :enhance_merchants
+
+  # The family's provider merchants without a website: the ones a run asks the AI about.
+  def self.unenhanced(family) = family.assigned_merchants.where(type: "ProviderMerchant").where(website_url: [ nil, "" ])
+
+  # Queues a run over the merchants that lack a website now, unless the family's last run is still
+  # going, so a second click doesn't queue the same merchants again. The run is the lease: it ends
+  # when the run ends, gives up, or is swept, and lasts while the run waits for delivery. Under the
+  # family's row lock, so two clicks at once start one run. Returns false when one is going.
+  #
+  # Logos aren't AI and the run never touches one: a website it saves gets its logo as it's saved
+  # (ProviderMerchant), and each family sync backfills the rest.
+  def self.enhance_later(family)
+    family.with_lock do
+      next false if Ai::GenerationRun.exists?(family:, feature: ai_feature)
+
+      Ai::GenerationRun.enqueue(ai_feature, family:, ids: unenhanced(family).pluck(:id))
+    end
+  rescue ActiveRecord::ActiveRecordError
+    # The caller handles one kind of failure to start the run.
+    raise ActiveJob::EnqueueError, "the merchant enhancement couldn't be queued"
+  end
+
+  def self.from_ai_job(window:, family_id:) = new(Family.find(family_id), window:)
+
+  # window: this job's share of the run; without one, every merchant the family has without a website.
+  def initialize(family, window: nil)
+    @family = family
+    @window = window
+  end
+
+  def ai_generation
+    return if unenhanced_merchants.empty?
+
+    Rails.logger.info("Enhancing #{unenhanced_merchants.size} provider merchants for family #{@family.id}")
+    Ai::Generations::EnhanceMerchants.new(merchants: unenhanced_merchants.map { { id: _1.id, name: _1.name } }, family: @family)
+  end
+
+  def apply_ai(result)
+    merchants = unenhanced_merchants.index_by(&:id)
+    enhanced = 0
+    deduplicated = 0
+
+    result.value[:merchants].each do |enhancement|
+      url = enhancement[:business_url]
+      merchant = merchants[enhancement[:merchant_id]]
+      next if url.blank? || merchant.nil?
+
+      # Provider merchants are shared, so another family's run may save a website at the same time:
+      # the row lock (with_lock reloads under it) lets one write it, and the other keeps that website
+      # and still merges its own family's duplicates with it. Together, so a merge that fails leaves
+      # the website unset and the merchant in the retry's batch. ProviderMerchant generates the
+      # Brandfetch logo itself, keeping a provider-supplied one.
+      saved = nil
+      merchant.with_lock do
+        saved = merchant.website_url.presence
+        merchant.update!(website_url: url) unless saved
+        deduplicated += deduplicate_by_website(merchant, saved || url)
+      end
+      enhanced += 1 unless saved
+    rescue ActiveRecord::RecordInvalid => e
+      Rails.logger.error("Failed to enhance merchant #{merchant&.id}: #{e.message}")
+    end
+
+    Rails.logger.info("Enhanced #{enhanced} merchants, deduplicated #{deduplicated} for family #{@family.id}")
+    enhanced
+  end
+
+  def ai_finished(_count) = nil
+
+  def ai_failed(error)
+    DebugLogEntry.capture(
+      category: "merchant_enhancement", level: "error", message: "AI merchant enhancement failed",
+      source: self.class.name, family: @family,
+      metadata: { error_class: error.class.name, error_message: error.message.truncate(500), merchant_ids: @window&.examined_ids,
+                  outstanding_count: @window&.outstanding }.compact
+    )
+  end
+
+  def ai_correlation_id = "family:#{@family.id}:enhance_merchants"
+
+  private
+    # The window's merchants that another family's run gave a website since this run queued them:
+    # they're no longer sent to the AI, so this family's duplicates are merged with that website here.
+    def merge_websites_saved_since(ids)
+      @family.assigned_merchants.where(type: "ProviderMerchant", id: ids).where.not(website_url: [ nil, "" ]).each do |merchant|
+        merchant.with_lock { deduplicate_by_website(merchant, merchant.website_url) }
+      end
+    end
+
+    def deduplicate_by_website(target_merchant, website_url)
+      # Read under the lock, and another writer may have cleared it: a blank website would match
+      # every merchant that has none.
+      return 0 if website_url.blank?
+
+      # Duplicate provider merchants assigned to this family with the same website. Family
+      # merchants are user-curated and never touched by dedup.
+      duplicates = @family.assigned_merchants
+                          .where(type: "ProviderMerchant")
+                          .where(website_url: website_url)
+                          .where.not(id: target_merchant.id)
+
+      duplicates.each do |duplicate|
+        @family.transactions.where(merchant_id: duplicate.id).update_all(merchant_id: target_merchant.id)
+      end.size
+    end
+
+    def unenhanced_merchants
+      @unenhanced_merchants ||=
+        if @window
+          ids = @window.take_matching { |chunk| self.class.unenhanced(@family).where(id: chunk).pluck(:id) }
+          merge_websites_saved_since(@window.examined_ids - ids)
+          self.class.unenhanced(@family).where(id: ids).in_order_of(:id, ids).to_a
+        else
+          self.class.unenhanced(@family).to_a
+        end
+    end
+end

@@ -4,9 +4,14 @@ import 'package:intl/intl.dart';
 import '../models/account.dart';
 import '../models/transaction.dart';
 import '../providers/accounts_provider.dart';
+import '../providers/transaction_splits_provider.dart';
 import '../providers/transactions_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/privacy_provider.dart';
 import '../services/log_service.dart';
+import '../utils/amount_parser.dart';
+import '../l10n/app_localizations.dart';
+import '../utils/money_masker.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -22,6 +27,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Map<String, double> _dailyChanges = {};
   bool _isLoading = false;
   String _accountType = 'asset'; // 'asset' or 'liability'
+  DateTime? _selectedDate; // Track selected date for tap interaction
+  List<Transaction> _transactions = []; // Store transactions for filtering
 
   @override
   void initState() {
@@ -48,7 +55,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
       // Select first account of the selected type
       final filteredAccounts = _getFilteredAccounts(accountsProvider.accounts);
       setState(() {
-        _selectedAccount = filteredAccounts.isNotEmpty ? filteredAccounts.first : null;
+        _selectedAccount =
+            filteredAccounts.isNotEmpty ? filteredAccounts.first : null;
       });
       if (_selectedAccount != null) {
         await _loadTransactionsForAccount();
@@ -84,14 +92,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
       );
 
       final transactions = transactionsProvider.transactions;
-      _log.info('CalendarScreen', 'Loaded ${transactions.length} transactions for account ${_selectedAccount!.name}');
+      _log.info(
+        'CalendarScreen',
+        'Loaded ${transactions.length} transactions for selected account',
+      );
 
-      if (transactions.isNotEmpty) {
-        _log.debug('CalendarScreen', 'Sample transaction - name: ${transactions.first.name}, amount: ${transactions.first.amount}, nature: ${transactions.first.nature}');
-      }
+      // Store transactions for date filtering
+      _transactions = List.from(transactions);
 
       _calculateDailyChanges(transactions);
-      _log.info('CalendarScreen', 'Calculated ${_dailyChanges.length} days with changes');
+      _log.info('CalendarScreen',
+          'Calculated ${_dailyChanges.length} days with changes');
     }
 
     setState(() {
@@ -102,50 +113,48 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _calculateDailyChanges(List<Transaction> transactions) {
     final changes = <String, double>{};
 
-    _log.debug('CalendarScreen', 'Starting to calculate daily changes for ${transactions.length} transactions');
+    _log.debug('CalendarScreen',
+        'Starting to calculate daily changes for ${transactions.length} transactions');
+
+    // A split parent's amount is carried by its children, which are cached
+    // too, so counting both doubles the day. The index flags split parents
+    // (`split_parent`); servers without the flag fall back to the splits this
+    // device knows about.
+    final splits = Provider.of<TransactionSplitsProvider?>(
+      context,
+      listen: false,
+    );
 
     for (var transaction in transactions) {
+      final id = transaction.id;
+      if (transaction.splitParent == true) continue;
+      if (id != null && splits != null && splits.isSplitParent(id)) continue;
       try {
         final date = DateTime.parse(transaction.date);
         final dateKey = DateFormat('yyyy-MM-dd').format(date);
 
-        // Parse amount with proper sign handling
-        String trimmedAmount = transaction.amount.trim();
-        trimmedAmount = trimmedAmount.replaceAll('\u2212', '-'); // Normalize minus sign
-
-        // Detect if the amount has a negative sign
-        bool hasNegativeSign = trimmedAmount.startsWith('-') || trimmedAmount.endsWith('-');
-
-        // Remove all non-numeric characters except decimal point and minus sign
-        String numericString = trimmedAmount.replaceAll(RegExp(r'[^\d.\-]'), '');
-
-        // Parse the numeric value
-        double amount = double.tryParse(numericString.replaceAll('-', '')) ?? 0.0;
-
-        // Apply the sign from the string
-        if (hasNegativeSign) {
-          amount = -amount;
-        }
+        var amount = AmountParser.parse(transaction.amount).value;
 
         // For asset accounts, flip the sign to match accounting conventions
         // For liability accounts, also flip the sign
-        if (_selectedAccount?.isAsset == true || _selectedAccount?.isLiability == true) {
+        if (_selectedAccount?.isAsset == true ||
+            _selectedAccount?.isLiability == true) {
           amount = -amount;
         }
 
-        _log.debug('CalendarScreen', 'Processing transaction ${transaction.name} - date: $dateKey, raw amount: ${transaction.amount}, parsed: $amount, isAsset: ${_selectedAccount?.isAsset}, isLiability: ${_selectedAccount?.isLiability}');
-
         changes[dateKey] = (changes[dateKey] ?? 0.0) + amount;
-        _log.debug('CalendarScreen', 'Date $dateKey now has total: ${changes[dateKey]}');
       } catch (e) {
-        _log.error('CalendarScreen', 'Failed to parse transaction date: ${transaction.date}, error: $e');
+        final sanitizedError = LogService.sanitize(e.toString());
+        final errorSummary = sanitizedError.length > 120
+            ? '${sanitizedError.substring(0, 120)}...'
+            : sanitizedError;
+        _log.error('CalendarScreen',
+            'Failed to process transaction for calendar: $errorSummary');
       }
     }
 
-    _log.info('CalendarScreen', 'Final changes map has ${changes.length} entries');
-    changes.forEach((date, amount) {
-      _log.debug('CalendarScreen', '$date -> $amount');
-    });
+    _log.info(
+        'CalendarScreen', 'Final changes map has ${changes.length} entries');
 
     setState(() {
       _dailyChanges = changes;
@@ -155,13 +164,152 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void _previousMonth() {
     setState(() {
       _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1);
+      _selectedDate = null; // Clear selection when changing month
     });
   }
 
   void _nextMonth() {
     setState(() {
       _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1);
+      _selectedDate = null; // Clear selection when changing month
     });
+  }
+
+  void _onDayCellTap(DateTime date) {
+    if (_selectedDate != null &&
+        _selectedDate!.year == date.year &&
+        _selectedDate!.month == date.month &&
+        _selectedDate!.day == date.day) {
+      // Second tap on same date - show transactions dialog
+      _showTransactionsDialog(date);
+    } else {
+      // First tap - select the date
+      setState(() {
+        _selectedDate = date;
+      });
+    }
+  }
+
+  List<Transaction> _getTransactionsForDate(DateTime date) {
+    final dateKey = DateFormat('yyyy-MM-dd').format(date);
+    return _transactions.where((transaction) {
+      try {
+        final transactionDate = DateTime.parse(transaction.date);
+        final transactionDateKey =
+            DateFormat('yyyy-MM-dd').format(transactionDate);
+        return transactionDateKey == dateKey;
+      } catch (e) {
+        return false;
+      }
+    }).toList();
+  }
+
+  void _showTransactionsDialog(DateTime date) {
+    final transactions = _getTransactionsForDate(date);
+    final formattedDate = DateFormat.yMMMd(
+      Localizations.localeOf(context).toString(),
+    ).format(date);
+    final colorScheme = Theme.of(context).colorScheme;
+    final l = AppLocalizations.of(context);
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        // Watch inside the dialog builder so the amounts re-mask if the user
+        // toggles privacy while the dialog is open.
+        final hideAmounts = context.watch<PrivacyProvider>().hidden;
+        return AlertDialog(
+          title: Text(
+            formattedDate,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: transactions.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Text(
+                        l.calendarNoTransactions,
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: transactions.length,
+                    itemBuilder: (context, index) {
+                      final transaction = transactions[index];
+                      return _buildTransactionTile(transaction, hideAmounts);
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l.commonClose),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildTransactionTile(Transaction transaction, bool hideAmounts) {
+    // Parse amount to determine if positive or negative
+    var isNegative = false;
+    try {
+      isNegative = AmountParser.parse(transaction.amount).value < 0;
+    } on FormatException {
+      // Keep the dialog renderable if the server returns a malformed amount.
+    }
+
+    // For asset accounts, flip the sign interpretation
+    if (_selectedAccount?.isAsset == true ||
+        _selectedAccount?.isLiability == true) {
+      isNegative = !isNegative;
+    }
+
+    final isExpense = isNegative;
+    final iconData = isExpense ? Icons.remove_circle : Icons.add_circle;
+    final iconColor = isExpense ? Colors.red : Colors.green;
+    final amountColor = isExpense ? Colors.red.shade700 : Colors.green.shade700;
+
+    return ListTile(
+      leading: Icon(
+        iconData,
+        color: iconColor,
+        size: 28,
+      ),
+      title: Text(
+        transaction.name,
+        style: const TextStyle(
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      subtitle: transaction.notes != null && transaction.notes!.isNotEmpty
+          ? Text(
+              transaction.notes!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            )
+          : null,
+      trailing: Text(
+        MoneyMasker.mask(
+          transaction.amount,
+          hidden: hideAmounts,
+        ),
+        style: TextStyle(
+          color: amountColor,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
   }
 
   double _getTotalForMonth() {
@@ -179,12 +327,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final accountsProvider = context.watch<AccountsProvider>();
+    final hideAmounts = context.watch<PrivacyProvider>().hidden;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Account Calendar'),
+        title: Text(l.calendarTitle),
       ),
       body: Column(
         children: [
@@ -204,23 +354,23 @@ class _CalendarScreenState extends State<CalendarScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Account Type',
+                  l.calendarAccountTypeSection,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
                 const SizedBox(height: 8),
                 SegmentedButton<String>(
-                  segments: const [
+                  segments: [
                     ButtonSegment<String>(
                       value: 'asset',
-                      label: Text('Assets'),
-                      icon: Icon(Icons.account_balance_wallet),
+                      label: Text(l.calendarSegmentAssets),
+                      icon: const Icon(Icons.account_balance_wallet),
                     ),
                     ButtonSegment<String>(
                       value: 'liability',
-                      label: Text('Liabilities'),
-                      icon: Icon(Icons.credit_card),
+                      label: Text(l.calendarSegmentLiabilities),
+                      icon: const Icon(Icons.credit_card),
                     ),
                   ],
                   selected: {_accountType},
@@ -228,9 +378,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     setState(() {
                       _accountType = newSelection.first;
                       // Switch to first account of new type
-                      final filteredAccounts = _getFilteredAccounts(accountsProvider.accounts);
-                      _selectedAccount = filteredAccounts.isNotEmpty ? filteredAccounts.first : null;
+                      final filteredAccounts =
+                          _getFilteredAccounts(accountsProvider.accounts);
+                      _selectedAccount = filteredAccounts.isNotEmpty
+                          ? filteredAccounts.first
+                          : null;
                       _dailyChanges = {};
+                      _transactions = [];
+                      _selectedDate =
+                          null; // Clear selection when changing account type
                     });
                     if (_selectedAccount != null) {
                       _loadTransactionsForAccount();
@@ -256,7 +412,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             child: DropdownButtonFormField<Account>(
               value: _selectedAccount,
               decoration: InputDecoration(
-                labelText: 'Select Account',
+                labelText: l.calendarSelectAccount,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -265,7 +421,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   vertical: 12,
                 ),
               ),
-              items: _getFilteredAccounts(accountsProvider.accounts).map((account) {
+              items: _getFilteredAccounts(accountsProvider.accounts)
+                  .map((account) {
                 return DropdownMenuItem(
                   value: account,
                   child: Text('${account.name} (${account.currency})'),
@@ -275,6 +432,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 setState(() {
                   _selectedAccount = newAccount;
                   _dailyChanges = {};
+                  _transactions = [];
+                  _selectedDate = null; // Clear selection when changing account
                 });
                 _loadTransactionsForAccount();
               },
@@ -301,7 +460,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   onPressed: _previousMonth,
                 ),
                 Text(
-                  DateFormat('yyyy-MM').format(_currentMonth),
+                  DateFormat.yMMM(
+                    Localizations.localeOf(context).toString(),
+                  ).format(_currentMonth),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 IconButton(
@@ -328,17 +489,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Monthly Change',
+                  l.calendarMonthlyChange,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
-                  _formatCurrency(_getTotalForMonth()),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: _getTotalForMonth() >= 0
-                        ? Colors.green
-                        : Colors.red,
-                    fontWeight: FontWeight.bold,
+                  MoneyMasker.mask(
+                    _formatCurrency(_getTotalForMonth()),
+                    hidden: hideAmounts,
                   ),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: _getTotalForMonth() >= 0
+                            ? Colors.green
+                            : Colors.red,
+                        fontWeight: FontWeight.bold,
+                      ),
                 ),
               ],
             ),
@@ -348,18 +512,31 @@ class _CalendarScreenState extends State<CalendarScreen> {
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : _buildCalendar(colorScheme),
+                : _buildCalendar(colorScheme, hideAmounts),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCalendar(ColorScheme colorScheme) {
-    final firstDayOfMonth = DateTime(_currentMonth.year, _currentMonth.month, 1);
-    final lastDayOfMonth = DateTime(_currentMonth.year, _currentMonth.month + 1, 0);
+  Widget _buildCalendar(ColorScheme colorScheme, bool hideAmounts) {
+    final firstDayOfMonth =
+        DateTime(_currentMonth.year, _currentMonth.month, 1);
+    final lastDayOfMonth =
+        DateTime(_currentMonth.year, _currentMonth.month + 1, 0);
     final daysInMonth = lastDayOfMonth.day;
     final startWeekday = firstDayOfMonth.weekday % 7; // 0 = Sunday
+
+    // Localized narrow weekday labels, Sunday→Saturday to match the
+    // Sunday-anchored grid math above. 2024-01-07 is a Sunday, so indices
+    // 0..6 map Sunday..Saturday.
+    final localeName = Localizations.localeOf(context).toString();
+    final weekdayLabels = List.generate(
+      7,
+      (i) => DateFormat.E(localeName)
+          .format(DateTime(2024, 1, 7 + i))
+          .substring(0, 1),
+    );
 
     return SingleChildScrollView(
       child: Padding(
@@ -370,7 +547,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             SizedBox(
               height: 40,
               child: Row(
-                children: ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day) {
+                children: weekdayLabels.map((day) {
                   return Expanded(
                     child: Center(
                       child: Text(
@@ -387,28 +564,33 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
 
             // Calendar grid
-            ...List.generate((daysInMonth + startWeekday + 6) ~/ 7, (weekIndex) {
+            ...List.generate((daysInMonth + startWeekday + 6) ~/ 7,
+                (weekIndex) {
               return SizedBox(
                 height: 70,
                 child: Row(
                   children: List.generate(7, (dayIndex) {
-                    final dayNumber = weekIndex * 7 + dayIndex - startWeekday + 1;
+                    final dayNumber =
+                        weekIndex * 7 + dayIndex - startWeekday + 1;
 
                     if (dayNumber < 1 || dayNumber > daysInMonth) {
                       return const Expanded(child: SizedBox.shrink());
                     }
 
-                    final date = DateTime(_currentMonth.year, _currentMonth.month, dayNumber);
+                    final date = DateTime(
+                        _currentMonth.year, _currentMonth.month, dayNumber);
                     final dateKey = DateFormat('yyyy-MM-dd').format(date);
                     final change = _dailyChanges[dateKey] ?? 0.0;
                     final hasChange = _dailyChanges.containsKey(dateKey);
 
                     return Expanded(
                       child: _buildDayCell(
+                        date,
                         dayNumber,
                         change,
                         hasChange,
                         colorScheme,
+                        hideAmounts,
                       ),
                     );
                   }).toList(),
@@ -421,9 +603,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildDayCell(int day, double change, bool hasChange, ColorScheme colorScheme) {
+  Widget _buildDayCell(DateTime date, int day, double change, bool hasChange,
+      ColorScheme colorScheme, bool hideAmounts) {
     Color? backgroundColor;
     Color? textColor;
+
+    // Check if this date is selected
+    final isSelected = _selectedDate != null &&
+        _selectedDate!.year == date.year &&
+        _selectedDate!.month == date.month &&
+        _selectedDate!.day == date.day;
 
     if (hasChange) {
       if (change > 0) {
@@ -435,47 +624,55 @@ class _CalendarScreenState extends State<CalendarScreen> {
       }
     }
 
-    return Container(
-      margin: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: backgroundColor ?? colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: colorScheme.outlineVariant,
-          width: 1,
+    return GestureDetector(
+      onTap: () => _onDayCellTap(date),
+      child: Container(
+        margin: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: backgroundColor ?? colorScheme.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected
+                ? Theme.of(context).primaryColor
+                : colorScheme.outlineVariant,
+            width: isSelected ? 3 : 1,
+          ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              day.toString(),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            if (hasChange) ...[
-              const SizedBox(height: 2),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    _formatAmount(change),
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: textColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                day.toString(),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: colorScheme.onSurface,
                 ),
               ),
+              if (hasChange) ...[
+                const SizedBox(height: 2),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      MoneyMasker.mask(
+                        _formatAmount(change),
+                        hidden: hideAmounts,
+                      ),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: textColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

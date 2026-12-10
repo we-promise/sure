@@ -1,8 +1,15 @@
 ---
 de:
   invitations:
+    accept_choice:
+      create_account: Neues Konto erstellen
+      existing_account_hint: Du hast bereits ein Konto? Bestehende Konten können über eine Einladung keinem anderen Haushalt beitreten.
+      joined_household: Du bist dem Haushalt beigetreten.
+      message: "%{inviter} hat dich eingeladen, als %{role} beizutreten."
+      title: "%{family} beitreten"
     create:
       failure: Einladung konnte nicht gesendet werden.
+      own_email: "Du kannst dich nicht selbst einladen."
       success: Einladung erfolgreich gesendet.
     destroy:
       failure: Beim Entfernen der Einladung ist ein Problem aufgetreten.
@@ -12,8 +19,33 @@ de:
       email_label: E-Mail-Adresse
       email_placeholder: E-Mail-Adresse eingeben
       role_admin: Administrator
+      role_guest: Gast
       role_label: Rolle
       role_member: Mitglied
       submit: Einladung senden
-      subtitle: Sende eine Einladung, um deinem Familienkonto auf %{product_name} beizutreten.
+      subtitle: Lad jemanden in dein %{moniker}-Konto auf %{product_name} ein
       title: Jemanden einladen
+    bulk_create:
+      download: "Bericht herunterladen"
+      errors:
+        email_not_queued: "Einladung gespeichert, aber die E-Mail konnte nicht in die Warteschlange gestellt werden. Entferne die Einladung und versuch es noch einmal."
+        processing_failed: "Die Einladung konnte nicht verarbeitet werden. Prüf vor einem neuen Versuch, ob es schon eine offene Einladung gibt."
+      invalid_role: "Mehrere Einladungen auf einmal gehen nur an Mitglieder und Gäste."
+      invite_more: "Weitere einladen"
+      no_emails: "Gib mindestens eine E-Mail-Adresse ein."
+      status:
+        invalid: "Einladung fehlgeschlagen"
+        link_only: "Bereit zum Teilen"
+        sent: "Einladung gesendet"
+      summary: "%{sent} gesendet, %{link_only} bereit zum Teilen, %{invalid} fehlgeschlagen."
+      title: "Ergebnis der Einladungen"
+      too_many: "Du kannst bis zu %{max} Personen auf einmal einladen. Bitte schick weniger Einladungen."
+    bulk_new:
+      emails_label: "E-Mail-Adressen"
+      emails_placeholder: "E-Mail-Adressen eingeben, getrennt durch Kommas oder Zeilenumbrüche"
+      role_guest: "Gast"
+      role_label: "Rolle"
+      role_member: "Mitglied"
+      submit: "Einladungen senden"
+      subtitle: "Lad mehrere Personen in dein %{moniker}-Konto auf %{product_name} ein"
+      title: "Mehrere Personen einladen"

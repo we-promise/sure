@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
+import '../models/custom_proxy_header.dart';
 import '../services/api_config.dart';
+import '../services/custom_proxy_headers_service.dart';
+import '../services/log_service.dart';
+import '../widgets/custom_proxy_headers_editor.dart';
+import '../l10n/app_localizations.dart';
 
 class BackendConfigScreen extends StatefulWidget {
   final VoidCallback? onConfigSaved;
@@ -17,8 +22,10 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
   final _urlController = TextEditingController();
   bool _isLoading = false;
   bool _isTesting = false;
+  bool _hasLoadedConfig = false;
   String? _errorMessage;
   String? _successMessage;
+  List<CustomProxyHeader> _customHeaders = [];
 
   @override
   void initState() {
@@ -33,17 +40,37 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
   }
 
   Future<void> _loadSavedUrl() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString('backend_url');
-    if (mounted && savedUrl != null && savedUrl.isNotEmpty) {
-      setState(() {
-        _urlController.text = savedUrl;
-      });
+    String urlToShow = ApiConfig.baseUrl;
+    List<CustomProxyHeader> headers = const [];
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedUrl = prefs.getString('backend_url');
+      headers = await CustomProxyHeadersService.instance.loadHeaders();
+      if (savedUrl != null && savedUrl.isNotEmpty) {
+        urlToShow = savedUrl;
+      }
+    } catch (e) {
+      // Swallow storage failures so the screen still becomes interactive with
+      // sensible defaults; the user can re-enter and re-save.
+      LogService.instance.warning(
+        'BackendConfigScreen',
+        'Failed to load saved backend config with ${e.runtimeType}',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _urlController.text = urlToShow;
+          _customHeaders = headers;
+          _hasLoadedConfig = true;
+        });
+      }
     }
   }
 
   Future<void> _testConnection() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final l = AppLocalizations.of(context);
 
     setState(() {
       _isTesting = true;
@@ -51,42 +78,51 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
       _successMessage = null;
     });
 
+    final previousHeaders = ApiConfig.customProxyHeaders;
     try {
       // Normalize base URL by removing trailing slashes
-      final normalizedUrl = _urlController.text.trim().replaceAll(RegExp(r'/+$'), '');
+      final normalizedUrl = _urlController.text.trim().replaceAll(
+            RegExp(r'/+$'),
+            '',
+          );
+
+      // Apply the unsaved edits only for the duration of this probe so the
+      // test reflects what the user is about to save. Restored in `finally`.
+      ApiConfig.setCustomProxyHeaders(_customHeaders);
 
       // Check /sessions/new page to verify it's a Sure backend
       final sessionsUrl = Uri.parse('$normalizedUrl/sessions/new');
-      final sessionsResponse = await http.get(
-        sessionsUrl,
-        headers: {'Accept': 'text/html'},
-      ).timeout(
+      final sessionsResponse =
+          await http.get(sessionsUrl, headers: ApiConfig.htmlHeaders()).timeout(
         const Duration(seconds: 10),
         onTimeout: () {
-          throw Exception('Connection timeout. Please check the URL and try again.');
+          throw Exception(l.backendConfigTimeout);
         },
       );
 
-      if (sessionsResponse.statusCode >= 200 && sessionsResponse.statusCode < 400) {
+      if (sessionsResponse.statusCode >= 200 &&
+          sessionsResponse.statusCode < 400) {
         if (mounted) {
           setState(() {
-            _successMessage = 'Connection successful! Sure backend is reachable.';
+            _successMessage = l.backendConfigSuccess;
           });
         }
       } else {
         if (mounted) {
           setState(() {
-            _errorMessage = 'Server responded with status ${sessionsResponse.statusCode}. Please check if this is a Sure backend server.';
+            _errorMessage =
+                l.backendConfigServerError(sessionsResponse.statusCode);
           });
         }
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Connection failed: ${e.toString()}';
+          _errorMessage = l.backendConfigConnectionFailed(e.toString());
         });
       }
     } finally {
+      ApiConfig.setCustomProxyHeaders(previousHeaders);
       if (mounted) {
         setState(() {
           _isTesting = false;
@@ -98,6 +134,8 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
   Future<void> _saveAndContinue() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final l = AppLocalizations.of(context);
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -105,11 +143,18 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
 
     try {
       // Normalize base URL by removing trailing slashes
-      final normalizedUrl = _urlController.text.trim().replaceAll(RegExp(r'/+$'), '');
+      final normalizedUrl = _urlController.text.trim().replaceAll(
+            RegExp(r'/+$'),
+            '',
+          );
 
       // Save URL to SharedPreferences
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('backend_url', normalizedUrl);
+
+      // Save custom proxy headers
+      await CustomProxyHeadersService.instance.saveHeaders(_customHeaders);
+      ApiConfig.setCustomProxyHeaders(_customHeaders);
 
       // Update ApiConfig
       ApiConfig.setBaseUrl(normalizedUrl);
@@ -121,7 +166,7 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Failed to save URL: ${e.toString()}';
+          _errorMessage = l.backendConfigSaveFailed(e.toString());
         });
       }
     } finally {
@@ -133,26 +178,27 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
     }
   }
 
-  String? _validateUrl(String? value) {
+  String? _validateUrl(String? value, AppLocalizations l) {
     if (value == null || value.isEmpty) {
-      return 'Please enter a backend URL';
+      return l.backendConfigUrlRequired;
     }
 
     final trimmedValue = value.trim();
 
     // Check if it starts with http:// or https://
-    if (!trimmedValue.startsWith('http://') && !trimmedValue.startsWith('https://')) {
-      return 'URL must start with http:// or https://';
+    if (!trimmedValue.startsWith('http://') &&
+        !trimmedValue.startsWith('https://')) {
+      return l.backendConfigUrlScheme;
     }
 
     // Basic URL validation
     try {
       final uri = Uri.parse(trimmedValue);
       if (!uri.hasScheme || uri.host.isEmpty) {
-        return 'Please enter a valid URL';
+        return l.backendConfigUrlInvalid;
       }
     } catch (e) {
-      return 'Please enter a valid URL';
+      return l.backendConfigUrlInvalid;
     }
 
     return null;
@@ -160,6 +206,7 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -180,19 +227,19 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Backend Configuration',
+                  l.backendConfigTitle,
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.primary,
-                  ),
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.primary,
+                      ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Enter your Sure Finance backend URL',
+                  l.backendConfigSubtitle,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 48),
@@ -209,13 +256,10 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(
-                            Icons.info_outline,
-                            color: colorScheme.primary,
-                          ),
+                          Icon(Icons.info_outline, color: colorScheme.primary),
                           const SizedBox(width: 12),
                           Text(
-                            'Example URLs',
+                            l.backendConfigExampleUrlsLabel,
                             style: TextStyle(
                               color: colorScheme.primary,
                               fontWeight: FontWeight.bold,
@@ -225,7 +269,7 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        '• https://sure.lazyrhythm.com\n'
+                        '• https://demo.sure.am\n'
                         '• https://your-domain.com\n'
                         '• http://localhost:3000',
                         style: TextStyle(
@@ -249,15 +293,14 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.error_outline,
-                          color: colorScheme.error,
-                        ),
+                        Icon(Icons.error_outline, color: colorScheme.error),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: TextStyle(color: colorScheme.onErrorContainer),
+                            style: TextStyle(
+                              color: colorScheme.onErrorContainer,
+                            ),
                           ),
                         ),
                         IconButton(
@@ -315,13 +358,48 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                   keyboardType: TextInputType.url,
                   autocorrect: false,
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Backend URL',
-                    prefixIcon: Icon(Icons.cloud_outlined),
-                    hintText: 'https://sure.lazyrhythm.com',
+                  decoration: InputDecoration(
+                    labelText: l.backendConfigUrlLabel,
+                    prefixIcon: const Icon(Icons.cloud_outlined),
+                    hintText: l.backendConfigUrlHint,
                   ),
-                  validator: _validateUrl,
+                  validator: (value) => _validateUrl(value, l),
                   onFieldSubmitted: (_) => _saveAndContinue(),
+                ),
+                const SizedBox(height: 24),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.http_outlined),
+                  title: Text(l.backendConfigProxyHeadersLabel),
+                  subtitle: Text(
+                    _customHeaders.isEmpty
+                        ? l.backendConfigProxyHeadersSubtitle
+                        : l.backendConfigProxyHeadersCount(_customHeaders.length),
+                  ),
+                  children: [
+                    const SizedBox(height: 8),
+                    if (_hasLoadedConfig)
+                      CustomProxyHeadersEditor(
+                        initialHeaders: _customHeaders,
+                        onChanged: (headers) {
+                          setState(() => _customHeaders = headers);
+                        },
+                      )
+                    else
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: CircularProgressIndicator(),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l.backendConfigHeadersHelp,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
 
@@ -335,7 +413,7 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.cable),
-                  label: Text(_isTesting ? 'Testing...' : 'Test Connection'),
+                  label: Text(_isTesting ? l.backendConfigTesting : l.backendConfigTestButton),
                 ),
 
                 const SizedBox(height: 12),
@@ -349,17 +427,17 @@ class _BackendConfigScreenState extends State<BackendConfigScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Continue'),
+                      : Text(l.backendConfigContinueButton),
                 ),
 
                 const SizedBox(height: 24),
 
                 // Info text
                 Text(
-                  'You can change this later in the settings.',
+                  l.backendConfigChangeHint,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                   textAlign: TextAlign.center,
                 ),
               ],

@@ -1,26 +1,48 @@
 ---
 de:
   transactions:
+    unknown_name: Unbekannte Transaktion
     form:
       account: Konto
       account_prompt: Konto auswählen
       amount: Betrag
       category: Kategorie
+      category_search_placeholder: Kategorien suchen
       category_prompt: Kategorie auswählen
+      create_category: '„%{name}“ erstellen'
+      create_category_error: Kategorie konnte nicht erstellt werden
+      create_as_subcategory: Als Unterkategorie hinzufügen…
+      choose_parent: '„%{name}“ erstellen unter:'
+      back_to_categories: Zurück
       date: Datum
       description: Beschreibung
       description_placeholder: Transaktion beschreiben
+      description_placeholder_optional: Leer lassen, um den Namen aus Kategorie/Händler zu übernehmen, oder zuerst eines davon wählen
       expense: Ausgabe
       income: Einnahme
       none: (keine)
       note_label: Notizen
       note_placeholder: Notiz eingeben
+      create_tag: Erstellen
+      create_merchant: Erstellen
+      create_merchant_error: Händler konnte nicht erstellt werden
+      merchant_search_placeholder: Händler suchen oder erstellen
+      no_matching_categories: Keine passenden Kategorien
       submit: Transaktion hinzufügen
+      tag_search_placeholder: Tag suchen oder erstellen
       tags_label: Tags
+      tags_save_error: Tags konnten nicht gespeichert werden. Ändere sie erneut oder lade die Seite neu.
       transfer: Überweisung
+      category_label: Kategorie
+      details: Details
+      merchant_label: Händler
     new:
       new_transaction: Neue Transaktion
+    transaction_category:
+      set_on_outflow: "Die Kategorie gehört zur Abbuchung dieses Transfers und lässt sich nur dort ändern"
     show:
+      category_set_on_hidden_outflow: "Dies ist die Gutschrift eines Transfers. Die Kategorie gehört zur Abbuchung auf einem Konto, auf das du keinen Zugriff hast, und lässt sich nur dort ändern."
+      category_set_on_outflow: "Dies ist die Gutschrift eines Transfers. Die Kategorie gehört zur Abbuchung und lässt sich nur dort ändern, damit Budgets sie nur einmal zählen."
       account_label: Konto
       amount: Betrag
       category_label: Kategorie
@@ -29,6 +51,15 @@ de:
       delete_subtitle: Diese Aktion löscht die Transaktion dauerhaft, beeinflusst deine bisherigen Kontostände und kann nicht rückgängig gemacht werden.
       delete_title: Transaktion löschen
       details: Details
+      exclude: Ausschließen
+      exclude_description: Ausgeschlossene Transaktionen werden aus Budgetberechnungen und Berichten entfernt.
+      activity_type: Aktivitätsart
+      activity_type_description: Art der Anlageaktivität (Kauf, Verkauf, Dividende usw.). Wird automatisch erkannt oder manuell gesetzt.
+      one_time_title: Einmalige %{type}
+      one_time_description: Einmalige Transaktionen werden aus bestimmten Budgetberechnungen und Berichten ausgeschlossen, damit du das Wichtige besser erkennst.
+      convert_to_trade_title: In Wertpapier-Trade umwandeln
+      convert_to_trade_description: Diese Transaktion in einen Kauf- oder Verkaufstrade mit Wertpapierdetails für die Portfolioverfolgung umwandeln.
+      convert_to_trade_button: In Trade umwandeln
       merchant_label: Händler
       name_label: Name
       nature: Typ
@@ -38,7 +69,111 @@ de:
       overview: Übersicht
       settings: Einstellungen
       tags_label: Tags
+      tab_transactions: Transaktionen
+      tab_upcoming: Anstehend
       uncategorized: (ohne Kategorie)
+      additional_details: Weitere Details
+      attachments: Anhänge
+      convert: Umwandeln
+      description: Beschreibung
+      keep_both: Nein, beide behalten
+      loan_payment: Kreditrate
+      mark_recurring: Als wiederkehrend markieren
+      create_bill: Rechnung hinzufügen
+      mark_recurring_subtitle: Erfasse das als wiederkehrende Transaktion. Die Schwankungsbreite des Betrags wird automatisch aus ähnlichen Transaktionen der letzten 6 Monate berechnet.
+      mark_recurring_title: Wiederkehrende Transaktion
+      applied_to_title: Damit bezahlte Rechnungen
+      applied_to_detail: "%{amount} für die am %{date} fällige Rechnung"
+      applied_to_unreviewed: Prüfung erforderlich
+      memo: Memo
+      original_description: Ursprüngliche Beschreibung
+      payment_channel: Zahlungskanal
+      transaction_code: Transaktionscode
+      merge_duplicate: Ja, zusammenführen
+      open_matcher: Zuordnung öffnen
+      payee: Empfänger
+      pending_duplicate_merger_button: Zusammenführen öffnen
+      pending_duplicate_merger_description: Führ diese offene Transaktion von Hand mit ihrer gebuchten Fassung zusammen.
+      pending_duplicate_merger_title: Duplikat einer gebuchten Transaktion?
+      potential_duplicate_description: Diese offene Transaktion ist womöglich dieselbe wie die gebuchte darunter. Führ sie in dem Fall zusammen, damit nichts doppelt zählt.
+      potential_duplicate_title: Mögliches Duplikat erkannt
+      provider_extras: Anbieterdaten
+      plaid_payment_meta_label: "Zahlungsdetails · %{name}"
+      plaid_counterparty_label: "Gegenpartei %{index}"
+      provider_extra_fields:
+        by_order_of: Im Auftrag von
+        confidence_level: Verlässlichkeit
+        entity_id: Entitäts-ID
+        logo_url: Logo-URL
+        name: Name
+        payee: Zahlungsempfänger
+        payer: Zahler
+        phone_number: Telefonnummer
+        ppd_id: PPD-ID
+        reason: Grund
+        reference_number: Referenznummer
+        type: Typ
+        website: Website
+      transfer: Überweisung
+      transfer_matcher_description: Verknüpf diese Transaktion mit ihrem Gegenstück in einem anderen Konto.
+      transfer_or_debt_payment: Überweisung oder Schuldentilgung?
+    activity_labels:
+      buy: Kaufen
+      sell: Verkaufen
+      sweep_in: Sweep In
+      sweep_out: Sweep Out
+      dividend: Dividende
+      reinvestment: Reinvestition
+      interest: Zinsen
+      fee: Gebühr
+      transfer: Überweisung
+      contribution: Einlage
+      withdrawal: Entnahme
+      exchange: Umtausch
+      other: Sonstige
+    mark_recurring: Als wiederkehrend markieren
+    mark_recurring_subtitle: Als wiederkehrende Transaktion verfolgen. Die Betragsabweichung wird automatisch aus den letzten 6 Monaten ähnlicher Transaktionen berechnet.
+    mark_recurring_title: Wiederkehrende Transaktion
+    potential_duplicate_title: Mögliches Duplikat erkannt
+    potential_duplicate_description: Diese ausstehende Transaktion könnte mit der unten stehenden gebuchten Transaktion übereinstimmen. Wenn ja, führe sie zusammen, um Doppelzählung zu vermeiden.
+    keep_both: Nein, beide behalten
+    transaction:
+      pending: Ausstehend
+      pending_tooltip: Ausstehende Transaktion — kann sich bei Buchung ändern
+      linked_with_provider: Mit %{provider} verknüpft
+      activity_type_tooltip: Art der Anlageaktivität
+      possible_duplicate: Duplikat?
+      potential_duplicate_tooltip: Dies könnte ein Duplikat einer anderen Transaktion sein
+      review_recommended: Prüfen
+      review_recommended_tooltip: Große Betragsabweichung — Prüfung empfohlen, ob es sich um ein Duplikat handelt
+      scheduled: Geplant
+      scheduled_tooltip: In der Zukunft datiert – wirkt sich erst dann auf deinen Kontostand aus
+      split: Geteilt
+      split_child_tooltip: Teil einer geteilten Transaktion
+      transfer_hint: Überweisung?
+      transfer_hint_dismiss: Keine Überweisung
+      transfer_hint_tooltip: Eine passende Transaktion in einem anderen Konto sieht wie die Gegenseite einer Überweisung aus – klicken, um beide zuzuordnen
+      view_merchant: Händler anzeigen
+      split_tooltip: Diese Transaktion wurde in mehrere Einträge geteilt
+    merge_duplicate:
+      success: Transaktionen erfolgreich zusammengeführt
+      failure: Transaktionen konnten nicht zusammengeführt werden
+    dismiss_duplicate:
+      success: Als getrennte Transaktionen beibehalten
+      failure: Duplikatshinweis konnte nicht verworfen werden
+    reconcile:
+      success: Als %{status} markiert
+      failure: Abgleichsstatus konnte nicht aktualisiert werden
+      unavailable: Der Abgleich ist für diese Familie nicht aktiviert
+      not_manual_account: Der Abgleichsstatus gilt nur für manuell erfasste Konten (kein Bank-Sync)
+      statuses:
+        unreconciled: Nicht abgeglichen
+        cleared: Bestätigt
+        reconciled: Abgeglichen
+      badge:
+        unreconciled_tooltip: "Noch nicht mit einem Kontoauszug abgeglichen. Klicken, um als bestätigt zu markieren."
+        cleared_tooltip: "Auf einem Kontoauszug bestätigt, aber noch nicht vollständig abgeglichen. Klicken, um als abgeglichen zu markieren."
+        reconciled_tooltip: "Abrechnungszeitraum vollständig abgeglichen. Klicken, um auf nicht abgeglichen zurückzusetzen."
     header:
       edit_categories: Kategorien bearbeiten
       edit_imports: Importe bearbeiten
@@ -48,6 +183,81 @@ de:
     index:
       transaction: Transaktion
       transactions: Transaktionen
+      import: Import
+      categorize_button:
+        one: Kategorisieren (1)
+        other: Kategorisieren (%{count})
+      edit_categories: Kategorien bearbeiten
+      edit_imports: Importe bearbeiten
+      edit_merchants: Händler bearbeiten
+      edit_rules: Regeln bearbeiten
+      edit_tags: Tags bearbeiten
+      new_rule: Neue Regel
+      new_transaction: Neue Transaktion
+      title: Transaktionen
+    list:
+      drag_drop_title: CSV zum Importieren ablegen
+      drag_drop_subtitle: Transaktionen direkt hochladen
+      transaction: Transaktion
+      transactions: Transaktionen
+    toggle_recurring_section: Anstehende wiederkehrende Transaktionen ein-/ausblenden
+    search:
+      filters:
+        account: Konto
+        date: Datum
+        type: Typ
+        status: Status
+        reconcile_status: Abgleich
+        reconcile_status_hint: Nur manuelle Konten werden einbezogen.
+        amount: Betrag
+        category: Kategorie
+        tag: Tag
+        merchant: Händler
+        ai: KI
+        attachment: Anhang
+        balance_updates: "Kontostände"
+    convert_to_trade:
+      title: In Wertpapier-Trade umwandeln
+      description: Diese Transaktion in einen Trade mit Wertpapierdetails umwandeln
+      date_label: "Datum:"
+      account_label: "Konto:"
+      amount_label: "Betrag:"
+      security_label: Wertpapier
+      security_prompt: Wertpapier auswählen…
+      security_custom: "+ Eigenes Tickersymbol eingeben"
+      security_not_listed_hint: Dein Wertpapier nicht dabei? Wähle unten in der Liste „Eigenes Tickersymbol eingeben“.
+      ticker_placeholder: AAPL
+      ticker_hint: Gib das Aktien-/ETF-Tickersymbol ein (z. B. AAPL, MSFT)
+      ticker_search_placeholder: Nach Ticker suchen…
+      ticker_search_hint: Nach Tickersymbol oder Firmenname suchen oder eigenes Tickersymbol eingeben
+      price_mismatch_title: Preis weicht möglicherweise ab
+      price_mismatch_message: "Dein Preis (%{entered_price}/Aktie) weicht deutlich vom aktuellen Marktpreis von %{ticker} (%{market_price}) ab. Wenn das falsch erscheint, hast du vielleicht das falsche Wertpapier gewählt — versuche „Eigenes Tickersymbol eingeben“, um das richtige anzugeben."
+      quantity_label: Menge (Aktien)
+      quantity_placeholder: z. B. 20
+      quantity_hint: Anzahl der gehandelten Aktien
+      price_label: Preis pro Aktie
+      price_placeholder: z. B. 52,15
+      price_hint: Preis pro Aktie (%{currency})
+      qty_or_price_hint: Gib mindestens Menge ODER Preis ein. Der andere Wert wird aus dem Transaktionsbetrag (%{amount}) berechnet.
+      trade_type_label: Trade-Typ
+      trade_type_hint: Kauf oder Verkauf von Wertpapieranteilen
+      exchange_label: Börse (optional)
+      exchange_placeholder: XNAS
+      exchange_hint: Leer lassen für automatische Erkennung
+      cancel: Abbrechen
+      submit: In Trade umwandeln
+      success: Transaktion in Trade umgewandelt
+      conversion_note: "Umgewandelt aus Transaktion: %{original_name} (%{original_date})"
+      errors:
+        not_investment_account: Nur Transaktionen in Anlagekonten können in Trades umgewandelt werden
+        already_converted: Diese Transaktion wurde bereits umgewandelt oder ausgeschlossen
+        enter_ticker: Bitte gib ein Tickersymbol ein
+        security_not_found: Das gewählte Wertpapier existiert nicht mehr. Bitte wähle ein anderes.
+        select_security: Bitte wähle ein Wertpapier aus oder gib eines ein
+        enter_qty_or_price: Bitte gib entweder Menge oder Preis pro Aktie ein. Der andere Wert wird aus dem Transaktionsbetrag berechnet.
+        invalid_qty_or_price: Ungültige Menge oder Preis. Bitte gib gültige positive Werte ein.
+        conversion_failed: "Transaktion konnte nicht umgewandelt werden: %{error}"
+        unexpected_error: "Unerwarteter Fehler bei der Umwandlung: %{error}"
     searches:
       filters:
         amount_filter:
@@ -61,10 +271,44 @@ de:
           on_or_after: am oder nach %{date}
           on_or_before: am oder vor %{date}
           transfer: Überweisung
+          confirmed: Bestätigt
+          pending: Ausstehend
+          ai_current: KI
+          ai_history: KI-Verlauf
+          attachment_with: Mit Anhang
+          attachment_without: Ohne Anhang
+          balance_updates: "Synchronisierte Kontostände"
+        attachment_filter:
+          with: Mit Anhang
+          without: Ohne Anhang
+        ai_filter:
+          current: KI
+          current_description: Die Kategorie ist noch die automatisch zugewiesene (KI oder Bayes).
+          history: KI-Verlauf
+          history_description: Wurde automatisch kategorisiert, die Kategorie wurde seitdem aber geändert.
         type_filter:
           expense: Ausgabe
           income: Einnahme
           transfer: Überweisung
+        status_filter:
+          confirmed: Bestätigt
+          pending: Ausstehend
+        account_filter:
+          filter_accounts: Konten filtern
+        category_filter:
+          filter_category: Kategorie filtern
+        date_filter:
+          end_date: Enddatum
+          start_date: Startdatum
+        merchant_filter:
+          filter_merchants: Händler filtern
+        tag_filter:
+          filter_tags: Tags filtern
+        balance_updates_filter:
+          always_shown: "Immer angezeigt, wie eingestellt in"
+          hint: "Nur für diese Ansicht. Um sie immer anzuzeigen, schalte sie ein in"
+          preferences_link: "Einstellungen"
+          show: "Synchronisierte Kontostandsänderungen anzeigen"
       menu:
         account_filter: Konto
         amount_filter: Betrag
@@ -74,11 +318,145 @@ de:
         clear_filters: Filter löschen
         date_filter: Datum
         merchant_filter: Händler
+        reconcile_status_filter: Abgleich
+        status_filter: Status
         tag_filter: Tag
         type_filter: Typ
+        loading: "Filter werden geladen …"
       search:
         equal_to: gleich
         greater_than: größer als
         less_than: kleiner als
       form:
         toggle_selection_checkboxes: Alle Kontrollkästchen umschalten
+        filter: Filtern
+        search_placeholder: Transaktionen suchen …
+    attachments:
+      attachment_deleted: Anhang gelöscht
+      browse_to_add: Dateien auswählen
+      cannot_exceed: Maximal %{count} Anhänge pro Transaktion
+      delete_failed: Der Anhang ließ sich nicht löschen. Versuch es noch einmal oder wende dich an den Support.
+      failed_delete: 'Anhang konnte nicht gelöscht werden: %{error}'
+      failed_upload: 'Anhang konnte nicht hochgeladen werden: %{error}'
+      files:
+        one: Datei (1)
+        other: Dateien (%{count})
+      max_reached: Maximale Dateizahl erreicht (%{count}/%{max}). Lösche eine Datei, um eine neue hochzuladen.
+      no_attachments: Noch keine Anhänge
+      no_files_selected: Keine Dateien ausgewählt
+      select_up_to: Bis zu %{count} Dateien wählen (Bilder oder PDFs, je max. %{size} MB) • %{used} von %{count} genutzt
+      upload: Hochladen
+      upload_failed: Der Anhang ließ sich nicht hochladen. Versuch es noch einmal oder wende dich an den Support.
+      uploaded_many: "%{count} Anhänge hochgeladen"
+      uploaded_one: Anhang hochgeladen
+    bulk_updates:
+      new:
+        cancel: Abbrechen
+        category_label: Kategorie
+        category_prompt: Kategorie wählen
+        date_label: Datum
+        header_title: Transaktionen bearbeiten
+        merchant_label: Händler
+        merchant_prompt: Händler wählen
+        name_label: Name
+        name_placeholder: Name, der für die gewählten Transaktionen gilt
+        no_change: (keine Änderung)
+        none: "(keine)"
+        notes_label: Notizen
+        notes_placeholder: Notiz, die für die gewählten Transaktionen gilt
+        overview: Übersicht
+        reconciled_status_hint: Gilt nur für manuell erfasste Konten (kein Bank-Sync).
+        reconciled_status_label: Abgleichsstatus
+        transfer_fields_hint: Bei Übertragungen bleiben Datum und Händler unverändert. Die Kategorie gilt nur für Übertragungsabflüsse, die sie zulassen.
+        save: Speichern
+        tags_label: Tags
+        transactions_section: Transaktionen
+    categorizes:
+      create:
+        categorized:
+          one: 1 Transaktion kategorisiert
+          other: "%{count} Transaktionen kategorisiert"
+        rule_creation_failed: Transaktionen kategorisiert, aber die Regel ließ sich nicht anlegen (vielleicht gibt es sie schon).
+      entry_row:
+        assign_category_select: Kategorie für %{name} wählen
+        include_checkbox: "%{name} einbeziehen"
+      show:
+        all_done: Alle Transaktionen sind kategorisiert
+        assign_category: Kategorie zuweisen
+        assign_category_prompt: "→ zuweisen"
+        col_amount: Betrag
+        col_category: Kategorie
+        col_date: Datum
+        col_transaction: Transaktion
+        create_rule_label: Kategorisierungsregel erstellen
+        exit: Beenden
+        filter_placeholder: Kategorien suchen …
+        no_categories: Keine passenden Kategorien
+        remaining:
+          one: 1 Transaktion ohne Kategorie übrig
+          other: "%{count} Transaktionen ohne Kategorie übrig"
+        rule_description_prefix: Künftige %{type}-Transaktionen, deren Name Folgendes enthält
+        rule_description_suffix: sollen ebenfalls diese Kategorie bekommen.
+        skip: Überspringen
+        transaction_count:
+          one: 1 Transaktion
+          other: "%{count} Transaktionen"
+        transactions_hint: Häkchen entfernen, um eine Transaktion auszuschließen, oder direkt in der Zeile eine andere Kategorie wählen.
+        type_expense: Ausgabe
+        type_income: Einnahme
+    create:
+      created: Transaktion erstellt
+    pending_duplicate_merge:
+      confirm_title: Mit gebuchter Transaktion zusammenführen (%{posted_amount})
+      possible_duplicate: Duplikat?
+      possible_duplicate_short: Dup?
+      reject_title: Als getrennte Transaktionen behalten
+      review_recommended: Prüfen
+      review_recommended_short: Prüf
+    selection_bar:
+      duplicate: Duplizieren
+      edit: Bearbeiten
+      reconcile: Abgleichen
+      selected: ausgewählt
+    split_parent_row:
+      split_label: Teilen
+    summary:
+      expenses: Ausgaben
+      income: Einnahmen
+      inflow: Zufluss
+      outflow: Abfluss
+      total_transactions: Transaktionen gesamt
+      scheduled_count:
+        one: "davon %{count} geplant"
+        other: "davon %{count} geplant"
+    transfer_match:
+      auto_matched: Automatisch zugeordnet
+      auto_matched_short: Auto
+      auto_matched_tooltip_html: "%{amount} in %{account} am %{date}. Zum Prüfen klicken."
+      auto_matched_tooltip_hidden: Eine Transaktion in einem Konto, das du nicht sehen kannst.
+      confirm_match: Zuordnung bestätigen
+      payment_confirmed: Zahlung bestätigt
+      reject_match: Zuordnung ablehnen
+      transfer_confirmed: Überweisung bestätigt
+    update:
+      updated: Transaktion aktualisiert
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: "1 aufgeteilte Transaktion wurde nicht gelöscht: Ein Teil davon ist als Überweisung verknüpft. Entferne zuerst diese Überweisung."
+          other: "%{count} aufgeteilte Transaktionen wurden nicht gelöscht: Jeweils ein Teil ist als Überweisung verknüpft. Entferne zuerst diese Überweisungen."
+    category_provenance:
+      title: "Automatische Kategorisierung"
+      assigned: "„%{category}“ vor %{time_ago} zugewiesen durch %{source}."
+      changed_afterwards: "Die Kategorie wurde danach geändert."
+      deleted_category: "eine Kategorie, die es nicht mehr gibt"
+      sources:
+        ai: "KI"
+        bayes: "den lokalen Bayes-Klassifikator"
+      labels:
+        ai:
+          current: "KI"
+          history: "KI-Verlauf"
+        bayes:
+          current: "Bayes"
+          history: "Bayes-Verlauf"

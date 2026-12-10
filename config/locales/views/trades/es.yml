@@ -1,38 +1,75 @@
 ---
 es:
   trades:
+    api_errors:
+      activity_label_must_match_type: investment_activity_label debe ser %{label} cuando type es %{type}
+      invalid_activity_label: Etiqueta de actividad de inversión no válida
+      invalid_type: Tipo no válido
+      supported_types: 'type debe ser uno de: %{types}'
     form:
       account: Cuenta de transferencia (opcional)
       account_prompt: Buscar cuenta
       amount: Importe
+      fee: Comisión de la transacción
       holding: Símbolo del ticker
+      holding_optional: Símbolo del ticker (opcional)
       price: Precio por acción
       qty: Cantidad
       submit: Añadir transacción
       ticker_placeholder: AAPL
       type: Tipo
+      type_buy: Comprar
+      type_sell: Vender
+      type_deposit: Depósito
+      type_withdrawal: Retiro
+      type_dividend: Dividendo
+      type_interest: Interés
+      dividend_requires_security: Se requiere un valor para los dividendos
+      trade_requires_security: Se requiere un valor (símbolo) para las operaciones de compra y venta
+    trade:
+      scheduled: Programada
+      scheduled_tooltip: 'Con fecha futura: no afectará a tu saldo hasta entonces'
     header:
       buy: Comprar
+      sell: Vender
+      dividend: Dividendo
+      interest: Interés
+      contribution: Aportación
+      exchange: Canje
+      fee: Comisión
+      other: Otra
+      reinvestment: Reinversión
+      sweep_in: Barrido de entrada
+      sweep_out: Barrido de salida
+      transfer: Transferencia
+      withdrawal: Retirada
       current_market_price_label: Precio de mercado actual
       overview: Resumen
       purchase_price_label: Precio de compra
       purchase_qty_label: Cantidad comprada
-      sell: Vender
       symbol_label: Símbolo
       total_return_label: Ganancia/pérdida no realizada
     new:
       title: Nueva transacción
     show:
       additional: Adicional
+      amount_label: Importe
+      buy: Compra
+      category_label: Categoría
       cost_per_share_label: Costo por acción
       date_label: Fecha
       delete: Eliminar
+      fee_label: Comisión de la transacción
       delete_subtitle: Esta acción no se puede deshacer
       delete_title: Eliminar operación
       details: Detalles
+      provider_disabled_warning: Actualizaciones de precios en pausa — el proveedor %{provider} está desactivado. Vuelve a activarlo en Ajustes o reasigna la posición a otro proveedor.
       exclude_subtitle: Esta operación no se incluirá en informes y cálculos
       exclude_title: Excluir de los análisis
+      no_category: Sin categoría
       note_label: Nota
       note_placeholder: Añade aquí cualquier nota adicional...
       quantity_label: Cantidad
+      sell: Venta
       settings: Configuración
+      type_label: Tipo

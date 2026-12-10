@@ -1,10 +1,18 @@
 <%# locals: (assistant_message:) %>
 
 <div id="<%= dom_id(assistant_message) %>">
-  <% if assistant_message.reasoning? %>
+  <% if assistant_message.pending? %>
+    <div class="flex items-start gap-3 mb-6"
+         data-chat-target="pendingResponse"
+         data-pending-response-created-at="<%= assistant_message.created_at&.iso8601 %>"
+         data-pending-response-timeout-url="<%= report_timeout_chat_message_path(assistant_message.chat, assistant_message) %>">
+      <%= render "chats/ai_avatar" %>
+      <p id="<%= dom_id(assistant_message, :status) %>" class="text-sm text-secondary animate-pulse"><%= assistant_message.chat.pending_status(assistant_message) %></p>
+    </div>
+  <% elsif assistant_message.reasoning? %>
     <details class="group mb-1">
       <summary class="flex items-center gap-2">
-        <p class="text-secondary text-sm">Assistant reasoning</p>
+        <p class="text-secondary text-sm"><%= t(".assistant_reasoning") %></p>
         <%= icon("chevron-down", class: "group-open:transform group-open:rotate-180") %>
       </summary>
 

@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-@import "./maybe-design-system.css";
+@import "./sure-design-system.css";
 
 @import "./geist-font.css";
 @import "./geist-mono-font.css";
@@ -10,9 +10,9 @@
 
 @import "./simonweb_pickr.css";
 
-@import "./google-sign-in.css";
 @import "./date-picker-dark-mode.css";
 @import "./print-report.css";
+@import "./privacy-mode.css";
 
 @layer components {
   .pcr-app{
@@ -46,6 +46,10 @@
     @apply bg-container text-primary w-full;
   }
 
+  .hw-combobox__input {
+    @apply text-sm;
+  }
+
   .hw-combobox__main__wrapper {
     @apply border-0 p-0 focus:border-0 ring-0 focus:ring-0 shadow-none focus:shadow-none focus-within:shadow-none;
   }
@@ -55,11 +59,24 @@
   }
 
   .hw-combobox__label {
-    @apply block text-xs text-gray-500 peer-disabled:text-gray-400;
+    @apply block text-xs text-secondary peer-disabled:text-subdued;
   }
   
   .hw-combobox__option {
     @apply bg-container hover:bg-container-hover;
+  }
+
+  /* Below `mobile_at` the gem opens a full-screen dialog with fixed light colors */
+  .hw-combobox__dialog {
+    @apply bg-container text-primary;
+  }
+
+  .hw-combobox__dialog__label {
+    @apply text-primary;
+  }
+
+  .hw-combobox__dialog__input {
+    @apply bg-container text-primary border-primary;
   }
 
   .hw_combobox__pagination__wrapper {
@@ -70,6 +87,8 @@
     }
   }
 
+  --hw-active-bg-color: var(--color-container-inset-hover);
+  --hw-option-bg-color: var(--color-container);
   --hw-border-color: rgba(0, 0, 0, 0.2);
   --hw-handle-width: 20px;
   --hw-handle-height: 20px;
@@ -154,12 +173,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #d6d6d6;
+    background: var(--color-gray-300);
     border-radius: 10px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #a6a6a6;
+    background: var(--color-gray-400);
   }  
 }
 
@@ -169,12 +188,12 @@
   }
 
   &::-webkit-scrollbar-thumb {
-    background: #d6d6d6;
+    background: var(--color-gray-300);
     border-radius: 10px;
   }
 
   &::-webkit-scrollbar-thumb:hover {
-    background: #a6a6a6;
+    background: var(--color-gray-400);
   }
 }
 
@@ -185,6 +204,20 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width:none
+}
+
+/* Tinted-bg + colored-content avatar used by Goals::AvatarComponent and
+   the goals color/icon picker. Theme-aware text color: light mode darkens
+   the letter/icon so pale palette entries (cyan-300, green-300, etc.) keep
+   ~4.5:1 contrast against the 10%-mix tint over white. Dark mode reverts
+   to the full color so the letter doesn't disappear against the near-black
+   surface. */
+.goal-avatar {
+  background-color: color-mix(in oklab, var(--avatar-color) 10%, transparent);
+  color: color-mix(in oklab, var(--avatar-color) 55%, black);
+}
+[data-theme="dark"] .goal-avatar {
+  color: var(--avatar-color);
 }
 
 .invite_code [data-clipboard-target="iconDefault"],
@@ -201,4 +234,31 @@
 
 .turbo-progress-bar {
   margin-top: env(safe-area-inset-top);
+}
+
+.table-divider {
+  position: relative;
+}
+
+.table-divider {
+  background-image: linear-gradient(
+    to right,
+    transparent 1rem,
+    var(--color-alpha-black-100) 1rem,
+    var(--color-alpha-black-100) calc(100% - 1rem),
+    transparent calc(100% - 1rem)
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: bottom;
+}
+
+[data-theme="dark"] .table-divider {
+  background-image: linear-gradient(
+    to right,
+    transparent 1rem,
+    var(--color-alpha-white-200) 1rem,
+    var(--color-alpha-white-200) calc(100% - 1rem),
+    transparent calc(100% - 1rem)
+  );
 }

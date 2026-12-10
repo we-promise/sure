@@ -1,10 +1,17 @@
 class IncomeStatement::FamilyStats
-  def initialize(family, interval: "month")
+  include IncomeStatement::ScopedTransactionsQuery
+
+  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil)
     @family = family
     @interval = interval
+    @account_ids = account_ids
+    @excluding_kinds = excluding_kinds
+    @date_range = date_range
   end
 
   def call
+    return [] if @account_ids&.empty?
+
     ActiveRecord::Base.connection.select_all(sanitized_query_sql).map do |row|
       StatRow.new(
         classification: row["classification"],
@@ -25,22 +32,19 @@ class IncomeStatement::FamilyStats
     end
 
     def sql_params
-      params = {
-        target_currency: @family.currency,
-        interval: @interval,
-        family_id: @family.id
-      }
-
-      ids = @family.tax_advantaged_account_ids
-      params[:tax_advantaged_account_ids] = ids if ids.present?
-
-      params
+      params = { interval: @interval }
+      params[:excluding_kinds] = @excluding_kinds if @excluding_kinds.any?
+      params.merge!(range_start: @date_range.begin, range_end: @date_range.end) if @date_range
+      base_sql_params(params)
     end
 
-    def exclude_tax_advantaged_sql
-      ids = @family.tax_advantaged_account_ids
-      return "" if ids.empty?
-      "AND a.id NOT IN (:tax_advantaged_account_ids)"
+    def date_range_sql
+      "AND ae.date BETWEEN :range_start AND :range_end" if @date_range
+    end
+
+    # Bound as a parameter, never interpolated: the kinds come from callers.
+    def excluding_kinds_sql
+      "AND t.kind NOT IN (:excluding_kinds)" if @excluding_kinds.any?
     end
 
     def query_sql
@@ -48,23 +52,22 @@ class IncomeStatement::FamilyStats
         WITH period_totals AS (
           SELECT
             date_trunc(:interval, ae.date) as period,
-            CASE WHEN t.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END as classification,
-            SUM(CASE WHEN t.kind = 'investment_contribution' THEN ABS(ae.amount * COALESCE(er.rate, 1)) ELSE ae.amount * COALESCE(er.rate, 1) END) as total
+            #{classification_sql("t")} as classification,
+            SUM(#{converted_amount_sql("t")}) as total
           FROM transactions t
-          JOIN entries ae ON ae.entryable_id = t.id AND ae.entryable_type = 'Transaction'
-          JOIN accounts a ON a.id = ae.account_id
-          LEFT JOIN exchange_rates er ON (
-            er.date = ae.date AND
-            er.from_currency = ae.currency AND
-            er.to_currency = :target_currency
-          )
+          #{entries_join_sql("t")}
+          #{accounts_join_sql}
           WHERE a.family_id = :family_id
-            AND t.kind NOT IN ('funds_movement', 'one_time', 'cc_payment')
+            AND t.kind NOT IN (#{budget_excluded_kinds_sql})
+            #{excluding_kinds_sql}
+            #{date_range_sql}
             AND ae.excluded = false
-            AND (t.extra -> 'simplefin' ->> 'pending')::boolean IS DISTINCT FROM true
-            AND (t.extra -> 'plaid' ->> 'pending')::boolean IS DISTINCT FROM true
+            AND a.exclude_from_reports = false
+            #{pending_providers_sql}
             #{exclude_tax_advantaged_sql}
-          GROUP BY period, CASE WHEN t.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END
+            #{scope_to_account_ids_sql}
+            #{excluding_scheduled_sql}
+          GROUP BY period, #{classification_sql("t")}
         )
         SELECT
           classification,

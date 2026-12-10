@@ -4,6 +4,23 @@ module Localize
   included do
     around_action :switch_locale
     around_action :switch_timezone
+    helper_method :locale_from_param
+    # The web saves a detected Accept-Language as the user's locale. MCP and
+    # API clients send theirs per request, so it applies to that response only.
+    class_attribute :save_detected_locale, instance_writer: false, default: true
+  end
+
+  class_methods do
+    # ApplicationController registers these before token-authenticated
+    # controllers set Current.session, so the user and family are unknown and
+    # the request runs in the default locale and the app zone. Declare this
+    # after the authenticating before_action to resolve both once they are known.
+    def localize_after_authentication
+      self.save_detected_locale = false
+      skip_around_action :switch_locale, :switch_timezone
+      around_action :switch_locale
+      around_action :switch_timezone
+    end
   end
 
   private
@@ -36,7 +53,7 @@ module Localize
       return unless I18n.available_locales.include?(locale_sym)
 
       # Auto-save detected locale to user profile (once per user, not per session)
-      if Current.user.present? && Current.user.locale.blank?
+      if save_detected_locale && Current.user.present? && Current.user.locale.blank?
         Current.user.update_column(:locale, locale_sym.to_s)
       end
 
@@ -111,7 +128,17 @@ module Localize
     end
 
     def switch_timezone(&action)
-      timezone = Current.family.try(:timezone) || Time.zone
-      Time.use_zone(timezone, &action)
+      Time.use_zone(resolved_timezone, &action)
+    end
+
+    # `Time.use_zone` raises ArgumentError on anything it doesn't recognize,
+    # which would otherwise take down every request/render for the affected
+    # family -- including the login page, since this runs on every request.
+    # Family#resolved_time_zone validates and falls back to the app default
+    # instead of crashing; it's also what Sync#perform uses in the background,
+    # so a scheduled entry's arrival date agrees with the family's clock in
+    # both places.
+    def resolved_timezone
+      Current.family&.resolved_time_zone || Time.zone
     end
 end

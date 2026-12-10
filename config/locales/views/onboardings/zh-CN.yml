@@ -3,25 +3,109 @@ zh-CN:
   onboardings:
     header:
       sign_out: 退出登录
+      setup: 设置
+      preferences: 偏好设置
+      tools: 工具/AI
+      start: 开始
+    logout:
+      sign_out: 退出登录
+    show:
+      title: 让我们设置您的账户
+      subtitle: 首先，让我们完善您的个人资料。
+      first_name: 名字
+      first_name_placeholder: 名字
+      last_name: 姓氏
+      last_name_placeholder: 姓氏
+      group_name: 组名称
+      group_name_placeholder: 组名称
+      household_name: 家庭名称
+      household_name_placeholder: 家庭名称
+      moniker_prompt: "您将使用 %{product_name} 与……"
+      moniker_family: 家庭成员（仅自己，或与伴侣、孩子等一起使用）
+      moniker_group: 一群人（公司、俱乐部、协会或其他任何类型）
+      country: 国家/地区
+      submit: 继续
     preferences:
+      title: 配置您的偏好设置
+      subtitle: 让我们来配置您的偏好。
+      example: 示例账户
+      preview: 根据偏好预览数据的显示方式。
+      color_theme: 配色主题
+      theme_system: 系统
+      theme_light: 浅色
+      theme_dark: 深色
+      locale: 语言
       currency: 货币
       date_format: 日期格式
-      example: 示例账户
-      locale: 语言
-      preview: 预览偏好设置下的数据展示效果。
-      submit: 完成设置
-      subtitle: 现在来配置您的偏好设置。
-      title: 配置偏好设置
-    profile:
-      country: 国家/地区
-      first_name: 名字
-      household_name: 家庭名称
-      last_name: 姓氏
-      profile_image: 个人头像
-      submit: 继续
-      subtitle: 现在来完成您的个人资料。
-      title: 基础信息设置
-    show:
-      message: 很高兴您的加入！接下来我们将引导您完成几个步骤：完善个人资料，然后进行初始设置。
-      setup: 开始设置
-      title: 欢迎使用 %{product_name}
+      submit: 完成
+    tools:
+      title: 欢迎，把这里当成自己家。
+      subtitle: 做几个选择，让 %{product_name} 更贴合您。
+      starting_point:
+        eyebrow: 您的起点
+        title: 您之前用过哪些工具？
+        description: 选择您用来管理家庭财务的工具。
+        select: 选择您的工具
+        other_placeholder: 其他工具（可选）
+        hint: 可多选。这有助于我们为您推荐起点，并不代表支持从这些工具导入。
+        tools:
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
+          nothing_yet: 还没用过
+          other: 其他
+      ai:
+        eyebrow: 您的 AI 偏好
+        title: 您希望如何使用 %{product_name}？
+        description: 由您做主，选择最适合您的方式。
+        default: 默认
+        modes:
+          none:
+            title: 不使用 AI
+            description: 不使用应用内助手来管理财务。
+          builtin:
+            title: 内置 AI
+            description: 开启应用内助手，使用此实例的 AI 提供商。
+          external:
+            title: 使用您自己的 AI 智能体
+            description: 使用您自己的助手，经您授权后连接。
+        panels:
+          admin_on: 作为管理员，此选择也代表您的家庭同意在后台运行的 AI 功能，例如分类。
+          admin_off: 作为管理员，此选择也会撤回您对在后台运行的 AI 功能（例如分类）的同意。只有在其他管理员开启了 AI 时，这些功能才会保持开启。
+          none:
+            title: 您的助手将保持关闭。
+            body: 这将为您的账户关闭应用内助手。
+          builtin:
+            title: 您的助手将开启。
+            body: 这将为您的账户开启应用内助手。它使用哪个 AI 提供商、是否可用，仍取决于此实例的 AI 设置。
+            not_configured: 此实例尚未设置 AI 提供商。管理员可以在“设置 → 自托管”中添加。
+            unavailable: 您家庭当前的 AI 设置不运行应用内助手，因此在管理员更改设置之前，它不会响应。
+          external:
+            title: 准备好后再连接您的 AI 智能体。
+            body: 这会为您的账户保持 AI 开启。当您的家庭配置为外部聊天时，对话将在同一聊天界面中使用您配置的外部助手，而不是 %{product_name} 的内置助手。%{product_name} 仍作为您数据的主要记录系统，负责导入、分类等其他流程。您的 AI 智能体可以通过 MCP 或 sure-cli 与其交互；如需连接，请前往“设置 → MCP”。此选择不会配置聊天服务，也不会创建、更改或删除任何连接。
+      submit: 下一步
+    trial:
+      title: 试用 Sure 45 天
+      data_deletion: 数据届时将被删除
+      description_html: 从今天开始，您可以充分了解这款产品。<br/>如果您喜欢它，可以通过自托管或贡献来继续在这里使用。
+      try_button: 试用 Sure 45 天
+      continue_trial: 继续试用
+      upgrade: 升级
+      how_it_works: 这里的运作方式
+      today: 今天
+      today_description: 您将在我们的 AWS 上免费使用 Sure 45 天。
+      in_40_days: 40 天后（%{date}）
+      in_40_days_description: 我们会提醒您导出数据。
+      in_45_days: 45 天后（%{date}）
+      in_45_days_description: 我们将删除您的数据——想继续使用 Sure，请贡献支持！

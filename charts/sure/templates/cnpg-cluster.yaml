@@ -7,6 +7,9 @@ metadata:
     {{- include "sure.labels" . | nindent 4 }}
 spec:
   instances: {{ .Values.cnpg.cluster.instances | default 1 }}
+  {{- with .Values.cnpg.cluster.imageName }}
+  imageName: {{ . | quote }}
+  {{- end }}
   {{- if .Values.cnpg.cluster.minSyncReplicas }}
   minSyncReplicas: {{ .Values.cnpg.cluster.minSyncReplicas }}
   {{- end }}
@@ -73,6 +76,10 @@ spec:
   {{- with .Values.cnpg.cluster.tolerations }}
   tolerations:
     {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.cnpg.cluster.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }} 
   {{- end }}
   {{- with .Values.cnpg.cluster.topologySpreadConstraints }}
   topologySpreadConstraints:

@@ -2,22 +2,43 @@
 fr:
   layouts:
     application:
+      insights: Analyses
       nav:
         assistant: Assistant
+        bills: Factures
         budgets: Budgets
+        goals: Objectifs
         home: Accueil
+        plan: Plan
+        portfolio: Portefeuille
         reports: Rapports
         transactions: Transactions
+      privacy_mode: Activer/désactiver le mode confidentialité
+      release_highlight:
+        done: Compris
+        title: Nouveautés
+      resize_left_sidebar: Redimensionner la barre latérale des comptes
+      resize_right_sidebar: Redimensionner la barre latérale de l'assistant
+      skip_to_main: Aller au contenu principal
     auth:
       existing_account: Déjà un compte ?
       no_account: Nouveau sur %{product_name} ?
       sign_in: Se connecter
       sign_up: Créer un compte
     shared:
+      confirm_dialog:
+        are_you_sure: Êtes-vous sûr ?
+        cannot_be_undone: Cette action ne peut pas être annulée.
+        confirm: Confirmer
       footer:
         privacy_policy: Politique de confidentialité
         terms_of_service: Conditions d'utilisation
+      notification_tray:
+        download_complete: Téléchargement terminé
+        download_failed: Le téléchargement a échoué. Veuillez réessayer.
+        download_location: Le fichier se trouve dans votre dossier Téléchargements.
+        order_save_failed: Impossible de confirmer que le nouvel ordre a été enregistré. Vérifiez votre connexion et rechargez la page pour voir l'ordre enregistré.
     trial:
-      open_demo: Démo ouverte
-      data_deleted_in_days: Les données seront supprimées dans %{days} jours
       contribute: Contribuer
+      data_deleted_in_days: Les données seront supprimées dans %{days} jours
+      open_demo: Démo ouverte

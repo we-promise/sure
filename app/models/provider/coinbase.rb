@@ -1,11 +1,34 @@
 class Provider::Coinbase
+  include HTTParty
+  extend SslConfigurable
+
   class Error < StandardError; end
   class AuthenticationError < Error; end
   class RateLimitError < Error; end
   class ApiError < Error; end
 
+  # Raised instead of RateLimitError when a rate limit hits a later page of a
+  # paginated fetch after earlier pages already succeeded -- see
+  # #paginated_get. Carries those earlier pages so a caller can keep them
+  # instead of the fetch as a whole discarding real, already-fetched data.
+  class PartialResultError < Error
+    attr_reader :partial_results
+
+    def initialize(message, partial_results)
+      super(message)
+      @partial_results = partial_results
+    end
+  end
+
   # CDP API base URL
   API_BASE_URL = "https://api.coinbase.com".freeze
+
+  # Coinbase's maximum page size (the default is 25); next_uri carries it
+  # forward to later pages.
+  PAGE_SIZE = 100
+
+  base_uri API_BASE_URL
+  default_options.merge!({ timeout: 30 }.merge(httparty_ssl_options))
 
   attr_reader :api_key, :api_secret
 
@@ -19,9 +42,11 @@ class Provider::Coinbase
     get("/v2/user")["data"]
   end
 
-  # Get all accounts (wallets)
+  # Get all accounts (wallets). Coinbase keeps a wallet for every asset a user
+  # has ever touched, often several hundred, and lists them in no balance
+  # order, so any cap here can drop wallets that hold money.
   def get_accounts
-    paginated_get("/v2/accounts")
+    paginated_get("/v2/accounts?limit=#{PAGE_SIZE}", limit: nil)
   end
 
   # Get single account details
@@ -30,8 +55,11 @@ class Provider::Coinbase
   end
 
   # Get transactions for an account
-  def get_transactions(account_id, limit: 100)
-    paginated_get("/v2/accounts/#{account_id}/transactions", limit: limit)
+  # Returns the wallet's whole history by default: Coinbase lists it
+  # newest-first, so any cap drops the oldest transactions, which are the
+  # ones realized gains depend on.
+  def get_transactions(account_id, limit: nil)
+    paginated_get("/v2/accounts/#{account_id}/transactions?limit=#{PAGE_SIZE}", limit: limit)
   end
 
   # Get buy transactions for an account
@@ -57,7 +85,8 @@ class Provider::Coinbase
   # Get spot price for a currency pair (e.g., "BTC-USD")
   # This is a public endpoint that doesn't require authentication
   def get_spot_price(currency_pair)
-    response = HTTParty.get("#{API_BASE_URL}/v2/prices/#{currency_pair}/spot", timeout: 10)
+    # Use self.class.get to inherit class-level SSL and timeout defaults
+    response = self.class.get("/v2/prices/#{currency_pair}/spot", timeout: 10)
     handle_response(response)["data"]
   rescue => e
     Rails.logger.warn("Coinbase: Failed to fetch spot price for #{currency_pair}: #{e.message}")
@@ -78,21 +107,26 @@ class Provider::Coinbase
   private
 
     def get(path, params: {})
-      url = "#{API_BASE_URL}#{path}"
+      url = path
       url += "?#{params.to_query}" if params.any?
 
-      response = HTTParty.get(
+      # Use self.class.get to inherit class-level SSL and timeout defaults
+      response = self.class.get(
         url,
-        headers: auth_headers("GET", path),
-        timeout: 30
+        headers: auth_headers("GET", path)
       )
 
       handle_response(response)
     end
 
+    # Follows Coinbase's next_uri cursor. limit: nil fetches every page. A page
+    # can be empty and still point to a next one (Coinbase filters pages by
+    # permissions), so only a cursor already followed ends the walk early, and
+    # it does so as a partial result: the list is incomplete, never complete.
     def paginated_get(path, limit: 100)
       results = []
       next_uri = nil
+      seen_uris = Set.new
       fetched = 0
 
       loop do
@@ -101,46 +135,86 @@ class Provider::Coinbase
           uri = URI.parse(next_uri)
           current_path = uri.path
           current_path += "?#{uri.query}" if uri.query
-          url = "#{API_BASE_URL}#{current_path}"
         else
           current_path = path
-          url = "#{API_BASE_URL}#{path}"
         end
 
-        response = HTTParty.get(
-          url,
-          headers: auth_headers("GET", current_path.split("?").first),
-          timeout: 30
+        # Use self.class.get to inherit class-level SSL and timeout defaults
+        response = self.class.get(
+          current_path,
+          headers: auth_headers("GET", current_path.split("?").first)
         )
 
         data = handle_response(response)
-        results.concat(data["data"] || [])
-        fetched += (data["data"] || []).size
+        page = data["data"] || []
+        results.concat(page)
+        fetched += page.size
 
-        break if fetched >= limit
-        break unless data.dig("pagination", "next_uri")
+        break if limit && fetched >= limit
 
         next_uri = data.dig("pagination", "next_uri")
+        break if next_uri.blank?
+
+        unless seen_uris.add?(next_uri)
+          raise PartialResultError.new("Coinbase repeated a pagination cursor (#{next_uri})", results.first(limit || results.size))
+        end
       end
 
-      results.first(limit)
+      results.first(limit || results.size)
+    rescue RateLimitError => e
+      # Earlier pages already fetched are real data -- raising RateLimitError
+      # here as before would discard them along with the pages never reached,
+      # forcing every later sync to restart this backfill from page one.
+      # Nothing to preserve on a first-page limit, so that case still raises
+      # RateLimitError exactly as before.
+      raise PartialResultError.new(e.message, results.first(limit || results.size)) if results.any?
+      raise
     end
 
-    # Generate JWT token for CDP API authentication
-    # Uses Ed25519 signing algorithm
-    def generate_jwt(method, path)
-      # Decode the base64 private key
-      private_key_bytes = Base64.decode64(api_secret)
+    # Parses a PEM EC private key, normalizing literal \n sequences to real
+    # newlines. Coinbase CDP keys are often stored or pasted as a single-line
+    # string with escaped newlines (e.g. copied directly from the JSON download
+    # file), or with the newlines collapsed to spaces. All forms are accepted.
+    def parse_ec_private_key(pem)
+      pem = pem.to_s.gsub('\n', "\n").strip
+      if (parts = pem.match(/\A(-----BEGIN [A-Z ]+-----)\s*(.+?)\s*(-----END [A-Z ]+-----)\z/m))
+        body = parts[2].gsub(/\s+/, "").scan(/.{1,64}/)
+        pem = [ parts[1], *body, parts[3] ].join("\n")
+      end
+      OpenSSL::PKey::EC.new(pem)
+    end
 
-      # Create Ed25519 signing key
-      signing_key = Ed25519::SigningKey.new(private_key_bytes[0, 32])
+    # Ed25519 secrets (the CDP default for new keys) are base64 of the 32-byte
+    # seed followed by the 32-byte public key. A bare 32-byte seed also works.
+    def ed25519_secret?(secret)
+      secret = secret.to_s
+      !secret.include?("-----BEGIN") && [ 32, 64 ].include?(decode_ed25519_secret(secret)&.bytesize)
+    end
+
+    def decode_ed25519_secret(secret)
+      Base64.strict_decode64(secret.to_s.strip)
+    rescue ArgumentError
+      nil
+    end
+
+    def parse_ed25519_private_key(secret)
+      OpenSSL::PKey.new_raw_private_key("ED25519", decode_ed25519_secret(secret).byteslice(0, 32))
+    end
+
+    # Generate JWT token for CDP API authentication.
+    # Coinbase CDP issues two key types: ECDSA keys (a PEM EC private key,
+    # signed with ES256) and Ed25519 keys (a base64 secret, signed with EdDSA).
+    # PEM keys may use real newlines or literal \n.
+    def generate_jwt(method, path)
+      ed25519 = ed25519_secret?(api_secret)
+      private_key = ed25519 ? parse_ed25519_private_key(api_secret) : parse_ec_private_key(api_secret)
 
       now = Time.now.to_i
       uri = "#{method} api.coinbase.com#{path}"
 
       # JWT header
       header = {
-        alg: "EdDSA",
+        alg: ed25519 ? "EdDSA" : "ES256",
         kid: api_key,
         nonce: SecureRandom.hex(16),
         typ: "JWT"
@@ -159,10 +233,22 @@ class Provider::Coinbase
       encoded_header = Base64.urlsafe_encode64(header.to_json, padding: false)
       encoded_payload = Base64.urlsafe_encode64(payload.to_json, padding: false)
 
-      # Sign
       message = "#{encoded_header}.#{encoded_payload}"
-      signature = signing_key.sign(message)
-      encoded_signature = Base64.urlsafe_encode64(signature, padding: false)
+
+      if ed25519
+        # EdDSA signs the message directly (no digest); the signature is already raw 64 bytes
+        raw_sig = private_key.sign(nil, message)
+      else
+        # Sign with ECDSA SHA-256
+        der_sig = private_key.sign(OpenSSL::Digest::SHA256.new, message)
+
+        # Convert DER-encoded signature to raw r||s (required by JWT spec)
+        asn1 = OpenSSL::ASN1.decode(der_sig)
+        r = asn1.value[0].value.to_s(2).rjust(32, "\x00")[-32..]
+        s = asn1.value[1].value.to_s(2).rjust(32, "\x00")[-32..]
+        raw_sig = r + s
+      end
+      encoded_signature = Base64.urlsafe_encode64(raw_sig, padding: false)
 
       "#{message}.#{encoded_signature}"
     end

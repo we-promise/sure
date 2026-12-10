@@ -20,8 +20,20 @@ class CoinstatsAccount::Processor
 
     Rails.logger.info "CoinstatsAccount::Processor - Processing coinstats_account #{coinstats_account.id}"
 
+    # Capture the reading's date before the import can cross midnight.
+    date = Date.current
+
     begin
-      process_account!
+      process_holdings
+    rescue StandardError => e
+      Rails.logger.error "CoinstatsAccount::Processor - Failed to process holdings for #{coinstats_account.id}: #{e.message}"
+      report_exception(e, "holdings")
+    end
+
+    anchor_balance = nil
+
+    begin
+      anchor_balance = process_account!
     rescue StandardError => e
       Rails.logger.error "CoinstatsAccount::Processor - Failed to process account #{coinstats_account.id}: #{e.message}"
       Rails.logger.error "Backtrace: #{e.backtrace.join("\n")}"
@@ -30,21 +42,33 @@ class CoinstatsAccount::Processor
     end
 
     process_transactions
+
+    # Anchor the reported balance AFTER importing, so the previous reading can be judged
+    # against a complete ledger. See Account::CurrentBalanceManager.
+    coinstats_account.current_account.set_current_balance(anchor_balance, date: date) if anchor_balance
   end
 
   private
+
+    def process_holdings
+      CoinstatsAccount::HoldingsProcessor.new(coinstats_account).process
+    end
 
     # Updates the linked Account with current balance from CoinStats.
     def process_account!
       account = coinstats_account.current_account
       balance = coinstats_account.current_balance || 0
       currency = parse_currency(coinstats_account.currency) || account.currency || "USD"
+      cash_balance = coinstats_account.inferred_cash_balance
 
       account.update!(
         balance: balance,
-        cash_balance: balance,
+        cash_balance: cash_balance,
         currency: currency
       )
+
+      # Returned to `process`, which anchors it once transactions are in.
+      balance
     end
 
     # Delegates transaction processing to the specialized processor.

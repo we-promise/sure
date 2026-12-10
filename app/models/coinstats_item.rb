@@ -1,41 +1,31 @@
 # Represents a CoinStats API connection for a family.
-# Stores credentials and manages associated crypto wallet accounts.
+# Stores credentials and manages associated wallet and exchange portfolio accounts.
 class CoinstatsItem < ApplicationRecord
-  include Syncable, Provided, Unlinking
+  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
-  # Checks if ActiveRecord Encryption is properly configured.
-  # @return [Boolean] true if encryption keys are available
-  def self.encryption_ready?
-    creds_ready = Rails.application.credentials.active_record_encryption.present?
-    env_ready = ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"].present? &&
-                ENV["ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY"].present? &&
-                ENV["ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"].present?
-    creds_ready || env_ready
-  end
-
   # Encrypt sensitive credentials if ActiveRecord encryption is configured
-  encrypts :api_key, deterministic: true if encryption_ready?
+  if encryption_ready?
+    encrypts :api_key, deterministic: true
+    encrypts :raw_payload
+    encrypts :raw_institution_payload
+  end
 
   validates :name, presence: true
   validates :api_key, presence: true
+  validates :exchange_portfolio_id, uniqueness: { scope: :family_id, allow_nil: true }
 
   belongs_to :family
-  has_one_attached :logo
+  has_one_attached :logo, dependent: :purge_later
 
   has_many :coinstats_accounts, dependent: :destroy
   has_many :accounts, through: :coinstats_accounts
 
   scope :active, -> { where(scheduled_for_deletion: false) }
+  scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
-
-  # Schedules this item for async deletion.
-  def destroy_later
-    update!(scheduled_for_deletion: true)
-    DestroyJob.perform_later(self)
-  end
 
   # Fetches latest wallet data from CoinStats API and updates local records.
   # @raise [StandardError] if provider is not configured or import fails
@@ -140,11 +130,15 @@ class CoinstatsItem < ApplicationRecord
 
   # @return [String] Display name for the CoinStats connection
   def institution_display_name
-    name.presence || "CoinStats"
+    institution_name.presence || name.presence || "CoinStats"
   end
 
   # @return [Boolean] true if API key is set
   def credentials_configured?
     api_key.present?
+  end
+
+  def exchange_configured?
+    exchange_portfolio_id.present? && exchange_connection_id.present?
   end
 end

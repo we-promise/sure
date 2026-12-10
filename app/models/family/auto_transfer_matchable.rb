@@ -1,80 +1,747 @@
 module Family::AutoTransferMatchable
-  def transfer_match_candidates(date_window: 4)
-    Entry.select([
-      "inflow_candidates.entryable_id as inflow_transaction_id",
-      "outflow_candidates.entryable_id as outflow_transaction_id",
-      "ABS(inflow_candidates.date - outflow_candidates.date) as date_diff"
-    ]).from("entries inflow_candidates")
-      .joins("
-        JOIN entries outflow_candidates ON (
-          inflow_candidates.amount < 0 AND
-          outflow_candidates.amount > 0 AND
-          inflow_candidates.account_id <> outflow_candidates.account_id AND
-          inflow_candidates.date BETWEEN outflow_candidates.date - #{date_window.to_i} AND outflow_candidates.date + #{date_window.to_i}
-        )
-      ").joins("
-        LEFT JOIN transfers existing_transfers ON (
-          existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
-          existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
-        )
-      ")
-      .joins("LEFT JOIN rejected_transfers ON (
-        rejected_transfers.inflow_transaction_id = inflow_candidates.entryable_id AND
-        rejected_transfers.outflow_transaction_id = outflow_candidates.entryable_id
-      )")
-      .joins("LEFT JOIN exchange_rates ON (
-        exchange_rates.date = outflow_candidates.date AND
-        exchange_rates.from_currency = outflow_candidates.currency AND
-        exchange_rates.to_currency = inflow_candidates.currency
-      )")
-      .joins("JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id")
-      .joins("JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id")
-      .where("inflow_accounts.family_id = ? AND outflow_accounts.family_id = ?", self.id, self.id)
-      .where("inflow_accounts.status IN ('draft', 'active')")
-      .where("outflow_accounts.status IN ('draft', 'active')")
-      .where("inflow_candidates.entryable_type = 'Transaction' AND outflow_candidates.entryable_type = 'Transaction'")
-      .where("
-        (
-          inflow_candidates.currency = outflow_candidates.currency AND
-          inflow_candidates.amount = -outflow_candidates.amount
-        ) OR (
-          inflow_candidates.currency <> outflow_candidates.currency AND
-          ABS(inflow_candidates.amount / NULLIF(outflow_candidates.amount * exchange_rates.rate, 0)) BETWEEN 0.95 AND 1.05
-        )
-      ")
-      .where(existing_transfers: { id: nil })
-      .order("date_diff ASC") # Closest matches first
+  # The automatic path's cross-currency tolerance when TRANSFER_MATCH_EXCHANGE_RATE_TOLERANCE
+  # is unset or unusable. 10% is the long-standing default. Real-world FX slippage between
+  # a transaction's timestamp and the cached daily rate is typically 1-3%, so an operator
+  # seeing coincidental matches on round-number amounts can tighten it without a code change.
+  DEFAULT_EXCHANGE_RATE_TOLERANCE = 0.1
+
+  # Beyond this the band stops meaning anything: at 1.0 the lower bound reaches zero and
+  # any two cross-currency amounts inside the date window would match.
+  MAX_EXCHANGE_RATE_TOLERANCE = 0.5
+
+  # The manual "match as transfer" dialog (Transaction#transfer_match_candidates) is never
+  # narrower than this: a user is confirming the match themselves, and FX slippage or
+  # card-network markup on a manual-account leg can be wide. Mirrors the same
+  # date_window: 30 vs. 4 widening that dialog already applies.
+  MANUAL_MATCH_EXCHANGE_RATE_TOLERANCE = 0.1
+
+  # The "Transfer?" hint in the transaction list is unprompted, so it is much
+  # narrower than the dialog it opens: across a real multi-currency history,
+  # the dialog's 30 days / 10% flagged mostly coincidental small purchases,
+  # while 2 days / 3% kept mainly genuine currency conversions.
+  TRANSFER_HINT_DATE_WINDOW = 2
+  TRANSFER_HINT_EXCHANGE_RATE_TOLERANCE = 0.03
+
+  # A run skipped because the family's lock is held queues one retry for this
+  # long after. The guard against queuing another expires before the retry is
+  # due, so a retry that is itself skipped can always queue the next one; a
+  # skip in the last few seconds may add a second retry, never a pile of them.
+  AUTO_MATCH_RETRY_WAIT = 1.minute
+  AUTO_MATCH_RETRY_GUARD_TTL = 50.seconds
+
+  # Read at call time rather than frozen into a constant at boot, so a bad value falls back
+  # instead of raising inside every sync: Family::Syncer and Account::Syncer both call
+  # auto_match_transfers! without a tolerance of their own.
+  def self.exchange_rate_tolerance
+    tolerance = Float(ENV["TRANSFER_MATCH_EXCHANGE_RATE_TOLERANCE"], exception: false)
+    return DEFAULT_EXCHANGE_RATE_TOLERANCE if tolerance.nil? || !tolerance.finite? || tolerance.negative?
+
+    [ tolerance, MAX_EXCHANGE_RATE_TOLERANCE ].min
   end
 
-  def auto_match_transfers!
-    # Exclude already matched transfers
-    candidates_scope = transfer_match_candidates.where(rejected_transfers: { id: nil })
+  def self.manual_match_exchange_rate_tolerance
+    [ MANUAL_MATCH_EXCHANGE_RATE_TOLERANCE, exchange_rate_tolerance ].max
+  end
+
+  def transfer_match_candidates(
+    date_window: 4,
+    exchange_rate_tolerance: Family::AutoTransferMatchable.exchange_rate_tolerance,
+    inflow_transaction_id: nil,
+    outflow_transaction_id: nil,
+    account_id: nil,
+    transaction_ids: nil,
+    include_rejected: true,
+    restrict_cross_currency_to_linked_accounts: false,
+    require_common_writer: false,
+    exclude_same_connection_pairs: false,
+    require_compatible_categories: false,
+    displace_pending_cross_currency: false
+  )
+    date_window = coerce_transfer_match_date_window!(date_window)
+    exchange_rate_tolerance = coerce_transfer_match_exchange_rate_tolerance!(exchange_rate_tolerance)
+    window_start, window_end = transfer_match_window(transaction_ids, date_window) if transaction_ids.present?
+
+    Entry.find_by_sql([
+      transfer_match_candidates_sql,
+      {
+        date_window:,
+        family_id: id,
+        family_currency: primary_currency_code,
+        inflow_transaction_id:,
+        outflow_transaction_id:,
+        account_id:,
+        filter_transaction_ids: !transaction_ids.nil?,
+        # IN () is invalid SQL, so an empty list binds a NULL that matches nothing.
+        transaction_ids: transaction_ids.presence || [ nil ],
+        window_start:,
+        window_end:,
+        include_rejected:,
+        restrict_cross_currency_to_linked_accounts:,
+        require_common_writer:,
+        exclude_same_connection_pairs:,
+        require_compatible_categories:,
+        displace_pending_cross_currency:,
+        lower_exchange_rate_bound: 1 - exchange_rate_tolerance,
+        upper_exchange_rate_bound: 1 + exchange_rate_tolerance
+      }
+    ])
+  end
+
+  # Which of `transactions` have a likely transfer counterpart, so the
+  # transaction list can point the user to the "match as transfer" dialog.
+  #
+  # @return [Set<String>] ids of the given transactions that have a candidate
+  def transaction_ids_with_transfer_candidates(transactions, user:)
+    page_ids = transactions.map(&:id).to_set
+
+    transfer_hint_candidates(transactions, user:).each_with_object(Set.new) do |candidate, ids|
+      [ candidate.inflow_transaction_id, candidate.outflow_transaction_id ].each { |id| ids << id if page_ids.include?(id) }
+    end
+  end
+
+  # Both sides of every pair the "Transfer?" hint offers for any of
+  # `transactions`: rows that show the hint once these transactions are free
+  # to pair, such as after a match between them was rejected.
+  #
+  # @return [Set<String>] transaction ids, including ones outside `transactions`
+  def transfer_hint_pair_ids(transactions, user:)
+    transfer_hint_candidates(transactions, user:).each_with_object(Set.new) do |candidate, ids|
+      ids << candidate.inflow_transaction_id << candidate.outflow_transaction_id
+    end
+  end
+
+  # "Not a transfer" on a hint: rejects every pair the hint offered for this
+  # transaction, the same record a rejected auto-match leaves behind, so neither
+  # the hint nor the automatic matcher suggests them again. The manual dialog
+  # still lists them.
+  def dismiss_transfer_hint!(transaction, user:)
+    RejectedTransfer.transaction do
+      transfer_hint_candidates([ transaction ], user:).each do |candidate|
+        RejectedTransfer.find_or_create_by!(
+          inflow_transaction_id: candidate.inflow_transaction_id,
+          outflow_transaction_id: candidate.outflow_transaction_id
+        )
+      end
+    end
+  end
+
+  def auto_match_transfers!(account: nil, exchange_rate_tolerance: Family::AutoTransferMatchable.exchange_rate_tolerance)
+    return if auto_match_transfers_disabled?
 
     # Track which transactions we've already matched to avoid duplicates
     used_transaction_ids = Set.new
-
-    candidates = []
+    created_transfers = []
 
     Transfer.transaction do
+      # One run per family at a time, taken before candidates are selected: two
+      # runs that each displace a guess the other wants would otherwise lock the
+      # same rows in opposite orders and deadlock. A run that finds the lock held
+      # is skipped rather than queued behind it: the run holding it already
+      # covers its own account but not a pair only this run would see, and
+      # waiting could stall a caller that holds row locks of its own. So the
+      # skipped run queues a family-wide one for shortly after.
+      unless lock_auto_match_transfers!
+        queue_auto_match_transfers_retry
+        next
+      end
+
+      # Exclude already matched transfers. Cross-currency FX-tolerance matching is
+      # restricted to provider-linked accounts ONLY on this automatic path -- a
+      # coincidental amount/FX-rate match applied here has no human reviewing it
+      # first. The manual "match as transfer" dialog goes through
+      # Transaction#transfer_match_candidates, which calls transfer_match_candidates
+      # directly without this restriction, so a user can still find and confirm a
+      # real cross-currency transfer that happens to involve a manual account.
+      candidates_scope = transfer_match_candidates(
+        account_id: account&.id,
+        include_rejected: false,
+        exchange_rate_tolerance:,
+        restrict_cross_currency_to_linked_accounts: true,
+        # Only pair accounts that at least one member can write to on both sides, so
+        # someone can always confirm or reject the match.
+        require_common_writer: true,
+        # Pairs a provider already links from its own feed, such as two balances
+        # of one connection (Provider::Base.auto_match_exclusion_sql), are never
+        # guessed here; the manual dialog still offers them.
+        exclude_same_connection_pairs: true,
+        # A cross-currency guess between two categorized transactions in different
+        # categories (a fuel purchase against an income) is not one movement of
+        # money. One uncategorized leg still matches, since providers often
+        # categorize only one side. Exact same-currency pairs are not affected.
+        require_compatible_categories: true,
+        # A pending cross-currency guess is not final: an exact same-currency
+        # counterpart that turns up later replaces it (find_or_create_transfer!).
+        displace_pending_cross_currency: true
+      )
+
       candidates_scope.each do |match|
         next if used_transaction_ids.include?(match.inflow_transaction_id) ||
                used_transaction_ids.include?(match.outflow_transaction_id)
 
-        begin
-          Transfer.find_or_create_by!(
-            inflow_transaction_id: match.inflow_transaction_id,
-            outflow_transaction_id: match.outflow_transaction_id,
-          )
-        rescue ActiveRecord::RecordNotUnique
-          # Another concurrent job created the transfer; safe to ignore
-        end
+        # Skip this candidate when the transfer for this exact pair was not created
+        # (a concurrent sync claimed one of the transactions for a different pairing).
+        # A created transfer stays pending and leaves the transaction kinds untouched
+        # until the user confirms it (Transfer#confirm!).
+        transfer = find_or_create_transfer!(match)
+        next unless transfer
 
-        Transaction.find(match.inflow_transaction_id).update!(kind: "funds_movement")
-        Transaction.find(match.outflow_transaction_id).update!(kind: Transfer.kind_for_account(Transaction.find(match.outflow_transaction_id).entry.account))
-
+        created_transfers << transfer if transfer.previously_new_record?
         used_transaction_ids << match.inflow_transaction_id
         used_transaction_ids << match.outflow_transaction_id
       end
     end
+
+    sync_principal_only_loan_accounts(created_transfers)
   end
+
+  private
+    # Several runs skipped together (one per account of a provider sync) queue
+    # one retry between them. The guard is explicit because sidekiq-unique-jobs'
+    # lock options don't take effect on ActiveJob jobs here.
+    def queue_auto_match_transfers_retry
+      queued = Sidekiq.redis do |conn|
+        conn.call("SET", auto_match_retry_guard_key, "1", "NX", "EX", AUTO_MATCH_RETRY_GUARD_TTL.to_i)
+      end
+      AutoMatchTransfersJob.set(wait: AUTO_MATCH_RETRY_WAIT).perform_later(self) if queued
+    end
+
+    def auto_match_retry_guard_key
+      "auto_match_transfers:retry:#{id}"
+    end
+
+    # True when this transaction now holds the family's auto-match lock.
+    def lock_auto_match_transfers!
+      key = Digest::SHA1.hexdigest("auto_match_transfers:#{id}").to_i(16) % (2**63)
+      locked = self.class.connection.exec_query(
+        "SELECT pg_try_advisory_xact_lock($1) AS locked",
+        "Auto Match Transfers Lock",
+        [ ActiveRecord::Relation::QueryAttribute.new("key", key, ActiveRecord::Type::BigInteger.new) ]
+      ).rows.first&.first
+      ActiveModel::Type::Boolean.new.cast(locked)
+    end
+
+    # A principal-only loan replays a linked transfer as principal. The balance
+    # was materialized before this match existed, so re-sync from the transfer's
+    # entry dates.
+    def sync_principal_only_loan_accounts(transfers)
+      transfers.each do |transfer|
+        next unless transfer.principal_only_loan_transfer?
+
+        transfer.sync_account_later
+      end
+    end
+
+    # The hint's candidate pairs for `transactions`: the narrower hint window and
+    # tolerance, no rejected pairs, both legs in the same category (or both
+    # uncategorized, since a categorized purchase against an income is not a
+    # transfer), and `user` able to write to both accounts
+    # (TransferMatchesController#create requires that).
+    def transfer_hint_candidates(transactions, user:)
+      unmatched_ids = transactions.reject { |transaction| transaction.transfer? || transaction.transfer.present? }.map(&:id)
+      return [] if unmatched_ids.empty?
+
+      candidates = transfer_match_candidates(
+        date_window: TRANSFER_HINT_DATE_WINDOW,
+        exchange_rate_tolerance: TRANSFER_HINT_EXCHANGE_RATE_TOLERANCE,
+        transaction_ids: unmatched_ids,
+        include_rejected: false
+      ).to_a
+      return [] if candidates.empty?
+
+      leg_ids = candidates.flat_map { |candidate| [ candidate.inflow_transaction_id, candidate.outflow_transaction_id ] }
+      account_ids = Entry.where(entryable_type: "Transaction", entryable_id: leg_ids).pluck(:entryable_id, :account_id).to_h
+      category_ids = Transaction.where(id: leg_ids).pluck(:id, :category_id).to_h
+      writable_account_ids = accounts.writable_by(user).pluck(:id).to_set
+
+      candidates.select do |candidate|
+        inflow_id = candidate.inflow_transaction_id
+        outflow_id = candidate.outflow_transaction_id
+
+        category_ids[inflow_id] == category_ids[outflow_id] &&
+          writable_account_ids.include?(account_ids[inflow_id]) &&
+          writable_account_ids.include?(account_ids[outflow_id])
+      end
+    end
+
+    # Create the transfer for a matched candidate, tolerating a concurrent sync
+    # that already inserted the same pair.
+    #
+    # The insert runs in its own savepoint (requires_new: true). On PostgreSQL a
+    # failed statement aborts the entire surrounding transaction, so rescuing a
+    # RecordNotUnique raised by find_or_create_by! is not enough on its own: the
+    # next write would fail with PG::InFailedSqlTransaction and the remaining
+    # candidates would be silently dropped. Isolating the insert in a savepoint
+    # rolls back only the failed statement, leaving the outer transaction healthy.
+    def find_or_create_transfer!(match)
+      Transfer.transaction(requires_new: true) do
+        # Rolling back restores any guess already destroyed for this pair.
+        if match.match_rank.to_i.zero? && !displace_pending_cross_currency_guesses!(match)
+          raise ActiveRecord::Rollback
+        end
+
+        Transfer.find_or_create_by!(
+          inflow_transaction_id: match.inflow_transaction_id,
+          outflow_transaction_id: match.outflow_transaction_id,
+        )
+      end
+    rescue ActiveRecord::RecordNotUnique
+      # The composite unique index rejected the insert because this exact
+      # (inflow, outflow) pair was committed concurrently between our find and our
+      # insert. Return that committed row; if it is somehow absent, return nil so the
+      # caller skips rather than marking a transaction with no Transfer behind it.
+      existing_transfer(match)
+    rescue ActiveRecord::RecordInvalid => e
+      # The same race surfaces through the per-column uniqueness validation. Re-raise
+      # anything that is not a :taken on the transfer's transaction ids...
+      raise unless %i[inflow_transaction_id outflow_transaction_id].any? { |attr| e.record.errors.of_kind?(attr, :taken) }
+      # ...and even for :taken, only accept it once the exact (inflow, outflow) row is
+      # confirmed present; otherwise the :taken came from a different pairing.
+      existing_transfer(match)
+    rescue ActiveRecord::LockWaitTimeout
+      # Displacement found a row locked elsewhere (a confirm, or a sync deleting
+      # a leg). The savepoint is rolled back, so the guess stays and the pair is
+      # tried again on the next run.
+      nil
+    end
+
+    # Destroys the pending cross-currency auto-match suggestions holding either leg
+    # of an exact same-currency candidate, so the exact pair can take their place.
+    # Selected by displaceable_transfer_sql, the predicate that let the candidate
+    # through, so the two cannot disagree about which transfers may go.
+    # Destroyed rather than rejected: the user never judged the guess, so no
+    # RejectedTransfer is recorded. Runs inside the caller's savepoint, so a
+    # failed insert restores the guess.
+    #
+    # Each leg is looked up in both roles: editing an entry's sign doesn't change
+    # the role a transfer stored it in, so a leg that now reads as an inflow can
+    # still be some transfer's outflow.
+    #
+    # Returns false, displacing nothing, when the pair is no longer an exact
+    # same-currency match (an entry edited after the candidate query).
+    def displace_pending_cross_currency_guesses!(match)
+      leg_ids = [ match.inflow_transaction_id, match.outflow_transaction_id ]
+
+      Transfer.uncached do
+        # Locks are taken transfers, then transactions, then entries: the order
+        # a confirm takes them (AutoMatchesController#bulk_update locks the
+        # transfer, then saves its transactions, which touch their entries).
+        # Deleting a leg takes entry, transfer, then transaction, which no order
+        # avoids crossing, so none of these locks waits: a row held elsewhere
+        # raises LockWaitTimeout and find_or_create_transfer! skips the pair.
+        locked_ids = Transfer.where(inflow_transaction_id: leg_ids)
+          .or(Transfer.where(outflow_transaction_id: leg_ids))
+          .order(:id)
+          .lock("FOR UPDATE NOWAIT")
+          .pluck(:id)
+
+        # Nothing holds either leg, so there is nothing to displace: the pair is
+        # inserted as any exact match is, without locking its legs.
+        return true if locked_ids.empty?
+
+        # The guesses' own legs are locked too: a leg can be edited (its kind
+        # changed) without the transfer row lock, and the re-read below must
+        # see what such an edit committed.
+        guess_leg_ids = Transfer.where(id: locked_ids).pluck(:inflow_transaction_id, :outflow_transaction_id).flatten
+        return false unless exact_pair_under_lock?(match, also_lock: guess_leg_ids)
+
+        # A new statement, so its snapshot sees what committed while the locks
+        # were awaited: a confirmed status, a changed kind, an attached fee.
+        Transfer.where(id: locked_ids)
+          .where(displaceable_transfer_sql("transfers"))
+          .order(:id)
+          .each(&:destroy!)
+
+        # A blocker the candidate query couldn't see (held in the other role)
+        # still holds a leg, so the pair is not created. A transfer for this
+        # exact pair, committed concurrently, is the match itself:
+        # find_or_create_by! returns it.
+        Transfer.where(id: locked_ids)
+          .where.not(inflow_transaction_id: match.inflow_transaction_id, outflow_transaction_id: match.outflow_transaction_id)
+          .none?
+      end
+    end
+
+    # Locks both legs, and any other transactions in `also_lock` (transactions,
+    # then their entries, each in id order) and re-reads the pair: still
+    # opposite amounts in one currency, neither excluded, and not categorized
+    # apart since the candidate query read it.
+    def exact_pair_under_lock?(match, also_lock: [])
+      leg_ids = [ match.inflow_transaction_id, match.outflow_transaction_id ]
+      lock_ids = (leg_ids + also_lock).compact.uniq
+      categories = Transaction.where(id: lock_ids).order(:id).lock("FOR UPDATE NOWAIT").pluck(:id, :category_id).to_h
+      entries = Entry.where(entryable_type: "Transaction", entryable_id: lock_ids)
+        .order(:id).lock("FOR UPDATE NOWAIT").to_a.index_by(&:entryable_id)
+      inflow = entries[match.inflow_transaction_id]
+      outflow = entries[match.outflow_transaction_id]
+      inflow_category = categories[match.inflow_transaction_id]
+      outflow_category = categories[match.outflow_transaction_id]
+
+      inflow.present? && outflow.present? &&
+        !inflow.excluded? && !outflow.excluded? &&
+        (inflow_category.nil? || outflow_category.nil? || inflow_category == outflow_category) &&
+        inflow.currency == outflow.currency &&
+        inflow.amount.negative? && inflow.amount == -outflow.amount
+    end
+
+    # A genuine auto-match suggestion (both legs still "standard", as
+    # AutoMatchesController#cleanup_pending_auto_matches! defines it) that is
+    # pending, whose legs are in different currencies and that carries no fee or
+    # notes (the user's additions would be destroyed with it), for the transfer at
+    # `transfers_alias`.
+    def displaceable_transfer_sql(transfers_alias)
+      <<~SQL.squish
+        (
+          #{transfers_alias}.status = 'pending' AND
+          EXISTS (
+            SELECT 1
+            FROM transactions displaced_inflows
+            JOIN entries displaced_inflow_entries ON (
+              displaced_inflow_entries.entryable_type = 'Transaction' AND
+              displaced_inflow_entries.entryable_id = displaced_inflows.id
+            )
+            JOIN transactions displaced_outflows ON displaced_outflows.id = #{transfers_alias}.outflow_transaction_id
+            JOIN entries displaced_outflow_entries ON (
+              displaced_outflow_entries.entryable_type = 'Transaction' AND
+              displaced_outflow_entries.entryable_id = displaced_outflows.id
+            )
+            WHERE
+              displaced_inflows.id = #{transfers_alias}.inflow_transaction_id AND
+              displaced_inflows.kind = 'standard' AND
+              displaced_outflows.kind = 'standard' AND
+              displaced_inflow_entries.currency <> displaced_outflow_entries.currency
+          ) AND
+          NOT EXISTS (
+            SELECT 1 FROM transactions displaced_fees
+            WHERE displaced_fees.transfer_id = #{transfers_alias}.id
+          ) AND
+          (#{transfers_alias}.notes IS NULL OR btrim(#{transfers_alias}.notes) = '')
+        )
+      SQL
+    end
+
+    # The committed transfer for this exact candidate pair, or nil if none exists.
+    def existing_transfer(match)
+      Transfer.find_by(
+        inflow_transaction_id: match.inflow_transaction_id,
+        outflow_transaction_id: match.outflow_transaction_id,
+      )
+    end
+
+    # Both legs of any pair that touches one of `transaction_ids` lie within
+    # `date_window` days of that transaction, so within the ids' date span
+    # widened by the window. The id filter spans both legs and only applies
+    # once pairs are formed; this range narrows each leg before the join and
+    # drops no pair the id filter would keep. nil when none of the ids exist.
+    def transfer_match_window(transaction_ids, date_window)
+      first, last = Entry.where(entryable_type: "Transaction", entryable_id: transaction_ids)
+                         .pick(Arel.sql("MIN(entries.date)"), Arel.sql("MAX(entries.date)"))
+      [ first - date_window, last + date_window ] if first
+    end
+
+    def coerce_transfer_match_date_window!(value)
+      Integer(value)
+    rescue ArgumentError, TypeError
+      raise ArgumentError, "date_window must be an integer"
+    end
+
+    def coerce_transfer_match_exchange_rate_tolerance!(value)
+      tolerance = begin
+        Float(value)
+      rescue ArgumentError, TypeError
+        raise ArgumentError, "exchange_rate_tolerance must be numeric"
+      end
+
+      raise ArgumentError, "exchange_rate_tolerance must be numeric" unless tolerance.finite?
+      raise ArgumentError, "exchange_rate_tolerance must be non-negative" if tolerance.negative?
+
+      tolerance
+    end
+
+    # A family member who can write to (Account.writable_by) at least one side
+    # and to every side that has an owner, so someone can always unlink the
+    # match. An owner-less account (owner_id is nullified when its owner is
+    # removed from the family) does not block pairing: nobody can write to it,
+    # but the member on the other side can still reject the match. When the
+    # owner-less side is the outflow, the match can be rejected but not
+    # confirmed or edited, as before this condition existed.
+    def common_writer_condition_sql
+      <<~SQL.squish
+        (:require_common_writer = FALSE OR EXISTS (
+          SELECT 1 FROM users writers
+          WHERE
+            writers.family_id = :family_id AND
+            (inflow_accounts.owner_id IS NULL OR #{writer_can_write_sql("inflow_accounts")}) AND
+            (outflow_accounts.owner_id IS NULL OR #{writer_can_write_sql("outflow_accounts")}) AND
+            (#{writer_can_write_sql("inflow_accounts")} OR #{writer_can_write_sql("outflow_accounts")})
+        ))
+      SQL
+    end
+
+    # With :exclude_same_connection_pairs, drops pairs that any registered provider
+    # adapter excludes through Provider::Base.auto_match_exclusion_sql. Applied in
+    # both UNION branches, since two balances of one connection may share a
+    # currency or not. Only auto_match_transfers! sets it (see the comment there);
+    # the manual "match as transfer" dialog leaves it off.
+    def provider_exclusion_condition_sql
+      exclusions = Provider::Factory.registered_adapters.filter_map do |adapter|
+        adapter.auto_match_exclusion_sql("inflow_accounts", "outflow_accounts")
+      end
+      return "TRUE" if exclusions.empty?
+
+      "(:exclude_same_connection_pairs = FALSE OR NOT (#{exclusions.map { |sql| "(#{sql})" }.join(" OR ")}))"
+    end
+
+    # Mirrors Account.writable_by for the `writers` row: owner or full_control share.
+    def writer_can_write_sql(accounts_alias)
+      <<~SQL.squish
+        (writers.id = #{accounts_alias}.owner_id OR EXISTS (
+          SELECT 1 FROM account_shares writer_shares
+          WHERE writer_shares.account_id = #{accounts_alias}.id AND
+            writer_shares.user_id = writers.id AND
+            writer_shares.permission = 'full_control'
+        ))
+      SQL
+    end
+
+    # The second UNION branch below (cross-currency, FX-rate-tolerance matching) is a
+    # coincidence guess -- amount x FX-rate within a tolerance band, not an exact amount
+    # match -- and a manual account has no institution behind it confirming money actually
+    # moved, so an unrelated pair of round-number transactions can land inside the tolerance
+    # band purely by chance. When :restrict_cross_currency_to_linked_accounts is true, that
+    # branch additionally requires both accounts to have a live provider connection
+    # (Plaid/SimpleFIN/account_providers). Manual accounts always participate in the first
+    # branch's exact-amount, same-currency matching, which carries no such ambiguity.
+    # A user-confirmed transfer between the same two accounts, in the same direction,
+    # is the exception: it shows money really moves along that route (e.g. a manual
+    # RUB wallet that regularly converts into a manual THB account), so cross-currency
+    # auto-matching is allowed there too. Auto-matched transfers stay pending until the
+    # user confirms them.
+    #
+    # The restriction is opt-in (default false) rather than baked into the branch
+    # unconditionally: Family#auto_match_transfers! passes true because a coincidental match
+    # there is applied automatically with no human reviewing it first, but
+    # Transaction#transfer_match_candidates (the manual "match as transfer" dialog) leaves it
+    # off so a user can still find and confirm a real cross-currency transfer that happens to
+    # involve a manual account, rather than being forced into creating a duplicate.
+    #
+    # The cross-currency branch prefers the direct pair rate. Exchange rates are only
+    # synced from each account currency to the family currency, so a transfer between
+    # two non-family currencies (e.g. RUB -> THB in a USD family) has no direct rate;
+    # the cross rate is then derived through the family currency
+    # (RUB -> USD / THB -> USD). The rates are plain LEFT JOINs on the unique
+    # (from, to, date) index, so each joins at most one row and the planner can hash
+    # them; a missing rate leaves the tolerance check NULL, which drops the pair.
+    # A zero direct rate is treated as missing so it cannot mask a usable derived rate.
+    #
+    # With :require_compatible_categories, the cross-currency branch also drops pairs
+    # whose legs are both categorized, in different categories, including on a
+    # confirmed route: one wrong confirmation is enough to open a route.
+    # Only auto_match_transfers! sets it; the exact same-currency branch, the manual
+    # dialog and the hint (which filters categories itself, more strictly) leave it off.
+    #
+    # With :displace_pending_cross_currency (only auto_match_transfers! sets it), the
+    # exact branch does not count a pending cross-currency auto-match suggestion
+    # (displaceable_transfer_sql) as holding a leg, so a later exact counterpart is
+    # still offered; find_or_create_transfer! then destroys the guess. Only an
+    # exact pair whose categories would pass the guess's own category check
+    # (one leg uncategorized, or both in one category) displaces it: a
+    # coincidental same-amount purchase and income are no surer a transfer than
+    # the guess they would replace. The
+    # cross-currency branch keeps every transfer as a blocker, so a guess never
+    # displaces another guess.
+    #
+    # Candidates are ordered by match_rank before date_diff: exact same-currency matches
+    # (rank 0) come before FX-tolerance guesses (rank 1). auto_match_transfers! consumes
+    # candidates greedily, so without the rank a coincidental cross-currency candidate
+    # one day closer would claim a transaction whose real exact-amount counterpart
+    # appears one day later.
+    #
+    # NOTE: this is passed through `.squish`, which collapses all whitespace (including
+    # newlines) into single spaces -- a `--` SQL line comment anywhere in this heredoc would
+    # swallow the remainder of the query. Put explanatory comments here in Ruby instead.
+    def transfer_match_candidates_sql
+      provider_exclusion_condition = provider_exclusion_condition_sql
+
+      <<~SQL.squish
+        SELECT transfer_match_candidates.*
+        FROM (
+          SELECT
+            inflow_candidates.entryable_id AS inflow_transaction_id,
+            outflow_candidates.entryable_id AS outflow_transaction_id,
+            ABS(inflow_candidates.date - outflow_candidates.date) AS date_diff,
+            0 AS match_rank,
+            rejected_transfers.id AS rejected_transfer_id
+          FROM entries inflow_candidates
+          JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
+          JOIN entries outflow_candidates ON (
+            outflow_candidates.entryable_type = 'Transaction' AND
+            outflow_candidates.excluded = FALSE AND
+            outflow_candidates.amount > 0 AND
+            outflow_candidates.account_id <> inflow_candidates.account_id AND
+            outflow_candidates.date BETWEEN inflow_candidates.date - :date_window AND inflow_candidates.date + :date_window AND
+            outflow_candidates.currency = inflow_candidates.currency AND
+            outflow_candidates.amount = -inflow_candidates.amount
+          )
+          JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id
+          JOIN transactions exact_inflow_txns ON exact_inflow_txns.id = inflow_candidates.entryable_id
+          JOIN transactions exact_outflow_txns ON exact_outflow_txns.id = outflow_candidates.entryable_id
+          LEFT JOIN transfers existing_transfers ON (
+            (
+              existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
+              existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+            ) AND
+            NOT (
+              :displace_pending_cross_currency = TRUE AND
+              #{displaceable_transfer_sql("existing_transfers")} AND
+              (
+                exact_inflow_txns.category_id IS NULL OR
+                exact_outflow_txns.category_id IS NULL OR
+                exact_inflow_txns.category_id = exact_outflow_txns.category_id
+              )
+            )
+          )
+          LEFT JOIN rejected_transfers ON (
+            rejected_transfers.inflow_transaction_id = inflow_candidates.entryable_id AND
+            rejected_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+          )
+          WHERE
+            inflow_candidates.entryable_type = 'Transaction' AND
+            inflow_candidates.excluded = FALSE AND
+            inflow_candidates.amount < 0 AND
+            inflow_accounts.family_id = :family_id AND
+            outflow_accounts.family_id = :family_id AND
+            inflow_accounts.status IN ('draft', 'active') AND
+            outflow_accounts.status IN ('draft', 'active') AND
+            existing_transfers.id IS NULL AND
+            (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
+            (:inflow_transaction_id IS NULL OR inflow_candidates.entryable_id = :inflow_transaction_id) AND
+            (:outflow_transaction_id IS NULL OR outflow_candidates.entryable_id = :outflow_transaction_id) AND
+            (:filter_transaction_ids = FALSE OR inflow_candidates.entryable_id IN (:transaction_ids) OR outflow_candidates.entryable_id IN (:transaction_ids)) AND
+            (:window_start IS NULL OR (
+              inflow_candidates.date BETWEEN :window_start AND :window_end AND
+              outflow_candidates.date BETWEEN :window_start AND :window_end
+            )) AND
+            (:include_rejected = TRUE OR rejected_transfers.id IS NULL) AND
+            #{provider_exclusion_condition} AND
+            #{common_writer_condition_sql}
+          UNION ALL
+          SELECT
+            inflow_candidates.entryable_id AS inflow_transaction_id,
+            outflow_candidates.entryable_id AS outflow_transaction_id,
+            ABS(inflow_candidates.date - outflow_candidates.date) AS date_diff,
+            1 AS match_rank,
+            rejected_transfers.id AS rejected_transfer_id
+          FROM entries inflow_candidates
+          JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
+          JOIN entries outflow_candidates ON (
+            outflow_candidates.entryable_type = 'Transaction' AND
+            outflow_candidates.excluded = FALSE AND
+            outflow_candidates.amount > 0 AND
+            outflow_candidates.account_id <> inflow_candidates.account_id AND
+            outflow_candidates.date BETWEEN inflow_candidates.date - :date_window AND inflow_candidates.date + :date_window AND
+            outflow_candidates.currency <> inflow_candidates.currency
+          )
+          JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id
+          JOIN transactions inflow_txns ON inflow_txns.id = inflow_candidates.entryable_id
+          JOIN transactions outflow_txns ON outflow_txns.id = outflow_candidates.entryable_id
+          LEFT JOIN exchange_rates direct_rates ON (
+            direct_rates.date = outflow_candidates.date AND
+            direct_rates.from_currency = outflow_candidates.currency AND
+            direct_rates.to_currency = inflow_candidates.currency
+          )
+          LEFT JOIN exchange_rates outflow_family_rates ON (
+            outflow_family_rates.date = outflow_candidates.date AND
+            outflow_family_rates.from_currency = outflow_candidates.currency AND
+            outflow_family_rates.to_currency = :family_currency
+          )
+          LEFT JOIN exchange_rates inflow_family_rates ON (
+            inflow_family_rates.date = outflow_candidates.date AND
+            inflow_family_rates.from_currency = inflow_candidates.currency AND
+            inflow_family_rates.to_currency = :family_currency
+          )
+          LEFT JOIN (
+            SELECT DISTINCT
+              route_outflows.account_id AS outflow_account_id,
+              route_inflows.account_id AS inflow_account_id
+            FROM transfers confirmed_transfers
+            JOIN entries route_outflows ON (
+              route_outflows.entryable_type = 'Transaction' AND
+              route_outflows.entryable_id = confirmed_transfers.outflow_transaction_id
+            )
+            JOIN entries route_inflows ON (
+              route_inflows.entryable_type = 'Transaction' AND
+              route_inflows.entryable_id = confirmed_transfers.inflow_transaction_id
+            )
+            JOIN accounts route_accounts ON route_accounts.id = route_outflows.account_id
+            WHERE
+              :restrict_cross_currency_to_linked_accounts = TRUE AND
+              confirmed_transfers.status = 'confirmed' AND
+              route_accounts.family_id = :family_id
+          ) confirmed_routes ON (
+            confirmed_routes.outflow_account_id = outflow_candidates.account_id AND
+            confirmed_routes.inflow_account_id = inflow_candidates.account_id
+          )
+          LEFT JOIN transfers existing_transfers ON (
+            existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
+            existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+          )
+          LEFT JOIN rejected_transfers ON (
+            rejected_transfers.inflow_transaction_id = inflow_candidates.entryable_id AND
+            rejected_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+          )
+          WHERE
+            inflow_candidates.entryable_type = 'Transaction' AND
+            inflow_candidates.excluded = FALSE AND
+            inflow_candidates.amount < 0 AND
+            inflow_accounts.family_id = :family_id AND
+            outflow_accounts.family_id = :family_id AND
+            inflow_accounts.status IN ('draft', 'active') AND
+            outflow_accounts.status IN ('draft', 'active') AND
+            existing_transfers.id IS NULL AND
+            (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
+            ABS(inflow_candidates.amount / NULLIF(outflow_candidates.amount * COALESCE(
+              NULLIF(direct_rates.rate, 0),
+              (CASE WHEN outflow_candidates.currency = :family_currency THEN 1 ELSE outflow_family_rates.rate END) /
+                NULLIF(CASE WHEN inflow_candidates.currency = :family_currency THEN 1 ELSE inflow_family_rates.rate END, 0)
+            ), 0))
+              BETWEEN :lower_exchange_rate_bound AND :upper_exchange_rate_bound AND
+            (:inflow_transaction_id IS NULL OR inflow_candidates.entryable_id = :inflow_transaction_id) AND
+            (:outflow_transaction_id IS NULL OR outflow_candidates.entryable_id = :outflow_transaction_id) AND
+            (:filter_transaction_ids = FALSE OR inflow_candidates.entryable_id IN (:transaction_ids) OR outflow_candidates.entryable_id IN (:transaction_ids)) AND
+            (:window_start IS NULL OR (
+              inflow_candidates.date BETWEEN :window_start AND :window_end AND
+              outflow_candidates.date BETWEEN :window_start AND :window_end
+            )) AND
+            (:include_rejected = TRUE OR rejected_transfers.id IS NULL) AND
+            (
+              :restrict_cross_currency_to_linked_accounts = FALSE OR
+              (#{linked_account_sql("inflow_accounts")} AND #{linked_account_sql("outflow_accounts")}) OR
+              confirmed_routes.outflow_account_id IS NOT NULL
+            ) AND
+            (
+              :require_compatible_categories = FALSE OR
+              inflow_txns.category_id IS NULL OR
+              outflow_txns.category_id IS NULL OR
+              inflow_txns.category_id = outflow_txns.category_id
+            ) AND
+            #{provider_exclusion_condition} AND
+            #{common_writer_condition_sql}
+        ) transfer_match_candidates
+        ORDER BY transfer_match_candidates.match_rank ASC, transfer_match_candidates.date_diff ASC
+      SQL
+    end
+
+    # The inverse of Account#manual? / the Account.manual scope, inlined as SQL so
+    # it can run against the inflow/outflow account aliases in the same query
+    # rather than round-tripping through AR. Keep in sync with Account#manual? if
+    # what counts as "linked" ever changes (e.g. a new provider type).
+    def linked_account_sql(accounts_alias)
+      <<~SQL.squish
+        (
+          #{accounts_alias}.plaid_account_id IS NOT NULL OR
+          #{accounts_alias}.simplefin_account_id IS NOT NULL OR
+          EXISTS (SELECT 1 FROM account_providers WHERE account_providers.account_id = #{accounts_alias}.id)
+        )
+      SQL
+    end
 end

@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 
 // Connects to data-controller="rule--conditions"
 export default class extends Controller {
-  static values = { conditionFilters: Array };
+  static values = { conditionFilters: Array, valuelessOperators: Array };
   static targets = [
     "destroyField",
     "filterValue",
@@ -12,7 +12,7 @@ export default class extends Controller {
   ];
 
   connect() {
-    // Hide value field on initial load if operator is "is_null"
+    // Hide value field on initial load for valueless operators (e.g. "is_null")
     this.#toggleValueFieldVisibility();
   }
 
@@ -26,6 +26,9 @@ export default class extends Controller {
   }
 
   remove(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    
     // Find the parent rules controller before removing the condition
     const rulesEl = this.element.closest('[data-controller~="rules"]');
 
@@ -120,13 +123,14 @@ export default class extends Controller {
   }
 
   #uniqueKey() {
-    return Date.now();
+    this.keySequence = (this.keySequence ?? 0) + 1;
+    return Date.now() * 1000 + this.keySequence;
   }
 
   #toggleValueFieldVisibility() {
     const operator = this.operatorSelectTarget.value;
 
-    if (operator === "is_null") {
+    if (this.valuelessOperatorsValue.includes(operator)) {
       this.filterValueTarget.classList.add("hidden");
       // Clear the value since it's not needed
       if (this.valueInputEl) {

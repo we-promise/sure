@@ -194,6 +194,8 @@ User.find_by(email: "admin@example.com").role  # => "super_admin"
 
 Once set, super‑admins can promote other users via the web UI at `/admin/users`.
 
+On self-hosted instances with more than one family, a `super_admin` is also required to change instance-wide settings (provider credentials, the shared AI connection settings, sync settings, the external assistant connection). Instances that predate automatic super-admin assignment should promote a user this way after upgrading.
+
 ---
 
 ## 4. Example configurations
@@ -340,12 +342,15 @@ AUTH_PROVIDERS_SOURCE=db
 
 When enabled:
 - Providers are loaded from the `sso_providers` database table
-- Changes take effect immediately (no server restart required)
+- Valid database-backed OIDC changes take effect after the provider cache is refreshed, without a server restart.
+- Google, GitHub, and SAML strategies are registered at startup. Restart the application after adding, renaming, or changing their client settings. New names are not offered for login until their strategy has been registered.
+- Provider lists omit entries with missing required credentials, including entries returned by YAML fallback.
 - Providers can be managed through the admin UI at `/admin/sso_providers`
 
 When disabled (default):
 - Providers are loaded from `config/auth.yml`
 - Changes require a server restart
+- In production, YAML is the default unless `AUTH_PROVIDERS_SOURCE=db` is explicitly set
 
 ### 6.2 Admin UI for SSO providers
 
@@ -471,7 +476,68 @@ When adding an OIDC provider, Sure validates the `.well-known/openid-configurati
 - Ensure the issuer URL is correct and accessible
 - Check firewall rules allow outbound HTTPS to the issuer
 - Verify the issuer returns valid JSON with an `issuer` field
-- For self-signed certificates, you may need to configure SSL verification
+- For self-signed certificates, configure SSL verification (see below)
+
+### Self-signed certificate support
+
+If your identity provider uses self-signed certificates or certificates from an internal CA, configure the following environment variables:
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `SSL_CA_FILE` | Path to custom CA certificate (PEM format) | Not set |
+| `SSL_VERIFY` | Enable/disable SSL verification | `true` |
+| `SSL_DEBUG` | Enable verbose SSL logging | `false` |
+
+**Option 1: Custom CA certificate (recommended)**
+
+Mount your CA certificate into the container and set `SSL_CA_FILE`:
+
+```yaml
+# docker-compose.yml
+services:
+  app:
+    environment:
+      SSL_CA_FILE: /certs/my-ca.crt
+    volumes:
+      - ./my-ca.crt:/certs/my-ca.crt:ro
+```
+
+The certificate file must:
+- Be in PEM format (starts with `-----BEGIN CERTIFICATE-----`)
+- Be readable by the application
+- Be the CA certificate that signed your server's SSL certificate
+
+**Option 2: Disable SSL verification (NOT recommended for production)**
+
+For testing only, you can disable SSL verification:
+
+```bash
+SSL_VERIFY=false
+```
+
+**Warning:** Disabling SSL verification removes protection against man-in-the-middle attacks. Only use this for development or testing environments.
+
+**Troubleshooting SSL issues**
+
+Enable debug logging to diagnose SSL certificate problems:
+
+```bash
+SSL_DEBUG=true
+```
+
+This will log detailed information about SSL connections, including:
+- Which CA file is being used
+- SSL verification mode
+- Detailed error messages with resolution hints
+
+Common error messages and solutions:
+
+| Error | Solution |
+|-------|----------|
+| `self-signed certificate` | Set `SSL_CA_FILE` to your CA certificate |
+| `certificate verify failed` | Ensure `SSL_CA_FILE` points to the correct CA |
+| `certificate has expired` | Renew the server's SSL certificate |
+| `unknown CA` | Add the issuing CA to `SSL_CA_FILE` |
 
 ### Rate limiting errors (429)
 
@@ -503,6 +569,36 @@ Each provider requires a callback URL configured in your identity provider:
 - OIDC identities store the issuer claim from the ID token
 - On subsequent logins, Sure verifies the issuer matches the configured provider
 - This prevents issuer impersonation attacks
+
+### Recover older identities without an issuer
+
+Check existing OIDC identities before deploying issuer-continuity enforcement.
+An identity with a blank `issuer` cannot establish which identity provider
+originally authenticated its account. Sure rejects automatic login for that
+identity instead of trusting the current provider name and subject alone.
+
+People with a local Sure password can complete the web relinking flow using
+that password. SSO-only accounts have no local password, and Sure intentionally
+blocks password reset for them. These accounts need an instance operator's
+help; there is no self-service recovery for this case. Mobile and desktop
+clients return `issuer_relink_required`.
+
+For an SSO-only account, the instance operator must:
+
+1. Independently verify ownership of the existing Sure account and its original
+   IdP identity using trusted historical or organizational identity records.
+   A matching email address, provider name, or subject from a replacement IdP
+   is insufficient.
+2. Use the Rails console to select the existing `OidcIdentity` by its row ID.
+   Confirm its `user_id`, `provider`, and `uid` against those verified records,
+   then set only its blank `issuer` to the confirmed original issuer URL.
+   Preserve the account and identity association, and record the recovery.
+3. Confirm that the enabled provider still uses that same trusted issuer, then
+   ask the person to restart SSO login. Existing MFA requirements still apply.
+
+Do not bulk-fill blank issuers from current provider configuration. If ownership
+or the original issuer cannot be established, leave the identity blocked while
+the instance operator resolves account recovery.
 
 ### Admin access
 
@@ -564,4 +660,4 @@ SSO-only users (no password) cannot unlink their last identity.
 
 ---
 
-For additional help, see the main [hosting documentation](../README.md) or open an issue on GitHub.
+For additional help, see the main [hosting documentation](../../README.md#hosting-sure) or open an issue on GitHub.

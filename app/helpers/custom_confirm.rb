@@ -1,16 +1,31 @@
 # The shape of data expected by `confirm_dialog_controller.js` to override the
-# default browser confirm API via Turbo.
+# default browser confirm API via Turbo. The dialog renders every field as text,
+# so record names can be interpolated as they are.
 class CustomConfirm
   class << self
+    # For a record's own name (an email, a tag, a connection): shown exactly as
+    # stored.
     def for_resource_deletion(resource_name, high_severity: false)
-      new(
-        destructive: true,
-        high_severity: high_severity,
-        title: "Delete #{resource_name.titleize}?",
-        body: "Are you sure you want to delete #{resource_name.downcase}? This is not reversible.",
-        btn_text: "Delete #{resource_name.titleize}"
-      )
+      deletion(resource_name, resource_name, high_severity:)
     end
+
+    # For a fixed English noun such as "rule": title case in the heading and
+    # button, lower case in the body. `titleize` / `downcase` are English-shaped;
+    # a locale that needs different casing can absorb it in its own string.
+    def for_noun_deletion(noun, high_severity: false)
+      deletion(noun.titleize, noun.downcase, high_severity:)
+    end
+
+    private
+      def deletion(heading_name, body_name, high_severity:)
+        new(
+          destructive: true,
+          high_severity: high_severity,
+          title: I18n.t("shared.custom_confirm.resource_deletion_title", resource: heading_name),
+          body: I18n.t("shared.custom_confirm.resource_deletion_body", resource: body_name),
+          btn_text: I18n.t("shared.custom_confirm.resource_deletion_btn_text", resource: heading_name)
+        )
+      end
   end
 
   def initialize(title: default_title, body: default_body, btn_text: default_btn_text, destructive: false, high_severity: false)
@@ -38,14 +53,14 @@ class CustomConfirm
     end
 
     def default_title
-      "Are you sure?"
+      I18n.t("shared.custom_confirm.default_title")
     end
 
     def default_body
-      "This is not reversible."
+      I18n.t("shared.custom_confirm.default_body")
     end
 
     def default_btn_text
-      "Confirm"
+      I18n.t("shared.custom_confirm.default_btn_text")
     end
 end

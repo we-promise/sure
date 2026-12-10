@@ -1,10 +1,13 @@
 class EnableBankingAccount < ApplicationRecord
-  include CurrencyNormalizable, Encryptable
+  include CurrencyNormalizable, Encryptable, IgnorableProviderAccount
 
   # Encrypt raw payloads if ActiveRecord encryption is configured
   if encryption_ready?
     encrypts :raw_payload
     encrypts :raw_transactions_payload
+    # Not deterministic: the IBAN is never looked up by value, so equal IBANs
+    # need not share a ciphertext.
+    encrypts :iban
   end
 
   belongs_to :enable_banking_item
@@ -16,6 +19,7 @@ class EnableBankingAccount < ApplicationRecord
 
   validates :name, :currency, presence: true
   validates :uid, presence: true, uniqueness: { scope: :enable_banking_item_id }
+  # account_id is not uniquely scoped: uid already enforces one-account-per-identifier per item
 
   # Helper to get account using account_providers system
   def current_account
@@ -61,41 +65,80 @@ class EnableBankingAccount < ApplicationRecord
     type_mappings[account_type.upcase] || account_type.titleize
   end
 
+  CASH_ACCOUNT_TYPE_MAP = {
+    "CACC" => { type: "Depository", subtype: "checking" },
+    "SVGS" => { type: "Depository", subtype: "savings" },
+    "CARD" => { type: "CreditCard", subtype: "credit_card" },
+    "CRCD" => { type: "CreditCard", subtype: "credit_card" },
+    "LOAN" => { type: "Loan",       subtype: nil },
+    "MORT" => { type: "Loan",       subtype: "mortgage" },
+    "ODFT" => { type: "Depository", subtype: "checking" },
+    "TRAN" => { type: "Depository", subtype: "checking" },
+    "SALA" => { type: "Depository", subtype: "checking" },
+    "MOMA" => { type: "Depository", subtype: "savings" },
+    "NREX" => { type: "Depository", subtype: "checking" },
+    "TAXE" => { type: "Depository", subtype: "checking" },
+    "TRAS" => { type: "Depository", subtype: "checking" },
+    "ONDP" => { type: "Depository", subtype: "savings" },
+    "CASH" => { type: "Depository", subtype: "checking" },
+    "OTHR" => nil
+  }.freeze
+
+  def suggested_account_type
+    CASH_ACCOUNT_TYPE_MAP[account_type&.upcase]&.dig(:type)
+  end
+
+  def suggested_subtype
+    CASH_ACCOUNT_TYPE_MAP[account_type&.upcase]&.dig(:subtype)
+  end
+
   def upsert_enable_banking_snapshot!(account_snapshot)
-    # Convert to symbol keys or handle both string and symbol keys
     snapshot = account_snapshot.with_indifferent_access
 
-    # Map Enable Banking field names to our field names
-    # Enable Banking API returns: { uid, iban, account_id: { iban }, currency, cash_account_type, ... }
-    # account_id can be a hash with iban, or an array of account identifiers
     raw_account_id = snapshot[:account_id]
     account_id_data = if raw_account_id.is_a?(Hash)
       raw_account_id
     elsif raw_account_id.is_a?(Array) && raw_account_id.first.is_a?(Hash)
-      # If it's an array of hashes, find the one with iban
       raw_account_id.find { |item| item[:iban].present? } || {}
     else
       {}
     end
 
+    credit_limit_amount = snapshot.dig(:credit_limit, :amount)
+
     update!(
-      current_balance: nil, # Balance fetched separately via /accounts/{uid}/balances
-      currency: parse_currency(snapshot[:currency]) || "EUR",
+      current_balance: nil,
+      # Preserve an established currency when the snapshot omits or mangles it
+      # (normalized, so blank/invalid stored values still fall through) —
+      # EUR only for records that never had a valid currency. Mirrors the
+      # equivalent Lunch Flow fix; PSD2 payloads usually carry currency, so
+      # this is parity/safety rather than an observed failure.
+      currency: parse_currency(snapshot[:currency]) || parse_currency(currency) || "EUR",
       name: build_account_name(snapshot),
-      # account_id stores the API UUID for fetching balances/transactions
       account_id: snapshot[:uid],
-      # uid is the stable identifier (identification_hash) for matching accounts across sessions
       uid: snapshot[:identification_hash] || snapshot[:uid],
       iban: account_id_data[:iban] || snapshot[:iban],
       account_type: snapshot[:cash_account_type] || snapshot[:account_type],
       account_status: "active",
       provider: "enable_banking",
+      product: snapshot[:product],
+      credit_limit: parse_decimal_safe(credit_limit_amount),
+      identification_hashes: snapshot[:identification_hashes] || [],
       institution_metadata: {
         name: enable_banking_item&.aspsp_name,
-        aspsp_name: enable_banking_item&.aspsp_name
+        aspsp_name: enable_banking_item&.aspsp_name,
+        bic: snapshot.dig(:account_servicer, :bic_fi),
+        servicer_name: snapshot.dig(:account_servicer, :name)
       }.compact,
       raw_payload: account_snapshot
     )
+  end
+
+  # Keeps the session-scoped identifiers current without storing anything else,
+  # so an ignored account can still sync once the user links it.
+  def refresh_session_identifiers!(account_snapshot)
+    snapshot = account_snapshot.with_indifferent_access
+    update!(account_id: snapshot[:uid], identification_hashes: snapshot[:identification_hashes] || identification_hashes)
   end
 
   def upsert_enable_banking_transactions_snapshot!(transactions_snapshot)
@@ -106,7 +149,13 @@ class EnableBankingAccount < ApplicationRecord
     save!
   end
 
+  writes_unless_ignored :upsert_enable_banking_snapshot!, :upsert_enable_banking_transactions_snapshot!
+
   private
+
+    def ignored_snapshot_reset
+      { current_balance: nil, raw_payload: nil, raw_transactions_payload: nil }
+    end
 
     def build_account_name(snapshot)
       # Try to build a meaningful name from the account data
@@ -132,5 +181,12 @@ class EnableBankingAccount < ApplicationRecord
 
     def log_invalid_currency(currency_value)
       Rails.logger.warn("Invalid currency code '#{currency_value}' for EnableBanking account #{id}, defaulting to EUR")
+    end
+
+    def parse_decimal_safe(value)
+      return nil if value.blank?
+      BigDecimal(value.to_s)
+    rescue ArgumentError, TypeError
+      nil
     end
 end

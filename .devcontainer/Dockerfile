@@ -1,8 +1,12 @@
-ARG RUBY_VERSION=3.4.7
+ARG RUBY_VERSION=3.4.13
 FROM ruby:${RUBY_VERSION}-slim-bookworm
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# libvips42 supports ActiveStorage image variants through image_processing/ruby-vips
+# for existing profile/avatar images. AccountStatement.original_file only stores
+# PDF/CSV/XLSX originals, but the devcontainer needs this broader image stack.
+# poppler-utils provides pdftoppm, required for the PDF vision processing path.
 RUN apt-get update -qq \
   && apt-get -y install --no-install-recommends \
     apt-utils \
@@ -11,13 +15,15 @@ RUN apt-get update -qq \
     git \
     imagemagick \
     iproute2 \
+    libvips42 \
     libpq-dev \
     libyaml-dev \
     libyaml-0-2 \
     openssh-client \
     postgresql-client \
-    vim \
+    poppler-utils \
     procps \
+    vim \
   && rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 RUN gem install bundler foreman

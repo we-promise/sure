@@ -2,6 +2,39 @@
 
 class Api::V1::BaseController < ApplicationController
   include Doorkeeper::Rails::Helpers
+  include ApiUsageTracking
+
+  InvalidFilterError = Class.new(StandardError)
+
+  # A 422 with an endpoint's own documented error code (invalid_period...)
+  # in place of validation_failed.
+  class QueryError < StandardError
+    attr_reader :code
+
+    def initialize(code, message)
+      @code = code
+      super(message)
+    end
+  end
+
+  # Spellings the strict boolean filters accept (?excluded=true).
+  BOOLEAN_FILTER_VALUES = {
+    "true" => true,
+    "1" => true,
+    "false" => false,
+    "0" => false
+  }.freeze
+
+  # Digits a decimal filter may have once written out in full (1e19 has 20),
+  # as ActiveRecord writes it to build the SQL: 1e100000000 would be a 100 MB
+  # string. entries.amount holds 19.
+  DECIMAL_FILTER_MAX_DIGITS = 20
+
+  class << self
+    def valid_uuid?(value)
+      UuidFormat.valid?(value)
+    end
+  end
 
   # Skip regular session-based authentication for API
   skip_authentication
@@ -16,10 +49,9 @@ class Api::V1::BaseController < ApplicationController
   before_action :force_json_format
   # Use our custom authentication that supports both OAuth and API keys
   before_action :authenticate_request!
+  localize_after_authentication
   before_action :check_api_key_rate_limit
   before_action :log_api_access
-
-
 
   # Override Doorkeeper's default behavior to return JSON instead of redirecting
   def doorkeeper_unauthorized_render_options(error: nil)
@@ -30,6 +62,8 @@ class Api::V1::BaseController < ApplicationController
   rescue_from ActiveRecord::RecordNotFound, with: :handle_not_found
   rescue_from Doorkeeper::Errors::DoorkeeperError, with: :handle_unauthorized
   rescue_from ActionController::ParameterMissing, with: :handle_bad_request
+  rescue_from InvalidFilterError, with: :handle_invalid_filter
+  rescue_from QueryError, with: :handle_query_error
 
   private
 
@@ -52,11 +86,14 @@ class Api::V1::BaseController < ApplicationController
       # Manually verify the token (bypassing doorkeeper_authorize! which had scope issues)
       token_string = request.authorization&.split(" ")&.last
       access_token = Doorkeeper::AccessToken.by_token(token_string)
+      # Presenting a refreshed token proves the client received it, so the
+      # refresh token it replaced is retired, as doorkeeper_authorize! would.
+      access_token&.revoke_previous_refresh_token!
 
       # Check token validity and scope (read_write includes read access)
       has_sufficient_scope = access_token&.scopes&.include?("read") || access_token&.scopes&.include?("read_write")
 
-      unless access_token && !access_token.expired? && has_sufficient_scope
+      unless access_token&.accessible? && has_sufficient_scope
         render_json({ error: "unauthorized", message: "Access token is invalid, expired, or missing required scope" }, status: :unauthorized)
         return false
       end
@@ -71,6 +108,11 @@ class Api::V1::BaseController < ApplicationController
         unless @current_user
           Rails.logger.warn "API OAuth Token Invalid: Access token resource_owner_id #{doorkeeper_token.resource_owner_id} does not exist"
           render_json({ error: "unauthorized", message: "Access token is invalid - user not found" }, status: :unauthorized)
+          return false
+        end
+
+        unless @current_user.active?
+          render_json({ error: "unauthorized", message: "Account has been deactivated" }, status: :unauthorized)
           return false
         end
       else
@@ -96,6 +138,11 @@ class Api::V1::BaseController < ApplicationController
       return false unless @api_key && @api_key.active?
 
       @current_user = @api_key.user
+      unless @current_user.active?
+        render_json({ error: "unauthorized", message: "Account has been deactivated" }, status: :unauthorized)
+        return false
+      end
+
       @api_key.update_last_used!
       @authentication_method = :api_key
       @rate_limiter = ApiRateLimiter.limit(@api_key)
@@ -194,9 +241,74 @@ class Api::V1::BaseController < ApplicationController
       true
     end
 
+    def ensure_read_scope
+      authorize_scope!(:read)
+    end
+
+    # Guests are read-only by design, so API credentials they hold must not
+    # change family-wide configuration either.
+    def reject_guest_writes!
+      return true unless current_resource_owner&.guest?
+
+      render_json({ error: "forbidden", message: "Guests cannot modify family configuration" }, status: :forbidden)
+      false
+    end
+
+    # Account-level authorization for API writes. The token scope says what the
+    # KEY may do; this says what its owner may do to this account, which
+    # `Account.accessible_by` does not (it admits read-only shares). Renders a
+    # 403 { error: "forbidden", message: } and returns false when the owner of
+    # the credentials lacks `level` (:write, :annotate or :owner, see
+    # AccountPolicy#permits?); returns true otherwise. A visible-but-not-writable
+    # account is a 403, never a 404: the caller can already read it.
+    #
+    # `resource:` names the record being changed ("transaction", "trade") and
+    # yields "You do not have permission to delete|change this <resource>",
+    # choosing the verb from the action, so pass it only from update and
+    # destroy on an existing record. Without it the message is the
+    # account-level "You do not have write access to this account".
+    def require_api_account_permission!(account, level = :write, resource: nil)
+      return true if AccountPolicy.new(current_resource_owner, account).permits?(level)
+
+      message = if resource
+        "You do not have permission to #{action_name == 'destroy' ? 'delete' : 'change'} this #{resource}"
+      else
+        "You do not have write access to this account"
+      end
+
+      render_json({ error: "forbidden", message: message }, status: :forbidden)
+      false
+    end
+
     # Consistent JSON response method
     def render_json(data, status: :ok)
       render json: data, status: status
+    end
+
+    def valid_uuid?(value)
+      self.class.valid_uuid?(value)
+    end
+
+    def safe_page_param
+      page = params[:page].to_i
+      page > 0 ? page : 1
+    end
+
+    def safe_per_page_param
+      per_page = params[:per_page].to_i
+      case per_page
+      when 1..100   then per_page
+      when (101..)  then 100
+      else               25
+      end
+    end
+
+    def render_validation_error(message, errors = [ message ])
+      render_json({
+        error: "validation_failed",
+        message: message,
+        errors: errors
+      }, status: :unprocessable_entity)
     end
 
     # Error handlers
@@ -213,6 +325,123 @@ class Api::V1::BaseController < ApplicationController
     def handle_bad_request(exception)
       Rails.logger.warn "API Bad Request: #{exception.message}"
       render_json({ error: "bad_request", message: "Required parameters are missing or invalid" }, status: :bad_request)
+    end
+
+    def handle_invalid_filter(exception)
+      render_validation_error(exception.message)
+    end
+
+    def handle_query_error(exception)
+      render_json({ error: exception.code, message: exception.message }, status: :unprocessable_entity)
+    end
+
+    # Runs typed readers for an endpoint that documents its own error codes:
+    # an invalid value raises QueryError(code, message).
+    def reading_as(code, message)
+      yield
+    rescue InvalidFilterError
+      raise QueryError.new(code, message)
+    end
+
+    # A strict YYYY-MM-DD date, or nil when the value is missing or invalid.
+    def parse_date(value)
+      return unless value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+      date = Date.iso8601(value)
+      date if date.year.positive?
+    rescue Date::Error
+      nil
+    end
+
+    # A finite decimal, or nil for anything else. String#to_d would read "abc"
+    # as 0 and "12abc" as 12. exception: false does not cover a NUL byte.
+    def parse_decimal(raw)
+      value = BigDecimal(raw.to_s.strip, exception: false)
+      value if value&.finite?
+    rescue ArgumentError
+      nil
+    end
+
+    # Typed filter readers. Each returns nil when the key is absent or null (a
+    # JSON null, or a bare `?key`) and the typed value when it is valid;
+    # anything else raises InvalidFilterError, which renders a 422. A key that
+    # has a value must be valid, so `key=` is a 422 too (string_filter_param
+    # alone reads a blank value as absent).
+    # Actions with a catch-all `rescue` must call them from a before_action so
+    # the 422 is not swallowed into a 500.
+
+    # `within:` reads a key nested in a body object (transaction[user_modified]).
+    def boolean_filter_param(key, within: nil)
+      read_filter(key, "must be true or false", within:) { |raw| BOOLEAN_FILTER_VALUES[raw.downcase] }
+    end
+
+    # The other ISO 8601 forms (20240105, 2024-W01-1, 2024-01, timestamps) are
+    # refused, so the message names the one format accepted.
+    def date_filter_param(key)
+      read_filter(key, "must be a date in YYYY-MM-DD format") { |raw| parse_date(raw) }
+    end
+
+    def time_filter_param(key)
+      read_filter(key, "must be an ISO 8601 timestamp") do |raw|
+        Time.iso8601(raw)
+      rescue ArgumentError
+        nil
+      end
+    end
+
+    def decimal_filter_param(key)
+      read_filter(key, "must be a number of at most #{DECIMAL_FILTER_MAX_DIGITS} digits") do |raw|
+        value = parse_decimal(raw)
+        value if value && value.precision <= DECIMAL_FILTER_MAX_DIGITS
+      end
+    end
+
+    def uuid_filter_param(key)
+      read_filter(key, "must be a valid UUID") { |raw| raw if valid_uuid?(raw) }
+    end
+
+    # key[]=a&key[]=b, or a single key=a. A bare `?key[]` reaches params as []
+    # (Rails' deep_munge), so an empty list is absent like a bare `?key`.
+    def uuid_list_filter_param(key)
+      return if params[key].nil? || params[key] == []
+
+      values = Array.wrap(params[key]).map { |raw| scalar_filter_value(raw) }
+      return values if values.any? && values.all? { |value| valid_uuid?(value) }
+
+      raise InvalidFilterError, "#{key} must be a list of valid UUIDs"
+    end
+
+    # ignore_case: true keeps an endpoint that read its enum in any case doing so.
+    def enum_filter_param(key, allowed, ignore_case: false)
+      read_filter(key, "must be one of: #{allowed.join(', ')}") do |raw|
+        raw = raw.downcase if ignore_case
+        raw if allowed.include?(raw)
+      end
+    end
+
+    def string_filter_param(key)
+      read_filter(key, "must be a string", &:itself).presence
+    end
+
+    # Yields the stripped scalar value of a non-null key (in params, or in the
+    # params[within] object) and returns what the block makes of it; raises
+    # "KEY <message>" when the value is not a scalar or the block returns nil.
+    def read_filter(key, message, within: nil)
+      source = within ? params[within] : params
+      return unless source.is_a?(ActionController::Parameters) && !source[key].nil?
+
+      raw = scalar_filter_value(source[key])
+      value = yield raw unless raw.nil?
+      raise InvalidFilterError, "#{key} #{message}" if value.nil?
+
+      value
+    end
+
+    # A query-string or JSON scalar as a stripped string; nil for arrays and
+    # hashes.
+    def scalar_filter_value(raw)
+      case raw
+      when String, Numeric, true, false then raw.to_s.strip
+      end
     end
 
     # Log API access for monitoring and debugging
@@ -251,23 +480,15 @@ class Api::V1::BaseController < ApplicationController
 
     # Set up Current context for API requests since we don't use session-based auth
     def setup_current_context_for_api
-      # For API requests, we need to create a minimal session-like object
-      # or find/create an actual session for this user to make Current.user work
-      if @current_user
-        # Try to find an existing session for this user, or create a temporary one
-        session = @current_user.sessions.first
-        if session
-          Current.session = session
-        else
-          # Create a temporary session for this API request
-          # This won't be persisted but will allow Current.user to work
-          session = @current_user.sessions.build(
-            user_agent: request.user_agent,
-            ip_address: request.ip
-          )
-          Current.session = session
-        end
-      end
+      return unless @current_user
+
+      # Build a fresh unsaved session so API requests never reuse an existing
+      # web session that may already carry impersonation state.
+      Current.session = @current_user.sessions.build(
+        user_agent: request.user_agent,
+        ip_address: request.ip
+      )
+      Current.session.active_impersonator_session = nil
     end
 
     # Check if AI features are enabled for the current user

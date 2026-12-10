@@ -1,12 +1,14 @@
 class Settings::ProvidersController < ApplicationController
-  layout "settings"
+  layout -> { turbo_frame_request? ? "turbo_rails/frame" : "settings" }
 
-  before_action :ensure_admin, only: [ :show, :update ]
+  before_action :ensure_admin, only: [ :show, :update, :sync_all, :sync, :connect_form ]
+  before_action :ensure_instance_settings_manager, only: :update
+  before_action :set_encryption_warning_context, only: [ :show, :connect_form ]
 
   def show
     @breadcrumbs = [
-      [ "Home", root_path ],
-      [ "Sync Providers", nil ]
+      [ t("breadcrumbs.home"), root_path ],
+      [ t("breadcrumbs.bank_sync"), nil ]
     ]
 
     prepare_show_context
@@ -66,15 +68,78 @@ class Settings::ProvidersController < ApplicationController
       # Reload provider configurations if needed
       reload_provider_configs(updated_fields)
 
-      redirect_to settings_providers_path, notice: "Provider settings updated successfully"
+      redirect_to settings_providers_path, notice: t(".updated_successfully")
     else
-      redirect_to settings_providers_path, notice: "No changes were made"
+      redirect_to settings_providers_path, notice: t(".no_changes")
     end
   rescue => error
-    Rails.logger.error("Failed to update provider settings: #{error.message}")
-    flash.now[:alert] = "Failed to update provider settings: #{error.message}"
+    Rails.logger.error("Failed to update provider settings: #{error.class} - #{error.message}")
+    flash.now[:alert] = "Failed to update provider settings. Please try again."
     prepare_show_context
     render :show, status: :unprocessable_entity
+  end
+
+  def sync_all
+    family = Current.family
+    now = Time.current
+
+    updated_count = Family
+      .where(id: family.id)
+      .where("last_sync_all_attempted_at IS NULL OR last_sync_all_attempted_at <= ?", 30.seconds.ago)
+      .update_all(last_sync_all_attempted_at: now, updated_at: now)
+
+    if updated_count.zero?
+      return redirect_to settings_providers_path, notice: t("settings.providers.sync_all_recently")
+    end
+
+    SyncAllProvidersJob.perform_later(family.id)
+    redirect_to settings_providers_path, notice: t("settings.providers.sync_all_in_progress")
+  end
+
+  def sync
+    provider_key  = params[:provider_key]
+    # Not PANEL_SYNCABLE_TYPES[provider_key]: Brakeman reads that as the param
+    # choosing the class to constantize.
+    _key, syncable_type = PANEL_SYNCABLE_TYPES.find { |key, _type| key == provider_key }
+    return redirect_to settings_providers_path unless syncable_type
+
+    items = syncable_type.constantize.where(family: Current.family).syncable
+    scheduled = items.reject(&:syncing?)
+    scheduled.each(&:sync_later)
+
+    notice_key = scheduled.any? ? "settings.providers.sync_provider_in_progress" : "settings.providers.sync_provider_no_items"
+    redirect_to settings_providers_path, notice: t(notice_key)
+  end
+
+  def connect_form
+    provider_key = params[:provider_key]
+
+    # Not FAMILY_PANELS_BY_KEY[provider_key]: Brakeman reads that as the param
+    # choosing the partial to render.
+    panel = FAMILY_PANELS.find { |p| p[:key] == provider_key }
+    if panel
+      @panel_key     = panel[:key]
+      @panel_partial = panel[:partial]
+      @panel_title   = panel[:title]
+      load_provider_items(provider_key)
+      return render :connect_form
+    end
+
+    Provider::Factory.ensure_adapters_loaded
+    config = Provider::ConfigurationRegistry.all.find { |c| c.provider_key.to_s == provider_key }
+    if config
+      unless Current.user.manages_instance_settings?
+        return redirect_to settings_providers_path, alert: t("settings.providers.not_authorized")
+      end
+
+      @panel_title           = Provider::Metadata.for(provider_key)[:name] || provider_key.titleize
+      @provider_configuration = config
+      return render :connect_form
+    end
+
+    redirect_to settings_providers_path, alert: t("settings.providers.not_found")
+  rescue ActiveRecord::Encryption::Errors::Configuration
+    redirect_to settings_providers_path, alert: t("settings.providers.encryption_error.title")
   end
 
   private
@@ -93,7 +158,25 @@ class Settings::ProvidersController < ApplicationController
     end
 
     def ensure_admin
-      redirect_to settings_providers_path, alert: "Not authorized" unless Current.user.admin?
+      return if Current.user.admin?
+
+      redirect_to root_path, alert: t("settings.providers.not_authorized")
+    end
+
+    # Registry-driven configurations (e.g. Plaid) are stored in the global
+    # Setting and apply to every family on the instance.
+    def ensure_instance_settings_manager
+      return if Current.user.manages_instance_settings?
+
+      redirect_to settings_providers_path, alert: t("settings.providers.not_authorized")
+    end
+
+    def set_encryption_warning_context
+      self_hosted = Rails.configuration.app_mode.self_hosted?
+      @provider_setup_encryption_warning = self_hosted && !ActiveRecordEncryptionConfig.ready?
+      @provider_setup_compromised_secret_warning = self_hosted && !@provider_setup_encryption_warning &&
+        !ActiveRecordEncryptionConfig.explicitly_configured? &&
+        ActiveRecordEncryptionConfig.using_known_compromised_secret_key_base?
     end
 
     # Reload provider configurations after settings update
@@ -119,26 +202,145 @@ class Settings::ProvidersController < ApplicationController
       end
     end
 
+    # Family-scoped panels — provider connections are managed through their own
+    # models (SimplefinItem, LunchflowItem, etc.) rather than global settings, so
+    # they need custom UI per-provider for connection management, status display,
+    # and sync actions. Each comes from its adapter's declares_connection panel:.
+    # The configuration registry excludes them (see prepare_show_context).
+    FAMILY_PANELS = Provider::Factory.panel_declarations.freeze
+
+    FAMILY_PANEL_KEYS = FAMILY_PANELS.map { |p| p[:key] }.freeze
+    FAMILY_PANELS_BY_KEY = FAMILY_PANELS.index_by { |p| p[:key] }.freeze
+
+    # The connection each panel's adapter declares.
+    PANEL_CONNECTIONS = Provider::Factory.connection_declarations
+      .select { |declaration| FAMILY_PANEL_KEYS.include?(declaration[:key]) }
+      .freeze
+
+    # Maps panel key → ActiveRecord model name for sync health queries.
+    PANEL_SYNCABLE_TYPES = PANEL_CONNECTIONS.to_h { |declaration| [ declaration[:key], declaration[:type] ] }.freeze
+
+    def load_provider_items(provider_key)
+      connection = PANEL_CONNECTIONS.find { |declaration| declaration[:key] == provider_key }
+      load_items(connection, :settings_panel) if connection
+    end
+
+    # Sets @<key>_items to the family's items, loaded with the connection's query
+    # for `list`.
+    def load_items(connection, list)
+      items = Current.family.public_send(connection[:association])
+      instance_variable_set(:"@#{connection[:key]}_items", connection[:lists].fetch(list).call(items))
+    end
+
     # Prepares instance vars needed by the show view and partials
     def prepare_show_context
-      # Load all provider configurations (exclude SimpleFin and Lunchflow, which have their own family-specific panels below)
+      # Load all provider configurations (exclude family-scoped panels, which have their own UI below).
+      # They edit instance-wide credentials, so only those who may change them see them.
       Provider::Factory.ensure_adapters_loaded
       @provider_configurations = Provider::ConfigurationRegistry.all.reject do |config|
-        config.provider_key.to_s.casecmp("simplefin").zero? || config.provider_key.to_s.casecmp("lunchflow").zero? || \
-        config.provider_key.to_s.casecmp("enable_banking").zero? || \
-        config.provider_key.to_s.casecmp("coinstats").zero? || \
-        config.provider_key.to_s.casecmp("mercury").zero? || \
-        config.provider_key.to_s.casecmp("coinbase").zero? || \
-        config.provider_key.to_s.casecmp("snaptrade").zero?
+        FAMILY_PANEL_KEYS.any? { |key| config.provider_key.to_s.casecmp(key).zero? }
+      end
+      @provider_configurations = [] unless Current.user.manages_instance_settings?
+
+      PANEL_CONNECTIONS.each { |connection| load_items(connection, :settings_page) }
+
+      # Wallet uploads are managed on iOS. Only expose linked accounts the
+      # current admin can access, including connections that need repair.
+      accessible_account_ids = Current.family.accounts.accessible_by(Current.user).pluck(:id).to_set
+      @financekit_connections = Current.family.financekit_items.where(status: %w[active repair_required])
+        .ordered.includes(:accounts).filter_map do |item|
+          accounts = item.accounts.select { |account| accessible_account_ids.include?(account.id) && !account.pending_deletion? }
+          { item: item, accounts: accounts } if accounts.any?
+        end
+
+      @provider_sync_health = compute_provider_sync_health(family_panel_items)
+
+      entries = build_provider_entries
+
+      @connected        = entries.select { |e| e[:summary][:status] == :ok }
+      @needs_attention  = entries.select { |e| [ :warn, :err ].include?(e[:summary][:status]) }
+      @available        = entries.select { |e| e[:summary][:status] == :off }
+      @can_sync_all = (@connected + @needs_attention).any? { |entry| entry[:sync_supported] != false }
+
+      @health = view_context.provider_health_strip(connected: @connected, needs_attention: @needs_attention)
+    end
+
+    # Maps each declared family panel key to the items prepare_show_context loaded
+    # for it, for compute_provider_sync_health.
+    def family_panel_items
+      FAMILY_PANEL_KEYS.index_with { |key| instance_variable_get(:"@#{key}_items") }
+    end
+
+    # Returns a hash mapping provider key → { error:, last_synced_at:, stale: }
+    # by querying the latest sync per item for each family panel provider.
+    def compute_provider_sync_health(items_map)
+      PANEL_SYNCABLE_TYPES.each_with_object({}) do |(key, syncable_type), health|
+        ids = items_map[key]&.map(&:id)&.compact
+        next if ids.blank?
+
+        health[key] = sync_health_for(syncable_type, ids)
+      end
+    end
+
+    # Determines error/stale status and last successful sync time for a set of items.
+    def sync_health_for(syncable_type, item_ids)
+      # Use window function to get the single latest sync per item (same pattern as ProviderConnectionStatus)
+      ranked_subq = Sync
+        .where(syncable_type: syncable_type, syncable_id: item_ids)
+        .select("syncs.*, ROW_NUMBER() OVER (PARTITION BY syncable_id ORDER BY created_at DESC, id DESC) AS sync_rank")
+
+      latest_per_item = Sync.from(ranked_subq, :syncs).where("sync_rank = 1").to_a
+
+      has_error = latest_per_item.any? { |s| s.failed? || s.stale? }
+
+      last_synced = Sync
+        .where(syncable_type: syncable_type, syncable_id: item_ids, status: "completed")
+        .maximum(:completed_at)
+
+      stale = !has_error && last_synced.present? && last_synced < 24.hours.ago
+
+      { error: has_error, last_synced_at: last_synced, stale: stale }
+    end
+
+    # Builds a unified list of provider entries (registry-driven configurations
+    # and hardcoded family panels) with pre-computed status, sorted
+    # alphabetically by display title. Each entry carries enough data for the
+    # view to render either a provider_form or a family panel partial.
+    def build_provider_entries
+      configuration_entries = @provider_configurations.map do |config|
+        meta = Provider::Metadata.for(config.provider_key)
+        {
+          provider_key: config.provider_key.to_s,
+          title: meta[:name] || config.provider_key.to_s.titleize,
+          configuration: config,
+          maturity: meta[:maturity],
+          summary: view_context.provider_summary(config.provider_key)
+        }
       end
 
-      # Providers page only needs to know whether any SimpleFin/Lunchflow connections exist with valid credentials
-      @simplefin_items = Current.family.simplefin_items.where.not(access_url: [ nil, "" ]).ordered.select(:id)
-      @lunchflow_items = Current.family.lunchflow_items.where.not(api_key: [ nil, "" ]).ordered.select(:id)
-      @enable_banking_items = Current.family.enable_banking_items.ordered # Enable Banking panel needs session info for status display
-      @coinstats_items = Current.family.coinstats_items.ordered # CoinStats panel needs account info for status display
-      @mercury_items = Current.family.mercury_items.ordered.select(:id)
-      @coinbase_items = Current.family.coinbase_items.ordered # Coinbase panel needs name and sync info for status display
-      @snaptrade_items = Current.family.snaptrade_items.includes(:snaptrade_accounts).ordered
+      family_entries = FAMILY_PANELS.map do |panel|
+        {
+          provider_key: panel[:key],
+          title: panel[:title],
+          turbo_id: panel[:turbo_id],
+          partial: panel[:partial],
+          auto_open_param: panel[:auto_open],
+          maturity: Provider::Metadata.for(panel[:key])[:maturity],
+          summary: view_context.provider_summary(panel[:key])
+        }
+      end
+
+      wallet_entry = {
+        provider_key: "financekit", title: Provider::Metadata.for(:financekit)[:name],
+        turbo_id: "financekit", partial: "financekit_panel", maturity: :beta,
+        external_link: {
+          text: t("settings.providers.financekit.app_store"), href: nil,
+          tooltip: t("settings.providers.financekit.coming_soon")
+        },
+        sync_supported: false,
+        summary: view_context.financekit_provider_summary(@financekit_connections)
+      }
+
+      (configuration_entries + family_entries + [ wallet_entry ]).sort_by { |entry| entry[:title].downcase }
     end
 end

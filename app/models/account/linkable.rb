@@ -8,6 +8,17 @@ module Account::Linkable
     # Legacy provider associations - kept for backward compatibility during migration
     belongs_to :plaid_account, optional: true
     belongs_to :simplefin_account, optional: true
+
+    # SQL-level mirror of `linked?`. Use this for set-based checks (e.g. bulk
+    # `EXISTS`) so both definitions stay in sync. If `linked?` adds a new
+    # provider source, update this scope too.
+    scope :linked, -> {
+      left_outer_joins(:account_providers)
+        .where(
+          "account_providers.id IS NOT NULL OR accounts.plaid_account_id IS NOT NULL OR accounts.simplefin_account_id IS NOT NULL"
+        )
+        .distinct
+    }
   end
 
   # A "linked" account gets transaction and balance data from a third party like Plaid or SimpleFin
@@ -41,6 +52,11 @@ module Account::Linkable
     account_provider&.adapter
   end
 
+  # Returns the raw provider account record (e.g. EnableBankingAccount) for a specific provider type
+  def provider_account_for(provider_type)
+    account_providers.find_by(provider_type: provider_type)&.provider
+  end
+
   # Convenience method to get the provider name
   def provider_name
     # Try new system first
@@ -53,9 +69,23 @@ module Account::Linkable
     nil
   end
 
-  # Check if account is linked to a specific provider
+  # Check if account is linked to a specific provider (or any of several).
+  # Uses the in-memory association when it has been preloaded so list views
+  # (e.g. /accounts) don't issue one EXISTS query per rendered account.
   def linked_to?(provider_type)
-    account_providers.exists?(provider_type: provider_type)
+    linked_to_any_provider_type?(provider_type)
+  end
+
+  # Whether this account's provider applies the category matcher to imported
+  # transactions, and therefore honors `enable_category_matcher`. Add a provider
+  # here only once its entry processor checks the toggle; listing one that
+  # ignores it shows the user a switch that does nothing.
+  CATEGORY_MATCHER_PROVIDER_TYPES = %w[PlaidAccount UpAccount MonobankAccount RedbarkAccount].freeze
+
+  def supports_category_matcher?
+    return true if plaid_account.present?
+
+    linked_to_any_provider_type?(CATEGORY_MATCHER_PROVIDER_TYPES)
   end
 
   # Check if holdings can be deleted
@@ -66,4 +96,14 @@ module Account::Linkable
 
     providers.all?(&:can_delete_holdings?)
   end
+
+  private
+    def linked_to_any_provider_type?(provider_types)
+      if account_providers.loaded?
+        types = Array(provider_types).map(&:to_s)
+        account_providers.any? { |account_provider| types.include?(account_provider.provider_type) }
+      else
+        account_providers.exists?(provider_type: provider_types)
+      end
+    end
 end

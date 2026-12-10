@@ -5,7 +5,10 @@ class AccountImport < Import
     transaction do
       rows.each do |row|
         mapping = mappings.account_types.find_by(key: row.entity_type)
-        accountable_class = mapping.value.constantize
+        # The mapping value is user-supplied, so resolve it through the
+        # Accountable allow-list rather than constantize (CWE-470).
+        accountable_class = Accountable.from_type(mapping&.value)
+        raise ArgumentError, "Unsupported account type: #{mapping&.value.inspect}" unless accountable_class
 
         account = family.accounts.build(
           name: row.name,
@@ -59,11 +62,11 @@ class AccountImport < Import
   end
 
   def csv_template
-    template = <<-CSV
+    template = <<~CSV
       Account type*,Name*,Balance*,Currency,Balance Date
-      Checking,Main Checking Account,1000.00,USD,01/01/2024
-      Savings,Emergency Fund,5000.00,USD,01/15/2024
-      Credit Card,Rewards Card,-500.00,USD,02/01/2024
+      Checking,Main Checking Account,1000.00,USD,2024-01-01
+      Savings,Emergency Fund,5000.00,USD,2024-01-15
+      Credit Card,Rewards Card,-500.00,USD,2024-02-01
     CSV
 
     CSV.parse(template, headers: true)

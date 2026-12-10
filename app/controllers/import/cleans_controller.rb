@@ -1,12 +1,16 @@
 class Import::CleansController < ApplicationController
+  include ViewableImports
   layout "imports"
 
   before_action :set_import
 
   def show
-    redirect_to import_configuration_path(@import), alert: "Please configure your import before proceeding." unless @import.configured?
+    unless @import.configured?
+      redirect_path = @import.is_a?(PdfImport) ? import_path(@import) : import_configuration_path(@import)
+      return redirect_to redirect_path, alert: t(".not_configured")
+    end
 
-    rows = @import.rows.ordered
+    rows = @import.rows_ordered
 
     if params[:view] == "errors"
       rows = rows.reject { |row| row.valid? }
@@ -17,6 +21,6 @@ class Import::CleansController < ApplicationController
 
   private
     def set_import
-      @import = Current.family.imports.find(params[:import_id])
+      @import = viewable_imports.find(params[:import_id])
     end
 end

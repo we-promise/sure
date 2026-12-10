@@ -1,11 +1,103 @@
 require "test_helper"
 
 class TradesControllerTest < ActionDispatch::IntegrationTest
-  include EntryableResourceInterfaceTest
+  include EntryableResourceInterfaceTest, EntriesTestHelper
+  include GoalPledgeTestHelper
 
   setup do
     sign_in @user = users(:family_admin)
     @entry = entries(:trade)
+  end
+
+  # The header used to read the amount's sign and call every trade a buy or a
+  # sell, so an inbound transfer — Questrade journals one, and so do the
+  # self-custody wallets — was shown as a purchase it never was.
+  test "the header calls a labelled trade what it is, not a buy or a sell" do
+    @entry.trade.update!(investment_activity_label: "Transfer")
+
+    get trade_url(@entry)
+
+    assert_response :success
+    # Scoped to the header's own line: "Buy" also appears in the quick-edit
+    # picker further down the page.
+    assert_select "span.text-secondary.text-sm", text: I18n.t("trades.header.transfer")
+    assert_select "span.text-secondary.text-sm", text: I18n.t("trades.header.buy"), count: 0
+  end
+
+  # A quote in the listing's currency was shown and netted against the trade's
+  # price as if both were in the trade's currency. 10 bought at 180 EUR, quoted
+  # at 200 USD, USD->EUR 0.9: the position is worth what it cost.
+  test "the header converts a quote in another currency to the trade's" do
+    @entry.update!(amount: 1800, currency: "EUR")
+    @entry.trade.update!(qty: 10, price: 180, fee: 0, currency: "EUR")
+    Security.any_instance.stubs(:current_price).returns(Money.new(200, "USD"))
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+
+    get trade_url(@entry)
+
+    assert_response :success
+    assert_select "dd", text: /#{Regexp.escape(Money.new(180, "EUR").format)}\s*\(#{Regexp.escape(Money.new(200, "USD").format)}\)/
+    assert_select "dd p", text: I18n.t("shared.trend_change.no_change")
+  end
+
+  test "the German header localizes supported provider activity labels" do
+    @user.update!(locale: "de")
+
+    translations = {
+      "Buy" => "Kaufen",
+      "Contribution" => "Einlage",
+      "Dividend" => "Dividende",
+      "Exchange" => "Umtausch",
+      "Fee" => "Gebühr",
+      "Interest" => "Zinsen",
+      "Other" => "Sonstige",
+      "Reinvestment" => "Reinvestition",
+      "Sell" => "Verkaufen",
+      "Sweep In" => "Sweep In",
+      "Sweep Out" => "Sweep Out",
+      "Transfer" => "Überweisung",
+      "Withdrawal" => "Entnahme"
+    }
+
+    assert_equal Trade::ACTIVITY_LABELS.sort, translations.keys.sort
+
+    translations.each do |activity_label, translation|
+      key = activity_label.parameterize(separator: "_")
+
+      assert_equal translation,
+                   I18n.t("trades.header.#{key}", locale: :de, fallback: false, default: nil)
+
+      @entry.trade.update!(investment_activity_label: activity_label)
+
+      get trade_url(@entry)
+
+      assert_response :success
+      assert_select "span.text-secondary.text-sm", text: translation
+    end
+  end
+
+  test "an unlabelled trade still reads from the amount" do
+    @entry.trade.update!(investment_activity_label: nil)
+
+    get trade_url(@entry)
+
+    assert_response :success
+    expected = @entry.amount.positive? ? I18n.t("trades.header.buy") : I18n.t("trades.header.sell")
+    assert_select "span.text-secondary.text-sm", text: expected
+  end
+
+  # A label this view has no wording for must not blank the line out.
+  test "an unknown label falls back rather than rendering nothing" do
+    @entry.trade.update!(investment_activity_label: "Sweep In")
+    I18n.backend.store_translations(:en, trades: { header: { sweep_in: nil } })
+
+    get trade_url(@entry)
+
+    assert_response :success
+    expected = @entry.amount.positive? ? I18n.t("trades.header.buy") : I18n.t("trades.header.sell")
+    assert_select "span.text-secondary.text-sm", text: expected
+  ensure
+    I18n.reload!
   end
 
   test "updates trade entry" do
@@ -53,6 +145,66 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to @entry.account
   end
 
+  # A deposit or withdrawal books an entry on the other account too, so that
+  # account needs write permission, not just the investment account.
+  test "a withdrawal cannot book into an account the member may only read" do
+    sign_in_as_member_with_writable_investment
+
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      post trades_url(account_id: @investment.id), params: {
+        model: { type: "withdrawal", date: Date.current, amount: 10, currency: "USD", transfer_account_id: accounts(:credit_card).id }
+      }
+    end
+
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
+
+  test "a deposit cannot draw from another member's private account" do
+    sign_in_as_member_with_writable_investment
+
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      post trades_url(account_id: @investment.id), params: {
+        model: { type: "deposit", date: Date.current, amount: 10, currency: "USD", transfer_account_id: accounts(:connected).id }
+      }
+    end
+
+    assert_response :not_found
+  end
+
+  test "a member can still book a withdrawal into an account shared with full control" do
+    sign_in_as_member_with_writable_investment
+
+    assert_difference -> { Transfer.count } => 1 do
+      post trades_url(account_id: @investment.id), params: {
+        model: { type: "withdrawal", date: Date.current, amount: 10, currency: "USD", transfer_account_id: accounts(:depository).id }
+      }
+    end
+
+    assert_redirected_to @investment
+  end
+
+  # The price and the fee each had a model[currency] picker, and the fee's,
+  # submitted last, overrode the currency picked for the price.
+  test "a buy form submits one currency, the price's, which the fee follows" do
+    get new_trade_url(account_id: @entry.account_id, type: "buy")
+
+    assert_response :success
+    assert_select "select[name='model[currency]']", count: 1
+    assert_select "[data-money-field-currency-source-value] input[name='model[fee]']"
+  end
+
+  test "the transfer account picker only offers accounts the member may write to" do
+    sign_in_as_member_with_writable_investment
+
+    get new_trade_url(account_id: @investment.id, type: "withdrawal")
+
+    assert_response :success
+    assert_select "input[type=hidden][name='model[transfer_account_id]']"
+    assert_select "[role=option][data-value='#{accounts(:depository).id}']"
+    assert_select "[role=option][data-value='#{accounts(:credit_card).id}']", count: 0
+    assert_select "[role=option][data-value='#{accounts(:connected).id}']", count: 0
+  end
+
   test "creates withdrawal entry" do
     to_account = accounts(:depository) # Account the withdrawal is going to
 
@@ -93,8 +245,8 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to @entry.account
   end
 
-  test "creates interest entry" do
-    assert_difference [ "Entry.count", "Transaction.count" ], 1 do
+  test "creates interest entry as trade with synthetic cash security when no ticker given" do
+    assert_difference [ "Entry.count", "Trade.count" ], 1 do
       post trades_url(account_id: @entry.account_id), params: {
         model: {
           type: "interest",
@@ -108,7 +260,154 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     created_entry = Entry.order(created_at: :desc).first
 
     assert created_entry.amount.negative?
+    assert created_entry.trade?
+    assert created_entry.trade.security.cash?
+    assert_equal "Interest", created_entry.name
     assert_redirected_to @entry.account
+  end
+
+  test "creates interest entry as trade with security when ticker given" do
+    assert_difference [ "Entry.count", "Trade.count" ], 1 do
+      post trades_url(account_id: @entry.account_id), params: {
+        model: {
+          type: "interest",
+          date: Date.current,
+          amount: 10,
+          currency: "USD",
+          ticker: "AAPL|XNAS"
+        }
+      }
+    end
+
+    created_entry = Entry.order(created_at: :desc).first
+
+    assert created_entry.amount.negative?
+    assert created_entry.trade?
+    assert_equal "AAPL", created_entry.trade.security.ticker
+    assert_equal "Interest: AAPL", created_entry.name
+    assert_redirected_to @entry.account
+  end
+
+  test "creates dividend entry as trade with required security" do
+    assert_difference [ "Entry.count", "Trade.count" ], 1 do
+      post trades_url(account_id: @entry.account_id), params: {
+        model: {
+          type: "dividend",
+          date: Date.current,
+          amount: 25,
+          currency: "USD",
+          ticker: "AAPL|XNAS"
+        }
+      }
+    end
+
+    created_entry = Entry.order(created_at: :desc).first
+
+    assert created_entry.amount.negative?
+    assert created_entry.trade?
+    assert_equal 0, created_entry.trade.qty
+    assert_equal "AAPL", created_entry.trade.security.ticker
+    assert_equal "Dividend: AAPL", created_entry.name
+    assert_equal "Dividend", created_entry.trade.investment_activity_label
+    assert_redirected_to @entry.account
+  end
+
+  test "creating dividend without security returns error" do
+    assert_no_difference [ "Entry.count", "Trade.count" ] do
+      post trades_url(account_id: @entry.account_id), params: {
+        model: {
+          type: "dividend",
+          date: Date.current,
+          amount: 25,
+          currency: "USD"
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
+  end
+
+  test "creates trade buy entry with fee" do
+    assert_difference [ "Entry.count", "Trade.count" ], 1 do
+      post trades_url(account_id: @entry.account_id), params: {
+        model: {
+          type: "buy",
+          date: Date.current,
+          ticker: "NVDA (NASDAQ)",
+          qty: 10,
+          price: 20,
+          fee: 9.95,
+          currency: "USD"
+        }
+      }
+    end
+
+    created_entry = Entry.order(created_at: :desc).first
+
+    assert_in_delta 209.95, created_entry.amount.to_f, 0.001
+    assert_in_delta 9.95, created_entry.trade.fee.to_f, 0.001
+    assert_redirected_to account_url(created_entry.account)
+  end
+
+  test "creates trade sell entry with fee" do
+    assert_difference [ "Entry.count", "Trade.count" ], 1 do
+      post trades_url(account_id: @entry.account_id), params: {
+        model: {
+          type: "sell",
+          date: Date.current,
+          ticker: "AAPL (NYSE)",
+          qty: 10,
+          price: 20,
+          fee: 9.95,
+          currency: "USD"
+        }
+      }
+    end
+
+    created_entry = Entry.order(created_at: :desc).first
+
+    # sell: signed_amount = -10 * 20 + 9.95 = -190.05
+    assert_in_delta(-190.05, created_entry.amount.to_f, 0.001)
+    assert_in_delta 9.95, created_entry.trade.fee.to_f, 0.001
+    assert_redirected_to account_url(created_entry.account)
+  end
+
+  test "creates trade buy entry without fee defaults to zero" do
+    post trades_url(account_id: @entry.account_id), params: {
+      model: {
+        type: "buy",
+        date: Date.current,
+        ticker: "NVDA (NASDAQ)",
+        qty: 10,
+        price: 20,
+        currency: "USD"
+      }
+    }
+
+    created_entry = Entry.order(created_at: :desc).first
+
+    assert_in_delta 200, created_entry.amount.to_f, 0.001
+    assert_equal 0, created_entry.trade.fee.to_f
+  end
+
+  test "update includes fee in amount" do
+    patch trade_url(@entry), params: {
+      entry: {
+        currency: "USD",
+        nature: "outflow",
+        entryable_attributes: {
+          id: @entry.entryable_id,
+          qty: 10,
+          price: 20,
+          fee: 9.95
+        }
+      }
+    }
+
+    @entry.reload
+
+    assert_in_delta 209.95, @entry.amount.to_f, 0.001
+    assert_in_delta 9.95, @entry.trade.fee.to_f, 0.001
   end
 
   test "creates trade buy entry" do
@@ -263,4 +562,108 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert @entry.trade.locked_attributes.key?("investment_activity_label"), "investment_activity_label should be locked"
     assert @entry.protected_from_sync?, "Entry should be protected from sync"
   end
+
+  test "choosing None on the quick edit badge clears the activity label" do
+    @entry.trade.update!(investment_activity_label: "Buy")
+
+    # Mimic the quick edit badge: None sends an empty string
+    patch trade_url(@entry),
+      params: {
+        entry: {
+          entryable_attributes: {
+            id: @entry.entryable_id,
+            investment_activity_label: ""
+          }
+        }
+      }.to_json,
+      headers: {
+        "Content-Type" => "application/json",
+        "Accept" => "text/vnd.turbo-stream.html"
+      }
+
+    assert_response :success
+    assert_nil @entry.trade.reload.investment_activity_label
+    assert @entry.trade.locked?(:investment_activity_label)
+    assert @entry.reload.user_modified?
+  end
+
+  test "the drawer offers the lot choice only on a fifo sale" do
+    account, buy, sale = lot_choice_account
+    lot_select = "select[name='entry[entryable_attributes][lot_source_entry_id]']"
+
+    get trade_url(sale)
+    assert_select lot_select, count: 0
+
+    account.update!(cost_basis_method: "fifo")
+    get trade_url(sale)
+    assert_select "#{lot_select} option[value='#{buy.id}']", count: 1
+
+    get trade_url(buy)
+    assert_select lot_select, count: 0
+  end
+
+  test "naming a lot on a sale saves it and restates the account" do
+    account, buy, sale = lot_choice_account(method: "fifo")
+
+    patch trade_url(sale), params: { entry: { entryable_attributes: { id: sale.entryable_id, lot_source_entry_id: buy.id } } }
+
+    assert_redirected_to account_url(account)
+    assert_enqueued_with job: SyncJob
+    assert_equal buy.id, sale.trade.reload.lot_source_entry_id
+  end
+
+  test "naming another account's lot on a sale is refused" do
+    _account, _buy, sale = lot_choice_account(method: "fifo")
+    other = families(:empty).accounts.create!(name: "Other", balance: 0, currency: "USD", accountable: Investment.new, cost_basis_method: "fifo")
+    theirs = create_trade(sale.trade.security, account: other, qty: 5, price: 10, date: 3.days.ago.to_date)
+
+    patch trade_url(sale), params: { entry: { entryable_attributes: { id: sale.entryable_id, lot_source_entry_id: theirs.id } } }
+
+    assert_response :unprocessable_entity
+    assert_nil sale.trade.reload.lot_source_entry_id
+  end
+
+  # we-promise/sure#4226: a deposit with no "from" account books a standalone
+  # inflow on the investment account, which must resolve its pledge.
+  test "an unlinked deposit resolves the account's open transfer pledge" do
+    investment = accounts(:investment)
+    pledge = open_transfer_pledge(investment, amount: 250)
+
+    post trades_url(account_id: investment.id), params: {
+      model: { type: "deposit", date: Date.current, amount: 250, currency: "USD" }
+    }
+
+    entry = investment.entries.order(:created_at).last
+    assert_equal entry.transaction.id, pledge.reload.matched_transaction_id
+  end
+
+  test "an unlinked withdrawal leaves the pledge open" do
+    investment = accounts(:investment)
+    pledge = open_transfer_pledge(investment, amount: 250)
+
+    post trades_url(account_id: investment.id), params: {
+      model: { type: "withdrawal", date: Date.current, amount: 250, currency: "USD" }
+    }
+
+    assert_equal "open", pledge.reload.status
+  end
+
+  private
+    def lot_choice_account(method: "average")
+      account = accounts(:investment)
+      account.update!(cost_basis_method: method)
+      security = Security.create!(ticker: "LOTN", name: "LOTN")
+      buy = create_trade(security, account: account, qty: 40, price: 20, date: 3.days.ago.to_date)
+      sale = create_trade(security, account: account, qty: -10, price: 25, date: 1.day.ago.to_date)
+      [ account, buy, sale ]
+    end
+
+    # family_member gets the investment account with full control; fixtures
+    # already share depository with full control and credit_card read-only,
+    # and leave connected private to family_admin.
+    def sign_in_as_member_with_writable_investment
+      @investment = accounts(:investment)
+      @investment.account_shares.create!(user: users(:family_member), permission: "full_control")
+      sign_in users(:family_member)
+    end
 end

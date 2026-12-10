@@ -1,0 +1,51 @@
+---
+es:
+  chats:
+    demo_banner_title: Modo de demostración activo
+    demo_banner_message: "Tokens gratuitos para LLM por cortesía de Vercel AI Gateway. Los resultados pueden variar porque cambiamos con frecuencia los pesos de los modelos para realizar pruebas. ¡Consulta la documentación de Vercel para saber adónde van tus conversaciones! 🤖"
+    thinking: Procesando ...
+    reservation:
+      ready_html: He aplazado algunas tareas en segundo plano para ponerme ya con tu mensaje. Volverán dentro de %{countdown} s, ¡así que sigue escribiendo!
+      busy: Estoy terminando una tarea en segundo plano y enseguida soy todo tuyo. ¡Sigue escribiendo!
+    worker_unhealthy_warning: 'Puede que las respuestas de la IA no lleguen ahora mismo: el worker en segundo plano parece estar caído o saturado. Comprueba que tu worker de Sidekiq está en marcha.'
+    ai_greeting:
+      greeting: ¡Hola, %{name}! Soy una IA (modelo de lenguaje) que puede ayudarte con tus finanzas. Tengo acceso a la web y a los datos de tu cuenta.
+      there: hola
+      commands_hint_html: Puedes usar <span class="bg-container border border-secondary px-1.5 py-0.5 rounded font-mono text-xs">/</span> para acceder a los comandos
+      questions_intro: 'Aquí tienes algunas preguntas que puedes hacer:'
+      evaluate_portfolio: Evaluar la cartera de inversión
+      spending_insights: Mostrar análisis de gastos
+      unusual_patterns: Encontrar patrones inusuales
+    chat:
+      edit_chat_title: Editar título del chat
+      delete_chat: Eliminar chat
+    chat_nav:
+      all_chats: Todos los chats
+      start_new_chat: Iniciar nuevo chat
+      edit_chat_title: Editar título del chat
+      delete_chat: Eliminar chat
+    error:
+      retry: Reintentar
+    destroy:
+      notice: El chat se ha eliminado correctamente
+    index:
+      chats: Chats
+      new_chat: Nuevo chat
+    new:
+      default_title: Nuevo chat %{timestamp}
+    update:
+      success: Chat actualizado
+    ai_consent:
+      title: Activar chats con IA
+      available_description: El chat con IA puede responder preguntas financieras y ofrecer análisis basados en tus datos. Para usar esta función tendrás que activarla explícitamente.
+      unavailable_description_html: Para usar el asistente de IA, necesitas definir la variable de entorno <code class="bg-surface-inset px-1 py-0.5 rounded font-mono text-xs">OPENAI_ACCESS_TOKEN</code> o configurarla en los ajustes de autoalojamiento de tu instancia.
+      enable_button: Activar chats con IA
+      disable_note: "Desactívalo cuando quieras. Esto activa la IA para el chat, las facturas y la búsqueda en documentos, que envían tus mensajes, transacciones y documentos al proveedor de IA de esta instancia sin anonimizarlos."
+      family_note: "Como administrador de la familia, también activa la categorización con IA y la detección de comercios para tu familia, que envían los nombres, notas, importes y comercios de las transacciones, si cada una es un ingreso o un gasto, y los nombres de tus categorías."
+  assistant_messages:
+    assistant_message:
+      assistant_reasoning: Razonamiento del asistente
+    tool_calls:
+      tool_calls: Llamadas a herramientas
+      function: 'Función:'
+      arguments: 'Argumentos:'

@@ -58,6 +58,57 @@ class MoneyTest < ActiveSupport::TestCase
     assert_raise(TypeError) { 1000 / Money.new(2) }
   end
 
+  test "mixing currencies raises in strict mode" do
+    usd = Money.new(200, :usd)
+    eur = Money.new(180, :eur)
+
+    assert Money.strict_currency?, "development and test run in strict mode"
+
+    %i[+ - / <=> > < >= <=].each do |operator|
+      error = assert_raises(Money::CurrencyMismatchError, "#{operator} must not mix currencies") { usd.public_send(operator, eur) }
+      assert_equal "USD", error.left_currency
+      assert_equal "EUR", error.right_currency
+    end
+  end
+
+  test "amounts in different currencies are not equal, without raising" do
+    assert_not_equal Money.new(100, :usd), Money.new(100, :eur)
+    assert_not Money.new(100, :usd) == Money.new(100, :eur)
+  end
+
+  test "same currency and Numeric operands are unaffected by strict mode" do
+    assert_equal Money.new(380, :eur), Money.new(200, :eur) + Money.new(180, :eur)
+    assert_equal Money.new(20, :eur), Money.new(200, :eur) - 180
+    assert_operator Money.new(1, :eur), :>, 0
+  end
+
+  test "outside strict mode a mismatch is reported once per call site and keeps the legacy result" do
+    strict = Money.strict_currency?
+    Money.strict_currency = false
+    Money.reset_reported_mismatches!
+
+    results = []
+    reports = capture_error_reports(Money::CurrencyMismatchError) do
+      3.times { results << Money.new(200, :usd) - Money.new(180, :eur) }
+    end
+
+    assert_equal [ Money.new(20, :usd) ] * 3, results
+    assert_equal 1, reports.size
+  ensure
+    Money.strict_currency = strict
+    Money.reset_reported_mismatches!
+  end
+
+  test "mismatch reports keep coming once the per-process memory is full" do
+    Money.reset_reported_mismatches!
+    Money::REPORTED_MISMATCHES_LIMIT.times { |i| assert Money.first_mismatch_report?([ :-, "USD", "EUR", "site #{i}" ]) }
+
+    assert Money.first_mismatch_report?([ :-, "USD", "EUR", "a new call site" ]), "a new call site must still be reported"
+    assert_not Money.first_mismatch_report?([ :-, "USD", "EUR", "a new call site" ])
+  ensure
+    Money.reset_reported_mismatches!
+  end
+
   test "operator order does not matter" do
     assert_equal Money.new(1000) + 1000, 1000 + Money.new(1000)
     assert_equal Money.new(1000) - 1000, 1000 - Money.new(1000)
@@ -90,6 +141,11 @@ class MoneyTest < ActiveSupport::TestCase
     assert_equal "€ 1.000,12", Money.new(1000.12, :eur).format(locale: :nl)
   end
 
+  test "rounds for display using currency precision" do
+    assert_equal Money.new(1000.9, :usd), Money.new(1000.899, :usd).for_display
+    assert_equal Money.new(1001, :jpy), Money.new(1000.6, :jpy).for_display
+  end
+
   test "formats correctly for French locale" do
     # French uses non-breaking spaces (NBSP = \u00A0) between thousands and before currency symbol
     assert_equal "1\u00A0000,12\u00A0€", Money.new(1000.12, :eur).format(locale: :fr)
@@ -103,6 +159,7 @@ class MoneyTest < ActiveSupport::TestCase
 
   test "formats correctly for Spanish locale" do
     assert_equal "1.000,12 €", Money.new(1000.12, :eur).format(locale: :es)
+    assert_equal "100.12 MX$", Money.new(100.12, :mxn).format(locale: :es)
   end
 
   test "formats correctly for Italian locale" do
@@ -159,9 +216,84 @@ class MoneyTest < ActiveSupport::TestCase
     assert_equal "TW$1,000.12", Money.new(1000.12, :twd).format(locale: :"zh-TW")
   end
 
+  test "formats INR amounts with the Indian numbering system" do
+    assert_equal "₹0.00", Money.new(0, :inr).format
+    assert_equal "₹50.00", Money.new(50, :inr).format
+    assert_equal "₹999.00", Money.new(999, :inr).format
+    assert_equal "₹1,000.00", Money.new(1000, :inr).format
+    assert_equal "₹10,000.00", Money.new(10_000, :inr).format
+    assert_equal "₹1,00,000.00", Money.new(100_000, :inr).format
+    assert_equal "₹1,00,000", Money.new(100_000, :inr).format(precision: 0)
+    assert_equal "₹12,34,567.89", Money.new(1_234_567.89, :inr).format
+    assert_equal "-₹12,34,567.89", Money.new(-1_234_567.89, :inr).format
+    assert_equal "₹1,00,00,000.00", Money.new(10_000_000, :inr).format
+    assert_equal "₹12,34,56,789.50", Money.new(123_456_789.5, :inr).format
+  end
+
+  test "formats with Indian grouping for Indian locales" do
+    assert_equal "₹12,34,567.89", Money.new(1234567.89, :inr).format(locale: :"en-IN")
+    assert_equal "₹12,34,567.89", Money.new(1234567.89, :inr).format(locale: :hi)
+    assert_equal "$1,00,000.00", Money.new(100_000, :usd).format(locale: :"en-IN")
+    assert_equal "$1,00,000.00", Money.new(100_000, :usd).format(locale: :hi)
+  end
+
+  test "uses Indian separators for non-INR currencies in Indian locales" do
+    assert_equal "€12,34,567.89", Money.new(1_234_567.89, :eur).format(locale: :"en-IN")
+    assert_equal "€12,34,567.89", Money.new(1_234_567.89, :eur).format(locale: :hi)
+  end
+
+  test "Indian grouping always uses Indian punctuation" do
+    assert_equal "12,34,567.89 ₹", Money.new(1_234_567.89, :inr).format(locale: :de)
+    assert_equal "12,34,567.89 ₹", Money.new(1_234_567.89, :inr).format(locale: :pl)
+    assert_equal "12,34,567.89 €", Money.new(1_234_567.89, :eur).format(locale: :de, indian_grouping: true)
+    assert_equal "12,34,567.89\u00A0€", Money.new(1_234_567.89, :eur).format(locale: :fr, indian_grouping: true)
+    assert_equal "€12,34,567.89", Money.new(1_234_567.89, :eur).format(locale: :ja, indian_grouping: true)
+  end
+
+  test "explicit locale applies that locale's zero stripping" do
+    assert_equal "1 000,5 $", I18n.with_locale(:en) { Money.new(1000.50, :usd).format(locale: :pl) }
+    assert_equal "1 000 $", I18n.with_locale(:en) { Money.new(1000.00, :usd).format(locale: :hu) }
+  end
+
+  test "explicit locale keeps decimal precision for money" do
+    assert_equal "1 000,12 $", I18n.with_locale(:en) { Money.new(1000.12, :usd).format(locale: :hu) }
+  end
+
+  test "explicit locale keeps the caller's significant-digit option" do
+    assert_equal "1.200 $", I18n.with_locale(:en) { Money.new(1234.56, :usd).format(locale: :de, precision: 2, significant: true) }
+  end
+
+  test "allows opting out of Indian grouping" do
+    assert_equal "₹100,000.00", Money.new(100_000, :inr).format(indian_grouping: false)
+    assert_equal "₹1,234,567.89", Money.new(1_234_567.89, :inr).format(indian_grouping: false)
+    assert_equal "$100,000.00", Money.new(100_000, :usd).format(locale: :"en-IN", indian_grouping: false)
+  end
+
+  test "Indian locale separators survive the grouping opt-out" do
+    assert_equal "€1,234,567.89", Money.new(1_234_567.89, :eur).format(locale: :"en-IN", indian_grouping: false)
+    assert_equal "€1,234,567.89", Money.new(1_234_567.89, :eur).format(locale: :hi, indian_grouping: false)
+  end
+
+  test "allows opting into Indian grouping for other currencies" do
+    assert_equal "$1,00,000.00", Money.new(100_000, :usd).format(indian_grouping: true)
+  end
+
+  test "explicit unit overrides keep Indian grouping" do
+    assert_equal "&#x20b9;1,00,000.00", Money.new(100_000, :inr).format(unit: "&#x20b9;")
+  end
+
+  test "formats correctly for Hungarian locale" do
+    # Hungarian uses space as thousands delimiter, comma as decimal separator, symbol after number
+    # HUF has 0 decimal places (no fillér)
+    assert_equal "1 000 Ft", Money.new(1000, :huf).format(locale: :hu)
+    # Non-HUF currencies keep their own precision
+    assert_equal "1 000,12 $", Money.new(1000.12, :usd).format(locale: :hu)
+    assert_equal "1 000,12 €", Money.new(1000.12, :eur).format(locale: :hu)
+  end
+
   test "all supported locales can format money without errors" do
     # Ensure all supported locales from LanguagesHelper::SUPPORTED_LOCALES work
-    supported_locales = %w[en fr de es tr nb ca ro pt-BR zh-CN zh-TW nl]
+    supported_locales = LanguagesHelper::SUPPORTED_LOCALES
 
     supported_locales.each do |locale|
       locale_sym = locale.to_sym
@@ -180,18 +312,46 @@ class MoneyTest < ActiveSupport::TestCase
     assert_equal Money.new(1000).exchange_to(:eur), Money.new(1000 * 1.2, :eur)
   end
 
-  test "raises when no conversion rate available and no fallback rate provided" do
+  test "raises when no conversion rate available and no fallback provided" do
     ExchangeRate.expects(:find_or_fetch_rate).returns(nil)
 
-    assert_raises Money::ConversionError do
+    assert_raises(Money::ConversionError) do
       Money.new(1000).exchange_to(:jpy)
     end
   end
 
-  test "converts currency with a fallback rate" do
-    ExchangeRate.expects(:find_or_fetch_rate).returns(nil).twice
+  test "conversion error names the currency pair and date it failed on" do
+    error = Money::ConversionError.new(from_currency: "EUR", to_currency: "UAH", date: Date.new(2026, 9, 10))
 
-    assert_equal 0, Money.new(1000).exchange_to(:jpy, fallback_rate: 0)
-    assert_equal Money.new(1000, :jpy), Money.new(1000, :usd).exchange_to(:jpy, fallback_rate: 1)
+    assert_equal "Couldn't find exchange rate from EUR to UAH on 2026-09-10", error.message
+    assert_equal "EUR", error.from_currency
+    assert_equal "UAH", error.to_currency
+    assert_equal Date.new(2026, 9, 10), error.date
   end
+
+  test "conversion error raised by exchange_to carries a descriptive message" do
+    ExchangeRate.expects(:find_or_fetch_rate).returns(nil)
+
+    error = assert_raises(Money::ConversionError) do
+      Money.new(1000, :usd).exchange_to(:jpy, date: Date.new(2026, 9, 10))
+    end
+
+    assert_equal "Couldn't find exchange rate from USD to JPY on 2026-09-10", error.message
+  end
+
+  test "uses custom rate when provided" do
+    ExchangeRate.expects(:find_or_fetch_rate).never
+
+    assert_equal Money.new(1250, :jpy), Money.new(1000, :usd).exchange_to(:jpy, custom_rate: 1.25)
+  end
+
+  test "raises error when custom rate is invalid" do
+  assert_raises(Money::ConversionError) do
+    Money.new(1000).exchange_to(:jpy, custom_rate: 0)
+  end
+
+  assert_raises(Money::ConversionError) do
+    Money.new(1000).exchange_to(:jpy, custom_rate: -1)
+  end
+end
 end

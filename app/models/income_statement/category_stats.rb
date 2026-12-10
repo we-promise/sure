@@ -1,10 +1,18 @@
 class IncomeStatement::CategoryStats
-  def initialize(family, interval: "month")
+  # Bump when the query's result changes, so cached stats are recomputed.
+  CACHE_VERSION = 2
+
+  include IncomeStatement::ScopedTransactionsQuery
+
+  def initialize(family, interval: "month", account_ids: nil)
     @family = family
     @interval = interval
+    @account_ids = account_ids
   end
 
   def call
+    return [] if @account_ids&.empty?
+
     ActiveRecord::Base.connection.select_all(sanitized_query_sql).map do |row|
       StatRow.new(
         category_id: row["category_id"],
@@ -26,22 +34,7 @@ class IncomeStatement::CategoryStats
     end
 
     def sql_params
-      params = {
-        target_currency: @family.currency,
-        interval: @interval,
-        family_id: @family.id
-      }
-
-      ids = @family.tax_advantaged_account_ids
-      params[:tax_advantaged_account_ids] = ids if ids.present?
-
-      params
-    end
-
-    def exclude_tax_advantaged_sql
-      ids = @family.tax_advantaged_account_ids
-      return "" if ids.empty?
-      "AND a.id NOT IN (:tax_advantaged_account_ids)"
+      base_sql_params(interval: @interval)
     end
 
     def query_sql
@@ -50,31 +43,56 @@ class IncomeStatement::CategoryStats
           SELECT
             c.id as category_id,
             date_trunc(:interval, ae.date) as period,
-            CASE WHEN t.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END as classification,
-            SUM(CASE WHEN t.kind = 'investment_contribution' THEN ABS(ae.amount * COALESCE(er.rate, 1)) ELSE ae.amount * COALESCE(er.rate, 1) END) as total
+            #{classification_sql("t")} as classification,
+            SUM(#{converted_amount_sql("t")}) as total
           FROM transactions t
-          JOIN entries ae ON ae.entryable_id = t.id AND ae.entryable_type = 'Transaction'
-          JOIN accounts a ON a.id = ae.account_id
+          #{entries_join_sql("t")}
+          #{accounts_join_sql}
           LEFT JOIN categories c ON c.id = t.category_id
-          LEFT JOIN exchange_rates er ON (
-            er.date = ae.date AND
-            er.from_currency = ae.currency AND
-            er.to_currency = :target_currency
-          )
           WHERE a.family_id = :family_id
-            AND t.kind NOT IN ('funds_movement', 'one_time', 'cc_payment')
+            AND t.kind NOT IN (#{budget_excluded_kinds_sql})
             AND ae.excluded = false
-            AND (t.extra -> 'simplefin' ->> 'pending')::boolean IS DISTINCT FROM true
-            AND (t.extra -> 'plaid' ->> 'pending')::boolean IS DISTINCT FROM true
+            AND a.exclude_from_reports = false
+            #{pending_providers_sql}
             #{exclude_tax_advantaged_sql}
-          GROUP BY c.id, period, CASE WHEN t.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END
+            #{scope_to_account_ids_sql}
+            #{excluding_scheduled_sql}
+          GROUP BY c.id, period, #{classification_sql("t")}
+        ),
+        bounds AS (
+          SELECT COALESCE(MAX(period), date_trunc(:interval, CAST(:today AS date)) - CAST('1 ' || :interval AS interval)) AS last_p
+          FROM period_totals WHERE period < date_trunc(:interval, CAST(:today AS date)) AND total IS NOT NULL
+        )
+        -- A NULL total is a period whose only rows have no exchange rate (see
+        -- converted_amount_sql). It has no measurable spending, so it neither
+        -- starts, ends nor counts toward a category's run of periods.
+        -- start_p: the category's first period with measurable spending.
+        -- end_p: its latest one, or the latest past period in scope.
+        , windowed AS (
+          SELECT period_totals.*,
+            MIN(period) FILTER (WHERE total IS NOT NULL) OVER (PARTITION BY category_id, classification) AS start_p,
+            GREATEST(MAX(period) FILTER (WHERE total IS NOT NULL) OVER (PARTITION BY category_id, classification), (SELECT last_p FROM bounds)) AS end_p
+          FROM period_totals
         )
         SELECT
           category_id,
           classification,
           ABS(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY total)) as median,
-          ABS(AVG(total)) as avg
-        FROM period_totals
+          -- Average over every period from start_p to end_p, at most 12
+          -- periods, so periods without spending count as zero. The unfinished
+          -- current period counts only once it has spending. Periods with
+          -- nothing convertible are left out of the count, and a category with
+          -- no measurable period has no average.
+          CASE WHEN MAX(start_p) IS NOT NULL THEN
+            ABS(COALESCE(SUM(total) FILTER (WHERE period > end_p - CAST('12 ' || :interval AS interval)), 0) / NULLIF((
+              SELECT COUNT(*) FROM generate_series(GREATEST(MAX(start_p), MAX(end_p) - CAST('11 ' || :interval AS interval)),
+                MAX(end_p), CAST('1 ' || :interval AS interval))
+            ) - COUNT(*) FILTER (
+              WHERE total IS NULL AND period > start_p AND period <= end_p
+                AND period > end_p - CAST('12 ' || :interval AS interval)
+            ), 0))
+          END as avg
+        FROM windowed
         GROUP BY category_id, classification;
       SQL
     end

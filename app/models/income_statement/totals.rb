@@ -1,28 +1,58 @@
 class IncomeStatement::Totals
-  def initialize(family, transactions_scope:, date_range:, include_trades: true)
+  # Bump when TotalsRow changes: persisted rows must deserialize with this shape.
+  CACHE_VERSION = "v4"
+
+  include IncomeStatement::ScopedTransactionsQuery
+
+  def initialize(family, transactions_scope:, date_range:, include_trades: true, included_account_ids: nil, group_by_month: false)
     @family = family
     @transactions_scope = transactions_scope
     @date_range = date_range
     @include_trades = include_trades
+    @included_account_ids = included_account_ids
+    @group_by_month = group_by_month
+
+    raise ArgumentError, "group_by_month requires include_trades" if @group_by_month && !@include_trades
 
     validate_date_range!
   end
 
   def call
+    # No finance accounts means no transactions to report
+    return [] if @included_account_ids&.empty?
+
     ActiveRecord::Base.connection.select_all(query_sql).map do |row|
+      # The query's total is NULL when no entry in the group had an exchange
+      # rate to the family currency, as opposed to a recorded 0.
+      total = row["total"]
+
       TotalsRow.new(
         parent_category_id: row["parent_category_id"],
         category_id: row["category_id"],
         classification: row["classification"],
-        total: row["total"],
+        total: total || BigDecimal("0"),
         transactions_count: row["transactions_count"],
-        is_uncategorized_investment: row["is_uncategorized_investment"]
+        any_converted: !total.nil?,
+        is_uncategorized_investment: row["is_uncategorized_investment"],
+        month: row["month"]&.to_date
       )
     end
   end
 
+  def reportable_transactions
+    sql = ActiveRecord::Base.sanitize_sql_array([
+      "SELECT at.id FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')} AND (#{classification_sql('at')}) != 'investment'",
+      sql_params
+    ])
+    @family.transactions.where("transactions.id IN (#{sql})")
+  end
+
   private
-    TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :is_uncategorized_investment)
+    # any_converted is false when no entry in the group had an exchange rate to
+    # the family currency, so its total of 0 is not a recorded 0.
+    TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :any_converted, :is_uncategorized_investment, :month) do
+      def initialize(month: nil, **rest) = super
+    end
 
     def query_sql
       ActiveRecord::Base.sanitize_sql_array([
@@ -39,6 +69,7 @@ class IncomeStatement::Totals
           parent_category_id,
           classification,
           is_uncategorized_investment,
+          #{"month," if @group_by_month}
           SUM(total) as total,
           SUM(entry_count) as transactions_count
         FROM (
@@ -46,7 +77,7 @@ class IncomeStatement::Totals
           UNION ALL
           #{trades_subquery_sql}
         ) combined
-        GROUP BY category_id, parent_category_id, classification, is_uncategorized_investment;
+        GROUP BY category_id, parent_category_id, classification, is_uncategorized_investment#{", month" if @group_by_month};
       SQL
     end
 
@@ -56,25 +87,16 @@ class IncomeStatement::Totals
         SELECT
           c.id as category_id,
           c.parent_id as parent_category_id,
-          CASE WHEN at.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END as classification,
-          ABS(SUM(CASE WHEN at.kind = 'investment_contribution' THEN ABS(ae.amount * COALESCE(er.rate, 1)) ELSE ae.amount * COALESCE(er.rate, 1) END)) as total,
+          #{classification_sql("at")} as classification,
+          ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as transactions_count,
           false as is_uncategorized_investment
         FROM (#{@transactions_scope.to_sql}) at
-        JOIN entries ae ON ae.entryable_id = at.id AND ae.entryable_type = 'Transaction'
-        JOIN accounts a ON a.id = ae.account_id
+        #{entries_join_sql("at")}
+        #{accounts_join_sql}
         LEFT JOIN categories c ON c.id = at.category_id
-        LEFT JOIN exchange_rates er ON (
-          er.date = ae.date AND
-          er.from_currency = ae.currency AND
-          er.to_currency = :target_currency
-        )
-        WHERE at.kind NOT IN ('funds_movement', 'one_time', 'cc_payment')
-          AND ae.excluded = false
-          AND a.family_id = :family_id
-          AND a.status IN ('draft', 'active')
-          #{exclude_tax_advantaged_sql}
-        GROUP BY c.id, c.parent_id, CASE WHEN at.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END;
+        WHERE #{reportable_conditions_sql("at", filter_investment_activity: false)}
+        GROUP BY c.id, c.parent_id, #{classification_sql("at")};
       SQL
     end
 
@@ -83,29 +105,16 @@ class IncomeStatement::Totals
         SELECT
           c.id as category_id,
           c.parent_id as parent_category_id,
-          CASE WHEN at.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END as classification,
-          ABS(SUM(CASE WHEN at.kind = 'investment_contribution' THEN ABS(ae.amount * COALESCE(er.rate, 1)) ELSE ae.amount * COALESCE(er.rate, 1) END)) as total,
+          #{classification_sql("at")} as classification,
+          ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as entry_count,
-          false as is_uncategorized_investment
+          false as is_uncategorized_investment#{",\n          date_trunc('month', ae.date)::date as month" if @group_by_month}
         FROM (#{@transactions_scope.to_sql}) at
-        JOIN entries ae ON ae.entryable_id = at.id AND ae.entryable_type = 'Transaction'
-        JOIN accounts a ON a.id = ae.account_id
+        #{entries_join_sql("at")}
+        #{accounts_join_sql}
         LEFT JOIN categories c ON c.id = at.category_id
-        LEFT JOIN exchange_rates er ON (
-          er.date = ae.date AND
-          er.from_currency = ae.currency AND
-          er.to_currency = :target_currency
-        )
-        WHERE at.kind NOT IN ('funds_movement', 'one_time', 'cc_payment')
-          AND (
-            at.investment_activity_label IS NULL
-            OR at.investment_activity_label NOT IN ('Transfer', 'Sweep In', 'Sweep Out', 'Exchange')
-          )
-          AND ae.excluded = false
-          AND a.family_id = :family_id
-          AND a.status IN ('draft', 'active')
-          #{exclude_tax_advantaged_sql}
-        GROUP BY c.id, c.parent_id, CASE WHEN at.kind = 'investment_contribution' THEN 'expense' WHEN ae.amount < 0 THEN 'income' ELSE 'expense' END
+        WHERE #{reportable_conditions_sql("at")}
+        GROUP BY c.id, c.parent_id, #{classification_sql("at")}#{", date_trunc('month', ae.date)::date" if @group_by_month}
       SQL
     end
 
@@ -116,41 +125,17 @@ class IncomeStatement::Totals
       # Contributions/withdrawals are tracked separately as Transactions with activity labels
       <<~SQL
         SELECT NULL as category_id, NULL as parent_category_id, NULL as classification,
-               NULL as total, NULL as entry_count, NULL as is_uncategorized_investment
+               NULL as total, NULL as entry_count, NULL as is_uncategorized_investment#{",\n               NULL::date as month" if @group_by_month}
         WHERE false
       SQL
     end
 
     def sql_params
-      params = {
-        target_currency: @family.currency,
-        family_id: @family.id,
-        start_date: @date_range.begin,
-        end_date: @date_range.end
-      }
+      params = base_sql_params(start_date: @date_range.begin, end_date: @date_range.end)
 
-      # Add tax-advantaged account IDs if any exist
-      ids = @family.tax_advantaged_account_ids
-      params[:tax_advantaged_account_ids] = ids if ids.present?
+      # Add included account IDs for per-user finance scoping
+      params[:included_account_ids] = @included_account_ids if @included_account_ids
 
       params
-    end
-
-    # Returns SQL clause to exclude tax-advantaged accounts from budget calculations.
-    # Tax-advantaged accounts (401k, IRA, HSA, etc.) are retirement savings, not daily expenses.
-    def exclude_tax_advantaged_sql
-      ids = @family.tax_advantaged_account_ids
-      return "" if ids.empty?
-      "AND a.id NOT IN (:tax_advantaged_account_ids)"
-    end
-
-    def validate_date_range!
-      unless @date_range.is_a?(Range)
-        raise ArgumentError, "date_range must be a Range, got #{@date_range.class}"
-      end
-
-      unless @date_range.begin.respond_to?(:to_date) && @date_range.end.respond_to?(:to_date)
-        raise ArgumentError, "date_range must contain date-like objects"
-      end
     end
 end

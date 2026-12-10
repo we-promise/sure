@@ -3,6 +3,7 @@ class Category::DropdownsController < ApplicationController
 
   def show
     @categories = categories_scope.to_a.excluding(@selected_category).prepend(@selected_category).compact
+    @recent_categories = Category.recently_used_for(family: Current.family, excluding: @selected_category).to_a
   end
 
   private
@@ -12,7 +13,10 @@ class Category::DropdownsController < ApplicationController
       end
 
       if params[:transaction_id]
-        @transaction = Current.family.transactions.find(params[:transaction_id])
+        @transaction = Current.family.transactions
+          .joins(entry: :account)
+          .merge(Account.accessible_by(Current.user))
+          .find(params[:transaction_id])
       end
     end
 

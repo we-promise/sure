@@ -1,101 +1,153 @@
-class Assistant
-  include Provided, Configurable, Broadcastable
+module Assistant
+  Error = Class.new(StandardError)
 
-  attr_reader :chat, :instructions
+  REGISTRY = {
+    "builtin" => Assistant::Builtin,
+    "external" => Assistant::External
+  }.freeze
+
+  # Tools for users who opted into preview features in Settings -> Preferences.
+  #
+  # Statement Vault + provenance tools back the wealth agent-harness workflow
+  # documented in docs/llm-guides/wealth-agent-harness.md. GetValuations is the
+  # read pair for RecordValuation; GetInsights reads the Insights feed, which is
+  # itself preview-gated app-wide.
+  #
+  # The bills tools back the preview-gated Bills subsystem.
+  PREVIEW_FUNCTION_CLASSES = [
+    Function::UploadAccountStatement,
+    Function::ListAccountStatements,
+    Function::GetAccountStatement,
+    Function::GetStatementCoverage,
+    Function::GetDocumentText,
+    Function::RecordValuation,
+    Function::GetValuations,
+    Function::GetInsights,
+    # Bills: the whole subsystem is preview-gated, so its tools ride the same
+    # per-user flag as the surfaces they operate on. Each tool additionally
+    # re-checks the family's recurring feature gate and the user's
+    # account-access scope itself.
+    Function::GetBills,
+    Function::GetBillDetails,
+    Function::GetPaycheckPlan,
+    Function::GetBillAudit,
+    Function::CreateBill,
+    Function::UpdateBill,
+    Function::RecordBillPayment,
+    # Prepares a broker trade CSV with the manual import's own steps and
+    # leaves it pending; nothing is imported until the user publishes it.
+    Function::PrepareTradeImport,
+    # Writes proposals that change nothing until a person approves them, and
+    # nothing in the app lists or approves them yet. Preview until it does.
+    Function::SuggestSecurityClassification
+  ].freeze
+
+  # Guests may view family configuration (tags, categories, rules) but not
+  # change it, so these tools are left out of a guest's registry (chat and MCP
+  # alike). PreviewRule writes nothing, but it issues the token ApplyRule needs,
+  # and the web blocks guests from a rule's confirmation page too. A
+  # classification proposal is a family-level write as well.
+  FAMILY_CONFIG_FUNCTION_CLASSES = [
+    Function::CreateTag,
+    Function::UpdateTag,
+    Function::CreateCategory,
+    Function::UpdateCategory,
+    Function::DeleteCategory,
+    Function::CreateRule,
+    Function::UpdateRule,
+    Function::ApplyRule,
+    Function::PreviewRule,
+    Function::SuggestSecurityClassification
+  ].freeze
+
+  # These declare an AI feature but must stay visible so callers get the
+  # function's own fallback or refusal instead of an unknown tool.
+  ALWAYS_LISTED_FUNCTION_CLASSES = [
+    Function::SearchFamilyFiles
+  ].freeze
 
   class << self
+    # The first LLM provider chat can use, or nil: what "Dig in with AI" and the bills
+    # AI review check before offering a chat. Every other feature asks the router.
+    def builtin_provider
+      Provider::Registry.llm_provider_order.each do |name|
+        provider = Provider::Registry.get_provider(name)
+        return provider if provider
+      end
+      nil
+    end
+
     def for_chat(chat)
-      config = config_for(chat)
-      new(chat, instructions: config[:instructions], functions: config[:functions])
+      implementation_for(chat).for_chat(chat)
     end
+
+    def config_for(chat)
+      raise Error, "chat is required" if chat.blank?
+      Assistant::Builtin.config_for(chat)
+    end
+
+    def available_types
+      REGISTRY.keys
+    end
+
+    # The single registry behind both the builtin chat and the /mcp endpoint's
+    # tools/list — a function class added here is immediately callable by an
+    # external agent, so pass the user to keep preview tools out of the default
+    # surface.
+    def function_classes(user = nil)
+      classes = [
+        Function::GetTransactions,
+        Function::GetRecurringTransactions,
+        Function::GetUncategorizedTransactions,
+        Function::GetAccounts,
+        Function::GetHoldings,
+        Function::GetBalanceSheet,
+        Function::GetIncomeStatement,
+        Function::GetBudget,
+        Function::ImportBankStatement,
+        Function::SearchFamilyFiles,
+        Function::CreateGoal,
+        Function::SetOpeningBalance,
+        Function::UnmatchTransfer,
+        Function::UpdateTransfer,
+        Function::GetTags,
+        Function::CreateTag,
+        Function::UpdateTag,
+        Function::GetCategories,
+        Function::CreateCategory,
+        Function::UpdateCategory,
+        Function::DeleteCategory,
+        Function::GetMerchants,
+        Function::GetRules,
+        Function::GetRuleOptions,
+        Function::PreviewRule,
+        Function::CreateRule,
+        Function::UpdateRule,
+        Function::ApplyRule,
+        Function::UpdateTransaction,
+        Function::CreateTransaction,
+        Function::DeleteTransaction,
+        Function::GetTransferMatchCandidates,
+        Function::MatchTransfer,
+        Function::ReviewTransfer,
+        Function::UpdateBudget
+      ]
+
+      classes += PREVIEW_FUNCTION_CLASSES if user&.preview_features_enabled?
+      classes -= FAMILY_CONFIG_FUNCTION_CLASSES if user&.guest?
+      classes.select { |fn_class| ALWAYS_LISTED_FUNCTION_CLASSES.include?(fn_class) || ai_feature_available?(fn_class, user) }
+    end
+
+    private
+      def ai_feature_available?(fn_class, user)
+        feature = fn_class.ai_feature
+        feature.nil? || user.nil? || Ai.available?(feature, family: user.family, user:)
+      end
+
+      def implementation_for(chat)
+        raise Error, "chat is required" if chat.blank?
+        type = chat.user&.family&.effective_assistant_type || "builtin"
+        REGISTRY.fetch(type) { REGISTRY["builtin"] }
+      end
   end
-
-  def initialize(chat, instructions: nil, functions: [])
-    @chat = chat
-    @instructions = instructions
-    @functions = functions
-  end
-
-  def respond_to(message)
-    assistant_message = AssistantMessage.new(
-      chat: chat,
-      content: "",
-      ai_model: message.ai_model
-    )
-
-    llm_provider = get_model_provider(message.ai_model)
-
-    unless llm_provider
-      error_message = build_no_provider_error_message(message.ai_model)
-      raise StandardError, error_message
-    end
-
-    responder = Assistant::Responder.new(
-      message: message,
-      instructions: instructions,
-      function_tool_caller: function_tool_caller,
-      llm: llm_provider
-    )
-
-    latest_response_id = chat.latest_assistant_response_id
-
-    responder.on(:output_text) do |text|
-      if assistant_message.content.blank?
-        stop_thinking
-
-        Chat.transaction do
-          assistant_message.append_text!(text)
-          chat.update_latest_response!(latest_response_id)
-        end
-      else
-        assistant_message.append_text!(text)
-      end
-    end
-
-    responder.on(:response) do |data|
-      update_thinking("Analyzing your data...")
-
-      if data[:function_tool_calls].present?
-        assistant_message.tool_calls = data[:function_tool_calls]
-        latest_response_id = data[:id]
-      else
-        chat.update_latest_response!(data[:id])
-      end
-    end
-
-    responder.respond(previous_response_id: latest_response_id)
-  rescue => e
-    stop_thinking
-    chat.add_error(e)
-  end
-
-  private
-    attr_reader :functions
-
-    def function_tool_caller
-      function_instances = functions.map do |fn|
-        fn.new(chat.user)
-      end
-
-      @function_tool_caller ||= FunctionToolCaller.new(function_instances)
-    end
-
-    def build_no_provider_error_message(requested_model)
-      available_providers = registry.providers
-
-      if available_providers.empty?
-        "No LLM provider configured that supports model '#{requested_model}'. " \
-        "Please configure an LLM provider (e.g., OpenAI) in settings."
-      else
-        provider_details = available_providers.map do |provider|
-          "  - #{provider.provider_name}: #{provider.supported_models_description}"
-        end.join("\n")
-
-        "No LLM provider configured that supports model '#{requested_model}'.\n\n" \
-        "Available providers:\n#{provider_details}\n\n" \
-        "Please either:\n" \
-        "  1. Use a supported model from the list above, or\n" \
-        "  2. Configure a provider that supports '#{requested_model}' in settings."
-      end
-    end
 end

@@ -1,7 +1,10 @@
 class Account::CurrentBalanceManager
   InvalidOperation = Class.new(StandardError)
 
-  Result = Struct.new(:success?, :changes_made?, :error, keyword_init: true)
+  # `historical?` marks the statement as older than the anchor: it was recorded
+  # behind the current balance, which nothing about the account as it stands now
+  # should follow.
+  Result = Struct.new(:success?, :changes_made?, :error, :historical?, keyword_init: true)
 
   def initialize(account)
     @account = account
@@ -30,17 +33,25 @@ class Account::CurrentBalanceManager
     end
   end
 
-  def set_current_balance(balance)
+  # `date` is the day the balance describes, for a provider whose figures are
+  # as of a statement rather than of this moment. It only applies to a linked
+  # account: a manual one has no statement, and its strategies reconcile against
+  # today by design.
+  def set_current_balance(balance, date: nil, reuse_explained_anchor: true)
     if account.linked?
-      result = set_current_balance_for_linked_account(balance)
+      set_current_balance_for_linked_account(
+        balance,
+        date || Date.current,
+        reuse_explained_anchor: reuse_explained_anchor
+      )
     else
       result = set_current_balance_for_manual_account(balance)
+
+      # Update cache field so changes appear immediately to the user
+      account.update!(balance: balance)
+
+      result
     end
-
-    # Update cache field so changes appear immediately to the user
-    account.update!(balance: balance)
-
-    result
   rescue => e
     Result.new(success?: false, changes_made?: false, error: e.message)
   end
@@ -91,54 +102,139 @@ class Account::CurrentBalanceManager
 
     # Linked accounts manage "current balance" via the special `current_anchor` valuation.
     # This is NOT a user-facing feature, and is primarily used in "processors" while syncing
-    # linked account data (e.g. via Plaid)
-    def set_current_balance_for_linked_account(balance)
-      if current_anchor_valuation
-        changes_made = update_current_anchor(balance)
-        Result.new(success?: true, changes_made?: changes_made, error: nil)
-      else
-        create_current_anchor(balance)
-        Result.new(success?: true, changes_made?: true, error: nil)
+    # linked account data (e.g. via Plaid).
+    #
+    # A stale anchor the imported ledger explains moves forward in place. Otherwise it is
+    # preserved as a reconciliation waypoint (#1492, #1484). Gated on
+    # BALANCE_REUSE_EXPLAINED_ANCHOR; when off, every stale anchor is preserved.
+    def set_current_balance_for_linked_account(balance, date, reuse_explained_anchor: true)
+      changes_made = false
+      error = nil
+      historical = false
+
+      # Locked, with the anchor re-read inside it: everything below turns on
+      # which side of the anchor's date this statement falls, and a sync running
+      # beside this one can move that anchor between the read and the write.
+      account.with_lock do
+        @current_anchor_valuation = nil
+
+        if anchor_newer_than?(date)
+          # A statement older than the anchor already holds is a correction to a
+          # day gone by, not the balance now. It is recorded on its own date,
+          # the newer anchor is left where it stands, and the cached balance --
+          # which is the balance now -- is not touched.
+          result = record_historical_balance(balance, date)
+          changes_made = result.changes_made?
+          error = result.error
+          historical = true
+        else
+          anchor = current_anchor_valuation
+
+          if anchor && anchor.entry.date < date &&
+              (!reuse_explained_anchor || !ledger_explains?(anchor.entry, balance, date))
+            preserve_anchor_as_reconciliation_if_stale(date)
+            anchor = nil
+          end
+
+          if anchor
+            changes_made = update_current_anchor(balance, date)
+          else
+            create_current_anchor(balance, date)
+            changes_made = true
+          end
+
+          # Update cache field so changes appear immediately to the user
+          account.update!(balance: balance)
+        end
       end
+
+      Result.new(success?: error.nil?, changes_made?: changes_made, error: error, historical?: historical)
     end
 
+    def anchor_newer_than?(date)
+      current_anchor_valuation.present? && current_anchor_valuation.entry.date > date
+    end
+
+    def record_historical_balance(balance, date)
+      result = reconciliation_manager.reconcile_balance(
+        balance: balance,
+        date: date,
+        existing_valuation_entry: account.entries.valuations.find_by(date: date)
+      )
+
+      Result.new(success?: result.success?, changes_made?: result.success?, error: result.error_message)
+    end
+
+    # Legacy data can still carry more than one anchor row, and the query has no ORDER BY,
+    # so pick the newest deterministically. Ids are random UUIDs: a last-resort tiebreak only.
     def current_anchor_valuation
-      @current_anchor_valuation ||= account.valuations.current_anchor.includes(:entry).first
+      @current_anchor_valuation ||=
+        account.valuations.current_anchor.includes(:entry).max_by { |v| [ v.entry.date, v.entry.created_at, v.entry.id ] }
     end
 
-    def create_current_anchor(balance)
-      entry = account.entries.create!(
-        date: Date.current,
+    # If the existing current_anchor is from a previous day, convert it to a
+    # reconciliation before overwriting. This accumulates a chain of API-reported
+    # balance waypoints over time without creating extra entries per sync.
+    #
+    # Same-day updates are left in place (no extra reconciliations on repeated syncs).
+    def preserve_anchor_as_reconciliation_if_stale(date)
+      entry = current_anchor_valuation.entry
+      return if entry.date == date # Same-day update — nothing to preserve
+
+      current_anchor_valuation.update!(kind: "reconciliation")
+      entry.update!(name: Valuation.build_reconciliation_name(account.accountable_type))
+      Rails.logger.info("[AnchorRotation] Converted current_anchor to reconciliation for account #{account.id}, date=#{entry.date}, entry_id=#{entry.id}")
+
+      # Clear memoized value so the next check creates a fresh current_anchor.
+      # The chained scope (.current_anchor.first) always issues a fresh SQL query,
+      # so we don't need to reload the full association.
+      @current_anchor_valuation = nil
+    end
+
+    # True when the imported transactions and trades account for the entire move
+    # between the standing anchor and the new reading. Only meaningful for :cash.
+    def ledger_explains?(older_entry, new_balance, date)
+      return false unless Rails.configuration.x.balance.reuse_explained_anchor
+
+      net = Account::LedgerFlows.new(account).net_since(older_entry, date)
+      return false if net.nil?
+
+      expected = older_entry.amount + (account.asset? ? -net : net)
+      tolerance = BigDecimal(Money::Currency.new(account.currency).step.to_s)
+
+      (expected - new_balance).abs <= tolerance
+    end
+
+    def create_current_anchor(balance, date)
+      account.entries.create!(
+        date: date,
         name: Valuation.build_current_anchor_name(account.accountable_type),
         amount: balance,
         currency: account.currency,
         entryable: Valuation.new(kind: "current_anchor")
       )
 
-      # Reload associations and clear memoized value so it gets the new anchor
-      account.valuations.reload
+      # Clear memoized value so it picks up the new anchor on next access.
       @current_anchor_valuation = nil
     end
 
-    def update_current_anchor(balance)
+    def update_current_anchor(balance, date)
       changes_made = false
 
-      ActiveRecord::Base.transaction do
-        # Update associated entry attributes
-        entry = current_anchor_valuation.entry
+      # Update associated entry attributes
+      entry = current_anchor_valuation.entry
 
-        if entry.amount != balance
-          entry.amount = balance
-          changes_made = true
-        end
-
-        if entry.date != Date.current
-          entry.date = Date.current
-          changes_made = true
-        end
-
-        entry.save! if entry.changed?
+      if entry.amount != balance
+        entry.amount = balance
+        changes_made = true
       end
+
+      if entry.date != date
+        entry.date = date
+        changes_made = true
+      end
+
+      entry.save! if entry.changed?
 
       changes_made
     end

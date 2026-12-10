@@ -2,19 +2,53 @@
 de:
   reports:
     index:
+      period_aria: Berichtszeitraum
       title: Berichte
       subtitle: Umfassende Einblicke in deine finanzielle Situation
       export: CSV exportieren
+      print_report: Bericht drucken
+      tag_filter:
+        all: Alle Tags
+        selected:
+          one: "%{count} Tag ausgewählt"
+          other: "%{count} Tags ausgewählt"
+        search: Tags suchen
+        apply: Übernehmen
+      section_aria: "Abschnitt %{title}. Drücke Enter oder Leertaste, um ihn zum Umsortieren zu greifen, dann bewege ihn mit den Pfeiltasten."
+      sections_aria: Berichtsbereiche
       periods:
         monthly: Monatlich
         quarterly: Vierteljährlich
         ytd: Jahr bis heute
         last_6_months: Letzte 6 Monate
+        all_time: Gesamter Zeitraum
         custom: Benutzerdefinierter Zeitraum
+        last_12_months: "Letzte 12 Monate"
       date_range:
         from: Von
         to: Bis
       showing_period: "Zeitraum: %{start} bis %{end}"
+      shortcut_hint: "%{action} (%{key})"
+      next_decade: Nächstes Jahrzehnt
+      next_period: Nächster Zeitraum
+      next_year: Nächstes Jahr
+      period_label:
+        last_6_months: "%{start} – %{end}"
+        all_time: "%{start} – %{end}"
+        past_year: "%{year}"
+        quarterly: Q%{quarter} %{year}
+        ytd: "%{year} bis heute"
+        last_12_months: "%{start} – %{end}"
+      period_picker:
+        quarter: Q%{quarter} %{year}
+        ytd: "%{year} bis heute"
+      previous_decade: Vorheriges Jahrzehnt
+      previous_period: Vorheriger Zeitraum
+      previous_year: Vorheriges Jahr
+      today: Heute
+      built_at: "Vor %{time} aktualisiert"
+      updating: "wird im Hintergrund aktualisiert"
+      refresh: "Aktualisieren"
     invalid_date_range: "Das Enddatum kann nicht vor dem Startdatum liegen. Die Daten wurden vertauscht."
     summary:
       total_income: Gesamteinnahmen
@@ -45,6 +79,7 @@ de:
       budgeted: Budgetiert
       remaining: Verbleibend
       over_by: Überschritten um
+      shared: geteilt
       suggested_daily: "%{amount} pro Tag empfohlen für %{days} verbleibende Tage"
       no_budgets: Keine Budgetkategorien für diesen Monat eingerichtet
       status:
@@ -75,11 +110,116 @@ de:
       insight_higher_weekday: "Du gibst %{percent}% mehr pro Transaktion unter der Woche als am Wochenende aus"
       insight_similar: "Deine Ausgaben pro Transaktion sind an Wochentagen und Wochenenden ähnlich"
       no_spending_data: Keine Ausgabendaten für diesen Zeitraum verfügbar
+      category_trend:
+        title: "Kategorie-Trends"
+        subtitle: "Monats- oder Jahressummen der gewählten Kategorien, abzüglich Erstattungen."
+        filtered_by_tags: "Nach Tags gefiltert"
+        select: "Kategorien auswählen"
+        selected:
+          one: "%{count} Kategorie"
+          other: "%{count} Kategorien"
+        search: "Kategorien suchen"
+        apply: "Anwenden"
+        clear: "Zurücksetzen"
+        month: "Monat"
+        year: "Jahr"
+        granularity_aria: "Zeiteinheit des Trends"
+        data_table: "Datentabelle anzeigen"
+        data_table_caption: "Trendwerte nach Zeitraum"
+        data_table_period: "Zeitraum"
+        no_data: "Wähle einen längeren Zeitraum, um einen Trend zu sehen."
+        prompt: "Wähle Kategorien aus, um ihren Trend zu sehen."
     empty_state:
       title: Keine Daten verfügbar
       description: Erfasse deine Finanzen, indem du Transaktionen hinzufügst oder deine Konten verbindest, um umfassende Berichte zu sehen
       add_transaction: Transaktion hinzufügen
       add_account: Konto hinzufügen
+    net_worth:
+      title: Nettovermögen
+      current_net_worth: Aktuelles Nettovermögen
+      period_change: Änderung im Zeitraum
+      assets_vs_liabilities: Vermögen vs. Verbindlichkeiten
+      total_assets: Vermögen
+      total_liabilities: Verbindlichkeiten
+      no_assets: Keine Vermögenswerte
+      no_liabilities: Keine Verbindlichkeiten
+    spending_vs_normal:
+      title: Ausgaben im Vergleich zum Üblichen
+      summary_html: "%{total} in diesem Zeitraum ausgegeben. Üblich für einen so langen Zeitraum sind %{normal}, gemessen an %{baseline_start} bis %{baseline_end}."
+      summary_so_far_html: "%{total} bisher ausgegeben. Üblich für so viele Tage sind %{normal}, gemessen an %{baseline_start} bis %{baseline_end}."
+      no_history_html: "%{total} in diesem Zeitraum ausgegeben. Für einen Vergleich mit dem Üblichen reicht der bisherige Verlauf noch nicht."
+      no_history_short: Für einen Vergleich reicht der bisherige Verlauf noch nicht.
+      no_spending: Keine Ausgaben in diesem Zeitraum.
+      no_changes: In jeder Kategorie lagen die Ausgaben im üblichen Rahmen.
+      treemap_title: Wohin das Geld ging
+      changes_title: Was sich geändert hat
+      direct: "%{category} (ohne Unterkategorie)"
+      tooltip:
+        path: "%{parent} › %{category}"
+        total: "%{category}: %{amount}"
+        normal: "Üblich: %{amount}"
+        more: "%{amount} mehr als üblich (%{percent})"
+        less: "%{amount} weniger als üblich (%{percent})"
+        more_no_percent: "%{amount} mehr als üblich"
+        less_no_percent: "%{amount} weniger als üblich"
+        no_normal: Kein bisheriger Verlauf zum Vergleichen
+        open: Auswählen, um diese Transaktionen zu sehen
+      legend:
+        less: 50–100% weniger
+        slightly_less: 15–50% weniger
+        normal: Etwa üblich
+        slightly_more: 15–50% mehr
+        more: 50–100% mehr
+        much_more: Über 100% mehr
+    investment_performance:
+      title: Anlageperformance
+      portfolio_value: Portfoliowert
+      total_return: Gesamtrendite
+      contributions: Einlagen im Zeitraum
+      withdrawals: Entnahmen im Zeitraum
+      top_holdings: Top-Positionen
+      holding: Position
+      weight: Gewicht
+      value: Wert
+      return: Rendite
+      accounts: Anlagekonten
+      gains_by_tax_treatment: Gewinne nach Steuerbehandlung
+      unrealized_gains: Nicht realisierte Gewinne
+      realized_gains: Realisierte Gewinne
+      total_gains: Gesamtgewinne
+      taxable_realized_note: Diese Gewinne können steuerpflichtig sein
+      no_data: "-"
+      view_details: Details anzeigen
+      holdings_count:
+        one: "%{count} Position"
+        other: "%{count} Positionen"
+      sells_count:
+        one: "%{count} Verkauf"
+        other: "%{count} Verkäufe"
+      holdings: Positionen
+      sell_trades: Verkaufstrades
+      and_more: "+%{count} weitere"
+      period_return: Rendite im Zeitraum
+      unconverted_note:
+        one: "%{count} Gewinn ist nicht enthalten: kein Wechselkurs nach %{currency}"
+        other: "%{count} Gewinne sind nicht enthalten: kein Wechselkurs nach %{currency}"
+    investment_flows:
+      title: Anlageflüsse
+      description: Verfolge Geldflüsse in und aus deinen Anlagekonten
+      contributions: Einlagen
+      withdrawals: Entnahmen
+      net_flow: Nettozufluss
+      contributions_description: In Investments eingezahlt
+      net_flow_description: Nettoveränderung gesamt
+      withdrawals_description: Aus Investments entnommen
+    biggest_expenses:
+      title: Größte Ausgaben
+      one_time: Einmalig
+      limit_aria: Anzahl der angezeigten Ausgaben
+      table:
+        name: Name
+        category: Kategorie
+        amount: Betrag
     transactions_breakdown:
       title: Transaktionsübersicht
       no_transactions: Keine Transaktionen für den ausgewählten Zeitraum und Filter gefunden
@@ -114,25 +254,82 @@ de:
         expense: Ausgaben
         income: Einnahmen
         uncategorized: Ohne Kategorie
-        transactions: Transaktionen
+        entries:
+          one: "%{count} Eintrag"
+          other: "%{count} Einträge"
         percentage: "% des Gesamtbetrags"
       pagination:
-        showing: Zeige %{count} Transaktionen
+        showing:
+          one: Zeige %{count} Eintrag
+          other: Zeige %{count} Einträge
         previous: Zurück
         next: Weiter
     google_sheets_instructions:
-      title_with_key: "✅ URL für Google Sheets kopieren"
-      title_no_key: "⚠️ API-Schlüssel erforderlich"
-      ready: Deine CSV-URL (mit API-Schlüssel) ist bereit.
-      steps: "So importierst du in Google Sheets:\n1. Erstelle ein neues Google Sheet\n2. Gib in Zelle A1 die unten angezeigte Formel ein\n3. Drücke Enter"
-      security_warning: "Diese URL enthält deinen API-Schlüssel. Bewahre sie sicher auf!"
+      title_no_key: "API-Schlüssel erforderlich"
       need_key: Um Daten in Google Sheets zu importieren, benötigst du einen API-Schlüssel.
       step1: "Gehe zu Einstellungen → API-Schlüssel"
       step2: "Erstelle einen neuen API-Schlüssel mit Lesezugriff"
       step3: Kopiere den API-Schlüssel
-      step4: "Füge ihn an diese URL an: ?api_key=DEIN_SCHLÜSSEL"
+      step4: "Füge ihn an diese URL an: &api_key=DEIN_SCHLÜSSEL"
       example: Beispiel
       then_use: Verwende dann die vollständige URL mit =IMPORTDATA() in Google Sheets.
-      open_sheets: Google Sheets öffnen
       go_to_api_keys: Zu den API-Schlüsseln
       close: Verstanden
+    print:
+      document_title: Finanzbericht
+      title: Finanzbericht
+      generated_on: "Erstellt am %{date}"
+      summary:
+        title: Zusammenfassung
+        income: Einnahmen
+        expenses: Ausgaben
+        net_savings: Nettoersparnis
+        budget: Budget
+        vs_prior: "%{percent}% vs. Vorperiode"
+        of_income: "%{percent}% der Einnahmen"
+        used: genutzt
+      net_worth:
+        title: Nettovermögen
+        current_balance: Aktueller Kontostand
+        this_period: dieser Zeitraum
+        assets: Vermögen
+        liabilities: Verbindlichkeiten
+        no_liabilities: Keine Verbindlichkeiten
+      trends:
+        title: Monatliche Trends
+        month: Monat
+        income: Einnahmen
+        expenses: Ausgaben
+        net: Netto
+        savings_rate: Sparquote
+        average: Durchschnitt
+        current_month_note: "* Aktueller Monat (Teildaten)"
+      investments:
+        title: Anlagen
+        portfolio_value: Portfoliowert
+        total_return: Gesamtrendite
+        contributions: Einlagen
+        withdrawals: Entnahmen
+        this_period: dieser Zeitraum
+        top_holdings: Top-Positionen
+        holding: Position
+        weight: Gewicht
+        value: Wert
+        return: Rendite
+        period_return: Rendite im Zeitraum
+      spending:
+        title: Ausgaben nach Kategorie
+        income: Einnahmen
+        expenses: Ausgaben
+        category: Kategorie
+        amount: Betrag
+        percent: "%"
+        more_categories: "+ %{count} weitere Kategorien"
+      biggest_expenses:
+        title: Größte Ausgaben
+        date: Datum
+        name: Name
+        category: Kategorie
+        account: Konto
+        amount: Betrag
+        one_time: Einmalig

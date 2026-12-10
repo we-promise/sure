@@ -5,12 +5,13 @@ module Encryptable
     # Helper to detect if ActiveRecord Encryption is configured for this app.
     # This allows encryption to be optional - if not configured, sensitive fields
     # are stored in plaintext (useful for development or legacy deployments).
+    #
+    # Uses ready? (not explicitly_configured?) so self-hosted installs relying
+    # on the documented SECRET_KEY_BASE auto-generation fallback are correctly
+    # recognized as encrypted, instead of silently skipping every `encrypts`
+    # declaration that guards on this method.
     def encryption_ready?
-      creds_ready = Rails.application.credentials.active_record_encryption.present?
-      env_ready = ENV["ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"].present? &&
-                  ENV["ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY"].present? &&
-                  ENV["ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"].present?
-      creds_ready || env_ready
+      ActiveRecordEncryptionConfig.ready?
     end
   end
 end

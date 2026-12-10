@@ -14,6 +14,43 @@ class AccountsTest < ApplicationSystemTestCase
     assert_account_created("Depository")
   end
 
+  test "pick icon waits for a whole institution domain" do
+    click_link Accountable.from_type("Depository").singular_display_name
+    click_link "Enter account balance"
+    find("summary", text: "Additional details").click
+
+    assert_equal "true", find_button("Pick icon")["aria-disabled"]
+    click_button "Pick icon"
+    assert_text "Enter the institution domain"
+
+    fill_in "Institution domain", with: "tbank"
+    assert_equal "true", find_button("Pick icon")["aria-disabled"]
+
+    fill_in "Institution domain", with: "https://www.tbank.ru/"
+    assert_no_text "Enter the institution domain"
+    assert_equal "false", find_button("Pick icon")["aria-disabled"]
+  end
+
+  test "pick icon is ready in the edit form of an account with a saved domain" do
+    account = accounts(:depository)
+    account.update!(institution_domain: "tbank.ru")
+    visit account_url(account)
+    open_account_edit_dialog
+    find("summary", text: "Additional details").click
+
+    assert_equal "false", find_button("Pick icon")["aria-disabled"]
+  end
+
+  test "an account logo the browser cannot load gives way to the initials" do
+    Account.any_instance.stubs(:logo_url).returns("/missing-account-logo.png")
+    visit account_url(accounts(:depository))
+
+    within("header span.relative", match: :first) do
+      assert_no_selector "img"
+      assert_selector "div", text: accounts(:depository).name.first
+    end
+  end
+
   test "can create investment account" do
     assert_account_created("Investment")
   end
@@ -104,8 +141,42 @@ class AccountsTest < ApplicationSystemTestCase
       end
     end
 
+    # The account page issues a Turbo morph refresh shortly after it loads
+    # (`turbo_refreshes_with method: :morph` reacting to a family-stream
+    # broadcast). Opening the menu while that refresh is in flight can detach the
+    # node mid-click ("Node with given id does not belong to the document") or
+    # wipe the just-opened edit form — neither of which Capybara auto-retries.
+    # Retry until the edit form is present so the test is deterministic instead
+    # of racing the broadcast (mirrors PropertyTest#open_account_edit_dialog).
+    def open_account_edit_dialog
+      3.times do
+        # A prior (slow) attempt may have already opened the edit form.
+        return if has_field?("Account name", wait: 0)
+
+        begin
+          within_testid("account-menu") do
+            # Open the menu only when it's closed. DS::Menu's trigger toggles
+            # (menu_controller#toggle), so blindly re-clicking an already-open
+            # menu would close it and hide "Edit", turning a slow-but-successful
+            # modal load into a fresh flake.
+            unless has_selector?("[role='menu']", visible: true, wait: 0)
+              find("button").click
+            end
+            click_on "Edit"
+          end
+        rescue Selenium::WebDriver::Error::WebDriverError => e
+          raise unless e.message.match?(
+            /does not belong to the document|stale element reference/i,
+          )
+          next
+        end
+        return if has_field?("Account name", wait: 2)
+      end
+      assert_field "Account name"
+    end
+
     def assert_account_created(accountable_type, &block)
-      click_link Accountable.from_type(accountable_type).display_name.singularize
+      click_link Accountable.from_type(accountable_type).singular_display_name
       click_link "Enter account balance" if accountable_type.in?(%w[Depository Investment Crypto Loan CreditCard])
 
       account_name = "[system test] #{accountable_type} Account"
@@ -124,11 +195,7 @@ class AccountsTest < ApplicationSystemTestCase
 
       click_button "Create Account"
 
-      within_testid("account-sidebar-tabs") do
-        click_on "All"
-        find("details", text: Accountable.from_type(accountable_type).display_name).click
-        assert_text account_name
-      end
+      assert_account_in_sidebar(accountable_type, account_name)
 
       visit accounts_url
       assert_text account_name
@@ -139,23 +206,20 @@ class AccountsTest < ApplicationSystemTestCase
       assert_equal notes, created_account[:notes]
 
       visit account_url(created_account)
-
-      within_testid("account-menu") do
-        find("button").click
-        click_on "Edit"
-      end
+      # Let the initial page (and any immediate Turbo morph) settle before
+      # opening the edit dialog — same race as open_account_edit_dialog.
+      assert_selector "h2", text: account_name
 
       updated_institution_name = "[system test] Updated Institution"
       updated_institution_domain = "updated.example.com"
       updated_notes = "Updated notes for #{accountable_type}"
 
-      fill_in "Account name", with: "Updated account name"
-      find("summary", text: "Additional details").click
-      fill_in "Institution name", with: updated_institution_name
-      fill_in "Institution domain", with: updated_institution_domain
-      fill_in "Notes", with: updated_notes
-      click_button "Update Account"
-      assert_selector "h2", text: "Updated account name"
+      update_account_details(
+        name: "Updated account name",
+        institution_name: updated_institution_name,
+        institution_domain: updated_institution_domain,
+        notes: updated_notes
+      )
 
       created_account.reload
       assert_equal updated_institution_name, created_account[:institution_name]
@@ -163,7 +227,58 @@ class AccountsTest < ApplicationSystemTestCase
       assert_equal updated_notes, created_account[:notes]
     end
 
+    # The account page issues a Turbo morph refresh shortly after it loads.
+    # Reading the sidebar while that refresh is in flight can detach the node
+    # ("Node with given id does not belong to the document"), which Capybara
+    # does not retry. Retry until the account appears in the sidebar.
+    def assert_account_in_sidebar(accountable_type, account_name)
+      3.times do
+        begin
+          within_testid("account-sidebar-tabs") do
+            click_on "All"
+            details = find("details", text: Accountable.from_type(accountable_type).display_name)
+            details.click unless details[:open]
+            assert_text account_name
+          end
+          return
+        rescue Selenium::WebDriver::Error::WebDriverError => e
+          raise unless e.message.match?(
+            /does not belong to the document|stale element reference/i,
+          )
+        end
+      end
+      assert_text account_name
+    end
+
+    # Fill + submit the account edit dialog, retrying when a Turbo morph
+    # detaches nodes mid-interaction (Chrome: "Node with given id does not
+    # belong to the document"). Mirrors open_account_edit_dialog.
+    def update_account_details(name:, institution_name:, institution_domain:, notes:)
+      3.times do
+        begin
+          open_account_edit_dialog unless has_field?("Account name", wait: 0)
+
+          fill_in "Account name", with: name
+          unless has_field?("Institution name", wait: 0)
+            find("summary", text: "Additional details").click
+          end
+          fill_in "Institution name", with: institution_name
+          fill_in "Institution domain", with: institution_domain
+          fill_in "Notes", with: notes
+          click_button "Update Account"
+
+          return if has_selector?("h2", text: name, wait: 2)
+        rescue Selenium::WebDriver::Error::WebDriverError => e
+          raise unless e.message.match?(
+            /does not belong to the document|stale element reference/i,
+          )
+        end
+      end
+
+      assert_selector "h2", text: name
+    end
+
     def humanized_accountable(accountable_type)
-      Accountable.from_type(accountable_type).display_name.singularize
+      Accountable.from_type(accountable_type).singular_display_name
     end
 end

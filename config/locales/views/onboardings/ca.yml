@@ -2,27 +2,100 @@
 ca:
   onboardings:
     header:
+      tools: Eines/IA
+      preferences: Preferències
+      setup: Configuració
+      sign_out: Tanca la sessió
+      start: Inici
+    logout:
       sign_out: Tanca la sessió
     preferences:
-      currency: Moneda
+      color_theme: Tema de color
+      currency: Divisa
       date_format: Format de data
       example: Compte d'exemple
       locale: Idioma
       preview: Previsualitza com es mostren les dades segons les preferències.
-      submit: Completa
+      submit: Finalitza
       subtitle: Configurem les teves preferències.
+      theme_dark: Fosc
+      theme_light: Clar
+      theme_system: Sistema
       title: Configura les teves preferències
-    profile:
+    show:
       country: País
       first_name: Nom
+      first_name_placeholder: Nom
+      group_name: Nom del grup
+      group_name_placeholder: Nom del grup
       household_name: Nom de la llar
+      household_name_placeholder: Nom de la llar
       last_name: Cognom
-      profile_image: Imatge de perfil
+      last_name_placeholder: Cognom
+      moniker_family: Membres de la família (tu sol/a o amb la teva parella, fills,
+        etc.)
+      moniker_group: Grup de persones (empresa, club, associació, qualsevol altre
+        tipus)
+      moniker_prompt: Faràs servir %{product_name} amb...
       submit: Continua
-      subtitle: Completem el teu perfil.
-      title: Configurem el més bàsic
-    show:
-      message: Estem molt contents que siguis aquí. Al següent pas et farem unes preguntes
-        per completar el teu perfil i deixar-ho tot a punt.
-      setup: Configura el compte
-      title: Benvingut/da a %{product_name}
+      subtitle: Primer de tot, completem el teu perfil.
+      title: Configurem el teu compte
+    tools:
+      title: Fes com si fossis a casa.
+      subtitle: Un parell de decisions per fer teu %{product_name}.
+      starting_point:
+        eyebrow: El teu punt de partida
+        title: Què has fet servir fins ara?
+        description: Tria les eines que fas servir per gestionar les finances de la teva llar.
+        select: Selecciona les teves eines
+        other_placeholder: Una altra eina (opcional)
+        hint: Marca totes les que corresponguin. Ens ajuda a suggerir-te un punt de partida, no implica que puguem importar-ne les dades.
+        tools:
+          nothing_yet: Cap encara
+          other: Una altra
+      ai:
+        eyebrow: La teva preferència d'IA
+        title: Com vols fer servir %{product_name}?
+        description: Tu decideixes. Tria el que et vagi millor.
+        default: Per defecte
+        modes:
+          none:
+            title: Sense IA
+            description: Gestiona les teves finances sense l'assistent de l'app.
+          builtin:
+            title: IA integrada
+            description: Activa l'assistent de l'app, amb el proveïdor d'IA d'aquesta instància.
+          external:
+            title: Fes servir el teu propi agent d'IA
+            description: Fes servir el teu propi assistent, connectat amb el teu permís.
+        panels:
+          admin_on: Com a administrador, això també dona el consentiment de la teva llar per a les funcions d'IA que s'executen en segon pla, com la categorització.
+          admin_off: Com a administrador, això també retira el teu consentiment per a les funcions d'IA que s'executen en segon pla, com la categorització. Només continuen actives si un altre administrador té la IA activada.
+          none:
+            title: El teu assistent continua desactivat.
+            body: Això desactiva l'assistent de l'app per al teu compte.
+          builtin:
+            title: El teu assistent s'activa.
+            body: Això activa l'assistent de l'app per al teu compte. Quin proveïdor d'IA fa servir, i si està disponible, continua depenent de la configuració d'IA d'aquesta instància.
+            not_configured: Aquesta instància encara no té cap proveïdor d'IA configurat. Un administrador en pot afegir un a Configuració → Self hosting.
+            unavailable: La configuració d'IA actual de la teva llar no permet fer servir l'assistent de l'app, així que no respondrà fins que un administrador la canviï.
+          external:
+            title: Connecta el teu agent quan vulguis.
+            body: Això manté la IA activada per al teu compte. Quan la teva llar estigui configurada per al xat extern, les converses faran servir el teu assistent extern en lloc de l'assistent integrat de %{product_name}, a la mateixa interfície de xat. %{product_name} continua encarregant-se de les importacions, la categorització i la resta de processos com a registre principal de les teves dades. El teu agent hi pot interactuar mitjançant MCP o sure-cli; per connectar-lo, ves a Configuració → MCP. Aquesta elecció no configura el servei de xat ni crea, canvia o elimina cap connexió.
+      submit: Següent
+    trial:
+      continue_trial: Continua la prova
+      data_deletion: Les dades s'eliminaran després
+      description_html: A partir d'avui pots fer una bona ullada al producte.<br/>Si
+        t'agrada, autoallotja'l o contribueix per continuar fent-lo servir aquí.
+      how_it_works: Com funcionen les coses aquí
+      in_40_days: D'aquí 40 dies (%{date})
+      in_40_days_description: T'avisarem perquè recordis exportar les teves dades.
+      in_45_days: D'aquí 45 dies (%{date})
+      in_45_days_description: Eliminarem les teves dades — contribueix per continuar
+        fent servir Sure aquí!
+      title: Prova Sure durant 45 dies
+      today: Avui
+      today_description: Tindràs accés gratuït a Sure durant 45 dies al nostre AWS.
+      try_button: Prova Sure durant 45 dies
+      upgrade: Millora el pla

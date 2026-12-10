@@ -52,7 +52,7 @@
           savings_rate = @summary_metrics[:current_income].amount > 0 ? ((@summary_metrics[:net_savings].amount / @summary_metrics[:current_income].amount) * 100).round(0) : 0
         %>
         <% if savings_rate != 0 %>
-          <span class="tufte-metric-card-change" style="color: #666;"><%= t("reports.print.summary.of_income", percent: savings_rate) %></span>
+          <span class="tufte-metric-card-change text-secondary"><%= t("reports.print.summary.of_income", percent: savings_rate) %></span>
         <% end %>
         <% if has_sparkline_data?(@trends_data) %>
           <svg width="60" height="20" viewBox="0 0 60 20" style="display:block;margin-top:6px;">
@@ -65,7 +65,7 @@
         <div class="tufte-metric-card tufte-metric-card-sm">
           <span class="tufte-metric-card-label"><%= t("reports.print.summary.budget") %></span>
           <span class="tufte-metric-card-value"><%= @summary_metrics[:budget_percent] %>%</span>
-          <span class="tufte-metric-card-change" style="color: #666;"><%= t("reports.print.summary.used") %></span>
+          <span class="tufte-metric-card-change text-secondary"><%= t("reports.print.summary.used") %></span>
         </div>
       <% end %>
     </div>
@@ -82,9 +82,16 @@
             <%= @net_worth_metrics[:current_net_worth].format %>
           </span>
           <% if @net_worth_metrics[:trend] %>
-            <span class="tufte-metric-card-change" style="color: <%= @net_worth_metrics[:trend].color %>">
-              <%= @net_worth_metrics[:trend].value >= 0 ? "+" : "" %><%= @net_worth_metrics[:trend].value.format %> (<%= @net_worth_metrics[:trend].percent_formatted %>) <%= t("reports.print.net_worth.this_period") %>
-            </span>
+            <% trend = @net_worth_metrics[:trend] %>
+            <% unless trend.direction.flat? %>
+              <span class="tufte-metric-card-change" style="color: <%= trend.color %>">
+                <%= trend.value >= 0 ? "+" : "" %><%= trend.value.format %>
+                <% if trend.percent.finite? %>
+                  (<%= trend.percent_formatted %>)
+                <% end %>
+                <%= t("reports.print.net_worth.this_period") %>
+              </span>
+            <% end %>
           <% end %>
           <% if has_sparkline_data?(@trends_data) %>
             <svg width="80" height="24" viewBox="0 0 80 24" style="display:block;margin-top:8px;">
@@ -210,15 +217,26 @@
             </span>
           </div>
         <% end %>
+        <% if @investment_metrics[:period_return_trend] %>
+          <div class="tufte-metric-card tufte-metric-card-sm">
+            <span class="tufte-metric-card-label"><%= t("reports.print.investments.period_return") %></span>
+            <span class="tufte-metric-card-value" style="color: <%= @investment_metrics[:period_return_trend].color %>">
+              <%= @investment_metrics[:period_return_trend].value >= 0 ? "+" : "" %><%= format_money(Money.new(@investment_metrics[:period_return_trend].value, Current.family.currency)) %>
+            </span>
+            <span class="tufte-metric-card-change" style="color: <%= @investment_metrics[:period_return_trend].color %>">
+              <%= @investment_metrics[:period_return_trend].percent_formatted %>
+            </span>
+          </div>
+        <% end %>
         <div class="tufte-metric-card tufte-metric-card-sm">
           <span class="tufte-metric-card-label"><%= t("reports.print.investments.contributions") %></span>
           <span class="tufte-metric-card-value tufte-income"><%= format_money(@investment_metrics[:period_contributions]) %></span>
-          <span class="tufte-metric-card-change" style="color: #666;"><%= t("reports.print.investments.this_period") %></span>
+          <span class="tufte-metric-card-change text-secondary"><%= t("reports.print.investments.this_period") %></span>
         </div>
         <div class="tufte-metric-card tufte-metric-card-sm">
           <span class="tufte-metric-card-label"><%= t("reports.print.investments.withdrawals") %></span>
           <span class="tufte-metric-card-value tufte-expense"><%= format_money(@investment_metrics[:period_withdrawals]) %></span>
-          <span class="tufte-metric-card-change" style="color: #666;"><%= t("reports.print.investments.this_period") %></span>
+          <span class="tufte-metric-card-change text-secondary"><%= t("reports.print.investments.this_period") %></span>
         </div>
       </div>
 
@@ -237,8 +255,8 @@
             <% @investment_metrics[:top_holdings].each do |holding| %>
               <tr>
                 <td><strong><%= holding.ticker %></strong> <span class="tufte-muted"><%= truncate(holding.name, length: 25) %></span></td>
-                <td class="tufte-right"><%= number_to_percentage(holding.weight || 0, precision: 1) %></td>
-                <td class="tufte-right"><%= format_money(holding.amount_money) %></td>
+                <td class="tufte-right"><%= holding.weight ? number_to_percentage(holding.weight, precision: 1) : t("shared.holding_value.unavailable") %></td>
+                <td class="tufte-right"><%= render "shared/holding_value", amount: holding.amount, unvalued_positions: holding.unvalued_positions, note_class: "tufte-muted" %></td>
                 <td class="tufte-right">
                   <% if holding.trend %>
                     <span style="color: <%= holding.trend.color %>"><%= holding.trend.percent_formatted %></span>
@@ -336,6 +354,44 @@
           </div>
         <% end %>
       </div>
+    </section>
+  <% end %>
+
+  <%# Biggest Expenses %>
+  <% if @biggest_expenses.any? %>
+    <section class="tufte-section tufte-keep-together">
+      <h2 class="tufte-section-title"><%= t("reports.print.biggest_expenses.title") %></h2>
+      <table class="tufte-table tufte-compact">
+        <thead>
+          <tr>
+            <th><%= t("reports.print.biggest_expenses.date") %></th>
+            <th><%= t("reports.print.biggest_expenses.name") %></th>
+            <th><%= t("reports.print.biggest_expenses.category") %></th>
+            <th><%= t("reports.print.biggest_expenses.account") %></th>
+            <th class="tufte-right"><%= t("reports.print.biggest_expenses.amount") %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @biggest_expenses.each do |expense| %>
+            <% category = expense[:transaction].category || Category.uncategorized %>
+            <tr>
+              <td><%= format_date(expense[:entry].date) %></td>
+              <td>
+                <%= expense[:entry].name %>
+                <% if expense[:transaction].one_time? %>
+                  <span class="tufte-muted"><%= t("reports.print.biggest_expenses.one_time") %></span>
+                <% end %>
+              </td>
+              <td>
+                <span class="tufte-dot" style="background: <%= category.color %>"></span>
+                <%= category.display_name %>
+              </td>
+              <td><%= expense[:entry].account.name %></td>
+              <td class="tufte-right"><%= expense[:amount].format %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
     </section>
   <% end %>
 
