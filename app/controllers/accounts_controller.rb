@@ -23,7 +23,7 @@ class AccountsController < ApplicationController
           .listable_manual
           .where(id: @accessible_account_ids)
           .with_attached_logo
-          .includes(:accountable, :account_providers, :plaid_account, :simplefin_account)
+          .includes(:accountable, :account_providers, :plaid_account, :simplefin_account, :bitcoin_wallet_account)
           .order(:name)
     @financekit_accounts = Current.family.accounts
       .where(id: @accessible_account_ids).where.not(status: :pending_deletion)
@@ -34,12 +34,9 @@ class AccountsController < ApplicationController
       instance_variable_set(:"@#{connection[:key]}_items", visible_provider_items(items))
     end
 
-    # An on-chain item is admitted as soon as ONE of its accounts is accessible,
-    # so the card is told which of them this viewer may actually see. nil is the
-    # admin case, which visible_provider_items already lets through whole.
-    allowed_ids = Current.user&.admin? ? nil : @accessible_account_ids
+    allowed_ids = @accessible_account_ids.to_set
     @onchain_wallet_cards = @onchain_wallet_items.to_h do |item|
-      visible = item.accounts_visible_to(allowed_ids)
+      visible = item.accounts_visible_to(allowed_ids, include_all_legacy: Current.user.admin?)
       [ item.id, { accounts: visible, address_count: item.address_count_for(visible) } ]
     end
 
@@ -387,6 +384,9 @@ class AccountsController < ApplicationController
       redirect_to account_path(@account), alert: t("accounts.select_provider.already_linked")
       return
     end
+    if @account.bitcoin_wallet_account || @account.accounting_start_date
+      return redirect_to account_path(@account), alert: t("accounts.select_provider.no_providers")
+    end
 
     account_type_name = @account.accountable_type
 
@@ -465,6 +465,10 @@ class AccountsController < ApplicationController
     end
 
     def ensure_linked_account
+      if @account.linked_to?("BitcoinWalletAccount")
+        return redirect_to account_bitcoin_wallet_path(@account), status: :see_other
+      end
+
       return if @account.linked?
 
       redirect_to account_path(@account), alert: t("accounts.unlink.not_linked")
@@ -545,7 +549,11 @@ class AccountsController < ApplicationController
       items.select do |item|
         next true if Current.user.admin?
 
-        account_ids = item.respond_to?(:accounts) ? item.accounts.map(&:id) : []
+        account_ids = if item.is_a?(OnchainWalletItem)
+          item.accounts_visible_to(accessible_ids).map(&:id)
+        else
+          item.respond_to?(:accounts) ? item.accounts.map(&:id) : []
+        end
 
         # Ownership shows a member their own connection, importantly including
         # one just created that has not synced any accounts yet. It must not

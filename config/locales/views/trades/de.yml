@@ -74,5 +74,7 @@ de:
       invalid_type: "Ungültiger Typ"
       supported_types: "type muss einer der folgenden Werte sein: %{types}"
     trade:
+      pending: Ausstehend
+      quantity_change: "%{qty} %{ticker}"
       scheduled: "Geplant"
       scheduled_tooltip: "In der Zukunft datiert – wirkt sich erst dann auf deinen Kontostand aus"
