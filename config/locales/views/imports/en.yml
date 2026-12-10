@@ -206,8 +206,8 @@ en:
         amount_notice: Amounts are taken from Uscite (outflows) and Entrate (inflows). Descriptions are cleaned automatically.
         apply_configuration: Apply configuration
       revolut_import:
-        preconfigured_notice: We have pre-configured your Revolut import (completed rows only). Please proceed to the next step.
-        amount_notice: Only COMPLETED / COMPLETATO rows are imported. Pocket products are appended to the description.
+        preconfigured_notice: We have pre-configured your Revolut import. Please proceed to the next step.
+        amount_notice: When a State column is present, only COMPLETED / COMPLETATO rows are imported; blank states are kept. Fees (Fee/Costo) are added into the amount. Pocket products are appended to the description.
         apply_configuration: Apply configuration
       rule_import:
         description: Configure your rule import. Rules will be created or updated based

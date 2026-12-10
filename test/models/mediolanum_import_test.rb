@@ -64,6 +64,53 @@ class MediolanumImportTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordInvalid) { import.generate_rows_from_csv }
   end
 
+  test "discovers preamble headers that use Dare and Avere aliases" do
+    csv = <<~CSV
+      Report;Account
+      Data contabile;Descrizione movimento;Dare;Avere
+      31/07/2026;BONIFICO TEST;;400,00
+    CSV
+
+    import = mediolanum_import(csv)
+    import.generate_rows_from_csv
+
+    assert_equal 1, import.rows.count
+    assert_equal BigDecimal("400.0"), import.rows.first.amount.to_d
+  end
+
+  test "keeps malformed amount rows for clean validation" do
+    csv = <<~CSV
+      Operazione;Descrizione;Uscite;Entrate
+      31/07/2026;BAD AMOUNT;not-a-number;
+      31/07/2026;GOOD;;10,00
+    CSV
+
+    import = mediolanum_import(csv)
+    import.generate_rows_from_csv
+
+    rows = import.rows.order(:source_row_number)
+    assert_equal 2, rows.size
+    assert_not rows.first.valid?
+    assert rows.second.valid?
+  end
+
+  test "publish uses mapped account currency instead of family default" do
+    account = accounts(:depository)
+    account.update!(currency: "EUR")
+    assert_equal "USD", @family.currency
+
+    import = @family.imports.create!(
+      type: "MediolanumImport",
+      account: account,
+      raw_file_str: file_fixture("imports/mediolanum.csv").read
+    )
+    import.generate_rows_from_csv
+    row = import.rows.first
+
+    assert_equal "USD", row.currency
+    assert_equal "EUR", import.send(:effective_row_currency, row, account)
+  end
+
   private
     def mediolanum_import(csv)
       @family.imports.create!(type: "MediolanumImport", raw_file_str: csv)

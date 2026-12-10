@@ -1711,6 +1711,71 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
   end
 
+  test "should preflight Mediolanum CSV with preamble and Italian amount headers" do
+    csv_content = file_fixture("imports/mediolanum.csv").read
+
+    assert_no_difference("Import.count") do
+      post preflight_api_v1_imports_url,
+           params: {
+             type: "MediolanumImport",
+             raw_file_content: csv_content,
+             account_id: @account.id
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :success
+    data = JSON.parse(response.body)["data"]
+    assert_equal "MediolanumImport", data["type"]
+    assert_equal true, data["valid"], data["errors"].inspect
+    assert_empty data["missing_required_headers"]
+    assert data["stats"]["rows_count"].positive?
+  end
+
+  test "should preflight English Revolut CSV with Amount header aliases" do
+    csv_content = file_fixture("imports/revolut_en.csv").read
+
+    assert_no_difference("Import.count") do
+      post preflight_api_v1_imports_url,
+           params: {
+             type: "RevolutImport",
+             raw_file_content: csv_content,
+             account_id: @account.id
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :success
+    data = JSON.parse(response.body)["data"]
+    assert_equal "RevolutImport", data["type"]
+    assert_equal true, data["valid"], data["errors"].inspect
+    assert_empty data["missing_required_headers"]
+  end
+
+  test "should preserve semicolon separator when creating a Revolut import via API" do
+    csv_content = [
+      "Type;Product;Completed Date;Description;Amount;Currency;State",
+      "Card;Current;2026-08-01;Coffee;-3.50;EUR;COMPLETED"
+    ].join("\n")
+
+    assert_difference("Import.count", 1) do
+      post api_v1_imports_url,
+           params: {
+             type: "RevolutImport",
+             col_sep: ";",
+             raw_file_content: csv_content,
+             account_id: @account.id
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :created
+    import = Import.order(:created_at).last
+    assert_equal "RevolutImport", import.type
+    assert_equal ";", import.col_sep
+    assert_equal 1, import.rows.count
+  end
+
   private
 
     def build_ndjson(records)
