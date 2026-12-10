@@ -299,7 +299,8 @@ module Security::Provided
   private :crypto_listing?
 
   def find_or_fetch_price(date: Date.current, cache: true)
-    price = prices.find_by(date: date)
+    rows = prices.where(date: date).to_a
+    price = rows.find { |row| !scalable_cached_price_gap?(row) } || rows.first
 
     if price
       return price unless scalable_cached_price_gap?(price)
@@ -317,6 +318,7 @@ module Security::Provided
     # Make sure we have a data provider before fetching
     provider ||= price_data_provider
     return nil unless provider.present?
+    fetch_date = Date.current
     response = provider.fetch_security_price(
       symbol: ticker,
       exchange_operating_mic: exchange_operating_mic,
@@ -329,7 +331,7 @@ module Security::Provided
     end
 
     price = response.data
-    cache_fetched_price(price, scalable: provider.is_a?(Provider::ScalableCapitalMarketData)) if cache
+    cache_fetched_price(price, scalable: provider.is_a?(Provider::ScalableCapitalMarketData), fetch_date: fetch_date) if cache
     price
   end
 
@@ -342,9 +344,9 @@ module Security::Provided
           .order(date: :desc).first
   end
 
-  def cache_fetched_price(price, scalable:)
+  def cache_fetched_price(price, scalable:, fetch_date:)
     # The live mid-quote can be replaced by a completed close during price import.
-    provisional = scalable && price.date == Date.current
+    provisional = scalable && price.date >= fetch_date
     record = Security::Price.find_or_create_by!(security_id: id, date: price.date, currency: price.currency) do |row|
       row.price = price.price
       row.provisional = provisional
