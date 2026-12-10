@@ -279,6 +279,13 @@ class Provider::Pluggy
       paged("/investments", query_extra: { itemId: item_id }, client_id:, client_secret:)
     end
 
+    # A credit card's bills (statements), each with its due and closing dates,
+    # total, minimum payment and payments. Open Finance connections list them;
+    # most direct ones list none.
+    def get_bills(account_id:, client_id:, client_secret:)
+      paged("/bills", query_extra: { accountId: account_id }, client_id:, client_secret:)
+    end
+
     def paged(path, query_extra:, client_id:, client_secret:)
       results = []
       page = 1

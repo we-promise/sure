@@ -20,6 +20,10 @@ class PluggyItem::Provider
     Provider::Pluggy.get_account_transactions(account_id:, client_id:, client_secret:, **opts)
   end
 
+  def get_bills(account_id:)
+    Provider::Pluggy.get_bills(account_id:, client_id:, client_secret:)
+  end
+
   def get_investments
     Provider::Pluggy.get_investments(item_id:, client_id:, client_secret:)
   end

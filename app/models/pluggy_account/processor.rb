@@ -21,6 +21,7 @@ class PluggyAccount::Processor
     date = Date.current
     result = process_banking
     upsert_balance(date, transactions_ok: result[:transactions_ok])
+    PluggyAccount::CardDetailsProcessor.new(pluggy_account).process
     result.except(:transactions_ok)
   rescue Provider::Pluggy::AuthenticationError
     raise
@@ -83,7 +84,8 @@ class PluggyAccount::Processor
       snapshot = pluggy_account.raw_transactions_payload
       return { transactions: false, transactions_ok: false } if snapshot.nil?
 
-      result = PluggyAccount::Transactions::Processor.new(pluggy_account).process
+      transactions = PluggyAccount::Transactions::Processor.new(pluggy_account)
+      result = transactions.process
       account.broadcast_sync_complete
 
       unless result[:success]
@@ -105,6 +107,16 @@ class PluggyAccount::Processor
         capture_failure(
           "Pluggy sent #{result[:sign_mismatch_ids].size} transactions whose amount sign disagrees with their type for account #{pluggy_account.id}; booked by the sign",
           transaction_ids: result[:sign_mismatch_ids].first(10)
+        )
+      end
+
+      # Nothing is changed for it: the rows are Pluggy's, and a bill's rows
+      # can be dated a few days before its closing, so no date cut would
+      # match the bill either. The log tells support where to look.
+      if (mismatches = transactions.bill_total_mismatches).any?
+        capture_failure(
+          "Pluggy's rows for #{mismatches.size} closed card bills do not add up to the bill's total for account #{pluggy_account.id}",
+          bills: mismatches.first(10)
         )
       end
 

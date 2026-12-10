@@ -253,6 +253,38 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
   end
 
 
+  test "a card's bills are read with its transactions; a bank account's are not" do
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([
+      { "id" => "card-1", "name" => "Cartão", "type" => "CREDIT", "currencyCode" => "BRL", "balance" => 10.0 },
+      { "id" => "acc-1", "name" => "Conta", "type" => "BANK", "currencyCode" => "BRL", "balance" => 1.0 }
+    ])
+    @provider.stubs(:get_account_transactions).returns([])
+    @provider.expects(:get_bills).with(account_id: "card-1").returns([ { "id" => "bill-1", "dueDate" => "2026-12-10T00:00:00.000Z" } ])
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert_equal [ "bill-1" ], @pluggy_item.pluggy_accounts.find_by!(account_id: "card-1").raw_bills_payload.map { |bill| bill["id"] }
+    assert_nil @pluggy_item.pluggy_accounts.find_by!(account_id: "acc-1").raw_bills_payload
+  end
+
+  test "a card whose bills cannot be read still imports and keeps the bills last read" do
+    card = @pluggy_item.pluggy_accounts.create!(account_id: "card-1", name: "Cartão", account_type: "CREDIT", currency: "BRL",
+                                                raw_bills_payload: [ { "id" => "old-bill" } ])
+    @provider.expects(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.expects(:get_accounts).returns([ { "id" => "card-1", "name" => "Cartão", "type" => "CREDIT", "currencyCode" => "BRL", "balance" => 10.0 } ])
+    @provider.expects(:get_account_transactions).returns([ { "id" => "tx-1" } ])
+    @provider.expects(:get_bills).raises(Provider::Pluggy::Error.new("boom", :server_error))
+    DebugLogEntry.expects(:capture).with { |attributes| attributes[:message].to_s.include?("bills") }
+
+    result = PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+
+    assert result[:success]
+    card.reload
+    assert_equal [ { "id" => "tx-1" } ], card.raw_transactions_payload
+    assert_equal [ { "id" => "old-bill" } ], card.raw_bills_payload
+  end
+
   test "the consent's end and the bank's last update are kept, and a warning is logged once" do
     travel_to Time.zone.parse("2026-12-09 12:00")
     upstream = { "status" => "UPDATED", "executionStatus" => "SUCCESS",

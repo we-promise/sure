@@ -275,6 +275,36 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     PluggyAccount::Transactions::Processor.new(card)
   end
 
+  test "a closed bill whose rows do not add up to its total is reported; a bill the snapshot holds only part of is not" do
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    card.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    card.raw_bills_payload = [
+      { "id" => "b-jun", "dueDate" => "2026-06-10T00:00:00.000Z", "billClosingDate" => "2026-06-03T00:00:00.000Z", "totalAmount" => 150 },
+      { "id" => "b-jul", "dueDate" => "2026-07-10T00:00:00.000Z", "billClosingDate" => "2026-07-03T00:00:00.000Z", "totalAmount" => 999 },
+      { "id" => "b-aug", "dueDate" => "2026-08-10T00:00:00.000Z", "billClosingDate" => "2026-08-03T00:00:00.000Z", "totalAmount" => 100.0021 }
+    ]
+    row = ->(id, date, amount, bill, **extra) { { "id" => id, "date" => "#{date}T12:00:00.000Z", "amount" => amount, "currencyCode" => "BRL", "status" => "POSTED", "creditCardMetadata" => { "billId" => bill } }.merge(extra.transform_keys(&:to_s)) }
+    rows = [
+      row.call("jul-1", "2026-06-01", 50, "b-jul"),
+      row.call("aug-1", "2026-07-02", 60, "b-aug"),
+      row.call("aug-usd", "2026-07-20", 8, "b-aug", currencyCode: "USD", amountInAccountCurrency: 40),
+      row.call("pay-jul", "2026-07-08", -999, "b-aug", categoryId: "05100000")
+    ]
+    card.stubs(:raw_transactions_payload).returns(rows)
+
+    assert_empty PluggyAccount::Transactions::Processor.new(card).bill_total_mismatches,
+                 "b-aug adds up (the foreign row at what the bill charged, the payment left out); b-jul starts before the snapshot"
+
+    card.stubs(:raw_transactions_payload).returns(rows + [ row.call("aug-2", "2026-07-25", 0.5, "b-aug") ])
+    assert_equal [ { bill_id: "b-aug", due_date: "2026-08-10", difference: "0.5" } ],
+                 PluggyAccount::Transactions::Processor.new(card).bill_total_mismatches
+  end
+
+  test "a bank account has no bills to check" do
+    assert_empty PluggyAccount::Transactions::Processor.new(pluggy_accounts(:one)).bill_total_mismatches
+  end
+
   def installment(id, number, date, bill, total: 6, purchase: "2024-11-27T21:11:00.000Z", **extra)
     meta = { "purchaseDate" => purchase, "installmentNumber" => number, "totalInstallments" => total, "billId" => bill }.merge(extra.transform_keys(&:to_s)).compact
     { "id" => id, "date" => date, "creditCardMetadata" => meta }
@@ -336,6 +366,25 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
     assert_equal Date.new(2024, 12, 27), p.send(:installment_date, stacked, Date.new(2024, 11, 27))
     assert_equal Date.new(2024, 12, 27), p.send(:installment_date, dated, Date.new(2024, 12, 27))
+  end
+
+  # A sync with a window brings a bill's installments without its other
+  # rows; the closing dates of the bills still place them.
+  test "a bill's closing dates give its span when its rows are not in the snapshot" do
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    card.raw_bills_payload = [
+      { "id" => "b-nov", "dueDate" => "2024-11-10T00:00:00.000Z", "billClosingDate" => "2024-11-03T00:00:00.000Z" },
+      { "id" => "b-dec", "dueDate" => "2024-12-10T00:00:00.000Z", "billClosingDate" => "2024-12-03T00:00:00.000Z" },
+      { "id" => "b-jan", "dueDate" => "2025-01-10T00:00:00.000Z", "billClosingDate" => "2025-01-03T00:00:00.000Z" }
+    ]
+    stacked = installment("xp-3", 3, "2024-11-27T03:00:00.000Z", "b-jan", purchase: "2024-11-27T10:00:00.000Z")
+    in_place = installment("nu-2", 2, "2024-12-02T03:00:00.000Z", "b-dec", purchase: "2024-11-02T10:00:00.000Z")
+    card.stubs(:raw_transactions_payload).returns([ stacked, in_place ])
+    p = PluggyAccount::Transactions::Processor.new(card)
+
+    assert_equal Date.new(2025, 1, 27), p.send(:installment_date, stacked, Date.new(2024, 11, 27))
+    assert_equal Date.new(2024, 12, 2), p.send(:installment_date, in_place, Date.new(2024, 12, 2))
   end
 
   test "installment dates are left alone on bank accounts" do
