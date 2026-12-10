@@ -100,7 +100,9 @@ class BulkInvitationTest < ActiveSupport::TestCase
     assert_empty bulk.emails
   end
 
-  test "reports link_only and enqueues no mail when self_hosted" do
+  test "reports link_only and enqueues no mail when self_hosted without SMTP configured" do
+    ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: :not_configured))
+
     assert_no_enqueued_jobs only: ActionMailer::MailDeliveryJob do
       bulk = BulkInvitation.new(
         family: @family,
@@ -113,6 +115,23 @@ class BulkInvitationTest < ActiveSupport::TestCase
       assert_equal 1, bulk.link_only
       assert_equal 0, bulk.sent
       assert_equal :link_only, bulk.results.first.status
+    end
+  end
+
+  test "reports sent and enqueues mail when self_hosted with SMTP configured" do
+    ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: :configured))
+
+    assert_enqueued_jobs 1, only: ActionMailer::MailDeliveryJob do
+      bulk = BulkInvitation.new(
+        family: @family,
+        inviter: @admin,
+        role: "member",
+        emails: "nobody@example.com",
+        self_hosted: true
+      ).process
+
+      assert_equal 1, bulk.sent
+      assert_equal 0, bulk.link_only
     end
   end
 end
