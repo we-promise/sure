@@ -123,14 +123,14 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "show pages messages 50 at a time" do
-    25.times { |i| @chat.messages.create!(type: "AssistantMessage", content: "reply #{i}", ai_model: "gpt-4.1") }
+    25.times { |i| @chat.messages.create!(role: "assistant", content: "reply #{i}") }
 
     get "/api/v1/chats/#{@chat.id}", headers: api_headers(read_api_key)
     assert_response :success
 
     body = response.parsed_body
     assert_equal 50, body.dig("pagination", "per_page")
-    assert_equal [ @chat.messages.count, 50 ].min, body["messages"].size
+    assert_equal [ @chat.messages.visible.displayed.to_a.size, 50 ].min, body["messages"].size
   end
 
   test "should create chat with write scope" do
