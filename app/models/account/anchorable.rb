@@ -55,7 +55,7 @@ module Account::Anchorable
   end
 
   def history_start_date
-    if linked? && balance_type == :investment
+    if linked? && balance_type == :investment && !position_tracking?
       Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_date(self)
     else
       [
@@ -110,6 +110,10 @@ module Account::Anchorable
     window_start_date || accounting_start_date
   end
 
+  def typed_balance_only?
+    !holdings.exists? && !entries.where.not(entryable_type: "Valuation").exists?
+  end
+
   # Capture cash and its ledger baseline without reapplying earlier transactions.
   # Both come from the ledger as it is now, not the cached cash_balance, so a
   # movement not yet synced or dated after today is neither lost nor doubled.
@@ -117,11 +121,11 @@ module Account::Anchorable
   # The account lock keeps a concurrent caller from adding a second anchor for
   # the day, which nothing in the schema forbids: kind and date live in
   # different tables.
-  def create_cash_anchor!
+  def create_cash_anchor!(cash: nil)
     with_lock do
       date = Date.current
       calculator = Balance::ForwardCalculator.new(self)
-      cash = calculator.calculate(as_of: date).last.cash_balance
+      cash ||= calculator.calculate(as_of: date).last.cash_balance
       entry = entries.valuations.find_by(date: date, entryable_id: Valuation.cash_anchor.select(:id)) ||
         entries.new(date: date, entryable: Valuation.new(kind: :cash_anchor))
       entry.assign_attributes(amount: cash, currency: currency, name: I18n.t("valuations.cash_anchor", locale: family.locale))
