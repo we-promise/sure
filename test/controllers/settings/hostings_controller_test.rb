@@ -793,6 +793,66 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a mismatched key submission preserves the contact URI for correction" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_private_key: key_b.private_key,
+        web_push_vapid_subject: "mailto:ops@example.test"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_select "input[name='setting[web_push_vapid_subject]'][value='mailto:ops@example.test']"
+      assert_nil Setting.web_push_vapid_subject
+    end
+  end
+
+  test "a one-byte private scalar is accepted by the derivation helper" do
+    controller = Settings::HostingsController.new
+    group = OpenSSL::PKey::EC::Group.new("prime256v1")
+    scalar = OpenSSL::BN.new("\x01".b, 2)
+    private_key = Base64.urlsafe_encode64("\x01".b, padding: false)
+    public_point = group.generator.mul(scalar).to_octet_string(:uncompressed)
+    expected = Base64.urlsafe_encode64(public_point, padding: false)
+
+    assert_equal expected, controller.send(:web_push_derived_public_key, private_key)
+  end
+
+  test "a valid private scalar shorter than 32 bytes can be saved with its public key" do
+    with_self_hosting do
+      group = OpenSSL::PKey::EC::Group.new("prime256v1")
+      scalar_bytes = "\x01".b
+      scalar = OpenSSL::BN.new(scalar_bytes, 2)
+      public_point = group.generator.mul(scalar).to_octet_string(:uncompressed)
+      public_key = Base64.urlsafe_encode64(public_point, padding: false)
+      private_key = Base64.urlsafe_encode64(scalar_bytes, padding: false)
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: public_key,
+        web_push_vapid_private_key: private_key
+      } }
+
+      assert_response :redirect
+      assert_equal public_key, Setting.web_push_vapid_public_key
+      assert_equal private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "key updates and generation share a transaction-scoped lock" do
+    with_self_hosting do
+      lock_sql = "SELECT pg_advisory_xact_lock(hashtext('sure:web-push-vapid-settings'))"
+      Setting.connection.expects(:select_value).with(lock_sql).twice.returns(nil)
+
+      patch settings_hosting_url, params: { setting: { web_push_vapid_subject: "mailto:ops@example.test" } }
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_response :redirect
+    end
+  end
+
   test "a stale blank subject does not clear a generated subject" do
     with_self_hosting do
       post generate_web_push_keys_settings_hosting_url

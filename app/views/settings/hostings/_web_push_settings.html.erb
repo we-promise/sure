@@ -70,7 +70,8 @@
       <%= form.text_field :web_push_vapid_subject,
                           label: t(".subject_label"),
                           placeholder: t(".subject_placeholder"),
-                          value: ENV["WEB_PUSH_VAPID_SUBJECT"].presence || Setting.web_push_vapid_subject,
+                          value: @web_push_vapid_subject_input ||
+                            ENV["WEB_PUSH_VAPID_SUBJECT"].presence || Setting.web_push_vapid_subject,
                           disabled: env_subject %>
       <%= form.submit t(".save_keys") %>
     </div>

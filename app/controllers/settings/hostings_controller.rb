@@ -356,6 +356,9 @@ class Settings::HostingsController < ApplicationController
     if hosting_params.key?(:web_push_vapid_public_key)
       @web_push_vapid_public_key_input = hosting_params[:web_push_vapid_public_key]
     end
+    if hosting_params.key?(:web_push_vapid_subject)
+      @web_push_vapid_subject_input = hosting_params[:web_push_vapid_subject]
+    end
     flash.now[:alert] = error.message
     # Nothing was saved, so reload the agent options from the stored config;
     # otherwise the 422 page shows an empty, disabled agent dropdown.
@@ -386,6 +389,7 @@ class Settings::HostingsController < ApplicationController
 
     key = WebPush.generate_key
     Setting.transaction do
+      lock_web_push_settings!
       Setting.web_push_vapid_public_key = key.public_key
       Setting.web_push_vapid_private_key = key.private_key
       if ENV["WEB_PUSH_VAPID_SUBJECT"].blank? && Setting.web_push_vapid_subject.blank?
@@ -615,39 +619,42 @@ class Settings::HostingsController < ApplicationController
       new_private = web_push_pending_value(:web_push_vapid_private_key, env_var: "WEB_PUSH_VAPID_PRIVATE_KEY", masked: true)
       new_subject = web_push_pending_value(:web_push_vapid_subject, env_var: "WEB_PUSH_VAPID_SUBJECT")
 
-      # The form auto-submits on blur, so each pasted key arrives in its own
-      # request. A stale tab can therefore pair its edited key with a key
-      # another tab (or admin) saved since. Reject any result whose public key
-      # is not the one derived from the private key, whatever request mix
-      # produced it. Clearing one side is allowed: push just ends up
-      # unconfigured, as before.
-      # Ignore an existing mismatch during unrelated settings edits. Validate
-      # only when this request changes either key, and compare the same
-      # environment-over-setting values WebPush::Client will use.
-      key_changed = new_public != :skip || new_private != :skip
-      if key_changed
-        effective_public = ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence ||
-                           (new_public == :skip ? Setting.web_push_vapid_public_key : new_public)
-        effective_private = ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].presence ||
-                            (new_private == :skip ? Setting.web_push_vapid_private_key : new_private)
-        derived_public = web_push_derived_public_key(effective_private) if effective_private.present?
-
-        if effective_private.present? && derived_public.nil?
-          raise Setting::ValidationError, t(".web_push_private_key_invalid")
-        end
-        if effective_public.present? && effective_private.present? &&
-           derived_public != effective_public.to_s.delete("=")
-          raise Setting::ValidationError, t(".web_push_key_mismatch")
-        end
-      end
-
-      # One transaction, as in generate_web_push_keys, so two concurrent saves
-      # cannot interleave between the key writes and store a mismatched pair.
+      # Serialize key validation and writes with generation and other edits.
+      # Without the shared transaction lock, a concurrent regeneration could
+      # replace the public key after validation but before this save commits.
       Setting.transaction do
+        lock_web_push_settings!
+
+        # Ignore an existing mismatch during unrelated settings edits. Validate
+        # only when this request changes either key, and compare the same
+        # environment-over-setting values WebPush::Client will use.
+        key_changed = new_public != :skip || new_private != :skip
+        if key_changed
+          effective_public = ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence ||
+                             (new_public == :skip ? Setting.web_push_vapid_public_key : new_public)
+          effective_private = ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].presence ||
+                              (new_private == :skip ? Setting.web_push_vapid_private_key : new_private)
+          derived_public = web_push_derived_public_key(effective_private) if effective_private.present?
+
+          if effective_private.present? && derived_public.nil?
+            raise Setting::ValidationError, t(".web_push_private_key_invalid")
+          end
+          if effective_public.present? && effective_private.present? &&
+             derived_public != effective_public.to_s.delete("=")
+            raise Setting::ValidationError, t(".web_push_key_mismatch")
+          end
+        end
+
         Setting.web_push_vapid_public_key = new_public unless new_public == :skip
         Setting.web_push_vapid_subject = new_subject unless new_subject == :skip
         Setting.web_push_vapid_private_key = new_private unless new_private == :skip
       end
+    end
+
+    # A transaction-scoped lock shared by key edits and regeneration keeps
+    # validation and persistence atomic even when settings rows do not exist yet.
+    def lock_web_push_settings!
+      Setting.connection.select_value("SELECT pg_advisory_xact_lock(hashtext('sure:web-push-vapid-settings'))")
     end
 
     # The value a web push field should be written with, or :skip when the
@@ -675,7 +682,7 @@ class Settings::HostingsController < ApplicationController
     def web_push_derived_public_key(private_key)
       group = OpenSSL::PKey::EC::Group.new("prime256v1")
       decoded = Base64.urlsafe_decode64(private_key.to_s)
-      return nil unless decoded.bytesize == 32
+      return nil if decoded.bytesize > 32
 
       scalar = OpenSSL::BN.new(decoded, 2)
       return nil if scalar.zero? || scalar >= group.order
