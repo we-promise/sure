@@ -101,6 +101,13 @@ class PluggyAccount::Processor
         )
       end
 
+      if result[:sign_mismatch_ids].present?
+        capture_failure(
+          "Pluggy sent #{result[:sign_mismatch_ids].size} transactions whose amount sign disagrees with their type for account #{pluggy_account.id}; booked by the sign",
+          transaction_ids: result[:sign_mismatch_ids].first(10)
+        )
+      end
+
       PluggyAccount::Transactions::Reconciler.new(pluggy_account).reconcile
       exclude_stale_card_authorizations
       pluggy_account.update!(transactions_synced_at: Time.current)
