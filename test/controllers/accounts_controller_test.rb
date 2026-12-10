@@ -444,6 +444,55 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ warning.call(10) ], [ warning.call(9) ], [] ], [ initial, after_edit, after_merge ]
   end
 
+  test "Lunch Flow warnings follow each current item cutoff in the family time zone" do
+    family = @user.family
+    family.update!(timezone: "America/Los_Angeles")
+    first = lunchflow_items(:one)
+    second = family.lunchflow_items.create!(name: "Second connection", api_key: "synthetic-key")
+    [ first, second ].each do |item|
+      account = family.accounts.create!(owner: @user, name: item.name, balance: 0, currency: "USD", accountable: Depository.new)
+      link = item.lunchflow_accounts.create!(account_id: "synthetic-#{item.id}", name: "Checking", currency: "USD",
+        raw_transactions_payload: [ { id: "missing", date: "2025-01-08", amount: 10 } ])
+      AccountProvider.create!(provider: link, account: account)
+      sync = item.syncs.create!(status: "completed", completed_at: Time.current)
+      LunchflowItem::Syncer.new(item).collect_posted_activity(sync, provider_accounts: item.lunchflow_accounts, source: "lunchflow", family: family, start_date: nil)
+    end
+
+    # Both instants fall on January 9 in UTC, on opposite sides of local midnight.
+    first.update!(sync_start_date: Time.utc(2025, 1, 9, 7, 30))
+    second.update!(sync_start_date: Time.utc(2025, 1, 9, 8, 30))
+    get accounts_url
+    assert_response :success
+    [ first, second ].each do |item|
+      assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 8), format: :long))
+    end
+    assert_select "##{dom_id(first)} dl .text-warning", count: 1
+    assert_select "##{dom_id(second)} dl .text-warning", count: 0
+  end
+
+  test "Enable Banking warnings compare the remaining missing booking to the current date cutoff" do
+    family = @user.family
+    family.update!(timezone: "America/Los_Angeles")
+    item = family.enable_banking_items.create!(name: "Bank", country_code: "DE", application_id: "app", client_certificate: "test")
+    account = family.accounts.create!(owner: @user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.enable_banking_accounts.create!(uid: "cutoff", name: "Checking", currency: "USD", raw_transactions_payload: [
+      { transaction_id: "older", booking_date: "2025-01-08", transaction_amount: { amount: "10", currency: "USD" } },
+      { transaction_id: "newer", booking_date: "2025-01-10", transaction_amount: { amount: "10", currency: "USD" } }
+    ])
+    AccountProvider.create!(provider: link, account: account)
+    sync = item.syncs.create!(status: "completed", completed_at: Time.current)
+    EnableBankingItem::Syncer.new(item).collect_posted_activity(sync, provider_accounts: item.enable_banking_accounts, source: "enable_banking", family: family, start_date: nil)
+    create_transaction(account: account, source: "enable_banking", external_id: "enable_banking_newer", date: "2025-01-03", user_modified: true)
+
+    item.update!(sync_start_date: Date.new(2025, 1, 8))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: I18n.l(Date.new(2025, 1, 8), format: :long))
+    item.update!(sync_start_date: Date.new(2025, 1, 9))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 10), format: :long))
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
   test "legacy stored bookings are readable and relinking the account discards the old observation" do
     item = lunchflow_items(:one)
     account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)

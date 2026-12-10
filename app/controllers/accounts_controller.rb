@@ -52,9 +52,11 @@ class AccountsController < ApplicationController
     build_sync_stats_maps
 
     SyncStats::PostedActivity.new(EnableBankingAccount.where(enable_banking_item_id: @enable_banking_sync_stats_map.keys),
-      source: "enable_banking", family: family, start_date: nil).prepare_for_display!(@enable_banking_sync_stats_map, @posted_ledger_dates)
+      source: "enable_banking", family: family)
+      .prepare_for_display!(@enable_banking_sync_stats_map, @posted_ledger_dates, items: @enable_banking_items)
     SyncStats::PostedActivity.new(LunchflowAccount.where(lunchflow_item_id: @lunchflow_sync_stats_map.keys),
-      source: "lunchflow", family: family, start_date: nil).prepare_for_display!(@lunchflow_sync_stats_map, @posted_ledger_dates)
+      source: "lunchflow", family: family)
+      .prepare_for_display!(@lunchflow_sync_stats_map, @posted_ledger_dates, items: @lunchflow_items)
 
     # Prevent Turbo Drive from caching this page to ensure fresh account lists
     expires_now

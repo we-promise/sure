@@ -7,7 +7,7 @@ class SyncStats::PostedActivity
     account_ids.index_with { |id| dates[id] }
   end
 
-  def initialize(provider_accounts, source:, start_date:, family:)
+  def initialize(provider_accounts, source:, family:, start_date: nil)
     @provider_accounts = provider_accounts
     @source = source
     @start_date = start_date
@@ -40,7 +40,7 @@ class SyncStats::PostedActivity
 
   # Only the current observation can support a warning. A historical provider
   # date is still useful when the latest attempt could not measure activity.
-  def prepare_for_display!(stats_by_item, ledger_dates)
+  def prepare_for_display!(stats_by_item, ledger_dates, items:)
     return if ledger_dates.empty? || stats_by_item.empty?
 
     item_key = "#{@source}_item_id"
@@ -51,7 +51,7 @@ class SyncStats::PostedActivity
       dates = stats_by_item.dig(link[item_key], "posted_activity", link.ledger_account_id)
       dates && dates["link_id"] == link.link_id && dates["provider"].present?
     end
-    recheck_missing!(current, stats_by_item, ledger_dates, item_key)
+    recheck_missing!(current, stats_by_item, ledger_dates, item_key, items)
     return if missing.empty?
 
     previous = previous_observations(missing.map(&:link_id), stats_by_item.keys)
@@ -66,15 +66,25 @@ class SyncStats::PostedActivity
   end
 
   private
-    def recheck_missing!(links, stats_by_item, ledger_dates, item_key)
+    def recheck_missing!(links, stats_by_item, ledger_dates, item_key, items)
       gaps = links.filter_map do |link|
         dates = stats_by_item.dig(link[item_key], "posted_activity", link.ledger_account_id)
         [ link, dates ] if dates["missing"]
       end
+      return if gaps.empty?
+
+      # Enable Banking stores a calendar date. Lunch Flow stores an instant,
+      # which its importer interprets in the family's time zone.
+      starts_by_item = items.to_h do |item|
+        start = item.sync_start_date
+        start = @family.local_date(start) if start && @source == "lunchflow"
+        [ item.id, start ]
+      end
       candidates = gaps.to_h do |link, dates|
-        ledger = ledger_dates[link.ledger_account_id]&.iso8601
-        rows = if dates["missing_evidence"] && (!ledger || dates["missing"] > ledger)
-          open_evidence(dates["missing_evidence"], link.link_id).select { |date, _id| !ledger || date > ledger }
+        # Start at the later of the chosen import day and the day after the last ledger posting.
+        first_day = [ starts_by_item.fetch(link[item_key]), ledger_dates[link.ledger_account_id]&.next_day ].compact.max&.iso8601
+        rows = if dates["missing_evidence"] && (!first_day || dates["missing"] >= first_day)
+          open_evidence(dates["missing_evidence"], link.link_id).select { |date, _id| !first_day || date >= first_day }
         else
           []
         end

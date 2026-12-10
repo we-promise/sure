@@ -130,7 +130,7 @@ class SyncStats::PostedActivityTest < ActiveSupport::TestCase
     assert_not_includes observed.to_json, ident
     create_transaction(account: @account, source: "lunchflow", external_id: "lunchflow_#{ident}", date: "2025-01-02", user_modified: true)
     current = { @lunchflow.id => { "posted_activity" => observed } }
-    queries = capture_sql_queries { summary.prepare_for_display!(current, { @account.id => Date.new(2025, 1, 2), other.id => nil }) }
+    queries = capture_sql_queries { summary.prepare_for_display!(current, { @account.id => Date.new(2025, 1, 2), other.id => nil }, items: [ @lunchflow ]) }
     shown = current.fetch(@lunchflow.id).fetch("posted_activity")
     assert_nil shown.fetch(@account.id)["missing"]
     assert_equal "2025-01-08", shown.fetch(other.id)["missing"]
@@ -139,7 +139,7 @@ class SyncStats::PostedActivityTest < ActiveSupport::TestCase
     # The second account is hidden, and the visible ledger has caught up. No
     # evidence or transaction history needs to be opened for this request.
     current = { @lunchflow.id => { "posted_activity" => observed } }
-    queries = capture_sql_queries { summary.prepare_for_display!(current, { @account.id => Date.new(2025, 1, 8) }) }
+    queries = capture_sql_queries { summary.prepare_for_display!(current, { @account.id => Date.new(2025, 1, 8) }, items: [ @lunchflow ]) }
     assert_equal 1, queries.size
     assert_nil current.dig(@lunchflow.id, "posted_activity", @account.id, "missing")
 
@@ -148,9 +148,16 @@ class SyncStats::PostedActivityTest < ActiveSupport::TestCase
     [ nil, "unreadable", observed.fetch(other.id).fetch("missing_evidence") ].each do |evidence|
       dates = observed.fetch(@account.id).merge("missing_evidence" => evidence)
       current = { @lunchflow.id => { "posted_activity" => { @account.id => dates } } }
-      summary.prepare_for_display!(current, { @account.id => nil })
+      summary.prepare_for_display!(current, { @account.id => nil }, items: [ @lunchflow ])
       assert_equal({ "provider" => "2025-01-08", "link_id" => dates["link_id"] }, current.dig(@lunchflow.id, "posted_activity", @account.id))
     end
+
+    @lunchflow.update!(sync_start_date: Time.utc(2025, 1, 10, 12))
+    current = { @lunchflow.id => { "posted_activity" => observed } }
+    queries = capture_sql_queries { summary.prepare_for_display!(current, { @account.id => nil }, items: [ @lunchflow ]) }
+    assert_equal 1, queries.size
+    assert_equal "2025-01-08", current.dig(@lunchflow.id, "posted_activity", @account.id, "provider")
+    assert_nil current.dig(@lunchflow.id, "posted_activity", @account.id, "missing")
   end
 
   private
