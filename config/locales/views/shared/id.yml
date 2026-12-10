@@ -75,3 +75,8 @@ id:
         one: "Nilai tukar terbaru ke %{currency} sudah kedaluwarsa: %{rates}. Total hari ini menggunakannya."
         other: "Nilai tukar terbaru ke %{currency} sudah kedaluwarsa: %{rates}. Total hari ini menggunakannya."
       stale_rate: "%{from} dari %{date}"
+    ai_suggestion_failure:
+      generation_failed: "Analisis tidak dapat diselesaikan. Entri Anda tidak berubah."
+    ai_turn_on:
+      button: "Aktifkan AI"
+      description: "%{feature} menggunakan AI, yang sedang nonaktif untuk Anda."

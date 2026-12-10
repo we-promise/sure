@@ -99,6 +99,110 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), totals.contributions
   end
 
+  test "a split contribution counts once" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    contribution = create_flow(label: "Contribution", amount: -100, date: period.start_date)
+
+    before = InvestmentFlowStatement.new(@family).period_totals(period: period).contributions
+    contribution.split!([ { name: "Part 1", amount: -60 }, { name: "Part 2", amount: -40 } ])
+    after = InvestmentFlowStatement.new(@family).period_totals(period: period).contributions
+
+    assert_equal Money.new(100, "USD"), before
+    assert_equal before, after
+  end
+
+  test "a split contribution confirmed as a transfer and then edited still counts once" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    inflow = accounts(:investment).entries.create!(
+      name: "Contribution", amount: -250, date: Date.current, currency: "USD",
+      entryable: Transaction.new(kind: "standard", investment_activity_label: "Contribution")
+    )
+    accounts(:depository).entries.create!(
+      name: "Transfer out", amount: 250, date: Date.current, currency: "USD",
+      entryable: Transaction.new(kind: "standard")
+    )
+    family.auto_match_transfers!
+    transfer = inflow.transaction.reload.transfer
+    assert transfer&.pending?, "expected a proposed match"
+
+    inflow.split!([ { name: "Part 1", amount: -150 }, { name: "Part 2", amount: -100 } ])
+    transfer.confirm!
+    assert inflow.reload.resplit!([ { name: "Part 1", amount: -200 }, { name: "Part 2", amount: -50 } ])
+    assert_equal %w[funds_movement funds_movement], Entry.where(parent_entry_id: inflow.id).map { _1.transaction.kind }
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(250, "USD"), totals.contributions
+  end
+
+  test "a split contribution between investment accounts confirmed without editing stays out of contributions" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    split_then_confirm(family, from: accounts(:crypto), to: accounts(:investment))
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(0, "USD"), totals.contributions
+  end
+
+  test "a split contribution between investment accounts still counts while its match is pending" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    split_then_confirm(family, from: accounts(:crypto), to: accounts(:investment), confirm: false)
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(250, "USD"), totals.contributions
+  end
+
+  test "a split withdrawal between investment accounts confirmed without editing stays out of withdrawals" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    split_then_confirm(family, from: accounts(:investment), to: accounts(:crypto), label: "Withdrawal")
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(0, "USD"), totals.withdrawals
+  end
+
+  test "a split investment contribution from a depository confirmed without editing counts once" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    split_then_confirm(family, from: accounts(:depository), to: accounts(:investment), kind: "investment_contribution")
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(250, "USD"), totals.contributions
+  end
+
+  test "a one-time part of a split contribution from a depository stays out of contributions" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    inflow = split_then_confirm(family, from: accounts(:depository), to: accounts(:investment))
+    inflow.child_entries.find_by!(amount: -100).transaction.update!(kind: "one_time")
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(150, "USD"), totals.contributions
+  end
+
+  test "an unsplit contribution still counts beside the parts of a confirmed transfer leg" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    split_then_confirm(family, from: accounts(:crypto), to: accounts(:investment))
+    accounts(:investment).entries.create!(
+      name: "Contribution", amount: -40, date: Date.current, currency: "USD",
+      entryable: Transaction.new(kind: "standard", investment_activity_label: "Contribution")
+    )
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(40, "USD"), totals.contributions
+  end
+
+  test "a split contribution from a depository confirmed without editing counts once" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    split_then_confirm(family, from: accounts(:depository), to: accounts(:investment))
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(250, "USD"), totals.contributions
+  end
+
   test "movements between investment and crypto accounts are not contributions" do
     family = families(:dylan_family)
     period = Period.custom(start_date: Date.current, end_date: Date.current)
@@ -171,6 +275,31 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
       assert_equal outflow.transaction.id, inflow.transaction.transfer.outflow_transaction_id
       inflow.transaction.transfer.confirm!
       inflow
+    end
+
+    # Splits the labelled leg (the inflow for a Contribution, the outflow for a
+    # Withdrawal) while its match is still pending, then confirms the match:
+    # the parts keep the kind they were split with.
+    def split_then_confirm(family, from:, to:, label: "Contribution", confirm: true, kind: "standard")
+      contribution = label == "Contribution"
+      inflow = to.entries.create!(
+        name: "Transfer in", amount: -250, date: Date.current, currency: "USD",
+        entryable: Transaction.new(kind: kind, investment_activity_label: (label if contribution))
+      )
+      outflow = from.entries.create!(
+        name: "Transfer out", amount: 250, date: Date.current, currency: "USD",
+        entryable: Transaction.new(kind: "standard", investment_activity_label: (label unless contribution))
+      )
+      family.auto_match_transfers!
+      transfer = inflow.transaction.reload.transfer
+      assert transfer&.pending?, "expected a proposed match"
+
+      labelled = contribution ? inflow : outflow
+      sign = contribution ? -1 : 1
+      labelled.split!([ { name: "Part 1", amount: 150 * sign }, { name: "Part 2", amount: 100 * sign } ])
+      transfer.confirm! if confirm
+      assert_equal [ kind, kind ], Entry.where(parent_entry_id: labelled.id).map { _1.transaction.kind }
+      labelled
     end
 
     def create_flow(label:, amount:, date:, currency: "USD")

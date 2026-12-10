@@ -9,6 +9,10 @@
 # they are summed. Emptied token accounts are left behind by design and are
 # dropped here.
 #
+# Natively staked SOL is not at the wallet address either: it sits in stake
+# accounts the wallet can withdraw from, and counts towards the SOL balance —
+# active or not, and with the rewards the network compounds into them.
+#
 # RPC gives no token metadata, only mints, so names come from a keyless token
 # list — and only for mints it reports as verified. Anyone can mint a token
 # calling itself USDC, so an unverified or unknown mint keeps a label that
@@ -42,6 +46,16 @@ class Onchain::SolanaAdapter
   SIGNATURES_PER_SOURCE = 25
   MAX_TOKEN_ACCOUNTS_FOR_HISTORY = 5
 
+  # Stake instructions that move SOL between two stake accounts, and the fields
+  # naming them. A withdrawal's destination is not one of them: it is wherever
+  # the SOL went.
+  LINKED_STAKE_ACCOUNTS = {
+    "split" => %w[stakeAccount newSplitAccount],
+    "merge" => %w[source destination],
+    "moveStake" => %w[source destination],
+    "moveLamports" => %w[source destination]
+  }.freeze
+
   # Below this, a native balance change is a transaction fee rather than a
   # transfer worth recording.
   FEE_DUST = BigDecimal("0.0001")
@@ -54,7 +68,8 @@ class Onchain::SolanaAdapter
     ADDRESS_PATTERN.match?(address.to_s.strip)
   end
 
-  # One request. A Bitcoin address fits Solana's Base58 shape but is not a valid
+  # One request for an address holding SOL; the others are asked only while the
+  # answer is still no. A Bitcoin address fits Solana's Base58 shape but is not a valid
   # 32-byte key, so the node rejects it and we answer "not here" — which is how
   # the linking flow tells the two apart.
   def has_activity?(address)
@@ -67,7 +82,11 @@ class Onchain::SolanaAdapter
     # Only asked once the balance comes back zero, so the ordinary case still
     # costs the single request this probe is meant to be. Emptied token accounts
     # are left behind on Solana by design and are not activity.
-    held_token_accounts(detection_provider.get_token_accounts(address)).any?
+    return true if held_token_accounts(detection_provider.get_token_accounts(address)).any?
+
+    # A wallet that staked everything is left with no SOL and no token at its
+    # own address.
+    detection_provider.get_stake_accounts(address).any?
   rescue StandardError => e
     Rails.logger.warn("Onchain::SolanaAdapter - activity probe failed: #{e.class}")
     # Not false — see Onchain::ChainAdapter#has_activity? on the third answer.
@@ -84,11 +103,16 @@ class Onchain::SolanaAdapter
       # movements must agree on what a token is called. Capping first bounds the
       # lookups too — an airdrop dump would otherwise cost dozens of requests.
       load_mint_metadata(token_accounts.map { |account| account[:mint] })
+      # Back to back and before the history, which takes long enough for SOL to
+      # move between the wallet and a stake account: read on either side of it,
+      # that SOL would be counted twice or not at all.
+      @wallet_lamports = provider.get_balance(address)
+      @stake_accounts = stake_accounts(address)
 
       movements = best_effort_movements { movements(address, token_accounts) }
 
       Onchain::Snapshot.new(
-        assets: [ native_asset(address), *token_assets(token_accounts) ],
+        assets: [ native_asset, *token_assets(token_accounts) ],
         movements: movements || [],
         history_truncated: movements.nil? || @history_truncated,
         assets_truncated: @assets_truncated
@@ -121,8 +145,30 @@ class Onchain::SolanaAdapter
       )
     end
 
-    def native_asset(address)
-      definition.native_asset(quantity: provider.get_balance(address).to_d / LAMPORTS_PER_SOL)
+    # The whole of each stake account is the holder's, rent reserve included:
+    # withdrawing closes the account and returns it.
+    def native_asset
+      lamports = @wallet_lamports + @stake_accounts.sum { |account| account[:lamports] }
+      definition.native_asset(quantity: lamports.to_d / LAMPORTS_PER_SOL)
+    end
+
+    # Fatal like the other balance reads: a sync that missed the stake would write
+    # a balance short of everything staked. Except on a node that does not serve
+    # this lookup at all — failing there would stop every Solana wallet syncing,
+    # staked or not, for good — where the SOL at the address is still reported
+    # and the gap is logged.
+    def stake_accounts(address)
+      provider.get_stake_accounts(address)
+    rescue Provider::SolanaRpc::UnsupportedMethodError => e
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Solana stake accounts not readable from this RPC node; staked SOL is left out: #{e.message}",
+        source: self.class.name,
+        provider_key: "onchain_wallet",
+        metadata: { chain: Onchain::Chains::SOLANA, rpc_url: Provider::SolanaRpc.url }
+      )
+      []
     end
 
     # Emptied token accounts are left behind on Solana by design.
@@ -208,13 +254,22 @@ class Onchain::SolanaAdapter
 
       signatures.flat_map do |entry|
         transaction = provider.get_transaction(entry[:signature])
-        next [] if transaction.blank?
+        # A listed signature the node returns nothing for — a node that pruned
+        # its ledger answers null — is as much a gap as one it refuses.
+        next history_gap(entry) if transaction.blank?
 
         movements_from(transaction, address, entry)
       rescue Provider::SolanaRpc::Error => e
-        Rails.logger.warn("Onchain::SolanaAdapter - could not read #{entry[:signature]}: #{e.class}")
-        []
+        history_gap(entry, e)
       end
+    end
+
+    # A transaction that could not be read is a gap in the history, not a
+    # transaction that moved nothing.
+    def history_gap(entry, error = nil)
+      Rails.logger.warn("Onchain::SolanaAdapter - could not read #{entry[:signature]}: #{error&.class || "no transaction returned"}")
+      @history_truncated = true
+      []
     end
 
     # The wallet's own history plus its largest token accounts: an SPL transfer
@@ -251,16 +306,21 @@ class Onchain::SolanaAdapter
       Time.zone.at(block_time.to_i)
     end
 
+    # Staked SOL is part of the balance, so the wallet's own stake accounts are
+    # read as part of it here too: staking, unstaking and withdrawing net out to
+    # the fee instead of being recorded as SOL sent and received.
     def native_movement(transaction, meta, address, signature, timestamp)
       keys = Array(transaction.dig("transaction", "message", "accountKeys"))
-      index = keys.index { |key| (key.is_a?(Hash) ? key["pubkey"] : key) == address }
-      return nil if index.nil?
+        .map { |key| key.is_a?(Hash) ? key["pubkey"] : key }
+      wallet_change = balance_change(meta, keys.index(address))
+      return nil if wallet_change.nil?
 
-      pre = Array(meta["preBalances"])[index]
-      post = Array(meta["postBalances"])[index]
-      return nil if pre.nil? || post.nil?
+      stake = own_stake_accounts(transaction, meta, address)
+      stake_change = keys.each_index.sum do |index|
+        stake.include?(keys[index]) ? balance_change(meta, index).to_i : 0
+      end
 
-      amount = (post.to_i - pre.to_i).to_d / LAMPORTS_PER_SOL
+      amount = (wallet_change + stake_change).to_d / LAMPORTS_PER_SOL
       return nil if amount.abs <= FEE_DUST
 
       Onchain::Movement.new(
@@ -270,6 +330,54 @@ class Onchain::SolanaAdapter
         amount: amount,
         timestamp: timestamp
       )
+    end
+
+    def balance_change(meta, index)
+      return nil if index.nil?
+
+      pre = Array(meta["preBalances"])[index]
+      post = Array(meta["postBalances"])[index]
+      return nil unless pre.is_a?(Integer) && post.is_a?(Integer)
+
+      post - pre
+    end
+
+    # The stake accounts the wallet can withdraw from: those held today, plus
+    # any the transaction itself shows it withdrawing from or creating with
+    # itself as withdrawer — an account since closed is no longer listed, but
+    # its history still has to net out. Being only the stake authority (who
+    # delegates) is not ownership: the balance does not count those accounts,
+    # so their SOL has left the holder.
+    def own_stake_accounts(transaction, meta, address)
+      stake_instructions = [
+        *Array(transaction.dig("transaction", "message", "instructions")),
+        *Array(meta["innerInstructions"]).flat_map { |group| group.is_a?(Hash) ? Array(group["instructions"]) : [] }
+      ].filter_map do |instruction|
+        next unless instruction.is_a?(Hash) && instruction["program"] == "stake"
+
+        parsed = instruction["parsed"]
+        [ parsed["type"], parsed["info"] ] if parsed.is_a?(Hash) && parsed["info"].is_a?(Hash)
+      end
+
+      owned = Array(@stake_accounts).map { |account| account[:pubkey] }.to_set
+      stake_instructions.each do |_type, info|
+        authorized = info["authorized"].is_a?(Hash) ? info["authorized"]["withdrawer"] : nil
+        withdrawers = [ info["withdrawAuthority"], info["withdrawer"], authorized ]
+        owned << info["stakeAccount"] if withdrawers.include?(address)
+      end
+
+      # A split, merge or move keeps the SOL between stake accounts sharing the
+      # same withdrawer, so one owned side makes the other owned too.
+      loop do
+        size = owned.size
+        stake_instructions.each do |type, info|
+          linked = Array(LINKED_STAKE_ACCOUNTS[type]).filter_map { |field| info[field] }
+          owned.merge(linked) if linked.any? { |account| owned.include?(account) }
+        end
+        break if owned.size == size
+      end
+
+      owned.to_a.compact - [ address ]
     end
 
     def token_movements(meta, address, signature, timestamp)

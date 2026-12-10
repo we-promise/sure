@@ -333,6 +333,8 @@ ru:
         tooltip_projected: 'Прогноз: %{amount}'
         tooltip_saved: 'Накоплено: %{amount}'
         tooltip_target_relation: '%{percent}% от цели %{target}'
+        target_label: "Цель · %{amount}"
+        shortfall_label: "Не хватает %{amount}"
     states:
       active: Активна
       archived: В архиве

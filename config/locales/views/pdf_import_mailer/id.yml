@@ -15,3 +15,5 @@ id:
       option_delete: Hapus impor ini jika Anda tidak membutuhkannya lagi
       view_import_button: Lihat Detail Impor
       footer_note: Ini adalah pesan otomatis. Harap jangan membalas langsung ke email ini.
+      review_flag_note: "Beberapa transaksi hasil ekstraksi gagal pemeriksaan, sehingga beberapa baris mungkin salah atau hilang. Tinjau sebelum menerbitkan."
+      unchecked_note: "Saldo awal dan saldo akhir laporan tidak ditemukan, sehingga transaksi hasil ekstraksi tidak dapat diperiksa sepenuhnya. Tinjau sebelum menerbitkan."
