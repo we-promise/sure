@@ -75,6 +75,10 @@ class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
     Provider::Pluggy.stubs(:get_item).raises(Provider::Pluggy::AuthenticationError.new("Invalid credentials", :unauthorized))
     post pluggy_items_url, params: { pluggy_item: new_item_params }, as: :turbo_stream
     assert_includes response.body, I18n.t("pluggy_items.errors.invalid_credentials")
+
+    Provider::Pluggy.stubs(:get_item).raises(Provider::Pluggy::AuthenticationError.new("expired", :client_secret_expired))
+    post pluggy_items_url, params: { pluggy_item: new_item_params }, as: :turbo_stream
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("pluggy_items.errors.client_secret_expired"))
   end
 
   test "create requires an Item ID and refuses one already connected" do
