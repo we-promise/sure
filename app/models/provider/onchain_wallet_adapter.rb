@@ -10,7 +10,7 @@ class Provider::OnchainWalletAdapter < Provider::Base
                       lists: {
                         settings_page: %i[active ordered],
                         settings_panel: %i[active ordered],
-                        accounts_index: ->(items) { items.ordered.includes(:accounts, onchain_wallet_accounts: { account_provider: :account }) }
+                        accounts_index: ->(items) { items.ordered.includes(:accounts, bitcoin_wallet_accounts: [ :account, :account_provider ], onchain_wallet_accounts: { account_provider: :account }) }
                       }
 
   def self.supported_account_types
