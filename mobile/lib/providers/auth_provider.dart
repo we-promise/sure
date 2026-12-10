@@ -22,6 +22,10 @@ class AuthProvider with ChangeNotifier {
   int _nextSessionMarker = 0;
   int? _sessionMarker;
   String? _sessionOwnerId;
+  // Bumped on every session teardown (logout/invalidate). Lets owner-change
+  // cleanup detect that the session was ended while it was suspended, so a
+  // sign-in cannot resurrect a session that was cleared mid-recording.
+  int _sessionEndCount = 0;
 
   User? _user;
   AuthTokens? _tokens;
@@ -180,7 +184,11 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        await _recordAuthenticatedSession();
+        if (!await _recordAuthenticatedSession()) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
         _mfaRequired = false;
         _showMfaInput = false; // Reset on successful login
         _updateTelemetryUser(_user);
@@ -321,7 +329,11 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        await _recordAuthenticatedSession();
+        if (!await _recordAuthenticatedSession()) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb('auth', 'signup_success');
         _isLoading = false;
@@ -403,7 +415,11 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        await _recordAuthenticatedSession();
+        if (!await _recordAuthenticatedSession()) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
         _ssoOnboardingPending = false;
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -483,7 +499,11 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        await _recordAuthenticatedSession();
+        if (!await _recordAuthenticatedSession()) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -540,7 +560,11 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        await _recordAuthenticatedSession();
+        if (!await _recordAuthenticatedSession()) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -589,7 +613,11 @@ class AuthProvider with ChangeNotifier {
     _ssoHasPendingInvitation = false;
   }
 
-  Future<void> _recordAuthenticatedSession() async {
+  /// Records a newly authenticated session. Returns false when a concurrent
+  /// logout or session invalidation cleared the session while owner-change
+  /// cleanup was in flight; callers must then treat the sign-in as unsuccessful
+  /// instead of resurrecting the cleared session.
+  Future<bool> _recordAuthenticatedSession() async {
     final newOwnerId = _user?.id;
     // When the authenticated user changes, erase the previous user's locally
     // cached data — including pending offline transactions — before the new
@@ -598,7 +626,14 @@ class AuthProvider with ChangeNotifier {
     // token. The first sign-in after launch has no prior owner to clear, and a
     // same-user re-authentication (e.g. after an expired session) keeps its
     // pending offline work.
-    if (_sessionOwnerId != null && _sessionOwnerId != newOwnerId) {
+    //
+    // A missing new owner id (API-key auth, whose owner cannot be resolved
+    // locally) is not treated as a different owner, so it never triggers a
+    // destructive clear of another identity's pending work.
+    if (_sessionOwnerId != null &&
+        newOwnerId != null &&
+        _sessionOwnerId != newOwnerId) {
+      final endCountBefore = _sessionEndCount;
       try {
         await _clearSessionData?.call();
       } catch (e, stackTrace) {
@@ -609,9 +644,15 @@ class AuthProvider with ChangeNotifier {
           operation: 'auth.owner_change_cleanup',
         );
       }
+      // A logout or session invalidation ran while cleanup was suspended; do
+      // not resurrect the session that was just cleared.
+      if (_sessionEndCount != endCountBefore) {
+        return false;
+      }
     }
     _sessionMarker = ++_nextSessionMarker;
     _sessionOwnerId = newOwnerId;
+    return true;
   }
 
   Future<void> _waitForLogoutCleanup() async {
@@ -658,6 +699,7 @@ class AuthProvider with ChangeNotifier {
       _endSession(clearLocalData: false);
 
   Future<void> _endSession({required bool clearLocalData}) {
+    _sessionEndCount++;
     _invalidateSessionWork?.call();
     _tokens = null;
     _user = null;
