@@ -65,6 +65,9 @@ class Assistant::Function::SplitTransactionTest < ActiveSupport::TestCase
 
     assert_equal true, result[:success], result[:message]
     assert_equal [ -150, -50 ], income.reload.child_entries.order(:created_at).pluck(:amount)
+    assert_equal [ "150.0", "50.0" ], result[:transaction][:children].map { |c| c[:amount] }
+    assert_equal [ "income" ] * 2, result[:transaction][:children].map { |c| c[:classification] }
+    assert_equal "income", result[:transaction][:classification]
   end
 
   test "rejects negative amounts" do

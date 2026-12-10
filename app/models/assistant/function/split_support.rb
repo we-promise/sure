@@ -56,6 +56,8 @@ module Assistant::Function::SplitSupport
     end
 
 
+    # Amounts are positive with the direction in classification, as
+    # get_transactions returns them, so a response can be sent back as parts.
     def serialize_split(entry)
       children = Transaction
         .joins(:entry)
@@ -67,7 +69,8 @@ module Assistant::Function::SplitSupport
         id: entry.entryable_id,
         name: entry.name,
         date: entry.date,
-        amount: entry.amount.to_s,
+        amount: entry.amount.abs.to_s("F"),
+        classification: split_classification(entry),
         currency: entry.currency,
         split: entry.split_parent?,
         excluded: entry.excluded,
@@ -80,12 +83,17 @@ module Assistant::Function::SplitSupport
       {
         id: transaction.id,
         name: entry.name,
-        amount: entry.amount.to_s,
+        amount: entry.amount.abs.to_s("F"),
+        classification: split_classification(entry),
         excluded: entry.excluded,
         category: transaction.category && { id: transaction.category.id, name: transaction.category.name },
         merchant: transaction.merchant && { id: transaction.merchant.id, name: transaction.merchant.name },
         tags: transaction.tags.map { |tag| { id: tag.id, name: tag.name } }
       }
+    end
+
+    def split_classification(entry)
+      entry.amount.negative? ? "income" : "expense"
     end
 
     def error(key, message)
