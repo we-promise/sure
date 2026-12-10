@@ -240,8 +240,8 @@ class PluggyItem < ProviderItem
     return :item_already_connected if family.pluggy_items.active.where(pluggy_item_id: pluggy_item_id).where.not(id: id).exists?
 
     owns_upstream_item?(pluggy_provider.get_item) ? nil : :item_not_owned
-  rescue ::Provider::Pluggy::AuthenticationError
-    :invalid_credentials
+  rescue ::Provider::Pluggy::AuthenticationError => e
+    e.error_type == :client_secret_expired ? :client_secret_expired : :invalid_credentials
   rescue ::Provider::Pluggy::Error => e
     e.error_type == :not_found ? :item_not_found : :pluggy_unreachable
   rescue Timeout::Error, SocketError, SystemCallError, OpenSSL::SSL::SSLError
