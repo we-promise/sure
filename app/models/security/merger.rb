@@ -2,7 +2,8 @@
 # deletes it, moving everything that references it: holdings, trades, lots,
 # prices, splits and tags. Rows the target already has for the same key win,
 # except holdings, where the most recently written row for an
-# (account, date, currency) is kept. Accounts that referenced the merged row
+# (account, date, currency) is kept, and splits, where a manual row outranks a
+# provider's (Security::Split.move!). Accounts that referenced the merged row
 # are synced afterwards so their holdings and balances are rebuilt on one row.
 class Security::Merger
   COUNTS = %i[holdings_moved holdings_removed trades lots references].freeze
@@ -77,7 +78,7 @@ class Security::Merger
         @counts[:trades] = Trade.where(security_id: from.id).update_all(security_id: into.id, updated_at: now)
         move_lots!(now)
         move_unless_target_has(Security::Price, :date, :currency)
-        move_unless_target_has(Security::Split, :ex_date)
+        Security::Split.move!(from: from, to: into)
         move_classification_proposals!
         move_taggings!
         source.reload.destroy!
