@@ -89,6 +89,61 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
     Tag.where(id: tag.id).delete_all if tag
   end
 
+  test "a notes-appending rule and a sync holding the transaction row do not deadlock" do
+    rule = Rule.create!(
+      family: @family, resource_type: "transaction",
+      actions: [ Rule::Action.new(action_type: "append_transaction_notes", value: "Check receipt") ]
+    )
+    pool = ActiveRecord::Base.connection_pool
+    observer = Entry.connection
+    held = Queue.new
+    release = Queue.new
+    rule_pids = Queue.new
+    rule_thread = nil
+
+    # Takes the rows in the order syncs and edits do: transaction, then entry.
+    holder = Thread.new do
+      pool.with_connection do |connection|
+        connection.execute("SET statement_timeout = '30s'")
+        Entry.transaction do
+          Transaction.unscoped.where(id: @entry.entryable_id).lock.pick(:id)
+          held << connection.select_value("SELECT pg_backend_pid()")
+          release.pop
+          Entry.unscoped.where(id: @entry.id).lock.pick(:id)
+        end
+        true
+      ensure
+        connection.execute("SET statement_timeout = 0")
+      end
+    end
+    holder.report_on_exception = false
+    holder_pid = pop_with_timeout(held, holder, "holder did not lock the transaction")
+
+    rule_thread = Thread.new do
+      pool.with_connection do |connection|
+        connection.execute("SET statement_timeout = '30s'")
+        rule_pids << connection.select_value("SELECT pg_backend_pid()")
+        rule.actions.first.apply(Transaction.where(id: @entry.entryable_id))
+      ensure
+        connection.execute("SET statement_timeout = 0")
+      end
+    end
+    rule_thread.report_on_exception = false
+    rule_pid = pop_with_timeout(rule_pids, rule_thread, "rule did not start")
+
+    wait_until_blocked_or_done(observer, rule_thread, rule_pid, holder_pid)
+    release << true
+
+    assert holder.join(10), "holder did not finish"
+    assert rule_thread.join(10), "rule did not finish"
+    assert holder.value
+    assert_equal 1, rule_thread.value
+    assert_equal "Check receipt", @entry.reload.notes
+  ensure
+    release << true
+    [ holder, rule_thread ].compact.each { |thread| thread.kill unless thread.join(5) }
+  end
+
   private
     # Runs the user's save in one connection and pauses it before the locks are
     # written. The sync runs in another connection meanwhile; the edit

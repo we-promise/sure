@@ -51,10 +51,11 @@ class Rule::ActionExecutor::AppendTransactionNotes < Rule::ActionExecutor
 
       # The new notes are built from the current ones, so read, compare and
       # save under a row lock: an edit committed in between (which may also
-      # lock the notes) is then seen instead of being overwritten. Not
-      # entry.with_lock: Entry#transaction is the delegated-type reader.
+      # lock the notes) is then seen instead of being overwritten. The
+      # transaction row is locked before the entry row, the order syncs and
+      # edits take them in (see Entry#lock_with_entryable!).
       Entry.transaction do
-        entry.lock!
+        entry.lock_with_entryable!
         notes = entry.notes.to_s
         missing = lines - notes.lines.map(&:strip)
 

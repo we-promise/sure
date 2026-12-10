@@ -132,6 +132,20 @@ class EntryTest < ActiveSupport::TestCase
     assert_transaction_row_first { entry.reload.destroy! }
   end
 
+  test "a notes-appending rule locks the transaction row before the entry row" do
+    entry = create_transaction(account: accounts(:depository), notes: "Existing")
+    rule = families(:dylan_family).rules.create!(
+      resource_type: "transaction",
+      actions: [ Rule::Action.new(action_type: "append_transaction_notes", value: "Check receipt") ]
+    )
+    action = rule.actions.first
+
+    assert_transaction_row_first do
+      action.apply(Transaction.where(id: entry.entryable_id))
+    end
+    assert_equal "Existing\nCheck receipt", entry.reload.notes
+  end
+
   test "save_and_lock_attributes locks a new entry's attributes without locking its rows again" do
     entry = accounts(:depository).entries.new(
       name: "New", date: Date.current, currency: "USD", amount: 100,
@@ -813,18 +827,6 @@ class EntryTest < ActiveSupport::TestCase
   end
 
   private
-    # Syncs lock the transaction row before the entry row; a writer that takes
-    # the entry row first can deadlock with them.
-    def assert_transaction_row_first(&block)
-      statements = []
-      callback = ->(*, payload) { statements << payload[:sql] }
-      ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
-
-      row_sql = ->(table) { statements.index { |sql| sql.match?(/\A(UPDATE|DELETE FROM) "#{table}"|FROM "#{table}".*FOR UPDATE/m) } }
-      assert row_sql.call("transactions"), "no transaction row statement"
-      assert_operator row_sql.call("transactions"), :<, row_sql.call("entries")
-    end
-
     def create_pending(account, date:, amount:)
       create_transaction(
         account: account, date: date, amount: amount,
