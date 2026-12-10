@@ -11,6 +11,56 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_equal "AAPL|XNAS", Import::SecurityMapping.key_for(ticker: "aapl", exchange_operating_mic: "xnas")
   end
 
+  test "key_for escapes a pipe in the ticker so it cannot collide with the exchange separator" do
+    piped = Import::SecurityMapping.key_for(ticker: "abc|xnas", exchange_operating_mic: nil)
+
+    assert_equal "ABC\\|XNAS", piped
+    assert_not_equal Import::SecurityMapping.key_for(ticker: "ABC", exchange_operating_mic: "XNAS"), piped
+  end
+
+  test "a label containing a pipe reads back whole, with no exchange" do
+    mapping = build_mapping(key: Import::SecurityMapping.key_for(ticker: "VANGUARD | BOND ETF", exchange_operating_mic: nil))
+
+    assert_equal "VANGUARD | BOND ETF", mapping.ticker
+    assert_equal "", mapping.exchange_operating_mic
+    assert_equal "VANGUARD | BOND ETF", mapping.display_key
+  end
+
+  test "a backslash in the ticker survives the round trip" do
+    mapping = build_mapping(key: Import::SecurityMapping.key_for(ticker: "A\\B|C", exchange_operating_mic: "XNAS"))
+
+    assert_equal "A\\B|C", mapping.ticker
+    assert_equal "XNAS", mapping.exchange_operating_mic
+  end
+
+  test "mappables_by_key keeps a piped label apart from the same ticker and exchange" do
+    create_row(ticker: "ABC|XNAS")
+    create_row(ticker: "ABC", exchange_operating_mic: "XNAS")
+
+    assert_equal 2, Import::SecurityMapping.mappables_by_key(@import).size
+  end
+
+  test "values_count counts the rows of a piped label" do
+    create_row(ticker: "VANGUARD | BOND ETF")
+    create_row(ticker: "VANGUARD | BOND ETF")
+    create_row(ticker: "VANGUARD", exchange_operating_mic: "XNAS")
+
+    key = Import::SecurityMapping.key_for(ticker: "VANGUARD | BOND ETF", exchange_operating_mic: nil)
+
+    assert_equal 2, build_mapping(key: key).values_count
+  end
+
+  test "create_mappable! does not take part of a piped label as the exchange" do
+    key = Import::SecurityMapping.key_for(ticker: "VANGUARD | BOND ETF", exchange_operating_mic: nil)
+    mapping = build_mapping(key: key, value: "BND")
+
+    resolver = mock
+    resolver.expects(:resolve).returns(securities(:aapl))
+    Security::Resolver.expects(:new).with("BND", exchange_operating_mic: nil, price_provider: nil).returns(resolver)
+
+    mapping.create_mappable!
+  end
+
   test "mappables_by_key auto-matches a seeded security by ticker and leaves unknown labels unmatched" do
     aapl = securities(:aapl)
 

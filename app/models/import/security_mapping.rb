@@ -6,12 +6,17 @@ class Import::SecurityMapping < Import::Mapping
   # resolving to an offline, unpriced security.
   validates :mappable, presence: true
 
+  # "TICKER|MIC", where a "|" or "\" inside the ticker is backslash-escaped, so
+  # the first unescaped "|" is always the separator.
+  KEY_FORMAT = /\A((?:\\.|[^\\|])*)(?:\|(.*))?\z/m
+
   class << self
     # Mappings are keyed by ticker AND exchange, so the same ticker listed on
     # two exchanges stays two distinct mappings and a user selection applies
-    # only to its own (ticker, MIC) rows.
+    # only to its own (ticker, MIC) rows. Escaping keeps a label that contains
+    # "|" from reading back as a ticker and an exchange.
     def key_for(ticker:, exchange_operating_mic:)
-      symbol = ticker.to_s.strip.upcase
+      symbol = ticker.to_s.strip.upcase.gsub(/[\\|]/) { |char| "\\#{char}" }
       mic = Security.canonical_exchange_operating_mic(exchange_operating_mic.presence)
       [ symbol, mic ].compact.join("|")
     end
@@ -92,12 +97,12 @@ class Import::SecurityMapping < Import::Mapping
 
   # The row ticker component of this mapping's composite key.
   def ticker
-    key.to_s.split("|", 2).first.to_s
+    key_parts.first
   end
 
   # The MIC component of this mapping's composite key (blank when none).
   def exchange_operating_mic
-    key.to_s.split("|", 2)[1].to_s
+    key_parts.last
   end
 
   # Human-readable label for the CSV-side column: the ticker, with its exchange
@@ -168,4 +173,10 @@ class Import::SecurityMapping < Import::Mapping
   def clear_selection!
     update_columns(value: nil, mappable_id: nil, mappable_type: nil)
   end
+
+  private
+    def key_parts
+      escaped_ticker, mic = key.to_s.match(KEY_FORMAT)&.captures
+      [ escaped_ticker.to_s.gsub(/\\(.)/m, '\1'), mic.to_s ]
+    end
 end
