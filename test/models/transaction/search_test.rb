@@ -1,7 +1,8 @@
 require "test_helper"
+require "support/bitcoin_wallet_test_helper"
 
 class Transaction::SearchTest < ActiveSupport::TestCase
-  include EntriesTestHelper
+  include EntriesTestHelper, BitcoinWalletTestHelper
 
   setup do
     @family = families(:dylan_family)
@@ -1141,6 +1142,17 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_includes cleared_or_reconciled_ids, cleared.entryable.id
     assert_includes cleared_or_reconciled_ids, reconciled.entryable.id
     assert_not_includes cleared_or_reconciled_ids, unreconciled.entryable.id
+  end
+
+  test "reconcile_status filter includes manual cash entries on Bitcoin-tracked accounts" do
+    wallet = build_bitcoin_wallet(status: :active)
+    wallet.create_account_provider!(account: wallet.account)
+    entry = create_transaction(account: wallet.account, amount: 100, kind: "standard")
+    entry.update!(reconciled_status: "cleared")
+
+    ids = Transaction::Search.new(@family, filters: { reconcile_status: [ "cleared" ] }).transactions_scope.pluck(:id)
+
+    assert_includes ids, entry.entryable.id
   end
 
   test "reconcile_status filter is a no-op when blank" do

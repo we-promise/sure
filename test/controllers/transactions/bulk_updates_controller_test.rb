@@ -1,7 +1,8 @@
 require "test_helper"
+require "support/bitcoin_wallet_test_helper"
 
 class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
-  include EntriesTestHelper
+  include EntriesTestHelper, BitcoinWalletTestHelper
 
   setup do
     sign_in @user = users(:family_admin)
@@ -786,6 +787,20 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to transactions_url
     assert_equal "reconciled", manual_entry.reload.reconciled_status
+  end
+
+  test "bulk update reconciles manual cash entries on Bitcoin-tracked accounts" do
+    @user.family.update!(manual_reconciliation: true)
+    wallet = build_bitcoin_wallet(status: :active)
+    wallet.create_account_provider!(account: wallet.account)
+    entry = create_transaction(account: wallet.account)
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ entry.id ], reconciled_status: "reconciled" }
+    }
+
+    assert_redirected_to transactions_url
+    assert_equal "reconciled", entry.reload.reconciled_status
   end
 
   test "bulk update ignores reconciled_status on a valuation" do

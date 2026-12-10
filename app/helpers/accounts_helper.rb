@@ -32,10 +32,10 @@ module AccountsHelper
 
   # The activity Filter menu leaves out the account itself, attachments
   # (the account search doesn't filter by them), and manual
-  # reconciliation on an account with a live sync.
+  # reconciliation when a provider manages cash.
   def account_activity_excluded_filters(account)
     excluded = %w[account_filter attachment_filter]
-    excluded << "reconcile_status_filter" unless account.manual?
+    excluded << "reconcile_status_filter" unless account.manual_accounting?
     excluded
   end
 

@@ -21,6 +21,13 @@ class Holding::Materializer
     @calculated_holdings = calculated_holdings
     @calculated_by = calculated_by
     @window_start_date = window_start_date
+    @position_start_dates = {}
+    if account.position_tracking?
+      account.account_providers.each do |link|
+        adapter = link.adapter
+        @position_start_dates[link.id] = adapter.position_start_date if adapter&.position_only?
+      end
+    end
   end
 
   def materialize_holdings
@@ -164,7 +171,7 @@ class Holding::Materializer
       existing_holdings_map = load_existing_holdings_map
       current_calculations = if account.accounting_start_date
         existing_holdings_map.values
-          .select { |holding| holding.materialized? && !holding.superseded? }
+          .select { |holding| !holding.superseded? && (holding.materialized? || derived_position?(holding)) }
           .group_by { |holding| [ holding.security_id, holding.date ] }
       else
         {}
@@ -192,7 +199,7 @@ class Holding::Materializer
 
         # Skip provider-sourced holdings - they have authoritative data from the provider
         # (e.g., Coinbase, SimpleFIN) and should not be overwritten by calculated holdings
-        if existing&.account_provider_id.present?
+        if existing&.account_provider_id.present? && !derived_position?(existing)
           Rails.logger.debug(
             "Holding::Materializer - Skipping provider-sourced holding id=#{existing.id} " \
             "security_id=#{existing.security_id} date=#{existing.date}"
@@ -335,8 +342,14 @@ class Holding::Materializer
       flush.call(holdings_buffer_to_upsert_without_cost) unless holdings_buffer_to_upsert_without_cost.empty?
       flush.call(holdings_buffer_to_upsert_lock_state) unless holdings_buffer_to_upsert_lock_state.empty?
       superseded_ids.each_slice(PERSIST_BATCH_SIZE) do |ids|
-        account.holdings.where(id: ids, materialized: true).update_all(superseded: true)
+        account.holdings.where(id: ids).update_all(superseded: true)
       end
+    end
+
+    # The journal can restate a position-only provider's rows from its start date.
+    def derived_position?(holding)
+      starts_on = @position_start_dates[holding.account_provider_id]
+      starts_on.present? && holding.date >= starts_on
     end
 
     def locked_row_cost_basis(existing, holding)
@@ -456,6 +469,7 @@ class Holding::Materializer
     def cleanup_shadowed_calculated_holdings
       provider_dates = account.holdings
         .where.not(account_provider_id: nil)
+        .where(superseded: false)
         .distinct
         .pluck(:security_id, :date)
         .group_by(&:first)
@@ -582,7 +596,8 @@ class Holding::Materializer
         portfolio_snapshot = Holding::PortfolioSnapshot.new(account)
         Holding::ReverseCalculator.new(account, portfolio_snapshot: portfolio_snapshot, security_ids: security_ids)
       else
-        Holding::ForwardCalculator.new(account, security_ids: security_ids, window_start_date: @window_start_date)
+        Holding::ForwardCalculator.new(account, security_ids: security_ids, window_start_date: @window_start_date,
+          position_start_dates: @position_start_dates)
       end
     end
 end

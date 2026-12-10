@@ -94,6 +94,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     private
+      # Limit complete-provider history without trimming accounts with cash anchors.
       def common_supported_history_start_date(account_ids)
         supported_history_start_by_account(account_ids).values.max
       end
@@ -113,20 +114,22 @@ class Balance::LinkedInvestmentSeriesNormalizer
       end
 
       # { account_id => first supported date } for each account with provider
-      # history; accounts without it are left out.
+      # history; accounts without it, and accounts with cash anchors, are left out.
       def supported_history_start_by_account(account_ids)
         account_ids = Array(account_ids).compact
+        account_ids -= Account.where(id: account_ids).joins(:valuations).where(valuations: { kind: "cash_anchor" }).pluck(:id)
         return {} if account_ids.empty?
 
-        activity = activity_entries(Entry.where(account_id: account_ids)).group(:account_id)
-        provider_activity_dates = activity.where.not(source: nil).minimum(:date)
-        activity_dates = activity.minimum(:date)
+        activity_dates = activity_entries(Entry.where(account_id: account_ids)).group(:account_id)
+          .pluck(:account_id, Arel.sql("MIN(entries.date)"), Arel.sql("MIN(entries.date) FILTER (WHERE entries.source IS NOT NULL)"))
+          .to_h { |id, first, provider| [ id, [ first, provider ] ] }
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
 
         account_ids.each_with_object({}) do |account_id, starts|
-          provider_start = [ provider_activity_dates[account_id], stable_holding_dates[account_id] ].compact.min
-          starts[account_id] = [ provider_start, activity_dates[account_id] ].compact.min if provider_start
+          first_activity, first_provider_activity = activity_dates[account_id]
+          provider_start = [ first_provider_activity, stable_holding_dates[account_id] ].compact.min
+          starts[account_id] = [ provider_start, first_activity ].compact.min if provider_start
         end
       end
 
@@ -163,7 +166,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
   # with the balance before the first activity, so a deposit on the opening
   # day reads as a change in value rather than as the starting value.
   def normalize
-    return series unless account.linked? && account.balance_type == :investment
+    return series unless account.linked? && account.balance_type == :investment && !account.position_tracking?
 
     first_supported_history_date = supported_history_start_date
     return series unless first_supported_history_date.present?

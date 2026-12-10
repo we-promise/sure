@@ -80,6 +80,7 @@ class Account < ApplicationRecord
     @supported_history = nil
     remove_instance_variable(:@preloaded_first_valuation) if defined?(@preloaded_first_valuation)
     remove_instance_variable(:@preloaded_opening_date) if defined?(@preloaded_opening_date)
+    @provider = @providers = nil
     super
   end
 
@@ -865,6 +866,8 @@ class Account < ApplicationRecord
   end
 
   def current_holdings
+    return Holding::CurrentPositions.new(self).scope if position_tracking?
+
     # A cash-anchored account carries untraded holdings in their own currency,
     # so take each security's latest row up to today in any currency.
     if accounting_start_date
@@ -964,6 +967,8 @@ class Account < ApplicationRecord
   # Determines if this account supports manual trade entry
   # Investment accounts always support trades; Crypto only if subtype is "exchange"
   def supports_trades?
+    return true if position_tracking?
+
     return true if investment?
     return accountable.supports_trades? if crypto? && accountable.respond_to?(:supports_trades?)
     false
