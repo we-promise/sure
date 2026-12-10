@@ -100,6 +100,9 @@ class Import::Preflight
       content, filename, content_type = upload_attributes
       import = family.imports.build(import_config_params.merge(type: type, raw_file_str: content))
       import.account = preflight_account if params[:account_id].present?
+      if import.respond_to?(:lock_explicit_col_sep!) && params[:col_sep].present?
+        import.lock_explicit_col_sep!(params[:col_sep])
+      end
       apply_import_defaults(import)
 
       return unsupported_import_type_response unless import.requires_csv_workflow?
@@ -328,11 +331,16 @@ class Import::Preflight
 
     def header_candidates_for(import, key)
       aliases = import.respond_to?(:header_aliases_for) ? Array(import.header_aliases_for(key)) : []
-      ([ primary_header_label(import, key) ] + aliases).map(&:to_s).reject(&:blank?).uniq
+      # Bank generators ignore arbitrary mapped labels; only aliases count.
+      if aliases.any?
+        return aliases.map(&:to_s).reject(&:blank?).uniq
+      end
+
+      [ primary_header_label(import, key) ].map(&:to_s).reject(&:blank?)
     end
 
     def normalized_header(header)
-      header.to_s.strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+      Import::BankStatementCsv.strip_bom(header.to_s).strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
     end
 
     def missing_csv_content_response

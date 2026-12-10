@@ -77,9 +77,16 @@ module Import::BankStatementCsv
   # Called from Import#preset_for_uploaded_csv after raw_file_str is assigned.
   def preset_for_uploaded_csv
     return if raw_file_str.blank?
+    # Keep an API/web-supplied separator; only autodetect when none was explicit.
+    return if @explicit_col_sep.present?
 
     header_line = statement_header_line
     self.col_sep = self.class.detect_separator(header_line) if header_line.present?
+  end
+
+  # Remember a caller-supplied separator before defaults/preset (create + preflight).
+  def lock_explicit_col_sep!(sep = col_sep)
+    @explicit_col_sep = sep.to_s if sep.present?
   end
 
   # Public preflight entry: Import#parsed_csv is private; Mediolanum overrides it.
