@@ -266,13 +266,19 @@ class AccountsController < ApplicationController
     elsif @account.disabled?
       @account.enable!
       if @account.linked_to?("ScalableCapitalAccount")
-        if (sync = @account.syncs.visible.where(status: "syncing").first)
-          # A running sync may have calculated balances already, so run another after it.
-          sync.update!(full_resync_requested: true)
-          # It may have finished before the flag was saved.
-          @account.sync_later unless sync.reload.syncing?
-        else
-          @account.sync_later
+        begin
+          if (sync = @account.syncs.visible.where(status: "syncing").first)
+            # A running sync may have calculated balances already, so run another after it.
+            sync.update!(full_resync_requested: true)
+            # It may have finished before the flag was saved.
+            @account.sync_later unless sync.reload.syncing?
+          else
+            @account.sync_later
+          end
+        rescue StandardError => e
+          Rails.logger.error("Could not schedule rebuild for account #{@account.id}: #{e.class} - #{e.message}")
+          Sentry.capture_exception(e)
+          flash[:alert] = t("accounts.toggle_active.rebuild_failed")
         end
       end
     end
