@@ -5413,6 +5413,116 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Update an account
+      tags:
+      - Accounts
+      security:
+      - apiKeyAuth: []
+      description: 'Updates the account details the account form edits: name, institution,
+        report exclusion and icon. Balance, currency and account type are not changed
+        through this endpoint. Setting institution_domain fetches the institution''s
+        icon unless a logo is uploaded in the same request. To upload a logo (PNG,
+        JPEG, GIF, WebP or ICO, at most 1 MB), send the request as multipart/form-data
+        with the file in account[logo]. Edited fields are locked, so a provider sync
+        does not overwrite them. Requires the read_write scope and full access to
+        the account.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - account
+              properties:
+                account:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    institution_name:
+                      type: string
+                      nullable: true
+                    institution_domain:
+                      type: string
+                      nullable: true
+                      description: Host of the institution's website; a URL is reduced
+                        to its host.
+                    exclude_from_reports:
+                      type: boolean
+                  anyOf:
+                  - required:
+                    - name
+                  - required:
+                    - institution_name
+                  - required:
+                    - institution_domain
+                  - required:
+                    - exclude_from_reports
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                account[name]:
+                  type: string
+                account[institution_name]:
+                  type: string
+                  nullable: true
+                account[institution_domain]:
+                  type: string
+                  nullable: true
+                  description: Host of the institution's website; a URL is reduced
+                    to its host.
+                account[exclude_from_reports]:
+                  type: boolean
+                account[logo]:
+                  type: string
+                  format: binary
+                  description: PNG, JPEG, GIF, WebP or ICO, at most 1 MB.
+              anyOf:
+              - required:
+                - account[name]
+              - required:
+                - account[institution_name]
+              - required:
+                - account[institution_domain]
+              - required:
+                - account[exclude_from_reports]
+              - required:
+                - account[logo]
+      parameters: []
+      responses:
+        '200':
+          description: account updated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AccountDetail"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: insufficient scope
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: account not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
   "/api/v1/auth/signup":
     post:
       summary: Sign up a new user
