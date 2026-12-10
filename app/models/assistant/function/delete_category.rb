@@ -45,11 +45,13 @@ class Assistant::Function::DeleteCategory < Assistant::Function
   end
 
   def call(params = {})
-    subject = category_to_delete(params)
-    return subject if subject.is_a?(Hash)
-
-    category, replacement = subject
-    confirm_with_preview(params, category, -> { preview(category, replacement) }, preview_tool: Assistant::Function::PreviewDeleteCategory.name) do
+    confirm_with_preview(
+      params,
+      preview_tool: Assistant::Function::PreviewDeleteCategory.name,
+      resolve: -> { category_to_delete(params) },
+      preview: method(:preview),
+      lock: method(:lock_categories)
+    ) do |_preview, category, replacement|
       name = category.name_with_parent
       category.replace_and_destroy!(replacement)
 
@@ -58,4 +60,12 @@ class Assistant::Function::DeleteCategory < Assistant::Function
       { success: true, deleted: true, id: category.id, replacement_id: replacement&.id, message: message }
     end
   end
+
+  private
+    # The category and its replacement, in id order so two deletions that
+    # replace each other's category wait instead of deadlocking. A row deleted
+    # since the lookup is simply not locked; resolving again refuses it.
+    def lock_categories(category, replacement)
+      Category.where(id: [ category.id, replacement&.id ].compact).order(:id).lock.load
+    end
 end

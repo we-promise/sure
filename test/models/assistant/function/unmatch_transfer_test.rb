@@ -236,16 +236,70 @@ class Assistant::Function::UnmatchTransferTest < ActiveSupport::TestCase
     assert Transaction.exists?(fee.id)
   end
 
-  test "rechecks write access under the lock" do
-    # As if the lookup had passed before the read-only share took effect.
+  test "a confirmation after losing access to a leg refuses without previewing the transfer" do
+    share = accounts(:investment).account_shares.create!(user: users(:family_member), permission: "full_control")
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 100)
     function = Assistant::Function::UnmatchTransfer.new(users(:family_member))
-    preview = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member))
-    [ function, preview ].each { |f| f.stubs(:find_transfer).returns(@transfer) }
+    params = { "transfer_id" => transfer.id }
+    token = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)).call(params)[:preview_token]
+    assert token.present?
 
-    result = unmatch({ "transfer_id" => @transfer.id }, function, preview)
+    # Both the access and the preview change, so the token no longer matches.
+    change_after_token_check(function) do
+      share.destroy!
+      transfer.inflow_transaction.entry.update!(name: "Brokerage deposit")
+    end
+    result = function.call(params.merge("preview_token" => token))
 
     assert_equal "not_found", result[:error]
-    assert Transfer.exists?(@transfer.id)
+    assert_nil result[:preview]
+    assert_nil result[:preview_token]
+    assert_not_includes result.to_json, "Brokerage deposit"
+    assert_not_includes result.to_json, accounts(:investment).name
+    assert Transfer.exists?(transfer.id)
+  end
+
+  test "a confirmation after losing access to a fee's account refuses without previewing the fee" do
+    accounts(:investment).account_shares.create!(user: users(:family_member), permission: "full_control")
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 100)
+    fee = create_transaction(account: accounts(:connected), name: "Third-account fee", amount: 2).entryable
+    transfer.fee_transactions << fee
+    share = accounts(:connected).account_shares.create!(user: users(:family_member), permission: "full_control")
+    function = Assistant::Function::UnmatchTransfer.new(users(:family_member))
+    params = { "transfer_id" => transfer.id }
+    token = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)).call(params)[:preview_token]
+    assert token.present?
+
+    change_after_token_check(function) do
+      share.destroy!
+      fee.entry.update!(name: "Renamed third-account fee")
+    end
+    result = function.call(params.merge("preview_token" => token))
+
+    assert_equal "transfer_spans_unwritable_account", result[:error]
+    assert_nil result[:preview]
+    assert_nil result[:preview_token]
+    assert_not_includes result.to_json, "third-account fee"
+    assert_not_includes result.to_json, accounts(:connected).name
+    assert Transfer.exists?(transfer.id)
+    assert Transaction.exists?(fee.id)
+  end
+
+  test "rechecks write access to the legs under the lock" do
+    share = accounts(:investment).account_shares.create!(user: users(:family_member), permission: "full_control")
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 100)
+    function = Assistant::Function::UnmatchTransfer.new(users(:family_member))
+    params = { "transfer_id" => transfer.id }
+    token = Assistant::Function::PreviewUnmatchTransfer.new(users(:family_member)).call(params)[:preview_token]
+    assert token.present?
+
+    # A downgrade to read-only leaves the preview unchanged.
+    change_after_token_check(function) { share.update!(permission: "read_only") }
+    result = function.call(params.merge("preview_token" => token))
+
+    assert_equal "not_found", result[:error]
+    assert_nil result[:preview_token]
+    assert Transfer.exists?(transfer.id)
   end
 
   test "returns not_found for another family's user" do

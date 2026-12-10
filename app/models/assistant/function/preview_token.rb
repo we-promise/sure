@@ -11,7 +11,8 @@
 # Used by apply_rule (see RuleSupport) and by the tools that delete or undo
 # data (delete_transaction, delete_category, unmatch_transfer). Each of those
 # has a read-only preview tool (preview_result) that issues the token, and
-# makes its change only with that token (confirm_with_preview).
+# makes its change only with that token (confirm_with_preview), after checking
+# the caller's access again under its locks.
 module Assistant::Function::PreviewToken
   PREVIEW_TOKEN_TTL = 30.minutes
 
@@ -46,13 +47,20 @@ module Assistant::Function::PreviewToken
 
     # Runs the change only with a token +preview_tool+ issued for this tool,
     # this target and this exact preview; otherwise changes nothing and answers
-    # preview_required. It locks +lock+ (the rows whose writers would change
-    # the preview, in their lock order, or a callable that locks them when one
-    # is found only under the lock), rebuilds the preview and yields it inside
-    # that transaction, so the block acts on the state the user was shown.
-    # +preview+ builds it from the current records.
-    def confirm_with_preview(params, target, preview, preview_tool:, lock: [ target ])
-      token = read_preview_token(params["preview_token"], target)
+    # preview_required. +resolve+ finds what the call acts on and checks the
+    # caller's access: it returns the subject (the target first, then the rest
+    # of what +preview+ takes) or an error hash. +preview+ builds the preview
+    # from the subject. Inside the transaction +lock+ receives the subject and
+    # locks the rows whose writers would change the preview, in their lock
+    # order; then +resolve+ runs again, so access lost since the token was
+    # checked gets the ordinary refusal before any preview is rebuilt or
+    # returned. The block gets the rebuilt preview and the subject, so it acts
+    # on the state the user was shown.
+    def confirm_with_preview(params, preview_tool:, resolve:, preview:, lock: ->(target, *) { target.lock! })
+      subject = resolve.call
+      return subject if subject.is_a?(Hash)
+
+      token = read_preview_token(params["preview_token"], subject.first)
       unless token
         return {
           success: false,
@@ -65,12 +73,14 @@ module Assistant::Function::PreviewToken
       # Uncached: the request's query cache may hold reads from before the lock.
       ApplicationRecord.uncached do
         ApplicationRecord.transaction do
-          lock.respond_to?(:call) ? lock.call : lock.each(&:lock!)
-          current = preview.call
+          lock.call(*subject)
+          subject = resolve.call
+          next subject if subject.is_a?(Hash)
 
-          next stale_preview(target, current) unless token["state"] == preview_digest(current)
+          current = preview.call(*subject)
+          next stale_preview(subject.first, current) unless token["state"] == preview_digest(current)
 
-          yield current
+          yield current, *subject
         end
       end
     rescue ActiveRecord::RecordNotFound

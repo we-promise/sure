@@ -262,15 +262,12 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     change_after_token_check(member) do
       transfer.fee_transactions << create_transaction(account: hidden, name: "Hidden fee", amount: 2).entryable
     end
-    stale = member.call(params.merge("preview_token" => token))
-
-    assert_equal "preview_stale", stale[:error]
-    assert_equal [ { account: "another account" } ], stale[:preview][:transfer][:deleted_fee_transactions]
-    assert_not_includes stale.to_json, "Hidden fee"
-
-    result = Assistant::Function::DeleteTransaction.new(users(:family_member)).call(params.merge("preview_token" => stale[:preview_token]))
+    result = member.call(params.merge("preview_token" => token))
 
     assert_equal "transfer_spans_unwritable_account", result[:error]
+    assert_nil result[:preview]
+    assert_nil result[:preview_token]
+    assert_not_includes result.to_json, "Hidden fee"
     assert Transfer.exists?(transfer.id)
   end
 
@@ -290,6 +287,41 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
 
     assert_equal "transfer_spans_unwritable_account", result[:error]
     assert Transaction.exists?(fee.id)
+  end
+
+  test "rechecks write access to the transaction itself under the lock" do
+    share = accounts(:investment).account_shares.create!(user: users(:family_member), permission: "full_control")
+    transaction = create_transaction(account: accounts(:investment), name: "Brokerage cash", amount: 40).entryable
+    member = Assistant::Function::DeleteTransaction.new(users(:family_member))
+    params = { "id" => transaction.id }
+    token = member_preview.call(params)[:preview_token]
+    assert token.present?
+
+    # A downgrade to read-only leaves the preview unchanged.
+    change_after_token_check(member) { share.update!(permission: "read_only") }
+    result = member.call(params.merge("preview_token" => token))
+
+    assert_equal "not_found", result[:error]
+    assert_nil result[:preview_token]
+    assert Transaction.exists?(transaction.id)
+  end
+
+  test "a confirmation after losing access to the transaction refuses without previewing it" do
+    share = accounts(:investment).account_shares.create!(user: users(:family_member), permission: "full_control")
+    transaction = create_transaction(account: accounts(:investment), name: "Brokerage cash", amount: 40).entryable
+    member = Assistant::Function::DeleteTransaction.new(users(:family_member))
+    params = { "id" => transaction.id }
+    token = member_preview.call(params)[:preview_token]
+
+    change_after_token_check(member) { share.destroy! }
+    result = member.call(params.merge("preview_token" => token))
+
+    assert_equal "not_found", result[:error]
+    assert_nil result[:preview]
+    assert_nil result[:preview_token]
+    assert_not_includes result.to_json, "Brokerage cash"
+    assert_not_includes result.to_json, accounts(:investment).name
+    assert Transaction.exists?(transaction.id)
   end
 
   test "a transaction outside splits and transfers previews neither" do

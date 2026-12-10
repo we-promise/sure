@@ -79,28 +79,25 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
   # split_part_transferred, transfer_spans_unwritable_account,
   # preview_required, preview_stale, delete_aborted.
   def call(params = {})
-    subject = transaction_to_delete(params)
-    return subject if subject.is_a?(Hash)
-
-    transaction, entry = subject
-
     # The preview is both what the user confirmed and the deleted record in the
     # response, taken before destruction so the response never reads destroyed
     # associations. The locks follow lock_transfer_first, so a resplit can't
     # change the children between the check and the destroy, and a confirm of
-    # the transfer can't deadlock with it.
-    # Write access to the fee accounts is checked again under the lock: a
-    # share downgraded since the preview leaves the preview unchanged.
+    # the transfer can't deadlock with it. Under them the transaction is
+    # resolved again, so write access lost since the preview (to it or to a
+    # fee) is refused before anything is previewed or deleted.
+    deleted = nil
     result = confirm_with_preview(
-      params, transaction, -> { preview(transaction, entry) },
+      params,
       preview_tool: Assistant::Function::PreviewDeleteTransaction.name,
-      lock: -> { lock_transfer_first(transaction, entry) }
-    ) do |snapshot|
-      next unwritable_fee_error if unwritable_fees?(transaction.transfer)
-
+      resolve: -> { transaction_to_delete(params) },
+      preview: method(:preview),
+      lock: method(:lock_transfer_first)
+    ) do |snapshot, _transaction, entry|
+      deleted = entry
       destroy_entry(entry, snapshot)
     end
-    result[:deleted] ? sync_after_delete(entry, result) : result
+    result[:deleted] ? sync_after_delete(deleted, result) : result
   end
 
   private

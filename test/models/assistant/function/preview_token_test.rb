@@ -11,8 +11,10 @@ class Assistant::Function::PreviewTokenTest < ActiveSupport::TestCase
     end
 
     def call(params = {})
-      rule = find_rule(params["rule_id"])
-      confirm_with_preview(params, rule, -> { { rule_id: rule.id } }, preview_tool: PreviewConfirmRule.name) { { success: true, done: true } }
+      confirm_with_preview(
+        params, preview_tool: PreviewConfirmRule.name,
+        resolve: -> { [ find_rule(params["rule_id"]) ] }, preview: ->(rule) { { rule_id: rule.id } }
+      ) { { success: true, done: true } }
     end
   end
 

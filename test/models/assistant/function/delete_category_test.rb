@@ -152,6 +152,20 @@ class Assistant::Function::DeleteCategoryTest < ActiveSupport::TestCase
     assert Category.exists?(@category.id)
   end
 
+  test "refuses a token once the replacement was deleted after the token was checked" do
+    replacement = @family.categories.create!(name: "Short-lived replacement", color: "#000000", lucide_icon: "circle")
+    params = { "id" => @category.id, "replacement_id" => replacement.id }
+    token = @preview.call(params)[:preview_token]
+
+    change_after_token_check(@fn) { replacement.destroy! }
+    result = @fn.call(params.merge("preview_token" => token))
+
+    assert_equal "replacement_not_found", result[:error]
+    assert_nil result[:preview_token]
+    assert Category.exists?(@category.id)
+    assert_equal @category, transactions(:one).reload.category
+  end
+
   test "soft error when category not found" do
     result = @fn.call("id" => "00000000-0000-0000-0000-000000000000")
 

@@ -67,32 +67,26 @@ class Assistant::Function::UnmatchTransfer < Assistant::Function
   end
 
   def call(params = {})
-    subject = transfer_to_unmatch(params)
-    return subject if subject.is_a?(Hash)
-
-    transfer, reject = subject
-    # The confirmation locks the transfer and rebuilds this preview before it
-    # unlinks, so a fee attached since the preview refuses the token.
+    # The confirmation locks the transfer, resolves it again within the
+    # writable scope (fee accounts included) and rebuilds this preview before
+    # it unlinks, so write access lost or a fee attached since the preview
+    # refuses the token.
     result = confirm_with_preview(
-      params, transfer, -> { preview(transfer, reject) },
-      preview_tool: Assistant::Function::PreviewUnmatchTransfer.name
-    ) do |confirmed|
+      params,
+      preview_tool: Assistant::Function::PreviewUnmatchTransfer.name,
+      resolve: -> { transfer_to_unmatch(params) },
+      preview: method(:preview)
+    ) do |confirmed, transfer, reject|
       unmatch(transfer, reject, confirmed[:transfer])
     end
     result[:unmatched] ? report_unmatch(result) : result
   end
 
   private
-    # Runs under the transfer's lock. Re-finds it within the writable scope and
-    # rechecks the fee accounts, so write access lost since the lookup is
-    # caught (a downgrade leaves the preview unchanged).
+    # Runs under the transfer's lock, once the transfer was resolved again.
     def unmatch(transfer, reject, snapshot)
-      locked = scoped_transfers.find_by(id: transfer.id)
-      return error("not_found", "The transfer was already unlinked, or you can no longer write to its accounts.") unless locked
-      return unwritable_fee_error if unwritable_fees?(locked)
-
-      accounts = ([ locked.from_account, locked.to_account ] + locked.fee_transactions.map { |t| t.entry.account }).compact.uniq
-      reject ? locked.reject! : locked.destroy!
+      accounts = ([ transfer.from_account, transfer.to_account ] + transfer.fee_transactions.map { |t| t.entry.account }).compact.uniq
+      reject ? transfer.reject! : transfer.destroy!
       { success: true, unmatched: true, rejected: reject, transfer: snapshot, accounts: accounts }
     end
 
