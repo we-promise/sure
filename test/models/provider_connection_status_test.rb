@@ -1,8 +1,33 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require_relative "../support/financekit_test_helper"
 
 class ProviderConnectionStatusTest < ActiveSupport::TestCase
+  include FinancekitTestHelper
+
+  test "only the replacement FinanceKit device lists shared linked account IDs after activation" do
+    financekit_setup
+    account = @source.account
+    enrollment = @enrollment.merge("enrollment_id" => SecureRandom.uuid, "replaces_connection_id" => @item.id)
+    replacement = Financekit::Enrollment.create!(@user, enrollment).item
+    FinancekitAccount.map!(replacement, @source_id,
+      @mapping_input.except("booked_balance", "observed_at").merge(
+        "action" => "link", "account_id" => account.id, "lineage_id" => @source.financekit_account_lineage_id))
+
+    replacement.activate!
+
+    statuses = ProviderConnectionStatus.for_family(@family, user: @user).index_by { |status| status[:id] }
+    old_status = statuses.fetch(@item.id)
+    new_status = statuses.fetch(replacement.id)
+    assert_equal "revoked", old_status[:status]
+    assert_empty old_status.dig(:accounts, :linked_account_ids)
+    assert_equal "active", new_status[:status]
+    assert_equal [ account.id ], new_status.dig(:accounts, :linked_account_ids)
+    assert_equal 1, old_status.dig(:accounts, :linked_count)
+    assert_equal 1, new_status.dig(:accounts, :linked_count)
+  end
+
   test "legacy Plaid links are counted and returned without per-account queries" do
     provider = ProviderConnectionStatus::PROVIDERS.find { |entry| entry[:key] == "plaid" }
     item = plaid_items(:one)

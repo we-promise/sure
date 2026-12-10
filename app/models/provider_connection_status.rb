@@ -164,6 +164,9 @@ class ProviderConnectionStatus
     end
 
     def linked_account_ids
+      # Replacement devices retain the old device's lineage and provider link.
+      return [] if provider[:key] == "financekit" && item.status == "revoked"
+
       Array(provider_account_records).filter_map do |provider_account|
         id = linked_account_id(provider_account)
         id if accessible_account_ids.include?(id)
