@@ -101,6 +101,27 @@ class EnableBankingItem::ImporterRotatingIdsTest < ActiveSupport::TestCase
     assert_equal "ref_bbb", Entry.find_by!(account_id: @account.id, source: "enable_banking").entryable.provider_entry_reference
   end
 
+  test "re-keying renames an entry stored under the old id while it locks" do
+    sync_and_process([ rotating_tx("aaa") ])
+    entry = Entry.find_by!(account_id: @account.id, source: "enable_banking")
+    attributes = entry.attributes.slice("account_id", "name", "date", "amount", "currency", "external_id", "source")
+    entry.destroy!
+
+    # Stores the entry right after the transaction locks, as a concurrent
+    # processor would.
+    stored = false
+    callback = lambda do |*, payload|
+      next if stored || !payload[:sql].match?(/\ASELECT "transactions"\."id" FROM "transactions".*FOR UPDATE/m)
+
+      stored = true
+      Entry.create!(attributes.merge("entryable" => Transaction.new))
+    end
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { sync_and_process([ rotating_tx("bbb") ]) }
+
+    assert stored
+    assert_equal 1, entry_count
+  end
+
   test "a re-keyed entry keeps the annotations made on it" do
     sync_and_process([ rotating_tx("aaa") ])
     entry = Entry.find_by(account_id: @account.id, source: "enable_banking")

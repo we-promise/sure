@@ -1534,11 +1534,13 @@ class EnableBankingItem::Importer
       # Transaction rows before entry rows, each in id order: the order syncs
       # and edits take them in, as the reference below is written to the
       # transaction.
-      # Only entries whose transaction is locked: one renamed to an old id in
-      # between waits for the next sync.
-      transaction_ids = Transaction.where(id: old_entries.where(entryable_type: "Transaction").select(:entryable_id)).order(:id).lock.pluck(:id)
-      entries_by_old_id = old_entries.where(entryable_type: "Transaction", entryable_id: transaction_ids)
-        .includes(:entryable).order(:id).lock.index_by(&:external_id)
+      transaction_ids = Transaction.where(id: old_entries.where(entryable_type: "Transaction").select(:entryable_id)).order(:id).lock.pluck(:id).to_set
+      entries_by_old_id = old_entries.includes(:entryable).order(:id).lock.index_by(&:external_id)
+      # An entry stored under an old id between the two statements is re-keyed
+      # too: the snapshot written with this drops its old row, so a later sync
+      # could not re-key it. Only then is a transaction locked after its entry.
+      late_ids = entries_by_old_id.each_value.filter_map { |entry| entry.entryable_id if entry.transaction? && !transaction_ids.include?(entry.entryable_id) }
+      Transaction.where(id: late_ids).order(:id).lock.pluck(:id) if late_ids.any?
 
       renames.each do |old_id, new_id, new_row|
         next if taken_ids.include?(new_id)
