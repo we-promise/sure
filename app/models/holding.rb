@@ -253,7 +253,7 @@ class Holding < ApplicationRecord
   # The order the calculators replay trades in (Holding::PortfolioCache#trades):
   # by date, then as entered, and a buy before a sale entered with it, as an
   # import stamps a day's trades with one created_at; then by id.
-  AVG_COST_REPLAY_ORDER = "entries.date ASC, entries.created_at ASC, (trades.qty < 0) ASC, entries.id ASC".freeze
+  AVG_COST_REPLAY_ORDER = "entries.date ASC, #{Entry::OCCURRENCE_TIME_SQL} ASC, (trades.qty < 0) ASC, entries.id ASC".freeze
 
   # The per-trade columns the replay reads, as SQL over `trades`, `entries` and
   # an `exchange_rates` row joined for the trade's day into the holding's
@@ -868,8 +868,8 @@ class Holding < ApplicationRecord
       cutoff = ActiveRecord::Base.sanitize_sql_array(
         if before
           # A row comparison, so it sorts exactly as AVG_COST_REPLAY_ORDER does.
-          [ "(entries.date, entries.created_at, (trades.qty < 0), entries.id) < (?, ?, ?, ?)",
-            before.date, before.created_at, before.entryable.try(:qty).to_d.negative?, before.id ]
+          [ "(entries.date, #{Entry::OCCURRENCE_TIME_SQL}, (trades.qty < 0), entries.id) < (?, ?, ?, ?)",
+            before.date, before.occurrence_time, before.entryable.try(:qty).to_d.negative?, before.id ]
         else
           [ "entries.date <= ?", through ]
         end
