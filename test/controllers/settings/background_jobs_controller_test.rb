@@ -29,6 +29,22 @@ class Settings::BackgroundJobsControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("settings.background_jobs.operation.actions.mark_failed"), response.body
   end
 
+  test "Solid Queue shows worker status and refuses a direct cancellation" do
+    sign_in users(:sure_support_staff)
+    Sure.stubs(:solid_queue?).returns(true)
+    import = imports(:transaction)
+    import.update_columns(status: "importing", updated_at: 1.hour.ago)
+
+    get settings_background_jobs_path
+    assert_response :success
+    assert_select "h2", text: I18n.t("shared.solid_queue_status.title")
+    assert_select "form[action=?]", cancel_settings_background_jobs_path(record_type: "Import", id: import.id), count: 0
+
+    post cancel_settings_background_jobs_path(record_type: "Import", id: import.id)
+    assert_redirected_to settings_background_jobs_path
+    assert_predicate import.reload, :importing?
+  end
+
   test "family admin is redirected away" do
     sign_in users(:family_admin)
 

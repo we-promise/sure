@@ -7,8 +7,10 @@
       polling_interval_value: 10000
     } do %>
   <div class="space-y-4">
-    <%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
-      <% if @console.redis_error? || @console.stats.nil? %>
+    <%= settings_section title: t(".title"), subtitle: (t(".subtitle") unless Sure.solid_queue?) do %>
+      <% if Sure.solid_queue? %>
+        <%= render "shared/solid_queue_status", counts: @solid_queue_counts %>
+      <% elsif @console.redis_error? || @console.stats.nil? %>
         <%= render DS::Alert.new(variant: :warning, message: t(".redis_unreachable")) %>
       <% else %>
         <div class="space-y-3">
@@ -43,7 +45,7 @@
       <% end %>
     <% end %>
 
-    <%= settings_section title: t(".operations_title"), subtitle: t(".operations_subtitle") do %>
+    <%= settings_section title: t(".operations_title"), subtitle: t(Sure.solid_queue? ? ".solid_queue_operations" : ".operations_subtitle") do %>
       <% if @operations.any? %>
         <div class="overflow-x-auto">
           <table class="w-full">

@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+
+case ENV["JOB_QUEUE_ADAPTER"].to_s.strip
+when "solid_queue"
+  require_relative "../config/environment"
+  require "solid_queue/cli"
+
+  ENV["SOLID_QUEUE_SKIP_RECURRING"] = "true" if ENV["JOB_SCHEDULES_PAUSED"] == "true"
+  SolidQueue::Cli.start(ARGV)
+when "", "sidekiq"
+  abort "bin/jobs check requires JOB_QUEUE_ADAPTER=solid_queue" if ARGV.first == "check"
+  exec "bundle", "exec", "sidekiq", *ARGV
+else
+  abort "JOB_QUEUE_ADAPTER must be sidekiq or solid_queue"
+end

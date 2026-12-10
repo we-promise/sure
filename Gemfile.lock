@@ -844,6 +844,13 @@ GEM
       activejob (>= 7.2)
       activerecord (>= 7.2)
       railties (>= 7.2)
+    solid_queue (1.7.2)
+      activejob (>= 7.1)
+      activerecord (>= 7.1)
+      concurrent-ruby (>= 1.3.1)
+      fugit (~> 1.11)
+      railties (>= 7.1)
+      thor (>= 1.3.1)
     ssrf_filter (1.5.0)
     stackprof (0.2.27)
     standardwebhooks (1.1.0)
@@ -1040,6 +1047,7 @@ DEPENDENCIES
   simplecov
   skylight
   solid_cable
+  solid_queue (~> 1.7.2)
   stackprof
   stimulus-rails
   stripe

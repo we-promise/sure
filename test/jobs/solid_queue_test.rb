@@ -1,0 +1,163 @@
+require "test_helper"
+
+class SolidQueueTest < ActiveSupport::TestCase
+  setup do
+    Rails.application.reload_routes_unless_loaded
+    @adapter = ActiveJob::Base.queue_adapter
+    ActiveJob::Base.queue_adapter = :solid_queue
+    Sure.stubs(:solid_queue?).returns(true)
+  end
+
+  teardown do
+    ActiveJob::Base.queue_adapter = @adapter
+  end
+
+  test "two manual sync requests share one queued sync" do
+    account = accounts(:depository)
+    sync = account.sync_later
+
+    assert_equal sync, account.sync_later
+    job = SolidQueue::Job.where(class_name: "SyncJob").sole
+    assert job.ready?
+    perform_next("high_priority")
+    assert_predicate sync.reload, :completed?
+  end
+
+  test "only messages in ready assistant jobs are reported as queued" do
+    response = messages(:chat1_assistant_response)
+    AssistantResponseJob.perform_later(messages(:chat1_user), response)
+
+    assert SolidQueueHealth.reply_queued?(response)
+    refute SolidQueueHealth.reply_queued?(messages(:chat2_user))
+
+    SolidQueue::ReadyExecution.claim([ BackgroundJobHealth::CHAT_QUEUE ], 1, nil).sole
+
+    refute SolidQueueHealth.reply_queued?(response)
+  end
+
+  test "publishing an import delivers the claimed work once" do
+    import = imports(:transaction)
+    import.update!(account: accounts(:depository), raw_file_str: "date,name,amount\n2024-01-01,Queue test,12\n",
+      date_col_label: "date", name_col_label: "name", amount_col_label: "amount",
+      date_format: "%Y-%m-%d", amount_type_strategy: "signed_amount")
+    import.generate_rows_from_csv
+
+    import.publish_later
+    assert_raises(Import::AlreadyClaimedError) { import.publish_later }
+    perform_next("high_priority")
+
+    assert_predicate import.reload, :complete?
+    assert_equal 1, import.account.entries.where(import: import).count
+  end
+
+  test "the enabled auto-sync schedule queues family syncs" do
+    Setting.stubs(:auto_sync_enabled?).returns(true)
+    AutoSyncScheduler.sync!
+    task = SolidQueue::RecurringTask.dynamic.find_by!(key: AutoSyncScheduler::JOB_NAME)
+    task.enqueue(at: Time.current)
+
+    assert_difference -> { families(:dylan_family).syncs.count }, 1 do
+      perform_next("scheduled")
+    end
+    assert SolidQueue::Job.where(class_name: "SyncJob", queue_name: "high_priority").exists?
+  end
+
+  test "market data schedule changes replace a live task and preserve its arguments" do
+    Setting.stubs(:market_data_sync_enabled?).returns(true)
+    Setting.stubs(:market_data_sync_timezone).returns("America/New_York")
+    Setting.stubs(:market_data_sync_time).returns("19:15")
+    MarketDataScheduler.sync!
+    task = SolidQueue::RecurringTask.dynamic.sole
+    assert_equal "15 19 * * 1-5 America/New_York", task.schedule
+
+    Setting.stubs(:market_data_sync_time).returns("17:30")
+    MarketDataScheduler.sync!
+    changed = SolidQueue::RecurringTask.dynamic.sole
+    assert_not_equal task.id, changed.id
+    assert_equal "30 17 * * 1-5 America/New_York", changed.schedule
+    changed.enqueue(at: Time.current)
+    job = SolidQueue::Job.where(class_name: "ImportMarketDataJob").sole
+    assert_equal [ { mode: "full", clear_cache: false } ], ActiveJob::Arguments.deserialize(job.arguments.fetch("arguments"))
+
+    Setting.stubs(:market_data_sync_enabled?).returns(false)
+    MarketDataScheduler.sync!
+    assert_empty SolidQueue::RecurringTask.dynamic
+  end
+
+  test "drops a duplicate provider sync but accepts another family" do
+    2.times { SyncAllProvidersJob.perform_later("first") }
+    SyncAllProvidersJob.perform_later("second")
+
+    assert_equal 2, SolidQueue::ReadyExecution.count
+  end
+
+  test "provider activity retries run after an overlapping fetch finishes" do
+    providers = {
+      QuestradeActivitiesFetchJob => questrade_accounts(:one),
+      SnaptradeActivitiesFetchJob => snaptrade_accounts(:fidelity_401k)
+    }
+
+    providers.each do |job_class, account|
+      job_class.any_instance.stubs(:perform)
+      job_class.perform_later(account, start_date: 1.month.ago.to_date)
+      running_fetch = SolidQueue::ReadyExecution.claim([ "default" ], 1, nil).sole
+      retry_job = job_class.set(wait: 15.seconds).perform_later(account, start_date: 1.year.ago.to_date, retry_count: 1)
+
+      travel 16.seconds do
+        SolidQueue::ScheduledExecution.dispatch_next_batch(1)
+        assert_empty SolidQueue::ReadyExecution.where(queue_name: "default")
+
+        running_fetch.perform
+        perform_next("default")
+      end
+
+      assert SolidQueue::Job.find_by!(active_job_id: retry_job.job_id).finished_at
+    end
+  end
+
+  test "an unhandled failure schedules a delayed retry with the same job ID" do
+    job = SyncHourlyJob.perform_later
+    SyncHourlyJob.any_instance.stubs(:perform).raises("temporary")
+
+    perform_next("scheduled")
+
+    retry_job = SolidQueue::ScheduledExecution.sole.job
+    assert_equal job.job_id, retry_job.active_job_id
+    assert_operator retry_job.scheduled_at, :>, Time.current
+  end
+
+  test "exhausting the worker retry budget leaves a failed execution" do
+    job = SyncHourlyJob.new
+    job.exception_executions["solid_queue_retries"] = 25
+    job.enqueue
+    SyncHourlyJob.any_instance.stubs(:perform).raises("unrecoverable")
+
+    assert_raises(RuntimeError) { perform_next("scheduled") }
+    assert_equal job.job_id, SolidQueue::FailedExecution.sole.job.active_job_id
+    assert_empty SolidQueue::ScheduledExecution.all
+  end
+
+  test "a job with worker retries disabled can still retry a deadlock" do
+    MarketDataResetJob.perform_later
+    MarketDataResetJob.any_instance.stubs(:perform).raises(ActiveRecord::Deadlocked)
+
+    perform_next("scheduled")
+
+    assert_equal "MarketDataResetJob", SolidQueue::ScheduledExecution.sole.job.class_name
+  end
+
+  test "an explicit retry opt-out leaves an inspectable failure" do
+    DemoFamilyRefreshJob.perform_later
+    DemoFamilyRefreshJob.any_instance.stubs(:perform).raises("failed")
+
+    assert_raises(RuntimeError) { perform_next("scheduled") }
+
+    assert_equal "DemoFamilyRefreshJob", SolidQueue::FailedExecution.sole.job.class_name
+    assert_empty SolidQueue::ScheduledExecution.all
+  end
+
+  private
+    def perform_next(queue)
+      SolidQueue::ReadyExecution.claim([ queue ], 1, nil).sole.perform
+    end
+end

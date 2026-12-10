@@ -1,0 +1,18 @@
+<%= render DS::Card.new(class: "gap-4") do %>
+  <h2 class="text-lg font-semibold text-primary"><%= t(".title") %></h2>
+  <% if counts %>
+    <% if counts[:workers].zero? %>
+      <%= render DS::Alert.new(variant: :warning, message: t(".no_workers")) %>
+    <% end %>
+    <dl class="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+      <% counts.each do |key, count| %>
+        <div>
+          <dt class="text-secondary"><%= t(".#{key}") %></dt>
+          <dd class="text-primary font-medium"><%= number_with_delimiter(count) %></dd>
+        </div>
+      <% end %>
+    </dl>
+  <% else %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".unavailable")) %>
+  <% end %>
+<% end %>

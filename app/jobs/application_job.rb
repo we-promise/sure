@@ -13,6 +13,16 @@ class ApplicationJob < ActiveJob::Base
   # so we set the class attribute on the base job, which every job inherits.
   self.enqueue_after_transaction_commit = true
 
+  def self.deduplicate(solid_queue_conflict: :discard, **lock_options)
+    sidekiq_options lock: :until_executed, on_conflict: :log, **lock_options
+
+    select_arguments = lock_options[:lock_args_method] || lock_options[:lock_args]
+    limits_concurrency to: 1, duration: 1.day, on_conflict: solid_queue_conflict, key: ->(*args) {
+      values = select_arguments ? Array.wrap(select_arguments.call(args)) : args
+      Digest::SHA256.hexdigest(ActiveJob::Arguments.serialize(values).to_json)
+    }
+  end
+
   retry_on ActiveRecord::Deadlocked
   discard_on ActiveJob::DeserializationError
   queue_as :low_priority # default queue

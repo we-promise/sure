@@ -90,6 +90,11 @@ class Ai::ToolJob < ApplicationJob
 
     private
       def ai_queues_unpolled?
+        if Sure.solid_queue?
+          queues = SolidQueueHealth.polled_queues
+          return !queues.include?("*") && (Ai::Routes::QUEUES.values - queues).any?
+        end
+
         SidekiqHealth.current.reason.in?(BUSY_HEALTH_REASONS)
       rescue StandardError => error
         Rails.logger.warn("[Ai::ToolJob] worker health check failed: #{error.class}")

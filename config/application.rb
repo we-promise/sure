@@ -11,9 +11,15 @@ module Sure
   # ("_#{railtie_name.chomp("_application")}_session" → "_sure_session").
   SESSION_COOKIE_KEY = "_sure_session"
 
+  def self.solid_queue? = Rails.configuration.active_job.queue_adapter == :solid_queue
+
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
+
+    config.active_job.queue_adapter = { "sidekiq" => :sidekiq, "solid_queue" => :solid_queue }.fetch(
+      ENV["JOB_QUEUE_ADAPTER"].to_s.strip.presence || "sidekiq"
+    )
 
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.

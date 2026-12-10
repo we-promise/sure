@@ -117,8 +117,8 @@ the calling workflow rather than assuming every save schedules a full sync.
 [AutoSync](../../app/controllers/concerns/auto_sync.rb) can request a family sync
 on login once per date when the family enables it and has active accounts.
 [AutoSyncScheduler](../../app/services/auto_sync_scheduler.rb) and the
-[Sidekiq schedule](../../config/schedule.yml) handle scheduled work. Sidekiq also
-runs [SyncJob](../../app/jobs/sync_job.rb), [ImportJob](../../app/jobs/import_job.rb)
+[shared schedule](../../config/schedule.yml) handle scheduled work. Sidekiq
+(default) or [Solid Queue](../hosting/solid-queue.md) runs [SyncJob](../../app/jobs/sync_job.rb), [ImportJob](../../app/jobs/import_job.rb)
 and [AssistantResponseJob](../../app/jobs/assistant_response_job.rb).
 
 ## Provider interfaces and APIs

@@ -16,7 +16,7 @@
         <span class="animate-spin h-3 w-3 border-2 border-secondary border-t-transparent rounded-full"></span>
         <%= t(".running") %>
       </span>
-    <% elsif console.redis_error? %>
+    <% elsif Sure.solid_queue? || console.redis_error? || console.queue_scan_truncated? %>
       <span class="text-secondary"><%= t(".unknown") %></span>
     <% elsif console.enqueued?(operation) %>
       <span class="text-secondary"><%= t(".queued") %></span>

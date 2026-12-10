@@ -318,11 +318,13 @@ Rails.application.routes.draw do
   # signed-in super admin — see app/constraints/super_admin_constraint.rb.
   # An optional basic-auth second layer can be enabled via SIDEKIQ_WEB_USERNAME
   # and SIDEKIQ_WEB_PASSWORD (config/initializers/sidekiq.rb).
-  if Rails.env.development?
-    mount Sidekiq::Web => "/sidekiq"
-  else
-    constraints SuperAdminConstraint.new do
+  unless Sure.solid_queue?
+    if Rails.env.development?
       mount Sidekiq::Web => "/sidekiq"
+    else
+      constraints SuperAdminConstraint.new do
+        mount Sidekiq::Web => "/sidekiq"
+      end
     end
   end
 

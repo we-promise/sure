@@ -7,6 +7,7 @@ en:
         title: "Worker status"
         subtitle: "Live Sidekiq runtime state: worker processes, queue depths, and retry/dead sets."
         redis_unreachable: "Sidekiq state is unavailable (Redis unreachable). Liveness is unknown, so actions are disabled."
+        solid_queue_operations: "Individual job liveness is unknown on Solid Queue. Force-cancellation is disabled."
         operations_title: "In-flight operations"
         operations_subtitle: "Syncs, imports, and exports across all families that have not reached a terminal status. Operations idle for over 30 minutes with no visible job are presumed lost and can be marked as such."
         empty: "No in-flight operations."

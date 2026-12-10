@@ -49,10 +49,9 @@ spec:
           args:
             {{- toYaml .Values.worker.args | nindent 12 }}
           {{- else }}
-          # Default: use Sidekiq's config/sidekiq.yml so all priority queues are polled
           args:
             - |
-              bundle exec sidekiq -C config/sidekiq.yml
+              exec bin/jobs
           {{- end }}
           env:
             {{- include "sure.env" (dict "ctx" . "includeDatabase" true "includeRedis" true "extraEnv" .Values.worker.extraEnv) | nindent 12 }}
