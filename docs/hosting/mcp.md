@@ -184,7 +184,7 @@ Every tool in `tools/list` carries MCP [tool annotations](https://modelcontextpr
 |-------|----------------|-------------------|------------------|
 | Reads (`get_*` except `get_budget`, `list_account_statements`, `search_family_files`, `preview_*`) | `true` | | |
 | Additions (`create_*`, `import_bank_statement`, `upload_account_statement`, `record_bill_payment`, `suggest_security_classification`, `get_budget`, which creates a month's budget the first time it is read) | `false` | `false` | `true` only for `import_bank_statement` (per `pdf_import_id`), `upload_account_statement`, `suggest_security_classification` and `get_budget` |
-| Changes and deletions (`update_*`, `delete_*`, `apply_rule`, `match_transfer`, `review_transfer`, `unmatch_transfer`, `set_opening_balance`, `record_valuation`) | `false` | `true` | `true` except `apply_rule` and `match_transfer` |
+| Changes and deletions (`update_*`, `delete_*`, `apply_rule`, `match_transfer`, `review_transfer`, `unmatch_transfer`, `set_opening_balance`, `record_valuation`, `prepare_trade_import`, whose `replace_import_id` deletes the earlier pending import) | `false` | `true` | `true` except `apply_rule`, `match_transfer` and `prepare_trade_import` |
 
 `openWorldHint` is `false` on every tool: they only read and change the family's own data. Annotations are hints for the client; Sure still enforces each user's permissions on every call.
 
