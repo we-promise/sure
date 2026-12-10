@@ -23,6 +23,7 @@ import 'services/log_service.dart';
 import 'services/offline_storage_service.dart';
 import 'services/preferences_service.dart';
 import 'services/session_cleanup_service.dart';
+import 'services/session_guard.dart';
 import 'services/telemetry_service.dart';
 import 'theme/sure_theme.dart';
 import 'l10n/app_localizations.dart';
@@ -67,18 +68,39 @@ class SureApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => LogService.instance),
         ChangeNotifierProvider(create: (_) => ConnectivityService()),
-        ChangeNotifierProvider(create: (_) => ChatProvider()),
-        ChangeNotifierProvider(create: (_) => CategoriesProvider()),
-        ChangeNotifierProvider(create: (_) => MerchantsProvider()),
-        ChangeNotifierProvider(create: (_) => TagsProvider()),
+        Provider<SessionGuard>(create: (_) => SessionGuard()),
+        ChangeNotifierProvider(
+          create: (context) => ChatProvider(
+            sessionGuard: context.read<SessionGuard>(),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => CategoriesProvider(
+            sessionGuard: context.read<SessionGuard>(),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => MerchantsProvider(
+            sessionGuard: context.read<SessionGuard>(),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => TagsProvider(
+            sessionGuard: context.read<SessionGuard>(),
+          ),
+        ),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(
             create: (_) => PrivacyProvider(initialHidden: moneyHidden)),
         ChangeNotifierProxyProvider<ConnectivityService, AccountsProvider>(
-          create: (_) => AccountsProvider(),
-          update: (_, connectivityService, accountsProvider) {
+          create: (context) => AccountsProvider(
+            sessionGuard: context.read<SessionGuard>(),
+          ),
+          update: (context, connectivityService, accountsProvider) {
             if (accountsProvider == null) {
-              final provider = AccountsProvider();
+              final provider = AccountsProvider(
+                sessionGuard: context.read<SessionGuard>(),
+              );
               provider.setConnectivityService(connectivityService);
               return provider;
             } else {
@@ -88,10 +110,14 @@ class SureApp extends StatelessWidget {
           },
         ),
         ChangeNotifierProxyProvider<ConnectivityService, TransactionsProvider>(
-          create: (_) => TransactionsProvider(),
-          update: (_, connectivityService, transactionsProvider) {
+          create: (context) => TransactionsProvider(
+            sessionGuard: context.read<SessionGuard>(),
+          ),
+          update: (context, connectivityService, transactionsProvider) {
             if (transactionsProvider == null) {
-              final provider = TransactionsProvider();
+              final provider = TransactionsProvider(
+                sessionGuard: context.read<SessionGuard>(),
+              );
               provider.setConnectivityService(connectivityService);
               return provider;
             } else {
@@ -120,11 +146,15 @@ class SureApp extends StatelessWidget {
             tagsProvider: context.read<TagsProvider>(),
             transactionSplitsProvider:
                 context.read<TransactionSplitsProvider>(),
+            sessionGuard: context.read<SessionGuard>(),
           ),
         ),
         ChangeNotifierProvider(
           create: (context) => AuthProvider(
             clearSessionData: context.read<SessionCleanupService>().clear,
+            clearSessionMemory:
+                context.read<SessionCleanupService>().clearMemory,
+            invalidateSessionWork: context.read<SessionGuard>().invalidate,
           ),
         ),
       ],

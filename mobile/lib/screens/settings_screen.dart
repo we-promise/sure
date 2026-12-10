@@ -408,14 +408,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await authProvider.logout();
         return;
       }
+      final sessionMarker = authProvider.sessionMarker;
+      final sessionOwnerId = authProvider.sessionOwnerId;
+      final authenticationAttempt = authProvider.authenticationAttempt;
 
       final result =
           await UserService().deleteAccount(accessToken: accessToken);
 
       if (result['success'] == true) {
         // Always erase the local session after the server accepts deletion,
-        // even if navigation disposed this settings screen meanwhile.
-        await authProvider.logout();
+        // even if navigation disposed this settings screen meanwhile. If the
+        // user authenticated again, leave that replacement session intact.
+        if (sessionMarker != null) {
+          await authProvider.logoutIfCurrentSession(
+            marker: sessionMarker,
+            authenticationAttempt: authenticationAttempt,
+            userId: sessionOwnerId,
+          );
+        }
       } else {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
