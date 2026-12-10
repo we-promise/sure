@@ -2704,11 +2704,17 @@ Agents fix failing checks reliably, so each rule here is a test or a cop rather 
 - **Recorded evals on every AI change.** A PR that touches `app/prompts/**`, a generation class or
   its `schema`, `Ai::Schema` or `config/ai/presets/**` runs `evals:ci_regression` against
   recorded model responses. That's free and catches parsing, coercion and mapping regressions.
-  Recorded responses can't judge a changed prompt, because the model never saw it.
+  Recorded responses can't judge a changed prompt, because the model never saw it. A run where
+  more than half the samples failed with an outage error (`Eval::Outage`, the
+  `Ai::DownMarks::FAILOVER` classes) fails as an infrastructure failure, not as a low score
+  ([`pr-7a-eval-follow-up.md`](pr-7a-eval-follow-up.md)).
 - **Live runs behind a label.** A maintainer adds the `ai-live` label to run, with keys from
   repository secrets:
-  - the eval datasets against a live model, with the accuracy change against the last baseline
-    posted as a PR comment. This is the gate for prompt changes.
+  - the eval datasets against a live model, with the accuracy change against `EVAL_BASELINE` (or
+    the last run) posted as a PR comment. This is the gate for prompt changes. 2c added the
+    workflow but the label was never created, so every run was skipped and prompt PRs (#6096,
+    #6099) were measured by hand; #6350 asks for the label. Without the key, the comment says
+    the evals were skipped.
   - the transport contract suite's live mode against each cloud preset that has a secret
     (presets without one are skipped and listed). It's required before merging a transport
     change or an update to an LLM client gem (`ruby_llm` if adopted, `ruby-openai`,
@@ -2875,8 +2881,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      with its requester. Lanes map onto today's two queues (interactive → `ai_high_priority`,
      prompt and background → `ai_low_priority`) until PR 4. Records live cassettes for
      Anthropic's and OpenAI's successful paths before relying on them (the spike's keys had no
-     credits). Adds the recorded-eval CI gate, the `ai-live` label, and the batch fairness and
-     split tests.
+     credits). Adds the recorded-eval CI gate, the `ai-live` workflow (the label itself was never
+     created: #6350), and the batch fairness and split tests.
      *Deletes:* the eight workers for those features (`AutoCategorizer`, `AutoMerchantDetector`,
      `ProviderMerchantEnhancer` and `BillSetupSuggester`, for both providers), their three job
      classes and `Family#resolved_categorization_provider`. PR #4775. Its calls
@@ -3066,6 +3072,11 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      *Done when:* an install configured by ENV, by the hostings page, or by neither, upgrades
      without being configured again; `ai:export_config` output loads back unchanged; the web and
      a worker resolve the same route; a setting owned by `AI_CONFIG` can't be overwritten.
+     **Eval follow-up** (delivery plan: [`pr-7a-eval-follow-up.md`](pr-7a-eval-follow-up.md), on
+     top of 7a; follow-up to #6330). An eval run that mostly measured an outage fails as one, a
+     sample with no answer says how much of its batch was answered, the eval runs the installed
+     route's prompt or `EVAL_PROMPT`, `evals:ci_regression` takes `EVAL_BASELINE`, and
+     `ai-live.yml` says when it skipped its evals.
    - **7b. Instance AI pages.** The instance pages (endpoints with presets, models, routes with
      each entry's overrides: JSON mode, prompt, reasoning effort) replace the hostings AI
      sections, and become read-only with "Set by the AI config file" under `AI_CONFIG`. The
@@ -3089,6 +3100,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      `env_file:` to keep it, and deletes it only once the values are in a secret store; and its
      routing paragraph loses the global ENV override and `ASSISTANT_TYPE`, which 7a retired,
      keeping "External" and each family's assistant type in Settings.
+     Evals run each route's prompt (the 7a eval follow-up already does), so a prompt picked here
+     is what `evals:run` measures, and `EVAL_PROMPT` measures a candidate before it's picked.
      *What a user gets:* a self-hoster sets up AI on its own pages, with presets, instead of ENV
      and the hostings form.
      *Still on old code:* nothing at instance level; the family side is 7c's and 7d's.
@@ -3183,7 +3196,9 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      different config digests are named on the health page; probes use the same transport
      settings as real calls, and the PDF checks probe the `extract_pdf` route's first model and
      its endpoint, not chat's (#6294 review); the diagnostics copy carries no keys, headers,
-     family names, prompts, transaction data or local hostnames.
+     family names, prompts, transaction data or local hostnames. Health and evals agree on what
+     "down" means: both read the `Ai::Error` classes in `Ai::DownMarks::FAILOVER`, which the
+     eval outage check already uses.
    - **8b. Usage and the move to `/settings/ai`.** The usage pages, the categorization page, and
      the prompts (behind "Advanced") moved under `/settings/ai`, with redirects from the old
      paths. Needs 7b.
@@ -3318,6 +3333,7 @@ The other documents in `docs/proposals/v0.8/` are the evidence this plan draws o
 | [`pr-3-off-the-web-thread.md`](pr-3-off-the-web-thread.md) | PR 3's implementation plan, in four parts (3a–3d): smart-fill, smart-configure, document indexing, probes and the MCP AI tools in jobs, cancellation, and capsule-only enforcement |
 | [`pr-4-sequencer.md`](pr-4-sequencer.md) | PR 4's implementation plan, merged between 3a and 3b: three lane queues, the `ai_chat` capsule, one gate per local host with interrupts, and #4444's typing hold in the gate |
 | [`shared-document-reading.md`](shared-document-reading.md) | Two layers on 4c: `DocumentFile` (page images, text layer, image cleaning, outside `Ai::`), then the PDF reading shared by statements and receipts, with images, a page cap, `route_of: :extract_pdf` and the way that last worked |
+| [`pr-7a-eval-follow-up.md`](pr-7a-eval-follow-up.md) | The #6330 follow-up on top of 7a: eval runs that measured an outage fail as one, the eval runs the route's prompt, `EVAL_BASELINE`, and the `ai-live` label (#6350) |
 | [`stack-sequencer-off-the-web-thread.md`](stack-sequencer-off-the-web-thread.md) | After #5504: one stack (the outbox and PR 4 as 4a–4c) and five feature PRs (3b–3d), their branches, what changed since their plans, and the lessons from Workbench's code |
 
 **Terms this plan defines**, for readers and coding agents:
