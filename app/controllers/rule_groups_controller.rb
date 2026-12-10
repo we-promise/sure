@@ -34,10 +34,12 @@ class RuleGroupsController < ApplicationController
   end
 
   def reorder
-    Rule::Layout.new(Current.family).reorder_group!(@rule_group, params.require(:rule_ids))
+    Rule::Layout.new(Current.family).reorder_group!(@rule_group, params.require(:rule_ids), user: Current.user)
     head :no_content
   rescue ArgumentError
     head :unprocessable_entity
+  rescue Rule::Layout::NotPermittedError
+    head :forbidden
   end
 
   # Switches every rule of the group on or off. Not a state of the group: each

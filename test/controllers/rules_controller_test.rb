@@ -311,7 +311,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     newest = family.rules.create!(resource_type: "transaction",
       actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
     ordered_keys = [ "rule:#{newest.id}" ] + (family.rules.ordered.pluck(:id) - [ newest.id ]).map { |id| "rule:#{id}" }
-    Rule::Layout.new(family).reorder!(ordered_keys)
+    Rule::Layout.new(family).reorder!(ordered_keys, user: @user)
 
     get rules_url
 
@@ -436,6 +436,37 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal before, family.rules.ordered.pluck(:id, :position)
     assert_equal 1, other_rule.reload.position
+  end
+
+  test "a member can't swap two rules they don't manage" do
+    family = @user.family
+    first = family.rules.create!(resource_type: "transaction", user: @user, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    second = family.rules.create!(resource_type: "transaction", user: @user, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    keys = Rule::Layout.new(family).items.map(&:key)
+    i, j = keys.index("rule:#{first.id}"), keys.index("rule:#{second.id}")
+    keys[i], keys[j] = keys[j], keys[i]
+    before = family.rules.ordered.pluck(:id, :position)
+    sign_in users(:family_member)
+
+    patch reorder_rules_url, params: { items: keys }, as: :json
+
+    assert_response :forbidden
+    assert_equal before, family.rules.ordered.pluck(:id, :position)
+  end
+
+  test "a member can move their own rule among rules they don't manage" do
+    family = @user.family
+    others = family.rules.create!(resource_type: "transaction", user: @user, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    own = family.rules.create!(resource_type: "transaction", user: users(:family_member), actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    keys = Rule::Layout.new(family).items.map(&:key) - [ "rule:#{own.id}" ]
+    keys.unshift("rule:#{own.id}")
+    sign_in users(:family_member)
+
+    patch reorder_rules_url, params: { items: keys }, as: :json
+
+    assert_response :no_content
+    assert_equal own, family.rules.ordered.first
+    assert family.rules.ordered.ids.index(others.id).positive?
   end
 
   test "creates a rule in a new group" do

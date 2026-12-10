@@ -108,10 +108,12 @@ class RulesController < ApplicationController
   # Orders the top-level items: groups and rules without a group. The rules
   # inside a group are ordered by RuleGroupsController#reorder.
   def reorder
-    Rule::Layout.new(Current.family).reorder!(params.require(:items))
+    Rule::Layout.new(Current.family).reorder!(params.require(:items), user: Current.user)
     head :no_content
   rescue ArgumentError
     head :unprocessable_entity
+  rescue Rule::Layout::NotPermittedError
+    head :forbidden
   end
 
   # Groups go too: without their rules they would be empty folders.
