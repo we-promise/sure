@@ -165,6 +165,8 @@ it:
         tooltip_projected: "Proiettato: %{amount}"
         tooltip_saved: "Risparmiato: %{amount}"
         tooltip_target_relation: "%{percent}%% di %{target} obiettivo"
+        target_label: "Obiettivo · %{amount}"
+        shortfall_label: "Mancano %{amount}"
       catch_up:
         title: "Risparmia %{amount}/mese in più per recuperare"
         body: "Ritmo attuale %{avg}/mese · necessario %{required}/mese per raggiungere l'obiettivo."
