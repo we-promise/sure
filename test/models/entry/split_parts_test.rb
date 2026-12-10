@@ -97,6 +97,13 @@ class Entry::SplitPartsTest < ActiveSupport::TestCase
     assert_equal :invalid_excluded, invalid.code
   end
 
+  test "rejects an explicit null excluded when strict" do
+    invalid = assert_raises(Entry::SplitParts::Invalid) do
+      Entry::SplitParts.parse([ { "amount" => "100", "excluded" => nil } ], entry: @entry, references: @references, strict_booleans: true)
+    end
+    assert_equal :invalid_excluded, invalid.code
+  end
+
   test "leaves excluded to the model's cast when not strict" do
     assert_equal "true", parse([ { amount: "100", excluded: "true" } ]).first[:excluded]
     assert_nil parse([ { amount: "100", excluded: [ "true" ] } ]).first[:excluded]

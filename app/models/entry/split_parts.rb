@@ -82,7 +82,7 @@ class Entry::SplitParts
         # Optional, defaulting to the parent's name; Entry validates presence.
         name: part[:name].to_s.strip.presence || entry.name,
         amount: parse_amount(part[:amount], position),
-        excluded: parse_excluded(part[:excluded], position),
+        excluded: parse_excluded(part, position),
         # Nothing is dropped here (unknown ids were rejected above); scope only
         # normalizes. Without a merchant_id the child keeps the parent's merchant.
         **references.scope(**ids)
@@ -131,9 +131,12 @@ class Entry::SplitParts
       nil
     end
 
-    def parse_excluded(value, position)
+    def parse_excluded(part, position)
+      value = part[:excluded]
+
       if @strict_booleans
-        return false if value.nil?
+        # Only an absent key defaults; an explicit null is not a boolean.
+        return false unless part.key?(:excluded)
         return value if value == true || value == false
 
         raise Invalid.new(:invalid_excluded, "excluded must be true or false", position:)
