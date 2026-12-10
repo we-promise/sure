@@ -58,7 +58,7 @@ class _AccountDetailHeaderState extends State<AccountDetailHeader> {
     if (_disposed) return;
 
     if (accessToken == null) {
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
       return;
     }
 
