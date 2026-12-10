@@ -573,6 +573,66 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "each trend selection is its own cached report" do
+    groceries, dining = create_trend_categories
+    enable_preview!
+
+    with_memory_cache do
+      get reports_path(period_type: :ytd, trend_category_ids: [ groceries.id ])
+      assert_equal [ "Trend groceries" ], trend_series_names
+
+      get reports_path(period_type: :ytd, trend_category_ids: [ dining.id ])
+      assert_equal [ "Trend dining" ], trend_series_names
+    end
+  end
+
+  test "the same trend categories in another order share one cached report" do
+    groceries, dining = create_trend_categories
+    enable_preview!
+
+    with_memory_cache do
+      get reports_path(period_type: :ytd, trend_category_ids: [ groceries.id, dining.id ])
+
+      ReportsController.any_instance.expects(:setup_report_data).never
+      get reports_path(period_type: :ytd, trend_category_ids: [ dining.id, groceries.id ])
+
+      assert_response :ok
+      assert_equal [ "Trend dining", "Trend groceries" ], trend_series_names.sort
+    end
+  end
+
+  test "each trend granularity is its own cached report" do
+    groceries, = create_trend_categories
+    start_date = 1.year.ago.beginning_of_year.to_date
+    months = (Date.current.year - start_date.year) * 12 + Date.current.month
+    query = { period_type: :custom, start_date: start_date, end_date: Date.current.end_of_month, trend_category_ids: [ groceries.id ] }
+    enable_preview!
+
+    with_memory_cache do
+      get reports_path(**query, trend_granularity: "month")
+      assert_equal months, trend_chart_data["series"].sole["values"].size
+
+      get reports_path(**query, trend_granularity: "year")
+      assert_equal 2, trend_chart_data["series"].sole["values"].size
+    end
+  end
+
+  test "a body warmed for a trend selection is the one the page serves" do
+    groceries, dining = create_trend_categories
+    enable_preview!
+
+    with_memory_cache do
+      assert ReportsController.warm_body_cache(user: @user, query: { period_type: :ytd, trend_category_ids: [ groceries.id ] })
+      assert ReportsController.warm_body_cache(user: @user, query: { period_type: :ytd, trend_category_ids: [ dining.id ] })
+
+      ReportsController.any_instance.expects(:setup_report_data).never
+      get reports_path(period_type: :ytd, trend_category_ids: [ dining.id ])
+
+      assert_response :ok
+      assert_equal [ "Trend dining" ], trend_series_names
+    end
+  end
+
   test "a background rebuild repeats the page's sort and filters" do
     with_memory_cache do
       get reports_path(period_type: :ytd, sort_by: "count", filter_account_id: accounts(:depository).id)
@@ -2455,6 +2515,44 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-section-key=biggest_expenses] tbody tr:first-child", text: /\$1,200\.00/
   end
 
+  # The income statement leaves pending and future-dated transactions out, so
+  # they must not take a slot from a settled expense either.
+  test "biggest expenses leaves out a pending transaction" do
+    settled = seed_five_settled_expenses
+    create_transaction(name: "Card hold", amount: 500, date: BIGGEST_MONTH + 3)
+      .entryable.update!(extra: { "simplefin" => { "pending" => true } })
+    create_transaction(name: "Settled card charge", amount: 450, date: BIGGEST_MONTH + 3)
+      .entryable.update!(extra: { "simplefin" => { "pending" => false } })
+
+    get biggest_expenses_reports_path
+
+    assert_equal [ "Settled card charge", *settled.first(4) ], biggest_expense_names
+  end
+
+  test "biggest expenses leaves out a future-dated transaction and keeps one dated today" do
+    travel_to BIGGEST_MONTH + 14 do
+      settled = seed_five_settled_expenses
+      create_transaction(name: "Scheduled payment", amount: 400, date: Date.current + 1)
+      create_transaction(name: "Paid today", amount: 300, date: Date.current)
+
+      get biggest_expenses_reports_path
+
+      assert_equal [ "Paid today", *settled.first(4) ], biggest_expense_names
+    end
+  end
+
+  test "biggest expenses leaves out a pending foreign-currency transaction" do
+    eur = @family.accounts.create!(owner: @user, name: "Paris", balance: 0, currency: "EUR", accountable: Depository.new)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: BIGGEST_MONTH + 2, rate: 2)
+    settled = seed_five_settled_expenses
+    create_transaction(account: eur, name: "Paris hotel hold", amount: 400, currency: "EUR", date: BIGGEST_MONTH + 2)
+      .entryable.update!(extra: { "simplefin" => { "pending" => true } })
+
+    get biggest_expenses_reports_path
+
+    assert_equal settled, biggest_expense_names
+  end
+
   test "biggest expenses shows as many rows as the user chose" do
     12.times { |i| create_transaction(name: "Expense #{i}", amount: 100 + i, date: BIGGEST_MONTH + 1) }
 
@@ -2528,6 +2626,16 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
       css_select("[data-section-key=biggest_expenses] tbody tr td:first-child a").map { |node| node.text.strip }
     end
 
+    # Five settled expenses in BIGGEST_MONTH with the list limited to five, so
+    # any other row that gets in pushes a settled one out. Returns their names,
+    # largest first.
+    def seed_five_settled_expenses
+      @user.update_columns(preferences: (@user.preferences || {}).merge("reports_biggest_expenses_limit" => 5))
+      [ 120, 110, 100, 90, 80 ].map do |amount|
+        create_transaction(name: "Settled #{amount}", amount: amount, date: BIGGEST_MONTH + 1).name
+      end
+    end
+
     def enable_preview!
       @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
     end
@@ -2537,6 +2645,19 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
       assert chart, "the trend chart must render"
       JSON.parse(chart["data-multi-series-chart-data-value"])
+    end
+
+    def trend_series_names
+      trend_chart_data["series"].map { |series| series["name"] }
+    end
+
+    # Two expense categories with spending this month, for the trend chart.
+    def create_trend_categories
+      %w[groceries dining].map do |name|
+        category = @family.categories.create!(name: "Trend #{name}", color: "#ABCDEF")
+        create_transaction(account: accounts(:depository), name: name, amount: 20, category: category, date: Date.current)
+        category
+      end
     end
 
     # Travel, Work and Other tags on a month of their own, away from the
