@@ -1708,13 +1708,13 @@ class Family::DataImporter
     # names when they are in this family, and otherwise owns the rule, unless
     # the rule was limited to that person (applies_to "owner_accounts", or no
     # applies_to in older exports): it has nobody to act for here, and owning
-    # it would widen it to the whole family, so it is skipped (:not_found).
-    # Exports without an owner key leave a rule already here as it is
-    # (:unchanged).
+    # it would widen it to the whole family, so it is skipped (:not_found),
+    # as is one limited to its owner that names none. Exports without an
+    # owner key leave a rule already here as it is (:unchanged).
     def rule_owner(rule, data)
       return @user if @user && !@user.admin?
       return :unchanged if !data.key?("owner") && rule.present?
-      return @user if data["owner"].blank?
+      return (data["applies_to"] == "owner_accounts" ? :not_found : @user) if data["owner"].blank?
 
       @family.users.find_by(email: data["owner"]) || (data["applies_to"] == "family" ? @user : :not_found)
     end

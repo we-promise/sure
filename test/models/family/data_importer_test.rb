@@ -2890,6 +2890,16 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 1, result[:summary]["rules"]["owner_not_found"]
   end
 
+  test "a member's rule without an owner is skipped, never imported for the whole family" do
+    family = families(:dylan_family)
+    ndjson = build_ndjson([ { type: "Rule", version: 1, data: { id: "r1", name: "Nobody's", resource_type: "transaction", owner: nil, applies_to: "owner_accounts", actions: [ { action_type: "exclude_transaction" } ] } } ])
+
+    result = Family::DataImporter.new(family, ndjson, user: users(:family_admin)).import!
+
+    assert_nil family.rules.find_by(name: "Nobody's")
+    assert_equal 1, result[:summary]["rules"]["owner_not_found"]
+  end
+
   test "imports rule groups by name and keeps each group in one block" do
     existing = @family.rule_groups.create!(name: "Food")
     rule_record = ->(name, position, group) do
