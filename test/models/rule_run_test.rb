@@ -266,6 +266,16 @@ class RuleRunTest < ActiveSupport::TestCase
     assert_equal 3, other.reload.transactions_modified
   end
 
+  test "duplicate transaction ids in one AI batch count once" do
+    run = create_rule_run(pending_jobs_count: 1)
+    id = SecureRandom.uuid
+
+    run.ai_handled!(handled: 2, modified_ids: [ id, id ])
+
+    assert_equal 1, run.reload.transactions_modified
+    assert_equal 1, run.job_transactions_modified
+  end
+
   test "complete_job never records more modified than the run matched" do
     rule_run = create_rule_run(transactions_modified: 19)
 

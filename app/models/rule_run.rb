@@ -52,9 +52,11 @@ class RuleRun < ApplicationRecord
   def await_ai!(count) = self.class.update_counters(id, pending_jobs_count: 1, transactions_awaiting_ai: count)
 
   # Synchronous actions seed these rows before the first AI job can start.
-  # Every AI batch then counts only the keys its own insert added.
+  # Every AI batch then counts only the keys its own insert added. Duplicate
+  # ids in one call are dropped first: Postgres refuses the same row twice
+  # in a single INSERT ... ON CONFLICT statement.
   def record_modified_ids(ids)
-    ids.each_slice(1_000).sum do |slice|
+    ids.to_a.compact.uniq.each_slice(1_000).sum do |slice|
       rows = slice.map { |transaction_id| { rule_run_id: id, transaction_id: } }
       RuleRun::Modification.insert_all(rows, returning: %w[transaction_id]).rows.size
     end
@@ -62,7 +64,7 @@ class RuleRun < ApplicationRecord
 
   # An AI job is done with `handled` of its transactions (applied, skipped or given up on), and
   # `modified` of them changed. Called per batch, so a client can watch the run count down.
-  # Capped as in complete_job!; job_transactions_modified keeps the AI's own changes.
+  # Capped as in complete_job!; job_transactions_modified keeps the new transactions the AI jobs changed.
   def ai_handled!(handled:, modified: 0, modified_ids: [])
     return if handled.zero? && modified.zero? && modified_ids.empty?
 
@@ -97,7 +99,7 @@ class RuleRun < ApplicationRecord
   # Thread-safe method to complete a job and update the run.
   # transactions_modified also holds the rule's other actions' changes and is
   # counted per change, so it is capped at the matched transactions;
-  # job_transactions_modified is what the AI jobs changed.
+  # job_transactions_modified is the new transactions the AI jobs changed.
   def complete_job!(modified_count: 0)
     drained = false
 

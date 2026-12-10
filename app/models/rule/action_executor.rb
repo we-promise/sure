@@ -128,7 +128,7 @@ class Rule::ActionExecutor
     return if jobs.empty?
 
     RuleRun.transaction do
-      jobs.first.rule_run&.record_modified_ids(modified_ids)
+      jobs.map(&:rule_run).compact.uniq.each { |rule_run| rule_run.record_modified_ids(modified_ids) }
       jobs.each(&:queue!)
     end
   end
