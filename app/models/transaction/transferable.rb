@@ -81,10 +81,14 @@ module Transaction::Transferable
 
     placeholder = Transaction::Transferable.hidden_account_in_name
     account_name = /#{Regexp.escape(hidden_account.name)}/i
-    if name.match?(account_name)
+    if (generated = GENERATED_TRANSFER_NAME.match(name))
+      # The other account's name, as it was then, follows the generated
+      # prefix, which can hold the account's current name ("Transfer", say).
+      # Only what follows a name still current, such as a bank reference, stays.
+      tail = /\A#{account_name}/.match(name.delete_prefix(generated[1]))&.post_match
+      "#{generated[1]}#{placeholder}#{tail&.gsub(account_name, placeholder)}"
+    elsif name.match?(account_name)
       name.gsub(account_name, placeholder)
-    elsif (generated = GENERATED_TRANSFER_NAME.match(name))
-      "#{generated[1]}#{placeholder}"
     else
       name
     end
