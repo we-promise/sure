@@ -265,7 +265,16 @@ class AccountsController < ApplicationController
       @account.disable!
     elsif @account.disabled?
       @account.enable!
-      @account.sync_later if @account.linked_to?("ScalableCapitalAccount")
+      if @account.linked_to?("ScalableCapitalAccount")
+        if (sync = @account.syncs.visible.where(status: "syncing").first)
+          # A running sync may have calculated balances already, so run another after it.
+          sync.update!(full_resync_requested: true)
+          # It may have finished before the flag was saved.
+          @account.sync_later unless sync.reload.syncing?
+        else
+          @account.sync_later
+        end
+      end
     end
     redirect_to accounts_path
   end
