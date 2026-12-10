@@ -869,11 +869,14 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
   test "only an admin can set a rule's owner" do
     rule = @user.family.rules.create!(resource_type: "transaction", name: "Owned", user: users(:family_member), actions_attributes: [ { action_type: "exclude_transaction" } ])
 
-    patch rule_url(rule), params: { rule: { user_id: @user.id } }
-    assert_equal @user, rule.reload.user
-
     sign_in users(:family_member)
-    patch rule_url(rule), params: { rule: { user_id: users(:family_member).id, name: "Mine" } }
+    patch rule_url(rule), params: { rule: { user_id: @user.id, name: "Mine" } }
+    rule.reload
+    assert_equal "Mine", rule.name
+    assert_equal users(:family_member), rule.user
+
+    sign_in @user
+    patch rule_url(rule), params: { rule: { user_id: @user.id } }
     assert_equal @user, rule.reload.user
   end
 
