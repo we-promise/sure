@@ -38,12 +38,12 @@
                 </span>
               </td>
               <td class="px-2 py-3">
-                <%= link_to import_path(import), class: "font-medium text-sm text-primary hover:underline" do %>
-                  <% if import.account.present? %>
-                    <%= import.account.name + " " %>
-                  <% end %>
-                  <%= import.type.titleize.gsub(/ Import\z/, "") %>
-                <% end %>
+                <%= render DS::Link.new(
+                  variant: :subtle,
+                  wrap: true,
+                  text: [ import.account&.name, import.type.titleize.delete_suffix(" Import") ].compact.join(" "),
+                  href: import_path(import)
+                ) %>
               </td>
               <td class="px-2 py-3">
                 <% if import.pending? %>

@@ -297,6 +297,8 @@ de:
         tooltip_projected: 'Hochgerechnet: %{amount}'
         tooltip_saved: 'Gespart: %{amount}'
         tooltip_target_relation: "%{percent} % von %{target} Ziel"
+        target_label: "Ziel · %{amount}"
+        shortfall_label: "%{amount} fehlen"
         reserve: "Eine Rücklage hält einen Zielsaldo und hat deshalb kein Enddatum, das sich hochrechnen ließe."
         pace_unknown: "Für diese Konten gibt es noch zu wenig Verlauf, um ein Tempo zu messen, deshalb gibt es keine Hochrechnung."
       record_pledge_cta: Zusage erfassen

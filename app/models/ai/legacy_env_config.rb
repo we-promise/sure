@@ -105,6 +105,16 @@ class Ai::LegacyEnvConfig
                     .transform_values { |value| value.gsub("{session_id}") { session_id } }
   end
 
+  # The OpenAI endpoint's answer cap: LLM_MAX_RESPONSE_TOKENS, then the saved setting; nil sends none.
+  def self.max_response_tokens
+    [ ENV["LLM_MAX_RESPONSE_TOKENS"], Setting.llm_max_response_tokens ].map(&:to_i).find(&:positive?)
+  end
+
+  # Items sent per LLM call: LLM_MAX_ITEMS_PER_CALL, then the saved setting, then the default.
+  def self.batch_size
+    [ ENV["LLM_MAX_ITEMS_PER_CALL"], Setting.llm_max_items_per_call ].map(&:to_i).find(&:positive?) || Ai::Config::Model::DEFAULT_BATCH_SIZE
+  end
+
   def self.fingerprint
     [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) } ].hash
   end
@@ -163,7 +173,7 @@ class Ai::LegacyEnvConfig
       vision = (flag.nil? || flag.downcase.in?(%w[true 1 yes])) &&
                (custom || Provider::Openai::VISION_CAPABLE_MODEL_PREFIXES.any? { name.start_with?(_1) })
       model = provider && llm_model(endpoint, provider, name, context_window: custom ? context_window : explicit_context_window,
-                                    max_output_tokens: positive(env("LLM_MAX_RESPONSE_TOKENS"), Setting.llm_max_response_tokens),
+                                    max_output_tokens: self.class.max_response_tokens,
                                     vision:, documents: vision && !custom)
       [ endpoint, model ]
     end
@@ -218,7 +228,7 @@ class Ai::LegacyEnvConfig
     # into several calls, so native OpenAI and Anthropic are token-sliced only when one is set.
     def explicit_context_window = positive(env("LLM_CONTEXT_WINDOW"), Setting.llm_context_window)
 
-    def batch_size = positive(env("LLM_MAX_ITEMS_PER_CALL"), Setting.llm_max_items_per_call) || Ai::Config::Model::DEFAULT_BATCH_SIZE
+    def batch_size = self.class.batch_size
 
     def positive(*values) = values.map(&:to_i).find(&:positive?)
 
