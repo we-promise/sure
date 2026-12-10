@@ -94,4 +94,36 @@ class Onchain::SecurityResolverTest < ActiveSupport::TestCase
 
     assert_raises(ActiveRecord::RecordInvalid) { resolver.resolve }
   end
+
+  test "brings a legacy offline fallback back online when adopting it" do
+    legacy = Security.create!(ticker: "CRYPTO:ADA", name: "ADA", exchange_operating_mic: "XBNC",
+                              offline: true, offline_reason: "resolution_pending", failed_fetch_count: 3)
+
+    resolved = Onchain::SecurityResolver.resolve(symbol: "ADA")
+
+    assert_equal legacy, resolved
+    assert_not resolved.reload.offline?
+    assert_nil resolved.offline_reason
+    assert_equal 0, resolved.failed_fetch_count
+    assert_equal "binance_public", resolved.price_provider
+  end
+
+  test "leaves an offline security another provider owns alone" do
+    owned = Security.create!(ticker: "CRYPTO:ADA", name: "ADA", offline: true, price_provider: "yahoo_finance")
+
+    Onchain::SecurityResolver.resolve(symbol: "ADA")
+
+    assert owned.reload.offline?
+  end
+
+  test "prefers an online row, then its own, when the ticker exists under several MICs" do
+    own = Security.create!(ticker: "CRYPTO:ADA", name: "ADA", exchange_operating_mic: Onchain::SecurityResolver::EXCHANGE_MIC,
+                           offline: true, price_provider: "binance_public")
+    Security.create!(ticker: "CRYPTO:ADA", name: "ADA", exchange_operating_mic: "XBNC", offline: true, price_provider: "binance_public")
+    online = Security.create!(ticker: "CRYPTO:ADA", name: "ADA", exchange_operating_mic: "XNAS", price_provider: "binance_public")
+    assert_equal online, Onchain::SecurityResolver.resolve(symbol: "ADA")
+
+    own.update!(offline: false)
+    assert_equal own, Onchain::SecurityResolver.resolve(symbol: "ADA")
+  end
 end
