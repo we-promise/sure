@@ -128,6 +128,8 @@ namespace :evals do
           puts "  #{difficulty}: #{stats['accuracy']}% accuracy (#{stats['correct']}/#{stats['count']})"
         end
       end
+
+      exit_on_outage(result)
     rescue => e
       puts
       puts "Evaluation FAILED: #{e.message}"
@@ -396,6 +398,16 @@ namespace :evals do
     end
   end
 
+  # A run that measured an outage instead of the model (Eval::Outage) is no result: say so and fail.
+  def exit_on_outage(eval_run)
+    return unless eval_run.failed?
+
+    puts
+    puts "INFRASTRUCTURE FAILURE!"
+    puts eval_run.error_message
+    exit 1
+  end
+
   desc "Run CI regression test"
   task ci_regression: %i[environment ai:installed_config] do
     dataset_name = ENV["EVAL_DATASET"] || "categorization_golden_v1"
@@ -411,8 +423,10 @@ namespace :evals do
       exit 0
     end
 
-    # Get baseline from last successful run
-    baseline_run = dataset.runs.completed.for_model(model).order(created_at: :desc).first
+    # EVAL_BASELINE, the accuracy the dataset's recording scores (CI starts with no runs), else the
+    # model's last completed run.
+    baseline_accuracy = ENV["EVAL_BASELINE"].presence&.to_f ||
+                        dataset.runs.completed.for_model(model).order(created_at: :desc).first&.metrics&.dig("accuracy")
 
     # Run new evaluation
     eval_run = Eval::Run.create!(
@@ -433,8 +447,9 @@ namespace :evals do
     puts "  Model: #{model}"
     puts "  Current Accuracy: #{current_accuracy}%"
 
-    if baseline_run
-      baseline_accuracy = baseline_run.metrics["accuracy"] || 0
+    exit_on_outage(result)
+
+    if baseline_accuracy
       accuracy_diff = current_accuracy - baseline_accuracy
       puts "  Baseline Accuracy: #{baseline_accuracy}%"
       puts "  Difference: #{accuracy_diff > 0 ? '+' : ''}#{accuracy_diff.round(2)}%"
@@ -451,7 +466,7 @@ namespace :evals do
            "#{Array(result.metrics["hard_failure_samples"]).join(", ")}"
     end
 
-    if baseline_run && accuracy_diff < -5
+    if baseline_accuracy && accuracy_diff < -5
       puts
       puts "REGRESSION DETECTED!"
       puts "Accuracy dropped by #{accuracy_diff.abs}% (threshold: 5%)"

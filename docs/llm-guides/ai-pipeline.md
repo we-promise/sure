@@ -411,6 +411,30 @@ flowchart LR
   `ai-e2e.yml` runs them, and the free legs of `test/models/ai/live/` (Cohere's OCR included), on
   every `v*` tag.
 
+**Evals**
+
+- A run measures the prompt production runs: the installed route's for the feature, or the
+  variant for the run's endpoint when no route is installed. `EVAL_PROMPT=<folder>` measures
+  another folder in `app/prompts`, such as a candidate prompt or the default one on a gateway.
+- A run where more than half the samples failed with an outage error (`Eval::Outage`: the
+  `Ai::DownMarks::FAILOVER` classes, or the feature unavailable) is saved as failed, with its
+  metrics, and `evals:run` and `evals:ci_regression` print "INFRASTRUCTURE FAILURE!" and exit 1.
+  Wrong, unusable or missing answers stay in the accuracy. A sample with no answer says how much
+  of its batch the model answered.
+- `evals:ci_regression` fails a drop of more than 5 points from `EVAL_BASELINE`, or, without it,
+  from the model's last completed run in the database.
+- A live run through an OpenAI-compatible gateway, here Kilo:
+
+  ```sh
+  OPENAI_ACCESS_TOKEN=... OPENAI_URI_BASE=https://api.kilo.ai/api/gateway \
+  OPENAI_EXTRA_HEADERS='{"X-KiloCode-OrganizationId":"..."}' LLM_JSON_MODE=none \
+  OPENAI_REQUEST_TIMEOUT=600 EVAL_DATASET=merchant_enhancement_golden_v1 \
+  EVAL_MODEL=<model> EVAL_BASELINE=<trunk's accuracy> bin/rails evals:ci_regression
+  ```
+
+  Free models can take minutes per batch. With the default request timeout, every request in a
+  92-sample run timed out, so raise `OPENAI_REQUEST_TIMEOUT`.
+
 ## Judgements and shadow runs
 
 **Judgements.** A decision model (Jev) answers a feature through an `Ai::Judgement`, which the

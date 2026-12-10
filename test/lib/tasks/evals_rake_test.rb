@@ -23,6 +23,26 @@ class EvalsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "the regression gate compares against EVAL_BASELINE when it is set" do
+    finish_run_with(status: "completed", metrics: { "accuracy" => 90.0 })
+
+    with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_THRESHOLD" => "80", "EVAL_BASELINE" => "96") do
+      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      assert_match "Baseline Accuracy: 96.0%", out
+      assert_match "REGRESSION DETECTED!", out
+    end
+  end
+
+  test "a run that measured an outage fails the regression gate as an infrastructure failure" do
+    finish_run_with(status: "failed", metrics: { "accuracy" => 0.0 }, error_message: "Eval::Outage: 5 of 5 samples failed with an outage")
+
+    with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_THRESHOLD" => "0") do
+      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      assert_match "INFRASTRUCTURE FAILURE!", out
+      assert_match "5 of 5 samples failed with an outage", out
+    end
+  end
+
   test "the recorder's OpenAI organization and project are redacted in any header case" do
     headers = { "openai-organization" => [ "org-real" ], "Openai-Project" => [ "proj_real" ], "X-Request-Id" => [ "req_1" ] }
 
@@ -32,4 +52,13 @@ class EvalsRakeTest < ActiveSupport::TestCase
     assert_equal [ "<redacted>" ], headers["Openai-Project"]
     assert_equal [ "req_1" ], headers["X-Request-Id"]
   end
+
+  private
+    # The gate's run, finished as given, without calling a model.
+    def finish_run_with(**attributes)
+      @dataset = Eval::Dataset.create!(name: "test_gate_#{SecureRandom.hex(4)}", eval_type: "merchant_enhancement", version: "1.0")
+      finished = Eval::Run.create!(dataset: @dataset, provider: "openai", model: "gpt-4.1-mini", name: "finished", **attributes)
+      Eval::Runners::MerchantEnhancementRunner.any_instance.stubs(:batching_key).returns(nil)
+      Eval::Runners::MerchantEnhancementRunner.any_instance.stubs(:run).returns(finished)
+    end
 end
