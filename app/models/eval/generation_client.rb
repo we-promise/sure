@@ -1,13 +1,14 @@
-# What an eval run calls for categorization and merchant detection: the same generations
-# production runs (Ai::Generations::*), on the run's own endpoint and model, so an eval measures
-# the shipped prompts, JSON policy and coercion. On a Jev endpoint, the generation's judgement
-# answers, with each answer's confidence. Answers come back as the Provider::Response the runners
-# read. Chat evals go through Provider::Openai, as chat does.
+# What an eval run calls for categorization, merchant detection and merchant enhancement: the
+# same generations production runs (Ai::Generations::*), on the run's own endpoint and model, so
+# an eval measures the shipped prompts, JSON policy and coercion. On a Jev endpoint, the
+# generation's judgement answers, with each answer's confidence. Answers come back as the
+# Provider::Response the runners read. Chat evals go through Provider::Openai, as chat does.
 class Eval::GenerationClient
   Categorization = Data.define(:transaction_id, :category_name, :confidence, :probabilities) do
     def initialize(transaction_id:, category_name:, confidence: nil, probabilities: nil) = super
   end
   DetectedMerchant = Data.define(:transaction_id, :business_name, :business_url)
+  EnhancedMerchant = Data.define(:merchant_id, :business_url)
 
   delegate :chat_response, to: :chat_provider
 
@@ -36,6 +37,13 @@ class Eval::GenerationClient
     respond(:detect_merchants, json_mode) do
       value = Ai::Generations::DetectMerchants.new(transactions:, merchants: user_merchants, family: nil).call!
       value[:merchants].map { DetectedMerchant.new(**_1.slice(:transaction_id, :business_name, :business_url)) }
+    end
+  end
+
+  def enhance_provider_merchants(merchants:, json_mode: nil, **)
+    respond(:enhance_merchants, json_mode) do
+      value = Ai::Generations::EnhanceMerchants.new(merchants:, family: nil).call!
+      value[:merchants].map { EnhancedMerchant.new(**_1.slice(:merchant_id, :business_url)) }
     end
   end
 
