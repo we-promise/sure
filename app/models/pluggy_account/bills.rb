@@ -28,6 +28,13 @@ class PluggyAccount::Bills
     end
   end
 
+  # The bills whose span (#periods) starts on or after `date`: a snapshot of
+  # rows read from that date on holds every row of them.
+  def covered_since(date)
+    spans = periods
+    @bills.select { |bill| (span = spans[bill[:id].to_s]) && span.begin >= date }
+  end
+
   # The bill due last.
   def latest
     @bills.last

@@ -23,6 +23,13 @@ class PluggyAccount::BillsTest < ActiveSupport::TestCase
     assert_nil PluggyAccount::Bills.new(nil).latest
   end
 
+  test "a snapshot from a date holds the bills whose span starts on or after it" do
+    bills = PluggyAccount::Bills.new([ bill("jun", "2026-06-10", "2026-06-03"), bill("jul", "2026-07-10", "2026-07-03"), bill("aug", "2026-08-10", "2026-08-03") ])
+
+    assert_equal %w[jul aug], bills.covered_since(Date.new(2026, 5, 31)).map { |b| b["id"] }
+    assert_equal %w[aug], bills.covered_since(Date.new(2026, 6, 1)).map { |b| b["id"] }
+  end
+
   test "the latest bill is the one due last" do
     bills = PluggyAccount::Bills.new([ bill("dec", "2026-12-10"), bill("nov", "2026-11-10"), { "dueDate" => "2027-01-10" } ])
 

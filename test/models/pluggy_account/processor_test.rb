@@ -74,6 +74,20 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     assert @pluggy_account.reload.transactions_synced_at.present?
   end
 
+  test "a closed card bill whose rows do not add up to its total is reported, and nothing else changes" do
+    @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1" } ])
+    @pluggy_account.stubs(:current_balance).returns(100.0)
+    PluggyAccount::Transactions::Processor.any_instance.expects(:process).returns(success: true, total: 1, imported: 1, failed: 0, errors: [])
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:bill_total_mismatches).returns([ { bill_id: "b-aug", due_date: "2026-08-10", difference: "0.5" } ])
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+      PluggyAccount::Processor.new(@pluggy_account).process
+    end
+
+    assert_equal "b-aug", DebugLogEntry.where(provider_key: "pluggy").last.metadata["bills"].first["bill_id"]
+    assert @pluggy_account.reload.transactions_synced_at.present?
+  end
+
   test "an account whose transactions could not be read imports nothing" do
     @pluggy_account.stubs(:raw_transactions_payload).returns(nil)
     @pluggy_account.stubs(:current_balance).returns(100.0)

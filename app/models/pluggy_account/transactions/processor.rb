@@ -13,6 +13,10 @@ class PluggyAccount::Transactions::Processor
   # it, and interest and dividends (0306), which are income.
   FUNDS_MOVEMENT_CATEGORY = /\A(?:04(?!01)|03(?!06))\d{6}\z/
 
+  # A card bill's payment ("Pagamento recebido"). Pluggy lists it under the
+  # next bill's billId, so it is not part of the bill it pays.
+  CARD_PAYMENT_CATEGORY = "05100000"
+
   attr_reader :pluggy_account
 
   def initialize(pluggy_account)
@@ -76,6 +80,35 @@ class PluggyAccount::Transactions::Processor
       next 0 if booking.nil? || pending?(data) || booking[:date] <= today || booking[:currency] != account.currency
 
       booking[:amount]
+    end
+  end
+
+  # The closed bills whose rows in the snapshot do not add up to the total
+  # Pluggy reports for them (GET /bills), as { bill_id:, due_date:,
+  # difference: } with the rows' sum less the total. Each row counts at the
+  # amount it is booked with. Only bills the snapshot holds whole are
+  # checked: a sync that read a window holds just part of the older ones.
+  def bill_total_mismatches
+    return [] unless credit_card?
+
+    rows = Array(pluggy_account.raw_transactions_payload).select { |row| row.is_a?(Hash) }.map(&:with_indifferent_access)
+    first_date = rows.filter_map { |row| parse_date(row[:date]) }.min
+    return [] if first_date.nil?
+
+    sums = rows.each_with_object(Hash.new(BigDecimal("0"))) do |row, totals|
+      bill_id = row.dig(:creditCardMetadata, :billId).to_s
+      next if bill_id.blank? || row[:categoryId].to_s == CARD_PAYMENT_CATEGORY
+
+      amount = booking(row)&.dig(:amount)
+      totals[bill_id] += amount if amount
+    end
+
+    pluggy_account.bills.covered_since(first_date).filter_map do |bill|
+      total = parse_decimal(bill[:totalAmount])&.round(2)
+      next if total.nil?
+
+      difference = sums[bill[:id].to_s].round(2) - total
+      { bill_id: bill[:id].to_s, due_date: bill[:dueDate].to_s[0, 10], difference: difference.to_s("F") } if difference.abs > BigDecimal("0.01")
     end
   end
 
