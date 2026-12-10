@@ -1,7 +1,7 @@
 require "test_helper"
 
 class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
-  include SecuritiesTestHelper
+  include SecuritiesTestHelper, EntriesTestHelper
 
   setup do
     @family = families(:dylan_family)
@@ -2783,6 +2783,23 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
 
     assert_nil snaptrade_entry("fill_rounded")
     assert_equal BigDecimal("55.88954056"), snaptrade_entry("fill_precise").entryable.qty
+  end
+
+  test "removing a split fill report locks the trade row before the entry row" do
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    @snaptrade_account.update!(raw_activities_payload: [
+      split_fill(id: "fill_rounded", units: 55.89), split_fill(id: "fill_precise", units: 55.88954056)
+    ])
+    processor = SnaptradeAccount::ActivitiesProcessor.new(@snaptrade_account)
+    # Only the removal's statements count: the import before it writes trades.
+    remove = processor.method(:remove_split_fill_copies)
+    test = self
+    processor.define_singleton_method(:remove_split_fill_copies) do |copies|
+      test.assert_transaction_row_first(entryable_table: "trades") { remove.call(copies) }
+    end
+
+    processor.process
+    assert_nil snaptrade_entry("fill_rounded")
   end
 
   test "a stored split fill report stays when its replacement fails to import" do

@@ -805,7 +805,9 @@ class EnableBankingEntry::Processor
       # first just assigned.
       claimed = false
       ActiveRecord::Base.transaction do
-        predecessor.lock!
+        # Transaction row before entry row: the superseded identifier below
+        # is written to the transaction, and syncs and edits lock in that order.
+        predecessor.lock_with_entryable!
         next unless predecessor.external_id == content_id
 
         predecessor.update_column(:external_id, incoming)
