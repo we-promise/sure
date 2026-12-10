@@ -8,6 +8,18 @@ class SimplefinAccount::Transactions::Processor
 
   def process
     transactions = simplefin_account.raw_transactions_payload.to_a
+
+    # Honor sync_start_date: the discovery pass fetches unbounded history, so
+    # filter here before creating entries rather than relying on the caller to
+    # pass a date-restricted payload.
+    if (sync_start = simplefin_account.simplefin_item&.sync_start_date)
+      transactions = transactions.select do |tx|
+        t = tx.with_indifferent_access
+        posted = t[:posted].to_i
+        posted > 0 && Time.at(posted).to_date >= sync_start
+      end
+    end
+
     acct = simplefin_account.current_account
     acct_info = acct ? "Account id=#{acct.id} name='#{acct.name}' type=#{acct.accountable_type}" : "NO LINKED ACCOUNT"
 

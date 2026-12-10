@@ -15,6 +15,20 @@
       <% else %>
         <%= form_with url: link_existing_account_simplefin_items_path, method: :post, class: "space-y-4" do %>
           <%= hidden_field_tag :account_id, @account.id %>
+          <%# Show sync start date info if set on this connection %>
+          <% sync_dates = @available_simplefin_accounts.map { |sfa| sfa.simplefin_item.sync_start_date }.compact.uniq %>
+          <% if sync_dates.any? %>
+            <div class="bg-surface border border-primary p-3 rounded-lg flex items-start gap-2 mb-2">
+              <%= icon "calendar", size: "sm", class: "text-primary mt-0.5 flex-shrink-0" %>
+              <p class="text-xs text-secondary">
+                <strong class="text-primary">Sync start date is set:</strong>
+                This connection will only import transactions from
+                <%= sync_dates.map { |d| d.strftime("%B %-d, %Y") }.to_sentence %> onwards.
+                Transactions before that date will not be imported.
+              </p>
+            </div>
+          <% end %>
+
           <div class="space-y-2 max-h-64 overflow-auto">
             <% @available_simplefin_accounts.each do |sfa| %>
               <label class="flex items-center gap-3 p-2 rounded border border-secondary hover:border-primary cursor-pointer">

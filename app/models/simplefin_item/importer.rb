@@ -654,7 +654,12 @@ class SimplefinItem::Importer
         stats["total_accounts"] = [ stats["total_accounts"].to_i, discovered_count ].max
         discovery_data[:accounts]&.each do |account_data|
           begin
-            import_account(account_data)
+            # Strip transactions: discovery is account-metadata/balance only.
+            # Fetching with start_date: nil returns unbounded history which, when
+            # merged into raw_transactions_payload, re-creates any entry the user
+            # has deleted or excluded. Transactions are populated by the
+            # date-windowed fetch that immediately follows this discovery pass.
+            import_account(account_data.merge(transactions: nil))
           rescue => e
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             cat = classify_error(e)
