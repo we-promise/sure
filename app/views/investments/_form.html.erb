@@ -7,13 +7,13 @@
                        { label: true, prompt: t("investments.form.subtype_prompt"), include_blank: t("investments.form.none") } %>
 
     <% if account.offers_bond_auto_buy? %>
-      <div class="flex items-center justify-between gap-3 py-2">
-        <div class="space-y-1">
-          <p class="text-sm text-primary" id="investment_auto_buy_new_bond_issues_label"><%= t("investments.form.auto_buy_new_bond_issues") %></p>
-          <p class="text-secondary text-xs"><%= t("investments.form.auto_buy_new_bond_issues_hint") %></p>
-        </div>
-        <%= investment_form.toggle :auto_buy_new_bond_issues, "aria-labelledby": "investment_auto_buy_new_bond_issues_label" %>
-      </div>
+      <%= render DS::ToggleRow.new(
+            label: t("investments.form.auto_buy_new_bond_issues"),
+            hint: t("investments.form.auto_buy_new_bond_issues_hint"),
+            class: "py-2"
+          ) do |row| %>
+        <%= investment_form.toggle :auto_buy_new_bond_issues, "aria-labelledby": row.label_id %>
+      <% end %>
     <% end %>
   <% end %>
 

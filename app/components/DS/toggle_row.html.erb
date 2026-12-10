@@ -1,0 +1,7 @@
+<%= tag.div class: container_classes, **container_opts do %>
+  <div class="space-y-1">
+    <%= tag.p label, id: label_id, class: "text-sm text-primary" %>
+    <%= tag.p hint, class: "text-xs text-secondary" if hint.present? %>
+  </div>
+  <%= content %>
+<% end %>

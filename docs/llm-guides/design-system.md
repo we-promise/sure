@@ -8,6 +8,9 @@ and existing [`DS::*` components](../../app/components/DS/) before building UI.
 - Reach for `DS::Alert`, `DS::Button`, `DS::Disclosure`, `DS::Dialog`, `DS::Menu`
   and other existing primitives before making an alert, badge, button, disclosure,
   dialog or input shape.
+- For a setting row (label, optional hint, switch), wrap `form.toggle` in
+  [`DS::ToggleRow`](../../app/components/DS/toggle_row.rb) and pass it
+  `"aria-labelledby": row.label_id`.
 - If a diff contains the same hand-built shape at least twice and no DS equivalent
   exists, propose a new DS primitive before introducing the second copy.
 - Use the `icon` helper from [`ApplicationHelper`](../../app/helpers/application_helper.rb),
