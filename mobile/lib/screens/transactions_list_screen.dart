@@ -13,15 +13,9 @@ import '../screens/transaction_edit_screen.dart';
 import '../screens/transaction_form_screen.dart';
 import '../widgets/account_detail_header.dart';
 import '../widgets/category_filter.dart';
-import '../widgets/sync_status_badge.dart';
-import '../services/log_service.dart';
-import '../theme/sure_tokens.dart';
+import '../widgets/transaction_list_tile.dart';
 import '../providers/privacy_provider.dart';
-import '../utils/amount_parser.dart';
-import '../utils/money_masker.dart';
 import '../utils/split_list_grouping.dart';
-import '../widgets/money_text.dart';
-import '../widgets/transaction_split_section.dart' show SplitBadge;
 import '../l10n/app_localizations.dart';
 
 class TransactionsListScreen extends StatefulWidget {
@@ -46,49 +40,6 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
     super.initState();
     _loadTransactions();
     _loadCategories();
-  }
-
-  // Parse and display amount information
-  // Amount is a currency-formatted string returned by the API (e.g. may include
-  // currency symbol, grouping separators, locale-dependent decimal separator,
-  // and a sign either before or after the symbol)
-  Map<String, dynamic> _getAmountDisplayInfo(
-    String amount,
-    bool isAsset,
-    bool isLiability,
-  ) {
-    try {
-      final parsed = AmountParser.parse(amount);
-      var numericValue = parsed.value;
-
-      // For asset and liability accounts, flip the sign to match accounting conventions
-      if (isAsset || isLiability) {
-        numericValue = -numericValue;
-      }
-
-      // Determine if the final value is positive
-      bool isPositive = numericValue >= 0;
-      final trend = isPositive ? MoneyTrend.inflow : MoneyTrend.outflow;
-
-      return {
-        'isPositive': isPositive,
-        'displayAmount': parsed.displayText,
-        'trend': trend,
-        'color': SureMoney.color(context, trend),
-        'icon': isPositive ? Icons.arrow_upward : Icons.arrow_downward,
-        'prefix': isPositive ? '' : '-',
-      };
-    } on FormatException {
-      LogService.instance.error('TransactionsListScreen', 'Failed to parse transaction amount');
-      return {
-        'isPositive': true,
-        'displayAmount': amount,
-        'trend': MoneyTrend.neutral,
-        'color': SureMoney.color(context, MoneyTrend.neutral),
-        'icon': Icons.help_outline,
-        'prefix': '',
-      };
-    }
   }
 
   Future<void> _loadCategories() async {
@@ -662,17 +613,6 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
                 final isSplitChild = entry.role == SplitRole.child;
                 final isSelected = transaction.id != null &&
                     _selectedTransactions.contains(transaction.id);
-                final isPending = transaction.syncStatus == SyncStatus.pending;
-                final isPendingDelete = transaction.syncStatus == SyncStatus.pendingDelete;
-                final isFailed = transaction.syncStatus == SyncStatus.failed;
-                final hasPendingStatus = isPending || isPendingDelete;
-
-                // Compute display info once to avoid duplicate parsing
-                final displayInfo = _getAmountDisplayInfo(
-                  transaction.amount,
-                  widget.account.isAsset,
-                  widget.account.isLiability,
-                );
 
                 return Dismissible(
                   key: Key(transaction.id ?? 'transaction_$index'),
@@ -689,215 +629,23 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
                     child: const Icon(Icons.delete, color: Colors.white),
                   ),
                   confirmDismiss: (direction) => _confirmAndDeleteTransaction(transaction),
-                  child: Opacity(
-                    // Split parents are dimmed: their children carry the amounts.
-                    opacity: hasPendingStatus || isSplitParent ? 0.5 : 1.0,
-                    child: Card(
-                      margin: EdgeInsets.only(
-                        bottom: 12,
-                        left: entry.grouped ? 24 : 0,
-                      ),
-                      child: InkWell(
-                        onTap: _isSelectionMode && transaction.id != null
-                            ? () => _toggleTransactionSelection(transaction.id!)
-                            : null,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                            if (_isSelectionMode)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 12),
-                                child: Checkbox(
-                                  value: isSelected,
-                                  onChanged: transaction.id != null
-                                      ? (value) => _toggleTransactionSelection(transaction.id!)
-                                      : null,
-                                ),
-                              ),
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: (displayInfo['color'] as Color).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                displayInfo['icon'] as IconData,
-                                color: displayInfo['color'] as Color,
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          transaction.name,
-                                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                                fontWeight: SureTokens.weightMedium,
-                                              ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      if (isSplitParent) ...[
-                                        const SizedBox(width: 8),
-                                        SplitBadge(label: l.splitBadge),
-                                      ] else if (isSplitChild && !entry.grouped) ...[
-                                        const SizedBox(width: 4),
-                                        Icon(
-                                          Icons.call_split,
-                                          size: 14,
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ],
-                                      if (transaction.categoryName != null) ...[
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          flex: 0,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                            decoration: BoxDecoration(
-                                              color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                                              borderRadius: BorderRadius.circular(12),
-                                              border: Border.all(
-                                                color: colorScheme.primary.withValues(alpha: 0.3),
-                                              ),
-                                            ),
-                                            child: Text(
-                                              _getCategoryDisplayName(transaction.categoryId, transaction.categoryName) ?? '',
-                                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                                    color: colorScheme.onPrimaryContainer,
-                                                    fontWeight: SureTokens.weightMedium,
-                                                  ),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    transaction.date,
-                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                  if (transaction.merchantName != null ||
-                                      transaction.tagNames.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
-                                      children: [
-                                        if (transaction.merchantName != null)
-                                          Chip(
-                                            label: Text(transaction.merchantName!),
-                                            visualDensity: VisualDensity.compact,
-                                          ),
-                                        ...transaction.tagNames
-                                            .where((name) => name.isNotEmpty)
-                                            .map(
-                                              (name) => Chip(
-                                                label: Text(name),
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                              ),
-                                            ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (hasPendingStatus || isFailed)
-                                      Padding(
-                                        padding: const EdgeInsets.only(right: 8),
-                                        child: SyncStatusBadge(
-                                          syncStatus: transaction.syncStatus,
-                                          compact: true,
-                                        ),
-                                      ),
-                                    if (!_isSelectionMode &&
-                                        transaction.syncStatus ==
-                                            SyncStatus.synced)
-                                      SizedBox(
-                                        width: 36,
-                                        height: 36,
-                                        child: IconButton(
-                                          icon: const Icon(Icons.edit),
-                                          tooltip: l.transactionsListEditTooltip,
-                                          visualDensity: VisualDensity.compact,
-                                          padding: EdgeInsets.zero,
-                                          onPressed: () =>
-                                              _editTransaction(transaction),
-                                        ),
-                                      ),
-                                    Flexible(
-                                      child: MoneyText(
-                                        MoneyMasker.mask(
-                                          '${displayInfo['prefix']}${displayInfo['displayAmount']}',
-                                          hidden: hideAmounts,
-                                        ),
-                                        trend: displayInfo['trend'] as MoneyTrend,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                              fontWeight: SureTokens.weightMedium,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (hasPendingStatus) ...[
-                                  const SizedBox(height: 4),
-                                  InkWell(
-                                    onTap: () => _undoTransaction(transaction),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: Colors.blue.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: Colors.blue.withValues(alpha: 0.3),
-                                          width: 1,
-                                        ),
-                                      ),
-                                      child: const Text(
-                                        'Undo',
-                                        style: TextStyle(
-                                          color: Colors.blue,
-                                          fontSize: 11,
-                                          fontWeight: SureTokens.weightSemibold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 4),
-                                Text(
-                                  transaction.currency,
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        ),
-                      ),
-                    ),
+                  child: TransactionListTile(
+                    transaction: transaction,
+                    flipSign: widget.account.isAsset || widget.account.isLiability,
+                    hideAmounts: hideAmounts,
+                    categoryLabel: transaction.categoryName == null
+                        ? null
+                        : _getCategoryDisplayName(transaction.categoryId, transaction.categoryName) ?? '',
+                    isSplitParent: isSplitParent,
+                    isSplitChild: isSplitChild,
+                    grouped: entry.grouped,
+                    selectionMode: _isSelectionMode,
+                    selected: isSelected,
+                    onToggleSelected: transaction.id != null
+                        ? () => _toggleTransactionSelection(transaction.id!)
+                        : null,
+                    onEdit: () => _editTransaction(transaction),
+                    onUndo: () => _undoTransaction(transaction),
                   ),
                 );
               },
