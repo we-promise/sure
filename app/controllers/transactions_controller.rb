@@ -861,6 +861,9 @@ class TransactionsController < ApplicationController
         permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:category_id)
       end
 
+      # The drawer shows the name this user may read, which can stand in for a hidden account.
+      permitted[:name] = @entry.unredact_name(permitted[:name], Current.accessible_account_ids) if permitted.key?(:name)
+
       permitted
     end
 

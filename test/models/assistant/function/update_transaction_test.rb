@@ -62,6 +62,17 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_not_includes result.to_json, "Hidden Savings"
   end
 
+  test "sending back the name it was shown keeps the transfer leg's stored name" do
+    transfer = create_transfer_to_hidden_account
+
+    result = Assistant::Function::UpdateTransaction.new(users(:family_member)).call(
+      "id" => transfer.outflow_transaction_id, "name" => "Transfer to another account", "notes" => "Monthly"
+    )
+
+    assert_equal true, result[:success]
+    assert_equal "Transfer to Hidden Savings", transfer.outflow_transaction.entry.reload.name
+  end
+
   test "rejects categories outside the family" do
     other_category = Category.create!(
       family: families(:empty),

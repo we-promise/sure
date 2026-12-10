@@ -388,6 +388,27 @@ class Api::V1::SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden Savings", response.body
   end
 
+  test "a member's key sending back the part names it was shown keeps the stored names" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    key = ApiKey.create!(user: member, name: "Member RW", scopes: [ "read_write" ], display_key: "test_member_#{SecureRandom.hex(8)}")
+    Redis.new.del("api_rate_limit:#{key.id}")
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+
+    get api_v1_transaction_split_url(fee.transaction), headers: api_headers(key)
+    assert_response :success
+    names = JSON.parse(response.body)["children"].map { |part| part["name"] }
+    assert_equal [ "Transfer fee — Transfer to another account" ] * 2, names
+
+    patch api_v1_transaction_split_url(fee.transaction), params: { split: { splits: [
+      { name: names.first, amount: "0.5" }, { name: "FX charge", amount: "1.5" }
+    ] } }, headers: api_headers(key), as: :json
+
+    assert_response :success
+    assert_equal [ fee.name, "FX charge" ], fee.reload.child_entries.in_split_order.pluck(:name)
+  end
+
   test "exposes the exact amount a client needs to replace a split" do
     post api_v1_transaction_split_url(@transaction), params: halves, headers: api_headers(@api_key), as: :json
     body = JSON.parse(response.body)

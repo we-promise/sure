@@ -162,7 +162,7 @@ class Api::V1::SplitsController < Api::V1::BaseController
         return nil
       end
 
-      raw.map do |s|
+      splits = raw.map do |s|
         unless s.respond_to?(:permit)
           render_unprocessable("each split must be an object")
           return nil
@@ -215,6 +215,9 @@ class Api::V1::SplitsController < Api::V1::BaseController
           **split_references.scope(**references)
         }
       end
+
+      # A client may send back the names this endpoint showed it, which can stand in for a hidden account.
+      @entry.unredact_split_names(splits, api_accessible_account_ids)
     end
 
     # Transaction's belongs_to :category and :merchant are unscoped, so a known UUID from another

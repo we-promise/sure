@@ -114,7 +114,7 @@ class SplitsController < ApplicationController
       raw_splits = split_params[:splits] || []
       raw_splits = raw_splits.values if raw_splits.respond_to?(:values)
 
-      raw_splits.map do |s|
+      splits = raw_splits.map do |s|
         {
           name: s[:name],
           amount: s[:amount].to_d * -1,
@@ -122,6 +122,9 @@ class SplitsController < ApplicationController
           **references.scope(category_id: s[:category_id], merchant_id: s[:merchant_id], tag_ids: s[:tag_ids])
         }
       end
+
+      # The editor prefills the names this user may read, which can stand in for a hidden account.
+      @entry.unredact_split_names(splits, Current.accessible_account_ids)
     end
 
     def grouped_categories

@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup changes, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 6
+  REPORT_BODY_CACHE_VERSION = 7
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -677,8 +677,12 @@ class ReportsController < ApplicationController
       family_currency = Current.family.currency
       # Loan payments and investment contributions are expenses whatever their
       # sign (some importers store them negative), as in the income statement.
+      # Pending and future-dated rows are left out, as the income statement
+      # leaves them out of spending.
       expenses = report_transactions_scope(excluded_kinds: Current.family.analytics_excluded_kinds - [ "one_time" ])
         .where("entries.amount > 0 OR (entries.amount < 0 AND transactions.kind IN (?))", SIGN_AGNOSTIC_EXPENSE_KINDS)
+        .excluding_pending
+        .merge(Entry.excluding_scheduled)
       expense_amount_sql = Arel.sql(ActiveRecord::Base.sanitize_sql_array([
         "CASE WHEN transactions.kind IN (?) THEN ABS(entries.amount) ELSE entries.amount END DESC", SIGN_AGNOSTIC_EXPENSE_KINDS
       ]))

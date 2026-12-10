@@ -225,7 +225,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       end
 
       attrs = {}
-      attrs[:name] = params["name"].to_s.strip if params.key?("name")
+      # The tools show the name this user may read, which can stand in for a hidden account.
+      attrs[:name] = entry.unredact_name(params["name"].to_s.strip, accessible_account_ids) if params.key?("name")
       attrs[:notes] = params["notes"] if params.key?("notes")
       attrs[:entryable_attributes] = entryable_attrs if entryable_attrs.keys.size > 1
       attrs

@@ -536,6 +536,28 @@ class Entry < ApplicationRecord
     transaction? ? entryable.name_for(accessible_account_ids) : name
   end
 
+  # The name to store when someone who can open only +accessible_account_ids+
+  # sends +submitted+ for this entry. A form or API client sends back the name
+  # it was shown when another field changes; where that was the stand-in for a
+  # hidden account, the stored name stays. Any other name is a rename.
+  def unredact_name(submitted, accessible_account_ids)
+    submitted == name_for(accessible_account_ids) ? name : submitted
+  end
+
+  # #unredact_name for the rows of a split of this entry: a row may send back
+  # the name shown for the part in its place, for another part, or for this
+  # entry, which the split editor prefills in a new row.
+  def unredact_split_names(splits, accessible_account_ids)
+    shown = ->(entry) { [ entry.name_for(accessible_account_ids), entry.name ] }
+    parts = child_entries.in_split_order.map(&shown)
+    parent = shown.call(self)
+
+    splits.each_with_index.map do |split, index|
+      _, stored = [ parts[index], *parts, parent ].compact.find { |displayed, _| displayed == split[:name] }
+      stored ? split.merge(name: stored) : split
+    end
+  end
+
   def entryable_name_short
     entryable_type.demodulize.underscore
   end

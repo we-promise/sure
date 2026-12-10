@@ -1050,6 +1050,14 @@ class TransactionTest < ActiveSupport::TestCase
     assert_equal "TRANSFER TO another account", transfer.outflow_transaction.reload.name_for(account_ids_of(users(:family_member)))
   end
 
+  test "a generated name does not keep a hidden account's former name when its current name is in the prefix" do
+    transfer = transfer_to_hidden_account
+    transfer.outflow_transaction.entry.update!(name: "Transfer to Hidden Savings REF 4471")
+    hidden_account.update!(name: "Transfer")
+
+    assert_equal "Transfer to another account", transfer.outflow_transaction.reload.name_for(account_ids_of(users(:family_member)))
+  end
+
   test "a name the user wrote is kept when it does not name the hidden account" do
     transfer = transfer_to_hidden_account
     transfer.outflow_transaction.entry.update!(name: "Monthly savings")
