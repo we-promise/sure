@@ -154,12 +154,9 @@ class PluggyAccount::Transactions::Processor
       date = parse_date(data[:date] || data[:transaction_date] || data[:posted_at])
       return if date.nil?
 
-      {
-        amount: amount,
-        currency: fx ? account.currency : extract_currency(data, fallback: account.currency),
-        date: installment_date(data, date),
-        fx: fx
-      }
+      currency = fx ? account.currency : extract_currency(data, fallback: account.currency)
+      fx = fx.merge(amount: round_money(fx[:amount], fx[:currency])) if fx
+      { amount: round_money(amount, currency), currency:, date: installment_date(data, date), fx: }
     end
 
     def parse_transaction_amount(data)

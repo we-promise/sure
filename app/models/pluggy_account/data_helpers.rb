@@ -41,6 +41,18 @@ module PluggyAccount::DataHelpers
       nil
     end
 
+    # Pluggy sends money as floats ("55.900000000001"). The column keeps four
+    # places, but duplicate matching and sums compare the value before it is
+    # stored, so money is rounded to its currency's precision first.
+    # Investment quantities and unit prices are not money and stay as sent.
+    def round_money(amount, currency)
+      return amount if amount.nil? || currency.blank?
+
+      amount.round(Money::Currency.new(currency).default_precision)
+    rescue Money::Currency::UnknownCurrencyError
+      amount
+    end
+
     def parse_date(date_value)
       return nil if date_value.nil?
 
