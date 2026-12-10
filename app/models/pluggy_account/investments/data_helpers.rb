@@ -32,14 +32,18 @@ module PluggyAccount::Investments::DataHelpers
   # position then gets a security of its own, under a prefixed ticker.
   UNLISTED_TICKER_PREFIX = "PLUGGY:"
 
+  # Securities are global: the savepoint keeps a lost create race from
+  # aborting the import transaction around it.
   def unlisted_security(ticker, symbol_data)
     ticker = unlisted_ticker(ticker)
-    security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil)
-    security.name = extract_security_name(symbol_data, ticker)
-    security.country_code ||= extract_country_code(symbol_data)
-    security.offline = true
-    security.save! if security.changed?
-    security
+    Security.transaction(requires_new: true) do
+      security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil)
+      security.name = extract_security_name(symbol_data, ticker)
+      security.country_code ||= extract_country_code(symbol_data)
+      security.offline = true
+      security.save! if security.changed?
+      security
+    end
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
     Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil, match_blank_mic: true)
   end

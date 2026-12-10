@@ -45,4 +45,19 @@ class PluggyAccount::Investments::DataHelpersTest < ActiveSupport::TestCase
     assert_not online.offline?
     assert_equal security, @helpers.resolve_security("LFT2029", { "type" => "FIXED_INCOME" }), "found again on the next sync"
   end
+
+  test "losing a race to create the security leaves the import's transaction usable" do
+    winner = Security.create!(ticker: "CDB0456", name: "CDB", offline: true)
+    loser = Security.new(ticker: "CDB0456")
+    loser.stubs(:valid?).returns(true) # the create reaches the unique index, as in a real race
+    Security.stubs(:find_or_initialize_by_ticker_and_exchange).returns(loser)
+
+    security = Security.transaction do
+      found = @helpers.resolve_security("CDB0456", { "type" => "FIXED_INCOME", "name" => "CDB" })
+      Security.count # raises PG::InFailedSqlTransaction if the unique violation aborted the outer transaction
+      found
+    end
+
+    assert_equal winner, security
+  end
 end
