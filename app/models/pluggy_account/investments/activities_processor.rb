@@ -20,6 +20,12 @@
 # (#reinvestment_pairs), as Sharesight books no offset for a movement that
 # nets to zero.
 #
+# Some fixed-income positions come with no BUY at all, though they report
+# when and how much was applied. Such a position gets a synthetic purchase
+# (#import_synthetic_buys) so its application can be paired with the bank's
+# side like any other; the first real BUY Pluggy sends later takes its
+# place (#adopt_synthetic_buys).
+#
 # Pluggy's movement types (docs.pluggy.ai, investment transactions): BUY is an
 # application, SELL a withdrawal, AMORTIZATION a partial return of principal.
 # `amount` is gross; `netAmount` is what is left after the expenses withheld
@@ -35,6 +41,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
   SOURCE = "pluggy"
   SELL_TYPES = %w[SELL AMORTIZATION].freeze
   FIXED_INCOME = "FIXED_INCOME"
+  SYNTHETIC_PREFIX = "synthetic-"
   REINVESTMENT_TOLERANCE = BigDecimal("0.01")
 
   def initialize(pluggy_account)
@@ -45,6 +52,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
     counts = { trades: 0, skipped: 0, failed: 0 }
     return counts if account.nil?
 
+    adopt_synthetic_buys
     activities.each do |activity|
       if process_activity(activity.with_indifferent_access, reinvested: reinvestment_pairs.key?(activity["id"].to_s))
         counts[:trades] += 1
@@ -56,6 +64,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
       Rails.logger.error "PluggyAccount::Investments::ActivitiesProcessor - #{e.class}: #{e.message} (movement #{activity['id']})"
     end
     remove_reinvested_cash
+    counts[:trades] += import_synthetic_buys
     counts
   end
 
@@ -115,7 +124,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
 
       # The trade and its cash entry stand or fall together.
       Account.transaction do
-        import_cash(data, :in, amount: -gross, label: "Contribution", investment:, date:, currency:) unless reinvested
+        import_cash(data, :in, amount: -gross, label: "Contribution", investment:, date:, currency:) unless reinvested || keep_paired_cash?(data, gross)
         import_adapter.import_trade(
           external_id: data[:id].to_s, source: SOURCE, security:, quantity:, price:, amount: gross,
           currency:, date:, name: investment_name(investment), activity_label: reinvested ? "Reinvestment" : "Buy"
@@ -145,11 +154,108 @@ class PluggyAccount::Investments::ActivitiesProcessor
       end
     end
 
-    def import_cash(data, direction, amount:, label:, investment:, date:, currency:, kind: nil)
+    def import_cash(data, direction, amount:, label:, investment:, date:, currency:, kind: nil, extra: nil)
       import_adapter.import_transaction(
         external_id: "#{data[:id]}:#{direction}", source: SOURCE, amount:, currency:, date:,
-        name: investment_name(investment), investment_activity_label: label, kind:
+        name: investment_name(investment), investment_activity_label: label, kind:, extra:
       )
+    end
+
+    # A fixed-income position Pluggy lists with no purchase of its own, read
+    # from a complete snapshot, gets one on the day and for the amount it
+    # reports (#reported_purchase), under ids "synthetic-<investment id>"
+    # (the trade) and "...:in" (its Contribution), flagged in extra. A
+    # position with any SELL or amortization is left alone for now: its
+    # units before the purchase would go negative.
+    def import_synthetic_buys
+      return 0 unless @pluggy_account.activities_fetch_pending?
+
+      fixed_income_investments.count do |investment|
+        next false unless synthetic_buy_needed?(investment)
+
+        purchase = reported_purchase(investment)
+        data = { id: synthetic_id(investment), investmentId: investment[:id], quantity: purchase[:quantity], value: purchase[:price] }.with_indifferent_access
+        currency = (investment[:currencyCode] || account.currency).to_s.upcase
+        Account.transaction do
+          import_cash(data, :in, amount: -purchase[:amount], label: "Contribution", investment:, date: purchase[:date], currency:,
+                      extra: { "pluggy" => { "synthetic" => true } })
+          entry = import_adapter.import_trade(
+            external_id: data[:id], source: SOURCE, security: resolve_security(security_ticker(investment), investment),
+            quantity: purchase[:quantity], price: purchase[:price], amount: purchase[:amount], currency:, date: purchase[:date],
+            name: investment_name(investment), activity_label: "Buy"
+          )
+          entry.trade.update!(extra: entry.trade.extra.merge("pluggy" => { "synthetic" => true }))
+        end
+        true
+      rescue => e
+        Rails.logger.error "PluggyAccount::Investments::ActivitiesProcessor - #{e.class}: #{e.message} (synthetic purchase of #{investment[:id]})"
+        false
+      end
+    end
+
+    def synthetic_buy_needed?(investment)
+      return false if reported_purchase(investment).nil?
+      return false if activities.any? { |a| a["investmentId"] == investment[:id] && (movement_type(a.with_indifferent_access) == "BUY" || a["type"].to_s.upcase.in?(SELL_TYPES)) }
+
+      security = resolve_security(security_ticker(investment), investment)
+      security.present? && !account.entries.where(source: SOURCE, entryable_type: "Trade")
+        .where.not("entries.external_id LIKE ?", "#{SYNTHETIC_PREFIX}%")
+        .joins("INNER JOIN trades ON trades.id = entries.entryable_id").exists?(trades: { security_id: security.id })
+    end
+
+    # The first real BUY of a position bought synthetically takes the
+    # synthetic entries' place: both are given its id, so the next import
+    # updates them, keeping the user's edits and a transfer already made.
+    def adopt_synthetic_buys
+      fixed_income_investments.each do |investment|
+        synthetic = account.entries.find_by(source: SOURCE, external_id: synthetic_id(investment), entryable_type: "Trade")
+        next unless synthetic
+
+        real = activities.map(&:with_indifferent_access)
+          .select { |a| a[:investmentId] == investment[:id] && movement_type(a) == "BUY" && !reinvestment_pairs.key?(a[:id].to_s) }
+          .min_by { |a| [ parse_date(a[:date]) || Date.new(9999), a[:id].to_s ] }
+        next unless real
+
+        Account.transaction do
+          synthetic.update!(external_id: real[:id].to_s)
+          account.entries.find_by(source: SOURCE, external_id: "#{synthetic_id(investment)}:in")&.update!(external_id: "#{real[:id]}:in")
+        end
+      end
+    end
+
+    # A synthetic Contribution already in a transfer keeps the amount it was
+    # paired at when the real purchase says otherwise; the difference goes to
+    # the log for support.
+    def keep_paired_cash?(data, gross)
+      entry = account.entries.find_by(source: SOURCE, external_id: "#{data[:id]}:in", entryable_type: "Transaction")
+      return false unless entry&.transaction&.extra&.dig("pluggy", "synthetic")
+      return false unless entry.transaction.transfer_as_inflow || entry.transaction.transfer_as_outflow
+      return false if entry.amount.abs == gross
+
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "Pluggy's purchase #{data[:id]} differs from the synthetic one already in a transfer; the transfer's amount is kept",
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: @pluggy_account.pluggy_item.family,
+        account_provider: @pluggy_account.account_provider,
+        metadata: { pluggy_account_id: @pluggy_account.id, movement_id: data[:id], synthetic_amount: entry.amount.abs.to_s, real_amount: gross.to_s }
+      )
+      true
+    end
+
+    def fixed_income_investments
+      Array(@pluggy_account.raw_holdings_payload).select { |investment| investment.is_a?(Hash) && fixed_income?(investment) && investment["id"].present? }
+        .map(&:with_indifferent_access)
+    end
+
+    def synthetic_id(investment)
+      "#{SYNTHETIC_PREFIX}#{investment[:id]}"
+    end
+
+    def security_ticker(investment)
+      investment[:code] || investment[:isin] || investment[:id]
     end
 
     # The investment's security, as HoldingsProcessor keys it, with the units
@@ -157,8 +263,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
     # (quantity * value == amount); without units the movement is one unit at
     # its amount.
     def trade_terms(data, investment, gross)
-      ticker = investment[:code] || investment[:isin] || investment[:id]
-      security = resolve_security(ticker, investment)
+      security = resolve_security(security_ticker(investment), investment)
       quantity = parse_decimal(data[:quantity])&.abs
       quantity = 1 if quantity.nil? || quantity.zero?
       price = parse_decimal(data[:value])&.abs || (gross / quantity)

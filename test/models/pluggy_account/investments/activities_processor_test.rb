@@ -186,7 +186,83 @@ class PluggyAccount::Investments::ActivitiesProcessorTest < ActiveSupport::TestC
     assert_equal %w[buy-new:in sell-old:out], cash_entries.map(&:external_id).sort
   end
 
+  test "a fixed-income position Pluggy sends no purchase for gets one on the day and for the amount it reports" do
+    bought_without_history
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+
+    buy = trade_entry("synthetic-inv-cdb")
+    assert_equal Date.new(2025, 11, 3), buy.date
+    assert_equal 5000, buy.trade.qty
+    assert_equal 10, buy.trade.price
+    assert_equal 50000, buy.amount
+    assert buy.trade.extra.dig("pluggy", "synthetic")
+    contribution = cash_entries.sole
+    assert_equal "synthetic-inv-cdb:in", contribution.external_id
+    assert_equal(-50000, contribution.amount)
+    assert contribution.transaction.extra.dig("pluggy", "synthetic")
+    assert_equal 0, @account.entries.sum(:amount)
+
+    assert_no_difference "Entry.count" do
+      PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    end
+  end
+
+  test "no purchase is made up from an incomplete snapshot, beside Pluggy's own trades, or for a position with a redemption" do
+    bought_without_history
+    @container.update!(activities_fetch_pending: false)
+    assert_no_difference("Entry.count") { PluggyAccount::Investments::ActivitiesProcessor.new(@container).process }
+
+    @container.update!(activities_fetch_pending: true, raw_activities_payload: [ movement("sell-1", "SELL", date: "2026-07-22", quantity: 10, value: 11, amount: 110, net: 110) ])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    assert_nil @account.entries.find_by(external_id: "synthetic-inv-cdb")
+
+    @container.update!(raw_activities_payload: [])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    assert_nil @account.entries.find_by(external_id: "synthetic-inv-cdb"), "Pluggy's SELL trade from an earlier sync is enough"
+  end
+
+  test "the first real purchase takes the synthetic one's place, keeping its entries" do
+    bought_without_history
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    trade_id = trade_entry("synthetic-inv-cdb").id
+    cash_id = cash_entries.sole.id
+
+    @container.update!(raw_activities_payload: [
+      movement("buy-2", "BUY", date: "2026-01-10", quantity: 100, value: 10.5, amount: 1050, net: 1050),
+      movement("buy-1", "BUY", date: "2025-11-03", quantity: 5000, value: 10, amount: 50000, net: 50000)
+    ])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+
+    assert_equal trade_id, trade_entry("buy-1").id
+    assert_equal cash_id, @account.entries.find_by!(external_id: "buy-1:in").id
+    assert_empty @account.entries.where("external_id LIKE 'synthetic-%'")
+    assert_equal [ -50000, -1050 ], cash_entries.map(&:amount)
+  end
+
+  test "a synthetic contribution already in a transfer keeps its amount when the real purchase differs" do
+    bought_without_history
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    checking = @family.accounts.create!(name: "Conta", balance: 0, currency: "BRL", accountable: Depository.new)
+    outflow = checking.entries.create!(name: "Aplicação", date: Date.new(2025, 11, 3), amount: 50000, currency: "BRL", entryable: Transaction.new)
+    Transfer.create!(inflow_transaction: cash_entries.sole.transaction, outflow_transaction: outflow.transaction, status: "confirmed")
+
+    @container.update!(raw_activities_payload: [ movement("buy-1", "BUY", date: "2025-11-03", quantity: 5000, value: 10.01, amount: 50050, net: 50050) ])
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+      PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    end
+
+    assert_equal(-50000, @account.entries.find_by!(external_id: "buy-1:in").amount)
+    assert_equal 50050, trade_entry("buy-1").amount
+  end
+
   private
+    def bought_without_history
+      @container.update!(activities_fetch_pending: true, raw_activities_payload: [], raw_holdings_payload: [
+        { "id" => "inv-cdb", "name" => "CDB Banco", "type" => "FIXED_INCOME", "subtype" => "CDB", "currencyCode" => "BRL", "status" => "ACTIVE",
+          "quantity" => 5000, "value" => 11, "balance" => 55000, "amountOriginal" => 50000, "purchaseDate" => "2025-11-03T03:00:00.000Z" }
+      ])
+    end
+
     # inv-cdb (emptied) matures on 2026-07-22 and pays 1080 out; inv-new is
     # bought for the same 1080 that day.
     def reapplication_payload(extra_buy: false)
