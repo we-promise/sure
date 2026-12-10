@@ -72,7 +72,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
       investment = investments_by_id[data[:investmentId]]&.with_indifferent_access
       return false if investment.nil? || data[:id].blank?
 
-      date = movement_date(data[:date]) || movement_date(data[:tradeDate])
+      date = parse_date(data[:date]) || parse_date(data[:tradeDate])
       gross = parse_decimal(data[:amount])&.abs
       return false if date.nil? || gross.nil?
 
@@ -154,15 +154,6 @@ class PluggyAccount::Investments::ActivitiesProcessor
       quantity = 1 if quantity.nil? || quantity.zero?
       price = parse_decimal(data[:value])&.abs || (gross / quantity)
       [ security, quantity, price ]
-    end
-
-    # A movement's date is a calendar date Pluggy sends as UTC midnight
-    # ("2026-02-18T00:00:00.000Z"). Read in the family's time zone west of UTC
-    # it would fall on the day before, so the date is taken as written.
-    def movement_date(value)
-      Date.iso8601(value.to_s[0, 10])
-    rescue Date::Error
-      nil
     end
 
     def investment_name(investment)

@@ -92,6 +92,15 @@ class PluggyAccount::Investments::ActivitiesProcessorTest < ActiveSupport::TestC
     assert_equal [ Date.new(2026, 2, 18) ], @account.entries.distinct.pluck(:date)
   end
 
+  test "a movement with a time of day falls on the family's local day" do
+    late = movement("buy-1", "BUY", date: "2026-02-18", quantity: 10, value: 1.0, amount: 10, net: 10).merge("date" => "2026-02-19T02:00:00.000Z")
+    @container.update!(raw_activities_payload: [ late ])
+
+    Time.use_zone("America/Sao_Paulo") { PluggyAccount::Investments::ActivitiesProcessor.new(@container).process }
+
+    assert_equal [ Date.new(2026, 2, 18) ], @account.entries.distinct.pluck(:date)
+  end
+
   test "processing the same movements again changes nothing" do
     @container.update!(raw_activities_payload: [ movement("buy-1", "BUY", date: "2026-01-14", quantity: 10, value: 1.0, amount: 10, net: 10) ])
 
