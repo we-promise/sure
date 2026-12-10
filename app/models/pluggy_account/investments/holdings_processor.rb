@@ -129,6 +129,7 @@ class PluggyAccount::Investments::HoldingsProcessor
         currency: (data[:currencyCode] || account.currency).to_s.upcase,
         date: @date,
         price: price,
+        cost_basis: cost_basis(rows),
         account_provider_id: @pluggy_account.account_provider&.id,
         source: "pluggy",
         delete_future_holdings: false
@@ -184,6 +185,17 @@ class PluggyAccount::Investments::HoldingsProcessor
         price = amount / quantity
       end
       [ quantity, price, amount ]
+    end
+
+    # The average cost of a unit: what was applied (amountOriginal) over the
+    # units held, for all of Pluggy's rows of the position. It costs the
+    # opening lot of a position whose purchase no trade explains. Nil when a
+    # row lacks either figure.
+    def cost_basis(rows)
+      purchases = rows.map { |row| reported_purchase(row) }
+      return if purchases.any?(&:nil?)
+
+      purchases.sum { |purchase| purchase[:amount] } / purchases.sum { |purchase| purchase[:quantity] }
     end
 
     def units_last_booked(security)

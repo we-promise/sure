@@ -53,6 +53,22 @@ module PluggyAccount::Investments::DataHelpers
     existing.nil? || existing.offline? ? ticker : "#{UNLISTED_TICKER_PREFIX}#{ticker}"
   end
 
+  # The application Pluggy reports on the position itself: its date
+  # (purchaseDate, else issueDate, the calendar day as written), units, the
+  # amount applied (amountOriginal) and so its unit price. Nil when any of
+  # them is missing or zero, as for a position redeemed in full. It starts
+  # FixedIncomePricer's prices and the synthetic purchase of a position
+  # Pluggy sends no BUY for, so both begin at the same point.
+  def reported_purchase(investment)
+    investment = investment.with_indifferent_access
+    date = Date.iso8601((investment[:purchaseDate] || investment[:issueDate]).to_s[0, 10]) rescue nil
+    quantity = investment[:quantity].to_d
+    amount = investment[:amountOriginal].to_d
+    return if date.nil? || !quantity.positive? || !amount.positive?
+
+    { date:, quantity:, amount:, price: amount / quantity }
+  end
+
   # The name as Pluggy gives it ("CDB - BANCO C6 S.A."), spaces collapsed.
   def extract_security_name(symbol_data, fallback_ticker)
     symbol_data = symbol_data.with_indifferent_access if symbol_data.respond_to?(:with_indifferent_access)

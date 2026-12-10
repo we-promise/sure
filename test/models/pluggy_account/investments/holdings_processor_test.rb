@@ -61,6 +61,28 @@ class PluggyAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCas
     assert_equal "pluggy", recorded.first[:source]
   end
 
+  test "a position's cost basis is what was applied over its units" do
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_holding) { |**opts| recorded << opts; true }
+
+    acct = pluggy_accounts(:one)
+    acct.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", holdings: Holding.none))
+    acct.stubs(:account_provider).returns(OpenStruct.new(id: 42))
+    acct.stubs(:raw_holdings_payload).returns([
+      { "id" => "cdb-1", "type" => "FIXED_INCOME", "quantity" => 5000, "value" => 11, "amount" => 55000, "amountOriginal" => 50000, "purchaseDate" => "2025-11-03T03:00:00.000Z", "currencyCode" => "BRL" },
+      { "id" => "f1", "code" => "FUND1", "quantity" => 10, "value" => 3, "amount" => 30, "amountOriginal" => 20, "purchaseDate" => "2025-01-01T03:00:00.000Z", "currencyCode" => "BRL" },
+      { "id" => "f2", "code" => "FUND1", "quantity" => 30, "value" => 3, "amount" => 90, "amountOriginal" => 60, "purchaseDate" => "2025-02-01T03:00:00.000Z", "currencyCode" => "BRL" },
+      { "id" => "k1", "code" => "KNCR11", "quantity" => 10, "value" => 107.6, "amount" => 1076, "currencyCode" => "BRL" }
+    ])
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:resolve_security).returns(securities(:aapl))
+
+    PluggyAccount::Investments::HoldingsProcessor.new(acct).process
+
+    assert_equal [ BigDecimal("10"), BigDecimal("2"), nil ], recorded.map { |opts| opts[:cost_basis] }
+  end
+
   test "skips a holding with no code, isin, or holding id" do
     fake_adapter = mock("adapter")
     fake_adapter.expects(:import_holding).never

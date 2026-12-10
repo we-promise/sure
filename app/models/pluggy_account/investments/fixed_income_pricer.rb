@@ -65,22 +65,13 @@ class PluggyAccount::Investments::FixedIncomePricer
       trades.each do |trade|
         by_date[trade.entry.date] = trade.price.to_d if trade.price.to_d.positive?
       end
-      if trades.empty? && (purchase = purchase_price(investment))
-        by_date[purchase.first] ||= purchase.last
+      if trades.empty? && (purchase = reported_purchase(investment))
+        by_date[purchase[:date]] ||= purchase[:price]
       end
       account.holdings.where(security: security).where.not(account_provider_id: nil).each do |holding|
         by_date[holding.date] = holding.price.to_d if holding.price.to_d.positive?
       end
       by_date.sort_by(&:first)
-    end
-
-    def purchase_price(investment)
-      date = Date.iso8601(investment["purchaseDate"].to_s[0, 10]) rescue nil
-      quantity = investment["quantity"].to_d
-      original = investment["amountOriginal"].to_d
-      return if date.nil? || !quantity.positive? || !original.positive?
-
-      [ date, original / quantity ]
     end
 
     def interpolate(security, (from_date, from_price), (to_date, to_price))
