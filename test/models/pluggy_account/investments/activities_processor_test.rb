@@ -167,7 +167,23 @@ class PluggyAccount::Investments::ActivitiesProcessorTest < ActiveSupport::TestC
 
     reapplication_payload
     PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
-    assert_equal [ "sell-old:out" ], cash_entries.map(&:external_id), "the user's note keeps it"
+    assert_equal %w[buy-new:in sell-old:out], cash_entries.map(&:external_id).sort, "the user's note keeps the pair's cash, both sides"
+    assert_equal "Buy", trade_entry("buy-new").trade.investment_activity_label
+    assert_equal 0, @account.entries.sum(:amount), "no side is left alone"
+  end
+
+  test "a category the user locked on one side's cash keeps both sides' cash" do
+    @container.update!(raw_activities_payload: [ movement("sell-old", "SELL", date: "2026-07-22", quantity: 1000, value: 1.1, amount: 1100, net: 1080) ])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    withdrawal = cash_entries.sole
+    withdrawal.transaction.update!(category: categories(:income))
+    withdrawal.transaction.lock_attr!(:category_id)
+
+    reapplication_payload
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+
+    assert_equal %w[buy-new:in sell-old:out], cash_entries.map(&:external_id).sort
+    assert_equal 0, @account.entries.sum(:amount)
   end
 
   test "two applications that could each be the reapplication pair with neither" do

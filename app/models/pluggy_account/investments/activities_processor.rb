@@ -278,7 +278,10 @@ class PluggyAccount::Investments::ActivitiesProcessor
     # stay apart. The whole payload is read on every sync, so a pair is seen
     # again however the window falls. A real redemption and an application of
     # the same value on one day read as a reapplication too; then no
-    # transfer is suggested for them, which is the cost of the rule.
+    # transfer is suggested for them, which is the cost of the rule. A pair
+    # is all or nothing: when the user worked on the cash an earlier sync
+    # booked for either side, both keep their cash, as before, rather than
+    # leave one side's alone.
     def reinvestment_pairs
       @reinvestment_pairs ||= begin
         sells = activities.select { |a| reinvestable_sell?(a.with_indifferent_access) }.map(&:with_indifferent_access)
@@ -296,6 +299,8 @@ class PluggyAccount::Investments::ActivitiesProcessor
 
           buy = matches.first
           next unless candidates.call(buy, sells, ->(b, s) { same.call(s, b) }).one?
+
+          next if cash_worked_on?("#{sell[:id]}:out") || cash_worked_on?("#{buy[:id]}:in")
 
           pairs[sell[:id].to_s] = :sell
           pairs[buy[:id].to_s] = :buy
@@ -337,19 +342,18 @@ class PluggyAccount::Investments::ActivitiesProcessor
     end
 
     # The Contribution and Withdrawal an earlier sync booked for a pair it did
-    # not know yet. One the user has worked on, or that is part of a transfer,
-    # is theirs and stays.
+    # not know yet. #reinvestment_pairs leaves out a pair whose cash the user
+    # worked on or put in a transfer, so what is left here is Sure's own.
     def remove_reinvested_cash
       return if reinvestment_pairs.empty?
 
       external_ids = reinvestment_pairs.map { |id, side| "#{id}:#{side == :buy ? 'in' : 'out'}" }
-      account.entries.where(source: SOURCE, external_id: external_ids, entryable_type: "Transaction").find_each do |entry|
-        if worked_on?(entry)
-          Rails.logger.info "PluggyAccount::Investments::ActivitiesProcessor - Keeping #{entry.external_id}, a reinvestment's cash the user worked on"
-        else
-          entry.destroy!
-        end
-      end
+      account.entries.where(source: SOURCE, external_id: external_ids, entryable_type: "Transaction").find_each(&:destroy!)
+    end
+
+    def cash_worked_on?(external_id)
+      entry = account.entries.find_by(source: SOURCE, external_id: external_id, entryable_type: "Transaction")
+      entry.present? && worked_on?(entry)
     end
 
     def worked_on?(entry)
