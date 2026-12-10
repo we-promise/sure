@@ -105,6 +105,32 @@ class Import::MappingsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to import_confirm_path(trade_import)
   end
 
+  test "selecting a different security replaces an existing selection" do
+    trade_import = imports(:trade)
+    mapping = trade_import.mappings.build(
+      key: "MICROSOFT CORP",
+      type: "Import::SecurityMapping",
+      mappable: securities(:aapl),
+      value: "AAPL|XNAS|"
+    )
+    mapping.save!
+    msft = securities(:msft)
+
+    resolver = mock
+    resolver.expects(:resolve).returns(msft)
+    Security::Resolver.expects(:new).with("MSFT", exchange_operating_mic: "XNAS", price_provider: nil).returns(resolver)
+
+    patch import_mapping_path(trade_import, mapping), params: {
+      import_mapping: { key: "MICROSOFT CORP", value: "MSFT|XNAS|" }
+    }
+
+    mapping.reload
+
+    assert_equal "MSFT|XNAS|", mapping.value
+    assert_equal msft, mapping.mappable
+    assert_redirected_to import_confirm_path(trade_import)
+  end
+
   test "clearing a descriptive-label security selection succeeds and drops the mappable" do
     trade_import = imports(:trade)
     mapping = trade_import.mappings.build(

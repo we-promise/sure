@@ -10,14 +10,12 @@ class Import::MappingsController < ApplicationController
 
     if @mapping.is_a?(Import::SecurityMapping)
       # Security selections arrive as a combobox id in :value with no
-      # pre-existing mappable_id. A blank submission is an explicit clear;
-      # otherwise persist the raw value and resolve it so the confirm screen
-      # reflects a matched state immediately.
+      # mappable_id. A blank submission is an explicit clear; otherwise resolve
+      # it now so the confirm screen reflects the matched state immediately.
       if mapping_params[:value].blank?
         @mapping.clear_selection!
       else
-        @mapping.update_column(:value, mapping_params[:value])
-        @mapping.create_mappable!
+        @mapping.select!(mapping_params[:value])
       end
     else
       @mapping.update! \

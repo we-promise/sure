@@ -136,6 +136,16 @@ class Import::SecurityMapping < Import::Mapping
     update!(mappable: security)
   end
 
+  # Apply a user's combobox (or ticker) selection, replacing any existing
+  # security. The previous mappable is dropped first because create_mappable!
+  # deliberately keeps an already-resolved mapping as is.
+  def select!(combobox_value)
+    transaction do
+      update_columns(value: combobox_value, mappable_id: nil, mappable_type: nil)
+      create_mappable!
+    end
+  end
+
   # Explicitly drop the current selection (used when the user clears the
   # combobox). Skips validation so clearing a now-unresolved mapping doesn't
   # error — presence is enforced at the publish gate.
