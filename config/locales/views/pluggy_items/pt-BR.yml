@@ -22,6 +22,7 @@ pt-BR:
     api_errors:
       access_forbidden: "A Pluggy recusou o acesso a esta conexão."
       bad_request: "A Pluggy não entendeu o pedido."
+      client_secret_expired: "O secret da Pluggy venceu. Gere um novo no painel da Pluggy e informe-o aqui."
       fetch_failed: "A Pluggy não respondeu (erro %{status}). Tente de novo mais tarde."
       not_found: "A Pluggy não encontrou esta conexão ou conta."
       rate_limited: "A Pluggy está recebendo pedidos demais. Tente de novo em um minuto."
@@ -56,6 +57,7 @@ pt-BR:
       pluggy_unreachable: "Não foi possível falar com a Pluggy para remover o login do banco desta conexão. Nada foi alterado: tente de novo em alguns minutos."
       success: Conexão da Pluggy removida
     errors:
+      client_secret_expired: O secret da Pluggy venceu. Gere um novo no painel da Pluggy e informe-o aqui.
       credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
       invalid_credentials: A Pluggy não aceitou o client ID e o secret.
       investments_incomplete:
@@ -318,6 +320,7 @@ pt-BR:
         other: "%{count} contas precisam de configuração..."
       calculating_balances: Calculando saldos...
       checking_account_configuration: Verificando a configuração da conta...
+      client_secret_expired: "O secret da Pluggy venceu: gere um novo no painel da Pluggy"
       credentials_invalid: A Pluggy não aceitou o client ID e o secret
       failed: A sincronização falhou. Tente novamente ou entre em contato com o suporte.
       import_failed: A importação da Pluggy falhou.
