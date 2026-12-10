@@ -53,9 +53,10 @@ class AddUniqueIndexForValuationPerAccountAndDateMigrationTest < ActiveSupport::
 
   private
     def remove_duplicates
-      migration = AddUniqueIndexForValuationPerAccountAndDate.new
-      migration.verbose = false
-      migration.send(:remove_duplicate_valuations)
+      # verbose= is process-wide; suppress_messages leaves it as it was.
+      ActiveRecord::Migration.suppress_messages do
+        AddUniqueIndexForValuationPerAccountAndDate.new.send(:remove_duplicate_valuations)
+      end
     end
 
     # Entry validates one valuation per account and date, so the duplicate
