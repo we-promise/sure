@@ -3,6 +3,10 @@ require "test_helper"
 class ImportTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  test "the API can create every import type except Monarch" do
+    assert_equal Import::TYPES - %w[MonarchImport], Import.api_creatable_types
+  end
+
   test "publish_later releases the claim when enqueueing raises" do
     import = imports(:transaction)
     import.stubs(:publishable?).returns(true)
@@ -402,6 +406,14 @@ class ImportTest < ActiveSupport::TestCase
     Import.clean
 
     assert_equal "failed", stuck.reload.status
+  end
+
+  test "date detection reads the first fifty distinct dates unless told to read them all" do
+    ambiguous = (1..12).to_a.product((1..12).to_a).first(50).map { |month, day| format("%02d/%02d/2025", month, day) }
+    samples = ambiguous + [ "03/25/2026" ]
+
+    assert_equal "%d/%m/%Y", Import.detect_date_format(samples), "the 51st date is not read by default"
+    assert_equal "%m/%d/%Y", Import.detect_date_format(samples, limit: nil)
   end
 
   test "CSV-only date formats are not offered as a global family preference" do

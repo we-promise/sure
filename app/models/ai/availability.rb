@@ -13,13 +13,14 @@ Ai::Availability = Data.define(:feature, :reason) do
   # feature and ask for consent.
   def offered? = available? || reason == :user_disabled
 
+  def feature_name = I18n.t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
+
   # What to tell this user, worded for someone who can act on it: the instance admin is told what
   # to set up, anyone else only that it isn't available. Nil when the feature is available.
   def message_for(user)
     return if available?
 
     audience = user&.manages_instance_settings? ? :admin : :member
-    feature_name = I18n.t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
     I18n.t("ai.availability.#{reason}.#{audience}", feature: feature_name, default: I18n.t("ai.availability.#{reason}.member", feature: feature_name))
   end
 end

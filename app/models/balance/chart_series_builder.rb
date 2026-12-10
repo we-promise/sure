@@ -12,8 +12,10 @@ class Balance::ChartSeriesBuilder
       .transform_values { |date| date.to_date.iso8601 }
   end
 
-  def balance_series
-    build_series_for(:end_balance)
+  def balance_series(require_valued_balance: false)
+    data = query_data
+    data = [] if require_valued_balance && data.none? { |row| row[:has_valued_balance] }
+    build_series_for(:end_balance, data)
   rescue => e
     Rails.logger.error "Balance series error: #{e.message} for accounts #{@account_ids}"
     raise
@@ -215,8 +217,8 @@ class Balance::ChartSeriesBuilder
     end
 
     # Builds a balance series for a balance column and its matching start column.
-    def build_series_for(column)
-      values = query_data.map do |datum|
+    def build_series_for(column, data = query_data)
+      values = data.map do |datum|
         if @strict_currency_conversion && datum[:missing_currency].present?
           raise Money::ConversionError.new(from_currency: datum[:missing_currency], to_currency: currency, date: datum.date)
         end
@@ -323,6 +325,7 @@ class Balance::ChartSeriesBuilder
         )
         SELECT
           d.date,
+          BOOL_OR(last_bal.end_balance IS NOT NULL AND (#{balance_rate_sql}) IS NOT NULL) AS has_valued_balance,
           MIN(accounts.currency) FILTER (
             WHERE accounts.currency <> :target_currency
               AND last_bal.end_balance <> 0 AND (er.rate IS NULL OR er.rate <= 0)

@@ -112,7 +112,7 @@ address, the cost is roughly:
 | Bitcoin | 1 + up to 10 history pages |
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
-| Solana | ~2 + up to 25 transaction reads |
+| Solana | ~4 + up to 25 transaction reads |
 | Cosmos Hub | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 
@@ -227,9 +227,9 @@ uses for valuation. That change belongs to how crypto enters Sure's price
 pipeline rather than to this feature, so it is not something you can configure
 your way out of today.
 
-**DeFi positions are not seen at all.** Staked ETH, liquidity-pool tokens,
-lending positions and Solana stake accounts are invisible: only natively-held
-coins and fungible tokens sitting at the address are read. A wallet holding most
+**DeFi positions are not seen at all.** Staked ETH, liquidity-pool tokens and
+lending positions are invisible: only natively-held coins and fungible tokens
+sitting at the address are read. A wallet holding most
 of its value in a staking or lending protocol will report a fraction of it. This
 is a scope limit, not a bug — nothing in the UI claims those positions were
 checked.
@@ -250,6 +250,20 @@ unknown mint keeps a label built from its mint address and is tracked by quantit
 only, rather than being handed the real asset's price. A handful of major mints
 resolve without the list, so they keep working if it is unreachable. Names are
 cached for 24 hours per mint, misses included.
+
+**Solana native staking counts towards the SOL balance.** Every stake account
+the address can withdraw from is added in full — activating, active,
+deactivating or inactive, with the rewards the network compounds into it and
+its rent reserve. Staking, unstaking and withdrawing back to the wallet are not
+recorded as transfers, since the SOL never leaves the holder; withdrawing stake
+to another address is. Stake accounts whose withdraw authority is another
+address (a custodian, for instance) are not counted, so SOL staked into one is
+recorded as sent. Handing a stake account's withdraw authority to someone else,
+or receiving one, changes the balance without a transfer in the history.
+Liquid staking tokens (JitoSOL, mSOL…) are ordinary SPL tokens and are read as
+such. Stake accounts are found with `getProgramAccounts`; on a `SOLANA_RPC_URL`
+node that does not serve it, the SOL at the address is still synced, staked SOL
+is left out, and the gap is written to the debug log.
 
 **Cosmos Hub has no transfer history.** Public nodes do not index
 transactions, so only the ATOM balance is read: spendable, staked, unbonding and
