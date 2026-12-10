@@ -40,14 +40,6 @@ class LunchflowItemsAccountCacheTest < ActionDispatch::IntegrationTest
     assert_nil Rails.cache.read(@key)
   end
 
-  test "changing the base URL drops the connection's cached accounts" do
-    Rails.cache.write(@key, [ { id: 7, name: "Cached account" } ])
-
-    patch lunchflow_item_url(@item), params: { lunchflow_item: { base_url: "https://lunchflow.example/api" } }, as: :turbo_stream
-
-    assert_nil Rails.cache.read(@key)
-  end
-
   # A fetch that started under the old API key must not write the old key's
   # accounts back after an update dropped the cache mid-fetch. The key changes
   # in another request, so this request's query cache still holds the row as

@@ -16,7 +16,8 @@
       <%# Its own period, saved like the selection below: the dashboard's picker
           moves every chart, and this one is often read over another range. %>
       <%= render DS::Menu.new(variant: :button, placement: "bottom-end", max_height: "18rem") do |menu| %>
-        <% period_label = period_key ? Period.label_for(period_key) : t(".dashboard_period") %>
+        <% period_options = Period.key_options %>
+        <% period_label = period_options.to_h.fetch(period_key.to_s, t(".dashboard_period")) %>
         <% menu.with_button(
              type: "button",
              variant: "outline",
@@ -24,7 +25,7 @@
              text: period_label,
              aria: { label: t(".period_picker_aria_label", period: period_label) }
            ) %>
-        <% [ [ "", t(".dashboard_period") ], *Period::PERIODS.keys.map { |key| [ key, Period.label_for(key) ] } ].each do |key, label| %>
+        <% [ [ "", t(".dashboard_period") ], *period_options ].each do |key, label| %>
           <% menu.with_item(
                variant: :button,
                text: label,

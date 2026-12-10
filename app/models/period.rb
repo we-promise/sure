@@ -122,14 +122,14 @@ class Period
       PERIODS.map { |key, period| from_key(key) }
     end
 
-    # What a period is called, without building its dates: "all_time" takes a
-    # query to know where it starts.
-    def label_for(key)
-      I18n.t("period.#{key}.label", default: PERIODS.dig(key, :label) || "Custom Period")
+    # [key, short label] for every preset, without evaluating the date ranges:
+    # All Time's range queries the family's first activity.
+    def key_options
+      PERIODS.keys.map { |key| [ key, new(key: key).label_short ] }
     end
 
     def as_options
-      all.map { |period| [ period.label_short, period.key ] }
+      key_options.map { |key, label| [ label, key ] }
     end
 
     def current_month_for(family)
@@ -195,7 +195,7 @@ class Period
 
   def label
     if key
-      self.class.label_for(key)
+      I18n.t("period.#{key}.label", default: key_metadata&.fetch(:label) || "Custom Period")
     else
       I18n.t("period.custom.label", default: "Custom Period")
     end

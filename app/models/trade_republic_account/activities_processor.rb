@@ -832,6 +832,12 @@ class TradeRepublicAccount::ActivitiesProcessor
       end
     end
 
+    def trade_for_cash_leg?(entry)
+      return false unless @trade_republic_account.cash? && entry.entryable_type == "Transaction"
+
+      securities_account_with_trade(entry.external_id).present?
+    end
+
     def securities_account_with_trade(external_id, **conditions)
       linked_securities_accounts.find do |securities_account|
         securities_account.entries
@@ -939,7 +945,9 @@ class TradeRepublicAccount::ActivitiesProcessor
     # on import but never delete existing entries. Stamp duty items are the
     # exception: they carry no merchant text, so their subtitle only states
     # the item's state. A cancelled or voided stamp duty charge removes what
-    # earlier syncs booked for it, the charge or a refund.
+    # earlier syncs booked for it, the charge or a refund. An event of a type
+    # that can't be imported removes what a stored copy with an importable
+    # category may have booked before.
     def reconcile_non_importable_entries!
       explicit_ids = []
       heuristic_ids = []
@@ -947,13 +955,14 @@ class TradeRepublicAccount::ActivitiesProcessor
         next unless event.is_a?(Hash)
 
         cancellation = Provider::TradeRepublicTimelineEvent.stamp_duty_cancellation?(event)
-        next unless cancellation || lifecycle_blocks_import?(event)
+        unsupported = Provider::TradeRepublicTimelineEvent.unsupported_reason(event).present?
+        next unless cancellation || unsupported || lifecycle_blocks_import?(event)
 
         event_id = event["id"].presence || event[:id].presence
         next if event_id.blank?
 
         stamp_duty = (event["eventType"] || event[:eventType]).to_s == Provider::TradeRepublicTimelineEvent::STAMP_DUTY_EVENT_TYPE
-        explicit = stamp_duty || explicit_lifecycle_block?(event)
+        explicit = stamp_duty || unsupported || explicit_lifecycle_block?(event)
         (explicit ? explicit_ids : heuristic_ids) << "trade_republic_event_#{event_id}"
       end
       return if explicit_ids.empty? && heuristic_ids.empty?
@@ -997,6 +1006,29 @@ class TradeRepublicAccount::ActivitiesProcessor
               trade_republic_account_id: @trade_republic_account.id,
               external_id: entry.external_id,
               protection_reason: entry.protection_reason || (entry.split_parent? || entry.split_child? ? :split : nil)
+            }
+          )
+          next
+        end
+
+        # While a linked trade with the same event id is still there (protected
+        # by the user, or left by a failed portfolio pass), its cash leg and the
+        # settlement counterpart stay as the offset. A successful portfolio pass
+        # runs first and removes an unprotected trade.
+        if trade_for_cash_leg?(entry)
+          skipped_count += 1
+          DebugLogEntry.capture(
+            category: "sync",
+            level: "info",
+            message: "Kept cash leg #{entry.external_id} of a remaining trade for non-importable event",
+            source: "trade_republic",
+            family: @trade_republic_account.trade_republic_item.family,
+            provider_key: "trade_republic",
+            account: account,
+            metadata: {
+              trade_republic_account_id: @trade_republic_account.id,
+              external_id: entry.external_id,
+              protection_reason: :remaining_trade
             }
           )
           next
@@ -1072,20 +1104,42 @@ class TradeRepublicAccount::ActivitiesProcessor
     end
 
     def record_unknown_event(event)
+      reason = Provider::TradeRepublicTimelineEvent.unsupported_reason(event)
+      return if reason && unsupported_event_logged?(event)
+
+      detail = event[:detail].is_a?(Hash) ? event[:detail].with_indifferent_access : {}
       DebugLogEntry.capture(
         category: "sync",
-        level: "info",
-        message: "TradeRepublicAccount::ActivitiesProcessor - Skipping unsupported timeline event (no guessed mapping)",
+        level: reason ? "warn" : "info",
+        message: "TradeRepublicAccount::ActivitiesProcessor - Skipping unsupported timeline event" +
+          (reason ? " #{event[:eventType]}: #{reason}" : " (no guessed mapping)"),
         source: "trade_republic",
         family: @trade_republic_account.trade_republic_item.family,
+        account: account,
+        account_provider: @trade_republic_account.account_provider,
         provider_key: "trade_republic",
         metadata: {
           event_id: event[:id],
           event_type: event[:eventType],
           category: event[:category],
-          status: event[:status]
-        }
+          status: event[:status],
+          reason: reason,
+          date: parse_date(event[:timestamp])&.iso8601,
+          isin: detail[:isin].presence,
+          name: (detail[:name].presence || event[:title].presence if reason)
+        }.compact
       )
+    end
+
+    # A known unsupported event stays in the timeline, so every sync sees it
+    # again; it is logged once. An older generic entry (written before the
+    # event had a reason) has no reason, so it does not count.
+    def unsupported_event_logged?(event)
+      DebugLogEntry
+        .where(source: "trade_republic", family_id: @trade_republic_account.trade_republic_item.family_id)
+        .where("metadata ->> 'event_id' = ? AND metadata ->> 'event_type' = ? " \
+          "AND metadata ->> 'reason' IS NOT NULL", event[:id].to_s, event[:eventType].to_s)
+        .exists?
     end
 
     def build_trade_name(provider_name, security, signed_quantity)

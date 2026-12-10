@@ -26,10 +26,11 @@ pt-BR:
       depends_on_vector_store: Seus documentos enviados, como arquivos inteiros para um armazenamento vetorial ou como trechos de texto para um modelo de embeddings
       looked_up_financial_data: Os dados financeiros que o assistente consulta para responder
       merchant_names: Nomes de estabelecimentos
-      provider_category_hints: Categorias sugeridas pelo seu banco
       search_query: O texto da sua busca
       stored_document_text: O texto dos extratos armazenados no seu cofre
       transaction_amounts: Valores das transações
       transaction_dates: Datas das transações
       transaction_names: Nomes das transações
+      transaction_notes: Observações das transações
+      transaction_types: Se cada transação é uma receita ou uma despesa
       uploaded_document: O documento que você envia

@@ -36,6 +36,7 @@ class MercuryItem::Importer
     accounts_updated = 0
     accounts_created = 0
     accounts_failed = 0
+    updated_account_ids = Set.new
 
     if accounts_data[:accounts].present?
       # Get linked mercury account IDs (ones actually imported/used by the user)
@@ -60,6 +61,7 @@ class MercuryItem::Importer
           begin
             import_account(account_data)
             accounts_updated += 1
+            updated_account_ids << account_id
           rescue => e
             accounts_failed += 1
             Rails.logger.error "MercuryItem::Importer - Failed to update account #{account_id}: #{e.message}"
@@ -83,6 +85,8 @@ class MercuryItem::Importer
         end
       end
     end
+
+    accounts_failed += unrefreshed_linked_credit_accounts_count(updated_account_ids)
 
     Rails.logger.info "MercuryItem::Importer - Updated #{accounts_updated} accounts, created #{accounts_created} new (#{accounts_failed} failed)"
 
@@ -156,7 +160,73 @@ class MercuryItem::Importer
         return nil
       end
 
+      capture_credit_fetch_diagnostic
+
       accounts_data
+    end
+
+    def unrefreshed_linked_credit_accounts_count(updated_account_ids)
+      credit_error = transient_credit_error
+      return 0 unless credit_error
+
+      affected_count = mercury_item.mercury_accounts
+                                   .joins(:account)
+                                   .merge(Account.visible)
+                                   .includes(:linked_account)
+                                   .count { |ma| credit_account?(ma) && !updated_account_ids.include?(ma.account_id.to_s) }
+
+      if affected_count.positive?
+        Rails.logger.error "MercuryItem::Importer - Failed to refresh balance for #{affected_count} linked credit account(s) because GET /credit failed (#{credit_error[:error_type]})"
+      end
+
+      affected_count
+    end
+
+    def transient_credit_error
+      return nil unless mercury_provider.respond_to?(:last_credit_error)
+
+      credit_error = mercury_provider.last_credit_error
+      return nil if credit_error.blank? || credit_error[:error_type].in?(%i[access_forbidden not_found])
+
+      credit_error
+    end
+
+    def credit_account?(mercury_account)
+      return true if mercury_account.linked_account&.accountable_type == "CreditCard"
+
+      meta = mercury_account.institution_metadata || {}
+      return true if meta["account_type"].to_s.casecmp?("credit") || meta["account_kind"].to_s.casecmp?("credit")
+
+      raw = mercury_account.raw_payload.to_h.with_indifferent_access
+      raw[:kind].to_s.casecmp?("credit") || raw[:type].to_s.casecmp?("credit")
+    end
+
+    def capture_credit_fetch_diagnostic
+      return unless mercury_provider.respond_to?(:last_credit_error)
+
+      credit_error = mercury_provider.last_credit_error
+      return if credit_error.blank?
+
+      if credit_error[:error_type].in?(%i[access_forbidden not_found])
+        Rails.logger.debug do
+          "MercuryItem::Importer - Skipped Mercury GET /credit (#{credit_error[:error_type]}): #{credit_error[:message]}"
+        end
+        return
+      end
+
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "Skipped Mercury GET /credit (#{credit_error[:error_type]}): #{credit_error[:message]}",
+        source: self.class.name,
+        provider_key: "mercury",
+        family: mercury_item.family,
+        metadata: {
+          endpoint: "/credit",
+          error_type: credit_error[:error_type].to_s,
+          error: credit_error[:message]
+        }
+      )
     end
 
     def import_account(account_data)

@@ -40,13 +40,6 @@ class PeriodTest < ActiveSupport::TestCase
     assert_equal "Last 30 Days", period.label
   end
 
-  test "label_for names a period without building its dates" do
-    Period.expects(:from_key).never
-    Period.expects(:new).never
-
-    assert_equal "All Time", Period.label_for("all_time")
-  end
-
   test "label returns Custom Period for unknown period" do
     period = Period.new(start_date: Date.current - 15.days, end_date: Date.current)
     assert_equal "Custom Period", period.label
@@ -190,5 +183,13 @@ class PeriodTest < ActiveSupport::TestCase
 
     assert_equal valuation_date, period.start_date
     assert_equal Date.current, period.end_date
+  end
+
+  test "key options list every preset without evaluating its date range" do
+    Current.stubs(:family).returns(families(:dylan_family))
+    Family.any_instance.expects(:earliest_activity_date).never
+
+    assert_equal Period::PERIODS.keys, Period.key_options.map(&:first)
+    assert_equal "All", Period.key_options.to_h.fetch("all_time")
   end
 end
