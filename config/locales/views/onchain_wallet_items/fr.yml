@@ -22,6 +22,7 @@ fr:
       address_required: Saisissez une adresse de portefeuille.
       already_linked: Cette adresse est déjà suivie sur ce réseau. Utilisez « Vérifier les jetons » pour changer les actifs suivis.
       chain_unreachable: L'explorateur public de ce réseau est injoignable. Réessayez dans un instant.
+      credentials_required: "%{chain} ne peut être lue qu'avec une clé d'API. Ajoutez-en une, ou vérifiez celle enregistrée, dans la section Avancé des réglages des portefeuilles en autoconservation."
       rate_limited: L'explorateur public limite actuellement le débit des requêtes. Réessayez dans quelques minutes.
       unexpected: Un problème est survenu à la lecture de ce portefeuille. Les détails ont été consignés pour le support.
       unrecognized_address: Cela ne ressemble à une adresse d'aucun réseau pris en charge.

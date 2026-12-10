@@ -362,6 +362,71 @@ class Onchain::EvmAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "BNB Smart Chain reads balances and history through NodeReal" do
+    bsc = Onchain::Chains.adapter_for("bsc", credentials: { nodereal_api_key: "key" })
+
+    assert bsc.readable?
+    assert_instance_of Provider::Nodereal, bsc.balance_backend
+    assert_instance_of Provider::Nodereal, bsc.history_backend
+  end
+
+  test "BNB Smart Chain cannot be read without a NodeReal key" do
+    bsc = Onchain::Chains.adapter_for("bsc")
+
+    assert_not bsc.readable?
+    assert @adapter.readable?
+    assert_raises(Onchain::Chains::CredentialsError) { bsc.fetch_snapshot(ADDRESS) }
+    assert_not_requested :post, /nodereal/
+  end
+
+  test "a NodeReal key that is refused is reported as a credentials problem" do
+    stub_request(:post, %r{\Ahttps://bsc-mainnet\.nodereal\.io/v1/}).to_return(
+      status: 401, headers: { "Content-Type" => "application/json" },
+      body: { jsonrpc: "2.0", id: nil, error: { code: -32000, message: "Unauthorized" } }.to_json
+    )
+    Provider::Nodereal.any_instance.stubs(:throttle_request)
+
+    bsc = with_env_overrides("NODEREAL_BSC_URL" => nil) do
+      Onchain::Chains.adapter_for("bsc", credentials: { nodereal_api_key: "bad" })
+    end
+
+    assert_raises(Onchain::Chains::CredentialsError) do
+      with_env_overrides("NODEREAL_BSC_URL" => nil) { bsc.fetch_snapshot(ADDRESS) }
+    end
+  end
+
+  test "a BNB Smart Chain snapshot carries BNB, its tokens and both kinds of movement" do
+    usdt = "0x55d398326f99059ff775485246999027b3197955"
+    stub_nodereal(
+      "eth_getBalance" => "0x#{(2 * 10**18).to_s(16)}",
+      "nr_getTokenHoldings" => {
+        totalCount: "0x1", nativeTokenBalance: "0x0",
+        details: [ { tokenAddress: usdt, tokenName: "Tether USD", tokenSymbol: "USDT", tokenDecimals: "0x12", tokenBalance: "0x#{(5 * 10**18).to_s(16)}" } ]
+      },
+      "external" => {
+        pageKey: "",
+        transfers: [ { category: "external", hash: "0xfund", from: "0xother", to: ADDRESS.downcase, value: "0x#{(2 * 10**18).to_s(16)}", asset: "BNB", contractAddress: "0x#{"0" * 40}", blockTimeStamp: Time.utc(2026, 1, 2).to_i, receiptsStatus: 1, logIndex: 0 } ]
+      },
+      "20" => {
+        pageKey: "",
+        transfers: [ { category: "20", hash: "0xbuy", from: "0xother", to: ADDRESS.downcase, value: "0x#{(5 * 10**18).to_s(16)}", asset: "USDT", contractAddress: usdt, decimal: "18", blockTimeStamp: Time.utc(2026, 1, 3).to_i, receiptsStatus: 1, logIndex: 7 } ]
+      }
+    )
+
+    snapshot = with_env_overrides("NODEREAL_BSC_URL" => nil) do
+      Onchain::Chains.adapter_for("bsc", credentials: { nodereal_api_key: "key" }).fetch_snapshot(ADDRESS)
+    end
+
+    native = snapshot.find_asset(kind: "native")
+    assert_equal "BNB", native.symbol
+    assert_equal BigDecimal("2"), native.quantity
+    assert_equal BigDecimal("5"), snapshot.find_asset(kind: "erc20", contract: usdt).quantity
+    assert_equal [ "0xfund", "0xbuy_7" ], snapshot.movements.map(&:external_id)
+    assert_equal [ "BNB", "USDT" ], snapshot.movements.map(&:symbol)
+    assert_not snapshot.history_truncated?
+    assert_not snapshot.assets_truncated?
+  end
+
   test "each network reads its own explorer" do
     ethereum = Onchain::Chains.adapter_for(Onchain::Chains::ETHEREUM)
     base = Onchain::Chains.adapter_for("base")
@@ -370,6 +435,17 @@ class Onchain::EvmAdapterTest < ActiveSupport::TestCase
   end
 
   private
+    # One stub answering every JSON-RPC call NodeReal gets: by method name, and
+    # by category for the transfer history.
+    def stub_nodereal(results)
+      Provider::Nodereal.any_instance.stubs(:throttle_request)
+      stub_request(:post, %r{\Ahttps://bsc-mainnet\.nodereal\.io/v1/}).to_return do |request|
+        call = JSON.parse(request.body)
+        key = call["method"] == "nr_getTransactionByAddress" ? call["params"].first["category"].sole : call["method"]
+        { status: 200, headers: { "Content-Type" => "application/json" }, body: { jsonrpc: "2.0", id: 1, result: results.fetch(key) }.to_json }
+      end
+    end
+
     def with_asset_budget(tokens)
       previous = ENV["ONCHAIN_MAX_TOKENS_PER_ADDRESS"]
       ENV["ONCHAIN_MAX_TOKENS_PER_ADDRESS"] = tokens.to_s

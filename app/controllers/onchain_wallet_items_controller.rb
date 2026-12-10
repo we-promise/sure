@@ -10,12 +10,16 @@ class OnchainWalletItemsController < ApplicationController
                          disconnect_wallet disconnect_asset]
   before_action :set_wallet, only: %i[review_tokens update_tokens disconnect_wallet]
 
+  # The settings form is offered before any wallet is linked, because a chain
+  # that needs a key cannot be linked until it has one; saving it then is what
+  # creates the connection.
+  def create
+    @onchain_wallet_item = Current.family.onchain_wallet_item!
+    save_settings
+  end
+
   def update
-    if @onchain_wallet_item.update(onchain_wallet_item_params)
-      render_provider_panel("onchain_wallet", notice: t(".success"))
-    else
-      render_provider_panel("onchain_wallet", alert: @onchain_wallet_item.errors.full_messages.join(", "))
-    end
+    save_settings
   end
 
   def destroy
@@ -202,10 +206,20 @@ class OnchainWalletItemsController < ApplicationController
     end
 
 
+    def save_settings
+      if @onchain_wallet_item.update(onchain_wallet_item_params)
+        render_provider_panel("onchain_wallet", notice: t("onchain_wallet_items.update.success"))
+      else
+        render_provider_panel("onchain_wallet", alert: @onchain_wallet_item.errors.full_messages.join(", "))
+      end
+    end
+
     def onchain_wallet_item_params
-      permitted = params.require(:onchain_wallet_item).permit(:sync_start_date, :etherscan_api_key)
+      permitted = params.require(:onchain_wallet_item).permit(:sync_start_date, :etherscan_api_key, :nodereal_api_key)
       # Blank means "leave the stored key alone", not "clear it".
-      permitted.delete(:etherscan_api_key) if permitted[:etherscan_api_key].blank?
+      %i[etherscan_api_key nodereal_api_key].each do |key|
+        permitted.delete(key) if permitted[key].blank?
+      end
       permitted
     end
 
@@ -236,6 +250,9 @@ class OnchainWalletItemsController < ApplicationController
       nil
     rescue Onchain::Chains::UnreachableError
       @provider_error = t("onchain_wallet_items.errors.chain_unreachable")
+      nil
+    rescue Onchain::Chains::CredentialsError
+      @provider_error = t("onchain_wallet_items.errors.credentials_required", chain: Onchain::Chains.find(chain)&.label)
       nil
     rescue Onchain::Chains::Error
       @provider_error = t("onchain_wallet_items.errors.unrecognized_address")
