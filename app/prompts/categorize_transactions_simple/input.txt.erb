@@ -10,7 +10,7 @@ CATEGORIZATION GUIDELINES:
 - Food delivery services should be categorized based on the underlying merchant type
 - Square payments (SQ *) should be inferred from the merchant name after the prefix
 - Warehouse/club stores should be categorized based on their primary purpose
-- Return "null" for generic transactions (e.g., POS terminals, wire transfers, checks, ATM withdrawals)
+- Return "null" for generic transactions only when neither the description nor the merchant identifies a category (e.g., POS terminals, wire transfers, checks, ATM withdrawals)
 
 IMPORTANT:
 - Use EXACT category names from the list above
