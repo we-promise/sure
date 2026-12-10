@@ -14,6 +14,12 @@
 # classifies and pairs those entries with the checking account's side like
 # any other provider's (an investment contribution, or a transfer).
 #
+# A fixed-income title that matures and is reapplied the same day comes as a
+# SELL of the old position and a BUY of a new one for the same money. No
+# cash left the bank, so that pair books its two trades and no cash entries
+# (#reinvestment_pairs), as Sharesight books no offset for a movement that
+# nets to zero.
+#
 # Pluggy's movement types (docs.pluggy.ai, investment transactions): BUY is an
 # application, SELL a withdrawal, AMORTIZATION a partial return of principal.
 # `amount` is gross; `netAmount` is what is left after the expenses withheld
@@ -28,6 +34,8 @@ class PluggyAccount::Investments::ActivitiesProcessor
 
   SOURCE = "pluggy"
   SELL_TYPES = %w[SELL AMORTIZATION].freeze
+  FIXED_INCOME = "FIXED_INCOME"
+  REINVESTMENT_TOLERANCE = BigDecimal("0.01")
 
   def initialize(pluggy_account)
     @pluggy_account = pluggy_account
@@ -38,7 +46,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
     return counts if account.nil?
 
     activities.each do |activity|
-      if process_activity(activity.with_indifferent_access)
+      if process_activity(activity.with_indifferent_access, reinvested: reinvestment_pairs.key?(activity["id"].to_s))
         counts[:trades] += 1
       else
         counts[:skipped] += 1
@@ -47,6 +55,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
       counts[:failed] += 1
       Rails.logger.error "PluggyAccount::Investments::ActivitiesProcessor - #{e.class}: #{e.message} (movement #{activity['id']})"
     end
+    remove_reinvested_cash
     counts
   end
 
@@ -68,7 +77,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
       @investments_by_id ||= Array(@pluggy_account.raw_holdings_payload).index_by { |investment| investment["id"] }
     end
 
-    def process_activity(data)
+    def process_activity(data, reinvested: false)
       investment = investments_by_id[data[:investmentId]]&.with_indifferent_access
       return false if investment.nil? || data[:id].blank?
 
@@ -78,7 +87,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
 
       net = parse_decimal(data[:netAmount])&.abs || gross
       currency = (investment[:currencyCode] || account.currency).to_s.upcase
-      entry = { data:, investment:, date:, gross:, net:, currency: }
+      entry = { data:, investment:, date:, gross:, net:, currency:, reinvested: }
 
       case movement_type(data)
       when "BUY" then import_buy(**entry)
@@ -100,23 +109,23 @@ class PluggyAccount::Investments::ActivitiesProcessor
       type == "BUY" && data[:movementType].to_s.upcase == "DEBIT" ? "POSITION_DEBIT" : type
     end
 
-    def import_buy(data:, investment:, date:, gross:, net:, currency:)
+    def import_buy(data:, investment:, date:, gross:, net:, currency:, reinvested: false)
       security, quantity, price = trade_terms(data, investment, gross)
       return false unless security
 
       # The trade and its cash entry stand or fall together.
       Account.transaction do
-        import_cash(data, :in, amount: -gross, label: "Contribution", investment:, date:, currency:)
+        import_cash(data, :in, amount: -gross, label: "Contribution", investment:, date:, currency:) unless reinvested
         import_adapter.import_trade(
           external_id: data[:id].to_s, source: SOURCE, security:, quantity:, price:, amount: gross,
-          currency:, date:, name: investment_name(investment), activity_label: "Buy"
+          currency:, date:, name: investment_name(investment), activity_label: reinvested ? "Reinvestment" : "Buy"
         )
       end
     end
 
     # A redemption books what reached the holder; the expenses withheld are the
     # trade's fee, so gross - fee - net leaves no cash behind.
-    def import_sell(data:, investment:, date:, gross:, net:, currency:)
+    def import_sell(data:, investment:, date:, gross:, net:, currency:, reinvested: false)
       security, quantity, price = trade_terms(data, investment, gross)
       return false unless security
 
@@ -132,7 +141,7 @@ class PluggyAccount::Investments::ActivitiesProcessor
         # Pluggy investment's redemption always goes to an account, never to
         # spending, so until it is paired it is a funds movement: a bank may
         # pay several redemptions in one credit, which no pair can match.
-        import_cash(data, :out, amount: net, label: "Withdrawal", investment:, date:, currency:, kind: "funds_movement")
+        import_cash(data, :out, amount: net, label: "Withdrawal", investment:, date:, currency:, kind: "funds_movement") unless reinvested
       end
     end
 
@@ -154,6 +163,96 @@ class PluggyAccount::Investments::ActivitiesProcessor
       quantity = 1 if quantity.nil? || quantity.zero?
       price = parse_decimal(data[:value])&.abs || (gross / quantity)
       [ security, quantity, price ]
+    end
+
+    # Same-day reapplications of fixed income, by movement id (:sell or :buy).
+    # A SELL that empties a fixed-income position pairs with a BUY of another
+    # fixed-income position on the same day, in the same currency, whose
+    # gross is within a cent of what the SELL paid out, and only when each is
+    # the other's one candidate (Redbark's rule): two look-alikes on one day
+    # stay apart. The whole payload is read on every sync, so a pair is seen
+    # again however the window falls. A real redemption and an application of
+    # the same value on one day read as a reapplication too; then no
+    # transfer is suggested for them, which is the cost of the rule.
+    def reinvestment_pairs
+      @reinvestment_pairs ||= begin
+        sells = activities.select { |a| reinvestable_sell?(a.with_indifferent_access) }.map(&:with_indifferent_access)
+        buys = activities.select { |a| reinvestable_buy?(a.with_indifferent_access) }.map(&:with_indifferent_access)
+        candidates = ->(movement, others, same) { others.select { |other| same.call(movement, other) } }
+        same = ->(sell, buy) do
+          sell[:investmentId] != buy[:investmentId] && movement_day(sell) == movement_day(buy) &&
+            movement_currency(sell) == movement_currency(buy) &&
+            (sell_net(sell) - parse_decimal(buy[:amount]).abs).abs <= REINVESTMENT_TOLERANCE
+        end
+
+        sells.each_with_object({}) do |sell, pairs|
+          matches = candidates.call(sell, buys, same)
+          next unless matches.one?
+
+          buy = matches.first
+          next unless candidates.call(buy, sells, ->(b, s) { same.call(s, b) }).one?
+
+          pairs[sell[:id].to_s] = :sell
+          pairs[buy[:id].to_s] = :buy
+        end
+      end
+    end
+
+    def reinvestable_sell?(data)
+      investment = investments_by_id[data[:investmentId]]
+      data[:type].to_s.upcase == "SELL" && fixed_income?(investment) && emptied?(investment) &&
+        movement_day(data).present? && parse_decimal(data[:amount]).present?
+    end
+
+    def reinvestable_buy?(data)
+      movement_type(data.with_indifferent_access) == "BUY" && fixed_income?(investments_by_id[data[:investmentId]]) &&
+        movement_day(data).present? && parse_decimal(data[:amount]).present?
+    end
+
+    def fixed_income?(investment)
+      investment.present? && investment["type"].to_s.upcase == FIXED_INCOME
+    end
+
+    # A position Pluggy reports as fully redeemed, or with nothing left in it.
+    def emptied?(investment)
+      investment["status"].to_s.upcase == "TOTAL_WITHDRAWAL" ||
+        parse_decimal(investment["quantity"])&.zero? || parse_decimal(investment["balance"])&.zero?
+    end
+
+    def movement_day(data)
+      parse_date(data[:date]) || parse_date(data[:tradeDate])
+    end
+
+    def movement_currency(data)
+      (investments_by_id[data[:investmentId]]&.dig("currencyCode") || account.currency).to_s.upcase
+    end
+
+    def sell_net(data)
+      (parse_decimal(data[:netAmount]) || parse_decimal(data[:amount])).abs
+    end
+
+    # The Contribution and Withdrawal an earlier sync booked for a pair it did
+    # not know yet. One the user has worked on, or that is part of a transfer,
+    # is theirs and stays.
+    def remove_reinvested_cash
+      return if reinvestment_pairs.empty?
+
+      external_ids = reinvestment_pairs.map { |id, side| "#{id}:#{side == :buy ? 'in' : 'out'}" }
+      account.entries.where(source: SOURCE, external_id: external_ids, entryable_type: "Transaction").find_each do |entry|
+        if worked_on?(entry)
+          Rails.logger.info "PluggyAccount::Investments::ActivitiesProcessor - Keeping #{entry.external_id}, a reinvestment's cash the user worked on"
+        else
+          entry.destroy!
+        end
+      end
+    end
+
+    def worked_on?(entry)
+      transaction = entry.entryable
+      entry.protected_from_sync? || entry.notes.present? || entry.locked_attributes.present? ||
+        entry.parent_entry_id.present? || entry.child_entries.exists? ||
+        (transaction.locked_attributes.keys - %w[kind]).any? || transaction.taggings.exists? ||
+        transaction.transfer_as_inflow.present? || transaction.transfer_as_outflow.present?
     end
 
     def investment_name(investment)

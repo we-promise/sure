@@ -140,7 +140,69 @@ class PluggyAccount::Investments::ActivitiesProcessorTest < ActiveSupport::TestC
     assert_equal "investment_contribution", application.transaction.reload.kind
   end
 
+  test "a fixed-income title reapplied the same day books its two trades and no cash" do
+    reapplication_payload
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+
+    assert_equal(-1080, trade_entry("sell-old").amount)
+    new_buy = trade_entry("buy-new")
+    assert_equal 1080, new_buy.amount
+    assert_equal "Reinvestment", new_buy.trade.investment_activity_label
+    assert_empty cash_entries, "no money left the bank"
+    assert_equal 0, @account.entries.sum(:amount)
+  end
+
+  test "a reapplication removes the cash an earlier sync booked for its sides, unless the user worked on it" do
+    @container.update!(raw_activities_payload: [ movement("sell-old", "SELL", date: "2026-07-22", quantity: 1000, value: 1.1, amount: 1100, net: 1080) ])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    assert_equal [ "sell-old:out" ], cash_entries.map(&:external_id)
+
+    reapplication_payload
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    assert_empty cash_entries
+
+    @container.update!(raw_activities_payload: [ movement("sell-old", "SELL", date: "2026-07-22", quantity: 1000, value: 1.1, amount: 1100, net: 1080) ])
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    cash_entries.first.update!(notes: "resgate do CDB")
+
+    reapplication_payload
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+    assert_equal [ "sell-old:out" ], cash_entries.map(&:external_id), "the user's note keeps it"
+  end
+
+  test "two applications that could each be the reapplication pair with neither" do
+    reapplication_payload(extra_buy: true)
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+
+    assert_equal %w[buy-new:in buy-twin:in sell-old:out], cash_entries.map(&:external_id).sort
+    assert_equal "Buy", trade_entry("buy-new").trade.investment_activity_label
+  end
+
+  test "a redemption that leaves the position open is no reapplication" do
+    reapplication_payload
+    @container.update!(raw_holdings_payload: @container.raw_holdings_payload.map { |inv| inv["id"] == "inv-cdb" ? inv.merge("quantity" => 500, "balance" => 550, "status" => "ACTIVE") : inv })
+    PluggyAccount::Investments::ActivitiesProcessor.new(@container).process
+
+    assert_equal %w[buy-new:in sell-old:out], cash_entries.map(&:external_id).sort
+  end
+
   private
+    # inv-cdb (emptied) matures on 2026-07-22 and pays 1080 out; inv-new is
+    # bought for the same 1080 that day.
+    def reapplication_payload(extra_buy: false)
+      @container.update!(raw_holdings_payload: [
+        { "id" => "inv-cdb", "name" => "CDB Banco", "type" => "FIXED_INCOME", "subtype" => "CDB", "currencyCode" => "BRL", "quantity" => 0, "balance" => 0, "status" => "TOTAL_WITHDRAWAL" },
+        { "id" => "inv-new", "name" => "CDB Banco 2", "type" => "FIXED_INCOME", "subtype" => "CDB", "currencyCode" => "BRL", "quantity" => 1080, "balance" => 1085, "status" => "ACTIVE" },
+        { "id" => "inv-twin", "name" => "CDB Banco 3", "type" => "FIXED_INCOME", "subtype" => "CDB", "currencyCode" => "BRL", "quantity" => 1080, "balance" => 1085, "status" => "ACTIVE" }
+      ])
+      rows = [
+        movement("sell-old", "SELL", date: "2026-07-22", quantity: 1000, value: 1.1, amount: 1100, net: 1080),
+        movement("buy-new", "BUY", date: "2026-07-22", quantity: 1080, value: 1.0, amount: 1080, net: 1080).merge("investmentId" => "inv-new")
+      ]
+      rows << movement("buy-twin", "BUY", date: "2026-07-22", quantity: 1080, value: 1.0, amount: 1080.01, net: 1080.01).merge("investmentId" => "inv-twin") if extra_buy
+      @container.update!(raw_activities_payload: rows)
+    end
+
     def movement(id, type, date:, amount:, net:, quantity: nil, value: nil, expenses: nil)
       { "id" => id, "investmentId" => "inv-cdb", "type" => type, "date" => "#{date}T00:00:00.000Z", "tradeDate" => "#{date}T00:00:00.000Z",
         "quantity" => quantity, "value" => value, "amount" => amount, "netAmount" => net, "expenses" => expenses }
