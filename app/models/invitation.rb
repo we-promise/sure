@@ -26,6 +26,12 @@ class Invitation < ApplicationRecord
   scope :pending, -> { where(accepted_at: nil).where("expires_at > ?", Time.current) }
   scope :accepted, -> { where.not(accepted_at: nil) }
 
+  # Self-hosted installs email invitations only when SMTP is fully configured;
+  # otherwise the admin shares the invitation link by hand.
+  def self.emailable?(self_hosted:)
+    !self_hosted || ConfigurationHealth.new.smtp.status == :configured
+  end
+
   def pending?
     accepted_at.nil? && expires_at > Time.current
   end

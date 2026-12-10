@@ -485,6 +485,110 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_in_delta 3980, trend.previous.amount, 0.001
   end
 
+  # ------------------------------ period return: unconvertible accounts
+
+  # ExchangeRate.rate_sql leaves an unconvertible row out on its own, but row
+  # by row. The two legs read different rows, so an account is left out of
+  # both or neither, and the count says how many were left out.
+  test "an account whose in-period rows have no rate is left out of both legs" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current)
+    usd = create_investment_account(balance: 10_500)
+    switched = create_investment_account(balance: 5000)
+    usd.balances.create!(date: period.date_range.begin - 1.day, balance: 10_000,
+                         currency: "USD", start_non_cash_balance: 10_000, net_market_flows: 0)
+    usd.balances.create!(date: period.date_range.end, balance: 10_500,
+                         currency: "USD", start_non_cash_balance: 10_000, net_market_flows: 500)
+    # Start value in the family currency, flows after a switch to a currency
+    # with no rate anywhere.
+    switched.balances.create!(date: period.date_range.begin - 1.day, balance: 4000,
+                              currency: "USD", start_non_cash_balance: 4000, net_market_flows: 0)
+    switched.balances.create!(date: period.date_range.end, balance: 4000,
+                              currency: "EUR", start_non_cash_balance: 4000, net_market_flows: 300)
+
+    trend = @statement.period_return_trend(period: period)
+
+    assert_equal 10_000, trend.previous.amount, "the start value stayed while its flows were dropped"
+    assert_equal 10_500, trend.current.amount
+    assert_equal 1, @statement.period_return_unconvertible_count(period: period)
+  end
+
+  test "an account whose start value has no rate is left out of both legs" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current)
+    usd = create_investment_account(balance: 10_500)
+    switched = create_investment_account(balance: 5000)
+    usd.balances.create!(date: period.date_range.begin - 1.day, balance: 10_000,
+                         currency: "USD", start_non_cash_balance: 10_000, net_market_flows: 0)
+    usd.balances.create!(date: period.date_range.end, balance: 10_500,
+                         currency: "USD", start_non_cash_balance: 10_000, net_market_flows: 500)
+    switched.balances.create!(date: period.date_range.begin - 1.day, balance: 4000,
+                              currency: "EUR", start_non_cash_balance: 4000, net_market_flows: 0)
+    switched.balances.create!(date: period.date_range.end, balance: 4000,
+                              currency: "USD", start_non_cash_balance: 4000, net_market_flows: 300)
+
+    trend = @statement.period_return_trend(period: period)
+
+    assert_equal 10_000, trend.previous.amount
+    assert_equal 10_500, trend.current.amount, "the flows stayed while their start value was dropped"
+    assert_equal 1, @statement.period_return_unconvertible_count(period: period)
+  end
+
+  test "an account whose currency has no rate at all is counted as left out" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current)
+    usd = create_investment_account(balance: 10_500)
+    eur = create_investment_account(balance: 5000, currency: "EUR")
+    [ [ usd, "USD" ], [ eur, "EUR" ] ].each do |account, currency|
+      account.balances.create!(date: period.date_range.begin - 1.day, balance: 10_000,
+                               currency: currency, start_non_cash_balance: 10_000, net_market_flows: 0)
+      account.balances.create!(date: period.date_range.end, balance: 10_500,
+                               currency: currency, start_non_cash_balance: 10_000, net_market_flows: 500)
+    end
+    # A rate from EUR to another currency does not convert it into USD.
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "AUD", date: period.date_range.begin, rate: 9)
+
+    trend = @statement.period_return_trend(period: period)
+
+    assert_equal 10_000, trend.previous.amount
+    assert_equal 10_500, trend.current.amount
+    assert_equal 1, @statement.period_return_unconvertible_count(period: period)
+  end
+
+  test "an account whose currency has a rate is converted and not counted" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current)
+    eur = create_investment_account(balance: 5000, currency: "EUR")
+    eur.balances.create!(date: period.date_range.begin - 1.day, balance: 1000,
+                         currency: "EUR", start_non_cash_balance: 1000, net_market_flows: 0)
+    eur.balances.create!(date: period.date_range.end, balance: 1100,
+                         currency: "EUR", start_non_cash_balance: 1000, net_market_flows: 100)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: period.date_range.begin - 30, rate: 2)
+
+    trend = @statement.period_return_trend(period: period)
+
+    assert trend, "the account was left out although its currency has a rate"
+    assert_equal 2000, trend.previous.amount
+    assert_equal 2200, trend.current.amount
+    assert_equal 0, @statement.period_return_unconvertible_count(period: period)
+  end
+
+  # Only the rows the two legs read decide it: an older row in a currency
+  # with no rate changes nothing in this period's figure.
+  test "an unconvertible row before the start value does not leave the account out" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current)
+    account = create_investment_account(balance: 10_500)
+    account.balances.create!(date: period.date_range.begin - 60.days, balance: 3000,
+                             currency: "EUR", start_non_cash_balance: 3000, net_market_flows: 0)
+    account.balances.create!(date: period.date_range.begin - 1.day, balance: 10_000,
+                             currency: "USD", start_non_cash_balance: 10_000, net_market_flows: 0)
+    account.balances.create!(date: period.date_range.end, balance: 10_500,
+                             currency: "USD", start_non_cash_balance: 10_000, net_market_flows: 500)
+
+    trend = @statement.period_return_trend(period: period)
+
+    assert trend, "the account was left out for a row neither leg reads"
+    assert_equal 10_000, trend.previous.amount
+    assert_equal 10_500, trend.current.amount
+    assert_equal 0, @statement.period_return_unconvertible_count(period: period)
+  end
+
   test "period_return_trend returns nil when no balance data in period" do
     period = Period.custom(start_date: 10.years.ago.to_date, end_date: 9.years.ago.to_date)
     assert_nil @statement.period_return_trend(period: period)
@@ -501,6 +605,520 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       net_market_flows: 200
     )
     assert_nil @statement.period_return_trend(period: period)
+  end
+
+  # A held for years; B's history starts on 10 March with positions it already
+  # held, which its first row books as 5,000 of market. They arrived, so the
+  # period return is A's 200 and B's later 100, not 5,300.
+  test "period_return_trend does not count an arriving account's opening positions as a return" do
+    _held, arriving = opening_positions_accounts
+
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 5_000, currency: "USD", net_market_flows: 5_000)
+    arriving.balances.create!(date: Date.new(2026, 3, 28), balance: 5_100, currency: "USD",
+                              start_non_cash_balance: 5_000, net_market_flows: 100)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_000, trend.previous.amount
+    assert_equal 10_300, trend.current.amount
+  end
+
+  # B opens holding 500 units it did not buy that day, buys 1 at 100 and closes
+  # at 110: 501 x 110 = 55,110, booked as 55,010 of market. The 500 held at the
+  # open arrived; the bought unit's 10 is a return.
+  test "period_return_trend keeps the gain on units bought beside an arriving account's opening positions" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: 1, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 501, price: 110,
+                              amount: 55_110, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 55_110, currency: "USD",
+                              start_cash_balance: 100, cash_outflows: 100, non_cash_inflows: 100,
+                              net_market_flows: 55_010)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_210, trend.current.amount
+  end
+
+  # B opens holding 10 units, sells 4 at 100 and closes at 100: 600 held and
+  # 400 sold, booked as 1,000 of market. All 10 were held at the open.
+  test "period_return_trend does not count an arriving account's opening positions as a return beside a sale" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -4, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 6, price: 100,
+                              amount: 600, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_000, currency: "USD",
+                              cash_inflows: 400, non_cash_outflows: 400, net_market_flows: 1_000)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_200, trend.current.amount
+  end
+
+  # A sale of a whole opening position leaves no holdings row, so the sold
+  # units are valued at the trade's own price: 10 held, all sold at 100.
+  test "period_return_trend does not count the sale of a whole opening position as a return" do
+    _held, arriving = opening_positions_accounts
+    create_portfolio_trade(account: arriving, qty: -10, price: 100, date: Date.new(2026, 3, 10))
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_000, currency: "USD",
+                              cash_inflows: 1_000, non_cash_outflows: 1_000, net_market_flows: 1_000)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_200, trend.current.amount
+  end
+
+  # A buy with no holdings row is in neither the close's holdings nor the
+  # traded units: the 500 held at the open arrive whole, and the unpriced
+  # unit's 100 is the balance's loss.
+  test "period_return_trend leaves the opening positions whole beside a buy with no holdings row" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, qty: 1, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 500, price: 110,
+                              amount: 55_000, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 55_000, currency: "USD",
+                              start_cash_balance: 100, cash_outflows: 100, non_cash_inflows: 100,
+                              net_market_flows: 54_900)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_100, trend.current.amount
+  end
+
+  # A round trip with no holdings row left: nothing was held at the open, so
+  # the 100 it made is a return.
+  test "period_return_trend counts a round trip with no holdings row on a first row as a return" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: 10, price: 100, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -10, price: 110, date: Date.new(2026, 3, 10))
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_100, currency: "USD",
+                              start_cash_balance: 1_000, cash_inflows: 1_100, cash_outflows: 1_000,
+                              non_cash_inflows: 1_000, non_cash_outflows: 1_100, net_market_flows: 100)
+
+    assert_equal 10_300, @statement.period_return_trend(period: opening_positions_period).current.amount
+  end
+
+  # 10 held at the open, 5 bought at 100, all 15 sold at 110: the 10 held
+  # arrive at the sale price, and the bought units' 50 is a return.
+  test "period_return_trend opens only the net units sold with no holdings row on a first row" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: 5, price: 100, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -15, price: 110, date: Date.new(2026, 3, 10))
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_650, currency: "USD",
+                              start_cash_balance: 500, cash_inflows: 1_650, cash_outflows: 500,
+                              non_cash_inflows: 500, non_cash_outflows: 1_650, net_market_flows: 1_150)
+
+    assert_equal 10_250, @statement.period_return_trend(period: opening_positions_period).current.amount
+  end
+
+  # More bought than sold with no holdings row: nothing was sold on net, so
+  # nothing opens and the balance's -450 stands.
+  test "period_return_trend opens nothing for a sale beside a larger buy with no holdings row" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: 10, price: 100, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 550, currency: "USD",
+                              start_cash_balance: 1_000, cash_inflows: 550, cash_outflows: 1_000,
+                              non_cash_inflows: 1_000, non_cash_outflows: 550, net_market_flows: -450)
+
+    assert_equal 9_750, @statement.period_return_trend(period: opening_positions_period).current.amount
+  end
+
+  # A sale nets only against its own security: the 10 held and sold arrive
+  # beside another security's buy with no holdings row, whose 1,000 is a loss.
+  test "period_return_trend nets a sale with no holdings row against its own security only" do
+    _held, arriving = opening_positions_accounts
+    create_portfolio_trade(account: arriving, qty: -10, price: 100, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, qty: 10, price: 100, date: Date.new(2026, 3, 10))
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_000, currency: "USD",
+                              start_cash_balance: 1_000, cash_inflows: 1_000, cash_outflows: 1_000,
+                              non_cash_inflows: 1_000, non_cash_outflows: 1_000, net_market_flows: 0)
+
+    assert_equal 9_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+  end
+
+  # A sale with no holdings row is valued in its own currency at the rate the
+  # trade carries, as the balance converted it, so a currency with no stored
+  # rate does not leave the account out.
+  test "period_return_trend values a sale with no holdings row at the trade's own exchange rate" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    arriving.entries.create!(
+      name: "Sell", date: Date.new(2026, 3, 10), amount: -1_000, currency: "EUR",
+      entryable: Trade.new(security: security, qty: -10, price: 100, currency: "EUR",
+                           investment_activity_label: "Sell", extra: { "exchange_rate" => 2 })
+    )
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 2_000, currency: "USD",
+                              cash_inflows: 2_000, non_cash_outflows: 2_000, net_market_flows: 2_000)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+    assert_equal 10_200, trend.current.amount
+  end
+
+  # A rate stored on a trade in the account's own currency is not applied.
+  test "period_return_trend ignores an exchange rate on a sale in the account's currency" do
+    _held, arriving = opening_positions_accounts
+    arriving.entries.create!(
+      name: "Sell", date: Date.new(2026, 3, 10), amount: -1_000, currency: "USD",
+      entryable: Trade.new(security: create_portfolio_security, qty: -10, price: 100, currency: "USD",
+                           investment_activity_label: "Sell", extra: { "exchange_rate" => 2 })
+    )
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_000, currency: "USD",
+                              cash_inflows: 1_000, non_cash_outflows: 1_000, net_market_flows: 1_000)
+
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+  end
+
+  # A stored rate that is not positive is not used, so the sale needs a rate
+  # from the table like any other.
+  test "period_return_trend does not apply a non-positive exchange rate on a sale" do
+    _held, arriving = opening_positions_accounts
+    entry = arriving.entries.create!(
+      name: "Sell", date: Date.new(2026, 3, 10), amount: -1_000, currency: "EUR",
+      entryable: Trade.new(security: create_portfolio_security, qty: -10, price: 100, currency: "EUR",
+                           investment_activity_label: "Sell")
+    )
+    entry.entryable.update_column(:extra, { "exchange_rate" => 0 })
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
+
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # A sale with no holdings row converts from the entry's currency, as the
+  # balance converted it, even where an edit left the trade's currency behind.
+  test "period_return_trend converts a sale with no holdings row from the entry's currency" do
+    _held, arriving = opening_positions_accounts
+    arriving.entries.create!(
+      name: "Sell", date: Date.new(2026, 3, 10), amount: -1_000, currency: "EUR",
+      entryable: Trade.new(security: create_portfolio_security, qty: -10, price: 100, currency: "USD",
+                           investment_activity_label: "Sell")
+    )
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
+
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # The two readers of a first-row sale with no holdings row decide alike
+  # whether it converts: Portfolio::DailyReturns marks the opening's
+  # contribution short, and period_return_trend leaves the account out.
+  test "period_return_trend and the daily returns agree on whether a sale with no holdings row converts" do
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.new(2026, 3, 1), rate: 3)
+    cases = {
+      "entry EUR, trade USD, no rate" => [ { entry: "EUR", trade: "USD", rate: nil, table: false }, true ],
+      "a stored rate written as the string 2" => [ { entry: "EUR", trade: "EUR", rate: "2", table: false }, false ],
+      "a stored rate of 0 beside a table rate" => [ { entry: "EUR", trade: "EUR", rate: 0, table: true }, true ]
+    }
+
+    cases.each do |name, (shape, unconvertible)|
+      ExchangeRate.where(from_currency: "EUR", to_currency: "USD").delete_all unless shape[:table]
+      ExchangeRate.find_or_create_by!(from_currency: "EUR", to_currency: "USD", date: Date.new(2026, 3, 1)) { |r| r.rate = 3 } if shape[:table]
+      account = create_investment_account(balance: 0)
+      entry = account.entries.create!(
+        name: "Sell", date: Date.new(2026, 3, 10), amount: -1_000, currency: shape[:entry],
+        entryable: Trade.new(security: create_portfolio_security, qty: -10, price: 100, currency: shape[:trade],
+                             investment_activity_label: "Sell")
+      )
+      entry.entryable.update_column(:extra, { "exchange_rate" => shape[:rate] }) unless shape[:rate].nil?
+      account.balances.create!(date: Date.new(2026, 3, 10), balance: 2_000, currency: "USD",
+                               cash_inflows: 2_000, non_cash_outflows: 2_000, net_market_flows: 2_000)
+
+      statement = InvestmentStatement.new(@family, user: nil)
+      left_out = statement.send(:period_return_unconvertible_account_ids, opening_positions_period).include?(account.id)
+      daily = Portfolio::DailyReturns.new(account_ids: [ account.id ], currency: "USD", period: opening_positions_period)
+      short = daily.rows.find { |row| row.date == Date.new(2026, 3, 10) }.contribution_rate_missing
+
+      assert_equal unconvertible, left_out, "period_return_trend, #{name}"
+      assert_equal unconvertible, short, "daily returns, #{name}"
+      account.destroy!
+    end
+  end
+
+  # A first-row sale with no holdings row or stored rate converts at a table
+  # rate the balance could have used: on its date or up to
+  # NEAREST_RATE_LOOKBACK_DAYS before, never later. Outside that the balance
+  # dropped it, so both readers leave the opening unknown.
+  test "period_return_trend and the daily returns convert a sale with no holdings row within the lookback only" do
+    cases = {
+      "a rate 3 days before" => [ Date.new(2026, 3, 7), false ],
+      "a rate 10 days before" => [ Date.new(2026, 2, 28), true ],
+      "a rate only after" => [ Date.new(2026, 3, 12), true ]
+    }
+
+    cases.each do |name, (rate_date, unconvertible)|
+      ExchangeRate.where(from_currency: "EUR", to_currency: "USD").delete_all
+      ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: rate_date, rate: 2)
+      account = create_investment_account(balance: 0)
+      account.entries.create!(
+        name: "Sell", date: Date.new(2026, 3, 10), amount: -1_000, currency: "EUR",
+        entryable: Trade.new(security: create_portfolio_security, qty: -10, price: 100, currency: "EUR",
+                             investment_activity_label: "Sell")
+      )
+      account.balances.create!(date: Date.new(2026, 3, 10), balance: 2_000, currency: "USD",
+                               cash_inflows: 2_000, non_cash_outflows: 2_000, net_market_flows: 2_000)
+
+      statement = InvestmentStatement.new(@family, user: nil)
+      left_out = statement.send(:period_return_unconvertible_account_ids, opening_positions_period).include?(account.id)
+      daily = Portfolio::DailyReturns.new(account_ids: [ account.id ], currency: "USD", period: opening_positions_period)
+      short = daily.rows.find { |row| row.date == Date.new(2026, 3, 10) }.contribution_rate_missing
+
+      assert_equal unconvertible, left_out, "period_return_trend, #{name}"
+      assert_equal unconvertible, short, "daily returns, #{name}"
+      account.destroy!
+    end
+  end
+
+  # A unit priced at zero is worth nothing at any rate.
+  test "period_return_trend keeps an account whose first-row traded units are worth nothing" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: 5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 5, price: 0,
+                              amount: 0, currency: "EUR")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
+
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unpriced_count(period: opening_positions_period)
+  end
+
+  # B opens holding 10 units, sells 5 at 110 and journals 5 out at price 0,
+  # leaving the row Holding::ForwardCalculator writes when the journal's zero
+  # is the day's only price: qty 0 at 0. What B opened holding is unknown, so
+  # B is left out and counted, and A's 200 stands alone.
+  test "period_return_trend leaves out an account whose first row journals out units at a zero-priced holding" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 0, amount: 0, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 550, currency: "USD",
+                              cash_inflows: 550, non_cash_outflows: 550, net_market_flows: 550)
+
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+    assert_equal 1, @statement.period_return_unpriced_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # As above with no holdings row left, beside a buy of another security that
+  # gains 50. B is left out, so its 50 is not counted and A's 200 stands alone.
+  test "period_return_trend leaves out an account whose first row journals out unpriced units with no holdings row" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    bought = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: bought, qty: 10, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: bought, date: Date.new(2026, 3, 10), qty: 10, price: 105, amount: 1_050, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_600, currency: "USD",
+                              start_cash_balance: 1_000, cash_inflows: 550, cash_outflows: 1_000,
+                              non_cash_inflows: 1_000, non_cash_outflows: 550, net_market_flows: 600)
+
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+    assert_equal 1, @statement.period_return_unpriced_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # A journal out priced on the trade, on a holdings row priced at 0: the row's
+  # zero values it, not the trade's price, so what B opened holding is unknown.
+  test "period_return_trend leaves out an account whose first row journals out priced units at a zero-priced holding" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    arriving.entries.create!(
+      name: "Journal", date: Date.new(2026, 3, 10), amount: 0, currency: "USD",
+      entryable: Trade.new(security: security, qty: -5, price: 110, currency: "USD", investment_activity_label: "Transfer")
+    )
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 0, amount: 0, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 550, currency: "USD",
+                              cash_inflows: 550, non_cash_outflows: 550, net_market_flows: 550)
+
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+    assert_equal 1, @statement.period_return_unpriced_count(period: opening_positions_period)
+  end
+
+  # An account left out for want of a rate is counted there only, so the hint
+  # names it once even when its opening is unknown as well.
+  test "period_return_unpriced_count leaves out an account already counted as unconvertible" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    priced_in_euros = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 0, amount: 0, currency: "USD")
+    create_portfolio_trade(account: arriving, security: priced_in_euros, qty: 1, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: priced_in_euros, date: Date.new(2026, 3, 10), qty: 1, price: 110,
+                              amount: 110, currency: "EUR")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 660, currency: "USD",
+                              start_cash_balance: 100, cash_inflows: 550, cash_outflows: 100,
+                              non_cash_inflows: 100, non_cash_outflows: 550, net_market_flows: 560)
+
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unpriced_count(period: opening_positions_period)
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+  end
+
+  # Each shape a journal out on a first row can take that leaves what opened
+  # known: priced by its holdings row, priced on the trade, beside a larger
+  # buy, a journal in, and a zero-priced sale that is no journal.
+  test "period_return_trend keeps an account whose first-row journal out is valued or nets to a buy" do
+    cases = {
+      "priced by its holdings row" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+        account.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 110, amount: 0, currency: "USD")
+      },
+      "priced on the trade" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+        account.entries.create!(
+          name: "Journal", date: Date.new(2026, 3, 10), amount: 0, currency: "USD",
+          entryable: Trade.new(security: security, qty: -5, price: 110, currency: "USD", investment_activity_label: "Transfer")
+        )
+      },
+      "beside a larger buy" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: 10, price: 100, date: Date.new(2026, 3, 10))
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+      },
+      "a journal in at a zero-priced holding" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: 5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+        account.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 5, price: 0, amount: 0, currency: "USD")
+      },
+      "a zero-priced sale" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 0, date: Date.new(2026, 3, 10))
+      }
+    }
+
+    cases.each do |name, build|
+      account = create_investment_account(balance: 0)
+      build.call(account, create_portfolio_security)
+      account.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
+
+      statement = InvestmentStatement.new(@family, user: nil)
+
+      assert_equal 0, statement.period_return_unpriced_count(period: opening_positions_period), name
+      account.destroy!
+    end
+  end
+
+  # The two readers of a first-row journal out at price 0 decide alike whether
+  # what opened is known: Portfolio::DailyReturns marks the opening's
+  # contribution incomplete, and period_return_trend leaves the account out.
+  # The journal is internal, so DailyReturns has no other reason to flag it.
+  test "period_return_trend and the daily returns agree on whether a zero-priced journal out leaves an opening unknown" do
+    cases = {
+      "no holdings row" => [ nil, -5, 0, true ],
+      "a holdings row at price 0" => [ 0, -5, 0, true ],
+      "a holdings row at price 110" => [ 110, -5, 0, false ],
+      "net units bought" => [ nil, 10, 0, false ],
+      "a buy netting the journal to zero" => [ nil, 5, 0, false ],
+      "priced on the trade with no holdings row" => [ nil, -5, 110, false ],
+      "priced on the trade, a holdings row at price 0" => [ 0, -5, 110, true ],
+      # Not a journal: a Transfer-labelled trade carrying cash, and one moving no units.
+      "a holdings row at price 0, the transfer carrying cash" => [ 0, -5, 0, false, -550 ],
+      "a holdings row at price 0, the transfer moving no units" => [ 0, -5, 0, false, 0, 0 ]
+    }
+
+    cases.each do |name, (holding_price, other_qty, journal_price, unknown, journal_amount, journal_qty)|
+      security = create_portfolio_security
+      arriving = create_investment_account(balance: 0)
+      held = create_investment_account(balance: 1_550)
+      held.balances.create!(date: Date.new(2026, 2, 28), balance: 1_000, currency: "USD", start_non_cash_balance: 1_000)
+      held.balances.create!(date: Date.new(2026, 3, 10), balance: 1_550, currency: "USD",
+                            start_non_cash_balance: 1_000, net_market_flows: 550)
+      create_portfolio_trade(account: held, security: security, qty: 5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+      held.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 5, price: 110, amount: 550, currency: "USD")
+
+      create_portfolio_trade(account: arriving, security: security, qty: other_qty, price: 110, date: Date.new(2026, 3, 10))
+      arriving.entries.create!(
+        name: "Journal", date: Date.new(2026, 3, 10), amount: journal_amount || 0, currency: "USD",
+        entryable: Trade.new(security: security, qty: journal_qty || -5, price: journal_price, currency: "USD", investment_activity_label: "Transfer")
+      )
+      unless holding_price.nil?
+        arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: holding_price,
+                                  amount: 0, currency: "USD")
+      end
+      arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
+
+      statement = InvestmentStatement.new(@family, user: nil)
+      left_out = statement.period_return_unpriced_count(period: opening_positions_period) == 1
+      daily = Portfolio::DailyReturns.new(account_ids: [ arriving.id, held.id ], currency: "USD", period: opening_positions_period)
+      short = daily.rows.find { |row| row.date == Date.new(2026, 3, 10) }.contribution_journal_unpriced
+
+      assert_equal unknown, left_out, "period_return_trend, #{name}"
+      assert_equal unknown, short, "daily returns, #{name}"
+      arriving.destroy!
+      held.destroy!
+    end
+  end
+
+  # The traded units are priced in the holding's currency; with no rate from
+  # it into the account's, the account is left out and counted, as one whose
+  # balances have no rate is.
+  test "period_return_trend leaves out an account whose first-row traded units have no rate" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: 1, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 501, price: 110,
+                              amount: 55_110, currency: "EUR")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 55_110, currency: "USD",
+                              start_cash_balance: 100, cash_outflows: 100, non_cash_inflows: 100,
+                              net_market_flows: 55_010)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_200, trend.current.amount
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # Only a first row's traded units are read, so a later trade priced in a
+  # currency with no rate leaves the account in.
+  test "period_return_trend keeps an account whose later traded units have no rate" do
+    held, _arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: held, security: security, qty: 1, price: 100, date: Date.new(2026, 3, 28))
+    held.holdings.create!(security: security, date: Date.new(2026, 3, 28), qty: 1, price: 100,
+                          amount: 100, currency: "EUR")
+
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  test "period_return_trend keeps a first row's market move on positions it opened holding" do
+    _held, arriving = opening_positions_accounts
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_050, currency: "USD",
+                              start_non_cash_balance: 1_000, net_market_flows: 50)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_250, trend.current.amount
+  end
+
+  # Only an account's first row is read for opening positions.
+  test "period_return_trend counts a later row opening with nothing held" do
+    _held, arriving = opening_positions_accounts
+    arriving.balances.create!(date: Date.new(2026, 3, 5), balance: 0, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 40, currency: "USD", net_market_flows: 40)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_240, trend.current.amount
+  end
+
+  # Opening positions are read from the account's own currency, as the daily
+  # returns read them; a row left in an earlier currency keeps its market move.
+  test "period_return_trend counts a first row in a currency other than the account's" do
+    _held, arriving = opening_positions_accounts
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 40, currency: "EUR", net_market_flows: 40)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.new(2026, 3, 1), rate: 2)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_280, trend.current.amount
   end
 
   test "period_return_trend returns Trend with correct absolute and percent return" do
@@ -1361,6 +1979,99 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     account_queries = queries.grep(/FROM "accounts"/)
     assert_equal 1, account_queries.size,
       "the investment_accounts lookup backing current_holdings should only run once, even for the empty case"
+  end
+
+  # A family whose month starts on the 15th: on 20 March its month runs from
+  # 15 March, not 1 March. The two portfolio entry points must default to that
+  # month, as the period picker does.
+  test "performance and return_scopes default to the family's custom month" do
+    @family.update!(month_start_day: 15)
+    account = create_investment_account(balance: 1000)
+
+    travel_to Date.new(2026, 3, 20) do
+      expected = Period.current_month_for(@family)
+      assert_equal Date.new(2026, 3, 15), expected.start_date, "the fixture must use a custom month, or this proves nothing"
+
+      assert_equal expected.start_date, @statement.performance.period.start_date
+      assert_equal expected.start_date, @statement.return_scopes.fetch(account.id).period.start_date
+    end
+  end
+
+  # Documented as keyed by account id; callers look scopes up by id.
+  test "return_scopes is keyed by account id" do
+    account = create_investment_account(balance: 1000)
+
+    scopes = @statement.return_scopes(period: Period.last_30_days)
+
+    assert_equal [ account.id ], scopes.keys
+    assert_instance_of Portfolio::ReturnScope, scopes.fetch(account.id)
+  end
+
+  # The per-account scopes must be resolved over the same days as the
+  # aggregate, which stops reading a disabled account at its cut-off. Without
+  # the cut-off the scope would count the rows after it too.
+  test "return_scopes counts a disabled account's balance days only up to its cut-off" do
+    account = create_investment_account(balance: 1000)
+    (1..6).each { |days_ago| create_balance(account, date: days_ago.days.ago.to_date, amount: 1000) }
+    account.update!(status: "disabled", disabled_at: 3.days.ago)
+    period = Period.last_30_days
+    cutoff = 4.days.ago.to_date
+
+    uncut = Portfolio::ReturnScope.new(account: account, period: period).balance_days
+    scope = @statement.return_scopes(period: period).fetch(account.id)
+
+    assert_equal 6, uncut, "the fixture must hold rows on both sides of the cut-off"
+    assert_equal account.balances.where(date: period.start_date..cutoff).count, scope.balance_days
+    assert_operator scope.balance_days, :<, uncut
+  end
+
+  # The aggregate return reads the same cut-off: a disabled account's value
+  # after its cut-off date is not part of the series the return chains, and
+  # its value up to that date still is.
+  test "performance reads a disabled account up to its cut-off and no further" do
+    account = create_investment_account(balance: 1000)
+    (1..6).each { |days_ago| create_balance(account, date: days_ago.days.ago.to_date, amount: 1000) }
+    account.update!(status: "disabled", disabled_at: 3.days.ago)
+    period = Period.custom(start_date: 6.days.ago.to_date, end_date: 1.day.ago.to_date)
+    cutoff = 4.days.ago.to_date
+    value = ->(performance, after:) { performance.daily_returns.rows.select { |row| (row.date > cutoff) == after }.sum(&:value_close) }
+
+    uncut = Portfolio::Performance.new(family: @family, account_ids: [ account.id ], period: period)
+    performance = @statement.performance(period: period)
+
+    assert_operator value.call(uncut, after: true), :>, 0, "the fixture must hold value after the cut-off"
+    assert_equal 0, value.call(performance, after: true)
+    assert_equal value.call(uncut, after: false), value.call(performance, after: false)
+    assert_operator value.call(performance, after: false), :>, 0
+  end
+
+  # A disabled account keeps the sales it made before its cut-off, and only
+  # those, as #return_scopes keeps its balance days.
+  test "realized_gains counts a disabled account's sales only up to its cut-off" do
+    account = create_investment_account(balance: 1000)
+    security = create_portfolio_security
+    [ 10, 2 ].each do |days_ago|
+      date = days_ago.days.ago.to_date
+      account.holdings.create!(security: security, date: date, qty: 5, price: 150, amount: 750, currency: "USD", cost_basis: 100)
+      create_portfolio_trade(account: account, security: security, qty: -2, price: 150, date: date, label: "Sell")
+    end
+    account.update!(status: "disabled", disabled_at: 5.days.ago)
+    period = Period.last_30_days
+
+    uncut = Portfolio::RealizedGains.new(accounts: [ account ], period: period, currency: @family.currency)
+    realized = @statement.realized_gains(period: period)
+
+    assert_equal 2, uncut.trade_count, "the fixture must hold sales on both sides of the cut-off"
+    assert_equal 1, realized.trade_count
+    assert_equal 100, realized.net
+  end
+
+  test "realized_gains defaults to the family's custom month" do
+    @family.update!(month_start_day: 15)
+
+    travel_to Date.new(2026, 3, 20) do
+      assert_equal Date.new(2026, 3, 15), @statement.realized_gains.period.start_date
+    end
   end
 
   test "value_series sums the per-account balance series on every date of the period" do
@@ -2756,6 +3467,218 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal %w[CCC BBB AAA], @statement.holdings_table_rows(sort: "name", dir: "sideways").map(&:ticker), "an unknown dir keeps a valid sort"
   end
 
+  test "holdings_table_rows lists a position with no exchange rate, without a family value or weight" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    usd = create_investment_account(balance: 1000, currency: "USD")
+    gbp = create_investment_account(balance: 500, currency: "GBP")
+    aapl = Security.create!(ticker: "AAPL", name: "Apple")
+    vod = Security.create!(ticker: "VOD", name: "Vodafone")
+    short = Security.create!(ticker: "SHRT", name: "Short")
+    Holding.create!(account: usd, security: aapl, date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+    Holding.create!(account: gbp, security: vod, date: Date.current, qty: 10, price: 50, amount: 500, currency: "GBP", cost_basis: 40, cost_basis_locked: true)
+    Holding.create!(account: gbp, security: vod, date: 1.day.ago.to_date, qty: 10, price: 45, amount: 450, currency: "GBP")
+    Holding.new(account: gbp, security: short, date: Date.current, qty: 2, price: 50, amount: -100, currency: "GBP").save!(validate: false)
+
+    rows = @statement.holdings_table_rows
+
+    assert_equal [ [ "AAPL", 1000, 100.0 ], [ "VOD", nil, nil ] ], rows.map { |r| [ r.ticker, r.amount&.amount, r.weight ] },
+      "the position is listed, left out of the denominator, and the negative row stays out"
+    vod_row = rows.last
+    assert_equal [ 10, Money.new(40, "GBP"), nil, nil, 1, false ],
+      [ vod_row.qty, vod_row.avg_cost, vod_row.unrealized, vod_row.day_change, vod_row.unvalued_positions, vod_row.missing_cost_basis ],
+      "the cost is still known, in the position's own currency"
+    %w[value weight].each do |sort|
+      assert_equal %w[AAPL VOD], @statement.holdings_table_rows(sort: sort, dir: "asc").map(&:ticker), "#{sort}: the row without one goes last"
+    end
+    assert_equal %w[AAPL], @statement.top_holdings(limit: 1).map(&:ticker), "ranked after every valued position"
+  end
+
+  # AAPL is held in USD and in an unrated GBP account. Valued at its USD
+  # position, it weighs the same as MSFT.
+  test "a security held partly in a currency with no rate is valued at its rated positions" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    usd = create_investment_account(balance: 2000, currency: "USD")
+    gbp = create_investment_account(balance: 500, currency: "GBP")
+    aapl = Security.create!(ticker: "AAPL", name: "Apple")
+    msft = Security.create!(ticker: "MSFT", name: "Microsoft")
+    Holding.create!(account: usd, security: aapl, date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD", cost_basis: 100, cost_basis_locked: true)
+    Holding.create!(account: usd, security: msft, date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+    Holding.create!(account: gbp, security: aapl, date: Date.current, qty: 5, price: 100, amount: 500, currency: "GBP", cost_basis: 80, cost_basis_locked: true)
+
+    assert_equal [ [ "AAPL", 1000, 50.0, 1 ], [ "MSFT", 1000, 50.0, 0 ] ],
+      @statement.top_holdings.map { |h| [ h.ticker, h.amount.amount, h.weight, h.unvalued_positions ] }.sort
+    row = @statement.holdings_table_rows.find { |r| r.ticker == "AAPL" }
+    assert_equal [ 1, 10, nil, false, 1000, 500 ],
+      [ row.unvalued_positions, row.qty, row.avg_cost, row.missing_cost_basis, row.unrealized.current.amount, row.unrealized.previous.amount ],
+      "the costs are in two currencies that do not convert, so no average; the return covers the USD position"
+  end
+
+  # A zero amount on a held position is usually a missing price.
+  test "a position with no value is left out of the return, here and in the same security elsewhere" do
+    a = create_investment_account(balance: 0, currency: "USD")
+    b = create_investment_account(balance: 1000, currency: "USD")
+    aapl = Security.create!(ticker: "AAPL", name: "Apple")
+    zero = Security.create!(ticker: "ZERO", name: "Unpriced")
+    Holding.create!(account: a, security: aapl, date: Date.current, qty: 10, price: 0, amount: 0, currency: "USD", cost_basis: 100, cost_basis_locked: true)
+    Holding.create!(account: b, security: aapl, date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD", cost_basis: 150, cost_basis_locked: true)
+    Holding.create!(account: a, security: zero, date: Date.current, qty: 10, price: 0, amount: 0, currency: "USD", cost_basis: 100, cost_basis_locked: true)
+
+    rows = @statement.holdings_table_rows.to_h { |r| [ r.ticker, r ] }
+    assert_equal [ 1000, 750 ], [ rows["AAPL"].unrealized.current.amount, rows["AAPL"].unrealized.previous.amount ]
+    assert_nil rows["ZERO"].unrealized
+    trends = @statement.top_holdings.to_h { |h| [ h.ticker, h.trend ] }
+    assert_equal [ 1000, 750 ], [ trends["AAPL"].current.amount, trends["AAPL"].previous.amount ]
+    assert_nil trends["ZERO"]
+  end
+
+  test "a corrupt negative row with no rate leaves its account's cash" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = create_investment_account(balance: 1500, currency: "USD")
+    provider = synced_provider_for(account)
+    Holding.create!(account: account, account_provider: provider, security: Security.create!(ticker: "AAPL", name: "Apple"), date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+    Holding.new(account: account, account_provider: provider, security: Security.create!(ticker: "BAD", name: "Bad"), date: Date.current, qty: 1, price: -5, amount: -5, currency: "GBP").save!(validate: false)
+
+    assert_equal [ [ "AAPL", 1000 ], [ "CASH", 500 ] ], @statement.allocation.map { |h| [ h.ticker, h.amount.amount ] }
+  end
+
+  test "a day change is partial only against the positions that have a price" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    usd = create_investment_account(balance: 1000, currency: "USD")
+    gbp = create_investment_account(balance: 500, currency: "GBP")
+    aapl = Security.create!(ticker: "AAPL", name: "Apple")
+    Holding.create!(account: usd, security: aapl, date: 1.day.ago.to_date, qty: 5, price: 190, amount: 950, currency: "USD")
+    Holding.create!(account: usd, security: aapl, date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+    Holding.create!(account: gbp, security: aapl, date: Date.current, qty: 5, price: 100, amount: 500, currency: "GBP")
+
+    row = @statement.holdings_table_rows.first
+    assert_equal 1, row.day_change_positions
+    assert_not row.day_change_partial?
+  end
+
+  # A USD account's balance holds a GBP position with no rate. Its residual
+  # would list that position again as cash beside its own unvalued row.
+  test "an account holding a position with no rate has no cash row" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = create_investment_account(balance: 1500, currency: "USD")
+    provider = synced_provider_for(account)
+    Holding.create!(account: account, account_provider: provider, security: Security.create!(ticker: "AAPL", name: "Apple"), date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+    Holding.create!(account: account, account_provider: provider, security: Security.create!(ticker: "VOD", name: "Vodafone"), date: Date.current, qty: 10, price: 50, amount: 500, currency: "GBP")
+
+    assert_equal [ [ "AAPL", 1000, 100.0 ], [ "VOD", nil, nil ] ],
+      @statement.allocation.map { |h| [ h.ticker, h.amount&.amount, h.weight ] }
+  end
+
+  test "every allocation grouping and the drill-down sum to the same total when a rate is missing" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    aapl = Security.create!(ticker: "AAPL", name: "Apple")
+    synced = create_investment_account(balance: 1500, currency: "USD")
+    provider = synced_provider_for(synced)
+    Holding.create!(account: synced, account_provider: provider, security: aapl, date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+    Holding.create!(account: synced, account_provider: provider, security: Security.create!(ticker: "VOD", name: "Vodafone"), date: Date.current, qty: 10, price: 50, amount: 500, currency: "GBP")
+    manual = create_investment_account(balance: 800, currency: "USD")
+    Holding.create!(account: manual, security: Security.create!(ticker: "MSFT", name: "Microsoft"), date: Date.current, qty: 5, price: 100, amount: 500, currency: "USD")
+    gbp = create_investment_account(balance: 200, currency: "GBP")
+    Holding.create!(account: gbp, security: aapl, date: Date.current, qty: 2, price: 100, amount: 200, currency: "GBP")
+
+    # AAPL's USD position, MSFT, and the manual account's 300 of cash.
+    expected = 1800
+    InvestmentStatement::ALLOCATION_GROUPINGS.each do |by|
+      assert_equal expected, @statement.allocation_by(by).sum { |s| s.amount.amount }, by
+    end
+    assert_equal expected, @statement.allocation.sum { |h| h.amount&.amount.to_d }
+    @statement.allocation_by("asset_class").each do |segment|
+      assert_equal segment.amount.amount, @statement.allocation_children("asset_class", segment.id).sum { |s| s.amount.amount }, segment.id
+    end
+  end
+
+  test "holdings_table_rows lists a position with a quantity and no value" do
+    account = create_investment_account(balance: 100, currency: "USD")
+    security = Security.create!(ticker: "ZERO", name: "Worthless")
+    Holding.create!(account: account, security: security, date: Date.current, qty: 10, price: 0, amount: 0, currency: "USD")
+
+    assert_equal [ [ "ZERO", 0, 0.0 ] ], @statement.holdings_table_rows.map { |r| [ r.ticker, r.amount.amount, r.weight ] }
+
+    account.update!(balance: 0)
+    assert_equal [ [ "ZERO", 0, nil ] ], InvestmentStatement.new(@family, user: nil).holdings_table_rows.map { |r| [ r.ticker, r.amount.amount, r.weight ] },
+      "with nothing to weigh it against it has no weight"
+  end
+
+  test "top_holdings and allocation list a family's only position when it has no exchange rate" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = create_investment_account(balance: 500, currency: "GBP")
+    vod = Security.create!(ticker: "VOD", name: "Vodafone")
+    Holding.create!(account: account, security: vod, date: Date.current, qty: 10, price: 50, amount: 500, currency: "GBP", cost_basis: 40, cost_basis_locked: true)
+
+    expected = [ [ "VOD", nil, nil, nil ] ]
+    assert_equal expected, @statement.top_holdings.map { |h| [ h.ticker, h.amount, h.weight, h.trend ] }
+    assert_equal expected, @statement.allocation.map { |h| [ h.ticker, h.amount, h.weight, h.trend ] }
+  end
+
+  test "a position with no exchange rate stays out of the allocation segments" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    usd = create_investment_account(balance: 1000, currency: "USD")
+    gbp = create_investment_account(balance: 500, currency: "GBP")
+    Holding.create!(account: usd, security: Security.create!(ticker: "AAPL", name: "Apple"), date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+    Holding.create!(account: gbp, security: Security.create!(ticker: "VOD", name: "Vodafone"), date: Date.current, qty: 10, price: 50, amount: 500, currency: "GBP")
+
+    assert_equal [ [ "Apple", 100.0 ] ], @statement.allocation_by(:security).map { |s| [ s.name, s.weight ] }
+    assert_equal [ [ "USD", 100.0 ] ], @statement.allocation_by(:currency).map { |s| [ s.name, s.weight ] }
+  end
+
+  # Weight is value over one total, rounded to two places, so two values that
+  # round to the same weight still sort by value.
+  test "holdings_table_rows sorts by weight in value order when weights round equal" do
+    account = create_investment_account(balance: 10_000_000)
+    smaller = Security.create!(ticker: "AAA", name: "Alpha")
+    larger = Security.create!(ticker: "ZZZ", name: "Zeta")
+    Holding.create!(account: account, security: smaller, date: Date.current, qty: 1, price: 1000.10, amount: 1000.10, currency: "USD")
+    Holding.create!(account: account, security: larger, date: Date.current, qty: 1, price: 1000.40, amount: 1000.40, currency: "USD")
+
+    rows = @statement.holdings_table_rows(sort: "weight", dir: "desc")
+
+    assert_equal 1, rows.map(&:weight).uniq.size, "precondition: the weights round to the same figure"
+    # Zeta, the larger value, has the later name, so a name tiebreak would put
+    # it last when descending and first when ascending: value decides both.
+    assert_equal %w[ZZZ AAA], rows.map(&:ticker)
+    assert_equal %w[AAA ZZZ], @statement.holdings_table_rows(sort: "weight", dir: "asc").map(&:ticker)
+  end
+
+  # Names sort with accents and case set aside, so an accented name sits with
+  # its letter, in the Security column and in the tiebreak.
+  test "holdings_table_rows sorts an accented name with its letter" do
+    account = create_investment_account(balance: 10_000)
+    { "ZEB" => "Zebra Corp", "EPA" => "Épargne Fund", "APL" => "apple Inc" }.each do |ticker, name|
+      security = Security.create!(ticker: ticker, name: name)
+      Holding.create!(account: account, security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    end
+
+    assert_equal %w[APL EPA ZEB], @statement.holdings_table_rows(sort: "name", dir: "asc").map(&:ticker)
+    assert_equal %w[APL EPA ZEB], @statement.holdings_table_rows(sort: "value", dir: "desc").map(&:ticker), "equal values tie by name"
+  end
+
+  # A row's positions are listed largest first, in the family's currency.
+  test "holdings_table_rows lists a row's positions by value, largest first" do
+    first = create_investment_account(balance: 10_000)
+    second = create_investment_account(balance: 10_000)
+    security = Security.create!(ticker: "SPLIT", name: "Held twice")
+    # The larger position by value holds fewer units, so ordering by quantity
+    # would list it second.
+    small = Holding.create!(account: first, security: security, date: Date.current, qty: 5, price: 20, amount: 100, currency: "USD")
+    large = Holding.create!(account: second, security: security, date: Date.current, qty: 2, price: 250, amount: 500, currency: "USD")
+    # A euro position: 400 is the smallest raw amount, but 800 in the family's
+    # dollars, so ordering by raw amount would list it last.
+    third = create_investment_account(balance: 10_000, currency: "EUR")
+    euro = Holding.create!(account: third, security: security, date: Date.current, qty: 4, price: 100, amount: 400, currency: "EUR")
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 2)
+
+    [ [ small, euro, large ], [ large, euro, small ] ].each do |order|
+      statement = InvestmentStatement.new(@family, user: nil)
+      statement.stubs(:holdings_with_avg_costs).returns(order)
+      row = statement.holdings_table_rows.find { |r| r.security == security }
+      assert_equal [ euro.id, large.id, small.id ], row.positions.map(&:id)
+    end
+  end
+
   test "holdings_table_rows issues no query per holding" do
     account = create_investment_account(balance: 10_000)
     5.times do |i|
@@ -2878,6 +3801,62 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     # 130 + 210 CAD at 0.5 against 100 + 200 CAD at 0.5
     assert_equal Money.new(235), @statement.day_change.current
     assert_equal Money.new(200), @statement.day_change.previous
+  end
+
+  test "day_change_coverage counts the current holdings day_change sums against all of them" do
+    account = create_investment_account(balance: 1000)
+    covered = Security.create!(ticker: "COV", name: "Covered")
+    uncovered = Security.create!(ticker: "UNCOV", name: "Uncovered")
+    Holding.create!(account: account, security: covered, date: 1.day.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD")
+    Holding.create!(account: account, security: covered, date: Date.current, qty: 1, price: 110, amount: 110, currency: "USD")
+    Holding.create!(account: account, security: uncovered, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+
+    assert_equal [ 1, 2 ], @statement.day_change_coverage
+    assert_equal Money.new(10, "USD"), @statement.day_change.value
+  end
+
+  test "unrealized_missing_cost_basis_count counts non-cash holdings with no cost basis" do
+    account = create_investment_account(balance: 1000)
+    assert_equal 0, @statement.unrealized_missing_cost_basis_count
+
+    Holding.create!(account: account, security: Security.create!(ticker: "KNOWN", name: "Known"), date: Date.current,
+                    qty: 1, price: 10, amount: 10, cost_basis: 8, currency: "USD")
+    Holding.create!(account: account, security: Security.create!(ticker: "NOBASIS", name: "No basis"), date: Date.current,
+                    qty: 1, price: 10, amount: 10, currency: "USD")
+    Holding.create!(account: account, security: Security.create!(ticker: "CASHX", name: "Cash", kind: "cash"), date: Date.current,
+                    qty: 5, price: 1, amount: 5, currency: "USD")
+
+    assert_equal 1, InvestmentStatement.new(@family, user: nil).unrealized_missing_cost_basis_count
+  end
+
+  test "unrealized_gains_trend has no figure when every holding with a cost basis has no rate" do
+    usd = create_investment_account(balance: 1000)
+    Holding.create!(account: usd, security: Security.create!(ticker: "NOBASIS", name: "No basis"), date: Date.current,
+                    qty: 1, price: 10, amount: 10, currency: "USD")
+    yen = create_investment_account(balance: 1200, currency: "JPY")
+    assert_nil ExchangeRate.find_by(from_currency: "JPY", to_currency: "USD"), "the premise: JPY has no rate into USD"
+    Holding.create!(account: yen, security: Security.create!(ticker: "YENX", name: "Yen listed"), date: Date.current,
+                    qty: 1, price: 1_200, amount: 1_200, cost_basis: 1_000, currency: "JPY")
+
+    statement = InvestmentStatement.new(@family, user: nil)
+    assert_equal 1, statement.unrealized_unconvertible_count
+    assert_nil statement.unrealized_gains_trend
+
+    ExchangeRate.create!(from_currency: "JPY", to_currency: "USD", rate: 0.0067, date: Date.current)
+    assert_in_delta 1_200 * 0.0067, InvestmentStatement.new(@family, user: nil).unrealized_gains_trend.current.amount, 0.001
+  end
+
+  test "portfolio_value_unconvertible_count counts accounts whose currency has no rate" do
+    create_investment_account(balance: 1000, currency: "USD")
+    assert_equal 0, @statement.portfolio_value_unconvertible_count
+
+    create_investment_account(balance: 500, currency: "EUR")
+    statement = InvestmentStatement.new(@family, user: nil)
+    assert_equal 1, statement.portfolio_value_unconvertible_count
+    assert_equal 1000, statement.portfolio_value
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", rate: 1.1, date: Date.current)
+    assert_equal 0, InvestmentStatement.new(@family, user: nil).portfolio_value_unconvertible_count
   end
 
   test "holdings table rows with the same figure keep a fixed order in both directions" do
@@ -3269,6 +4248,20 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       )
     end
 
+    def opening_positions_period
+      Period.custom(start_date: Date.new(2026, 3, 1), end_date: Date.new(2026, 3, 28))
+    end
+
+    # A: 10,000 held before the period, 200 of market in it. B: an account with
+    # no row before the period, for the test to give its history.
+    def opening_positions_accounts
+      held = create_investment_account(balance: 10_200)
+      held.balances.create!(date: Date.new(2026, 2, 28), balance: 10_000, currency: "USD", start_non_cash_balance: 10_000)
+      held.balances.create!(date: Date.new(2026, 3, 28), balance: 10_200, currency: "USD",
+                            start_non_cash_balance: 10_000, net_market_flows: 200)
+      [ held, create_investment_account(balance: 0) ]
+    end
+
     def create_investment_account(balance:, cash_balance: 0, currency: "USD")
       @family.accounts.create!(
         name: "Investment #{SecureRandom.hex(3)}",
@@ -3277,6 +4270,11 @@ class InvestmentStatementTest < ActiveSupport::TestCase
         currency: currency,
         accountable: Investment.new
       )
+    end
+
+    def synced_provider_for(account)
+      item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      AccountProvider.create!(account: account, provider: item.coinstats_accounts.create!(name: "Brokerage", currency: account.currency))
     end
 
     # end_balance is a stored virtual column; with no flows, start_non_cash_balance
