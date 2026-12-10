@@ -16,9 +16,11 @@ module ProviderTestHelper
   # so a test has to say which side it means, which is what this is for.
   #
   # Pass `classification:` or `constituents:` false to build the incapable side
-  # of a boundary deliberately.
-  def capable_provider(name = "provider", classification: true, constituents: true)
+  # of a boundary deliberately. Split support is off unless `splits: true`, so
+  # a test that is not about splits never reaches #fetch_security_splits.
+  def capable_provider(name = "provider", classification: true, constituents: true, splits: false)
     provider = mock(name)
+    provider.stubs(:supports_splits?).returns(splits)
     provider.stubs(:supplies_constituents?).returns(constituents)
     provider.stubs(:supplies_classification?).returns(classification)
     provider

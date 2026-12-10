@@ -265,6 +265,46 @@ class Provider::TwelveData < Provider
     end
   end
 
+  def supports_splits?
+    true
+  end
+
+  # Twelve Data reports a 4-for-1 split as `from_factor: 4, to_factor: 1`.
+  def fetch_security_splits(symbol:, exchange_operating_mic: nil, start_date:, end_date:)
+    with_provider_response do
+      dates = start_date.to_date..end_date.to_date
+
+      throttle_request
+      response = client.get("#{base_url}/splits") do |req|
+        req.params["symbol"] = symbol
+        req.params["mic_code"] = exchange_operating_mic
+        req.params["start_date"] = dates.begin.to_s
+        req.params["end_date"] = dates.end.to_s
+      end
+
+      parsed = JSON.parse(response.body)
+      check_api_error!(parsed)
+
+      Array(parsed["splits"]).filter_map do |row|
+        numerator, denominator = split_terms(row["from_factor"], row["to_factor"])
+        next unless numerator
+
+        ex_date = Date.parse(row["date"].to_s)
+        next unless dates.cover?(ex_date)
+
+        Split.new(
+          symbol: symbol,
+          ex_date: ex_date,
+          numerator: numerator,
+          denominator: denominator,
+          exchange_operating_mic: exchange_operating_mic
+        )
+      rescue Date::Error
+        nil
+      end.sort_by(&:ex_date)
+    end
+  end
+
   private
     attr_reader :api_key
 
