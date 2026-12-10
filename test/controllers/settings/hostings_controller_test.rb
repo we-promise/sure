@@ -675,8 +675,13 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       assert_equal key_a.public_key, Setting.web_push_vapid_public_key # Warm shared settings cache.
 
       # Simulate another worker committing a new public key while this process
-      # still holds the old rails-settings-cached snapshot.
-      Setting.unscoped.where(var: "web_push_vapid_public_key").update_all(value: key_b.public_key.to_yaml)
+      # still holds the old rails-settings-cached snapshot. update_columns
+      # bypasses the model's after_commit cache invalidation, while the stub
+      # represents this worker's stale cached getter.
+      Setting.unscoped.find_by!(var: "web_push_vapid_public_key")
+        .update_columns(value: key_b.public_key)
+      Setting.stubs(:web_push_vapid_public_key).returns(key_a.public_key)
+      assert_equal key_b.public_key, Setting.unscoped.find_by!(var: "web_push_vapid_public_key").value
       assert_equal key_a.public_key, Setting.web_push_vapid_public_key
 
       patch settings_hosting_url, params: { setting: {
