@@ -248,5 +248,9 @@ class Rule::Action < ApplicationRecord
       # user can turn it back on after changing the pattern. Through the rule, so
       # an update that saved this action reports the switch-off, not success.
       rule.notification_baseline_timed_out!(e, source: self.class.name)
+    rescue ActiveRecord::StatementInvalid => e
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+      rule.notification_baseline_timed_out!(e, source: self.class.name)
     end
 end

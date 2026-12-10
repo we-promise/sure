@@ -157,7 +157,30 @@ class Assistant::Function::UpdateRuleTest < ActiveSupport::TestCase
     assert_not result[:rule][:active]
   end
 
+  test "a pattern Postgres rejects in the preview still returns the updated rule with an empty preview" do
+    Rule.any_instance.stubs(:matching_scope).raises(invalid_regex_statement_invalid)
+
+    result = @fn.call("rule_id" => @rule.id, "conditions" => [
+      { "condition_type" => "transaction_name", "operator" => "matches_regex", "value" => "zxq" }
+    ])
+
+    assert result[:success], result.inspect
+    assert_equal 0, result[:preview][:match_count]
+    assert_equal [], result[:preview][:sample]
+    assert_equal [ "zxq" ], @rule.reload.conditions.map(&:value)
+  end
+
   private
+    def invalid_regex_statement_invalid
+      begin
+        raise PG::InvalidRegularExpression, "invalid regular expression"
+      rescue PG::InvalidRegularExpression
+        raise ActiveRecord::StatementInvalid, "PG::InvalidRegularExpression"
+      end
+    rescue ActiveRecord::StatementInvalid => e
+      e
+    end
+
     def email_rule
       @family.rules.create!(
         name: "Coffee alerts",

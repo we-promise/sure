@@ -400,6 +400,18 @@ module Assistant::Function::RuleSupport
         actions: rule.actions.reject(&:marked_for_destruction?).map { |a| describe_action(rule, a) },
         preview_token: preview_token(rule, match_count, shown: sample.size)
       }.compact
+    rescue ActiveRecord::StatementInvalid => e
+      # Saved rule whose probe timed out can still hold a pattern Postgres rejects.
+      # Treat it as matching nothing so create/update keep their committed result.
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+      {
+        match_count: 0,
+        visible_match_count: 0,
+        sample: [],
+        actions: rule.actions.reject(&:marked_for_destruction?).map { |a| describe_action(rule, a) },
+        preview_token: preview_token(rule, 0, shown: 0)
+      }.compact
     end
 
     # Issued for a saved rule when the preview listed matches: none for a zero

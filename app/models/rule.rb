@@ -262,6 +262,10 @@ class Rule < ApplicationRecord
     matching_scope(only_id: transaction.id).exists?
   rescue Rule::SafeRegex::TimeoutError
     false
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+    false
   end
 
   # The transactions this rule currently matches, as a relation (e.g. for the
@@ -607,6 +611,11 @@ class Rule < ApplicationRecord
       # As in Rule::Action#seed_notification_baseline: without a baseline the next
       # run would email every past match, so the rule stays off. The timed-out query
       # ran in its own savepoint, so the rest of the save still commits.
+      notification_baseline_timed_out!(e, source: self.class.name)
+    rescue ActiveRecord::StatementInvalid => e
+      # Same unprotected-baseline risk as a timeout: record_for([]) writes nothing.
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
       notification_baseline_timed_out!(e, source: self.class.name)
     end
 

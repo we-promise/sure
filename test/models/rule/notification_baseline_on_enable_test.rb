@@ -107,6 +107,21 @@ class Rule::NotificationBaselineOnEnableTest < ActiveSupport::TestCase
     assert_equal 0, NotificationDelivery.where(rule: rule).count
   end
 
+  test "a baseline whose pattern Postgres rejects leaves the rule off like a timeout" do
+    rule = email_rule(condition: Rule::Condition.new(condition_type: "transaction_name", operator: "matches_regex", value: "amzn"))
+    Rule::SafeRegex.stubs(:with_timeout).raises(invalid_regex_statement_invalid)
+
+    assert_difference -> { DebugLogEntry.where(category: "rule_notification").count }, 1 do
+      assert_nothing_raised { rule.update!(active: true, name: "Renamed") }
+    end
+
+    assert rule.notification_baseline_timed_out?
+    rule.reload
+    assert_not rule.active?, "a rule without a baseline would email every past match"
+    assert_equal "Renamed", rule.name
+    assert_equal 0, NotificationDelivery.where(rule: rule).count
+  end
+
   test "a baseline that is recorded does not report a timeout" do
     rule = email_rule
 
@@ -194,6 +209,16 @@ class Rule::NotificationBaselineOnEnableTest < ActiveSupport::TestCase
   end
 
   private
+    def invalid_regex_statement_invalid
+      begin
+        raise PG::InvalidRegularExpression, "invalid regular expression"
+      rescue PG::InvalidRegularExpression
+        raise ActiveRecord::StatementInvalid, "PG::InvalidRegularExpression"
+      end
+    rescue ActiveRecord::StatementInvalid => e
+      e
+    end
+
     def email_rule(condition: name_condition("amzn"))
       rule = Rule.create!(
         family: @family, resource_type: "transaction", active: false,

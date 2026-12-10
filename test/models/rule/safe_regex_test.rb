@@ -65,6 +65,12 @@ class Rule::SafeRegexTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::StatementInvalid) { Rule::SafeRegex.error_for("abc") }
   end
 
+  test "invalid_pattern_error? is true only for Postgres rejecting the pattern" do
+    assert Rule::SafeRegex.invalid_pattern_error?(invalid_regex_statement_invalid)
+    assert_not Rule::SafeRegex.invalid_pattern_error?(ActiveRecord::StatementInvalid.new("connection lost"))
+    assert_not Rule::SafeRegex.invalid_pattern_error?(Rule::SafeRegex::TimeoutError.new("timed out"))
+  end
+
   test "a failed probe inside an open transaction does not poison it" do
     ActiveRecord::Base.transaction do
       assert_equal :invalid, Rule::SafeRegex.error_for("(")
@@ -83,4 +89,16 @@ class Rule::SafeRegexTest < ActiveSupport::TestCase
 
     assert_nothing_raised { ActiveRecord::Base.connection.execute("SELECT pg_sleep(0.05)") }
   end
+
+  private
+    # Mimics ActiveRecord wrapping Postgres' pattern reject (SQLSTATE 2201B).
+    def invalid_regex_statement_invalid
+      begin
+        raise PG::InvalidRegularExpression, "invalid regular expression"
+      rescue PG::InvalidRegularExpression
+        raise ActiveRecord::StatementInvalid, "PG::InvalidRegularExpression"
+      end
+    rescue ActiveRecord::StatementInvalid => e
+      e
+    end
 end

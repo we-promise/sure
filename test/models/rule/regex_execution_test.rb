@@ -164,6 +164,20 @@ class Rule::RegexExecutionTest < ActiveSupport::TestCase
     assert_not rule.matches_transaction?(@hit.transaction)
   end
 
+  test "a rule whose pattern Postgres rejects does not count as covering a transaction" do
+    rule = regex_rule("amzn")
+    Rule::SafeRegex.stubs(:with_timeout).raises(invalid_regex_statement_invalid)
+
+    assert_not rule.matches_transaction?(@hit.transaction)
+  end
+
+  test "matches_transaction? re-raises database errors that are not a pattern reject" do
+    rule = regex_rule("amzn")
+    Rule::SafeRegex.stubs(:with_timeout).raises(ActiveRecord::StatementInvalid.new("connection lost"))
+
+    assert_raises(ActiveRecord::StatementInvalid) { rule.matches_transaction?(@hit.transaction) }
+  end
+
   test "a regex rule reports whether it covers a transaction" do
     rule = regex_rule('^amzn\s')
 
@@ -311,6 +325,16 @@ class Rule::RegexExecutionTest < ActiveSupport::TestCase
   end
 
   private
+    def invalid_regex_statement_invalid
+      begin
+        raise PG::InvalidRegularExpression, "invalid regular expression"
+      rescue PG::InvalidRegularExpression
+        raise ActiveRecord::StatementInvalid, "PG::InvalidRegularExpression"
+      end
+    rescue ActiveRecord::StatementInvalid => e
+      e
+    end
+
     def regex_rule(pattern, name: nil, active: false, stop_processing: false, email: false)
       actions = [ Rule::Action.new(action_type: "set_transaction_category", value: @category.id) ]
       actions << Rule::Action.new(action_type: "send_email_notification") if email

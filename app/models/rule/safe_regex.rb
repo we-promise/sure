@@ -29,6 +29,13 @@ class Rule::SafeRegex
   # back-reference.
   ESCAPE_PAIR = /\\./m
 
+  # True when Postgres rejected the pattern itself (SQLSTATE 2201B), not when the
+  # connection failed or a statement was cancelled. Read paths use this so a
+  # rule saved after a timed-out probe can treat a later reject as "matches nothing".
+  def self.invalid_pattern_error?(error)
+    error.is_a?(ActiveRecord::StatementInvalid) && error.cause.is_a?(PG::InvalidRegularExpression)
+  end
+
   # @param pattern [String, nil] the pattern a user wrote
   # @return [Symbol, nil] nil when safe, otherwise one of :blank, :too_long,
   #   :backreference, :invalid, :too_complex
@@ -95,9 +102,9 @@ class Rule::SafeRegex
     rescue TimeoutError
       :too_complex
     rescue ActiveRecord::StatementInvalid => e
-      # Only Postgres' own verdict on the pattern (SQLSTATE 2201B) is a bad pattern;
-      # a lost connection or an aborted transaction is not the user's mistake.
-      raise unless e.cause.is_a?(PG::InvalidRegularExpression)
+      # Only Postgres' own verdict on the pattern is a bad pattern; a lost
+      # connection or an aborted transaction is not the user's mistake.
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
 
       :invalid
     end

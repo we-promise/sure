@@ -172,4 +172,33 @@ class Assistant::Function::CreateRuleTest < ActiveSupport::TestCase
     assert_equal Rule.order(:created_at).last.id, result[:rule][:id]
     assert_not result[:rule][:active]
   end
+
+  test "a pattern Postgres rejects in the preview still returns the saved rule with an empty preview" do
+    Rule.any_instance.stubs(:matching_scope).raises(invalid_regex_statement_invalid)
+
+    result = nil
+    assert_difference "Rule.count", 1 do
+      result = @fn.call(
+        "conditions" => [ { "condition_type" => "transaction_name", "operator" => "matches_regex", "value" => "zxq" } ],
+        "actions" => [ { "action_type" => "set_transaction_category", "value" => @category.id } ]
+      )
+    end
+
+    assert result[:success], result.inspect
+    assert_equal 0, result[:preview][:match_count]
+    assert_equal [], result[:preview][:sample]
+    assert_equal Rule.order(:created_at).last.id, result[:rule][:id]
+    assert_not result[:rule][:active]
+  end
+
+  private
+    def invalid_regex_statement_invalid
+      begin
+        raise PG::InvalidRegularExpression, "invalid regular expression"
+      rescue PG::InvalidRegularExpression
+        raise ActiveRecord::StatementInvalid, "PG::InvalidRegularExpression"
+      end
+    rescue ActiveRecord::StatementInvalid => e
+      e
+    end
 end
