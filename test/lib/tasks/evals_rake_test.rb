@@ -1,9 +1,10 @@
 require "test_helper"
 
+RakeTaskTestHelper.load_task("evals:ci_regression", "evals")
+
 class EvalsRakeTest < ActiveSupport::TestCase
   setup do
-    Rails.application.load_tasks unless Rake::Task.task_defined?("evals:ci_regression")
-    Rake::Task["evals:ci_regression"].reenable
+    RakeTaskTestHelper.prepare("evals:ci_regression")
   end
 
   test "a missing dataset fails the regression gate when recordings are required, and skips otherwise" do
@@ -20,5 +21,15 @@ class EvalsRakeTest < ActiveSupport::TestCase
       end
       assert_match "Skipping", out
     end
+  end
+
+  test "the recorder's OpenAI organization and project are redacted in any header case" do
+    headers = { "openai-organization" => [ "org-real" ], "Openai-Project" => [ "proj_real" ], "X-Request-Id" => [ "req_1" ] }
+
+    Object.new.send(:redact_recorder_ids, headers)
+
+    assert_equal [ "<redacted>" ], headers["openai-organization"]
+    assert_equal [ "<redacted>" ], headers["Openai-Project"]
+    assert_equal [ "req_1" ], headers["X-Request-Id"]
   end
 end
