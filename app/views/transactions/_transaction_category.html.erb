@@ -1,7 +1,16 @@
 <%# locals: (transaction:, variant:, in_split_group: false) %>
 
 <div id="<%= dom_id(transaction, "category_menu_#{variant}") %>" class="min-w-0 overflow-hidden">
-  <% if transaction.category_editable? %>
+  <% if transaction.bond_position_movement? %>
+    <% if variant.to_s == "desktop" %>
+      <div class="hidden lg:flex">
+        <%= render DS::Pill.new(label: t("transactions.show.bond"), tone: :neutral, icon: "landmark", marker: false) %>
+      </div>
+    <% end %>
+    <div class="flex lg:hidden" title="<%= t("transactions.show.bond") %>">
+      <%= render DS::FilledIcon.new(icon: "landmark", size: "md", rounded: true) %>
+    </div>
+  <% elsif transaction.category_editable? %>
     <%= render "categories/menu", transaction: transaction, in_split_group: in_split_group, variant: variant %>
   <% else %>
     <% category = read_only_category(transaction) %>

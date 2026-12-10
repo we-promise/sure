@@ -332,6 +332,7 @@ pl:
         i raportów.
       keep_both: Nie, zachowaj obie
       loan_payment: Spłata pożyczki
+      bond: Obligacja
       mark_recurring: Oznacz jako cykliczną
       mark_recurring_subtitle: Śledź to jako transakcję cykliczną. Odchylenie kwoty
         jest obliczane automatycznie na podstawie ostatnich 6 miesięcy podobnych transakcji.
