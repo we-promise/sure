@@ -631,9 +631,9 @@ class Settings::HostingsController < ApplicationController
         key_changed = new_public != :skip || new_private != :skip
         if key_changed
           effective_public = ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence ||
-                             (new_public == :skip ? Setting.web_push_vapid_public_key : new_public)
+                             (new_public == :skip ? uncached_web_push_setting(:web_push_vapid_public_key) : new_public)
           effective_private = ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].presence ||
-                              (new_private == :skip ? Setting.web_push_vapid_private_key : new_private)
+                              (new_private == :skip ? uncached_web_push_setting(:web_push_vapid_private_key) : new_private)
           derived_public = web_push_derived_public_key(effective_private) if effective_private.present?
 
           if effective_private.present? && derived_public.nil?
@@ -649,6 +649,14 @@ class Settings::HostingsController < ApplicationController
         Setting.web_push_vapid_subject = new_subject unless new_subject == :skip
         Setting.web_push_vapid_private_key = new_private unless new_private == :skip
       end
+    end
+
+    # rails-settings-cached reads declared fields from a shared cache that is
+    # invalidated after commit. While holding the VAPID advisory lock, use the
+    # database row itself so validation cannot see a prior writer's cached pair.
+    def uncached_web_push_setting(key)
+      value = Setting.unscoped.find_by(var: key.to_s)&.value
+      key == :web_push_vapid_private_key ? Setting.send(:decrypt_setting, value) : value
     end
 
     # A transaction-scoped lock shared by key edits and regeneration keeps

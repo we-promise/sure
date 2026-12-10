@@ -666,6 +666,31 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "web push pair validation ignores a stale shared settings cache" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+      Setting.web_push_vapid_public_key = key_a.public_key
+      Setting.web_push_vapid_private_key = key_a.private_key
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key # Warm shared settings cache.
+
+      # Simulate another worker committing a new public key while this process
+      # still holds the old rails-settings-cached snapshot.
+      Setting.unscoped.where(var: "web_push_vapid_public_key").update_all(value: key_b.public_key.to_yaml)
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: key_a.private_key,
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal key_b.public_key, Setting.unscoped.find_by!(var: "web_push_vapid_public_key").value
+      private_value = Setting.unscoped.find_by!(var: "web_push_vapid_private_key").value
+      assert_equal key_a.private_key, Setting.send(:decrypt_setting, private_value)
+    end
+  end
+
   test "a private key from a stale form cannot be paired with a key saved since" do
     with_self_hosting do
       key_a = WebPush.generate_key
