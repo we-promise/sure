@@ -74,6 +74,18 @@ class Import::SecurityMapping < Import::Mapping
     mappable.name.presence || mappable.ticker
   end
 
+  # Matched from the local DB with no user selection. The view labels these,
+  # since the combobox has no selection of its own to display.
+  def auto_matched?
+    mappable.present? && value.blank?
+  end
+
+  # What the combobox shows for a user's selection, in place of the raw
+  # "TICKER|MIC|provider" id stored in value.
+  def selected_security_option
+    mappable&.to_combobox_option
+  end
+
   def requires_selection?
     true
   end

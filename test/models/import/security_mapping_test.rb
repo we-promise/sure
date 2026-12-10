@@ -184,6 +184,28 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_equal bnd, mapping.reload.mappable
   end
 
+  test "select! replaces an existing security with the newly selected one" do
+    mapping = build_mapping(key: "MICROSOFT CORP", value: "AAPL|XNAS|", mappable: securities(:aapl))
+
+    resolver = mock
+    resolver.expects(:resolve).returns(securities(:msft))
+    Security::Resolver.expects(:new).with("MSFT", exchange_operating_mic: "XNAS", price_provider: nil).returns(resolver)
+
+    mapping.select!("MSFT|XNAS|")
+
+    mapping.reload
+    assert_equal securities(:msft), mapping.mappable
+    assert_equal "MSFT|XNAS|", mapping.value
+  end
+
+  test "auto_matched? is true only for a security matched without a user selection" do
+    assert build_mapping(key: "AAPL", mappable: securities(:aapl)).auto_matched?
+
+    assert_not build_mapping(key: "APPLE INC", value: "AAPL|XNAS|", mappable: securities(:aapl)).auto_matched?
+
+    assert_not build_mapping(key: "UNKNOWN LABEL").auto_matched?
+  end
+
   test "clear_selection! drops the mappable and value without erroring" do
     mapping = build_mapping(key: "VANGUARD TOTAL BOND ETF MARKET", mappable: securities(:aapl))
 

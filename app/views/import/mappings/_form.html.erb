@@ -15,13 +15,15 @@
   <% if mapping.is_a?(Import::SecurityMapping) %>
     <% if Security.providers.any? %>
       <div class="form-field combobox">
-        <% if mapping.mappable.present? %>
+        <% if mapping.auto_matched? %>
           <p class="text-sm text-secondary mb-1"><%= t(".current_security", security: mapping.display_name) %></p>
         <% end %>
         <%= form.combobox :value,
                           securities_path(country_code: Current.family.country),
+                          association_name: :selected_security_option,
                           name_when_new: "import_mapping[value]",
                           placeholder: t(".security_placeholder"),
+                          id: dom_id(mapping, :value),
                           disabled: mapping.import.complete?,
                           data: { "auto-submit-form-target": "auto", "autosubmit-trigger-event": "hw-combobox:selection" } %>
       </div>

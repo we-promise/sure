@@ -66,6 +66,61 @@ class Import::ConfirmsControllerTest < ActionDispatch::IntegrationTest
     assert_select "span.sr-only", text: "Step #{security_step}"
   end
 
+  # The combobox routes async search results to the element with its id, so
+  # two rows sharing one id would show every search in the first row.
+  test "gives each security combobox on the step its own id" do
+    import = imports(:trade)
+    import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price\n01/01/2024,VANGUARD TOTAL BOND,10,80.00\n01/02/2024,ISHARES CORE S&P 500,2,500.00\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    import.generate_rows_from_csv
+    import.sync_mappings
+    TradeImport.any_instance.stubs(:cleaned?).returns(true)
+    Security.stubs(:providers).returns([ :synth ])
+
+    get import_confirm_path(import, step: import.mapping_steps.index(Import::SecurityMapping) + 1)
+
+    assert_response :success
+    # Each combobox also renders an input for its mobile dialog.
+    ids = css_select("input[role='combobox']").map { |input| input["id"] }
+    assert_equal 4, ids.size
+    assert_equal ids.uniq, ids
+  end
+
+  test "shows a selected security by name rather than its combobox id" do
+    import = imports(:trade)
+    import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price\n01/01/2024,MICROSOFT CORP,10,400.00\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    import.generate_rows_from_csv
+    import.sync_mappings
+    import.mappings.securities.find_by!(key: "MICROSOFT CORP")
+      .update!(value: "MSFT|XNAS|", mappable: securities(:msft))
+    TradeImport.any_instance.stubs(:cleaned?).returns(true)
+    Security.stubs(:providers).returns([ :synth ])
+
+    get import_confirm_path(import, step: import.mapping_steps.index(Import::SecurityMapping) + 1)
+
+    assert_response :success
+    assert_select "[data-hw-combobox-prefilled-display-value^='MSFT - Microsoft']"
+    assert_select "[data-hw-combobox-prefilled-display-value='MSFT|XNAS|']", count: 0
+    assert_no_match(/Matched: Microsoft/, response.body)
+  end
+
   test "redirects if not cleaned" do
     import = imports(:transaction)
 
