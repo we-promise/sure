@@ -94,11 +94,19 @@ class Onchain::SecurityResolver
     end
 
     def create_security
-      Security.create!(
-        ticker: ticker,
-        name: name.presence || ticker_symbol,
-        exchange_operating_mic: EXCHANGE_MIC,
-        price_provider: PRICE_PROVIDER
-      )
+      Security.transaction(requires_new: true) do
+        Security.create!(
+          ticker: ticker,
+          name: name.presence || ticker_symbol,
+          exchange_operating_mic: EXCHANGE_MIC,
+          price_provider: PRICE_PROVIDER
+        )
+      end
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => error
+      if error.is_a?(ActiveRecord::RecordInvalid)
+        details = error.record.errors.details
+        raise unless details.keys == [ :ticker ] && details[:ticker].all? { |detail| detail[:error] == :taken }
+      end
+      existing_security || raise(error)
     end
 end
