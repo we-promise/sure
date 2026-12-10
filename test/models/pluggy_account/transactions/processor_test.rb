@@ -46,6 +46,32 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "t1", recorded.first[:external_id]
   end
 
+  # The column stores four places, but duplicate matching compares the
+  # amount before it is stored: 55.900000000001 would never match a manual
+  # entry of 55.90.
+  test "money is rounded to its currency's precision before it is imported" do
+    recorded = []
+    fake_adapter = Object.new
+    fake_adapter.define_singleton_method(:import_transaction) { |**opts| recorded << opts; true }
+
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    card.stubs(:current_account).returns(OpenStruct.new(currency: "BRL", id: 1))
+    card.stubs(:raw_transactions_payload).returns([
+      { "id" => "t-float", "amount" => 55.900000000001, "currencyCode" => "BRL", "status" => "POSTED", "date" => "2026-11-26", "description" => "Mercado" },
+      { "id" => "t-usd", "amount" => 1.004999999, "amountInAccountCurrency" => 5.9549999999, "currencyCode" => "USD",
+        "status" => "POSTED", "date" => "2026-11-26", "description" => "Github" }
+    ])
+    PluggyAccount::Transactions::Processor.any_instance.stubs(:import_adapter).returns(fake_adapter)
+
+    PluggyAccount::Transactions::Processor.new(card).process
+
+    assert_equal BigDecimal("55.9"), recorded.find { |r| r[:external_id] == "t-float" }[:amount]
+    usd = recorded.find { |r| r[:external_id] == "t-usd" }
+    assert_equal BigDecimal("5.95"), usd[:amount]
+    assert_equal "1.0", usd[:extra]["pluggy"]["fx_amount"]
+  end
+
   test "a foreign-currency card purchase is booked at the amount charged in the account currency" do
     recorded = []
     fake_adapter = Object.new

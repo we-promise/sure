@@ -8,7 +8,7 @@ class PluggyAccount::DataHelpersTest < ActiveSupport::TestCase
     include PluggyAccount::DataHelpers
 
     # Make private methods public for testing
-    public :parse_decimal, :parse_date, :extract_currency
+    public :parse_decimal, :parse_date, :extract_currency, :round_money
   end
 
   setup do
@@ -127,5 +127,12 @@ class PluggyAccount::DataHelpersTest < ActiveSupport::TestCase
         assert_equal expected, helper.send(:parse_date, value), value
       end
     end
+  end
+
+  test "round_money rounds to the currency's precision and leaves unknown currencies alone" do
+    assert_equal BigDecimal("55.9"), @helper.round_money(BigDecimal("55.900000000001"), "BRL")
+    assert_equal BigDecimal("1235"), @helper.round_money(BigDecimal("1234.6"), "JPY")
+    assert_equal BigDecimal("1.23456"), @helper.round_money(BigDecimal("1.23456"), "XYZ")
+    assert_nil @helper.round_money(nil, "BRL")
   end
 end
