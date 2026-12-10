@@ -76,10 +76,7 @@ class Provider::Pluggy
           body: { clientId: client_id, clientSecret: client_secret }.to_json,
           headers: auth_headers(api_key: nil)
         )
-        # Pluggy answers a wrong client id or secret with 400, not 401.
-        if response.code.in?([ 400, 401, 403 ])
-          raise AuthenticationError.new(I18n.t("pluggy_items.api_errors.unauthorized"), :invalid_credentials)
-        end
+        raise_auth_error(response) if response.code.in?([ 400, 401, 403 ])
         handle_response(response)
         key = parsed(response)[:apiKey] || parsed(response)["apiKey"]
         raise AuthenticationError.new("Pluggy auth returned no apiKey", :unauthorized) if key.blank?
@@ -111,6 +108,19 @@ class Provider::Pluggy
     rescue AuthenticationError => e
       raise e unless e.error_type == :unauthorized
       perform(method, path, client_id:, client_secret:, force: true, query:, body:)
+    end
+
+    # A wrong client id or secret answers 400 or 401 (CLIENT_KEYS_UNAUTHORIZED).
+    # A secret lives 180 days, then /auth answers 401 with
+    # CLIENT_SECRET_EXPIRED: the fix is a new secret in Pluggy's dashboard,
+    # not checking the one typed.
+    def raise_auth_error(response)
+      code = parsed(response)[:codeDescription].to_s
+      Rails.logger.warn("Pluggy /auth refused the client keys (#{response.code} #{code.presence || 'no code'})")
+      if code == "CLIENT_SECRET_EXPIRED"
+        raise AuthenticationError.new(I18n.t("pluggy_items.api_errors.client_secret_expired"), :client_secret_expired)
+      end
+      raise AuthenticationError.new(I18n.t("pluggy_items.api_errors.unauthorized"), :invalid_credentials)
     end
 
     def wait_for_rate_limit(seconds)

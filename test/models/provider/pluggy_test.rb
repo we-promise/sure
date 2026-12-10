@@ -63,6 +63,29 @@ class Provider::PluggyTest < ActiveSupport::TestCase
     assert_equal :invalid_credentials, error.error_type
   end
 
+  test "an expired client secret is told apart from a wrong one" do
+    Rails.cache.clear
+    body = { message: "client secret expired", code: 401, codeDescription: "CLIENT_SECRET_EXPIRED", errorId: "e1" }
+    Provider::Pluggy.expects(:post).with { |path, _opts| path.end_with?("/auth") }.returns(stub_pluggy_response(code: 401, body: body)).once
+
+    error = assert_raises(Provider::Pluggy::AuthenticationError) do
+      Provider::Pluggy.api_key(client_id: "c", client_secret: "old")
+    end
+    assert_equal :client_secret_expired, error.error_type
+    assert_equal I18n.t("pluggy_items.api_errors.client_secret_expired"), error.message
+  end
+
+  test "a 401 for wrong client keys stays invalid credentials" do
+    Rails.cache.clear
+    body = { message: "client keys are invalid", code: 401, codeDescription: "CLIENT_KEYS_UNAUTHORIZED", errorId: "e2" }
+    Provider::Pluggy.expects(:post).returns(stub_pluggy_response(code: 401, body: body)).once
+
+    error = assert_raises(Provider::Pluggy::AuthenticationError) do
+      Provider::Pluggy.api_key(client_id: "wrong", client_secret: "wrong")
+    end
+    assert_equal :invalid_credentials, error.error_type
+  end
+
   test "send_with_auth retries once after a stale-key 401, force-refreshing the key" do
     Rails.cache.clear
     seq = sequence("stale-key 401 refresh retry")

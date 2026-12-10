@@ -22,6 +22,7 @@ en:
     api_errors:
       access_forbidden: "Pluggy refused access to this connection."
       bad_request: "Pluggy could not understand the request."
+      client_secret_expired: "Pluggy's client secret has expired. Generate a new one in the Pluggy dashboard and enter it here."
       fetch_failed: "Pluggy could not answer (error %{status}). Try again later."
       not_found: "Pluggy could not find this connection or account."
       rate_limited: "Pluggy is receiving too many requests. Try again in a minute."
@@ -56,6 +57,7 @@ en:
       pluggy_unreachable: "Pluggy could not be reached to remove this connection's bank login. Nothing was changed: try again in a few minutes."
       success: Pluggy connection removed
     errors:
+      client_secret_expired: Pluggy's client secret has expired. Generate a new one in the Pluggy dashboard and enter it here.
       credentials_required: Enter the client ID and secret, or choose a connection to copy them from.
       invalid_credentials: Pluggy did not accept the client ID and secret.
       item_already_connected: This Item ID is already connected.
@@ -313,6 +315,7 @@ en:
         other: "%{count} accounts need setup..."
       calculating_balances: Calculating balances...
       checking_account_configuration: Checking account configuration...
+      client_secret_expired: "Pluggy's client secret has expired: generate a new one in the Pluggy dashboard"
       credentials_invalid: Pluggy did not accept the client ID and secret
       failed: Sync failed. Please try again or contact support.
       import_failed: Pluggy import failed.

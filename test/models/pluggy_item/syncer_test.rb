@@ -41,6 +41,19 @@ class PluggyItem::SyncerTest < ActiveSupport::TestCase
     assert_equal I18n.t("pluggy_items.syncer.credentials_invalid"), sync.sync_stats.dig("errors", 0, "message")
   end
 
+  test "an expired client secret fails the sync with its own message" do
+    PluggyItem.any_instance.stubs(:import_latest_pluggy_data).raises(
+      Provider::Pluggy::AuthenticationError.new("expired", :client_secret_expired)
+    )
+
+    sync = @pluggy_item.syncs.create!
+    sync.perform
+    sync.reload
+
+    assert_predicate sync, :failed?
+    assert_equal I18n.t("pluggy_items.syncer.client_secret_expired"), sync.sync_stats.dig("errors", 0, "message")
+  end
+
   test "an unexpected error fails the sync without exposing its message" do
     PluggyItem.any_instance.stubs(:import_latest_pluggy_data).raises(StandardError, "boom")
 
