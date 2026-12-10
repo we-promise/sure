@@ -8,6 +8,11 @@ module Import::BankStatementCsv
   COMPLETED_STATES = %w[COMPLETED COMPLETATO].to_set.freeze
   CURRENT_PRODUCTS = %w[Attuale Current].to_set.freeze
 
+  included do
+    # Remember an API/web-supplied separator before after_create defaults run.
+    before_create :capture_explicit_col_sep
+  end
+
   # EU/US amount strings, optional € / EUR / parentheses negatives / NBSP.
   def self.parse_bank_amount(raw)
     s = raw.to_s.strip.gsub(/[\s\u00a0\u202f]/, "").delete("€").gsub(/EUR/i, "")
@@ -77,7 +82,32 @@ module Import::BankStatementCsv
     self.col_sep = self.class.detect_separator(header_line) if header_line.present?
   end
 
+  # Public preflight entry: Import#parsed_csv is private; Mediolanum overrides it.
+  def parsed_csv_for_preflight
+    preset_for_uploaded_csv if raw_file_str.present?
+    parsed_csv
+  end
+
+  # Optional aliases for API preflight header checks (date/amount/…).
+  def header_aliases_for(_key)
+    []
+  end
+
   private
+    # Prefer the mapped account when the statement has no currency column.
+    # Rows may still carry default_currency for Import::Row presence validation.
+    def effective_row_currency(row, mapped_account)
+      if statement_provides_currency? && row.currency.present?
+        row.currency
+      else
+        mapped_account.currency.presence || family.currency
+      end
+    end
+
+    def statement_provides_currency?
+      false
+    end
+
     def bank_amount(raw)
       Import::BankStatementCsv.parse_bank_amount(raw)
     end
@@ -102,5 +132,15 @@ module Import::BankStatementCsv
         .map(&:strip)
         .find(&:present?)
     end
-end
 
+    def capture_explicit_col_sep
+      @explicit_col_sep = col_sep if will_save_change_to_col_sep?
+    end
+
+    # Bank column defaults. Keep an explicitly supplied separator; otherwise
+    # preset_for_uploaded_csv re-detects before parse.
+    def assign_default_mappings
+      assign_attributes(self.class.default_column_mappings)
+      self.col_sep = @explicit_col_sep if @explicit_col_sep.present?
+    end
+end

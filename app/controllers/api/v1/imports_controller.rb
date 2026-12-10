@@ -131,6 +131,8 @@ class Api::V1::ImportsController < Api::V1::BaseController
           # All or nothing: rows kept without their mappings could still be
           # published from the web app, without categories or tags.
           Import.transaction do
+            @import.preset_for_uploaded_csv
+            @import.save! if @import.changed?
             @import.generate_rows_from_csv
             @import.reload
             @import.sync_mappings

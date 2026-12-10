@@ -57,6 +57,63 @@ class RevolutImportTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordInvalid) { import.generate_rows_from_csv }
   end
 
+  test "preserves an explicitly supplied semicolon separator" do
+    import = @family.imports.create!(
+      type: "RevolutImport",
+      col_sep: ";",
+      raw_file_str: <<~CSV
+        Type;Product;Completed Date;Description;Amount;Currency;State
+        Card;Current;2026-08-01;Coffee;-3.50;EUR;COMPLETED
+      CSV
+    )
+
+    assert_equal ";", import.col_sep
+    import.generate_rows_from_csv
+    assert_equal 1, import.rows.count
+  end
+
+  test "keeps malformed amount rows for clean validation" do
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,Currency,State
+      Card,Current,2026-08-01,Bad Amount,abc,EUR,COMPLETED
+      Card,Current,2026-08-02,Good,-10.00,EUR,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+
+    rows = import.rows.order(:source_row_number)
+    assert_equal 2, rows.size
+    assert_not rows.first.valid?
+    assert rows.second.valid?
+  end
+
+  test "folds Fee into amount when Revolut excludes it from Amount" do
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,Fee,Currency,State
+      Card,Current,2026-08-01,ATM Withdrawal,-100.00,2.50,EUR,COMPLETED
+      Topup,Current,2026-08-02,Salary,1000.00,0,EUR,COMPLETED
+    CSV
+    import.generate_rows_from_csv
+
+    atm = import.rows.find { |row| row.notes == "ATM Withdrawal" }
+    assert_equal BigDecimal("-102.5"), atm.amount.to_d
+    assert_equal BigDecimal("102.5"), atm.signed_amount
+
+    salary = import.rows.find { |row| row.notes == "Salary" }
+    assert_equal BigDecimal("1000.0"), salary.amount.to_d
+  end
+
+  test "imports rows with blank state when State column is present" do
+    import = revolut_import(<<~CSV)
+      Type,Product,Completed Date,Description,Amount,Currency,State
+      Card,Current,2026-08-01,No State,-12.00,EUR,
+      Card,Current,2026-08-02,Pending,-9.00,EUR,PENDING
+    CSV
+    import.generate_rows_from_csv
+
+    assert_equal 1, import.rows.count
+    assert_equal "No State", import.rows.first.notes
+  end
+
   private
     def revolut_import(csv)
       @family.imports.create!(type: "RevolutImport", raw_file_str: csv)

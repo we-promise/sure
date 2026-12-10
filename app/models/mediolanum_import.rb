@@ -3,6 +3,18 @@ class MediolanumImport < Import
 
   after_create :set_mappings
 
+  DATE_HEADERS = [
+    "Operazione", "Data", "Data contabile", "Data valuta", "Date", "Booking Date"
+  ].freeze
+  DESC_HEADERS = [
+    "Descrizione", "Descrizione movimento", "Causale", "Description", "Notes"
+  ].freeze
+  TYPE_HEADERS = [ "Tipologia Operazione", "Tipologia", "Type" ].freeze
+  AMOUNT_HEADERS = [ "Importo", "Amount", "Importo (€)", "Importo EUR" ].freeze
+  CREDIT_HEADERS = [ "Entrate", "Avere", "Credit" ].freeze
+  DEBIT_HEADERS = [ "Uscite", "Dare", "Debit" ].freeze
+  MONEY_HEADERS = (AMOUNT_HEADERS + CREDIT_HEADERS + DEBIT_HEADERS).freeze
+
   DEFAULT_COLUMN_MAPPINGS = {
     signage_convention: "inflows_positive",
     date_format: "%Y-%m-%d",
@@ -22,12 +34,12 @@ class MediolanumImport < Import
     rows.destroy_all
 
     headers = csv_rows.headers
-    i_date = header_index(headers, "Operazione", "Data", "Data contabile", "Data valuta", "Date", "Booking Date")
-    i_desc = header_index(headers, "Descrizione", "Descrizione movimento", "Causale", "Description", "Notes")
-    i_tipo = header_index(headers, "Tipologia Operazione", "Tipologia", "Type")
-    i_amount = header_index(headers, "Importo", "Amount", "Importo (€)", "Importo EUR")
-    i_entrate = header_index(headers, "Entrate", "Avere", "Credit")
-    i_uscite = header_index(headers, "Uscite", "Dare", "Debit")
+    i_date = header_index(headers, *DATE_HEADERS)
+    i_desc = header_index(headers, *DESC_HEADERS)
+    i_tipo = header_index(headers, *TYPE_HEADERS)
+    i_amount = header_index(headers, *AMOUNT_HEADERS)
+    i_entrate = header_index(headers, *CREDIT_HEADERS)
+    i_uscite = header_index(headers, *DEBIT_HEADERS)
 
     if i_date.nil? || i_desc.nil? || (i_amount.nil? && i_entrate.nil? && i_uscite.nil?)
       errors.add(:base, I18n.t("imports.errors.mediolanum_unrecognized"))
@@ -36,29 +48,21 @@ class MediolanumImport < Import
 
     mapped_rows = []
     csv_rows.each.with_index(1) do |row, index|
-      date = bank_date(row[i_date])
+      raw_date = row[i_date].to_s.strip
       raw_desc = row[i_desc].to_s.strip
-      next if date.blank? || raw_desc.blank?
+      next if raw_desc.blank?
 
-      amount =
-        if i_amount
-          bank_amount(row[i_amount])
-        else
-          credit = i_entrate ? bank_amount(row[i_entrate]) : nil
-          debit = i_uscite ? bank_amount(row[i_uscite]) : nil
-          if credit && !credit.zero?
-            credit.abs
-          elsif debit && !debit.zero?
-            -debit.abs
-          end
-        end
-      next if amount.nil? || amount.zero?
+      date = bank_date(raw_date)
+      amount, raw_amount = mediolanum_amount_for(row, i_amount, i_entrate, i_uscite)
+      next if amount&.zero?
+      next if amount.nil? && raw_amount.blank?
 
       mapped_rows << {
         source_row_number: index,
-        date: date,
-        amount: amount.to_s("F"),
-        currency: default_currency.to_s,
+        date: date.presence || raw_date,
+        amount: amount ? amount.to_s("F") : raw_amount,
+        # Statement has no currency column; publish prefers the mapped account.
+        currency: family.currency.to_s,
         name: clean_description(raw_desc),
         category: i_tipo ? row[i_tipo].to_s.strip : "",
         notes: raw_desc,
@@ -90,6 +94,14 @@ class MediolanumImport < Import
     keys
   end
 
+  def header_aliases_for(key)
+    case key
+    when :date then DATE_HEADERS
+    when :amount then MONEY_HEADERS
+    else []
+    end
+  end
+
   def csv_template
     template = <<~CSV
       Operazione;Valuta;Tipologia Operazione;Descrizione;Uscite;Entrate
@@ -111,7 +123,7 @@ class MediolanumImport < Import
 
   private
     def set_mappings
-      assign_attributes(self.class.default_column_mappings)
+      assign_default_mappings
       save!
     end
 
@@ -142,12 +154,34 @@ class MediolanumImport < Import
       cells = CSV.parse_line(line, col_sep: separator, liberal_parsing: true).to_a
       return false if cells.blank?
 
-      has_desc = header_index(cells, "Descrizione", "Description")
-      has_date = header_index(cells, "Operazione", "Data", "Data contabile", "Data valuta", "Date")
-      has_money = header_index(cells, "Importo", "Amount", "Uscite", "Entrate")
+      has_desc = header_index(cells, *DESC_HEADERS)
+      has_date = header_index(cells, *DATE_HEADERS)
+      has_money = header_index(cells, *MONEY_HEADERS)
       has_desc && has_date && has_money
     rescue CSV::MalformedCSVError
       false
+    end
+
+    def mediolanum_amount_for(row, i_amount, i_entrate, i_uscite)
+      if i_amount
+        raw = row[i_amount].to_s.strip
+        [ bank_amount(raw), raw ]
+      else
+        credit_raw = i_entrate ? row[i_entrate].to_s.strip : ""
+        debit_raw = i_uscite ? row[i_uscite].to_s.strip : ""
+        credit = i_entrate ? bank_amount(credit_raw) : nil
+        debit = i_uscite ? bank_amount(debit_raw) : nil
+
+        if credit && !credit.zero?
+          [ credit.abs, credit_raw ]
+        elsif debit && !debit.zero?
+          [ -debit.abs, debit_raw ]
+        elsif credit_raw.present? || debit_raw.present?
+          [ nil, credit_raw.presence || debit_raw ]
+        else
+          [ nil, "" ]
+        end
+      end
     end
 
     # Mediolanum card causali are long; keep a short merchant label for the entry name.
