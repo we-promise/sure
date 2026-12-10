@@ -877,12 +877,12 @@ class Family < ApplicationRecord
     # #exchange_rate_currencies_cache_key.
     def currencies_held_now(scope)
       account_ids = self.accounts.visible.where(id: scope.select(:id)).pluck(:id).sort
-      Rails.cache.fetch(exchange_rate_currencies_cache_key("currencies_held_now", account_ids), expires_in: 24.hours) do
-        latest = Holding.where(account_id: account_ids).group(:account_id).select("account_id, MAX(date) AS date")
+      Rails.cache.fetch(exchange_rate_currencies_cache_key("currencies_held_now_#{Date.current}", account_ids), expires_in: 24.hours) do
+        latest = Holding.through_today.where(account_id: account_ids, superseded: false).group(:account_id).select("account_id, MAX(date) AS date")
         (
           Account.where(id: account_ids).distinct.pluck(:currency) +
             Holding.joins("JOIN (#{latest.to_sql}) latest ON latest.account_id = holdings.account_id AND latest.date = holdings.date")
-              .distinct.pluck(:currency)
+              .where(superseded: false).distinct.pluck(:currency)
         ).compact.uniq
       end
     end

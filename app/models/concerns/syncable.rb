@@ -62,7 +62,7 @@ module Syncable
         # would finalize without waiting for it, and a standalone request joined
         # to a parent's sync, or adopted by one, would be lost if that parent
         # were cancelled; those get their own sync, which runs after the waiter.
-        joinable = self.syncs.joinable
+        joinable = coalescible_syncs(parent_sync: parent_sync)
         sync = joinable.where(parent_id: parent_sync&.id).ordered.first ||
           joinable.visible.ordered.first
 
@@ -115,6 +115,11 @@ module Syncable
   end
 
   private
+    # Accounts can narrow reuse when new ledger data requires another execution.
+    def coalescible_syncs(parent_sync: nil)
+      syncs.joinable
+    end
+
     def latest_sync
       latest_sync_record
     end

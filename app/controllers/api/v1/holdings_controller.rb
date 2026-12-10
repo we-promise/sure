@@ -8,7 +8,7 @@ class Api::V1::HoldingsController < Api::V1::BaseController
   before_action :set_search, only: [ :index ]
 
   def index
-    holdings_query = @search.holdings_scope
+    holdings_query = @search.holdings_scope.where(superseded: false)
       .includes(:account, :security).chronological.order(Holding.arel_table[:id])
 
     @per_page = safe_per_page_param
