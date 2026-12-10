@@ -65,6 +65,19 @@ class SyncStats::PostedActivityTest < ActiveSupport::TestCase
     assert_equal({ @account.id => {} }, bank_dates)
   end
 
+  test "recollecting posted activity replaces the previous backfill cutoff" do
+    sync = @lunchflow.syncs.create!(sync_stats: { "total_errors" => 1 })
+    collector = LunchflowItem::Syncer.new(@lunchflow)
+    configured_start = Date.new(2025, 1, 10)
+    options = { provider_accounts: @lunchflow.lunchflow_accounts, source: "lunchflow", family: @lunchflow.family, configured_start_date: configured_start }
+    collector.collect_posted_activity(sync, **options, start_date: Date.new(2025, 1, 1))
+    assert_equal "2025-01-10", sync.reload.sync_stats["posted_activity_overridden_start_date"]
+
+    collector.collect_posted_activity(sync, **options, start_date: configured_start)
+    assert_nil sync.reload.sync_stats["posted_activity_overridden_start_date"]
+    assert_equal 1, sync.sync_stats["total_errors"]
+  end
+
   test "the latest ledger date includes migrated and excluded posted activity and leaves out pending and scheduled entries" do
     link = @bank.enable_banking_accounts.create!(uid: "a", currency: "USD", name: "Checking", raw_transactions_payload: [ booking("bank", "2025-04-04") ])
     AccountProvider.create!(provider: link, account: @account)

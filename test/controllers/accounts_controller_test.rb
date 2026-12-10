@@ -470,6 +470,35 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(second)} dl .text-warning", count: 0
   end
 
+  test "Lunch Flow shows an explicit backfill's missing booking until the configured start date changes" do
+    item = lunchflow_items(:one)
+    item.update!(sync_start_date: Time.utc(2025, 1, 10, 12))
+    account = @user.family.accounts.create!(owner: @user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.lunchflow_accounts.first
+    AccountProvider.create!(provider: link, account: account)
+    link.update!(raw_transactions_payload: [ { id: "backfill", date: "2025-01-08", amount: 10 } ])
+    window_start = Date.new(2025, 1, 1)
+    sync = Sync.create!(syncable: item, window_start_date: window_start)
+    item.expects(:import_latest_lunchflow_data).with(sync_start_date: window_start).returns(success: true)
+    item.stubs(:process_accounts).returns([ { success: false } ])
+    item.stubs(:schedule_account_syncs).returns([])
+    sync.perform
+    assert_equal "2025-01-08", sync.reload.sync_stats.dig("posted_activity", account.id, "missing")
+
+    date = I18n.l(Date.new(2025, 1, 8), format: :long)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: date)
+
+    item.update!(sync_start_date: Time.utc(2025, 1, 11, 12))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: date)
+
+    item.update!(sync_start_date: Time.utc(2025, 1, 8, 12))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: date)
+  end
+
   test "Enable Banking warnings compare the remaining missing booking to the current date cutoff" do
     family = @user.family
     family.update!(timezone: "America/Los_Angeles")

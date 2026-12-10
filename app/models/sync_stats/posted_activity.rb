@@ -77,7 +77,12 @@ class SyncStats::PostedActivity
       # which its importer interprets in the family's time zone.
       starts_by_item = items.to_h do |item|
         start = item.sync_start_date
-        start = @family.local_date(start) if start && @source == "lunchflow"
+        if start && @source == "lunchflow"
+          start = @family.local_date(start)
+          # An explicit backfill can include earlier bookings. Reapply the
+          # configured cutoff only if the family chose a different day since.
+          start = nil if stats_by_item.dig(item.id, "posted_activity_overridden_start_date") == start.iso8601
+        end
         [ item.id, start ]
       end
       candidates = gaps.to_h do |link, dates|
