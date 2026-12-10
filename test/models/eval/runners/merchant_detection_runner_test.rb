@@ -43,6 +43,41 @@ class Eval::Runners::MerchantDetectionRunnerTest < ActiveSupport::TestCase
     assert_equal 3, requests.size
   end
 
+  test "a batch that fails partway through recording keeps one result for each sample" do
+    dataset = Eval::Dataset.create!(name: "test_merchant_partial_#{SecureRandom.hex(4)}", eval_type: "merchant_detection", version: "1.0")
+    samples = 3.times.map do |i|
+      dataset.samples.create!(
+        input_data: { "id" => "txn_#{i}", "amount" => 12, "classification" => "expense", "description" => "SHOP #{i}" },
+        expected_output: { "business_name" => "Shop", "business_url" => "shop.test" }, context_data: { "merchants" => [] }, difficulty: "easy"
+      )
+    end
+    eval_run = Eval::Run.create!(dataset:, provider: "openai", model: "gpt-4.1", name: "test_partial", status: "pending",
+                                 provider_config: { "access_token" => "test-token", "uri_base" => "https://api.openai.com/v1" })
+    detected = samples.map { Eval::GenerationClient::DetectedMerchant.new(transaction_id: _1.id, business_name: "Shop", business_url: "shop.test") }
+    Eval::GenerationClient.any_instance.stubs(:auto_detect_merchants).returns(provider_success_response(detected))
+
+    runner = Eval::Runners::MerchantDetectionRunner.new(eval_run)
+    runner.stubs(:samples).returns(samples)
+    Eval::GenerationClient.stubs(:batch_size_for).returns(samples.size)
+    original = runner.method(:record_result)
+    failing = Set.new([ samples[1].id ])
+    runner.define_singleton_method(:record_result) do |**attributes|
+      if failing.include?(attributes[:sample].id)
+        failing.delete(attributes[:sample].id)
+        raise "simulated database error"
+      end
+
+      original.call(**attributes)
+    end
+
+    runner.run
+
+    rows = samples.map { |sample| eval_run.results.where(sample:) }
+    assert_equal [ 1, 1, 1 ], rows.map(&:count)
+    assert rows.first.sole.correct
+    assert_equal [ "simulated database error" ] * 2, rows.drop(1).map { _1.sole.actual_output["error"] }
+  end
+
   private
     # Six samples in batches of two, on a run whose model answers nothing usable.
     def unusable_run(fail_fast:)

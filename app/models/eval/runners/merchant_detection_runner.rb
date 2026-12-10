@@ -90,7 +90,7 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
     def record_batch_errors(batch_samples, error, per_sample_latency)
       error_message = error.is_a?(Exception) ? error.message : error.to_s
 
-      batch_samples.each do |sample|
+      samples_without_results(batch_samples).each do |sample|
         record_result(
           sample: sample,
           actual_output: { "error" => error_message },

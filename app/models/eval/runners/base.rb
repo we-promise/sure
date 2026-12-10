@@ -6,6 +6,7 @@ class Eval::Runners::Base
 
   def initialize(eval_run)
     @eval_run = eval_run
+    @recorded_sample_ids = Set.new
   end
 
   def run
@@ -67,6 +68,13 @@ class Eval::Runners::Base
 
     def fail_fast? = eval_run.provider_config["fail_fast"].present?
 
+    # The samples in this batch that do not have a result yet. Results are
+    # recorded one sample at a time, so a failure partway through leaves the
+    # earlier samples with a usable row; they must not also get an error row.
+    def samples_without_results(batch_samples)
+      batch_samples.reject { |sample| @recorded_sample_ids.include?(sample.id) }
+    end
+
     # The whole dataset unless the run asks for one side of a train/test split.
     # Bayes has to be trained on held-out samples, so every provider it is
     # compared against must be evaluated on the same test set — a provider
@@ -115,6 +123,7 @@ class Eval::Runners::Base
         correct: correct,
         **attributes
       )
+      @recorded_sample_ids << sample.id
     end
 
     def error_count = eval_run.results.where("metadata->>'error' IS NOT NULL").count
