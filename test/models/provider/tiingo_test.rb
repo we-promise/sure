@@ -88,6 +88,22 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     assert_equal "USD", security.currency
   end
 
+  # The country searched with is the caller's, not the listing's: a result
+  # with no countryCode has no country rather than the caller's.
+  test "search_securities gives no country for a result without one" do
+    stub_client_get([ { "name" => "No Country Fund", "ticker" => "NOCTRY", "countryCode" => nil } ].to_json)
+
+    security = @provider.search_securities("NOCTRY", country_code: "GB").data.first
+
+    assert_nil security.country_code
+  end
+
+  test "search_securities keeps a result's own country" do
+    stub_client_get(vfv_search_body)
+
+    assert_equal "CA", @provider.search_securities("VFV", country_code: "GB").data.first.country_code
+  end
+
   test "search_securities resolves CAD for a Canadian security via countryCode (VFV)" do
     stub_client_get(vfv_search_body)
 
@@ -319,5 +335,26 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     assert_instance_of Provider::Tiingo::Error, response.error
     assert_requested search, times: 4
     assert_kind_of Faraday::TimeoutError, errors.last
+  end
+
+  test "an invalid TIINGO_MAX_REQUESTS_PER_HOUR falls back to the default and logs the variable" do
+    Provider::EnvTuning::WARNED.clear
+    Rails.logger.expects(:warn).with(regexp_matches(/\ATIINGO_MAX_REQUESTS_PER_HOUR must be a positive whole number, got "abc"/))
+
+    with_env_overrides("TIINGO_MAX_REQUESTS_PER_HOUR" => "abc") do
+      assert_equal Provider::Tiingo::MAX_REQUESTS_PER_HOUR, @provider.send(:max_requests_per_hour)
+    end
+  end
+
+  test "a valid TIINGO_MAX_REQUESTS_PER_HOUR is honoured and a blank one is treated as unset" do
+    Rails.logger.expects(:warn).never
+
+    with_env_overrides("TIINGO_MAX_REQUESTS_PER_HOUR" => "5000") do
+      assert_equal 5000, @provider.send(:max_requests_per_hour)
+    end
+
+    with_env_overrides("TIINGO_MAX_REQUESTS_PER_HOUR" => "") do
+      assert_equal Provider::Tiingo::MAX_REQUESTS_PER_HOUR, @provider.send(:max_requests_per_hour)
+    end
   end
 end

@@ -46,7 +46,7 @@ class IncomeStatement
     @monthly_income_expense_totals ||= {}
     @monthly_income_expense_totals[key] ||= begin
       rows = monthly_totals_query(
-        transactions_scope: family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period),
+        transactions_scope: period_transactions(period),
         date_range: period.date_range
       )
 
@@ -201,7 +201,7 @@ class IncomeStatement
   end
 
   def totals_for(period, account_ids: nil, tag_ids: nil)
-    scope = family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period)
+    scope = period_transactions(period)
     scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
     scope = scope.with_any_tag(tag_ids) if tag_ids.present?
 
@@ -224,11 +224,18 @@ class IncomeStatement
     end
   end
 
-  def median_expense(interval: "month", category: nil)
+  # `excluding_kinds` leaves transactions of those kinds out of the monthly
+  # totals before the median is taken, and `period` limits the median to the
+  # months inside it. Both default to off, so existing callers are unchanged.
+  # The retirement plan passes `investment_contribution`: money moved into an
+  # investment account is saving, not spending.
+  def median_expense(interval: "month", category: nil, excluding_kinds: [], period: nil)
     if category.present?
+      raise ArgumentError, "excluding_kinds and period are not supported with a category" if excluding_kinds.any? || period
+
       category_stats(interval: interval).find { |stat| stat.classification == "expense" && stat.category_id == category.id }&.median || 0
     else
-      family_stats(interval: interval).find { |stat| stat.classification == "expense" }&.median || 0
+      family_stats(interval: interval, excluding_kinds: excluding_kinds, period: period).find { |stat| stat.classification == "expense" }&.median || 0
     end
   end
 
@@ -242,6 +249,20 @@ class IncomeStatement
 
   def median_income(interval: "month")
     family_stats(interval: interval).find { |stat| stat.classification == "income" }&.median || 0
+  end
+
+  def reportable_transactions(period:)
+    Totals.new(family, transactions_scope: period_transactions(period), date_range: period.date_range,
+      included_account_ids:).reportable_transactions
+  end
+
+  # The accounts these reports count; nil means every family account.
+  def included_account_ids
+    @included_account_ids ||= if @accounts
+      @accounts.pluck(:id)
+    elsif user
+      user.finance_accounts.pluck(:id)
+    end
   end
 
   private
@@ -309,11 +330,15 @@ class IncomeStatement
       )
     end
 
+    def period_transactions(period)
+      family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period)
+    end
+
     def totals_for_period(period, tag_ids: nil)
       @totals_for_period ||= {}
       key = period_total_cache_key(period, tag_ids)
       @totals_for_period[key] ||= begin
-        scope = family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period)
+        scope = period_transactions(period)
         scope = scope.with_any_tag(tag_ids) if tag_ids.present?
         totals_query(transactions_scope: scope, date_range: period.date_range)
       end
@@ -327,7 +352,7 @@ class IncomeStatement
       ]) do
         DailyExpenseTotals.new(
           family,
-          transactions_scope: family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period),
+          transactions_scope: period_transactions(period),
           date_range: period.date_range,
           included_account_ids: included_account_ids
         ).call
@@ -347,7 +372,7 @@ class IncomeStatement
       ]) do
         DailyExpenseTotals.new(
           family,
-          transactions_scope: family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period),
+          transactions_scope: period_transactions(period),
           date_range: period.date_range,
           included_account_ids: included_account_ids,
           by_category: true
@@ -369,11 +394,15 @@ class IncomeStatement
       end
     end
 
-    def family_stats(interval: "month")
+    def family_stats(interval: "month", excluding_kinds: [], period: nil)
+      excluding_kinds = excluding_kinds.map(&:to_s).sort
+      date_range = period && [ period.start_date, period.end_date ]
       @family_stats ||= {}
-      @family_stats[interval] ||= Rails.cache.fetch([
-        "income_statement", "family_stats", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key
-      ]) { FamilyStats.new(family, interval:, account_ids: included_account_ids).call }
+      @family_stats[[ interval, excluding_kinds, date_range ]] ||= Rails.cache.fetch([
+        "income_statement", "family_stats", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key,
+        *([ "excluding", *excluding_kinds ] if excluding_kinds.any?),
+        *([ "between", *date_range ] if date_range)
+      ]) { FamilyStats.new(family, interval:, account_ids: included_account_ids, excluding_kinds:, date_range: period&.date_range).call }
     end
 
     def category_stats(interval: "month")
@@ -381,14 +410,6 @@ class IncomeStatement
       @category_stats[interval] ||= Rails.cache.fetch([
         "income_statement", "category_stats", CategoryStats::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key
       ]) { CategoryStats.new(family, interval:, account_ids: included_account_ids).call }
-    end
-
-    def included_account_ids
-      @included_account_ids ||= if @accounts
-        @accounts.pluck(:id)
-      elsif user
-        user.finance_accounts.pluck(:id)
-      end
     end
 
     def included_account_ids_hash

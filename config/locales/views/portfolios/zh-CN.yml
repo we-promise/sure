@@ -26,11 +26,65 @@ zh-CN:
       position_missing_cost_basis_hint: 此持仓缺少已知成本基础，因此没有平均成本，且未计入该行的回报。
       positions_caption: "按账户列出的 %{ticker} 持仓"
       toggle_positions: "显示 %{ticker} 的持仓"
+    index_chart:
+      explainer: 以期初为 100 基准，已剔除您投入或提取资金的影响。数值 121 表示 21% 的回报。
+      explainer_value_return: 以期初为 100 基准。部分账户没有资金投入或提取记录，因此这些资金未被剔除并会影响该曲线。数值 121 表示价值上涨了 21%。
+    kpi_row:
+      as_of: "截至 %{date}"
+      day_change: 当日涨跌
+      day_change_partial: "涵盖 %{covered} / %{total} 个持仓"
+      income: 收益
+      income_hint: 分红与利息
+      net_contributions: 净投入
+      no_data: 数据不足
+      period_return: 期间回报
+      unconvertible_accounts:
+        one: 已排除 1 个缺少汇率的账户
+        other: "已排除 %{count} 个缺少汇率的账户"
+      unpriced_journal_accounts:
+        one: 已排除 1 个包含未定价转出记录的账户
+        other: "已排除 %{count} 个包含未定价转出记录的账户"
+      unrealized_missing_cost_basis:
+        one: 已排除 1 个缺少成本基础的持仓
+        other: "已排除 %{count} 个缺少成本基础的持仓"
+      unrealized_unconvertible:
+        one: 已排除 1 个缺少汇率的持仓
+        other: "已排除 %{count} 个缺少汇率的持仓"
+      unrealized_pnl: 未实现盈亏
+      value: 市值
+    performance:
+      annualized_hint: 按自然日推算至全年；少于一年的周期不显示。
+      annualized_mwr: 年化资金加权回报率
+      annualized_twr: 年化时间加权回报率
+      annualized_value_return: 年化价值回报率
+      incomplete_title: 部分数据无法计算
+      max_drawdown: 最大回撤
+      max_drawdown_hint: 该周期内从峰值到谷底的最大跌幅。
+      mwr: 资金加权回报率（周期）
+      mwr_ambiguous_hint: 资金的投入与提取方向多次变化，因此可能有多个回报率符合这些资金流。此处显示其中之一。
+      mwr_hint: 周期内的资金加权回报率。它反映资金实际投入的时间，因此中途投入的资金会按整个周期折算 —— 这也是它可能与券商持有期收益率不同的原因。
+      rate_missing: 该周期内部分时间缺少汇率，因此受影响的数据未予显示，而不会按 1:1 换算。
+      suppressed_days:
+        one: 有 1 天因无法计量而按零回报计入。
+        other: "有 %{count} 天因无法计量而按零回报计入。"
+      twr: 时间加权回报率
+      twr_hint: 剔除您投入资金影响后的投资本身表现。按日计算、扣除费用，每笔投入自当日初起计入。
+      value_return: 价值回报率
+      value_return_hint: 扣除费用后的价值变化。部分账户没有资金投入或提取记录，因此这些资金未被剔除，会一并计入回报。
+      volatility: 波动率
+      volatility_hint: 按自然日（而非交易日）计算的日回报率年化标准差。
     sections:
       accounts: 账户
       holdings: 持仓
+      index_chart: 回报指数
+      kpis: 概览
+      performance: 表现
+      value_chart: 投资组合价值
+    value_chart:
+      as_of: "截至 %{date}"
+      no_data: 数据不足，无法绘制此周期的图表。
     show:
       section_aria: "%{title} 分区。按 Enter 或空格键抓取以重新排序，然后使用方向键移动。"
       sections_aria: 投资组合分区
-      subtitle: 您的投资账户及各自价值。
+      subtitle: 您在各投资账户中的持仓，以及每个账户的价值。
       title: 投资组合

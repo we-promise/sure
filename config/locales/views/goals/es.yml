@@ -218,6 +218,8 @@ es:
         tooltip_projected: 'Proyectado: %{amount}'
         tooltip_saved: 'Ahorrado: %{amount}'
         tooltip_target_relation: '%{percent}% de la meta de %{target}'
+        target_label: "Meta · %{amount}"
+        shortfall_label: "Faltan %{amount}"
       catch_up:
         title: Ahorra %{amount}/mes más para ponerte al día
         body: Ritmo actual %{avg}/mes · necesario %{required}/mes para alcanzar tu meta.

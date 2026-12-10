@@ -569,7 +569,9 @@ class ReportsController < ApplicationController
       # Only calculate if we're looking at current month
       return nil unless @period_type == :monthly && @start_date.beginning_of_month.to_date == Date.current.beginning_of_month.to_date
 
-      budget = Budget.find_or_bootstrap(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
+      # Read only: bootstrapping the budget here would change the data
+      # report_body_version is drawn from, leaving every new build stale.
+      budget = Budget.find_existing(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
       return 0 if budget.nil? || budget.allocated_spending.zero?
 
       (budget.actual_spending / budget.allocated_spending * 100).round(1)
@@ -675,8 +677,12 @@ class ReportsController < ApplicationController
       family_currency = Current.family.currency
       # Loan payments and investment contributions are expenses whatever their
       # sign (some importers store them negative), as in the income statement.
+      # Pending and future-dated rows are left out, as the income statement
+      # leaves them out of spending.
       expenses = report_transactions_scope(excluded_kinds: Current.family.analytics_excluded_kinds - [ "one_time" ])
         .where("entries.amount > 0 OR (entries.amount < 0 AND transactions.kind IN (?))", SIGN_AGNOSTIC_EXPENSE_KINDS)
+        .excluding_pending
+        .merge(Entry.excluding_scheduled)
       expense_amount_sql = Arel.sql(ActiveRecord::Base.sanitize_sql_array([
         "CASE WHEN transactions.kind IN (?) THEN ABS(entries.amount) ELSE entries.amount END DESC", SIGN_AGNOSTIC_EXPENSE_KINDS
       ]))
@@ -917,17 +923,9 @@ class ReportsController < ApplicationController
         .includes(:security, entry: { account: :accountable })
         .to_a
 
-      # Each sale's basis position in one query, before the rates: the rate
-      # preload keys on the currency that position is carried in.
-      Trade.preload_basis_holdings(sell_trades)
-
-      # What each fifo sale took from which lot, read once for the whole set.
-      lot_disposals = HoldingLotDisposal.readable_by_sale(sell_trades)
-      sell_trades.each { |trade| trade.preloaded_lot_disposals = lot_disposals[trade.entry.id] }
-
-      # The rates the proceeds conversion needs, in one query rather than one
-      # per foreign disposal.
-      Trade.preload_exchange_rates(sell_trades)
+      # Each sale's basis snapshot, consumed lots and rates, read once for the
+      # whole set rather than per sale.
+      Trade.preload_realized_gains(sell_trades)
 
       trades_by_treatment = sell_trades.group_by { |t| t.entry.account.tax_treatment || :taxable }
 
