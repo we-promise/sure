@@ -293,8 +293,8 @@ class BondPosition < ApplicationRecord
         # Periodic coupons are retained in the bond's value (simple interest)
         # rather than zeroed at each coupon date. Zeroing would drop the paid
         # coupon from holdings, returns, and settlement with no offsetting cash
-        # entry, silently losing the money. Modeling the coupon as a separate
-        # cash ledger entry is a documented follow-up (docs/bonds-followups.md).
+        # entry, silently losing the money. No coupon cash entry is booked on
+        # the coupon date; the coupon is paid out with the settlement.
         unpaid_coupon_accrual += interest_earned
       end
 

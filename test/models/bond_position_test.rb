@@ -891,8 +891,7 @@ class BondPositionTest < ActiveSupport::TestCase
 
     position.reload
     # Full year of simple 12% = 120, retained in the settlement value (no coupon
-    # is dropped). Tax-exempt wrapper, so no deduction. See docs/bonds-followups.md
-    # for the deferred per-coupon cash-entry accounting.
+    # is dropped). Tax-exempt wrapper, so no deduction.
     assert_in_delta 1120.0, position.settlement_amount.to_d.to_f, 0.5
   end
 

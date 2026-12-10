@@ -60,6 +60,9 @@ and holdings value. A holding records an account's quantity and price of a
 [Security](../../app/models/security.rb) on a date. [Balance::Materializer](../../app/models/balance/materializer.rb)
 materializes holdings through [Holding::Materializer](../../app/models/holding/materializer.rb)
 before calculating balance history.
+On manual investment accounts, holdings value also includes open
+[bond positions](bonds.md), valued at accrued book value rather than from a
+`Security` price.
 
 Entry delegates to one of the three [Entryable types](../../app/models/entryable.rb),
 with a date, amount and currency:
