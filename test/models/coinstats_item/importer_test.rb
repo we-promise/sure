@@ -1040,4 +1040,75 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 1, result[:accounts_failed]
     refute result[:success]
   end
+
+  test "unexpected DeFi crash is reported as a failure, not a success" do
+    crypto = Crypto.create!
+    account = @family.accounts.create!(accountable: crypto, name: "Ethereum Wallet", balance: 0, currency: "USD")
+    coinstats_account = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: account, provider: coinstats_account)
+
+    CoinstatsItem::DefiAccountManager.any_instance.stubs(:sync_wallet!).raises(RuntimeError, "boom")
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_transactions).returns([])
+
+    result = nil
+    assert_difference -> { DebugLogEntry.where(message: "CoinStats DeFi sync failed unexpectedly").count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
+
+    refute result[:success]
+    assert_equal 1, result[:accounts_failed]
+
+    entry = DebugLogEntry.find_by!(message: "CoinStats DeFi sync failed unexpectedly")
+    assert_equal "provider_sync_error", entry.category
+    assert_equal "error", entry.level
+    assert_equal "coinstats", entry.provider_key
+    assert_equal @family.id, entry.family_id
+    assert_equal "wallet_sync", entry.metadata["stage"]
+    assert_equal [ "ethereum:0x123abc" ], entry.metadata["wallets"]
+    assert_equal "RuntimeError", entry.metadata["error_class"]
+  end
+
+  test "DeFi wallet discovery crash is reported as a failure, not a success" do
+    crypto = Crypto.create!
+    account = @family.accounts.create!(accountable: crypto, name: "Ethereum Wallet", balance: 0, currency: "USD")
+    coinstats_account = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: account, provider: coinstats_account)
+
+    defi_linked_account = @family.accounts.create!(accountable: Crypto.create!, name: "ETH (Lido Staking)", balance: 100, currency: "USD")
+    defi_account = @coinstats_item.coinstats_accounts.create!(
+      name: "ETH (Lido Staking)", currency: "USD", account_id: "defi:ethereum:lido:staking:ethereum:deposit",
+      wallet_address: "0x123abc", current_balance: 100,
+      raw_payload: { source: "defi", address: "0x123abc", blockchain: "ethereum", protocol_id: "lido" }
+    )
+    AccountProvider.create!(account: defi_linked_account, provider: defi_account)
+
+    CoinstatsItem::Importer.any_instance.stubs(:defi_supported_blockchain?).raises(RuntimeError, "boom")
+    CoinstatsItem::DefiAccountManager.any_instance.expects(:sync_wallet!).never
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_transactions).returns([])
+
+    result = nil
+    assert_difference -> { DebugLogEntry.where(message: "CoinStats DeFi sync failed unexpectedly").count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
+
+    refute result[:success]
+    assert_equal 1, result[:accounts_failed]
+    assert_equal 1, result[:accounts_updated], "only the wallet account should be reported as updated"
+
+    entry = DebugLogEntry.find_by!(message: "CoinStats DeFi sync failed unexpectedly")
+    assert_equal "wallet_discovery", entry.metadata["stage"]
+    assert_nil entry.metadata["wallets"]
+  end
 end
