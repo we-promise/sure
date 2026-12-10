@@ -804,6 +804,16 @@ class RuleTest < ActiveSupport::TestCase
     assert_not source.entryable.reload.transfer?
   end
 
+  test "a transfer target is named only to someone who can see that account" do
+    rule = owned_rule(users(:family_admin), "Hidden target", [ { action_type: "set_as_transfer_or_payment", value: accounts(:investment).id } ])
+
+    Current.stubs(:user).returns(users(:family_member))
+    assert_equal I18n.t("rule.actions.set_as_transfer_or_payment.not_accessible"), Rule.find(rule.id).actions.first.value_display
+
+    Current.stubs(:user).returns(users(:family_admin))
+    assert_equal accounts(:investment).name, Rule.find(rule.id).actions.first.value_display
+  end
+
   test "rules listed together don't share transfer targets across owners" do
     member_rule = owned_rule(users(:family_member), "List probe", [ { action_type: "set_as_transfer_or_payment", value: accounts(:depository).id } ])
     family_rule = owned_rule(users(:family_admin), "List probe", [ { action_type: "set_as_transfer_or_payment", value: accounts(:investment).id } ])

@@ -3,8 +3,13 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
     "select"
   end
 
+  # Targets the rule may write that the viewer can also see: a target only
+  # its owner sees keeps the label from #option_for, without its name.
   def options
-    target_accounts.alphabetically.pluck(:name, :id)
+    # A subquery: both scopes join account_shares, and one shared row can't
+    # be both the owner's share and the viewer's.
+    scope = Current.user ? target_accounts.where(id: family.accounts.accessible_by(Current.user).select(:id)) : target_accounts
+    scope.alphabetically.pluck(:name, :id)
   end
 
   def options_cache_key
