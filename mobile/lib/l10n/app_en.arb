@@ -1330,5 +1330,62 @@
   "@transactionsListSplitDeleteBlocked": { "description": "Snackbar when deleting a split parent or child directly." },
 
 "transactionsListSplitStatusUnknown": "Couldn't check whether this transaction is split. Please try again.",
-  "@transactionsListSplitStatusUnknown": { "description": "Snackbar when a delete is blocked because the split lookup failed while online." }
+  "@transactionsListSplitStatusUnknown": { "description": "Snackbar when a delete is blocked because the split lookup failed while online." },
+
+"accountTypeDepository": "Bank Account",
+  "@accountTypeDepository": { "description": "Display name for depository (bank) accounts." },
+
+"accountTypeCreditCard": "Credit Card",
+  "@accountTypeCreditCard": { "description": "Display name for credit card accounts." },
+
+"accountTypeInvestment": "Investment",
+  "@accountTypeInvestment": { "description": "Display name for investment accounts." },
+
+"accountTypeLoan": "Loan",
+  "@accountTypeLoan": { "description": "Display name for loan accounts." },
+
+"accountTypeProperty": "Property",
+  "@accountTypeProperty": { "description": "Display name for property accounts." },
+
+"accountTypeVehicle": "Vehicle",
+  "@accountTypeVehicle": { "description": "Display name for vehicle accounts." },
+
+"accountTypeCrypto": "Crypto",
+  "@accountTypeCrypto": { "description": "Display name for crypto accounts." },
+
+"accountTypeOtherAsset": "Other Asset",
+  "@accountTypeOtherAsset": { "description": "Display name for other asset accounts." },
+
+"accountTypeOtherLiability": "Other Liability",
+  "@accountTypeOtherLiability": { "description": "Display name for other liability accounts." },
+
+"netWorthTitle": "Net Worth",
+  "@netWorthTitle": { "description": "Title of the net worth card on the dashboard." },
+
+"netWorthOutdated": "Outdated",
+  "@netWorthOutdated": { "description": "Badge on the net worth card when the cached balance sheet is stale." },
+
+"netWorthAssets": "Assets",
+  "@netWorthAssets": { "description": "Title of the per-currency assets breakdown sheet." },
+
+"netWorthLiabilities": "Liabilities",
+  "@netWorthLiabilities": { "description": "Title of the per-currency liabilities breakdown sheet." },
+
+"syncStatusPending": "Pending",
+  "@syncStatusPending": { "description": "Badge on a transaction waiting to be synced." },
+
+"syncStatusPendingSemantics": "Transaction pending sync",
+  "@syncStatusPendingSemantics": { "description": "Screen-reader label for a transaction waiting to be synced." },
+
+"syncStatusDeleting": "Deleting",
+  "@syncStatusDeleting": { "description": "Badge on a transaction waiting to be deleted on the server." },
+
+"syncStatusDeletingSemantics": "Transaction pending deletion",
+  "@syncStatusDeletingSemantics": { "description": "Screen-reader label for a transaction waiting to be deleted." },
+
+"syncStatusFailed": "Failed",
+  "@syncStatusFailed": { "description": "Badge on a transaction whose sync failed." },
+
+"syncStatusFailedSemantics": "Sync failed",
+  "@syncStatusFailedSemantics": { "description": "Screen-reader label for a transaction whose sync failed." }
 }

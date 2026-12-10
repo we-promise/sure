@@ -2547,6 +2547,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t check whether this transaction is split. Please try again.'**
   String get transactionsListSplitStatusUnknown;
+
+  /// Display name for depository (bank) accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank Account'**
+  String get accountTypeDepository;
+
+  /// Display name for credit card accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit Card'**
+  String get accountTypeCreditCard;
+
+  /// Display name for investment accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Investment'**
+  String get accountTypeInvestment;
+
+  /// Display name for loan accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan'**
+  String get accountTypeLoan;
+
+  /// Display name for property accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Property'**
+  String get accountTypeProperty;
+
+  /// Display name for vehicle accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get accountTypeVehicle;
+
+  /// Display name for crypto accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Crypto'**
+  String get accountTypeCrypto;
+
+  /// Display name for other asset accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Asset'**
+  String get accountTypeOtherAsset;
+
+  /// Display name for other liability accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Other Liability'**
+  String get accountTypeOtherLiability;
+
+  /// Title of the net worth card on the dashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Net Worth'**
+  String get netWorthTitle;
+
+  /// Badge on the net worth card when the cached balance sheet is stale.
+  ///
+  /// In en, this message translates to:
+  /// **'Outdated'**
+  String get netWorthOutdated;
+
+  /// Title of the per-currency assets breakdown sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Assets'**
+  String get netWorthAssets;
+
+  /// Title of the per-currency liabilities breakdown sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Liabilities'**
+  String get netWorthLiabilities;
+
+  /// Badge on a transaction waiting to be synced.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get syncStatusPending;
+
+  /// Screen-reader label for a transaction waiting to be synced.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction pending sync'**
+  String get syncStatusPendingSemantics;
+
+  /// Badge on a transaction waiting to be deleted on the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting'**
+  String get syncStatusDeleting;
+
+  /// Screen-reader label for a transaction waiting to be deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Transaction pending deletion'**
+  String get syncStatusDeletingSemantics;
+
+  /// Badge on a transaction whose sync failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get syncStatusFailed;
+
+  /// Screen-reader label for a transaction whose sync failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed'**
+  String get syncStatusFailedSemantics;
 }
 
 class _AppLocalizationsDelegate
