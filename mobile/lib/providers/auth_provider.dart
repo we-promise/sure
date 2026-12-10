@@ -97,12 +97,12 @@ class AuthProvider with ChangeNotifier {
         if (_apiKey != null) {
           _isApiKeyAuth = true;
           ApiConfig.setApiKeyAuth(_apiKey!);
-          _recordAuthenticatedSession();
+          await _recordAuthenticatedSession();
         }
       } else {
         _tokens = await _authService.getStoredTokens();
         _user = await _authService.getStoredUser();
-        if (_tokens != null) _recordAuthenticatedSession();
+        if (_tokens != null) await _recordAuthenticatedSession();
 
         // If tokens exist but are expired, try to refresh only when online
         if (_tokens != null && _tokens!.isExpired) {
@@ -180,7 +180,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        _recordAuthenticatedSession();
+        await _recordAuthenticatedSession();
         _mfaRequired = false;
         _showMfaInput = false; // Reset on successful login
         _updateTelemetryUser(_user);
@@ -259,7 +259,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _apiKey = apiKey;
         _isApiKeyAuth = true;
-        _recordAuthenticatedSession();
+        await _recordAuthenticatedSession();
         ApiConfig.setApiKeyAuth(apiKey);
         _clearTelemetryUser();
         _addTelemetryBreadcrumb(
@@ -321,7 +321,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        _recordAuthenticatedSession();
+        await _recordAuthenticatedSession();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb('auth', 'signup_success');
         _isLoading = false;
@@ -403,7 +403,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        _recordAuthenticatedSession();
+        await _recordAuthenticatedSession();
         _ssoOnboardingPending = false;
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -483,7 +483,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        _recordAuthenticatedSession();
+        await _recordAuthenticatedSession();
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -540,7 +540,7 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         _user = result['user'] as User?;
-        _recordAuthenticatedSession();
+        await _recordAuthenticatedSession();
         _clearSsoOnboardingState();
         _updateTelemetryUser(_user);
         _addTelemetryBreadcrumb(
@@ -589,9 +589,29 @@ class AuthProvider with ChangeNotifier {
     _ssoHasPendingInvitation = false;
   }
 
-  void _recordAuthenticatedSession() {
+  Future<void> _recordAuthenticatedSession() async {
+    final newOwnerId = _user?.id;
+    // When the authenticated user changes, erase the previous user's locally
+    // cached data — including pending offline transactions — before the new
+    // session becomes usable. Otherwise connectivity-restored auto-sync or a
+    // manual sync could replay one user's queued rows under another user's
+    // token. The first sign-in after launch has no prior owner to clear, and a
+    // same-user re-authentication (e.g. after an expired session) keeps its
+    // pending offline work.
+    if (_sessionOwnerId != null && _sessionOwnerId != newOwnerId) {
+      try {
+        await _clearSessionData?.call();
+      } catch (e, stackTrace) {
+        _logAuthException('Owner-change cleanup', e);
+        _captureTelemetryException(
+          e,
+          stackTrace,
+          operation: 'auth.owner_change_cleanup',
+        );
+      }
+    }
     _sessionMarker = ++_nextSessionMarker;
-    _sessionOwnerId = _user?.id;
+    _sessionOwnerId = newOwnerId;
   }
 
   Future<void> _waitForLogoutCleanup() async {
