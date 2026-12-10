@@ -1969,6 +1969,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.string "institution_name"
     t.string "institution_url"
     t.string "name"
+    t.text "nodereal_api_key"
     t.boolean "scheduled_for_deletion", default: false, null: false
     t.string "status", default: "good", null: false
     t.datetime "sync_start_date"
