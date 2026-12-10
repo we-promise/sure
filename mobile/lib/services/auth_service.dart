@@ -676,10 +676,21 @@ class AuthService {
   }
 
   Future<void> logout() async {
-    await _storage.delete(key: _tokenKey);
-    await _storage.delete(key: _userKey);
-    await _storage.delete(key: _apiKeyKey);
-    await _storage.delete(key: _authModeKey);
+    Object? firstError;
+    StackTrace? firstStackTrace;
+
+    for (final key in [_tokenKey, _userKey, _apiKeyKey, _authModeKey]) {
+      try {
+        await _storage.delete(key: key);
+      } catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
+    }
+
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
+    }
   }
 
   Future<AuthTokens?> getStoredTokens() async {

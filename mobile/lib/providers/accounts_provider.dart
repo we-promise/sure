@@ -225,6 +225,7 @@ class AccountsProvider with ChangeNotifier {
 
   void clearAccounts() {
     _accounts = [];
+    _isLoading = false;
     _pagination = null;
     _errorMessage = null;
     _isInitializing = true;
