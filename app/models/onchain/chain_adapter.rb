@@ -71,8 +71,9 @@ module Onchain::ChainAdapter
     nil
   end
 
-  # Whether this address is worth tracking on this chain, answered with at most
-  # ONE bounded request and never by reading paginated history. Only chains that
+  # Whether this address is worth tracking on this chain, answered with as few
+  # bounded requests as possible — one in the ordinary case — and never by
+  # reading paginated history. Only chains that
   # share an address format with other chains (every EVM network) need to
   # override this; elsewhere a well-formed address is answer enough.
   #

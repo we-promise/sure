@@ -50,6 +50,16 @@ class Provider::TinkoffInvestTest < ActiveSupport::TestCase
     assert_equal "stock", response.data.kind
   end
 
+  test "fetch_security_info preserves the ETF instrument type" do
+    stub_find("TMOS", [ instrument_short(ticker: "TMOS", type: "etf", class_code: "TQTF", uid: "uid-etf") ])
+    stub_instrument_by("uid-etf", instrument_full(name: "Index ETF", logo_name: nil))
+
+    response = @provider.fetch_security_info(symbol: "TMOS", exchange_operating_mic: "MISX")
+
+    assert response.success?
+    assert_equal "etf", response.data.kind
+  end
+
   test "fetch_security_info returns a nil logo when brand is absent" do
     stub_find("XXX", [ instrument_short(ticker: "XXX", type: "share", class_code: "TQBR", uid: "uid-x") ])
     stub_instrument_by("uid-x", instrument_full(name: "No Brand", logo_name: nil))
