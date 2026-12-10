@@ -453,12 +453,20 @@ class User < ApplicationRecord
 
   # A rule acts for its owner. When they leave the family, an admin's rules
   # stay and act on the whole family, as they did; a member's go with them.
+  # Each rule is checked again under its row lock: one another admin has
+  # just reassigned is no longer theirs to hand over.
   def hand_over_rules
-    return rules.destroy_all unless admin?
-
     rules.find_each do |rule|
-      rule.update_columns(user_id: nil, updated_at: Time.current)
-      SecurityAuditLog.log_rule_owner_changed!(rule: rule, from_user_id: id, actor: Current.true_user)
+      rule.with_lock do
+        next unless rule.user_id == id
+
+        if admin?
+          rule.update_columns(user_id: nil, updated_at: Time.current)
+          SecurityAuditLog.log_rule_owner_changed!(rule: rule, from_user_id: id, actor: Current.true_user)
+        else
+          rule.destroy!
+        end
+      end
     end
   end
 

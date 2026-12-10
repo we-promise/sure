@@ -757,6 +757,24 @@ class RuleTest < ActiveSupport::TestCase
     assert_nil moved.reload.user_id
   end
 
+  test "a leaving user's handover leaves a rule another admin reassigned meanwhile" do
+    member = users(:family_member)
+    [ "admin", "member" ].each do |role|
+      leaver = family_user("racing-#{role}@example.com", role)
+      rule = owned_rule(leaver, "Reassigned from #{role}")
+      stale = Rule.find(rule.id)
+      Rule.where(id: rule.id).update_all(user_id: member.id) # reassigned after the handover read it
+      rules = mock
+      rules.stubs(:find_each).yields(stale)
+      leaver.stubs(:rules).returns(rules)
+
+      assert_no_difference -> { SecurityAuditLog.by_event("rule_owner_changed").count } do
+        leaver.send(:hand_over_rules)
+      end
+      assert_equal member, rule.reload.user, "#{role}'s handover"
+    end
+  end
+
   test "a change of owner is recorded in the security audit log" do
     rule = owned_rule(users(:family_member), "Audit probe")
     Current.stubs(:true_user).returns(users(:family_admin))
