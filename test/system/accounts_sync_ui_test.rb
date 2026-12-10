@@ -38,7 +38,7 @@ class AccountsSyncUiTest < ApplicationSystemTestCase
 
     # The bank snapshot was stored, but processing did not materialize its row.
     # Run the syncer's reporting path and read its persisted result through /accounts.
-    item.stubs(:import_latest_lunchflow_data).returns(success: true)
+    item.stubs(:import_latest_lunchflow_data).returns(success: true, transaction_fetch_account_ids: [ link.id ])
     item.stubs(:process_accounts).returns([])
     item.stubs(:schedule_account_syncs).returns([])
     sync = item.syncs.create!(status: "completed", completed_at: Time.current)

@@ -444,6 +444,79 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ warning.call(10) ], [ warning.call(9) ], [] ], [ initial, after_edit, after_merge ]
   end
 
+  test "Lunch Flow shows the last observed date only for the account whose transaction fetch failed" do
+    item = lunchflow_items(:one)
+    delayed, current = [ "Delayed checking", "Current checking" ].map do |name|
+      account = @user.family.accounts.create!(owner: @user, name: name, balance: 0, currency: "USD", accountable: Depository.new)
+      link = item.lunchflow_accounts.create!(account_id: name.parameterize, name: name, currency: "USD")
+      AccountProvider.create!(provider: link, account: account)
+      link
+    end
+    provider = mock("Lunch Flow")
+    item.stubs(:lunchflow_provider).returns(provider)
+    provider.stubs(:get_accounts).returns(accounts: [ delayed, current ].map { |link| { id: link.account_id, name: link.name } })
+    booking = { id: "first", date: "2025-01-08", amount: 10 }
+    provider.expects(:get_account_transactions).with(delayed.account_id, anything).times(3)
+      .returns({ transactions: [ booking ] }).then.raises(Provider::Lunchflow::LunchflowError.new("Rate limited", :rate_limited))
+      .then.returns({ transactions: [ booking.merge(id: "recovered", date: "2025-01-12") ] })
+    provider.expects(:get_account_transactions).with(current.account_id, anything).times(3)
+      .returns({ transactions: [ booking ] }).then.returns({ transactions: [] })
+    provider.stubs(:get_account_balance).with(delayed.account_id).returns(balance: { amount: 10, currency: "USD" })
+    provider.expects(:get_account_balance).with(current.account_id).times(3)
+      .returns({ balance: { amount: 10, currency: "USD" } }).then.raises(Provider::Lunchflow::LunchflowError.new("Balance unavailable", :server_error))
+      .then.returns({ balance: { amount: 10, currency: "USD" } })
+    # Leave the fetched bookings outstanding so a stale warning would be visible.
+    item.stubs(:process_accounts).returns([ { success: false } ])
+    item.stubs(:schedule_account_syncs).returns([])
+    previous = Sync.create!(syncable: item, created_at: 3.days.ago)
+    previous.perform
+    attempt = Sync.create!(syncable: item, created_at: 1.day.ago)
+    attempt.perform
+
+    get accounts_url
+    assert_response :success
+    observed = I18n.t("provider_sync_summary.posted_activity.observed", date: I18n.l(item.family.local_date(previous.created_at), format: :long))
+    january_8 = I18n.l(Date.new(2025, 1, 8), format: :long)
+    assert_select "##{dom_id(item)} dl > div", text: /Delayed checking/ do
+      assert_select "dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: january_8)
+      assert_select "dd", text: observed
+      assert_select ".text-warning", count: 0
+    end
+    assert_select "##{dom_id(item)} dl > div", text: /Current checking/ do
+      assert_select "dd", text: observed, count: 0
+      assert_select ".text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: january_8)
+    end
+
+    Sync.create!(syncable: item).perform
+    get accounts_url
+    assert_select "##{dom_id(item)} dl > div", text: /Delayed checking/ do
+      assert_select "dd", text: observed, count: 0
+      assert_select ".text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: I18n.l(Date.new(2025, 1, 12), format: :long))
+    end
+  end
+
+  test "Lunch Flow keeps a legacy booking date when account discovery fails before the transaction fetch" do
+    item = lunchflow_items(:one)
+    link = item.lunchflow_accounts.first
+    account = @user.family.accounts.create!(owner: @user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    AccountProvider.create!(provider: link, account: account)
+    link.update!(raw_transactions_payload: [ { id: "legacy", date: "2025-01-08", amount: 10 } ])
+    provider = mock("Lunch Flow")
+    item.stubs(:lunchflow_provider).returns(provider)
+    provider.expects(:get_accounts).raises(Provider::Lunchflow::LunchflowError.new("Bank unavailable", :server_error))
+    provider.expects(:get_account_transactions).never
+    item.stubs(:process_accounts).returns([])
+    item.stubs(:schedule_account_syncs).returns([])
+    sync = Sync.create!(syncable: item)
+    sync.perform
+
+    assert_empty sync.reload.sync_stats.fetch("posted_activity")
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 8), format: :long))
+    assert_select "##{dom_id(item)} dl dd", count: 2
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
   test "Lunch Flow warnings follow each current item cutoff in the family time zone" do
     family = @user.family
     family.update!(timezone: "America/Los_Angeles")
@@ -479,7 +552,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     link.update!(raw_transactions_payload: [ { id: "backfill", date: "2025-01-08", amount: 10 } ])
     window_start = Date.new(2025, 1, 1)
     sync = Sync.create!(syncable: item, window_start_date: window_start)
-    item.expects(:import_latest_lunchflow_data).with(sync_start_date: window_start).returns(success: true)
+    item.expects(:import_latest_lunchflow_data).with(sync_start_date: window_start).returns(success: true, transaction_fetch_account_ids: [ link.id ])
     item.stubs(:process_accounts).returns([ { success: false } ])
     item.stubs(:schedule_account_syncs).returns([])
     sync.perform
