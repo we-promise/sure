@@ -95,6 +95,10 @@ class TransactionsProvider with ChangeNotifier {
       _log.info('TransactionsProvider',
           'Connectivity restored, auto-syncing $pendingCount pending transactions');
       _isAutoSyncing = true;
+      // Capture the session that owns this auto-sync so its completion only
+      // clears the flag if that same session still holds it; a logout that
+      // reset the flag (and a newer session's auto-sync) must not be clobbered.
+      final session = _sessionGuard.current;
 
       // Fire and forget - we don't await to avoid blocking connectivity listener
       // Use callbacks to handle completion and errors asynchronously
@@ -110,7 +114,7 @@ class TransactionsProvider with ChangeNotifier {
           );
         }
       }).whenComplete(() {
-        if (!_isDisposed) {
+        if (!_isDisposed && _sessionGuard.isCurrent(session)) {
           _isAutoSyncing = false;
         }
       });
@@ -434,12 +438,18 @@ class TransactionsProvider with ChangeNotifier {
     required String accountId,
     List<String> removedChildIds = const [],
   }) {
+    // Capture the session at enqueue time so a refresh that waits its turn in
+    // the chain is rejected if the session changed before it runs, rather than
+    // binding to whatever session happens to be current when it reaches the
+    // front of the queue.
+    final session = _sessionGuard.current;
     _destroyedSplitChildIds.addAll(removedChildIds);
     _accountsNeedingResync.add(accountId);
     final run = _splitRefreshTail.catchError((Object _) {}).then(
           (_) => _refreshAfterSplitChange(
             accessToken: accessToken,
             accountId: accountId,
+            session: session,
           ),
         );
     _splitRefreshTail = run;
@@ -449,9 +459,10 @@ class TransactionsProvider with ChangeNotifier {
   Future<void> _refreshAfterSplitChange({
     required String accessToken,
     required String accountId,
+    required int session,
   }) async {
     if (_isDisposed) return;
-    final session = _sessionGuard.current;
+    if (!_sessionGuard.isCurrent(session)) return;
     await _dropDestroyedSplitChildren(session);
     if (!_sessionGuard.isCurrent(session)) return;
     await fetchTransactions(

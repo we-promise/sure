@@ -30,6 +30,11 @@ class ChatProvider with ChangeNotifier {
   DateTime? _pollingStartTime;
   bool _isPollingRequestInFlight = false;
 
+  /// Identifies the current polling run. Bumped on every [_startPolling] so an
+  /// in-flight poll from a superseded run never clears the in-flight flag that
+  /// a newer run now owns.
+  int _pollingGeneration = 0;
+
   static const _pollingTimeout = Duration(seconds: 20);
 
   /// Content length of the last assistant message from the previous poll.
@@ -563,6 +568,11 @@ class ChatProvider with ChangeNotifier {
   /// Start polling for new messages (AI responses)
   void _startPolling(String accessToken, String chatId, int session) {
     _pollingTimer?.cancel();
+    // Supersede any poll still in flight: take a fresh generation and release
+    // the in-flight flag so this run can start, while the old poll's release is
+    // gated on generation so it cannot clear this run's flag.
+    final pollGeneration = ++_pollingGeneration;
+    _isPollingRequestInFlight = false;
     _lastAssistantContentLength = null;
     _stablePollingCount = 0;
     _isWaitingForResponse = true;
@@ -579,7 +589,12 @@ class ChatProvider with ChangeNotifier {
       try {
         await _pollForUpdates(accessToken, chatId, session);
       } finally {
-        _isPollingRequestInFlight = false;
+        // Only release the flag if this poll still owns it: a newer run (same
+        // or later session) may have taken over while the request was awaiting.
+        if (_sessionGuard.isCurrent(session) &&
+            _pollingGeneration == pollGeneration) {
+          _isPollingRequestInFlight = false;
+        }
       }
     });
   }

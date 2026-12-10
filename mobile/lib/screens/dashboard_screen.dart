@@ -105,7 +105,7 @@ class DashboardScreenState extends State<DashboardScreen> {
     final accessToken = await authProvider.getValidAccessToken();
     if (accessToken == null) {
       // Token is invalid, redirect to login
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
       return;
     }
 
@@ -142,7 +142,7 @@ class DashboardScreenState extends State<DashboardScreen> {
 
     final accessToken = await authProvider.getValidAccessToken();
     if (accessToken == null) {
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
       return;
     }
 

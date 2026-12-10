@@ -331,7 +331,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final accessToken = await authProvider.getValidAccessToken();
       if (accessToken == null) {
-        await authProvider.logout();
+        await authProvider.invalidateAuthentication();
         return;
       }
 
@@ -405,12 +405,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final accessToken = await authProvider.getValidAccessToken();
       if (accessToken == null) {
-        await authProvider.logout();
+        await authProvider.invalidateAuthentication();
         return;
       }
       final sessionMarker = authProvider.sessionMarker;
       final sessionOwnerId = authProvider.sessionOwnerId;
-      final authenticationAttempt = authProvider.authenticationAttempt;
 
       final result =
           await UserService().deleteAccount(accessToken: accessToken);
@@ -422,7 +421,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (sessionMarker != null) {
           await authProvider.logoutIfCurrentSession(
             marker: sessionMarker,
-            authenticationAttempt: authenticationAttempt,
             userId: sessionOwnerId,
           );
         }

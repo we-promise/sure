@@ -22,7 +22,6 @@ class AuthProvider with ChangeNotifier {
   int _nextSessionMarker = 0;
   int? _sessionMarker;
   String? _sessionOwnerId;
-  int _authenticationAttempt = 0;
 
   User? _user;
   AuthTokens? _tokens;
@@ -67,7 +66,6 @@ class AuthProvider with ChangeNotifier {
   bool get ssoHasPendingInvitation => _ssoHasPendingInvitation;
   int? get sessionMarker => _sessionMarker;
   String? get sessionOwnerId => _sessionOwnerId;
-  int get authenticationAttempt => _authenticationAttempt;
 
   AuthProvider({
     Future<void> Function()? clearSessionData,
@@ -154,7 +152,6 @@ class AuthProvider with ChangeNotifier {
     required String password,
     String? otpCode,
   }) async {
-    _authenticationAttempt++;
     _errorMessage = null;
     _mfaRequired = false;
     _isLoading = true;
@@ -245,7 +242,6 @@ class AuthProvider with ChangeNotifier {
   Future<bool> loginWithApiKey({
     required String apiKey,
   }) async {
-    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
@@ -305,7 +301,6 @@ class AuthProvider with ChangeNotifier {
     required String lastName,
     String? inviteCode,
   }) async {
-    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
@@ -358,7 +353,6 @@ class AuthProvider with ChangeNotifier {
       _authService.fetchSsoProviders();
 
   Future<void> startSsoLogin(String provider) async {
-    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
@@ -397,7 +391,6 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<bool> handleSsoCallback(Uri uri) async {
-    _authenticationAttempt++;
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
@@ -468,7 +461,6 @@ class AuthProvider with ChangeNotifier {
     required String email,
     required String password,
   }) async {
-    _authenticationAttempt++;
     if (_ssoLinkingCode == null) {
       _errorMessage = 'No pending SSO session. Please try signing in again.';
       notifyListeners();
@@ -526,7 +518,6 @@ class AuthProvider with ChangeNotifier {
     String? firstName,
     String? lastName,
   }) async {
-    _authenticationAttempt++;
     if (_ssoLinkingCode == null) {
       _errorMessage = 'No pending SSO session. Please try signing in again.';
       notifyListeners();
@@ -613,15 +604,30 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> logout() => _endSession(clearLocalData: true);
 
+  /// Clears the in-memory session without erasing persisted local data such as
+  /// pending offline transactions. Use this when a session expired or the
+  /// server rejected it, as opposed to an explicit user sign-out via [logout],
+  /// so queued offline work survives until the user authenticates again.
+  Future<void> invalidateAuthentication() => _invalidateAuthentication();
+
   Future<bool> logoutIfCurrentSession({
     required int marker,
-    required int authenticationAttempt,
     String? userId,
   }) async {
-    final sameSession = marker == _sessionMarker;
-    final sameUser = userId != null && userId == _sessionOwnerId;
-    if (authenticationAttempt != _authenticationAttempt ||
-        (!sameSession && !sameUser)) {
+    // Decide from the session that is actually established now, not from the
+    // authentication-attempt counter: an attempt that merely started and then
+    // failed bumps the counter without recording a replacement session, and
+    // the deleted session's data must still be cleared in that case.
+    //
+    // A successful login/signup after the deletion request records a new
+    // session marker (and may change the owner). Only then is the deleted
+    // session gone and the replacement must be preserved.
+    final replacedByNewSession =
+        _sessionMarker != null && marker != _sessionMarker;
+    final differentUserSignedIn = userId != null &&
+        _sessionOwnerId != null &&
+        userId != _sessionOwnerId;
+    if (replacedByNewSession || differentUserSignedIn) {
       return false;
     }
     await logout();
