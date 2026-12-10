@@ -196,9 +196,7 @@ class EnableBankingItem::Importer
     transactions_truncated = 0
     balances_failed = 0
 
-    linked_accounts_query = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible)
-
-    linked_accounts_query.each do |enable_banking_account|
+    load_linked_accounts.each do |enable_banking_account|
       begin
         result = fetch_and_store_transactions(enable_banking_account)
         if result[:success]
@@ -323,6 +321,23 @@ class EnableBankingItem::Importer
       enable_banking_item.with_lock do
         enable_banking_item.update!(status: :requires_update) if enable_banking_item.session_id == @session_id
       end
+    end
+
+    # Account UIDs belong to the session that authorized them, so the session this
+    # importer guards for must be the one the UIDs were read under. Reauthorization
+    # can swap both between reads; retry until the session is stable across the load.
+    def load_linked_accounts
+      accounts = nil
+      3.times do
+        @session_id = current_session_id
+        accounts = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible).to_a
+        break if current_session_id == @session_id
+      end
+      accounts
+    end
+
+    def current_session_id
+      EnableBankingItem.where(id: enable_banking_item.id).pick(:session_id)
     end
 
     def fetch_session_data

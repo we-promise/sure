@@ -346,6 +346,24 @@ class EnableBankingItem::ImporterErrorHandlingTest < ActiveSupport::TestCase
     assert @enable_banking_item.reload.good?
   end
 
+  test "load_linked_accounts guards the session the accounts were read under" do
+    @enable_banking_item.update!(session_id: "replacement_session")
+
+    @importer.send(:load_linked_accounts)
+    error = Provider::EnableBanking::EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized, response_data: { error: "EXPIRED_SESSION" })
+    @importer.send(:handle_sync_error, error)
+
+    assert @enable_banking_item.reload.requires_update?
+  end
+
+  test "load_linked_accounts retries when the session changes during the load" do
+    @importer.stubs(:current_session_id).returns("session_a", "session_b", "session_b", "session_b")
+
+    @importer.send(:load_linked_accounts)
+
+    assert_equal "session_b", @importer.instance_variable_get(:@session_id)
+  end
+
   test "fetch_and_update_balance flips requires_update on EXPIRED_SESSION" do
     enable_banking_account = EnableBankingAccount.new(uid: "test_uid")
     def @mock_provider.get_account_balances(**args)
