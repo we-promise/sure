@@ -225,6 +225,56 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href^='/bond_positions/new']", count: 0
   end
 
+  test "holdings tab leaves out positions purchased after today" do
+    create_position(purchased_on: Date.current + 5.days)
+
+    get holdings_path(account_id: @account.id)
+
+    assert_response :success
+    assert_not_includes @response.body, I18n.t("bond_positions.subtypes.other")
+  end
+
+  test "the transaction drawer of a bond entry locks its date and links to the bond" do
+    position = create_position
+
+    get transaction_path(position.entry)
+
+    assert_response :success
+    assert_select "a[href='#{bond_position_path(position)}']"
+    assert_select "input[type=date][name='entry[date]'][disabled]"
+  end
+
+  test "a bond entry's date can't be changed from the transaction drawer" do
+    position = create_position
+    original_date = position.entry.date
+
+    patch transaction_path(position.entry), params: { entry: { date: original_date - 1.day } }
+
+    assert_response :unprocessable_entity
+    assert_equal original_date, position.entry.reload.date
+  end
+
+  test "convert to trade refuses a bond entry" do
+    position = create_position
+
+    get convert_to_trade_transaction_path(position.entry.transaction)
+
+    assert_redirected_to transactions_path
+    assert_equal I18n.t("transactions.convert_to_trade.errors.bond_position_movement"), flash[:alert]
+  end
+
+  test "destroy reports a position that settled after the controller's check" do
+    position = create_position
+    BondPosition.any_instance.stubs(:destroy_with_purchase_entry!).raises(BondPosition::SettledLotError)
+
+    assert_no_difference "BondPosition.count" do
+      delete bond_position_path(position)
+    end
+
+    assert_redirected_to account_path(@account)
+    assert_equal I18n.t("bond_positions.settled_error"), flash[:alert]
+  end
+
   private
     def create_position(purchased_on: 1.month.ago.to_date, term_months: 12)
       position = @account.bond_positions.create!(

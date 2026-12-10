@@ -40,6 +40,25 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not_includes pairs, [ beyond.entryable_id, outflow.entryable_id ], "five days apart is outside a four-day window"
   end
 
+  test "bond purchases are never matched as transfers" do
+    investment = accounts(:investment)
+    position = investment.bond_positions.build(
+      purchased_on: Date.current,
+      amount: 500,
+      term_months: 12,
+      interest_rate: 4.0,
+      subtype: "other",
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.save_with_purchase_entry!
+    create_transaction(date: Date.current, account: @depository, amount: -500)
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!
+    end
+  end
+
   test "auto-matched transfers wait for confirmation before changing transaction kinds" do
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     inflow_entry = create_transaction(date: Date.current, account: accounts(:investment), amount: -500)

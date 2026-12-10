@@ -53,6 +53,7 @@
       <div class="space-y-2">
         <% split_locked = @entry.split_child? || @entry.split_parent? %>
         <% edit_locked = !can_edit_entry? %>
+        <% bond_locked = @entry.transaction.bond_position_movement? %>
         <% annotate_locked = !can_annotate_entry? %>
         <%# Name, category, merchant and tags each get their own form: rules
             (immediate ones included) can change them while the drawer is open,
@@ -77,21 +78,21 @@
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
           <%= f.date_field :date,
                 label: t(".date_label"),
-                disabled: @entry.linked? || split_locked || edit_locked,
+                disabled: @entry.linked? || split_locked || edit_locked || bond_locked,
                 "data-auto-submit-form-target": "auto" %>
           <% unless @entry.transaction.transfer? %>
             <div class="flex items-center gap-2">
               <%= f.select :nature,
                     [[t("shared.transaction_tabs.expense"), "outflow"], [t("shared.transaction_tabs.income"), "inflow"]],
                     { container_class: "w-1/3", label: t(".nature"), selected: @entry.amount.negative? ? "inflow" : "outflow" },
-                    { data: { "auto-submit-form-target": "auto" }, disabled: @entry.linked? || split_locked || edit_locked } %>
+                    { data: { "auto-submit-form-target": "auto" }, disabled: @entry.linked? || split_locked || edit_locked || bond_locked } %>
               <%= f.money_field :amount, label: t(".amount"),
                     container_class: "w-2/3",
                     auto_submit: true,
                     min: 0,
                     value: @entry.amount.abs,
-                    disabled: @entry.linked? || split_locked || edit_locked,
-                    disable_currency: @entry.linked? || split_locked || edit_locked %>
+                    disabled: @entry.linked? || split_locked || edit_locked || bond_locked,
+                    disable_currency: @entry.linked? || split_locked || edit_locked || bond_locked %>
             </div>
           <% end %>
         <% end %>
@@ -312,7 +313,27 @@
       <% end %>
     <% end %>
 
-    <% if can_edit_entry? %>
+    <% if @entry.transaction.bond_position_movement? %>
+      <%# Bond entries change only through their bond, so the drawer offers no
+          settings of its own (exclude, split, convert, delete). %>
+      <% dialog.with_section(title: t(".settings")) do %>
+        <div class="flex items-center justify-between gap-4 p-3">
+          <div class="text-sm space-y-1">
+            <h4 class="text-primary"><%= t(".bond_managed_title") %></h4>
+            <p class="text-secondary"><%= t(".bond_managed_description") %></p>
+          </div>
+          <% if (bond_position = @entry.transaction.bond_position) %>
+            <%= render DS::Link.new(
+              text: t(".view_bond"),
+              icon: "landmark",
+              variant: "outline",
+              href: bond_position_path(bond_position),
+              frame: :drawer
+            ) %>
+          <% end %>
+        </div>
+      <% end %>
+    <% elsif can_edit_entry? %>
       <% dialog.with_section(title: t(".settings")) do %>
         <% unless @entry.split_parent? %>
           <div class="pb-4">

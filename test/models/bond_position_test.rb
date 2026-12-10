@@ -85,6 +85,8 @@ class BondPositionTest < ActiveSupport::TestCase
   end
 
   test "create_purchase_entry! creates and attaches entry with bond metadata" do
+    # Without auto-close, attaching the purchase can't also settle the position
+    # once the run date passes its maturity.
     position = @account.bond_positions.create!(
       purchased_on: Date.new(2026, 2, 1),
       amount: 1000,
@@ -92,7 +94,8 @@ class BondPositionTest < ActiveSupport::TestCase
       interest_rate: 4.0,
       subtype: "other_bond",
       rate_type: "fixed",
-      coupon_frequency: "at_maturity"
+      coupon_frequency: "at_maturity",
+      auto_close_on_maturity: false
     )
 
     assert_difference [ "Entry.count", "Transaction.count" ], 1 do
@@ -653,10 +656,12 @@ class BondPositionTest < ActiveSupport::TestCase
       units: 10,
       nominal_per_unit: 100,
       issue_date: Date.new(2024, 1, 1),
-      requires_rate_review: true,
       rate_type: "variable",
       coupon_frequency: "at_maturity"
     )
+    # Saving clears the flag once rates are complete, so store it directly.
+    position.update_column(:requires_rate_review, true)
+    assert position.reload.requires_rate_review?
 
     assert_not_includes BondPosition.needs_rate_review, position
   end
@@ -1047,6 +1052,205 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_not Account.exists?(@account.id)
     assert_not BondPosition.exists?(position.id)
     assert_not Entry.exists?(entry_id)
+  end
+
+  test "auto-buy copies the term into a custom inflation-linked replacement" do
+    ike = @family.accounts.create!(
+      accountable: Investment.new(subtype: "ike", auto_buy_new_bond_issues: true),
+      name: "IKE",
+      balance: 0,
+      currency: "PLN"
+    )
+    position = ike.bond_positions.create!(
+      purchased_on: Date.new(2020, 1, 1),
+      issue_date: Date.new(2020, 1, 1),
+      amount: 1000,
+      subtype: "inflation_linked",
+      term_months: 24,
+      first_period_rate: 4.0,
+      inflation_margin: 1.0,
+      inflation_rate_assumption: 3.0,
+      cpi_lag_months: 2,
+      units: 10,
+      nominal_per_unit: 100
+    )
+    assert_nil position.product_code
+
+    assert position.settle_if_matured!(on: Date.new(2022, 2, 1))
+
+    replacement = ike.bond_positions.where.not(id: position.id).sole
+    assert_equal 24, replacement.term_months
+    assert_equal Date.new(2024, 1, 1), replacement.maturity_date
+  end
+
+  test "settlement withholds nothing once the account becomes tax-sheltered" do
+    position = @account.bond_positions.create!(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 10,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity",
+      tax_strategy: "standard",
+      tax_rate: 19
+    )
+    @account.accountable.update!(subtype: "roth_ira")
+
+    assert position.reload.settle_if_matured!(on: Date.new(2025, 2, 1))
+
+    position.reload
+    assert_equal 0.to_d, position.tax_withheld.to_d
+    assert_equal "exempt", position.tax_strategy
+    settlement = @account.entries.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").sole
+    assert_equal 0.to_d, settlement.transaction.extra["bond_settlement_tax_withheld"].to_d
+  end
+
+  test "destroy_with_purchase_entry! rejects a settled position under the lock" do
+    position = @account.bond_positions.create!(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 10,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.create_purchase_entry!
+    assert position.reload.closed_on.present?, "an already matured position settles once its purchase is attached"
+
+    assert_raises(BondPosition::SettledLotError) { position.destroy_with_purchase_entry! }
+    assert BondPosition.exists?(position.id)
+  end
+
+  test "a settlement that fails after save leaves the saved position and logs the failure" do
+    BondPosition.any_instance.stubs(:settle_if_matured!).raises(StandardError, "settlement failed")
+    position = @account.bond_positions.build(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 5,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+
+    assert_difference -> { DebugLogEntry.where(category: "bond_settlement").count }, 1 do
+      assert_nothing_raised { position.save_with_purchase_entry! }
+    end
+    assert position.reload.open?
+    assert position.entry.present?
+  end
+
+  test "week-based T-Bill presets mature after an exact number of days" do
+    four_week = @account.bond_positions.build(purchased_on: Date.new(2026, 1, 1), amount: 1000, product_code: "us_t_bill_4w", interest_rate: 4)
+    fifty_two_week = @account.bond_positions.build(purchased_on: Date.new(2026, 1, 1), amount: 1000, product_code: "us_t_bill_52w", interest_rate: 4)
+
+    assert four_week.valid?
+    assert fifty_two_week.valid?
+    assert_equal 1, four_week.term_months
+    assert_equal Date.new(2026, 1, 29), four_week.maturity_date
+    assert_equal Date.new(2026, 12, 31), fifty_two_week.maturity_date
+  end
+
+  test "a hidden issue date moves with the purchase date" do
+    position = @account.bond_positions.create!(
+      purchased_on: Date.new(2026, 6, 1),
+      amount: 1000,
+      product_code: "us_t_note_2y",
+      interest_rate: 4
+    )
+    assert_equal Date.new(2026, 6, 1), position.issue_date
+
+    position.update!(purchased_on: Date.new(2026, 5, 1))
+
+    assert_equal Date.new(2026, 5, 1), position.reload.issue_date
+    assert_equal Date.new(2028, 5, 1), position.maturity_date
+  end
+
+  test "filling in rates clears the review flag on the purchase entry too" do
+    ike = @family.accounts.create!(
+      accountable: Investment.new(subtype: "ike", auto_buy_new_bond_issues: true),
+      name: "IKE",
+      balance: 0,
+      currency: "PLN"
+    )
+    create_maturing_inflation_linked_position(ike).settle_if_matured!(on: Date.new(2026, 6, 1))
+    replacement = ike.bond_positions.find_by!(requires_rate_review: true)
+    assert replacement.entry.transaction.extra["bond_requires_rate_review"]
+
+    replacement.update_with_purchase_entry!(first_period_rate: 5.0, inflation_margin: 1.0)
+
+    extra = replacement.reload.entry.transaction.extra
+    assert_not replacement.requires_rate_review?
+    assert_nil extra["bond_requires_rate_review"]
+    assert extra["bond_auto_purchased"]
+  end
+
+  test "labels follow the locale" do
+    I18n.with_locale(:pl) do
+      assert_equal "Obligacja indeksowana inflacją", BondPosition.long_subtype_label_for("inflation_linked")
+      assert_includes BondPosition.product_options_for_select, [ "Bon skarbowy USA (4 tygodnie)", "us_t_bill_4w" ]
+    end
+  end
+
+  test "bond entries change only through their position" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.current - 10.days,
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 5,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.save_with_purchase_entry!
+    entry = position.entry
+
+    assert_not entry.update(date: entry.date - 1.day)
+    assert entry.errors.of_kind?(:base, :bond_position_managed)
+    assert_not entry.reload.update(amount: 5)
+    assert_not entry.reload.update(entryable_attributes: { id: entry.entryable_id, kind: "standard" })
+    assert entry.reload.update(notes: "Bought at auction")
+
+    position.update_with_purchase_entry!(amount: 2000)
+    assert_equal 2000, entry.reload.amount
+  end
+
+  test "an account's currency can't change while it holds bond positions" do
+    @account.bond_positions.create!(
+      purchased_on: Date.current - 10.days,
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 5,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+
+    assert_not @account.update(currency: "EUR")
+    assert @account.errors.of_kind?(:currency, :bond_positions_held)
+  end
+
+  test "a settlement entry can be deleted once its position is gone" do
+    position = @account.bond_positions.create!(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 10,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.create_purchase_entry!
+    settlement = Entry.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'")
+      .find_by!(account: @account)
+
+    BondPosition.where(id: position.id).delete_all
+
+    assert settlement.destroy
   end
 
   private

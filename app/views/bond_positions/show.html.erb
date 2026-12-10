@@ -4,7 +4,7 @@
   <% dialog.with_header(custom_header: true) do %>
     <div class="flex items-start justify-between gap-4">
       <div>
-        <%= tag.h3 t("bond_positions.subtypes.#{BondPosition::LEGACY_SUBTYPE_ALIASES.fetch(@bond_position.subtype, @bond_position.subtype)}"), class: "text-2xl font-medium text-primary" %>
+        <%= tag.h3 t("bond_positions.subtypes.#{BondPosition::LEGACY_SUBTYPE_ALIASES.fetch(@bond_position.subtype, @bond_position.subtype)}"), id: dialog.title_id, class: "text-2xl font-medium text-primary" %>
         <%= tag.p t(".purchased", date: l(@bond_position.purchased_on)), class: "text-sm text-secondary" %>
       </div>
       <%= dialog.close_button %>
@@ -33,7 +33,7 @@
     <% end %>
 
     <% if can_edit %>
-      <% dialog.with_section(title: t(".details"), open: false) do %>
+      <% dialog.with_section(title: t(".details"), open: @bond_position.errors.any?) do %>
         <div class="px-3 py-2">
           <%= render "form", account: @account, bond_position: @bond_position, url: bond_position_path(@bond_position) %>
         </div>

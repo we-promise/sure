@@ -29,12 +29,14 @@ class BondPosition < ApplicationRecord
     "us_t_bill_4w" => {
       subtype: "zero_coupon",
       term_months: 1,
+      term_days: 28,
       rate_type: "fixed",
       coupon_frequency: "at_maturity"
     },
     "us_t_bill_52w" => {
       subtype: "zero_coupon",
       term_months: 12,
+      term_days: 364,
       rate_type: "fixed",
       coupon_frequency: "at_maturity"
     },
@@ -126,11 +128,14 @@ class BondPosition < ApplicationRecord
   def self.long_subtype_label_for(subtype)
     return nil if subtype.nil?
 
-    SUBTYPES.dig(subtype, :long)
+    subtype = LEGACY_SUBTYPE_ALIASES.fetch(subtype.to_s, subtype.to_s)
+    I18n.t("bond_positions.subtypes.#{subtype}", default: SUBTYPES.dig(subtype, :long))
   end
 
   def self.product_options_for_select
-    PRODUCT_DEFAULTS.keys.map { |code| [ PRODUCT_LABELS.fetch(code, code.humanize), code ] }
+    PRODUCT_DEFAULTS.keys.map do |code|
+      [ I18n.t("bond_positions.products.#{code}", default: PRODUCT_LABELS.fetch(code, code.humanize)), code ]
+    end
   end
 
   def self.needs_rate_review(scope = all)
@@ -404,14 +409,15 @@ class BondPosition < ApplicationRecord
   def update_purchase_entry!
     return unless entry
 
-    existing_extra = entry.entryable&.extra || {}
+    existing_extra = (entry.entryable&.extra || {}).except("bond_requires_rate_review")
+    entry.bond_position_write = true
     entry.update!(
       date: purchased_on,
       name: I18n.t("bond_positions.activity.purchase_name", subtype: subtype_label),
       amount: amount,
       entryable_attributes: {
         id: entry.entryable_id,
-        extra: existing_extra.merge(purchase_entry_extra)
+        extra: existing_extra.merge(purchase_entry_extra(requires_rate_review: requires_rate_review?))
       }
     )
     entry.lock_saved_attributes!
@@ -433,7 +439,9 @@ class BondPosition < ApplicationRecord
   end
 
   def destroy_with_purchase_entry!
-    ActiveRecord::Base.transaction do
+    with_lock do
+      raise SettledLotError, "Cannot delete a settled bond position" if closed_on.present?
+
       purchase_entry = entry
 
       destroy!
@@ -473,7 +481,7 @@ class BondPosition < ApplicationRecord
   end
 
   def settlement_tax_rate_percent
-    return 0.to_d if tax_strategy == "exempt"
+    return 0.to_d if tax_strategy == "exempt" || account_tax_sheltered?
 
     rate = tax_rate.presence || default_tax_rate_percent
     rate.to_d
@@ -777,7 +785,13 @@ class BondPosition < ApplicationRecord
       self.coupon_frequency = defaults[:coupon_frequency] if defaults[:coupon_frequency].present? && (coupon_frequency.blank? || (is_product_new && !preserve_existing))
       self.cpi_lag_months = defaults[:cpi_lag_months] if defaults[:cpi_lag_months].present? && (cpi_lag_months.blank? || is_product_new)
       self.nominal_per_unit ||= 100
-      self.issue_date ||= purchased_on
+      self.issue_date = purchased_on if issue_date.blank? || issue_date_follows_purchase_date?
+    end
+
+    # The form only shows the issue date for inflation-linked positions. For
+    # the others it was copied from the purchase date, so it moves with it.
+    def issue_date_follows_purchase_date?
+      !inflation_linked? && will_save_change_to_purchased_on? && issue_date == purchased_on_in_database
     end
 
     def apply_inflation_linked_defaults
@@ -801,7 +815,6 @@ class BondPosition < ApplicationRecord
 
 
     def create_settlement_entry!(settlement_date:, net_value:, tax_withheld_amount:, gross_value:)
-      subtype_label = self.class.long_subtype_label_for(subtype) || "Bond"
       interest_amount = (gross_value - amount.to_d).round(4)
 
       settlement_entry = account.entries.create!(
@@ -850,6 +863,7 @@ class BondPosition < ApplicationRecord
         issue_date: inflation_linked? ? settlement_date : nil,
         amount: replacement_amount,
         product_code: product_code,
+        term_months: term_months,
         units: replacement_units,
         nominal_per_unit: inflation_linked? ? nominal : nil,
         subtype: subtype,
@@ -971,17 +985,39 @@ class BondPosition < ApplicationRecord
       base_date = (issue_date.present? && (purchased_on.blank? || issue_date < purchased_on)) ? issue_date : purchased_on
       return if base_date.blank?
 
-      return unless maturity_date.blank? || will_save_change_to_term_months? || will_save_change_to_issue_date? || will_save_change_to_purchased_on?
+      return unless maturity_date.blank? || will_save_change_to_term_months? || will_save_change_to_issue_date? ||
+        will_save_change_to_purchased_on? || will_save_change_to_product_code?
 
-      self.maturity_date = base_date + term_months.months
+      self.maturity_date = preset_term_days ? base_date + preset_term_days.days : base_date + term_months.months
+    end
+
+    # Week-based bills mature after an exact number of days, which a month
+    # count can't express. term_months stays the rounded value shown in the form.
+    def preset_term_days
+      defaults = PRODUCT_DEFAULTS[product_code.to_s]
+      return nil unless defaults && defaults[:term_days] && term_months == defaults[:term_months]
+
+      defaults[:term_days]
     end
 
     def should_settle_if_already_matured?
       open? && auto_close_on_maturity? && maturity_date.present? && maturity_date <= Date.current && entry_id.present?
     end
 
+    # Runs after the position (and its purchase) committed, so a failure here
+    # must not surface as a failed save. The daily job retries the settlement.
     def settle_if_already_matured!
       settle_if_matured!(on: Date.current)
+    rescue StandardError => e
+      Rails.logger.error("[BondSettlement] Settlement after save failed for bond_position_id=#{id}: #{e.class}: #{e.message}")
+      DebugLogEntry.capture(
+        category: "bond_settlement",
+        level: "error",
+        message: "Settling a matured bond after save failed: #{e.class}: #{e.message}",
+        source: "BondPosition#settle_if_already_matured!",
+        account: account,
+        metadata: { bond_position_id: id }
+      )
     end
 
     # Rolls a matured inflation-linked position into a new issue when the account

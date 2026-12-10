@@ -107,6 +107,7 @@ pl:
       date_label: 'Data:'
       description: Zamień tę transakcję na transakcję giełdową z danymi papieru wartościowego
       errors:
+        bond_position_movement: Zakup i rozliczenie obligacji zmienia się tylko przez obligację
         already_converted: Ta transakcja została już przekształcona albo wykluczona
         conversion_failed: 'Nie udało się przekształcić transakcji: %{error}'
         enter_qty_or_price: Wprowadź ilość albo cenę za akcję. Druga wartość zostanie
@@ -333,6 +334,10 @@ pl:
       keep_both: Nie, zachowaj obie
       loan_payment: Spłata pożyczki
       bond: Obligacja
+      bond_managed_description: Data i kwota wynikają z obligacji. Zmień lub usuń
+        obligację.
+      bond_managed_title: Ten wpis należy do obligacji
+      view_bond: Pokaż obligację
       mark_recurring: Oznacz jako cykliczną
       mark_recurring_subtitle: Śledź to jako transakcję cykliczną. Odchylenie kwoty
         jest obliczane automatycznie na podstawie ostatnich 6 miesięcy podobnych transakcji.

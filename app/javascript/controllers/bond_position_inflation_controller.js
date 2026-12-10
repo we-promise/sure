@@ -86,8 +86,15 @@ export default class extends Controller {
     if (!purchasedOn) return false;
 
     const baseDate = issueDate || purchasedOn;
-    const firstPeriodEnd = new Date(baseDate);
-    firstPeriodEnd.setFullYear(firstPeriodEnd.getFullYear() + 1);
+    // Matches Ruby's Date + 1.year: Feb 29 maps to Feb 28, not Mar 1.
+    const year = baseDate.getFullYear() + 1;
+    const month = baseDate.getMonth();
+    const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
+    const firstPeriodEnd = new Date(
+      year,
+      month,
+      Math.min(baseDate.getDate(), lastDayOfMonth),
+    );
 
     return purchasedOn < firstPeriodEnd;
   }

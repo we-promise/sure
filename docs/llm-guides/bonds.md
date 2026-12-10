@@ -103,7 +103,10 @@ Taxonomy lives on `BondPosition`: `SUBTYPES`, `RATE_TYPES`,
 `COUPON_FREQUENCIES`, `TAX_STRATEGIES`, and the product presets
 `PRODUCT_DEFAULTS` / `PRODUCT_LABELS` (e.g. `us_t_bill_52w`, `us_tips_10y`,
 `pl_eod`). A preset only pre-fills a position through `before_validation`
-callbacks; each position stores its own values afterwards.
+callbacks; each position stores its own values afterwards. Labels come from
+`bond_positions.products` and `bond_positions.subtypes` in the locale files.
+Week-based bills also set `term_days`, which sets the maturity date while
+`term_months` keeps the preset's month count.
 
 `cusip` and `isin` are optional and not unique: the same bond can be held as
 several positions. `product_code` is a preset key, not an identifier.
@@ -172,16 +175,36 @@ is offered only where `Account#offers_bond_auto_buy?`.
 
 Only on **manual** investment accounts (`Account#supports_bond_positions?`).
 A linked brokerage already reports the bonds it holds as securities, so a
-manual position there would be counted twice. Open positions show in the
-holdings tab; settled ones are reachable through their settlement entry in
-the activity feed.
+manual position there would be counted twice. For the same reason
+`AccountProvider` refuses to link an account that holds open positions.
+
+Open positions purchased by today show in the holdings tab. Settled ones are
+reachable from their settlement entry: the transaction drawer of a bond entry
+has a "View bond" link.
 
 ## Gotchas
 
-A settled position and its entries are read-only. `Entry` refuses to delete a
-purchase or settlement entry of a settled position unless it is destroyed
-through its account (`destroyed_by_association`). Bulk deletion counts those
-as skipped rather than failing the batch.
+Bond entries change only through their position. `Entry` rejects updates to
+the date, amount, currency, account, `excluded` or transaction kind of an entry
+whose `extra` has `bond_lot_id`, unless `bond_position_write` is set (only
+`BondPosition#update_purchase_entry!` sets it). The transaction drawer locks
+those fields and replaces its settings with a "View bond" link, bulk edits skip
+the date, convert-to-trade refuses them, and transfer auto-matching ignores
+them.
+
+`Entry` also refuses to delete a purchase or settlement entry of a settled
+position unless it is destroyed through its account
+(`destroyed_by_association`). Bulk deletion counts those as skipped rather than
+failing the batch.
+
+An account's currency can't change while it holds bond positions, because a
+position's amounts have no currency of their own.
+
+Family export writes `BondPosition` rows with their purchase and settlement
+transaction ids and the bond keys of those transactions' `extra`, which the
+transaction rows leave out. `Family::DataImporter#import_bond_positions` writes
+them back as exported (no model callbacks) and re-points `bond_lot_id` at the
+new ids. Reverting an import removes its bond positions before its entries.
 
 Purchase and settlement entries can't be categorized
 (`Transaction#category_editable?` returns false for bond movements), so they

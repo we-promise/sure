@@ -8,6 +8,7 @@ class AccountProvider < ApplicationRecord
   validates :provider_id, uniqueness: { scope: :provider_type }
 
   validate :financekit_has_exclusive_writer, if: -> { new_record? || will_save_change_to_account_id? || will_save_change_to_provider_id? || will_save_change_to_provider_type? }
+  validate :account_holds_no_open_bond_positions, if: -> { new_record? || will_save_change_to_account_id? }
 
   # When unlinking a CoinStats account, also destroy the CoinstatsAccount record
   # so it doesn't remain orphaned and count as "needs setup".
@@ -42,6 +43,14 @@ class AccountProvider < ApplicationRecord
     # after the provider was loaded is seen, and one still running waits.
     def stop_ignoring_provider_account
       provider.with_lock { provider.update!(ignored: false) if provider.ignored? }
+    end
+
+    # A provider reports the bonds it holds as securities, so a manual bond
+    # position on the linked account would be counted twice.
+    def account_holds_no_open_bond_positions
+      return if account.nil?
+
+      errors.add(:account, :holds_bond_positions) if account.bond_positions.open.exists?
     end
 
     def financekit_has_exclusive_writer

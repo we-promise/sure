@@ -43,6 +43,14 @@ class Entry < ApplicationRecord
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
   has_one :bond_position, dependent: :destroy
 
+  # Attributes of a bond purchase or settlement entry that only its bond
+  # position may change: they decide when and how much moves between cash and
+  # the bond.
+  BOND_POSITION_MANAGED_ATTRIBUTES = %w[date amount currency account_id excluded parent_entry_id].freeze
+
+  # Set by BondPosition while it rewrites its own purchase entry.
+  attr_accessor :bond_position_write
+
   delegated_type :entryable, types: Entryable::TYPES, dependent: :destroy, inverse_of: :entry
   accepts_nested_attributes_for :entryable
 
@@ -78,6 +86,7 @@ class Entry < ApplicationRecord
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
   validate :cannot_unexclude_split_parent
+  validate :bond_position_entry_unchanged, on: :update
   validate :split_child_date_matches_parent
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
@@ -1002,6 +1011,10 @@ class Entry < ApplicationRecord
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
             attrs.delete(:date) if entry.split_child?
+            if entry.transaction? && entry.transaction.bond_position_movement?
+              attrs.delete(:date)
+              attrs.delete(:entryable_attributes)
+            end
             attrs.delete(:entryable_attributes) unless entry.transaction?
             # reconciled_status is a manual-accounts-only concept — synced accounts
             # already have duplicate-matching + statement-level reconciliation.
@@ -1133,6 +1146,23 @@ class Entry < ApplicationRecord
       errors.add(:excluded, "cannot be toggled off for a split transaction")
     end
 
+    def bond_position_entry_unchanged
+      return if bond_position_write
+      return unless transaction? && (entryable.bond_position_movement? || bond_position_movement_in_database?)
+
+      changed_attributes = changed & BOND_POSITION_MANAGED_ATTRIBUTES
+      changed_attributes << "kind" if entryable.kind_changed?
+      changed_attributes << "extra" if entryable.extra_changed? && !entryable.bond_position_movement?
+      return if changed_attributes.empty?
+
+      errors.add(:base, :bond_position_managed)
+    end
+
+    def bond_position_movement_in_database?
+      extra = entryable.extra_in_database
+      extra.is_a?(Hash) && extra["bond_lot_id"].present?
+    end
+
     def split_child_date_matches_parent
       return unless split_child? && date_changed?
       return unless parent_entry.present?
@@ -1162,12 +1192,13 @@ class Entry < ApplicationRecord
     # True when deleting this entry would strand a settled bond position. Covers
     # both the purchase entry (linked via the bond_position association) and the
     # settlement entry (a plain Transaction tagged with bond_lot_settlement
-    # metadata, which has no association back to the position).
+    # metadata, which has no association back to the position). A settlement
+    # entry whose position is gone no longer strands anything.
     def linked_to_settled_bond_position?
       return true if bond_position&.closed_on.present?
+      return false unless entryable.is_a?(Transaction) && entryable.extra.is_a?(Hash) && entryable.extra["bond_lot_settlement"]
 
-      entryable.is_a?(Transaction) && entryable.extra.is_a?(Hash) &&
-        entryable.extra["bond_lot_settlement"]
+      BondPosition.where(id: entryable.extra["bond_lot_id"]).where.not(closed_on: nil).exists?
     end
 
     # Deliberately does not fall back to a generic label like "Unknown

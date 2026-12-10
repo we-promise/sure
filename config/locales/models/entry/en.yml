@@ -6,6 +6,8 @@ en:
         entry:
           attributes:
             base:
+              bond_position_managed: This entry belongs to a bond. Change the bond to
+                change its date or amount.
               invalid_sell_quantity: cannot sell %{sell_qty} shares of %{ticker} because
                 you only own %{current_qty} shares
               settled_bond_position: This entry belongs to a settled bond position and can't

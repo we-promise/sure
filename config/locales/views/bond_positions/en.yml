@@ -3,6 +3,18 @@ en:
   bond_positions:
     unsupported_account: Bonds can only be added to manual investment accounts.
     settled_error: A settled bond can't be changed.
+    products:
+      us_t_bill_4w: US T-Bill (4 weeks)
+      us_t_bill_52w: US T-Bill (52 weeks)
+      us_t_note_2y: US T-Note (2 years)
+      us_t_note_10y: US T-Note (10 years)
+      us_tips_10y: US TIPS (10 years)
+      us_i_bond: US I Bond
+      es_letra_3m: ES Letra del Tesoro (3 months)
+      es_letra_6m: ES Letra del Tesoro (6 months)
+      es_letra_12m: ES Letra del Tesoro (12 months)
+      pl_eod: PL EOD (10 years)
+      pl_rod: PL ROD (12 years)
     subtypes:
       zero_coupon: Zero-Coupon Bill
       fixed_coupon: Fixed Coupon Bond

@@ -494,6 +494,10 @@ class Transaction < ApplicationRecord
     extra.is_a?(Hash) && extra["bond_lot_id"].present?
   end
 
+  def bond_position
+    BondPosition.find_by(id: extra["bond_lot_id"]) if bond_position_movement?
+  end
+
   # Whether the user can assign a category (and merchant/tags) to this
   # transaction. Regular transactions always qualify. For transfers:
   #   - No Transfer record yet (e.g. an unmatched provider-imported leg):

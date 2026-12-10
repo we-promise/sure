@@ -38,6 +38,7 @@
       <%= form.money_field :amount,
                            label: t("bond_positions.form.amount"),
                            default_currency: account.currency,
+                           disable_currency: true,
                            required: true %>
 
       <%= form.select :product_code,
@@ -75,7 +76,8 @@
         <%= form.money_field :nominal_per_unit,
                              label: t("bond_positions.form.nominal_per_unit"),
                              default_currency: account.currency,
-                             data: { bond_position_inflation_target: "inflationInput" } %>
+                             disable_currency: true,
+                             amount_data: { bond_position_inflation_target: "inflationInput" } %>
       </div>
 
       <%= form.number_field :term_months,
@@ -159,17 +161,17 @@
         <%= form.money_field :early_redemption_fee,
                              label: t("bond_positions.form.early_redemption_fee"),
                              default_currency: account.currency,
-                             data: { bond_position_inflation_target: "inflationInput", optional: true } %>
+                             disable_currency: true,
+                             amount_data: { bond_position_inflation_target: "inflationInput", optional: true } %>
       </div>
 
       <div class="space-y-2">
-        <div class="flex items-center justify-between gap-3">
-          <div class="space-y-1">
-            <p class="text-sm text-primary" id="bond_position_auto_close_label"><%= t("bond_positions.form.auto_close_on_maturity") %></p>
-            <p class="text-xs text-secondary"><%= t("bond_positions.form.auto_close_on_maturity_hint") %></p>
-          </div>
-          <%= form.toggle :auto_close_on_maturity, "aria-labelledby": "bond_position_auto_close_label" %>
-        </div>
+        <%= render DS::ToggleRow.new(
+              label: t("bond_positions.form.auto_close_on_maturity"),
+              hint: t("bond_positions.form.auto_close_on_maturity_hint")
+            ) do |row| %>
+          <%= form.toggle :auto_close_on_maturity, "aria-labelledby": row.label_id %>
+        <% end %>
 
         <% if bond_position.account_tax_sheltered? %>
           <p class="text-xs text-secondary"><%= t("bond_positions.form.tax_sheltered_hint") %></p>

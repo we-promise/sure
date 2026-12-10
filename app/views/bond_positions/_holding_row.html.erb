@@ -32,7 +32,7 @@
     </div>
 
     <div class="col-span-2 text-right">
-      <% if trend.direction == "up" %>
+      <% if trend.direction != "flat" %>
         <%= tag.p format_money(trend.value), class: "privacy-sensitive", style: "color: #{trend.color};" %>
         <%= tag.p "(#{trend.percent_formatted})", class: "privacy-sensitive", style: "color: #{trend.color};" %>
       <% else %>

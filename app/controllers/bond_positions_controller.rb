@@ -72,6 +72,8 @@ class BondPositionsController < ApplicationController
     @account.sync_later(window_start_date: sync_start_date)
 
     redirect_back_or_to account_path(@account), notice: t(".success")
+  rescue BondPosition::SettledLotError
+    redirect_back_or_to account_path(@account), alert: t("bond_positions.settled_error")
   end
 
   private
