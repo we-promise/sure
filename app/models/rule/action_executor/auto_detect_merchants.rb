@@ -7,7 +7,7 @@ class Rule::ActionExecutor::AutoDetectMerchants < Rule::ActionExecutor
     end
   end
 
-  def ai_feature
+  def self.ai_feature
     :detect_merchants
   end
 

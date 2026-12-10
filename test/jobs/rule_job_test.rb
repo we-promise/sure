@@ -114,4 +114,46 @@ class RuleJobTest < ActiveJob::TestCase
 
     assert_raises(Rule::Registry::UnsupportedActionError) { RuleJob.perform_now(rule) }
   end
+
+  # A Sidekiq worker can run the rule's AI job, and fail the run, before the runner reloads it, so
+  # the run comes back failed with no error of the runner's own.
+  test "an AI job that already failed the run fails the run, not the job" do
+    use_ai_routes
+    create_transaction(account: @account, name: "Whole Foods")
+    rule = @family.rules.create!(
+      name: "AI", resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [ Rule::Action.new(action_type: "auto_categorize") ]
+    )
+    assert_nothing_raised { perform_with_ai_job_failing_the_run(rule) }
+
+    assert_equal "failed", rule.rule_runs.sole.status
+  end
+
+  test "a failing rule above doesn't fail the job when an AI job already failed the applied rule's run" do
+    use_ai_routes
+    create_transaction(account: @account, name: "Whole Foods")
+    above = @family.rules.create!(
+      name: "Above", resource_type: "transaction", active: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @groceries.id) ]
+    )
+    above.actions.first.update_column(:action_type, "unknown_action")
+    rule = @family.rules.create!(
+      name: "AI", resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [ Rule::Action.new(action_type: "auto_categorize") ]
+    )
+    assert_nothing_raised { perform_with_ai_job_failing_the_run(rule) }
+
+    assert_equal "failed", above.rule_runs.sole.status
+    assert_equal "failed", rule.rule_runs.sole.status
+  end
+
+  private
+
+    def perform_with_ai_job_failing_the_run(rule)
+      fail_run = ->(_job) { RuleRun.find_by!(rule:).fail_job!(error: Ai::Error::Refused.new("refused"), source: "test") }
+      Ai::GenerationJob.stub(:enqueue_step, fail_run) { RuleJob.perform_now(rule) }
+    end
 end

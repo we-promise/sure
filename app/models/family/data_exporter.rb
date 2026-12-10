@@ -55,6 +55,10 @@ class Family::DataExporter
   end
 
   private
+    def trade_export_batch_size
+      1000
+    end
+
     def generate_version_txt
       <<~TEXT
         export_version: #{EXPORT_VERSION}
@@ -267,7 +271,20 @@ class Family::DataExporter
       }.merge(extra)
     end
 
+    # all.ndjson is read in one snapshot, so a change committed while it is
+    # built is not half in it: the trades' order, their rows and their lot
+    # costs come from separate queries. The CSV entries are read before it,
+    # outside the snapshot.
     def generate_ndjson
+      ActiveRecord::Base.with_connection do |connection|
+        connection.transaction(isolation: :repeatable_read) do
+          connection.execute("SET TRANSACTION READ ONLY")
+          ndjson_lines
+        end
+      end
+    end
+
+    def ndjson_lines
       lines = []
 
       # Export accounts with full accountable data
@@ -503,36 +520,44 @@ class Family::DataExporter
       # ahead of it, even when an import arrives in chunks.
       lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
         .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
-      @family.trades.includes(:security, :lot_source_entry, entry: :account)
-        .order(Arel.sql("entries.date ASC, entries.created_at ASC, CASE WHEN trades.qty < 0 THEN 1 ELSE 0 END ASC, entries.id ASC")).each do |trade|
-        lines << {
-          type: "Trade",
-          data: {
-            id: trade.id,
-            entry_id: trade.entry.id,
-            account_id: trade.entry.account_id,
-            security_id: trade.security_id,
-            ticker: trade.security.ticker,
-            security_name: trade.security.name,
-            exchange_operating_mic: trade.security.exchange_operating_mic,
-            date: trade.entry.date,
-            qty: trade.qty,
-            price: trade.price,
-            amount: trade.entry.amount,
-            currency: trade.currency,
-            fee: trade.fee,
-            investment_activity_label: trade.investment_activity_label,
-            exchange_rate: trade.numeric_exchange_rate,
-            # The cost basis applies exchange_rate from currency (the
-            # trade's), the cash balance from amount_currency (the entry's),
-            # which can differ from it.
-            amount_currency: trade.entry.currency,
-            lot_total_cost: lot_total_costs[trade.entry.id],
-            lot_source_trade_id: trade.lot_source_entry&.entryable_id,
-            created_at: trade.created_at,
-            updated_at: trade.updated_at
-          }
-        }.to_json
+      # The trade records load in bounded batches, each in the replay order
+      # of its ids; the lines written from them are held with the rest.
+      trade_ids = @family.trades
+        .order(Arel.sql("entries.date ASC, entries.created_at ASC, CASE WHEN trades.qty < 0 THEN 1 ELSE 0 END ASC, entries.id ASC"))
+        .pluck(:id)
+      trade_ids.each_slice(trade_export_batch_size) do |ids|
+        batch = Trade.includes(:security, :lot_source_entry, entry: :account).where(id: ids).index_by(&:id)
+        ids.each do |id|
+          trade = batch[id]
+          lines << {
+            type: "Trade",
+            data: {
+              id: trade.id,
+              entry_id: trade.entry.id,
+              account_id: trade.entry.account_id,
+              security_id: trade.security_id,
+              ticker: trade.security.ticker,
+              security_name: trade.security.name,
+              exchange_operating_mic: trade.security.exchange_operating_mic,
+              date: trade.entry.date,
+              qty: trade.qty,
+              price: trade.price,
+              amount: trade.entry.amount,
+              currency: trade.currency,
+              fee: trade.fee,
+              investment_activity_label: trade.investment_activity_label,
+              exchange_rate: trade.numeric_exchange_rate,
+              # The cost basis applies exchange_rate from currency (the
+              # trade's), the cash balance from amount_currency (the entry's),
+              # which can differ from it.
+              amount_currency: trade.entry.currency,
+              lot_total_cost: lot_total_costs[trade.entry.id],
+              lot_source_trade_id: trade.lot_source_entry&.entryable_id,
+              created_at: trade.created_at,
+              updated_at: trade.updated_at
+            }
+          }.to_json
+        end
       end
 
       # Export holding snapshots for backup and portfolio verification.
@@ -549,6 +574,7 @@ class Family::DataExporter
             exchange_mic: holding.security.exchange_mic,
             exchange_acronym: holding.security.exchange_acronym,
             country_code: holding.security.country_code,
+            country_source: holding.security.country_source,
             kind: holding.security.kind,
             website_url: holding.security.website_url,
             date: holding.date,
