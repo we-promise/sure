@@ -153,8 +153,6 @@ class Rule < ApplicationRecord
   rescue Rule::SafeRegex::TimeoutError
     0
   rescue ActiveRecord::StatementInvalid => e
-    # A pattern that could not be probed at save time can still be rejected by
-    # Postgres when the confirmation page counts its matches.
     raise unless e.cause.is_a?(PG::InvalidRegularExpression)
 
     0
