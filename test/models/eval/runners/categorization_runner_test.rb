@@ -282,4 +282,72 @@ class Eval::Runners::CategorizationRunnerTest < ActiveSupport::TestCase
 
     assert_equal "w32000-b25", Eval::Runners::CategorizationRunner.new(eval_run).batching_key
   end
+
+  test "a batch that fails partway through recording keeps one result for each sample" do
+    dataset = Eval::Dataset.create!(name: "test_cat_partial_#{SecureRandom.hex(4)}", eval_type: "categorization", version: "1.0")
+    samples = 3.times.map do |i|
+      dataset.samples.create!(
+        input_data: { "id" => "txn_#{i}", "amount" => 10, "classification" => "expense", "description" => "Shop #{i}" },
+        expected_output: { "category_name" => "Fast Food" }, context_data: { "categories" => @categories }, difficulty: "easy"
+      )
+    end
+    eval_run = Eval::Run.create!(dataset:, provider: "openai", model: "gpt-4.1", name: "test_partial", status: "pending",
+                                 provider_config: { "access_token" => "test-token", "uri_base" => "https://api.openai.com/v1" })
+    stub_ai(:categorize, returns: { categorizations: samples.map { { transaction_id: _1.id, category_name: "Fast Food" } } })
+
+    runner = Eval::Runners::CategorizationRunner.new(eval_run)
+    runner.stubs(:samples).returns(samples)
+    Eval::GenerationClient.stubs(:batch_size_for).returns(samples.size)
+    original = runner.method(:record_result)
+    failing = Set.new([ samples[1].id ])
+    runner.define_singleton_method(:record_result) do |**attributes|
+      if failing.include?(attributes[:sample].id)
+        failing.delete(attributes[:sample].id)
+        raise "simulated database error"
+      end
+
+      original.call(**attributes)
+    end
+
+    runner.run
+
+    rows = samples.map { |sample| eval_run.results.where(sample:) }
+    assert_equal [ 1, 1, 1 ], rows.map(&:count)
+    assert rows.first.sole.correct
+    assert_equal [ "simulated database error" ] * 2, rows.drop(1).map { _1.sole.actual_output["error"] }
+  end
+
+  test "a partly recorded batch does not count as unusable for fail-fast" do
+    dataset = Eval::Dataset.create!(name: "test_cat_partial_fail_fast_#{SecureRandom.hex(4)}", eval_type: "categorization", version: "1.0")
+    samples = 6.times.map do |i|
+      dataset.samples.create!(
+        input_data: { "id" => "txn_#{i}", "amount" => 10, "classification" => "expense", "description" => "Shop #{i}" },
+        expected_output: { "category_name" => "Fast Food" }, context_data: { "categories" => @categories }, difficulty: "easy"
+      )
+    end
+    eval_run = Eval::Run.create!(dataset:, provider: "openai", model: "gpt-4.1", name: "test_partial_fail_fast", status: "pending",
+                                 provider_config: { "access_token" => "test-token", "uri_base" => "https://api.openai.com/v1",
+                                                    "fail_fast" => true })
+    stub_ai(:categorize, returns: { categorizations: samples.map { { transaction_id: _1.id, category_name: "Fast Food" } } })
+
+    runner = Eval::Runners::CategorizationRunner.new(eval_run)
+    runner.stubs(:samples).returns(samples)
+    Eval::GenerationClient.stubs(:batch_size_for).returns(2)
+    original = runner.method(:record_result)
+    failing = Set.new([ samples[1].id, samples[3].id ])
+    runner.define_singleton_method(:record_result) do |**attributes|
+      if failing.include?(attributes[:sample].id)
+        failing.delete(attributes[:sample].id)
+        raise "simulated database error"
+      end
+
+      original.call(**attributes)
+    end
+
+    runner.run
+
+    rows = samples.map { |sample| eval_run.results.where(sample:) }
+    assert_equal [ 1 ] * samples.size, rows.map(&:count)
+    assert_empty eval_run.results.select { _1.actual_output["error"].to_s.start_with?("not sent") }
+  end
 end
