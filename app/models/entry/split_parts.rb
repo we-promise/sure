@@ -100,11 +100,11 @@ class Entry::SplitParts
     end
 
     # Optional, defaulting to the parent's name; Entry validates presence. A
-    # non-scalar is dropped, as permit dropped it, rather than stored as "[]".
+    # non-string is treated as missing rather than stored as "[]" or "123".
     def parse_name(value)
-      return entry.name if value.is_a?(Array) || value.is_a?(Hash)
+      return entry.name unless value.is_a?(String)
 
-      value.to_s.strip.presence || entry.name
+      value.strip.presence || entry.name
     end
 
     def parse_amount(value, position)

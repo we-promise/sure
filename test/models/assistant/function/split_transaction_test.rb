@@ -113,6 +113,16 @@ class Assistant::Function::SplitTransactionTest < ActiveSupport::TestCase
     assert_equal [ "Rent", "Rent" ], @entry.reload.child_entries.pluck(:name)
   end
 
+  test "names parts after the original when the name is not a string" do
+    result = @function.call(
+      "id" => @transaction.id,
+      "splits" => [ { "name" => 42, "amount" => "290" }, { "name" => [ "x" ], "amount" => "300" } ]
+    )
+
+    assert_equal true, result[:success], result[:message]
+    assert_equal [ "Rent", "Rent" ], @entry.reload.child_entries.pluck(:name)
+  end
+
   test "rejects amounts that do not sum to the original" do
     result = @function.call(
       "id" => @transaction.id,
