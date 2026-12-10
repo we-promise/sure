@@ -2,7 +2,7 @@
 
 **Companion to:** [`ai-plumbing-redesign.md`](ai-plumbing-redesign.md) (CI gates, §19 items 2c,
 7b and 8a) and [`pr-7a-config-tables.md`](pr-7a-config-tables.md).
-**Status** (2026-12-10): built locally. Branch `fix/eval-6330-follow-up`, on top of #6294 7a
+**Status** (2026-12-10): PR #6356, in stack #6292. Branch `fix/eval-6330-follow-up`, on top of #6294 7a
 (`feat/ai-config-tables`) in stack #6292. Follow-up to #6330, which added the merchant enhancement
 eval. The `ai-live` label is #6350, a sub-issue of #6277.
 
