@@ -263,10 +263,10 @@ class Sync < ApplicationRecord
             next
           end
 
-          # Claim under the row lock that request_cancel! and join take, so a
-          # cancellation or a widened window committed after the check above
-          # is seen here (with_lock reloads the row).
-          unless claim_start
+          # Started under the row lock, with the window read again: a request
+          # may have widened it, or a cancellation landed, since the check
+          # above, and one that comes later sees the sync started (take_request).
+          unless start_with_current_window!
             Rails.logger.warn("Sync #{id} was cancelled or resolved before it could start. Skipping sync.")
             next
           end
@@ -364,20 +364,32 @@ class Sync < ApplicationRecord
     parent&.finalize_if_all_children_finalized
   end
 
-  # Adds a sync_later request to this sync. A pending sync widens its window
-  # under the row lock perform claims it with, so the claim either sees the
-  # wider window or this returns false and the request gets a sync of its own.
-  # A running sync is joined as before, without a row lock: finalization holds
-  # that lock through post-sync, which may itself call sync_later.
-  def join(new_window_start_date, new_window_end_date)
-    return true unless pending?
+  # Takes a sync request for this sync. A pending sync widens its window. A
+  # running sync cannot widen its window, so when the request reaches further
+  # it is marked for a full sync once it finishes (queue_full_resync). Returns
+  # false when it can take no request any more, so the caller starts a new
+  # sync.
+  #
+  # The status is read again under the sync's row lock, as the in-memory copy
+  # can be stale: the job starting a pending sync locks its row (perform), as
+  # does a finalizer, which then takes the syncable's lock that the caller
+  # holds. SKIP LOCKED treats a locked row as no longer taking requests
+  # instead of waiting on it: a sync being started has read its window, and a
+  # sync being finalized has done its work and may already have read its flag.
+  def take_request(new_window_start_date, new_window_end_date)
+    taken = Sync.transaction do
+      current = Sync.where(id: id, status: %w[pending syncing]).lock("FOR UPDATE SKIP LOCKED").first
+      next false unless current
 
-    with_lock do
-      next false unless pending?
-
-      expand_window_if_needed(new_window_start_date, new_window_end_date)
-      true
+      if current.pending?
+        current.expand_window_if_needed(new_window_start_date, new_window_end_date)
+        true
+      else
+        current.window_covers?(new_window_start_date, new_window_end_date) || current.update_columns(full_resync_requested: true)
+      end
     end
+    reload if taken
+    taken
   end
 
   # If a sync is pending, we can adjust the window if new syncs are created with a wider window.
@@ -439,6 +451,12 @@ class Sync < ApplicationRecord
   end
 
   protected
+    def window_covers?(new_window_start_date, new_window_end_date)
+      starts_inside = window_start_date.nil? || (new_window_start_date.present? && new_window_start_date >= window_start_date)
+      ends_inside = window_end_date.nil? || (new_window_end_date.present? && new_window_end_date <= window_end_date)
+      starts_inside && ends_inside
+    end
+
     def cancel_pending_descendants!
       children.incomplete.find_each do |child|
         child.with_lock { child.mark_stale! if child.pending? }
@@ -495,13 +513,19 @@ class Sync < ApplicationRecord
       end
     end
 
-    # Claims the sync under its row lock; with_lock reloads the row, which would
-    # drop the syncable and parent already loaded (and refreshed) for this run.
-    def claim_start
-      loaded = %i[syncable parent].index_with { |name| association(name).target }
-      claimed = with_lock { may_start? && start! }
-      loaded.each { |name, target| association(name).target = target if target }
-      claimed
+    # Only the status and window are read again; a full reload would also
+    # drop the loaded syncable.
+    def start_with_current_window!
+      Sync.transaction do
+        status, start_date, end_date = Sync.where(id: id).lock.pick(:status, :window_start_date, :window_end_date)
+        next false unless status == "pending"
+
+        self.window_start_date = start_date
+        self.window_end_date = end_date
+        clear_attribute_changes(%i[window_start_date window_end_date])
+        start!
+        true
+      end
     end
 
     # reload drops the cached syncable; re-read it in place instead so the

@@ -46,8 +46,9 @@ module Syncable
   end
 
   # Schedules a sync for syncable.  If there is an existing sync pending/syncing for this syncable,
-  # we do not create a new sync and join it instead (see Sync#join): a pending sync widens its
-  # window, unless its job claimed it in the meantime, in which case a new sync is created.
+  # we do not create a new sync, and attempt to expand the sync window if needed. A running
+  # sync cannot widen its window; a request reaching further marks it for a full sync
+  # once it finishes (Sync#take_request).
   #
   # NOTE: Joins only `Sync.joinable` syncs, not every `incomplete` one, to prevent getting
   # stuck on stale syncs after server/Sidekiq restarts: syncs younger than 5 minutes, plus
@@ -65,8 +66,10 @@ module Syncable
         sync = joinable.where(parent_id: parent_sync&.id).ordered.first ||
           joinable.visible.ordered.first
 
-        if sync&.join(window_start_date, window_end_date)
-          Rails.logger.info("Joined existing recent sync #{sync.id}")
+        sync = nil if sync && !sync.take_request(window_start_date, window_end_date)
+
+        if sync
+          Rails.logger.info("There is an existing recent sync, expanded its window if needed (#{sync.id})")
 
           # Update parent relationship if one is provided and sync doesn't already have a parent
           if parent_sync && !sync.parent_id
