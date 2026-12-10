@@ -8422,13 +8422,22 @@ paths:
         '422':
           description: validation error, invalid_import_type, unsupported_type (MonarchImport),
             or publish rejected (not_publishable, max_row_count_exceeded, preflight_failed);
-            a rejected import is kept pending and its import_id returned
+            a rejected import is kept and its import_id returned (failed after preflight_failed,
+            pending otherwise)
           content:
             application/json:
               schema:
                 oneOf:
                 - "$ref": "#/components/schemas/ErrorResponse"
                 - "$ref": "#/components/schemas/ErrorResponseWithImportId"
+        '409':
+          description: 'publish refused for now: import_busy (a wizard edit holds
+            the import; retry) or already_publishing (another request is publishing
+            it); the import is kept and its import_id returned'
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponseWithImportId"
         '500':
           description: import uploaded but publish enqueue failed
           content:

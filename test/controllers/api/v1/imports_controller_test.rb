@@ -1582,6 +1582,31 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "pending", import.status
   end
 
+  test "a publish another request claimed first is left to that request" do
+    csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
+    # Another request claims the import while this one waits for the lock.
+    Import.stubs(:publish_lock_wait).with { Import.where(id: Import.order(:created_at).last.id).update_all(status: "importing") }.returns(5)
+
+    assert_no_enqueued_jobs(only: ImportJob) do
+      post api_v1_imports_url,
+           params: {
+             raw_file_content: csv_content,
+             date_col_label: "date",
+             amount_col_label: "amount",
+             name_col_label: "name",
+             account_id: @account.id,
+             date_format: "%Y-%m-%d",
+             publish: "true"
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :conflict
+    json_response = JSON.parse(response.body)
+    assert_equal "already_publishing", json_response["error"]
+    assert_equal "importing", Import.find(json_response["import_id"]).status
+  end
+
   test "publish accepts a JSON boolean and 1 as true" do
     csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
 

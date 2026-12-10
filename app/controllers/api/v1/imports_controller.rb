@@ -321,9 +321,9 @@ class Api::V1::ImportsController < Api::V1::BaseController
     end
 
     # Publishes @import for the API user. When it can't, renders why and
-    # returns false; the import stays saved and pending, and the response
-    # carries its id, so a client fixes or republishes it instead of
-    # uploading it again.
+    # returns false; the import stays saved (failed when its file didn't
+    # pass preflight, pending otherwise) and the response carries its id, so
+    # a client fixes or republishes it instead of uploading it again.
     def publish_import
       @import.publish_later(user: current_resource_owner)
       true
@@ -332,6 +332,10 @@ class Api::V1::ImportsController < Api::V1::BaseController
       false
     rescue Import::PublishBusyError
       render_import_busy
+      false
+    rescue Import::AlreadyClaimedError
+      # Another request claimed it first; its job publishes the import.
+      render_json({ error: "already_publishing", message: "Another request is already publishing this import.", import_id: @import.id }, status: :conflict)
       false
     rescue Import::MaxRowCountExceededError
       render_publish_rejection("max_row_count_exceeded", "Import was uploaded but has too many rows to publish automatically.")
@@ -348,8 +352,9 @@ class Api::V1::ImportsController < Api::V1::BaseController
       render_publish_rejection("not_publishable", message)
       false
     rescue StandardError => e
+      # Raised before the claim (publish_later releases its own claim when
+      # the enqueue fails), so the import's status is not this request's.
       Rails.logger.error "Import publish failed for import #{@import.id}: #{e.message}"
-      restore_pending_after_publish_failure
       render json: { error: "publish_failed", message: "Import was uploaded but could not be queued for processing.", import_id: @import.id }, status: :internal_server_error
       false
     end
@@ -371,11 +376,6 @@ class Api::V1::ImportsController < Api::V1::BaseController
     rescue StandardError => e
       clean_up_failed_sure_import(import)
       raise
-    end
-
-    def restore_pending_after_publish_failure
-      # Import#publish_later flips status to importing before enqueueing the job.
-      @import.update_column(:status, "pending") if @import&.persisted? && @import.importing?
     end
 
     def sure_import_error_lines = @import.error.to_s.lines.map(&:strip).reject(&:blank?)
