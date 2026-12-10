@@ -15,6 +15,7 @@ import '../services/telemetry_service.dart';
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
   final DeviceService _deviceService = DeviceService();
+  final Future<void> Function()? _clearSessionData;
 
   User? _user;
   AuthTokens? _tokens;
@@ -58,7 +59,8 @@ class AuthProvider with ChangeNotifier {
   bool get ssoAllowAccountCreation => _ssoAllowAccountCreation;
   bool get ssoHasPendingInvitation => _ssoHasPendingInvitation;
 
-  AuthProvider() {
+  AuthProvider({Future<void> Function()? clearSessionData})
+      : _clearSessionData = clearSessionData {
     _loadStoredAuth();
   }
 
@@ -553,19 +555,43 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _authService.logout();
     _tokens = null;
     _user = null;
     _apiKey = null;
     _isApiKeyAuth = false;
     _errorMessage = null;
     _mfaRequired = false;
+    _showMfaInput = false;
+    _clearSsoOnboardingState();
     ApiConfig.clearApiKeyAuth();
+    notifyListeners();
+
+    try {
+      await _authService.logout();
+    } catch (e, stackTrace) {
+      _logAuthException('Secure auth cleanup', e);
+      _captureTelemetryException(
+        e,
+        stackTrace,
+        operation: 'auth.secure_storage_cleanup',
+      );
+    }
+
+    try {
+      await _clearSessionData?.call();
+    } catch (e, stackTrace) {
+      _logAuthException('Local session cleanup', e);
+      _captureTelemetryException(
+        e,
+        stackTrace,
+        operation: 'auth.local_session_cleanup',
+      );
+    }
+
     _safeTelemetry(() async {
       TelemetryService.instance.addBreadcrumb('auth', 'logout');
       await TelemetryService.instance.clearUser();
     });
-    notifyListeners();
   }
 
   Future<bool> _refreshToken() async {

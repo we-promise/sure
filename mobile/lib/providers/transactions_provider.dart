@@ -621,12 +621,20 @@ class TransactionsProvider with ChangeNotifier {
     }
   }
 
-  void clearTransactions() {
+  void clearSessionData() {
     _transactions = [];
+    _isLoading = false;
+    _lastAccessToken = null;
+    _currentAccountId = null;
+    _destroyedSplitChildIds.clear();
     _accountsNeedingResync.clear();
+    _splitRefreshTail = Future<void>.value();
+    _isAutoSyncing = false;
     _error = null;
     notifyListeners();
   }
+
+  void clearTransactions() => clearSessionData();
 
   void clearError() {
     _error = null;

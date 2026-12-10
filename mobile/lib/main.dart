@@ -20,7 +20,9 @@ import 'screens/sso_onboarding_screen.dart';
 import 'services/api_config.dart';
 import 'services/connectivity_service.dart';
 import 'services/log_service.dart';
+import 'services/offline_storage_service.dart';
 import 'services/preferences_service.dart';
+import 'services/session_cleanup_service.dart';
 import 'services/telemetry_service.dart';
 import 'theme/sure_theme.dart';
 import 'l10n/app_localizations.dart';
@@ -65,7 +67,6 @@ class SureApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => LogService.instance),
         ChangeNotifierProvider(create: (_) => ConnectivityService()),
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
         ChangeNotifierProvider(create: (_) => CategoriesProvider()),
         ChangeNotifierProvider(create: (_) => MerchantsProvider()),
@@ -107,6 +108,24 @@ class SureApp extends StatelessWidget {
             provider.setConnectivityService(connectivityService);
             return provider;
           },
+        ),
+        Provider<SessionCleanupService>(
+          create: (context) => SessionCleanupService(
+            offlineStorage: OfflineStorageService(),
+            accountsProvider: context.read<AccountsProvider>(),
+            transactionsProvider: context.read<TransactionsProvider>(),
+            chatProvider: context.read<ChatProvider>(),
+            categoriesProvider: context.read<CategoriesProvider>(),
+            merchantsProvider: context.read<MerchantsProvider>(),
+            tagsProvider: context.read<TagsProvider>(),
+            transactionSplitsProvider:
+                context.read<TransactionSplitsProvider>(),
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => AuthProvider(
+            clearSessionData: context.read<SessionCleanupService>().clear,
+          ),
         ),
       ],
       child: Consumer<ThemeProvider>(

@@ -664,6 +664,25 @@ class ChatProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Clears all chat data retained for the authenticated user.
+  void clearSessionData() {
+    _stopPolling();
+    _chats = [];
+    _currentChat = null;
+    _isLoading = false;
+    _isSendingMessage = false;
+    _isWaitingForResponse = false;
+    _errorMessage = null;
+    _pollingStartTime = null;
+    _isPollingRequestInFlight = false;
+    _lastAssistantContentLength = null;
+    _stablePollingCount = 0;
+    _deletedDuringChatListFetches.clear();
+    _hasIncompleteHistory = false;
+    _hasIncompleteChatList = false;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _stopPolling();
