@@ -750,13 +750,20 @@ module Family::AutoTransferMatchable
 
     # The candidate query is short-running, but its plan's estimated cost crosses
     # PostgreSQL's default jit_above_cost, so JIT compilation (often 100-200 ms)
-    # costs more than executing it. SET LOCAL lasts only until the surrounding
-    # transaction ends, so other queries keep the server's setting.
+    # costs more than executing it. SET LOCAL lasts until the outermost
+    # transaction ends, and joining or releasing into a caller's transaction
+    # keeps it, so a caller already in one gets its own setting back afterwards.
+    # A failed query needs no reset: the caller's transaction is rolled back.
     def without_jit
-      Entry.transaction do
-        Entry.connection.execute("SET LOCAL jit = off")
+      connection = Entry.connection
+      caller_jit = connection.select_value("SHOW jit") if connection.transaction_open?
+
+      result = Entry.transaction do
+        connection.execute("SET LOCAL jit = off")
         yield
       end
+      connection.execute("SET LOCAL jit = #{connection.quote(caller_jit)}") if caller_jit
+      result
     end
 
     def family_account_ids_sql

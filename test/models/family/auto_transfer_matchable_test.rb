@@ -270,6 +270,18 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_empty other_family.transfer_match_candidates.to_a
   end
 
+  # SET LOCAL lasts until the outermost transaction ends, so a caller already in
+  # one (FinancekitBatch.transaction) must get its own jit setting back.
+  test "candidates leave the jit setting of the caller's transaction as it was" do
+    connection = ActiveRecord::Base.connection
+
+    ActiveRecord::Base.transaction do
+      connection.execute("SET LOCAL jit = on")
+      @family.transfer_match_candidates.to_a
+      assert_equal "on", connection.select_value("SHOW jit")
+    end
+  end
+
   test "suggests cross-currency pairs through family currency rates when no direct rate exists" do
     load_family_currency_rates
 
