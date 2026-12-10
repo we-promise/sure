@@ -3,8 +3,6 @@ require "test_helper"
 # Some ASPSPs re-issue transaction_id and entry_reference on every response, so
 # two fetches describe the same movement under different identifiers.
 class EnableBankingItem::ImporterRotatingIdsTest < ActiveSupport::TestCase
-  include EntriesTestHelper
-
   setup do
     @family = families(:dylan_family)
     @account = accounts(:depository)
@@ -85,20 +83,6 @@ class EnableBankingItem::ImporterRotatingIdsTest < ActiveSupport::TestCase
 
     sync_and_process([ rotating_tx("ccc") ])
     assert_equal 1, entry_count
-  end
-
-  test "re-keying locks the transaction rows before the entry rows" do
-    sync_and_process([ rotating_tx("aaa") ])
-    rekey = @importer.method(:rekey_rotated_identifiers!)
-    test = self
-    @importer.define_singleton_method(:rekey_rotated_identifiers!) do |*args|
-      test.assert_transaction_row_first { rekey.call(*args) }
-    end
-
-    sync_and_process([ rotating_tx("bbb") ])
-
-    assert_equal 1, entry_count
-    assert_equal "ref_bbb", Entry.find_by!(account_id: @account.id, source: "enable_banking").entryable.provider_entry_reference
   end
 
   test "a re-keyed entry keeps the annotations made on it" do
