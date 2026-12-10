@@ -56,7 +56,8 @@ class PluggyAccount::Transactions::Processor
       skipped: skipped_ids.count,
       skipped_ids: skipped_ids,
       failed: errors.count,
-      errors: errors
+      errors: errors,
+      sign_mismatch_ids: transactions.select { |row| row.is_a?(Hash) && sign_mismatch?(row.with_indifferent_access) }.map { |row| row["id"] || row[:id] }
     }
   end
 
@@ -170,6 +171,20 @@ class PluggyAccount::Transactions::Processor
       # a new charge, negative = a payment or refund), which already matches
       # Sure. See https://docs.pluggy.ai/docs/transactions.
       credit_card? ? amount : -amount
+    end
+
+    # Whether the amount's sign disagrees with Pluggy's DEBIT/CREDIT `type`:
+    # money in is CREDIT on a bank account and a negative amount on a card.
+    # The sign is what the entry is booked with (TrueLayer keeps its type as
+    # metadata too); a disagreement is only reported, to learn whether some
+    # bank signs its rows the other way.
+    def sign_mismatch?(data)
+      type = data[:type].to_s.upcase
+      amount = parse_decimal(data[:amount])
+      return false unless type.in?(%w[DEBIT CREDIT]) && amount.present? && !amount.zero?
+
+      money_in = credit_card? ? amount.negative? : amount.positive?
+      money_in != (type == "CREDIT")
     end
 
     # Whether pending transactions are imported: PLUGGY_INCLUDE_PENDING when

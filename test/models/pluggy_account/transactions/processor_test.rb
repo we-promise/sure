@@ -18,6 +18,21 @@ class PluggyAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal(-150, p.send(:parse_transaction_amount, { "amount" => -150, "type" => "CREDIT" }))
   end
 
+  test "a row whose sign disagrees with its type is told apart, on a bank account and on a card" do
+    bank = PluggyAccount::Transactions::Processor.new(pluggy_accounts(:one))
+    assert_not bank.send(:sign_mismatch?, { "amount" => 100, "type" => "CREDIT" }.with_indifferent_access)
+    assert_not bank.send(:sign_mismatch?, { "amount" => -100, "type" => "DEBIT" }.with_indifferent_access)
+    assert bank.send(:sign_mismatch?, { "amount" => 100, "type" => "DEBIT" }.with_indifferent_access)
+    assert_not bank.send(:sign_mismatch?, { "amount" => 100 }.with_indifferent_access), "no type, nothing to compare"
+
+    card = pluggy_accounts(:one)
+    card.account_type = "CREDIT"
+    card_processor = PluggyAccount::Transactions::Processor.new(card)
+    assert_not card_processor.send(:sign_mismatch?, { "amount" => 75, "type" => "DEBIT" }.with_indifferent_access)
+    assert_not card_processor.send(:sign_mismatch?, { "amount" => -150, "type" => "CREDIT" }.with_indifferent_access)
+    assert card_processor.send(:sign_mismatch?, { "amount" => -150, "type" => "DEBIT" }.with_indifferent_access)
+  end
+
   test "build_extra_metadata flags pending from status" do
     p = PluggyAccount::Transactions::Processor.new(pluggy_accounts(:one))
     pending = p.send(:build_extra_metadata, { "id" => "t1", "status" => "PENDING", "merchant" => "M", "category" => "C" })
