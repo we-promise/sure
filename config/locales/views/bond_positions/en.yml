@@ -41,6 +41,7 @@ en:
       history_interest: Interest %{interest}
       history_capitalized: Capitalized
       history_partial: Partial period
+      history_coupon: Coupon accrued
       history_inflation_first_period: First-period fixed rate
       history_inflation_manual: "Inflation used: %{inflation} + %{margin} margin (manual assumption)"
       settings: Settings

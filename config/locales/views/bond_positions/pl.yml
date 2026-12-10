@@ -41,6 +41,7 @@ pl:
       history_interest: Odsetki %{interest}
       history_capitalized: Skapitalizowano
       history_partial: Okres częściowy
+      history_coupon: Naliczony kupon
       history_inflation_first_period: Stała stopa pierwszego okresu
       history_inflation_manual: "Użyta inflacja: %{inflation} + %{margin} marży (założenie ręczne)"
       settings: Ustawienia

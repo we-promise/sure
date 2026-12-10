@@ -205,7 +205,26 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_equal 1, history.size
     assert_equal 1, history.first[:period_number]
     assert history.first[:interest_earned].positive?
-    assert history.first[:full_year_capitalization]
+    assert history.first[:capitalized]
+    assert_not history.first[:partial_period]
+  end
+
+  test "capitalization history marks full coupon periods and a period cut short by today" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.new(2024, 1, 1),
+      term_months: 120,
+      amount: 1000,
+      interest_rate: 4,
+      subtype: "fixed_coupon",
+      rate_type: "fixed",
+      coupon_frequency: "semi_annual"
+    )
+
+    history = position.capitalization_history(on: Date.new(2025, 3, 1))
+
+    assert_equal [ false, false, true ], history.map { |event| event[:partial_period] }
+    assert history.none? { |event| event[:capitalized] }, "a bond paying coupons does not capitalize interest"
+    assert_equal Date.new(2025, 3, 1), history.last[:end_on]
   end
 
   test "total return caps accrual at maturity date" do

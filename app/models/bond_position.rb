@@ -559,7 +559,9 @@ class BondPosition < ApplicationRecord
       break if annual_rate_decimal.blank?
 
       days_in_year = [ (next_anniversary - anniversary_start).to_i, 1 ].max
-      full_year_capitalization = coupon_reinvested? && (days_in_step == days_in_year)
+      # Cut short when it starts after its accrual period begins (an issue date
+      # before purchase) or ends before the period does (today, or maturity).
+      partial_period = cursor != issue_base + (accrual_idx * accrual_months).months || next_cursor != next_accrual_boundary
       interest_earned = opening_balance * annual_rate_decimal * (days_in_step.to_d / days_in_year)
 
       closing_balance = coupon_reinvested? ? opening_balance + interest_earned : opening_balance
@@ -577,7 +579,8 @@ class BondPosition < ApplicationRecord
         opening_balance: opening_balance,
         interest_earned: interest_earned,
         closing_balance: closing_balance,
-        full_year_capitalization: full_year_capitalization
+        partial_period: partial_period,
+        capitalized: coupon_reinvested? && !partial_period
       }
 
       opening_balance = closing_balance

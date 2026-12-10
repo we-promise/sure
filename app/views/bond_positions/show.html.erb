@@ -55,11 +55,19 @@
                   <%= render DS::Pill.new(label: number_to_percentage(event[:annual_rate_percent], precision: 3), tone: :neutral, mono: true) %>
                 </div>
 
-                <div class="grid gap-2 text-sm md:grid-cols-3">
-                  <p class="text-primary privacy-sensitive"><%= t(".history_balance", opening: Money.new(event[:opening_balance], @account.currency).format, closing: Money.new(event[:closing_balance], @account.currency).format) %></p>
-                  <p class="text-secondary privacy-sensitive"><%= t(".history_interest", interest: Money.new(event[:interest_earned], @account.currency).format) %></p>
-                  <p class="text-secondary"><%= event[:full_year_capitalization] ? t(".history_capitalized") : t(".history_partial") %></p>
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+                  <p class="text-primary whitespace-nowrap privacy-sensitive"><%= t(".history_balance", opening: Money.new(event[:opening_balance], @account.currency).format, closing: Money.new(event[:closing_balance], @account.currency).format) %></p>
+                  <p class="text-secondary whitespace-nowrap privacy-sensitive"><%= t(".history_interest", interest: Money.new(event[:interest_earned], @account.currency).format) %></p>
                 </div>
+                <p class="text-xs text-secondary">
+                  <% if event[:partial_period] %>
+                    <%= t(".history_partial") %>
+                  <% elsif event[:capitalized] %>
+                    <%= t(".history_capitalized") %>
+                  <% else %>
+                    <%= t(".history_coupon") %>
+                  <% end %>
+                </p>
 
                 <% if event[:inflation_source].present? %>
                   <p class="text-xs text-secondary">
