@@ -74,6 +74,38 @@ class Eval::Sample < ApplicationRecord
     expected_output.dig("business_url") || expected_output["business_url"]
   end
 
+  # The merchant name a merchant enhancement sample asks about
+  def merchant_name
+    input_data["name"]
+  end
+
+  # The website a merchant enhancement sample expects, as a bare domain; nil when null is expected
+  def expected_domain
+    self.class.normalize_domain(expected_business_url)
+  end
+
+  # Domains that answer a merchant enhancement sample right: the expected one and its alternatives
+  def acceptable_domains
+    [ expected_domain, *Array(acceptable_alternatives).map { self.class.normalize_domain(_1) } ].compact.uniq
+  end
+
+  # Whether null answers a merchant enhancement sample right: where it is expected, and where the
+  # website exists but a cautious model can't be sure of it (precision over recall)
+  def null_accepted?
+    expected_domain.nil? || expected_output["null_acceptable"] == true
+  end
+
+  # "https://www.Example.com/path" -> "example.com". Subdomains other than www stay, so a model
+  # answering one where the bare domain is expected answers wrong.
+  def self.normalize_domain(url)
+    return nil if url.nil?
+
+    domain = url.to_s.strip.downcase
+    return nil if domain.empty? || domain == "null"
+
+    domain.sub(%r{\A[a-z][a-z0-9+.-]*://}, "").split(%r{[/?#]}).first.to_s.sub(/:\d+\z/, "").delete_prefix("www.").chomp(".").presence
+  end
+
   # Check if null is expected
   def expects_null?
     case dataset.eval_type
@@ -81,6 +113,8 @@ class Eval::Sample < ApplicationRecord
       expected_category_name.nil?
     when "merchant_detection"
       expected_business_name.nil? && expected_business_url.nil?
+    when "merchant_enhancement"
+      expected_domain.nil?
     else
       false
     end
