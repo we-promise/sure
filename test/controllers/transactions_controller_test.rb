@@ -812,6 +812,17 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Transfer fee — Transfer to another account", flash[:cta][:merchant_name]
   end
 
+  test "saving the name the drawer shows for a transfer fee keeps the name it stands in for" do
+    fee = create_transfer_fee_to_hidden_account
+    sign_in users(:family_member)
+
+    patch transaction_url(fee), params: { entry: { name: "Transfer fee — Transfer to another account" } }
+    assert_equal "Transfer fee — Transfer to Hidden Savings", fee.reload.name
+
+    patch transaction_url(fee), params: { entry: { name: "Bank fee" } }
+    assert_equal "Bank fee", fee.reload.name
+  end
+
   test "updates with transaction details" do
     assert_no_difference [ "Entry.count", "Transaction.count" ] do
       patch transaction_url(@entry), params: {

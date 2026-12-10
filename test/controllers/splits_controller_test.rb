@@ -407,6 +407,57 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "editing only the split amounts preserves the names the owner saved" do
+    fee = create_transfer_fee_to_hidden_account
+    stored_names = [ fee.name, fee.name ]
+    fee.split!(stored_names.map { |name| { name: name, amount: 1 } })
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(fee)
+    assert_response :success
+    names = css_select('input[data-split-transaction-target="nameInput"]').map { |field| field["value"] }.select(&:present?)
+    assert_equal 2, names.size
+    assert_no_match "Hidden Savings", response.body
+
+    splits = names.zip(%w[-0.75 -1.25]).map { |name, amount| { name: name, amount: amount } }
+    patch transaction_split_path(fee), params: { split: { splits: splits } }
+
+    assert_response :redirect
+    assert_equal [ BigDecimal("0.75"), BigDecimal("1.25") ], fee.reload.child_entries.order(:amount).pluck(:amount)
+    assert_equal stored_names, fee.child_entries.order(:amount).pluck(:name)
+  end
+
+  test "a member renaming a part of a transfer fee's split stores the new name" do
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+    sign_in users(:family_member)
+
+    patch transaction_split_path(fee), params: { split: { splits: [
+      { name: "Transfer fee — Transfer to another account", amount: "-1" },
+      { name: "FX charge", amount: "-1" }
+    ] } }
+
+    assert_response :redirect
+    assert_equal [ fee.name, "FX charge" ], fee.reload.child_entries.in_split_order.pluck(:name)
+  end
+
+  test "a member splitting a transfer fee with the name the editor prefills stores the fee's name" do
+    fee = create_transfer_fee_to_hidden_account
+    sign_in users(:family_member)
+
+    get new_transaction_split_path(fee)
+    name = css_select('input[data-split-transaction-target="nameInput"]').map { |field| field["value"] }.find(&:present?)
+    assert_equal "Transfer fee — Transfer to another account", name
+
+    post transaction_split_path(fee), params: { split: { splits: [
+      { name: name, amount: "-1" },
+      { name: name, amount: "-1" }
+    ] } }
+
+    assert_response :redirect
+    assert_equal [ fee.name, fee.name ], fee.reload.child_entries.pluck(:name)
+  end
+
   test "destroy refuses while a part is linked as a transfer" do
     part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
     link_split_part_to_loan(part)

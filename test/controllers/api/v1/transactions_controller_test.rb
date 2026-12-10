@@ -2147,6 +2147,24 @@ end
     assert_equal "Shared txn", entry.reload.name
   end
 
+  test "a member's key sending back the name it was shown keeps a transfer fee's stored name" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    key = ApiKey.create!(user: member, name: "Member RW", key: ApiKey.generate_secure_key, scopes: %w[read_write], source: "web")
+    Redis.new.del("api_rate_limit:#{key.id}")
+    fee = create_transfer_fee_to_hidden_account
+
+    get api_v1_transaction_url(fee.transaction), headers: api_headers(key)
+    shown = JSON.parse(response.body)["name"]
+    assert_equal "Transfer fee — Transfer to another account", shown
+
+    patch api_v1_transaction_url(fee.transaction), params: { transaction: { name: shown, notes: "Wire fee" } }, headers: api_headers(key)
+
+    assert_response :success
+    assert_equal "Transfer fee — Transfer to Hidden Savings", fee.reload.name
+    assert_equal "Wire fee", fee.notes
+  end
+
   test "unpermitted keys are ignored for a read_write member, account_id included" do
     key, entry = shared_member_key_and_entry("read_write")
     other = @user.family.accounts.create!(name: "Other", owner: @user, balance: 0, currency: "USD", accountable: Depository.new)
