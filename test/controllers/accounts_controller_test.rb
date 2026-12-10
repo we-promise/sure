@@ -2558,6 +2558,23 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes @user.unread_entries.pluck(:id), entry.id
   end
 
+  test "show drops the unread dot on the next render while rows are fragment cached" do
+    @user.update_column(:transactions_read_before, 1.hour.ago)
+    entry = create_transaction(account: @account, external_id: "unread-account-cached", source: "simplefin")
+    dot = "##{dom_id(entry)} span[role=img][title=?]"
+    original = [ ActionController::Base.perform_caching, ActionController::Base.cache_store ]
+    ActionController::Base.perform_caching = true
+    ActionController::Base.cache_store = ActiveSupport::Cache::MemoryStore.new
+
+    get account_url(@account)
+    assert_select dot, I18n.t("transactions.transaction.unread")
+
+    get account_url(@account)
+    assert_select dot, I18n.t("transactions.transaction.unread"), count: 0
+  ensure
+    ActionController::Base.perform_caching, ActionController::Base.cache_store = original
+  end
+
   test "show leaves transactions unread when another tab is open" do
     @user.update_column(:transactions_read_before, 1.hour.ago)
     entry = create_transaction(account: @account, external_id: "unread-other-tab", source: "simplefin")

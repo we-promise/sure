@@ -18,6 +18,20 @@ class UnreadMarkerTest < ApplicationSystemTestCase
     assert_eventually { !user.unread_entries.exists?(id: entry.id) }
   end
 
+  test "opening an unread row hides its dot right away" do
+    user = users(:family_admin)
+    user.update_column(:transactions_read_before, 1.hour.ago)
+    entry = create_transaction(account: accounts(:depository), external_id: "opened-row", source: "simplefin", name: "Opened row")
+
+    sign_in user
+    visit transactions_path
+    within("##{ActionView::RecordIdentifier.dom_id(entry)}") do
+      assert_selector "[data-unread-dot-target=dot]"
+      click_link "Opened row"
+      assert_no_selector "[data-unread-dot-target=dot]"
+    end
+  end
+
   private
     def assert_eventually(timeout: Capybara.default_max_wait_time)
       deadline = Time.current + timeout

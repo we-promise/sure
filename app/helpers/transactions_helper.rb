@@ -169,6 +169,9 @@ module TransactionsHelper
       split_parent,
       # The "Transfer?" hint is drawn inside the cached row.
       @transfer_hint_transaction_ids&.include?(transaction.id) || false,
+      # So is the unread dot. Reading only adds an EntryRead row, which changes
+      # no record in this key.
+      unread_entry?(entry),
       can_annotate_account?(entry.account),
       Current.family&.manual_reconciliation?,
       can_reconcile_account?(entry.account),

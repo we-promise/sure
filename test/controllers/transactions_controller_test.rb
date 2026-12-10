@@ -2566,6 +2566,22 @@ end
     assert_select "##{dom_id(entry)} span[role=img][title=?]", I18n.t("transactions.transaction.unread"), count: 0
   end
 
+  test "index drops the unread dot on the next render while rows are fragment cached" do
+    @user.update_column(:transactions_read_before, 1.hour.ago)
+    entry = create_transaction(account: accounts(:depository), external_id: "unread-cached", source: "simplefin", name: "Fresh from the bank")
+    dot = "##{dom_id(entry)} span[role=img][title=?]"
+
+    with_fragment_cache do
+      get transactions_url
+      assert_select dot, I18n.t("transactions.transaction.unread")
+      assert_select "##{dom_id(entry)} [data-controller~=unread-dot]"
+
+      get transactions_url
+      assert_select dot, I18n.t("transactions.transaction.unread"), count: 0
+      assert_select "##{dom_id(entry)} [data-controller~=unread-dot]", count: 0
+    end
+  end
+
   test "index does not mark rows read for hover prefetch requests" do
     @user.update_column(:transactions_read_before, 1.hour.ago)
     entry = create_transaction(account: accounts(:depository), external_id: "unread-prefetch", source: "simplefin")
@@ -3005,6 +3021,17 @@ end
   end
 
   private
+    # The test environment uses :null_store, which would hide anything the
+    # per-row fragment cache keeps between renders.
+    def with_fragment_cache
+      original = [ ActionController::Base.perform_caching, ActionController::Base.cache_store ]
+      ActionController::Base.perform_caching = true
+      ActionController::Base.cache_store = ActiveSupport::Cache::MemoryStore.new
+      yield
+    ensure
+      ActionController::Base.perform_caching, ActionController::Base.cache_store = original
+    end
+
     def create_immediate_rule
       @user.family.rules.create!(
         name: "Immediate", resource_type: "transaction", active: true, apply_immediately: true,
