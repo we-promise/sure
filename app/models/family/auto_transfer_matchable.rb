@@ -61,30 +61,32 @@ module Family::AutoTransferMatchable
     exchange_rate_tolerance = coerce_transfer_match_exchange_rate_tolerance!(exchange_rate_tolerance)
     window_start, window_end = transfer_match_window(transaction_ids, date_window) if transaction_ids.present?
 
-    Entry.find_by_sql([
-      transfer_match_candidates_sql,
-      {
-        date_window:,
-        family_id: id,
-        family_currency: primary_currency_code,
-        inflow_transaction_id:,
-        outflow_transaction_id:,
-        account_id:,
-        filter_transaction_ids: !transaction_ids.nil?,
-        # IN () is invalid SQL, so an empty list binds a NULL that matches nothing.
-        transaction_ids: transaction_ids.presence || [ nil ],
-        window_start:,
-        window_end:,
-        include_rejected:,
-        restrict_cross_currency_to_linked_accounts:,
-        require_common_writer:,
-        exclude_same_connection_pairs:,
-        require_compatible_categories:,
-        displace_pending_cross_currency:,
-        lower_exchange_rate_bound: 1 - exchange_rate_tolerance,
-        upper_exchange_rate_bound: 1 + exchange_rate_tolerance
-      }
-    ])
+    without_jit do
+      Entry.find_by_sql([
+        transfer_match_candidates_sql,
+        {
+          date_window:,
+          family_id: id,
+          family_currency: primary_currency_code,
+          inflow_transaction_id:,
+          outflow_transaction_id:,
+          account_id:,
+          filter_transaction_ids: !transaction_ids.nil?,
+          # IN () is invalid SQL, so an empty list binds a NULL that matches nothing.
+          transaction_ids: transaction_ids.presence || [ nil ],
+          window_start:,
+          window_end:,
+          include_rejected:,
+          restrict_cross_currency_to_linked_accounts:,
+          require_common_writer:,
+          exclude_same_connection_pairs:,
+          require_compatible_categories:,
+          displace_pending_cross_currency:,
+          lower_exchange_rate_bound: 1 - exchange_rate_tolerance,
+          upper_exchange_rate_bound: 1 + exchange_rate_tolerance
+        }
+      ])
+    end
   end
 
   # Which of `transactions` have a likely transfer counterpart, so the
@@ -556,6 +558,14 @@ module Family::AutoTransferMatchable
     # one day closer would claim a transaction whose real exact-amount counterpart
     # appears one day later.
     #
+    # Both legs are restricted to the family's accounts before they are paired, not
+    # only through the accounts joins afterwards. Otherwise the planner pairs entries
+    # across every family and filters by family last, so the cost grows with the size
+    # of the whole database rather than the family. The cross-currency branch has no
+    # equality key to join on (only the date window), so its outflow leg is a LATERAL
+    # lookup per inflow on the (account_id, date) index; as a plain join it compared
+    # every inflow with every outflow of the family.
+    #
     # NOTE: this is passed through `.squish`, which collapses all whitespace (including
     # newlines) into single spaces -- a `--` SQL line comment anywhere in this heredoc would
     # swallow the remainder of the query. Put explanatory comments here in Ruby instead.
@@ -574,6 +584,7 @@ module Family::AutoTransferMatchable
           FROM entries inflow_candidates
           JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
           JOIN entries outflow_candidates ON (
+            outflow_candidates.account_id IN (#{family_account_ids_sql}) AND
             outflow_candidates.entryable_type = 'Transaction' AND
             outflow_candidates.excluded = FALSE AND
             outflow_candidates.amount > 0 AND
@@ -605,6 +616,7 @@ module Family::AutoTransferMatchable
             rejected_transfers.outflow_transaction_id = outflow_candidates.entryable_id
           )
           WHERE
+            inflow_candidates.account_id IN (#{family_account_ids_sql}) AND
             inflow_candidates.entryable_type = 'Transaction' AND
             inflow_candidates.excluded = FALSE AND
             inflow_candidates.amount < 0 AND
@@ -633,14 +645,18 @@ module Family::AutoTransferMatchable
             rejected_transfers.id AS rejected_transfer_id
           FROM entries inflow_candidates
           JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
-          JOIN entries outflow_candidates ON (
-            outflow_candidates.entryable_type = 'Transaction' AND
-            outflow_candidates.excluded = FALSE AND
-            outflow_candidates.amount > 0 AND
-            outflow_candidates.account_id <> inflow_candidates.account_id AND
-            outflow_candidates.date BETWEEN inflow_candidates.date - :date_window AND inflow_candidates.date + :date_window AND
-            outflow_candidates.currency <> inflow_candidates.currency
-          )
+          JOIN LATERAL (
+            SELECT cross_currency_outflows.*
+            FROM entries cross_currency_outflows
+            WHERE
+              cross_currency_outflows.account_id IN (#{family_account_ids_sql}) AND
+              cross_currency_outflows.entryable_type = 'Transaction' AND
+              cross_currency_outflows.excluded = FALSE AND
+              cross_currency_outflows.amount > 0 AND
+              cross_currency_outflows.account_id <> inflow_candidates.account_id AND
+              cross_currency_outflows.date BETWEEN inflow_candidates.date - :date_window AND inflow_candidates.date + :date_window AND
+              cross_currency_outflows.currency <> inflow_candidates.currency
+          ) outflow_candidates ON TRUE
           JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id
           JOIN transactions inflow_txns ON inflow_txns.id = inflow_candidates.entryable_id
           JOIN transactions outflow_txns ON outflow_txns.id = outflow_candidates.entryable_id
@@ -690,6 +706,7 @@ module Family::AutoTransferMatchable
             rejected_transfers.outflow_transaction_id = outflow_candidates.entryable_id
           )
           WHERE
+            inflow_candidates.account_id IN (#{family_account_ids_sql}) AND
             inflow_candidates.entryable_type = 'Transaction' AND
             inflow_candidates.excluded = FALSE AND
             inflow_candidates.amount < 0 AND
@@ -729,6 +746,28 @@ module Family::AutoTransferMatchable
         ) transfer_match_candidates
         ORDER BY transfer_match_candidates.match_rank ASC, transfer_match_candidates.date_diff ASC
       SQL
+    end
+
+    # The candidate query is short-running, but its plan's estimated cost crosses
+    # PostgreSQL's default jit_above_cost, so JIT compilation (often 100-200 ms)
+    # costs more than executing it. SET LOCAL lasts until the outermost
+    # transaction ends, and joining or releasing into a caller's transaction
+    # keeps it, so a caller already in one gets its own setting back afterwards.
+    # A failed query needs no reset: the caller's transaction is rolled back.
+    def without_jit
+      connection = Entry.connection
+      caller_jit = connection.select_value("SHOW jit") if connection.transaction_open?
+
+      result = Entry.transaction do
+        connection.execute("SET LOCAL jit = off")
+        yield
+      end
+      connection.execute("SET LOCAL jit = #{connection.quote(caller_jit)}") if caller_jit
+      result
+    end
+
+    def family_account_ids_sql
+      "SELECT family_accounts.id FROM accounts family_accounts WHERE family_accounts.family_id = :family_id"
     end
 
     # The inverse of Account#manual? / the Account.manual scope, inlined as SQL so
