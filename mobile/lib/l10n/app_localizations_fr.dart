@@ -1431,59 +1431,61 @@ class AppLocalizationsFr extends AppLocalizations {
       'Impossible de vérifier si cette transaction est fractionnée. Réessayez.';
 
   @override
-  String get accountTypeDepository => 'Bank Account';
+  String get accountTypeDepository => 'Compte bancaire';
 
   @override
-  String get accountTypeCreditCard => 'Credit Card';
+  String get accountTypeCreditCard => 'Carte de crédit';
 
   @override
-  String get accountTypeInvestment => 'Investment';
+  String get accountTypeInvestment => 'Placements';
 
   @override
-  String get accountTypeLoan => 'Loan';
+  String get accountTypeLoan => 'Prêt';
 
   @override
-  String get accountTypeProperty => 'Property';
+  String get accountTypeProperty => 'Bien immobilier';
 
   @override
-  String get accountTypeVehicle => 'Vehicle';
+  String get accountTypeVehicle => 'Véhicule';
 
   @override
   String get accountTypeCrypto => 'Crypto';
 
   @override
-  String get accountTypeOtherAsset => 'Other Asset';
+  String get accountTypeOtherAsset => 'Autre actif';
 
   @override
-  String get accountTypeOtherLiability => 'Other Liability';
+  String get accountTypeOtherLiability => 'Autre passif';
 
   @override
-  String get netWorthTitle => 'Net Worth';
+  String get netWorthTitle => 'Patrimoine net';
 
   @override
-  String get netWorthOutdated => 'Outdated';
+  String get netWorthOutdated => 'Pas à jour';
 
   @override
-  String get netWorthAssets => 'Assets';
+  String get netWorthAssets => 'Actifs';
 
   @override
-  String get netWorthLiabilities => 'Liabilities';
+  String get netWorthLiabilities => 'Passifs';
 
   @override
-  String get syncStatusPending => 'Pending';
+  String get syncStatusPending => 'En attente';
 
   @override
-  String get syncStatusPendingSemantics => 'Transaction pending sync';
+  String get syncStatusPendingSemantics =>
+      'Transaction en attente de synchronisation';
 
   @override
-  String get syncStatusDeleting => 'Deleting';
+  String get syncStatusDeleting => 'Suppression en cours';
 
   @override
-  String get syncStatusDeletingSemantics => 'Transaction pending deletion';
+  String get syncStatusDeletingSemantics =>
+      'Transaction en attente de suppression';
 
   @override
-  String get syncStatusFailed => 'Failed';
+  String get syncStatusFailed => 'Échec';
 
   @override
-  String get syncStatusFailedSemantics => 'Sync failed';
+  String get syncStatusFailedSemantics => 'Échec de la synchronisation';
 }
