@@ -28,7 +28,7 @@ class SyncJob < ApplicationJob
     sync.update_column(:last_attempted_at, Time.current) if sync.pending?
 
     begin
-      sync.perform
+      Time.use_zone(family_zone(sync.syncable) || Time.zone) { sync.perform }
     rescue Sync::ConcurrentSyncError
       report_long_wait(sync)
       raise
@@ -49,5 +49,11 @@ class SyncJob < ApplicationJob
         family: syncable.is_a?(Family) ? syncable : syncable.try(:family),
         metadata: { sync_id: sync.id, syncable_type: sync.syncable_type, syncable_id: sync.syncable_id, attempts: executions }
       )
+    end
+
+    # A cash-anchored account dates its ledger in the family's zone, like the
+    # request that created its anchor. Other syncs keep the app zone.
+    def family_zone(syncable)
+      Time.find_zone(syncable.family.timezone) if syncable.is_a?(Account) && syncable.accounting_start_date
     end
 end
