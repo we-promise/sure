@@ -51,6 +51,7 @@ class SureImport::Preflight
     "Trade" => %w[account_id date amount qty price ticker],
     "Holding" => %w[account_id date amount qty price ticker],
     "Valuation" => %w[account_id date amount],
+    "BondPosition" => %w[id account_id purchase_transaction_id purchased_on amount maturity_date term_months],
     "Budget" => %w[id start_date end_date],
     "BudgetCategory" => %w[budget_id category_id],
     "Rule" => %w[id]
@@ -98,6 +99,7 @@ class SureImport::Preflight
     "Trade" => { accounts: %w[account_id] },
     "Holding" => { accounts: %w[account_id] },
     "Valuation" => { accounts: %w[account_id] },
+    "BondPosition" => { accounts: %w[account_id], transactions: %w[purchase_transaction_id settlement_transaction_id] },
     "BudgetCategory" => { budgets: %w[budget_id], categories: %w[category_id] }
   }.freeze
 

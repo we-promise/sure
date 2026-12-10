@@ -72,6 +72,55 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ [ Date.new(2026, 1, 1), BigDecimal("6.5") ] ], loan.variable_rates
   end
 
+  test "round trips bond positions through full export" do
+    source_family = Family.create!(name: "Source Bond Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    source_account = source_family.accounts.create!(
+      name: "Round Trip Brokerage",
+      balance: 0,
+      currency: "USD",
+      accountable: Investment.new(subtype: "brokerage")
+    )
+    open_position = source_account.bond_positions.build(
+      purchased_on: Date.current - 30.days,
+      amount: 2000,
+      product_code: "us_t_note_10y",
+      interest_rate: 4.25,
+      cusip: "91282CKX8"
+    )
+    open_position.save_with_purchase_entry!
+    settled_position = source_account.bond_positions.build(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other",
+      term_months: 12,
+      interest_rate: 5,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    settled_position.save_with_purchase_entry!
+    assert settled_position.reload.closed_on.present?
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    account = @family.accounts.find_by!(name: "Round Trip Brokerage")
+    assert_equal 2, account.bond_positions.count
+    assert_equal 3, account.entries.where(entryable_type: "Transaction").count, "two purchases and one settlement, with no second settlement"
+
+    restored_open = account.bond_positions.find_by!(cusip: "91282CKX8")
+    assert_equal open_position.maturity_date, restored_open.maturity_date
+    assert_equal BigDecimal("4.25"), restored_open.interest_rate
+    assert_equal restored_open.id, restored_open.entry.transaction.extra["bond_lot_id"]
+    assert_equal BigDecimal("2000"), restored_open.entry.amount
+
+    restored_settled = account.bond_positions.where.not(closed_on: nil).sole
+    assert_equal settled_position.closed_on, restored_settled.closed_on
+    assert_equal settled_position.settlement_amount, restored_settled.settlement_amount
+    settlement = Transaction.joins(:entry).where(entries: { account_id: account.id })
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").sole
+    assert_equal restored_settled.id, settlement.extra["bond_lot_id"]
+    assert settlement.bond_position_movement?
+  end
+
   test "round trips credit card details through full export" do
     source_family = Family.create!(name: "Source Card Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(

@@ -439,6 +439,9 @@ class Import < ApplicationRecord
   def revert
     Import.transaction do
       accounts.destroy_all
+      # A restored bond goes with its purchase entry. Removing it first lets
+      # its settlement entry go too, which is kept while the bond exists.
+      BondPosition.where(entry_id: entries.select(:id)).destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.
       entries.where(parent_entry_id: nil).destroy_all

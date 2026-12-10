@@ -333,6 +333,7 @@ en:
       trades: "Trades"
       holdings: "Holdings"
       valuations: "Valuations"
+      bond_positions: "Bond Positions"
       budgets: "Budgets"
       budget_categories: "Budget Categories"
     column_labels:
