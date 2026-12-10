@@ -25,7 +25,7 @@ To deploy Sure's own `compose.example.yml` from a terminal instead:
 
    ```bash
    mkdir sure && cd sure
-   curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
+   curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
    ```
 
 3. Create a `.env` file beside it with your own secrets (`openssl rand -hex 64` generates
