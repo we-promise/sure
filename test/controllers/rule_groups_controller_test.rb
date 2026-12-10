@@ -100,6 +100,7 @@ class RuleGroupsControllerTest < ActionDispatch::IntegrationTest
 
     assert own.reload.active?
     assert_not other.reload.active?
+    assert_equal I18n.t("rule_groups.activation.not_manageable", count: 1), flash[:alert]
   end
 
   test "groups of another family are not found" do

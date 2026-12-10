@@ -21,3 +21,6 @@ en:
       partially_switched:
         one: 1 rule could not be switched. Open it to see why.
         other: "%{count} rules could not be switched. Open them to see why."
+      not_manageable:
+        one: 1 rule can only be switched by its owner or an admin, so it was left as it was.
+        other: "%{count} rules can only be switched by their owners or an admin, so they were left as they were."
