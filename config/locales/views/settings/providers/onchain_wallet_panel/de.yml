@@ -13,9 +13,13 @@ de:
         etherscan_api_key_placeholder: Etherscan-API-Schlüssel einfügen
         etherscan_hint: Ethereum-Daten können ohne API-Schlüssel abgerufen werden. Ein Etherscan-API-Schlüssel erhöht lediglich das Anfragelimit für Ethereum.
         keep_etherscan_api_key: Lass das Feld leer, um den vorhandenen Schlüssel beizubehalten
+        keep_nodereal_api_key: Lass das Feld leer, um den vorhandenen Schlüssel beizubehalten
         keyless_title: Nur Lesezugriff, keine Schlüssel erforderlich
         keyless_body: Sure liest ausschließlich öffentliche Blockchain-Daten. Dabei werden weder Schlüssel, Seed-Phrases noch Signaturen verwendet. Mit diesen Daten lassen sich keine Vermögenswerte übertragen.
         manage_wallets: Wallets verwalten
+        nodereal_api_key_label: NodeReal-API-Schlüssel (BNB Smart Chain)
+        nodereal_api_key_placeholder: NodeReal-API-Schlüssel einfügen
+        nodereal_hint: Für die BNB Smart Chain gibt es keinen öffentlichen Explorer ohne Schlüssel, daher wird sie über NodeReal abgerufen. Erstelle auf nodereal.io einen kostenlosen MegaNode-API-Schlüssel und füge ihn hier ein, um BNB-Smart-Chain-Wallets zu verfolgen.
         save: Speichern
         sync_start_date_hint: Übertragungen vor diesem Datum werden ignoriert. Lass das Feld leer, um alles zu importieren, was der Explorer meldet.
         sync_start_date_label: Übertragungen vor diesem Datum ignorieren

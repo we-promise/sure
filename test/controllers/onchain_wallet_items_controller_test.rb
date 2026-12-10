@@ -411,6 +411,42 @@ class OnchainWalletItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "abc123", item.reload.etherscan_api_key
   end
 
+  test "update stores a NodeReal key and keeps it when the field is left blank" do
+    item = create_onchain_wallet_item(family: @family)
+
+    patch onchain_wallet_item_url(item), params: { onchain_wallet_item: { nodereal_api_key: "nr-key" } }
+    assert_equal "nr-key", item.reload.nodereal_api_key
+
+    patch onchain_wallet_item_url(item), params: { onchain_wallet_item: { nodereal_api_key: "" } }
+    assert_equal "nr-key", item.reload.nodereal_api_key
+  end
+
+  test "the connection settings can be saved before any wallet is linked" do
+    @family.onchain_wallet_items.destroy_all
+
+    get connect_form_settings_providers_path(provider_key: "onchain_wallet")
+    assert_select "form[action=?]", onchain_wallet_items_path
+    assert_match I18n.t("settings.providers.onchain_wallet_panel.nodereal_api_key_label"), response.body
+
+    assert_difference -> { @family.onchain_wallet_items.count }, 1 do
+      post onchain_wallet_items_url, params: { onchain_wallet_item: { nodereal_api_key: "nr-key" } }
+    end
+    assert_equal "nr-key", @family.onchain_wallet_item.nodereal_api_key
+
+    assert_no_difference -> { @family.onchain_wallet_items.count } do
+      post onchain_wallet_items_url, params: { onchain_wallet_item: { nodereal_api_key: "other" } }
+    end
+    assert_equal "other", @family.onchain_wallet_item.reload.nodereal_api_key
+  end
+
+  test "picking BNB Smart Chain without a NodeReal key explains what is missing" do
+    post preview_wallet_onchain_wallet_items_url, params: { address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", chain: "bsc" }
+
+    assert_response :unprocessable_entity
+    assert_match CGI.escapeHTML(I18n.t("onchain_wallet_items.errors.credentials_required", chain: "BNB Smart Chain")), response.body
+    assert_not_requested :post, /nodereal/
+  end
+
   test "update stores the date before which transfers are ignored" do
     item = create_onchain_wallet_item(family: @family)
 
