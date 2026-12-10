@@ -25,9 +25,9 @@ class CoinstatsItem::Syncer
     unlinked_accounts = coinstats_item.coinstats_accounts.left_joins(:account_provider).where(account_providers: { id: nil })
 
     sync_stats = {
-      total_accounts: total_accounts,
-      linked_accounts: linked_accounts.count,
-      unlinked_accounts: unlinked_accounts.count
+      "total_accounts" => total_accounts,
+      "linked_accounts" => linked_accounts.count,
+      "unlinked_accounts" => unlinked_accounts.count
     }
 
     if unlinked_accounts.any?
@@ -55,8 +55,10 @@ class CoinstatsItem::Syncer
       )
     end
 
+    # Merge so stats collected earlier in this sync (data quality warnings) are kept.
+    # Unlike merge_sync_stats, let a failed write raise so the sync is marked failed.
     if sync.respond_to?(:sync_stats)
-      sync.update!(sync_stats: sync_stats)
+      sync.update!(sync_stats: (sync.sync_stats || {}).merge(sync_stats))
     end
   end
 
