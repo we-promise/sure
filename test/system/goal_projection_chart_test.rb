@@ -162,6 +162,40 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # $3,000 saved at $200 a month falls short, so both the target and the
+  # shortfall label are drawn.
+  test "the target and shortfall labels are translated" do
+    @user.update!(locale: "de")
+    travel_to TODAY do
+      visit_goal(target: 10_000, saved: 3_000, pace: 200)
+
+      texts = chart_texts.map { |t| t["text"] }
+      assert texts.any? { |t| t.start_with?("Ziel · ") }, "no German target label: #{texts.inspect}"
+      assert texts.any? { |t| t.end_with?(" fehlen") }, "no German shortfall label: #{texts.inspect}"
+      assert_not texts.any? { |t| t.start_with?("Target") || t.end_with?(" short") }, "English label left: #{texts.inspect}"
+    end
+  end
+
+  # The colours are live CSS variables, so the browser repaints them from the
+  # dark palette without a redraw; nothing in the controller watches the theme.
+  test "the text, line and gridline colours follow the theme without a redraw" do
+    travel_to TODAY do
+      visit_goal(target: 10_000, saved: 3_000, pace: 200)
+      page.execute_script("window.__lightChartSvg = document.querySelector(\"[data-controller='goal-projection-chart'] svg\")")
+      light = theme_paint
+
+      page.execute_script("document.documentElement.setAttribute('data-theme', 'dark')")
+      wait_until { theme_paint["target_label"] != light["target_label"] }
+      dark = theme_paint
+
+      assert page.evaluate_script("window.__lightChartSvg === document.querySelector(\"[data-controller='goal-projection-chart'] svg\")"),
+        "the chart redrew; the colours must repaint on their own"
+      %w[target_label shortfall_label saved_line gridline].each do |key|
+        assert_not_equal light[key], dark[key], "#{key} keeps its light colour in the dark theme"
+      end
+    end
+  end
+
   # The reported axis opens on Oct 2026, before the goal was created, so its
   # domain starts with the saved history: the 90 days the balance series
   # covers. Asked for "about 5" ticks, d3 then returns nine quarterly ones,
@@ -286,6 +320,29 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       labels.each_cons(2) do |a, b|
         assert_operator a["right"] + 4, :<=, b["left"], "#{a["text"]} runs into #{b["text"]}: #{labels.inspect}"
       end
+    end
+
+    # Computed colours of the parts painted in the theme's text and border
+    # colours: the labels' fill, the saved line's stroke and a gridline's.
+    def theme_paint
+      page.evaluate_script(<<~JS)
+        (() => {
+          const svg = document.querySelector("[data-controller='goal-projection-chart'] svg");
+          const texts = Array.from(svg.querySelectorAll("text"));
+          const target = texts.find((t) => t.textContent.startsWith("Target"));
+          const shortfall = texts.find((t) => t.textContent.endsWith(" short"));
+          const saved = Array.from(svg.querySelectorAll("path"))
+            .find((p) => p.getAttribute("fill") === "none" && p.getAttribute("stroke-width") === "2" && !p.getAttribute("stroke-dasharray"));
+          const grid = Array.from(svg.querySelectorAll("line"))
+            .find((l) => l.getAttribute("y1") === l.getAttribute("y2") && !l.getAttribute("stroke-dasharray"));
+          return {
+            target_label: getComputedStyle(target).fill,
+            shortfall_label: getComputedStyle(shortfall).fill,
+            saved_line: getComputedStyle(saved).stroke,
+            gridline: getComputedStyle(grid).stroke
+          };
+        })()
+      JS
     end
 
     def svg_width

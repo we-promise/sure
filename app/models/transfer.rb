@@ -24,8 +24,20 @@ class Transfer < ApplicationRecord
   # order confirm! and Entry#unsplit! take them in, so an unlink and a confirm
   # or unsplit do not deadlock each other.
   before_destroy :lock_row, prepend: true
+  # A principal-only loan replays a linked payment as principal and an unlinked
+  # one as a full instalment, so its balance changes when the link goes.
+  after_destroy_commit :sync_principal_only_loan_legs_later
+
+  # Raised by with_edit_lock when the transfer was deleted before its row lock
+  # was taken, as when Auto Match displaces a pending guess.
+  class Removed < StandardError; end
 
   class << self
+    # How long an edit waits for any row lock before giving up.
+    def edit_lock_timeout
+      "5s"
+    end
+
     # The outflow leg's kind for a transfer into this account. Transfer::Creator,
     # Family::DataImporter, auto-matching, rules and manual matches all call
     # it (the inflow leg is always funds_movement, see kind_for_leg).
@@ -180,6 +192,28 @@ class Transfer < ApplicationRecord
     !Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(kind_for_leg(outflow_transaction))
   end
 
+  # Runs the block in a transaction holding this transfer's row lock, taken and
+  # reloaded before the block runs. Auto Match locks a pending guess the same
+  # way before displacing it, so an edit can't write a fee or leg against a
+  # transfer that is being deleted. Every lock wait in the transaction is
+  # bounded by edit_lock_timeout, and raises ActiveRecord::LockWaitTimeout
+  # past it, so a long Auto Match run can't hold the request. The timeout is
+  # SET LOCAL, so it lasts until the outermost transaction ends; call this
+  # outside any open transaction.
+  def with_edit_lock
+    Transfer.transaction do
+      Transfer.connection.select_value(
+        Transfer.sanitize_sql_array([ "SELECT set_config('lock_timeout', ?, true)", Transfer.edit_lock_timeout ])
+      )
+      begin
+        lock!
+      rescue ActiveRecord::RecordNotFound
+        raise Removed
+      end
+      yield
+    end
+  end
+
   def reject!
     Transfer.transaction do
       RejectedTransfer.find_or_create_by!(inflow_transaction_id: inflow_transaction_id, outflow_transaction_id: outflow_transaction_id)
@@ -229,6 +263,10 @@ class Transfer < ApplicationRecord
     inflow_transaction&.entry&.sync_account_later
     outflow_transaction&.entry&.sync_account_later
     fee_transactions.each { |t| t.entry&.sync_account_later }
+  end
+
+  def principal_only_loan_transfer?
+    [ from_account, to_account ].compact.any? { |account| principal_only_loan?(account) }
   end
 
   def to_account
@@ -281,16 +319,34 @@ class Transfer < ApplicationRecord
             transaction.unlock_attr!(:kind) if transaction.locked?(:kind)
           end
           # The entry survives this destroy (only the Transfer join row and
-          # fee transactions go away), but its idempotency_key must not: a
-          # later retry of the original create request looks up that key,
-          # finds no Transfer anymore, and would otherwise hit the unique
+          # fee transactions go away), but a key Transfer::Creator gave it must
+          # not: a later retry of the original create request looks up that
+          # key, finds no Transfer anymore, and would otherwise hit the unique
           # index on the stale entry and raise instead of creating a new
-          # transfer (see Transfer::Creator#find_existing_transfer).
-          transaction.entry.update!(idempotency_key: nil) if transaction.entry&.idempotency_key.present?
+          # transfer (see Transfer::Creator#find_existing_transfer). Creator
+          # only makes confirmed transfers, so a pending one's key came from
+          # the transaction itself (the standalone form) and stays, letting
+          # that form's retry still find its entry.
+          transaction.entry.update!(idempotency_key: nil) if !pending? && transaction.entry&.idempotency_key.present?
         rescue ActiveRecord::RecordNotFound
         rescue NoMethodError
           next
         end
+      end
+    end
+
+    def principal_only_loan?(account)
+      account.loan? && account.loan.amortizable? && account.loan.principal_only_transfers?
+    end
+
+    # Only the loan's balance depends on the link. Skips a leg whose entry went
+    # with this transfer.
+    def sync_principal_only_loan_legs_later
+      [ inflow_transaction, outflow_transaction ].each do |transaction|
+        entry = transaction&.entry
+        next unless entry && Entry.exists?(entry.id) && principal_only_loan?(entry.account)
+
+        entry.sync_account_later
       end
     end
 

@@ -772,6 +772,23 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 0.91, entry.entryable.exchange_rate
   end
 
+  test "re-importing a trade keeps the label of a user-modified entry and relabels an untouched one" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    import = ->(external_id) do
+      adapter.import_trade(external_id: external_id, security: securities(:aapl), quantity: 1, price: 100, amount: 100,
+                           currency: "USD", date: Date.current, source: "plaid", activity_label: "Reinvestment")
+    end
+    edited = import.call("plaid_label_user")
+    untouched = import.call("plaid_label_sync")
+    [ edited, untouched ].each { |entry| entry.trade.update!(investment_activity_label: "Buy") }
+    edited.mark_user_modified!
+
+    import.call("plaid_label_user")
+    import.call("plaid_label_sync")
+
+    assert_equal [ "Buy", "Reinvestment" ], [ edited, untouched ].map { |entry| entry.trade.reload.investment_activity_label }
+  end
+
   # So user-entered fees aren't erased by syncing from providers that don't report fees
   test "preserves existing trade fee when reimport omits it" do
     investment_account = accounts(:investment)
@@ -842,6 +859,37 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     )
 
     assert_equal account_provider.id, holding.account_provider_id
+  end
+
+  # The provider's price replaces a calculated one priced at 1:1, so the
+  # row no longer carries that mark.
+  test "a provider price clears the parity mark on a calculated holding it replaces" do
+    investment_account = accounts(:investment)
+    adapter = Account::ProviderImportAdapter.new(investment_account)
+    security = securities(:aapl)
+    date = Date.today - 10.days
+    calculated = investment_account.holdings.create!(security: security, date: date, qty: 10, price: 140, amount: 1400, currency: "USD", price_at_parity: true)
+
+    holding = adapter.import_holding(security: security, quantity: 10, amount: 1500, currency: "USD", date: date, price: 150, source: "plaid")
+
+    assert_equal calculated.id, holding.id
+    assert_equal false, calculated.reload.price_at_parity
+  end
+
+  test "a provider adopting a calculated holding on collision clears its parity mark" do
+    investment_account = accounts(:investment)
+    adapter = Account::ProviderImportAdapter.new(investment_account)
+    security = securities(:aapl)
+    date = Date.today - 10.days
+    account_provider = AccountProvider.create!(account: investment_account, provider: plaid_accounts(:one))
+    calculated = investment_account.holdings.create!(security: security, date: date, qty: 10, price: 140, amount: 1400, currency: "USD", price_at_parity: true)
+
+    holding = adapter.import_holding(security: security, quantity: 10, amount: 1500, currency: "USD", date: date, price: 150, source: "plaid", external_id: "ext-parity", account_provider_id: account_provider.id)
+
+    calculated.reload
+    assert_equal calculated.id, holding.id
+    assert_equal account_provider.id, calculated.account_provider_id
+    assert_equal false, calculated.price_at_parity
   end
 
   test "keeps same-day holdings of one ticker listed on two exchanges apart" do
@@ -1137,6 +1185,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 42, next_day.cost_basis
     assert_equal "manual", next_day.cost_basis_source
     assert next_day.cost_basis_locked?
+    assert next_day.cost_basis_carried?, "a copy of the user's lock, not a lock of their own"
   end
 
   test "does not revive a correction the user has since undone" do
