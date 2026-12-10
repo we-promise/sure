@@ -1812,6 +1812,36 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(12.5, "EUR"), totals.dividends
   end
 
+  # Narrowed to one account, the Cash account goes with the Portfolio account,
+  # which owns its deposits and income. The Crypto account alone receives its
+  # buys from the Cash account, so each is a contribution.
+  test "narrowed by account, a Trade Republic Cash account is read with the Portfolio account, not the Crypto one" do
+    portfolio, cash, crypto = create_split_trade_republic_connection(%w[portfolio cash crypto])
+    bank = @family.accounts.create!(name: "Bank", balance: 5000, currency: "EUR", accountable: Depository.new)
+    bank_leg = create_labelled_transaction(account: bank, label: nil, amount: 2000, date: Date.new(2026, 7, 10))
+    sync_trade_republic(portfolio, [
+      trade_republic_order(id: "evt_buy", quantity: "2.0", signed_amount: -800, date: "2026-07-15"),
+      trade_republic_order(id: "evt_crypto", quantity: "0.01", signed_amount: -300, date: "2026-07-16", isin: "XF000BTC0017")
+    ])
+    sync_trade_republic(crypto, [])
+    sync_trade_republic(cash, [
+      { id: "evt_deposit", timestamp: "2026-07-10T10:00:00Z", category: "PAYMENT_RECEIVED", detail: { amount: "2000.00", currency: "EUR" } },
+      { id: "evt_dividend", timestamp: "2026-07-18T10:00:00Z", category: "DIVIDEND", detail: { amount: "12.50", currency: "EUR" } }
+    ])
+    assert_equal 2, Transfer.confirmed.count, "precondition: both settlements are linked"
+    deposit = cash.current_account.entries.find_by!(external_id: "trade_republic_event_evt_deposit")
+    Transfer.create!(inflow_transaction: deposit.entryable, outflow_transaction: bank_leg.entryable).confirm!
+
+    # [account picked, contributions, dividends]
+    [ [ nil, 2000, 12.5 ], [ portfolio, 2000, 12.5 ], [ crypto, 300, 0 ] ].each do |picked, contributions, dividends|
+      account_ids = picked && [ picked.current_account.id ]
+      totals = InvestmentStatement.new(@family.reload, account_ids: account_ids).totals(period: july_2026)
+
+      assert_equal Money.new(contributions, "EUR"), totals.contributions, "contributions, #{picked&.kind || "all"}"
+      assert_equal Money.new(dividends, "EUR"), totals.dividends, "dividends, #{picked&.kind || "all"}"
+    end
+  end
+
   # Only a broker that settles trades on a cash account of its own is read
   # with it. A bank connection holding both a checking and a brokerage
   # account keeps them apart, so a deposit from that checking account is
@@ -4483,11 +4513,12 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     end
 
     # A Trade Republic connection with its Portfolio and Cash accounts both
-    # linked, as account setup creates them. Returns the provider accounts.
-    def create_split_trade_republic_connection
+    # linked, as account setup creates them, or the `kinds` given. Returns the
+    # provider accounts.
+    def create_split_trade_republic_connection(kinds = %w[portfolio cash])
       @family.update!(currency: "EUR")
       item = TradeRepublicItem.create!(family: @family, name: "Trade Republic", currency: "EUR", phone_number: "+4917000#{rand(10**6)}")
-      %w[portfolio cash].map do |kind|
+      kinds.map do |kind|
         provider_account = item.trade_republic_accounts.create!(
           name: kind, kind: kind, trade_republic_account_id: "#{kind}:DESTMT", currency: "EUR", raw_timeline_payload: []
         )
@@ -4503,14 +4534,14 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       TradeRepublicAccount::ActivitiesProcessor.new(provider_account.reload).process
     end
 
-    def trade_republic_order(id:, quantity:, signed_amount:, date:)
+    def trade_republic_order(id:, quantity:, signed_amount:, date:, isin: "IE00B5BMR087")
       {
         id: id,
         timestamp: "#{date}T09:30:00Z",
         category: "orderExecution",
         title: "Core S&P 500 USD (Acc)",
         detail: {
-          isin: "IE00B5BMR087", name: "Core S&P 500 USD (Acc)", quantity: quantity,
+          isin: isin, name: "Core S&P 500 USD (Acc)", quantity: quantity,
           amount: signed_amount.abs.to_s, signed_amount: signed_amount, currency: "EUR"
         }
       }

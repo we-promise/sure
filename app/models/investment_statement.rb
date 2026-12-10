@@ -9,7 +9,8 @@ class InvestmentStatement
 
   # `account_ids` narrows every figure to those investment accounts, as the
   # portfolio page's account filter does; nil keeps every account the user
-  # counts. A settlement account stays in #totals for the accounts it serves.
+  # counts. A settlement account stays in #totals with the accounts it serves
+  # (see #totals_account_ids for the one Trade Republic shares).
   def initialize(family, user: nil, account_ids: nil)
     @family = family
     @user = user || Current.user
@@ -642,10 +643,7 @@ class InvestmentStatement
 
   # Investment accounts
   def investment_accounts
-    @investment_accounts ||= begin
-      scope = report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
-      account_scope ? scope.where(id: account_scope) : scope
-    end
+    @investment_accounts ||= account_scope ? all_investment_accounts.where(id: account_scope) : all_investment_accounts
   end
 
   # An account's balance in the family's currency, at today's rate, as the
@@ -1492,6 +1490,11 @@ class InvestmentStatement
       user ? scope.included_in_finances_for(user) : scope
     end
 
+    # The investment accounts before account_ids narrows them.
+    def all_investment_accounts
+      report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
+    end
+
     # The accounts #totals reads: the investment accounts, plus the cash
     # account a broker settles their trades on when it keeps the cash in an
     # account of its own. Trade Republic does: its Cash account is a
@@ -1512,6 +1515,12 @@ class InvestmentStatement
     # the investment accounts alone, on which each settlement counts as a
     # contribution or a withdrawal again.
     #
+    # Narrowed by account_ids, the statement reads the Cash account with its
+    # connection's Portfolio account, whose deposits and income it holds, and
+    # with the Crypto account only while the Portfolio account is not on the
+    # page: a Crypto account only trades. On the Crypto account alone, each of
+    # its settlements counts as a contribution or a withdrawal.
+    #
     # Only a provider that books trade settlements this way is followed, not
     # every account of the same connection: a bank connection with a checking
     # and a brokerage account would otherwise make every deposit from that
@@ -1524,7 +1533,12 @@ class InvestmentStatement
       @settlement_account_ids ||= if investment_account_ids.empty?
         []
       else
-        report_accounts.where(id: TradeRepublicAccount.settlement_account_ids_for(investment_account_ids)).pluck(:id)
+        ids = TradeRepublicAccount.settlement_account_ids_for(investment_account_ids)
+        if account_scope
+          left_out = all_investment_accounts.where.not(id: account_scope).select(:id)
+          ids = ids.where.not(account_id: TradeRepublicAccount.settlement_account_ids_for(left_out, kinds: %w[portfolio]))
+        end
+        report_accounts.where(id: ids).pluck(:id)
       end
     end
 

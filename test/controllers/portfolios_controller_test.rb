@@ -1175,6 +1175,19 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[role=menuitemradio][href=?]", portfolio_path
   end
 
+  # A picked account still narrows the page once it is the only one left, so
+  # the picker stays to undo it.
+  test "the account filter stays while an account is picked, even when it is the only one left" do
+    kept = accounts(:investment)
+    @family.accounts.visible.where(accountable_type: %w[Investment Crypto]).where.not(id: kept.id).find_each(&:disable!)
+
+    get portfolio_path
+    assert_select "a[role=menuitemradio][href=?]", portfolio_path, count: 0
+
+    get portfolio_path(account_id: kept.id)
+    assert_select "a[role=menuitemradio][href=?]", portfolio_path
+  end
+
   # The filter picks among the accounts the unfiltered page shows, so an id
   # outside them is ignored rather than looked up.
   test "the account filter ignores an account the page does not show" do

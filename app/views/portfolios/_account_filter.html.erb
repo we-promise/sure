@@ -4,7 +4,7 @@
     list of links that re-render the sections frame and advance the address bar,
     so a refresh or a shared link keeps the filter. %>
 <% selected_label = selected&.name || t(".all") %>
-<%= render DS::Menu.new(variant: :button, placement: "bottom-end") do |menu| %>
+<%= render DS::Menu.new(variant: :button, placement: "bottom-end", max_height: "18rem") do |menu| %>
   <% menu.with_button(
        type: "button",
        class: "inline-flex items-center gap-1.5 bg-container border border-secondary font-medium rounded-lg pl-3 pr-2 py-2 text-sm cursor-pointer text-primary hover:bg-container-inset-hover focus:outline-hidden focus:ring-0",
