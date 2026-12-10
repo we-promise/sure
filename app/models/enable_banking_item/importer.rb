@@ -1530,7 +1530,12 @@ class EnableBankingItem::Importer
 
       entries = account.entries.where(source: "enable_banking")
       taken_ids = entries.where(external_id: renames.map(&:second)).pluck(:external_id).to_set
-      entries_by_old_id = entries.where(external_id: renames.map(&:first)).includes(:entryable).lock.index_by(&:external_id)
+      old_entries = entries.where(external_id: renames.map(&:first))
+      # Transaction rows before entry rows, each in id order: the order syncs
+      # and edits take them in, as the reference below is written to the
+      # transaction.
+      Transaction.where(id: old_entries.where(entryable_type: "Transaction").select(:entryable_id)).order(:id).lock.pluck(:id)
+      entries_by_old_id = old_entries.includes(:entryable).order(:id).lock.index_by(&:external_id)
 
       renames.each do |old_id, new_id, new_row|
         next if taken_ids.include?(new_id)

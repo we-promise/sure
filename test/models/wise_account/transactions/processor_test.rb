@@ -2,6 +2,8 @@ require "test_helper"
 
 # The stale-entry clean-up after processing.
 class WiseAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @family = families(:empty)
     @wise_item = WiseItem.create!(family: @family, name: "Test Wise", token: "test_token", profile_id: "123", profile_type: :business)
@@ -32,6 +34,14 @@ class WiseAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "wise_transfer_701", "wise_interbalance_9001_outflow" ], note.metadata["destroyed_external_ids"]
     assert_equal [ @wise_account.id, "EUR" ], note.metadata.values_at("wise_account_id", "currency")
     assert_equal @wise_account.account_provider, note.account_provider
+  end
+
+  test "deleting a stale entry locks the transaction row before the entry row" do
+    entry = stale_entry("wise_transfer_701")
+    processor = WiseAccount::Transactions::Processor.new(@wise_account)
+
+    assert_transaction_row_first { assert processor.send(:destroy_stale_entry, entry) }
+    assert_not Entry.exists?(entry.id)
   end
 
   # An account linked to the balance can hold another connection's Wise
@@ -285,6 +295,30 @@ class WiseAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
                  @account.entries.where(source: "wise").order(:external_id).pluck(:id, :external_id, :amount)
     assert_equal "Rent for October", main.reload.notes
     assert_equal 2, rekey_notes.sole.metadata["renamed_count"]
+  end
+
+  test "renaming and replacing an entry lock its transaction row before its entry row" do
+    stale_entry("wise_transfer_911", amount: -50)
+    stale_entry("wise_statement_TRANSFER-911", amount: -50)
+    stale_entry("wise_transfer_912", amount: -60)
+    store(*[ 911, 912 ].flat_map do |id|
+      [ pay_in(id).merge("wise_superseded_by" => "wise_statement_TRANSFER-#{id}"),
+        statement_row("TRANSFER-#{id}", 50 + (id - 911) * 10, supersedes: { "main" => "wise_transfer_#{id}", "fee" => "wise_fee_#{id}" }) ]
+    end)
+    processor = WiseAccount::Transactions::Processor.new(@wise_account.reload, import_complete: true)
+    rekey = processor.method(:rekey_entry)
+    outcomes = []
+    test = self
+    processor.define_singleton_method(:rekey_entry) do |from, to|
+      next rekey.call(from, to) unless from.start_with?("wise_transfer_")
+
+      test.assert_transaction_row_first { outcomes << rekey.call(from, to).first }
+      outcomes.last
+    end
+
+    processor.process
+
+    assert_equal %i[dropped renamed], outcomes.sort
   end
 
   # The old migration booked a pay-in again from its statement row, so both

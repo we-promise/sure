@@ -135,10 +135,10 @@ class WiseAccount::Transactions::Processor
     # the id they had.
     def rekey_entry(from, to)
       scope = account.entries.where(source: "wise", entryable_type: "Transaction")
-      old = scope.lock.find_by(external_id: from)
+      old = locked_entry(scope, from)
       return [ :none, from ] unless old
 
-      current = scope.lock.find_by(external_id: to)
+      current = locked_entry(scope, to)
       if current.nil?
         old.update!(external_id: to)
         [ :renamed, to ]
@@ -154,6 +154,19 @@ class WiseAccount::Transactions::Processor
       else
         [ :kept_both, from ]
       end
+    end
+
+    # The entry under the id, its transaction row locked before its own, the
+    # order syncs and edits take them in. Re-read under the lock: nil when it
+    # was deleted or renamed meanwhile.
+    def locked_entry(scope, external_id)
+      entry = scope.find_by(external_id: external_id)
+      return unless entry
+
+      entry.lock_with_entryable!
+      entry if entry.external_id == external_id
+    rescue ActiveRecord::RecordNotFound
+      nil
     end
 
     # Which of two entries for one movement to keep: one a person acted on
@@ -371,7 +384,8 @@ class WiseAccount::Transactions::Processor
     # keep an entry a person changed meanwhile.
     def destroy_stale_entry(entry)
       Entry.transaction(requires_new: true) do
-        entry.lock!
+        # Transaction row before entry row, the order syncs and edits take.
+        entry.lock_with_entryable!
         next false if protected_entry?(entry)
 
         entry.destroy!
