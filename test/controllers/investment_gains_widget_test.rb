@@ -33,6 +33,19 @@ class InvestmentGainsWidgetTest < ActionDispatch::IntegrationTest
     assert_select "#investment-gains span.inline-flex", text: /\A\s*#{Regexp.escape(I18n.t("pages.dashboard.investment_gains.all_investments"))}/
   end
 
+  test "says when the investment accounts have nothing to chart" do
+    account_ids = @user.family.accounts.where(accountable_type: "Investment").ids
+    Holding.where(account_id: account_ids).delete_all
+    trades = Entry.where(account_id: account_ids, entryable_type: "Trade")
+    Trade.where(id: trades.select(:entryable_id)).delete_all
+    trades.delete_all
+
+    get root_path
+
+    assert_response :success
+    assert_select "#investment-gains p", text: I18n.t("pages.dashboard.investment_gains.no_positions")
+  end
+
   test "filter form submits to the dashboard preferences with an empty fallback value" do
     get root_path
 
@@ -83,8 +96,8 @@ class InvestmentGainsWidgetTest < ActionDispatch::IntegrationTest
 
     get root_path
     assert_equal 7.days.ago.to_date.iso8601, first_charted_date
-    assert_select "#investment-gains button[aria-haspopup='menu']", text: Period.last_7_days.label
-    assert_select "#investment-gains [role='menuitemradio'][aria-checked='true']", text: Period.last_7_days.label
+    assert_select "#investment-gains button[aria-haspopup='menu']", text: Period.last_7_days.label_short
+    assert_select "#investment-gains [role='menuitemradio'][aria-checked='true']", text: Period.last_7_days.label_short
   end
 
   test "a blank period follows the dashboard again and an unknown one is ignored" do
@@ -141,7 +154,9 @@ class InvestmentGainsWidgetTest < ActionDispatch::IntegrationTest
 
     period = Period.last_30_days
     of_shared = InvestmentStatement::GainsSeries.new(family: @user.family, account_ids: [ shared.id ], period: period)
-    for_member, for_admin = [ member, @user ].map { |user| @user.family.investment_statement(user: user).gains_widget(period: period, security_ids: []) }
+    # Built for the admin first, on a real store: a member must not read their entry.
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    for_admin, for_member = [ @user, member ].map { |user| @user.family.investment_statement(user: user).gains_widget(period: period, security_ids: []) }
     assert_equal of_shared.widget([]).chart_data, for_member.chart_data
     assert_not_equal for_admin.chart_data, for_member.chart_data
     assert_select "#investment-gains p.privacy-sensitive", text: of_shared.widget([ securities(:aapl).id ]).headline.format.to_s

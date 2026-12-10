@@ -249,6 +249,41 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     assert_equal [ 0, 0, 0, 200, 200 ], values_of(series_for(account).widget([ coin.id ]).series.first.series)
   end
 
+  test "a position whose first holding has no price counts from its first price" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    set_holding(account, coin, date: day(-4), qty: 10, amount: 0)
+    { -3 => 1500, -2 => 1500, -1 => 1600, 0 => 1600 }.each { |offset, amount| set_holding(account, coin, date: day(offset), qty: 10, amount: amount) }
+
+    assert_equal [ 0, 0, 0, 100, 100 ], values_of(series_for(account).widget([ coin.id ]).series.first.series)
+  end
+
+  test "units moved out before the position's first price leave at that price" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: account, security: coin, qty: -5, price: 0, amount: 0, date: day(-3), label: "Transfer")
+    set_holding(account, coin, date: day(-4), qty: 10, amount: 0)
+    (-3..-2).each { |offset| set_holding(account, coin, date: day(offset), qty: 5, amount: 0) }
+    (-1..0).each { |offset| set_holding(account, coin, date: day(offset), qty: 5, amount: 500) }
+
+    assert_equal [ 0 ] * 5, values_of(series_for(account).widget([ coin.id ]).series.first.series)
+  end
+
+  test "a position priced first in one of its currencies counts all its units from that day" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: day(-4), rate: 1)
+
+    (-4..0).each do |offset|
+      set_holding(account, coin, date: day(offset), qty: 5, amount: offset == -4 ? 0 : 500)
+      Holding.create!(account: account, security: coin, date: day(offset), qty: 5, price: 0, amount: 0, currency: "EUR")
+    end
+
+    assert_equal [ 0 ] * 5, values_of(series_for(account).widget([ coin.id ]).series.first.series)
+  end
+
   test "only as many units as were moved out come back" do
     account = create_investment_account(balance: 0)
     coin = Security.create!(ticker: "CCC", name: "Coin")
@@ -577,7 +612,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
   test "a split changes neither what was paid nor the units still to explain" do
     account = create_investment_account(balance: 0)
     alpha = Security.create!(ticker: "AAA", name: "Alpha")
-    Security::Split.create!(security: alpha, ex_date: day(-1), numerator: 2, denominator: 1, source: "test")
+    Security::Split.create!(security: alpha, ex_date: day(-1), numerator: 2, denominator: 1, source: "manual")
 
     create_trade_for(account: account, security: alpha, qty: 10, price: 100, date: day(-3))
     (-4..-4).each { |offset| set_holding(account, alpha, date: day(offset), qty: 10, amount: 1000) }
@@ -658,7 +693,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
 
     InvestmentStatement::PositionGains.stubs(:new).raises("worked out again")
     assert_equal 900, latest.call
-    Security::Split.create!(security: coin, ex_date: day(0), numerator: 2, denominator: 1, source: "test")
+    Security::Split.create!(security: coin, ex_date: day(0), numerator: 2, denominator: 1, source: "manual")
     assert_raises(RuntimeError) { latest.call }
     InvestmentStatement::PositionGains.unstub(:new)
     latest.call
@@ -760,7 +795,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     assert_equal values_of(line.series), values_of(widget.series.first.series)
   end
 
-  test "a period longer than five years is charted by month" do
+  test "a period longer than five years is charted by month, with the year in each label" do
     period = Period.custom(start_date: Date.current - (6 * 365), end_date: Date.current)
     assert_equal "1 month", period.interval
 
@@ -769,7 +804,8 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     set_holding(account, alpha, date: Date.current, qty: 10, amount: 1000)
 
     widget = series_for(account, period: period).widget([ alpha.id ])
-    assert_equal "month", widget.chart_data[:granularity]
+    assert_equal "day", widget.chart_data[:granularity]
+    assert_equal I18n.l(period.start_date, format: "%b %Y"), widget.chart_data[:series].first[:values].first[:short_label]
   end
 
   test "without investment accounts there is nothing to show" do

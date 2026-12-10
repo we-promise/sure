@@ -23,7 +23,7 @@ class InvestmentStatement::GainsSeries
   end
 
   # Part of the cache key: bump it when the calculation or what is cached changes.
-  CACHE_VERSION = "v1".freeze
+  CACHE_VERSION = "v2".freeze
 
   # The total line's color: the design system's neutral secondary text token.
   TOTAL_COLOR = "var(--utility-text-secondary)".freeze
@@ -91,7 +91,9 @@ class InvestmentStatement::GainsSeries
       }
     end
 
-    { granularity: period.interval == "1 month" ? "month" : "day", currency: family.currency, series: series }
+    # "day" leaves out the chart's year row: the labels carry the year when the
+    # axis spans years, and a long period has more years than the row fits.
+    { granularity: "day", currency: family.currency, series: series }
   end
 
   private
@@ -202,10 +204,9 @@ class InvestmentStatement::GainsSeries
       { value: value.value.amount.to_f.round(value.value.currency.default_precision) }
     end
 
-    # The chart names the years under a monthly axis. A weekly one covers more
-    # than a year too, so its labels carry the year themselves.
+    # Weekly and monthly axes span years, so their labels carry the year.
     def axis_format
-      { "1 month" => "%b", "1 week" => "%b %Y" }.fetch(period.interval, :short)
+      period.interval == "1 day" ? :short : "%b %Y"
     end
 
     # [date, gain] for each grid date, the gains of the securities added up.

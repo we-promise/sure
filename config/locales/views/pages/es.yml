@@ -167,6 +167,7 @@ es:
       investment_gains:
         title: Ganancias de inversión
         data_not_available: Datos no disponibles para el período seleccionado
+        no_positions: Aún no hay posiciones ni operaciones que mostrar
         all_investments: Todas las inversiones
         active_positions: Posiciones activas
         closed_positions: Posiciones cerradas

@@ -9,7 +9,7 @@
           <%= t(".in_this_period") %>
         </p>
       <% else %>
-        <p class="text-sm text-secondary"><%= t(".data_not_available") %></p>
+        <p class="text-sm text-secondary"><%= t(widget.options.any? ? ".data_not_available" : ".no_positions") %></p>
       <% end %>
     </div>
     <div class="flex flex-wrap items-start justify-end gap-2">

@@ -168,6 +168,7 @@ en:
       investment_gains:
         title: "Investment gains"
         data_not_available: "Data not available for the selected period"
+        no_positions: "No holdings or trades to chart yet"
         all_investments: "All investments"
         active_positions: "Open positions"
         closed_positions: "Closed positions"

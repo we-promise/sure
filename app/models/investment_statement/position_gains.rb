@@ -152,6 +152,8 @@ class InvestmentStatement::PositionGains
       held = @holdings.dig(pair, [ date, last_valued_on(pair) ].min) || []
       units = held.sum(&:units)
       value = held.sum { |holding| holding.value * rate(holding.currency, holding.date) }
+      # Before its first price, a position is worth what it was then.
+      value = units * first_unit_worth(pair) if held.any? && before_first_price?(pair, held.first.date)
       state = state_on(pair, date)
       if date > units_known_on(pair)
         units, value = roll_forward(pair, units, value, date)
@@ -209,6 +211,7 @@ class InvestmentStatement::PositionGains
       @trades = trade_rows(scope)
       @trades_by_pair = @trades.group_by(&:pair)
       @first_held = held_on_edge(Holding.where(scope).where.not(qty: 0), "MIN")
+      @first_priced = first_priced(scope)
       @latest_held = held_on_edge(Holding.where(scope), "MAX")
       @changed_holdings = changed_holdings
       @holdings = holdings_on(scope, dates)
@@ -446,9 +449,9 @@ class InvestmentStatement::PositionGains
     end
 
     # What one unit was worth when the position first appeared: in its first
-    # holding or, if it never had one, in its first trade.
+    # holding with a price or, if it never had one, in its first trade.
     def first_unit_worth(pair)
-      held = @first_held[pair]
+      held = @first_priced.fetch(pair) { @first_held[pair] }
       first_trade = @trades_by_pair[pair]&.first
       return worth_known?(first_trade) ? family_amount(first_trade) / first_trade.units.abs : BigDecimal("0") unless held
 
@@ -511,6 +514,8 @@ class InvestmentStatement::PositionGains
     # one by then. nil when neither tells.
     def transfer_worth(trade)
       return family_amount(trade) if worth_known?(trade)
+      # Its holdings have no price yet.
+      return first_unit_worth(trade.pair) * trade.units.abs if before_first_price?(trade.pair, trade.date)
 
       price = @transfer_prices[trade.entry_id]
       price_rate = price && rate(price.currency, price.date)
@@ -557,6 +562,24 @@ class InvestmentStatement::PositionGains
       valued_on = @first_held.keys.flat_map { |pair| dates.map { |date| [ date, last_valued_on(pair) ].min } }.uniq
 
       held_rows(Holding.where(scope).where(date: valued_on)).transform_values { |held| held.group_by(&:date) }
+    end
+
+    # { pair => [ Held ] } on the first day with a price, for the positions whose
+    # first holding had none: a provider can send the units before their price.
+    # All that day's holdings, as a row still at 0 then is part of what it held.
+    def first_priced(scope)
+      unpriced = @first_held.select { |_pair, held| held.all? { |holding| holding.value.zero? } }.keys
+      return {} if unpriced.empty?
+
+      accounts, securities = unpriced.transpose
+      holdings = Holding.where(scope).where(account_id: accounts.uniq, security_id: securities.uniq, date: ..Date.current).where.not(qty: 0)
+      days = holdings.where.not(amount: 0).group(:account_id, :security_id).select("account_id, security_id, MIN(date)")
+      held_rows(holdings.where("(holdings.account_id, holdings.security_id, holdings.date) IN (#{days.to_sql})")).slice(*unpriced)
+    end
+
+    def before_first_price?(pair, date)
+      priced = @first_priced[pair]
+      priced.present? && date < priced.first.date
     end
 
     # { pair => [ Held ] } on the first or the last day (MIN or MAX) of each.
@@ -768,7 +791,7 @@ class InvestmentStatement::PositionGains
     # a transfer was worth is only needed when nothing else says what the units cost,
     # so not when they left, nor when they came from another of the accounts.
     def unconvertible_pairs
-      held = [ @holdings.transform_values { |days| days.values.flatten }, @first_held, @changed_holdings ].flat_map do |holdings_by_pair|
+      held = [ @holdings.transform_values { |days| days.values.flatten }, @first_held, @first_priced, @changed_holdings ].flat_map do |holdings_by_pair|
         holdings_by_pair.select { |_pair, holdings| holdings.any? { |holding| rate(holding.currency, holding.date).nil? } }.keys
       end
       unpriced = @trades.select { |trade| trade.worth.nonzero? && family_rate(trade).nil? }
@@ -798,7 +821,7 @@ class InvestmentStatement::PositionGains
         currencies = [ trade.currency, trade.price_currency, trade.account_currency, *@recorded_costs.fetch(trade.pair, []).map(&:currency) ]
         currencies.map { |currency| [ currency, trade.date ] }
       end
-      held = @holdings.values.flat_map(&:values) + @first_held.values + @changed_holdings.values + @recorded_costs.values + @transfer_prices.values
+      held = @holdings.values.flat_map(&:values) + @first_held.values + @first_priced.values + @changed_holdings.values + @recorded_costs.values + @transfer_prices.values
       needed += held.flatten.map { |holding| [ holding.currency, holding.date ] }
       needed += @recorded_costs.flat_map do |pair, costs|
         days = [ *@first_held[pair], *@changed_holdings[pair] ].map(&:date)
