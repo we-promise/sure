@@ -346,6 +346,22 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, @account.holding_lots.where(security: securities(:msft)).count, "the lot stays on the remapped security"
   end
 
+  # Remapping brings the chosen security online, but the combobox carries no
+  # country, so a row the resolver saved with the family's hint keeps it.
+  test "remapping onto a hint-country security leaves its region unset" do
+    Security.expects(:search_provider).returns([])
+    hinted = Security::Resolver.new("REG-REMAP", exchange_operating_mic: "XNAS", country_code: "GB").resolve
+    assert hinted.offline?, "precondition: the resolver created the row offline"
+
+    patch remap_security_holding_path(@holding), params: { security_id: "REG-REMAP|XNAS" }
+
+    hinted.reload
+    assert_equal hinted, @holding.reload.security
+    refute hinted.offline?
+    assert_nil hinted.region, "the family's hint country became the security's region"
+    assert_nil hinted.development_status
+  end
+
   # Both take the account row lock before any write, as a sync and a lot edit
   # do, so they serialise with them in one lock order.
   test "a reset locks the account before changing anything" do
@@ -411,6 +427,16 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to account_path(@holding.account, tab: "holdings")
     assert_equal I18n.t("holdings.sync_prices.success"), flash[:notice]
+  end
+
+  # A caller of import_provider_details that must not ask for a
+  # classification: a manual price refresh is not a classification sync.
+  test "sync_prices does not ask for a classification" do
+    Security.any_instance.stubs(:import_provider_prices).returns([ 31, nil ])
+    Security.any_instance.expects(:import_provider_details).with(Not(has_entry(include_classification: true))).once
+    Balance::Materializer.stubs(:new).returns(stub(materialize_balances: true))
+
+    post sync_prices_holding_path(@holding)
   end
 
   test "sync_prices shows provider error inline when provider returns no prices" do
