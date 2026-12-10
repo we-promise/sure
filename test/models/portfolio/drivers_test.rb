@@ -68,7 +68,7 @@ class Portfolio::DriversTest < ActiveSupport::TestCase
   test "drivers reconcile to the period change for every account shape" do
     # 1. Trade-tracked, single currency: market flow plus income, a fee and a deposit.
     traded = create_portfolio_account(family: @family)
-    lay_balance account: traded, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100
+    lay_balance account: traded, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100, start_non_cash: 1_000
     lay_balance account: traded, date: @day_two, opening: 1_100, closing: 2_355,
                 cash_flow: 1_040, market_flow: 215
     deposit account: traded, date: @day_two, amount: 1_000
@@ -242,6 +242,21 @@ class Portfolio::DriversTest < ActiveSupport::TestCase
 
     assert drivers_with_residual(BigDecimal("0.004"), currency: "KWD").reconciles?
     refute drivers_with_residual(BigDecimal("0.015"), currency: "KWD").reconciles?
+  end
+
+  # Positions an account brings into the scope on a first row that opens
+  # holding nothing are an arrival, not a market gain.
+  test "positions first priced on an arrival's first row are composition, not market" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 500, market_flow: 500
+
+    drivers = drivers_for(account_ids: [ @account.id, arriving.id ])
+
+    assert_equal BigDecimal("500"), drivers.composition
+    assert_equal BigDecimal("0"), drivers.market
+    assert drivers.reconciles?
   end
 
   # A commission recorded on a trade (`trades.fee`) and folded into its entry

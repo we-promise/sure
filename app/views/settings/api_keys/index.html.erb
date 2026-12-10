@@ -44,7 +44,7 @@
               size: "lg"
             ) %>
             <div class="text-sm space-y-1 min-w-0">
-              <%= link_to api_key.name, settings_api_key_path(api_key), class: "text-primary font-medium hover:underline break-all" %>
+              <%= render DS::Link.new(variant: :subtle, wrap: true, text: api_key.name, href: settings_api_key_path(api_key), class: "break-all") %>
               <%= render "settings/api_keys/key_meta", api_key: api_key %>
               <div class="pt-1">
                 <%= render "settings/api_keys/scope_badges", scopes: api_key.scopes %>

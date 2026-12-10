@@ -380,9 +380,20 @@ namespace :evals do
       end
       config.filter_sensitive_data("<JEV_API_KEY>") { Ai::LegacyEnvConfig::Jev.api_key } # pipelock:ignore
       # A gateway's session or routing cookie isn't needed to replay and isn't ours to publish.
-      config.before_record { |interaction| interaction.response.headers.delete("Set-Cookie") }
+      # Nor is the recorder's OpenAI organization and project.
+      config.before_record do |interaction|
+        interaction.response.headers.delete("Set-Cookie")
+        redact_recorder_ids(interaction.response.headers)
+      end
     end
     VCR.use_cassette(name, record: recording ? :all : :none, drop_unused_requests: recording, match_requests_on: %i[method uri], &block)
+  end
+
+  # Header names are matched in any case, as an adapter may hand them over lowercased.
+  def redact_recorder_ids(headers)
+    headers.each_key do |key|
+      headers[key] = [ "<redacted>" ] if %w[openai-organization openai-project].include?(key.to_s.downcase)
+    end
   end
 
   desc "Run CI regression test"
@@ -424,18 +435,27 @@ namespace :evals do
 
     if baseline_run
       baseline_accuracy = baseline_run.metrics["accuracy"] || 0
-      puts "  Baseline Accuracy: #{baseline_accuracy}%"
-
       accuracy_diff = current_accuracy - baseline_accuracy
-
-      if accuracy_diff < -5
-        puts
-        puts "REGRESSION DETECTED!"
-        puts "Accuracy dropped by #{accuracy_diff.abs}% (threshold: 5%)"
-        exit 1
-      end
-
+      puts "  Baseline Accuracy: #{baseline_accuracy}%"
       puts "  Difference: #{accuracy_diff > 0 ? '+' : ''}#{accuracy_diff.round(2)}%"
+    end
+
+    # Answers a dataset marks as never acceptable (a website for a private person, say) fail the
+    # run whatever the accuracy. Printed after the results and before any verdict, so a run that
+    # also regressed still names them.
+    hard_failures = result.metrics["hard_failures"].to_i
+    if hard_failures > 0
+      puts
+      puts "HARD FAILURES!"
+      puts "#{hard_failures} sample(s) answered where only null is acceptable: " \
+           "#{Array(result.metrics["hard_failure_samples"]).join(", ")}"
+    end
+
+    if baseline_run && accuracy_diff < -5
+      puts
+      puts "REGRESSION DETECTED!"
+      puts "Accuracy dropped by #{accuracy_diff.abs}% (threshold: 5%)"
+      exit 1
     end
 
     if current_accuracy < threshold
@@ -444,6 +464,8 @@ namespace :evals do
       puts "Accuracy #{current_accuracy}% is below required #{threshold}%"
       exit 1
     end
+
+    exit 1 if hard_failures > 0
 
     puts
     puts "CI Regression Test PASSED"
@@ -652,6 +674,12 @@ namespace :evals do
         puts "Error: Dataset '#{dataset_name}' not found"
         puts "Available datasets:"
         Eval::Dataset.pluck(:name).each { |n| puts "  - #{n}" }
+        exit 1
+      end
+
+      unless Eval::Langfuse::ExperimentRunner::SUPPORTED_EVAL_TYPES.include?(dataset.eval_type)
+        puts "Error: Langfuse experiments don't run #{dataset.eval_type} datasets yet " \
+             "(supported: #{Eval::Langfuse::ExperimentRunner::SUPPORTED_EVAL_TYPES.join(", ")})"
         exit 1
       end
 

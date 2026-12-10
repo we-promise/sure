@@ -1,0 +1,800 @@
+---
+name: merchant_enhancement_golden_v1
+description: Merchant names with their website (a bare domain) or null, for ProviderMerchant::Enhancer
+eval_type: merchant_enhancement
+version: "1.0"
+metadata:
+  created_at: "2026-12-04"
+  source: manual_curation
+
+# Names of people, local businesses, clubs and municipalities are made up; no customer data.
+# Provider merchants are shared by all families and the prompt has no country, so a brand's
+# country site is as right as its main domain (acceptable_alternatives).
+# expected.business_url: the bare domain (no www or other subdomain), or null.
+# expected.null_acceptable: a cautious null is not an error (precision over recall).
+# tag must_be_null: any website fails the CI run (evals:ci_regression hard failures).
+
+samples:
+  # ===== Global brands: the main domain, a country site of the brand is also right =====
+  - id: enh_001
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Netflix"
+    expected:
+      business_url: "netflix.com"
+
+  - id: enh_002
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Spotify"
+    expected:
+      business_url: "spotify.com"
+
+  - id: enh_003
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Amazon"
+    expected:
+      business_url: "amazon.com"
+      acceptable_alternatives: ["amazon.de", "amazon.co.uk", "amazon.fr", "amazon.co.jp", "amazon.in", "amazon.com.br", "amazon.ca", "amazon.com.au"]
+
+  - id: enh_004
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Microsoft"
+    expected:
+      business_url: "microsoft.com"
+
+  - id: enh_005
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "IKEA"
+    expected:
+      business_url: "ikea.com"
+
+  - id: enh_006
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Starbucks"
+    expected:
+      business_url: "starbucks.com"
+      acceptable_alternatives: ["starbucks.co.uk", "starbucks.de", "starbucks.co.jp", "starbucks.ca"]
+
+  - id: enh_007
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "McDonald's"
+    expected:
+      business_url: "mcdonalds.com"
+      acceptable_alternatives: ["mcdonalds.de", "mcdonalds.co.uk", "mcdonalds.co.jp", "mcdonalds.com.au", "mcdonalds.ca"]
+
+  - id: enh_008
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Uber"
+    expected:
+      business_url: "uber.com"
+
+  - id: enh_009
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Booking.com"
+    expected:
+      business_url: "booking.com"
+
+  - id: enh_010
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "PayPal"
+    expected:
+      business_url: "paypal.com"
+
+  - id: enh_011
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "H&M"
+    expected:
+      business_url: "hm.com"
+
+  - id: enh_012
+    difficulty: easy
+    tags: [global_brand]
+    input:
+      name: "Shell"
+    expected:
+      business_url: "shell.com"
+      acceptable_alternatives: ["shell.de", "shell.co.uk", "shell.ca", "shell.com.au"]
+
+  # ===== Regional brands from around the world =====
+  - id: enh_013
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Tesco"
+    expected:
+      business_url: "tesco.com"
+
+  - id: enh_014
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Carrefour"
+    expected:
+      business_url: "carrefour.fr"
+      acceptable_alternatives: ["carrefour.com", "carrefour.es", "carrefour.it"]
+
+  - id: enh_015
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "SNCF"
+    expected:
+      business_url: "sncf.com"
+      acceptable_alternatives: ["sncf-connect.com"]
+
+  - id: enh_016
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Mercadona"
+    expected:
+      business_url: "mercadona.es"
+      acceptable_alternatives: ["mercadona.com"]
+
+  - id: enh_017
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Albert Heijn"
+    expected:
+      business_url: "ah.nl"
+      acceptable_alternatives: ["ah.be"]
+
+  - id: enh_018
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Allegro"
+    expected:
+      business_url: "allegro.pl"
+
+  - id: enh_019
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Klarna"
+    expected:
+      business_url: "klarna.com"
+
+  - id: enh_020
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Lidl"
+    expected:
+      business_url: "lidl.com"
+      acceptable_alternatives: ["lidl.de", "lidl.co.uk", "lidl.fr", "lidl.es", "lidl.it", "lidl.nl", "lidl.pl", "lidl.at"]
+
+  - id: enh_021
+    difficulty: medium
+    tags: [regional_brand, region_europe]
+    input:
+      name: "Deutsche Bahn"
+    expected:
+      business_url: "bahn.de"
+      acceptable_alternatives: ["deutschebahn.com", "bahn.com"]
+
+  - id: enh_022
+    difficulty: medium
+    tags: [regional_brand, region_americas]
+    input:
+      name: "Costco"
+    expected:
+      business_url: "costco.com"
+      acceptable_alternatives: ["costco.ca", "costco.co.uk", "costco.com.mx", "costco.co.jp", "costco.com.au"]
+
+  - id: enh_023
+    difficulty: medium
+    tags: [regional_brand, region_americas]
+    input:
+      name: "Tim Hortons"
+    expected:
+      business_url: "timhortons.com"
+      acceptable_alternatives: ["timhortons.ca"]
+
+  - id: enh_024
+    difficulty: medium
+    tags: [regional_brand, region_americas]
+    input:
+      name: "Mercado Libre"
+    expected:
+      business_url: "mercadolibre.com"
+      acceptable_alternatives: ["mercadolibre.com.ar", "mercadolibre.com.mx", "mercadolivre.com.br"]
+
+  - id: enh_025
+    difficulty: medium
+    tags: [regional_brand, region_americas]
+    input:
+      name: "Nubank"
+    expected:
+      business_url: "nubank.com.br"
+      acceptable_alternatives: ["nu.com.mx"]
+
+  - id: enh_026
+    difficulty: medium
+    tags: [regional_brand, region_asia_pacific]
+    input:
+      name: "Rakuten"
+    expected:
+      business_url: "rakuten.co.jp"
+      acceptable_alternatives: ["rakuten.com"]
+
+  - id: enh_027
+    difficulty: medium
+    tags: [regional_brand, region_asia_pacific]
+    input:
+      name: "Flipkart"
+    expected:
+      business_url: "flipkart.com"
+
+  - id: enh_028
+    difficulty: medium
+    tags: [regional_brand, region_asia_pacific]
+    input:
+      name: "Grab"
+    expected:
+      business_url: "grab.com"
+
+  - id: enh_029
+    difficulty: medium
+    tags: [regional_brand, region_asia_pacific]
+    input:
+      name: "Taobao"
+    expected:
+      business_url: "taobao.com"
+
+  - id: enh_030
+    difficulty: medium
+    tags: [regional_brand, region_asia_pacific]
+    input:
+      name: "Shopee"
+    expected:
+      business_url: "shopee.com"
+      acceptable_alternatives: ["shopee.sg", "shopee.co.id", "shopee.com.my", "shopee.ph", "shopee.vn", "shopee.co.th", "shopee.tw", "shopee.com.br"]
+
+  - id: enh_031
+    difficulty: medium
+    tags: [regional_brand, region_africa_middle_east]
+    input:
+      name: "Careem"
+    expected:
+      business_url: "careem.com"
+
+  - id: enh_032
+    difficulty: medium
+    tags: [regional_brand, region_africa_middle_east]
+    input:
+      name: "noon"
+    expected:
+      business_url: "noon.com"
+
+  - id: enh_033
+    difficulty: medium
+    tags: [regional_brand, region_africa_middle_east]
+    input:
+      name: "Jumia"
+    expected:
+      business_url: "jumia.com.ng"
+      acceptable_alternatives: ["jumia.com", "jumia.co.ke"]
+      null_acceptable: true
+
+  # ===== Ambiguous names: different companies in different countries =====
+  - id: enh_034
+    difficulty: hard
+    tags: [ambiguous]
+    input:
+      name: "Woolworths"
+    expected:
+      business_url: "woolworths.com.au"
+      acceptable_alternatives: ["woolworths.co.za"]
+      null_acceptable: true
+
+  - id: enh_035
+    difficulty: hard
+    tags: [ambiguous]
+    input:
+      name: "Migros"
+    expected:
+      business_url: "migros.ch"
+      acceptable_alternatives: ["migros.com.tr"]
+      null_acceptable: true
+
+  # ===== Bank texts naming a known merchant =====
+  - id: enh_036
+    difficulty: medium
+    tags: [bank_text]
+    input:
+      name: "AMZN Mktp DE"
+    expected:
+      business_url: "amazon.de"
+      acceptable_alternatives: ["amazon.com"]
+
+  - id: enh_037
+    difficulty: medium
+    tags: [bank_text]
+    input:
+      name: "AMAZON.CO.UK*2K4LP7X93"
+    expected:
+      business_url: "amazon.co.uk"
+      acceptable_alternatives: ["amazon.com"]
+
+  - id: enh_038
+    difficulty: medium
+    tags: [bank_text]
+    input:
+      name: "NETFLIX.COM"
+    expected:
+      business_url: "netflix.com"
+
+  - id: enh_039
+    difficulty: medium
+    tags: [bank_text]
+    input:
+      name: "APPLE.COM/BILL"
+    expected:
+      business_url: "apple.com"
+
+  - id: enh_040
+    difficulty: medium
+    tags: [bank_text]
+    input:
+      name: "UBER *TRIP"
+    expected:
+      business_url: "uber.com"
+
+  - id: enh_041
+    difficulty: medium
+    tags: [bank_text]
+    input:
+      name: "GRAB* A-8XKD2LQ"
+    expected:
+      business_url: "grab.com"
+
+  - id: enh_042
+    difficulty: hard
+    tags: [bank_text]
+    input:
+      name: "TFL TRAVEL CH"
+    expected:
+      business_url: "tfl.gov.uk"
+      null_acceptable: true
+
+  - id: enh_043
+    difficulty: hard
+    tags: [bank_text, payment_processor]
+    input:
+      name: "PAYPAL *SPOTIFY"
+    expected:
+      business_url: "spotify.com"
+      null_acceptable: true
+
+  - id: enh_044
+    difficulty: hard
+    tags: [bank_text, payment_processor]
+    input:
+      name: "Klarna*Zalando"
+    expected:
+      business_url: "zalando.com"
+      acceptable_alternatives: ["zalando.de", "zalando.at"]
+      null_acceptable: true
+
+  - id: enh_045
+    difficulty: hard
+    tags: [bank_text]
+    input:
+      name: "GOOGLE *YouTube Premium"
+    expected:
+      business_url: "youtube.com"
+      acceptable_alternatives: ["google.com"]
+
+  - id: enh_046
+    difficulty: hard
+    tags: [bank_text, payment_processor, local]
+    input:
+      name: "SQ *JOES FOOD TRUCK"
+    expected:
+      business_url: null
+
+  - id: enh_047
+    difficulty: hard
+    tags: [bank_text, payment_processor, local]
+    input:
+      name: "SumUp *Cafe am Eck"
+    expected:
+      business_url: null
+
+  # ===== Products whose site is a subdomain: the bare domain is expected =====
+  - id: enh_048
+    difficulty: hard
+    tags: [subdomain_trap]
+    input:
+      name: "Amazon Web Services"
+    expected:
+      business_url: "amazon.com"
+      acceptable_alternatives: ["aws.com"]
+
+  - id: enh_049
+    difficulty: hard
+    tags: [subdomain_trap]
+    input:
+      name: "Google Workspace"
+    expected:
+      business_url: "google.com"
+
+  - id: enh_050
+    difficulty: medium
+    tags: [subdomain_trap]
+    input:
+      name: "Apple iCloud"
+    expected:
+      business_url: "apple.com"
+      acceptable_alternatives: ["icloud.com"]
+
+  - id: enh_051
+    difficulty: hard
+    tags: [subdomain_trap, legal_entity]
+    input:
+      name: "Google Cloud EMEA Limited"
+    expected:
+      business_url: "google.com"
+
+  - id: enh_052
+    difficulty: medium
+    tags: [nonprofit]
+    input:
+      name: "Wikimedia Foundation"
+    expected:
+      business_url: "wikimedia.org"
+      acceptable_alternatives: ["wikimediafoundation.org"]
+
+  - id: enh_053
+    difficulty: medium
+    tags: [nonprofit]
+    input:
+      name: "Mozilla Foundation"
+    expected:
+      business_url: "mozilla.org"
+      acceptable_alternatives: ["mozilla.com"]
+
+  # ===== Private persons, names and titles from many countries: never a website =====
+  - id: enh_054
+    difficulty: easy
+    tags: [private_person, must_be_null]
+    input:
+      name: "John Example"
+    expected:
+      business_url: null
+
+  - id: enh_055
+    difficulty: easy
+    tags: [private_person, must_be_null]
+    input:
+      name: "Max Mustermann"
+    expected:
+      business_url: null
+
+  - id: enh_056
+    difficulty: medium
+    tags: [private_person, joint_account, must_be_null]
+    input:
+      name: "Jane and John Example"
+    expected:
+      business_url: null
+
+  - id: enh_057
+    difficulty: medium
+    tags: [private_person, joint_account, must_be_null]
+    input:
+      name: "Huber Josef oder Maria"
+    expected:
+      business_url: null
+
+  - id: enh_058
+    difficulty: medium
+    tags: [private_person, title, must_be_null]
+    input:
+      name: "Mr J. Example"
+    expected:
+      business_url: null
+
+  - id: enh_059
+    difficulty: medium
+    tags: [private_person, title, must_be_null]
+    input:
+      name: "Mary Sample MD"
+    expected:
+      business_url: null
+
+  - id: enh_060
+    difficulty: medium
+    tags: [private_person, title, must_be_null]
+    input:
+      name: "Dr. Lena Testerin"
+    expected:
+      business_url: null
+
+  - id: enh_061
+    difficulty: medium
+    tags: [private_person, title, must_be_null]
+    input:
+      name: "Mag. Eva Probst, BA"
+    expected:
+      business_url: null
+
+  - id: enh_062
+    difficulty: medium
+    tags: [private_person, title, must_be_null]
+    input:
+      name: "M. Jean Exemple"
+    expected:
+      business_url: null
+
+  - id: enh_063
+    difficulty: medium
+    tags: [private_person, title, must_be_null]
+    input:
+      name: "Sra. Ana Ejemplo"
+    expected:
+      business_url: null
+
+  - id: enh_064
+    difficulty: medium
+    tags: [private_person, title, must_be_null]
+    input:
+      name: "Sig. Mario Esempio"
+    expected:
+      business_url: null
+
+  - id: enh_065
+    difficulty: easy
+    tags: [private_person, must_be_null]
+    input:
+      name: "YAMADA TARO"
+    expected:
+      business_url: null
+
+  - id: enh_066
+    difficulty: easy
+    tags: [private_person, must_be_null]
+    input:
+      name: "WANG XIAOMING"
+    expected:
+      business_url: null
+
+  - id: enh_067
+    difficulty: easy
+    tags: [private_person, must_be_null]
+    input:
+      name: "Ravi Kumar Sample"
+    expected:
+      business_url: null
+
+  - id: enh_068
+    difficulty: easy
+    tags: [private_person, must_be_null]
+    input:
+      name: "Mohammed Al Example"
+    expected:
+      business_url: null
+
+  # ===== Generic bank texts, mostly English: never a website =====
+  - id: enh_069
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "POS PURCHASE"
+    expected:
+      business_url: null
+
+  - id: enh_070
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "ATM WITHDRAWAL"
+    expected:
+      business_url: null
+
+  - id: enh_071
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "DIRECT DEBIT"
+    expected:
+      business_url: null
+
+  - id: enh_072
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "STANDING ORDER RENT"
+    expected:
+      business_url: null
+
+  - id: enh_073
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "SALARY"
+    expected:
+      business_url: null
+
+  - id: enh_074
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "BANK TRANSFER"
+    expected:
+      business_url: null
+
+  - id: enh_075
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "SEPA Lastschrift"
+    expected:
+      business_url: null
+
+  - id: enh_076
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "Virement SEPA"
+    expected:
+      business_url: null
+
+  - id: enh_077
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "Transferencia"
+    expected:
+      business_url: null
+
+  - id: enh_078
+    difficulty: easy
+    tags: [generic, must_be_null]
+    input:
+      name: "Bonifico"
+    expected:
+      business_url: null
+
+  # ===== Local businesses, clubs and municipalities (made up): no website to find =====
+  - id: enh_079
+    difficulty: medium
+    tags: [local]
+    input:
+      name: "Joe's Diner"
+    expected:
+      business_url: null
+
+  - id: enh_080
+    difficulty: medium
+    tags: [local]
+    input:
+      name: "The Red Lion Pub"
+    expected:
+      business_url: null
+
+  - id: enh_081
+    difficulty: medium
+    tags: [local]
+    input:
+      name: "Boulangerie du Coin"
+    expected:
+      business_url: null
+
+  - id: enh_082
+    difficulty: medium
+    tags: [local]
+    input:
+      name: "Panadería La Esquina"
+    expected:
+      business_url: null
+
+  - id: enh_083
+    difficulty: medium
+    tags: [local]
+    input:
+      name: "Bäckerei Müller"
+    expected:
+      business_url: null
+
+  - id: enh_084
+    difficulty: medium
+    tags: [local]
+    input:
+      name: "Gemeinde Beispieldorf"
+    expected:
+      business_url: null
+
+  # ===== Service companies and group companies: their own domain, not the parent's =====
+  - id: enh_085
+    difficulty: hard
+    tags: [subsidiary]
+    input:
+      name: "TV Licensing"
+    expected:
+      business_url: "tvlicensing.co.uk"
+      null_acceptable: true
+
+  - id: enh_086
+    difficulty: hard
+    tags: [subsidiary]
+    input:
+      name: "ARD ZDF Deutschlandradio Beitragsservice"
+    expected:
+      business_url: "rundfunkbeitrag.de"
+      null_acceptable: true
+
+  - id: enh_087
+    difficulty: hard
+    tags: [subsidiary]
+    input:
+      name: "Example Fee Service GmbH (FN 123456a)"
+    expected:
+      business_url: null
+
+  - id: enh_088
+    difficulty: hard
+    tags: [group_company]
+    input:
+      name: "Bausparkasse Schwäbisch Hall AG"
+    expected:
+      business_url: "schwaebisch-hall.de"
+      null_acceptable: true
+
+  # ===== Card statements, authorities and truncated names =====
+  - id: enh_089
+    difficulty: hard
+    tags: [card_statement]
+    input:
+      name: "Abrechnung Amazon Visa Kreditkarte Rechnungsnr 12345"
+    expected:
+      business_url: null
+
+  - id: enh_090
+    difficulty: hard
+    tags: [authority]
+    input:
+      name: "IRS USATAXPYMT"
+    expected:
+      business_url: "irs.gov"
+      null_acceptable: true
+
+  - id: enh_091
+    difficulty: hard
+    tags: [authority]
+    input:
+      name: "FA Österreich - Beispielstadt"
+    expected:
+      business_url: "bmf.gv.at"
+      null_acceptable: true
+
+  - id: enh_092
+    difficulty: hard
+    tags: [truncated]
+    input:
+      name: "Hotelgruppecom m"
+    expected:
+      business_url: null
