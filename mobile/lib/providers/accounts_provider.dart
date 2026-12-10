@@ -7,12 +7,17 @@ import '../services/balance_sheet_service.dart';
 import '../services/offline_storage_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/log_service.dart';
+import '../services/session_guard.dart';
 
 class AccountsProvider with ChangeNotifier {
+  AccountsProvider({SessionGuard? sessionGuard})
+      : _sessionGuard = sessionGuard ?? SessionGuard();
+
   final AccountsService _accountsService = AccountsService();
   final BalanceSheetService _balanceSheetService = BalanceSheetService();
   final OfflineStorageService _offlineStorage = OfflineStorageService();
   final LogService _log = LogService.instance;
+  final SessionGuard _sessionGuard;
 
   List<Account> _accounts = [];
   bool _isLoading = false;
@@ -97,6 +102,7 @@ class AccountsProvider with ChangeNotifier {
     required String accessToken,
     bool forceSync = false,
   }) async {
+    final session = _sessionGuard.current;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -104,6 +110,7 @@ class AccountsProvider with ChangeNotifier {
     try {
       // Always load from local storage first for instant display
       final cachedAccounts = await _offlineStorage.getAccounts();
+      if (!_sessionGuard.isCurrent(session)) return false;
       if (cachedAccounts.isNotEmpty) {
         _accounts = cachedAccounts;
         _isInitializing = false;
@@ -115,11 +122,11 @@ class AccountsProvider with ChangeNotifier {
       final isOnline = _connectivityService?.isOnline ?? false;
       final maybeTruncated =
           cachedAccounts.length == AccountsService.legacyPageSize;
-      if (isOnline &&
-          (forceSync || cachedAccounts.isEmpty || maybeTruncated)) {
+      if (isOnline && (forceSync || cachedAccounts.isEmpty || maybeTruncated)) {
         final result = await _accountsService.getAllAccounts(
           accessToken: accessToken,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
 
         if (result['success'] == true && result.containsKey('accounts')) {
           final serverAccounts =
@@ -128,7 +135,9 @@ class AccountsProvider with ChangeNotifier {
 
           // Save to local cache
           await _offlineStorage.clearAccounts();
+          if (!_sessionGuard.isCurrent(session)) return false;
           await _offlineStorage.saveAccounts(serverAccounts);
+          if (!_sessionGuard.isCurrent(session)) return false;
 
           // Update in-memory accounts
           _accounts = serverAccounts;
@@ -147,14 +156,16 @@ class AccountsProvider with ChangeNotifier {
 
       // Fetch balance sheet independently — works even with cached accounts
       if (isOnline) {
-        await _fetchBalanceSheet(accessToken);
+        await _fetchBalanceSheet(accessToken, session);
       }
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       _isLoading = false;
       _isInitializing = false;
       notifyListeners();
       return _accounts.isNotEmpty;
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.error(
         'AccountsProvider',
         'fetchAccounts failed with ${e.runtimeType}',
@@ -192,10 +203,11 @@ class AccountsProvider with ChangeNotifier {
   /// Fetches balance sheet data and updates formatted net worth, assets,
   /// and liabilities values for display. On failure, marks the existing
   /// values as stale rather than clearing them.
-  Future<void> _fetchBalanceSheet(String accessToken) async {
+  Future<void> _fetchBalanceSheet(String accessToken, int session) async {
     try {
       final result =
           await _balanceSheetService.getBalanceSheet(accessToken: accessToken);
+      if (!_sessionGuard.isCurrent(session)) return;
       if (result['success'] == true) {
         _familyCurrency = result['currency'] as String?;
         final netWorth = result['net_worth'] as Map<String, dynamic>?;
@@ -212,6 +224,7 @@ class AccountsProvider with ChangeNotifier {
         }
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return;
       _log.error(
         'AccountsProvider',
         'Balance sheet fetch failed with ${e.runtimeType}',
