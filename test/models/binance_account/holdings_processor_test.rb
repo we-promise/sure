@@ -103,6 +103,18 @@ class BinanceAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_empty held_tickers, "the emptied wallet still reported holdings"
   end
 
+  test "keeps wrapped and unwrapped assets as separate holdings" do
+    stub_securities_providers("binance_public")
+    seed_rate_and_securities
+    write_payload([ eth_asset, { "symbol" => "WETH", "total" => "3", "source" => "spot" } ])
+
+    BinanceAccount::HoldingsProcessor.new(@ba).process
+
+    holdings = @account.reload.current_holdings.index_by { |holding| holding.security.ticker }
+    assert_equal 2, holdings.fetch("CRYPTO:ETH").qty
+    assert_equal 3, holdings.fetch("CRYPTO:WETH").qty
+  end
+
   private
     def seed_rate_and_securities
       ExchangeRate.create!(from_currency: "USD", to_currency: "EUR",

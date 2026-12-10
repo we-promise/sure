@@ -29,6 +29,12 @@ class MercuryAccount < ProviderAccount
     {}
   end
 
+  # Mercury reports outstanding credit as negative. Sure records debt as positive.
+  def balance_for(accountable_type)
+    balance = super
+    accountable_type.in?(%w[CreditCard Loan]) ? -balance : balance
+  end
+
   def upsert_mercury_snapshot!(account_snapshot)
     # Convert to symbol keys or handle both string and symbol keys
     snapshot = account_snapshot.with_indifferent_access

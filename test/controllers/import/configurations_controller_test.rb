@@ -11,6 +11,18 @@ class Import::ConfigurationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # The assistant can choose a two-digit-year format for a trade CSV; the trade
+  # form must offer it, or saving the form to fix another column replaces it.
+  test "the trade form keeps a two-digit-year date format" do
+    import = imports(:trade)
+    import.update!(date_format: "%d/%m/%y")
+
+    get import_configuration_url(import)
+
+    assert_response :success
+    assert_select "select[name='import[date_format]'] option[selected][value=?]", "%d/%m/%y"
+  end
+
   test "template suggestion renders German copy and preserves action destinations" do
     ensure_tailwind_build
     @user.update!(locale: "de")
@@ -103,5 +115,28 @@ class Import::ConfigurationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "inflows_positive", @import.signage_convention
     assert_equal "Account", @import.account_col_label
     assert_equal "1.234,56", @import.number_format
+  end
+
+  test "the trade configuration form offers the amount and activity columns" do
+    import = imports(:trade)
+    import.update!(account: accounts(:investment), raw_file_str: "date,ticker,qty,price,amount,activity\n2024-03-01,AAPL,0,0,12.34,Dividend\n", col_sep: ",")
+
+    get import_configuration_url(import)
+
+    assert_response :success
+    assert_select "select[name='import[amount_col_label]'] option[value='amount']"
+    assert_select "select[name='import[entity_type_col_label]'] option[value='activity']"
+
+    patch import_configuration_url(import), params: {
+      import: {
+        date_col_label: "date", date_format: "%Y-%m-%d", ticker_col_label: "ticker",
+        qty_col_label: "qty", price_col_label: "price", signage_convention: "inflows_positive",
+        number_format: "1,234.56", amount_col_label: "amount", entity_type_col_label: "activity"
+      }
+    }
+
+    assert_redirected_to import_clean_url(import)
+    assert_equal [ "amount", "activity" ], import.reload.values_at(:amount_col_label, :entity_type_col_label)
+    assert_equal [ "12.34", "Dividend" ], import.rows.sole.values_at(:amount, :entity_type)
   end
 end
