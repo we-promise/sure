@@ -114,7 +114,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
 
     final accessToken = await authProvider.getValidAccessToken();
     if (accessToken == null) {
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
       return;
     }
 
@@ -144,7 +144,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
 
     final accessToken = await authProvider.getValidAccessToken();
     if (accessToken == null) {
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
       return;
     }
 

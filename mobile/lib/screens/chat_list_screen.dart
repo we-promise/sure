@@ -29,7 +29,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
     final accessToken = await authProvider.getValidAccessToken();
     if (accessToken == null) {
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
       return;
     }
 
@@ -101,7 +101,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
     final accessToken = await authProvider.getValidAccessToken();
     if (accessToken == null) {
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
       return;
     }
 
