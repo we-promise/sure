@@ -78,7 +78,7 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
         correct: false,
         exact_match: false,
         latency_ms: latency_ms,
-        metadata: { "error" => error_message }
+        metadata: error_metadata(error)
       )
     end
 

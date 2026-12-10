@@ -12,6 +12,9 @@ class Eval::Runners::Base
       process_samples
       metrics = calculate_metrics
       eval_run.complete!(metrics)
+      # Kept with its metrics, but failed: an outage is no score, nor a baseline for a later run.
+      outage = Eval::Outage.of(eval_run)
+      eval_run.fail!(outage) if outage
     rescue => e
       eval_run.fail!(e)
       raise
@@ -88,6 +91,20 @@ class Eval::Runners::Base
         correct: correct,
         **attributes
       )
+    end
+
+    # An errored sample's metadata: the message, and the class of the error raised, which tells an
+    # outage (Eval::Outage) from a model that answered badly.
+    def error_metadata(error)
+      return { "error" => error.to_s } unless error.is_a?(Exception)
+
+      { "error" => error.message, "error_class" => error.class.name }
+    end
+
+    # The error of a sample the model gave no answer for, with how much of its batch was answered:
+    # none means the whole answer was unusable or empty, some means the model left this one out.
+    def no_answer_error(batch_samples, missing)
+      "no answer for this sample (the model answered #{batch_samples.size - missing.size} of #{batch_samples.size} in its batch)"
     end
 
     def log_progress(message)

@@ -46,6 +46,8 @@ class Eval::Run < ApplicationRecord
     )
   end
 
+  def failed? = status == "failed"
+
   # Fail the evaluation run
   def fail!(error)
     update!(
