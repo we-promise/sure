@@ -8,6 +8,7 @@ export default class extends Controller {
     "purchasedOnInput",
     "issueDateInput",
     "termInput",
+    "cpiLagInput",
     "rateTypeSelect",
     "couponFrequencySelect",
   ];
@@ -37,7 +38,14 @@ export default class extends Controller {
       this.subtypeDerivedHintTarget.classList.toggle("hidden", !subtypeDerived);
     }
 
-    this.#syncTermWithProduct(defaults.term_months);
+    this.#syncNumberWithProduct(
+      this.hasTermInputTarget && this.termInputTarget,
+      defaults.term_months,
+    );
+    this.#syncNumberWithProduct(
+      this.hasCpiLagInputTarget && this.cpiLagInputTarget,
+      defaults.cpi_lag_months,
+    );
     this.#syncSelectWithProduct(
       this.hasRateTypeSelectTarget && this.rateTypeSelectTarget,
       defaults.rate_type,
@@ -58,17 +66,21 @@ export default class extends Controller {
     }
   }
 
-  #syncTermWithProduct(mappedTerm) {
-    if (!this.hasTermInputTarget) return;
+  // A product fixes these values and the model applies them on save, so show
+  // them and lock the field while a product is selected.
+  #syncNumberWithProduct(input, mappedValue) {
+    if (!input) return;
 
-    const termDerived =
-      mappedTerm !== undefined && mappedTerm !== null && `${mappedTerm}` !== "";
+    const derived =
+      mappedValue !== undefined &&
+      mappedValue !== null &&
+      `${mappedValue}` !== "";
 
-    if (termDerived) {
-      this.termInputTarget.value = mappedTerm;
+    if (derived) {
+      input.value = mappedValue;
     }
 
-    this.termInputTarget.readOnly = termDerived;
+    input.readOnly = derived;
   }
 
   // The model applies the product's rate type and coupon frequency on save;

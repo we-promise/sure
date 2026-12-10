@@ -51,11 +51,13 @@ class BondPositionsTest < ApplicationSystemTestCase
     assert_field "Units"
     assert_field "CPI assumption (%)"
     assert_no_field "Interest rate (%)"
+    assert_field "CPI lag (months)", with: "6", readonly: true
 
     select "Custom / no preset", from: "Product"
 
     assert_select "Bond type", disabled: false
     assert_field "Term (months)", readonly: false
+    assert_field "CPI lag (months)", readonly: false
   end
 
   private
