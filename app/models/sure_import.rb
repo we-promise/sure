@@ -184,17 +184,6 @@ class SureImport < Import
     Family::DataImporter.new(family, blob, import_session: import_session, import: self).link_property_cost_tags!
   end
 
-  def publish_later(user:)
-    # The counts the claim's checks read (#writes_rules?) match the file now.
-    sync_ndjson_rows_count!
-    raise MaxRowCountExceededError if row_count_exceeded?
-
-    validate_sure_preflight!
-    raise NotPublishableError, "Import was uploaded but has no publishable records." unless publishable?
-
-    super
-  end
-
   def publish(publish_token: nil)
     _ = publish_token # SureImport has no reread claim; ImportJob still passes the base keyword.
     raise MaxRowCountExceededError if row_count_exceeded?
@@ -417,6 +406,20 @@ class SureImport < Import
 
     # Marks the import failed only while it can still change: another
     # request may have published a corrected file meanwhile.
+    # The file a wizard upload may have just replaced: its counts are what
+    # the claim reads (#writes_rules?, #row_count_exceeded?). One the claim
+    # will refuse anyway is left as it is.
+    def prepare_publish_claim!
+      reload
+      return unless changeable?
+
+      sync_ndjson_rows_count!
+      raise MaxRowCountExceededError if row_count_exceeded?
+
+      validate_sure_preflight!
+      raise NotPublishableError, "Import was uploaded but has no publishable records." unless publishable?
+    end
+
     def validate_sure_preflight!
       result = sure_preflight
       return if result.valid?

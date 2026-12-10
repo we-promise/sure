@@ -343,7 +343,10 @@ class Import < ApplicationRecord
   # second publish finds it claimed and no edit writes after the claim.
   # Returns the status and publisher it replaced, as read under the lock.
   def claim_for_publish!(user, token)
-    with_publish_lock { claim_under_row_lock!(user, token) }
+    with_publish_lock do
+      prepare_publish_claim!
+      claim_under_row_lock!(user, token)
+    end
   end
 
   # Serialises a wizard edit (ImportGuestGuardable) with a publish, so an
@@ -401,6 +404,12 @@ class Import < ApplicationRecord
     raise
   end
   private :claim_under_row_lock!, :release_publish_lock
+
+  # Brings what the claim's checks read up to date with the import as it is
+  # under the publish lock, so no wizard edit lands between the two.
+  def prepare_publish_claim!
+  end
+  private :prepare_publish_claim!
 
   # Whether the web wizard may still change the import: one published is
   # being, or has been, written into the family, and an import session's

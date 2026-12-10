@@ -42,6 +42,19 @@ class SureImportTest < ActiveSupport::TestCase
     assert @import.reload.importing?
   end
 
+  test "a publish reads the file the import holds when it takes the publish lock" do
+    attach_ndjson({ type: "Tag", data: { id: "tag-1", name: "Harmless" } }.to_json)
+    stale = SureImport.find(@import.id)
+    stale.ndjson_file.blob # this request read the tag-only file
+    # Meanwhile the wizard replaces it with one that brings a rule.
+    attach_ndjson({ type: "Rule", data: { id: "rule-1", name: "Swapped in", resource_type: "transaction", actions: [ { action_type: "exclude_transaction" } ] } }.to_json)
+
+    error = assert_raises(Import::PublishNotAllowedError) { stale.publish_later(user: users(:family_member)) }
+    assert_equal :rules, error.reason
+    assert @import.reload.pending?
+    assert @import.writes_rules?, "the stored counts still describe the file with the rule"
+  end
+
   test "dry_run reflects attached ndjson content" do
     ndjson = [
       { type: "Account", data: { id: "uuid-1", name: "Test", balance: "1000", currency: "USD", accountable_type: "Depository" } },
