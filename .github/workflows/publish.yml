@@ -599,6 +599,18 @@ jobs:
       contents: write
 
     steps:
+      # The compose files the docs download, at the released commit.
+      - name: Check out the compose files
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          sparse-checkout: |
+            compose.example.yml
+            compose.example.ai.yml
+            pipelock.example.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          path: release-source
+
       - name: Download Android APK artifact
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -672,6 +684,12 @@ jobs:
             cp ${{ runner.temp }}/desktop-artifacts/*.dmg "${{ runner.temp }}/release-assets/"
             echo "✓ Desktop DMG prepared"
           fi
+
+          # Docs download these from releases/latest/download/, so they match the stable image.
+          for f in compose.example.yml compose.example.ai.yml pipelock.example.yaml; do
+            cp "${GITHUB_WORKSPACE}/release-source/${f}" "${{ runner.temp }}/release-assets/${f}"
+          done
+          echo "✓ Compose files prepared"
 
           echo "Release assets:"
           ls -la "${{ runner.temp }}/release-assets/"
