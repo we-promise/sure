@@ -14,8 +14,10 @@ zh-CN:
     remap_security:
       success: 证券更新成功。
       security_not_found: 找不到所选证券。
+      failed: 无法更新证券。未作任何更改，请重试。
     reset_security:
       success: 已重置为提供商值。
+      failed: 无法重置证券。未作任何更改，请重试。
     sync_prices:
       success: 市场数据同步成功。
       unavailable: 离线证券无法同步市场数据。

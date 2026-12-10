@@ -39,6 +39,32 @@ class SecuritiesDeduplicateTest < ActiveSupport::TestCase
     assert_equal [ tags(:one) ], canonical.tags_for(families(:dylan_family)).to_a
   end
 
+  test "a dry run reports the taggings it would move and changes nothing" do
+    duplicate = Security.create!(ticker: "AAPL", exchange_operating_mic: nil, name: "Apple duplicate")
+    duplicate.taggings.create!(tag: tags(:one))
+
+    output, = capture_io { Rake::Task["securities:deduplicate"].invoke("true") }
+
+    assert_match(/- 1 taggings/, output)
+    assert Security.exists?(duplicate.id)
+    assert_equal 1, duplicate.taggings.count
+  end
+
+  # A tag the canonical security already carries is not moved (the duplicate's
+  # row is destroyed with it), so the report leaves it out.
+  test "a dry run counts only the taggings the merge would move" do
+    canonical = securities(:aapl)
+    canonical.taggings.create!(tag: tags(:one))
+    duplicate = Security.create!(ticker: "AAPL", exchange_operating_mic: nil, name: "Apple duplicate")
+    duplicate.taggings.create!(tag: tags(:one))
+    duplicate.taggings.create!(tag: tags(:two))
+
+    output, = capture_io { Rake::Task["securities:deduplicate"].invoke("true") }
+
+    assert_match(/- 1 taggings/, output)
+    assert_no_match(/- 2 taggings/, output)
+  end
+
   test "a duplicate's lots move to the canonical security, and other lots' origin with them" do
     buy = create_trade(@duplicate, account: @account, qty: 2, date: 3.days.ago.to_date, price: 10)
     derived = HoldingLot.create!(account: @account, security: @duplicate, source_entry: buy, qty: 2, unit_cost: 10, currency: "USD", acquired_on: 3.days.ago.to_date)
