@@ -79,8 +79,7 @@ class Entry::SplitParts
       raise Invalid.new(:unknown_reference, "Unknown #{kind}: #{id}", position:, kind:, id:) if kind
 
       {
-        # Optional, defaulting to the parent's name; Entry validates presence.
-        name: part[:name].to_s.strip.presence || entry.name,
+        name: parse_name(part[:name]),
         amount: parse_amount(part[:amount], position),
         excluded: parse_excluded(part, position),
         # Nothing is dropped here (unknown ids were rejected above); scope only
@@ -98,6 +97,14 @@ class Entry::SplitParts
       elsif part.is_a?(Hash)
         part.with_indifferent_access
       end
+    end
+
+    # Optional, defaulting to the parent's name; Entry validates presence. A
+    # non-scalar is dropped, as permit dropped it, rather than stored as "[]".
+    def parse_name(value)
+      return entry.name if value.is_a?(Array) || value.is_a?(Hash)
+
+      value.to_s.strip.presence || entry.name
     end
 
     def parse_amount(value, position)

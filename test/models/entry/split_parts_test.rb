@@ -17,6 +17,12 @@ class Entry::SplitPartsTest < ActiveSupport::TestCase
     assert_equal [ "Shop", "Household" ], parts.map { |p| p[:name] }
   end
 
+  test "falls back to the parent's name for a non-scalar name" do
+    parts = parse([ { name: [], amount: "60" }, { name: { a: 1 }, amount: "40" } ])
+
+    assert_equal [ "Shop", "Shop" ], parts.map { |p| p[:name] }
+  end
+
   test "reads string-keyed hashes" do
     parts = parse([ { "amount" => "60", "category_id" => categories(:food_and_drink).id }, { "amount" => "40" } ])
 
