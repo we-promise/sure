@@ -48,6 +48,9 @@ class Rule::ActionExecutor::AppendTransactionNotes < Rule::ActionExecutor
       # deleted since the scope was loaded: nothing left to append to.
       entry = txn.entry
       next false unless entry
+      # Rules run on every sync, so a row that already has every line is
+      # skipped without taking its row locks.
+      next false if (lines - entry.notes.to_s.lines.map(&:strip)).empty?
 
       # The new notes are built from the current ones, so read, compare and
       # save under a row lock: an edit committed in between (which may also

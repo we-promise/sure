@@ -144,6 +144,14 @@ class EntryTest < ActiveSupport::TestCase
       action.apply(Transaction.where(id: entry.entryable_id))
     end
     assert_equal "Existing\nCheck receipt", entry.reload.notes
+
+    # Run again, as every sync does: the line is there, so no row is locked.
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      assert_equal 0, action.apply(Transaction.where(id: entry.entryable_id))
+    end
+    assert_empty statements.grep(/FOR UPDATE/)
   end
 
   test "save_and_lock_attributes locks a new entry's attributes without locking its rows again" do
