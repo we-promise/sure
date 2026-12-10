@@ -15,6 +15,29 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 900, @statement.holdings_value
   end
 
+  test "account_ids narrows the accounts, the performance scope and the value" do
+    kept = create_investment_account(balance: 1000, cash_balance: 100)
+    create_investment_account(balance: 5000, cash_balance: 500)
+
+    scoped = InvestmentStatement.new(@family, user: nil, account_ids: [ kept.id ])
+
+    assert_equal [ kept.id ], scoped.investment_accounts.pluck(:id)
+    assert_equal [ kept.id ], scoped.performance.account_ids
+    assert_equal 1000, scoped.portfolio_value
+    assert_equal 6000, @statement.portfolio_value
+  end
+
+  # The series cache is shared across requests: a narrowed statement reading
+  # the family-wide key would show, or store, every account's history.
+  test "a narrowed statement caches its series apart from the family-wide one" do
+    kept = create_investment_account(balance: 1000)
+    create_investment_account(balance: 5000)
+    period = Period.from_key("last_30_days")
+    scoped = InvestmentStatement.new(@family, user: nil, account_ids: [ kept.id ])
+
+    assert_not_equal @statement.send(:series_cache_key, :value, period), scoped.send(:series_cache_key, :value, period)
+  end
+
   test "portfolio_value converts foreign-currency accounts to family currency" do
     create_investment_account(balance: 1921.92, cash_balance: -162, currency: "USD")
     create_investment_account(balance: 1000, cash_balance: 1000, currency: "EUR")

@@ -5,11 +5,15 @@ class InvestmentStatement
 
   monetize :total_contributions, :total_dividends, :total_interest, :unrealized_gains
 
-  attr_reader :family, :user
+  attr_reader :family, :user, :account_scope
 
-  def initialize(family, user: nil)
+  # `account_ids` narrows every figure to those investment accounts, as the
+  # portfolio page's account filter does; nil keeps every account the user
+  # counts. A settlement account stays in #totals for the accounts it serves.
+  def initialize(family, user: nil, account_ids: nil)
     @family = family
     @user = user || Current.user
+    @account_scope = account_ids&.map(&:to_s)&.sort
   end
 
   # Get totals for a specific period
@@ -510,7 +514,7 @@ class InvestmentStatement
   end
 
   def historical_scope
-    @historical_scope ||= HistoricalScope.new(family, user: user)
+    @historical_scope ||= HistoricalScope.new(family, user: user, account_ids: account_scope)
   end
 
   # The snapshot before each current holding, keyed by the current holding's
@@ -638,7 +642,10 @@ class InvestmentStatement
 
   # Investment accounts
   def investment_accounts
-    @investment_accounts ||= report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
+    @investment_accounts ||= begin
+      scope = report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
+      account_scope ? scope.where(id: account_scope) : scope
+    end
   end
 
   # An account's balance in the family's currency, at today's rate, as the
@@ -741,6 +748,7 @@ class InvestmentStatement
         # marks the empty series for a period before any history, which was
         # cached as zeros.
         "start-#{series_history_start}-own-history-empty-before",
+        ("accounts-#{Digest::MD5.hexdigest(account_scope.join(","))}" if account_scope),
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,
         ExchangeRate.updated_at_version,
