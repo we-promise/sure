@@ -1,5 +1,4 @@
 require "test_helper"
-require "ostruct"
 
 class Account::SyncerTest < ActiveSupport::TestCase
   test "post-sync auto matches only transfers touching the synced account" do
@@ -8,6 +7,55 @@ class Account::SyncerTest < ActiveSupport::TestCase
     account.family.expects(:auto_match_transfers!).with(account: account).once
 
     Account::Syncer.new(account).perform_post_sync
+  end
+
+  test "a cost basis method changed while the sync ran starts another sync once it completes" do
+    account = accounts(:investment)
+    sync = account.syncs.create!
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+    Balance::Materializer.any_instance.stubs(:materialize_balances).with do
+      # The form saves the new method while this run is calculating.
+      Account.where(id: account.id).update_all(cost_basis_method: "fifo")
+      true
+    end
+
+    assert_difference -> { account.syncs.count }, 1 do
+      sync.perform
+    end
+
+    assert sync.reload.completed?
+    assert account.syncs.where.not(id: sync.id).sole.pending?
+  end
+
+  # Post-sync runs after a failed sync too. The method change is restated by
+  # the next sync that completes, so a failure must not queue one: each
+  # failure would otherwise queue another.
+  test "a failed sync after a cost basis method change starts no further sync" do
+    account = accounts(:investment)
+    account.syncs.create!(status: "completed", completed_at: 1.hour.ago, data: { "cost_basis_method" => "average" })
+    Account.where(id: account.id).update_all(cost_basis_method: "fifo")
+    sync = account.syncs.create!
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+    Balance::Materializer.any_instance.stubs(:materialize_balances).raises(StandardError, "provider down")
+
+    assert_no_difference -> { account.syncs.count } do
+      sync.perform
+    end
+
+    assert sync.reload.failed?
+  end
+
+  test "an unchanged cost basis method starts no further sync" do
+    account = accounts(:investment)
+    sync = account.syncs.create!
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
+    assert_no_difference -> { account.syncs.count } do
+      sync.perform
+    end
+
+    assert sync.reload.completed?
   end
 
   test "applies IBKR historical balance overrides after materialization" do
@@ -34,7 +82,7 @@ class Account::SyncerTest < ActiveSupport::TestCase
     Balance::Materializer.any_instance.expects(:materialize_balances).once
     IbkrAccount::HistoricalBalancesSync.any_instance.expects(:sync!).once
 
-    Account::Syncer.new(account).perform_sync(OpenStruct.new(window_start_date: nil))
+    Account::Syncer.new(account).perform_sync(account.syncs.create!)
   end
 
   # A provider that dates its holdings itself, but anchors the balance on the
@@ -135,6 +183,24 @@ class Account::SyncerTest < ActiveSupport::TestCase
     end
   end
 
+
+  # End to end through the syncer: a linked account whose provider sends no
+  # holdings gets its positions from its trades (#4302).
+  test "perform_sync on a linked account without a provider snapshot materializes trades" do
+    account, security = linked_account_with_trade(families(:empty))
+    # The price moves after the provider's balance date, so a balance
+    # recomputed from the position would no longer be the provider's.
+    Security::Price.find_by!(security: security, date: Date.current).update!(price: 210)
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+
+    Account::Syncer.new(account).perform_sync(account.syncs.create!)
+
+    account.reload
+    assert_equal 2, account.current_holdings.find_by!(security: security).qty
+    assert_equal 10_000 - 2 * 200, account.cash_balance
+    assert_equal 10_000, account.balance
+  end
+
   private
     def linked_investment_account
       family = families(:empty)
@@ -162,6 +228,28 @@ class Account::SyncerTest < ActiveSupport::TestCase
       Account::MarketDataImporter.any_instance.stubs(:import_all)
       Balance::Materializer.any_instance.stubs(:materialize_balances)
       IbkrAccount::HistoricalBalancesSync.any_instance.stubs(:sync!)
-      Account::Syncer.new(account).perform_sync(OpenStruct.new(window_start_date: nil))
+      Account::Syncer.new(account).perform_sync(account.syncs.create!)
+    end
+
+    # A linked account whose provider sends no holdings, holding 2 shares
+    # bought five days ago at 200.
+    def linked_account_with_trade(family)
+      account = family.accounts.create!(
+        name: "Linked brokerage", balance: 10_000, cash_balance: 10_000, currency: "USD", accountable: Investment.new
+      )
+      item = family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      account.account_providers.create!(provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+      security = Security.create!(ticker: "TRDX", name: "Traded")
+      (5.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
+      account.entries.create!(
+        name: "Buy", date: 5.days.ago.to_date, amount: 400, currency: "USD",
+        entryable: Trade.new(qty: 2, price: 200, security: security, currency: "USD", investment_activity_label: "Buy")
+      )
+      account.entries.create!(
+        name: "Balance", date: 1.day.ago.to_date, amount: 10_000, currency: "USD",
+        entryable: Valuation.new(kind: "current_anchor")
+      )
+      account.auto_share_with_family!
+      [ account, security ]
     end
 end

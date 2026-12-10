@@ -17,7 +17,9 @@ class Settings::HostingsController < ApplicationController
   guard_feature unless: -> { self_hosted? }
 
   before_action :ensure_admin, only: [ :update, :clear_cache, :disconnect_external_assistant ]
+  before_action :ensure_instance_settings_manager, only: [ :update, :disconnect_external_assistant ]
   before_action :ensure_super_admin_for_onboarding, only: :update
+  before_action :ensure_super_admin, only: :reset_market_data
 
   def show
     @breadcrumbs = [
@@ -26,7 +28,7 @@ class Settings::HostingsController < ApplicationController
     ]
 
     # Determine which providers are currently selected
-    exchange_rate_provider = ENV["EXCHANGE_RATE_PROVIDER"].presence || Setting.exchange_rate_provider
+    exchange_rate_provider = ExchangeRate.configured_provider_name
     enabled_securities = Setting.enabled_securities_providers
 
     # Show provider settings if used for FX or enabled for securities
@@ -58,6 +60,8 @@ class Settings::HostingsController < ApplicationController
     @rentcast_usage = Provider::Registry.get_provider(:rentcast)&.usage
     @realie_usage = Provider::Registry.get_provider(:realie)&.usage
     @chimnie_usage = Provider::Registry.get_provider(:chimnie)&.usage
+    @market_data_refreshable = market_data_provider_configured?
+    @terrascoutx_usage = Provider::Registry.get_provider(:terrascoutx)&.usage
 
     load_external_assistant_models
   end
@@ -108,6 +112,10 @@ class Settings::HostingsController < ApplicationController
       Setting.brand_fetch_high_res_logos = hosting_params[:brand_fetch_high_res_logos] == "1"
     end
 
+    if hosting_params.key?(:ai_local_chat_first)
+      Setting.ai_local_chat_first = hosting_params[:ai_local_chat_first] == "1"
+    end
+
     update_encrypted_setting(:twelve_data_api_key)
 
     if hosting_params.key?(:exchange_rate_provider)
@@ -153,6 +161,7 @@ class Settings::HostingsController < ApplicationController
     update_encrypted_setting(:rentcast_api_key)
     update_encrypted_setting(:realie_api_key)
     update_encrypted_setting(:chimnie_api_key)
+    update_encrypted_setting(:terrascoutx_api_key)
 
     if hosting_params.key?(:syncs_include_pending)
       Setting.syncs_include_pending = hosting_params[:syncs_include_pending] == "1"
@@ -179,6 +188,29 @@ class Settings::HostingsController < ApplicationController
 
     if sync_settings_changed
       sync_auto_sync_scheduler!
+    end
+
+    market_data_sync_settings_changed = false
+
+    if hosting_params.key?(:market_data_sync_enabled)
+      Setting.market_data_sync_enabled = hosting_params[:market_data_sync_enabled] == "1"
+      market_data_sync_settings_changed = true
+    end
+
+    if hosting_params.key?(:market_data_sync_time)
+      time_value = hosting_params[:market_data_sync_time]
+      unless Setting.valid_auto_sync_time?(time_value)
+        flash[:alert] = t(".invalid_sync_time")
+        return redirect_to settings_hosting_path
+      end
+
+      Setting.market_data_sync_time = time_value
+      Setting.market_data_sync_timezone = current_user_timezone
+      market_data_sync_settings_changed = true
+    end
+
+    if market_data_sync_settings_changed
+      sync_market_data_scheduler!
     end
 
     update_encrypted_setting(:openai_access_token)
@@ -245,14 +277,22 @@ class Settings::HostingsController < ApplicationController
 
     if hosting_params.key?(:jev_endpoint)
       raw_endpoint = hosting_params[:jev_endpoint].to_s.strip
-      if raw_endpoint.blank?
+      stored_endpoint = Setting.jev_endpoint
+      if stored_endpoint.present? && raw_endpoint == Ai::Instrumentation::Redactor.url(stored_endpoint)
+        # The field shows the stored endpoint redacted, and auto-submits on
+        # blur, so this is the page echoing it back, not a change. Saving it
+        # would strip the credentials the operator put in the URL.
+      elsif raw_endpoint.blank?
         Setting.jev_endpoint = nil
       else
-        # Provider::Jev owns the rule so settings, JEV_ENDPOINT and eval-time
-        # construction cannot drift apart; the controller's job is only to turn
-        # a rejection into a message instead of a 500.
-        unless Provider::Jev.endpoint_allowed?(raw_endpoint)
+        # Ai::LegacyEnvConfig::Jev owns the rules, so the form, JEV_ENDPOINT and the
+        # config can't drift apart; the controller only turns a rejection into a
+        # message instead of a 500.
+        unless Ai::LegacyEnvConfig::Jev.endpoint_allowed?(raw_endpoint)
           raise Setting::ValidationError, t(".invalid_jev_endpoint")
+        end
+        if Ai::LegacyEnvConfig::Jev.unsupported_reason(raw_endpoint)
+          raise Setting::ValidationError, t(".unsupported_jev_endpoint")
         end
         Setting.jev_endpoint = raw_endpoint
       end
@@ -260,6 +300,17 @@ class Settings::HostingsController < ApplicationController
 
     if hosting_params.key?(:jev_model)
       Setting.jev_model = hosting_params[:jev_model].presence
+    end
+
+    Setting::PAGE_CACHE_SETTINGS.each do |key, (range, _default)|
+      next unless hosting_params.key?(key) && Setting.page_cache_env_value(key).nil?
+
+      raw = hosting_params[key].to_s.strip
+      value = raw.presence && (Integer(raw, 10) rescue nil)
+      if raw.present? && !range.cover?(value)
+        raise Setting::ValidationError, t(".invalid_#{key}", minimum: range.min, maximum: range.max)
+      end
+      Setting.public_send("#{key}=", value)
     end
 
     LLM_NUMERIC_MINIMUMS.each do |key, minimum|
@@ -312,6 +363,14 @@ class Settings::HostingsController < ApplicationController
     redirect_to settings_hosting_path, notice: t(".cache_cleared")
   end
 
+  def reset_market_data
+    case MarketDataResetJob.enqueue_once
+    when :queued then redirect_to settings_hosting_path, notice: t(".market_data_reset")
+    when :already_queued then redirect_to settings_hosting_path, notice: t(".market_data_reset_already_queued")
+    else redirect_to settings_hosting_path, alert: t(".market_data_reset_failed")
+    end
+  end
+
   def disconnect_external_assistant
     Setting.external_assistant_url = nil
     Setting.external_assistant_token = nil
@@ -328,7 +387,7 @@ class Settings::HostingsController < ApplicationController
     # Strong parameters for the self-hosting settings form.
     def hosting_params
       return ActionController::Parameters.new unless params.key?(:setting)
-      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
+      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :categorization_provider, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :ai_local_chat_first, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
     end
 
     def load_external_assistant_models
@@ -419,21 +478,22 @@ class Settings::HostingsController < ApplicationController
       raise Setting::ValidationError, t("settings.hostings.assistant_settings.agent_discovery_error", error: error.message)
     end
 
-    # Family-scoped, like assistant_type: it decides whose transaction data is
-    # sent to Jev. Guarded by the preview gate because the selector that submits
-    # it is only rendered for opted-in users.
+    # The instance's choice, for every family: `update` already requires whoever
+    # manages instance settings. Guarded by the preview gate because the selector
+    # that submits it is only rendered for opted-in users.
     def update_categorization_provider
-      return unless params[:family].present? && params[:family][:categorization_provider].present?
+      return unless hosting_params.key?(:categorization_provider)
       return if ENV["CATEGORIZATION_PROVIDER"].present?
       return unless preview_features_enabled?
 
-      provider = params[:family][:categorization_provider]
-      return unless Family::CATEGORIZATION_PROVIDERS.include?(provider)
+      provider = hosting_params[:categorization_provider].to_s
+      return unless Ai::LegacyEnvConfig::CATEGORIZATION_PROVIDERS.include?(provider)
 
-      Current.family.update!(categorization_provider: provider)
+      Setting.categorization_provider = provider
     end
 
-    # Family-scoped like categorization_provider. Validated here rather than
+    # Family-scoped: how much this family trusts a calibrated answer, and how
+    # often it lets a second model see its data. Validated here rather than
     # leaning on the DB check constraint, which would surface as a 500 instead
     # of the inline error the rest of this form gives.
     def update_categorization_tuning
@@ -482,6 +542,17 @@ class Settings::HostingsController < ApplicationController
       redirect_to settings_hosting_path, alert: t(".not_authorized") unless Current.user.admin?
     end
 
+    # Everything under params[:setting] is stored in the global Setting and
+    # applies to every family; params[:family] only touches Current.family.
+    def ensure_instance_settings_manager
+      return unless action_name == "disconnect_external_assistant" || params.key?(:setting)
+      redirect_to settings_hosting_path, alert: t(".not_authorized") unless Current.user.manages_instance_settings?
+    end
+
+    def ensure_super_admin
+      redirect_to settings_hosting_path, alert: t("settings.hostings.not_authorized") unless Current.user.super_admin?
+    end
+
     def ensure_super_admin_for_onboarding
       onboarding_params = %i[onboarding_state invite_only_default_family_id]
       return unless onboarding_params.any? { |p| hosting_params.key?(p) }
@@ -493,6 +564,15 @@ class Settings::HostingsController < ApplicationController
     rescue StandardError => error
       Rails.logger.error("[AutoSyncScheduler] Failed to sync scheduler: #{error.message}")
       Rails.logger.error(error.backtrace.join("\n"))
+      flash[:alert] = t(".scheduler_sync_failed")
+    end
+
+    def sync_market_data_scheduler!
+      MarketDataScheduler.sync!
+    rescue StandardError => error
+      Rails.logger.error("[MarketDataScheduler] Failed to sync scheduler: #{error.message}")
+      Rails.logger.error(error.backtrace.join("\n"))
+      MarketDataScheduler.capture_sync_failure(error, source: self.class.name, user: Current.user)
       flash[:alert] = t(".scheduler_sync_failed")
     end
 
@@ -510,5 +590,10 @@ class Settings::HostingsController < ApplicationController
 
     def current_user_timezone
       Current.family&.timezone.presence || "UTC"
+    end
+
+    # A cache clear can only reload rates and prices when a provider is configured
+    def market_data_provider_configured?
+      ExchangeRate.configured_provider.present? || Security.provider.present?
     end
 end

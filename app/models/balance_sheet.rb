@@ -64,20 +64,7 @@ class BalanceSheet
     end
 
     def sorted(accounts)
-      account_order = user&.account_order
-      order_key = account_order&.key || "name_asc"
-
-      case order_key
-      when "name_asc"
-        accounts.sort_by(&:name)
-      when "name_desc"
-        accounts.sort_by(&:name).reverse
-      when "balance_asc"
-        accounts.sort_by(&:balance)
-      when "balance_desc"
-        accounts.sort_by(&:balance).reverse
-      else
-        accounts
-      end
+      order = user&.account_order || AccountOrder.default
+      order.sort(accounts, manual_order: user&.manual_account_order || {})
     end
 end

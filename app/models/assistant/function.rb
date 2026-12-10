@@ -9,6 +9,11 @@ class Assistant::Function
     end
   end
 
+  # The AI feature (a key in Ai::Routes::MATRIX) a tool calls a model for, if any. A tool that
+  # sets one is listed only while that feature is available, so chat and MCP clients never see a
+  # tool that can't work by setup.
+  class_attribute :ai_feature, instance_accessor: false
+
   MAX_PAGE_SIZE = 100
 
   def initialize(user)
@@ -18,6 +23,10 @@ class Assistant::Function
   def call(params = {})
     raise NotImplementedError, "Subclasses must implement the call method"
   end
+
+  # Failure result when this caller may not make the call, or nil when it may.
+  # Ai::ToolJob rechecks it before a second caller joins a running job.
+  def validation_error(params) = nil
 
   def name
     self.class.name

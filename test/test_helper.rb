@@ -28,6 +28,12 @@ require "tempfile"
 require "uri"
 require Rails.root.join("test/support/sql_query_capture").to_s
 require Rails.root.join("test/support/rake_task_test_helper").to_s
+require Rails.root.join("test/support/family_lock_test_helper").to_s
+require Rails.root.join("test/support/secret_key_base_rotation_helper").to_s
+require Rails.root.join("test/support/ai_test_helper").to_s
+require Rails.root.join("test/support/ai_legacy_setups").to_s
+require Rails.root.join("test/support/ai_test_generation").to_s
+require Rails.root.join("test/support/ai_e2e_helper").to_s
 
 VCR.configure do |config|
   config.cassette_library_dir = "test/vcr_cassettes"
@@ -47,7 +53,8 @@ VCR.configure do |config|
   rescue URI::InvalidURIError
     false
   end
-  config.default_cassette_options = { erb: true }
+  # A missing cassette fails the test instead of recording live requests.
+  config.default_cassette_options = { erb: true, record: :none }
   config.filter_sensitive_data("<OPENAI_ACCESS_TOKEN>") { ENV["OPENAI_ACCESS_TOKEN"] }
   config.filter_sensitive_data("<OPENAI_ORGANIZATION_ID>") { ENV["OPENAI_ORGANIZATION_ID"] }
   config.filter_sensitive_data("<STRIPE_SECRET_KEY>") { ENV["STRIPE_SECRET_KEY"] }
@@ -87,7 +94,13 @@ module ActiveSupport
     # test so each starts from the rolled-back DB state.
     setup { Setting.clear_cache }
 
+    # Local model hosts' gates are per process: each test sizes its own, without asking the host
+    # (test/architecture/ai_gate_test.rb asks a stubbed one).
+    Ai::Sequencer.ask_servers = false
+    setup { Ai::Sequencer.forget_gates }
+
     include SqlQueryCapture
+    include AiTestHelper
 
     # Add more helper methods to be used by all tests here...
     def sign_in(user)
@@ -105,8 +118,26 @@ module ActiveSupport
       ClimateControl.modify(**overrides, &block)
     end
 
-    def with_self_hosting
+    # Fixes the enabled securities providers for the test. Assigning the
+    # setting is not enough: SECURITIES_PROVIDERS in the environment running
+    # the tests takes precedence over it.
+    def stub_securities_providers(*providers)
+      Setting.stubs(:enabled_securities_providers).returns(providers)
+    end
+
+    # Self-hosted mode makes ApplicationController run SelfHostable's
+    # `verify_self_host_config` prepended before_action, which pings Redis and
+    # redirects to the Redis configuration error page when it can't connect.
+    # That check is an infrastructure concern, not what the ~100 callers of this
+    # helper are testing, and it depends on REDIS_URL being set and the service
+    # being reachable (Redis.new falls back to localhost:6379 otherwise, which
+    # is not where Redis runs in the devcontainer or docker compose). Stub the
+    # ping so self-hosting tests exercise the controller under test instead of
+    # the developer's Redis setup. Tests that care about a Redis outage stub
+    # `redis_connected?` to false themselves.
+    def with_self_hosting(redis_connected: true)
       Rails.configuration.stubs(:app_mode).returns("self_hosted".inquiry)
+      ApplicationController.any_instance.stubs(:redis_connected?).returns(redis_connected)
       yield
     end
 
@@ -116,6 +147,15 @@ module ActiveSupport
 
     def user_password_test
       "maybetestpassword817983172"
+    end
+
+    # Writes the email column directly, bypassing encryption, to simulate a
+    # row stored before encryption was active and not yet backfilled.
+    def store_legacy_plaintext_email(user, email = user.email)
+      ActiveRecord::Base.connection.execute(
+        ActiveRecord::Base.sanitize_sql([ "UPDATE users SET email = ? WHERE id = ?", email, user.id ])
+      )
+      email
     end
 
     def uploaded_file(filename:, content_type:, content: "date,amount\n2024-01-01,1\n")
