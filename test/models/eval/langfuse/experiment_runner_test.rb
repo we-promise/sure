@@ -20,6 +20,22 @@ class Eval::Langfuse::ExperimentRunnerTest < ActiveSupport::TestCase
     )
   end
 
+  test "rejects an eval type it can't run before contacting Langfuse" do
+    @dataset.update!(eval_type: "merchant_enhancement")
+    @client.expects(:get_dataset).never
+    @client.expects(:create_dataset).never
+
+    error = assert_raises(ArgumentError) { runner(provider: "openai", model: "gpt-4.1") }
+    assert_match "merchant_enhancement", error.message
+  end
+
+  test "admits every eval type it has a batch processor for" do
+    %w[categorization merchant_detection chat].each do |eval_type|
+      @dataset.update!(eval_type: eval_type)
+      assert_nothing_raised { runner(provider: "openai", model: "gpt-4.1") }
+    end
+  end
+
   test "reads provider config written with string keys" do
     # Regression: this class read provider_config with symbol keys while every
     # other spelling of the same config is string-keyed (Eval::Run#provider_config
