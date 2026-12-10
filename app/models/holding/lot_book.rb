@@ -26,6 +26,12 @@
 # clean basis. A buy whose price is unknown makes the average unknown until the
 # position is fully closed.
 #
+# A sale keeps the average itself rather than restating the cost left: under
+# bigdecimal 3.3 the precision of a quotient grows with its operands', so
+# restating the cost at every sale lengthened it by a dozen digits a sale, and
+# thousands of sales made each step slower than the last. The next buy or
+# split states the cost again, to COST_DIGITS significant digits.
+#
 # Prices are expected in the account's currency (callers convert before
 # applying), so the book itself is currency-agnostic.
 #
@@ -36,6 +42,14 @@
 # A sale under fifo can name the lot it sold from: that lot is consumed first,
 # and the rest oldest first. A name that matches no open lot is ignored, and
 # under average there is no per-lot consumption to direct.
+#
+# A caller that reads only the figures (#average_cost, #open_qty, #shortfall,
+# #unpriced?) can build the book with `track_lots: false`. A pro-rata relief
+# restates every open lot, so replaying many trades through the lots costs the
+# square of their number. Without lots the book keeps the open quantity as one
+# figure instead: the exact total the lots are settled to after every relief
+# and split. Only the average method can drop its lots, since fifo figures are
+# read from them.
 class Holding::LotBook
   Lot = Data.define(:source_id, :acquired_on, :qty, :unit_cost)
   # `lot_source_id` and `unit_cost` are nil for the opening lot and for units
@@ -46,16 +60,31 @@ class Holding::LotBook
   # divide evenly; anything wider is a real difference.
   OPENING_RESIDUAL_BOUND = BigDecimal("1e-12")
 
-  attr_reader :lots, :shortfall
+  # The significant digits the pool's cost is stated to when a buy or split
+  # follows a sale, so its precision stays bounded however many trades are
+  # replayed. Significant digits rather than decimal places, so a position of
+  # a few units of 10^-18 keeps its cost rather than rounding it to nothing.
+  COST_DIGITS = 34
 
-  def initialize(method: "average")
+  attr_reader :shortfall
+
+  def initialize(method: "average", track_lots: true)
     @fifo = method.to_s == "fifo"
+    raise ArgumentError, "a fifo book reads its figures from its lots" if @fifo && !track_lots
+
+    @track_lots = track_lots
     @lots = []
+    @open_qty = BigDecimal("0")
     @disposals = []
     @closed = []
     @shortfall = BigDecimal("0")
     @uncovered = []
     reset
+  end
+
+  def lots
+    require_lots!
+    @lots
   end
 
   def disposals
@@ -86,6 +115,7 @@ class Holding::LotBook
     add_lot(source_id, acquired_on, qty, price&.to_d)
     return unless held.positive?
 
+    state_cost
     @unknown = true if price.nil?
     @total_cost += price.to_d * held unless price.nil?
     @total_qty += held
@@ -111,7 +141,7 @@ class Holding::LotBook
     # Relieve at the current average cost so the per-share average is unchanged.
     # Guard against over-selling more than is currently held.
     relieved_qty = [ qty.abs, @total_qty ].min
-    @total_cost -= (@total_cost / @total_qty) * relieved_qty
+    @average ||= @total_cost / @total_qty
     @total_qty -= relieved_qty
 
     # Coercing to BigDecimal keeps arithmetic exact, so a full liquidation lands
@@ -123,6 +153,7 @@ class Holding::LotBook
   # stays and the per-share average moves by the inverse of the ratio. Each lot
   # is restated the same way.
   def split(ratio)
+    state_cost
     @total_qty = Security::Split.scale(@total_qty, ratio)
     # A cover after the split is in other shares than the sale it would price,
     # so a sale short across a split keeps its unknown cost. Its scaled
@@ -144,7 +175,10 @@ class Holding::LotBook
     # Under fifo every shortfall is queued, so the queue's total is the
     # shortfall; under average nothing is queued.
     @shortfall = @fifo ? scaled_total : Security::Split.scale(@shortfall, ratio)
-    rescale_lots(Security::Split.scale(open_qty, ratio)) do |lot|
+    target = Security::Split.scale(open_qty, ratio)
+    return @open_qty = target unless @track_lots
+
+    rescale_lots(target) do |lot|
       lot.with(
         qty: Security::Split.scale(lot.qty, ratio),
         unit_cost: lot.unit_cost && lot.unit_cost * ratio.denominator / ratio.numerator
@@ -160,6 +194,7 @@ class Holding::LotBook
   # exceed the lots when units were held before the first trade the book was
   # given; those are covered too.
   def restate(unit_cost, held_qty:, covered_qty: held_qty, &entered)
+    require_lots!
     unit_cost = unit_cost.to_d
     held = held_qty.to_d
     uncovered = held - [ covered_qty.to_d, held ].min
@@ -196,7 +231,7 @@ class Holding::LotBook
     return lot_average_cost if @fifo
     return nil if @total_qty.zero? || @unknown
 
-    @total_cost / @total_qty
+    @average || @total_cost / @total_qty
   end
 
   # Whether the pool took a buy at a price nothing here knows (no rate for its
@@ -208,6 +243,7 @@ class Holding::LotBook
 
   # An open lot a trade brought in at a cost nothing here knows.
   def unknown_cost?
+    require_lots!
     @lots.any? { |lot| lot.source_id && lot.unit_cost.nil? }
   end
 
@@ -218,6 +254,7 @@ class Holding::LotBook
   # does, so no sale or disposal is recorded and no other lot moves; a
   # disposal already taken from it stays as recorded, under 10^-12 apart.
   def settle_opening(target, bound:)
+    require_lots!
     drift = target.to_d - open_qty
     return if drift.zero? || drift.abs > bound
 
@@ -228,25 +265,42 @@ class Holding::LotBook
   end
 
   def open_qty
-    @lots.sum(BigDecimal("0"), &:qty)
+    @track_lots ? @lots.sum(BigDecimal("0"), &:qty) : @open_qty
   end
 
   # Every lot booked, open or closed; a closed lot is at qty 0.
   def ledger
+    require_lots!
     @closed + @lots
   end
 
   private
+    def require_lots!
+      raise ArgumentError, "this book was built without lots (track_lots: false)" unless @track_lots
+    end
+
     def reset
       @total_cost = BigDecimal("0")
       @total_qty = BigDecimal("0")
       @unknown = false
+      @average = nil
+    end
+
+    # A sale left the pool at its average (see #sell): states its cost again
+    # before anything changes the quantity the average is spread over.
+    def state_cost
+      return unless @average
+
+      @total_cost = @average.mult(@total_qty, COST_DIGITS)
+      @average = nil
     end
 
     def add_lot(source_id, acquired_on, qty, unit_cost)
       filled = [ qty, @shortfall ].min
       @shortfall -= filled
       cover(filled, source_id, unit_cost) if filled.positive?
+      return @open_qty += qty - filled unless @track_lots
+
       lot = Lot.new(source_id: source_id, acquired_on: acquired_on, qty: qty - filled, unit_cost: unit_cost)
       lot.qty.positive? ? @lots << lot : @closed << lot
     end
@@ -323,6 +377,8 @@ class Holding::LotBook
       return if open.zero?
 
       remaining = open - [ qty, open ].min
+      return @open_qty = remaining unless @track_lots
+
       rescale_lots(remaining) { |lot| lot.with(qty: (lot.qty * remaining / open).round(Security::Split::QTY_SCALE)) }
     end
 
