@@ -60,6 +60,20 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     assert_nil @pluggy_account.reload.transactions_synced_at
   end
 
+  test "rows whose sign disagrees with their type are booked and reported" do
+    @pluggy_account.stubs(:raw_transactions_payload).returns([ { "id" => "tx-1" } ])
+    @pluggy_account.stubs(:current_balance).returns(100.0)
+    PluggyAccount::Transactions::Processor.any_instance.expects(:process)
+      .returns(success: true, total: 1, imported: 1, failed: 0, errors: [], sign_mismatch_ids: [ "tx-1" ])
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "pluggy").count }, +1 do
+      PluggyAccount::Processor.new(@pluggy_account).process
+    end
+
+    assert_equal [ "tx-1" ], DebugLogEntry.where(provider_key: "pluggy").last.metadata["transaction_ids"]
+    assert @pluggy_account.reload.transactions_synced_at.present?
+  end
+
   test "an account whose transactions could not be read imports nothing" do
     @pluggy_account.stubs(:raw_transactions_payload).returns(nil)
     @pluggy_account.stubs(:current_balance).returns(100.0)
