@@ -216,7 +216,7 @@ en:
         sample_caption: Sample data from your uploaded CSV
     mappings:
       form:
-        security_placeholder: Search by name or ticker
+        security_placeholder: Search securities
         current_security: "Matched: %{security}"
     confirms:
       sure_import:
