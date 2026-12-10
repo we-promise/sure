@@ -21,7 +21,9 @@
 
       <%# Actuals Summary %>
       <% if @budget.initialized? && !@budget.available_to_allocate.negative? %>
-        <%= render DS::Tabs.new(active_tab: params[:tab].presence || "budgeted") do |tabs| %>
+        <%# DS::Tabs hides every panel when active_tab is unknown (e.g. ?tab=actual). %>
+        <% budget_summary_tab = %w[budgeted actuals].include?(params[:tab].to_s) ? params[:tab].to_s : "budgeted" %>
+        <%= render DS::Tabs.new(active_tab: budget_summary_tab) do |tabs| %>
           <% tabs.with_nav do |nav| %>
             <% nav.with_btn(id: "budgeted", label: t("budgets.show.tabs.budgeted")) %>
             <% nav.with_btn(id: "actuals", label: t("budgets.show.tabs.actual")) %>
