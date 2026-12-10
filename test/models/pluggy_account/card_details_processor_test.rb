@@ -37,7 +37,30 @@ class PluggyAccount::CardDetailsProcessorTest < ActiveSupport::TestCase
     assert_equal 4, card.statement_close_day
   end
 
-  test "a card with no bills read is left as it is" do
+  test "the account's credit data gives the available credit, and the rest when no bills are listed" do
+    @pluggy_account.update!(raw_bills_payload: nil, raw_payload: { "type" => "CREDIT", "creditData" => {
+      "availableCreditLimit" => 3298.64, "creditLimit" => 31860, "minimumPayment" => 1460.487, "balanceDueDate" => "2026-12-10", "balanceCloseDate" => nil
+    } })
+
+    PluggyAccount::CardDetailsProcessor.new(@pluggy_account.reload).process
+
+    card = @account.reload.accountable
+    assert_equal BigDecimal("3298.64"), card.available_credit
+    assert_equal BigDecimal("1460.49"), card.minimum_payment
+    assert_equal 10, card.due_day
+    assert_nil card.statement_close_day
+  end
+
+  test "the latest bill wins over the account's credit data" do
+    @pluggy_account.update!(raw_payload: { "creditData" => { "minimumPayment" => 1, "balanceDueDate" => "2026-12-20", "availableCreditLimit" => 50 } })
+
+    PluggyAccount::CardDetailsProcessor.new(@pluggy_account.reload).process
+
+    card = @account.reload.accountable
+    assert_equal [ BigDecimal("888.38"), 11, BigDecimal("50") ], [ card.minimum_payment, card.due_day, card.available_credit ]
+  end
+
+  test "a card with neither bills nor credit data is left as it is" do
     @pluggy_account.update!(raw_bills_payload: nil)
 
     PluggyAccount::CardDetailsProcessor.new(@pluggy_account.reload).process
@@ -45,5 +68,6 @@ class PluggyAccount::CardDetailsProcessorTest < ActiveSupport::TestCase
     card = @account.reload.accountable
     assert_nil card.minimum_payment
     assert_nil card.due_day
+    assert_nil card.available_credit
   end
 end
