@@ -254,13 +254,22 @@ class Onchain::SolanaAdapter
 
       signatures.flat_map do |entry|
         transaction = provider.get_transaction(entry[:signature])
-        next [] if transaction.blank?
+        # A listed signature the node returns nothing for — a node that pruned
+        # its ledger answers null — is as much a gap as one it refuses.
+        next history_gap(entry) if transaction.blank?
 
         movements_from(transaction, address, entry)
       rescue Provider::SolanaRpc::Error => e
-        Rails.logger.warn("Onchain::SolanaAdapter - could not read #{entry[:signature]}: #{e.class}")
-        []
+        history_gap(entry, e)
       end
+    end
+
+    # A transaction that could not be read is a gap in the history, not a
+    # transaction that moved nothing.
+    def history_gap(entry, error = nil)
+      Rails.logger.warn("Onchain::SolanaAdapter - could not read #{entry[:signature]}: #{error&.class || "no transaction returned"}")
+      @history_truncated = true
+      []
     end
 
     # The wallet's own history plus its largest token accounts: an SPL transfer
