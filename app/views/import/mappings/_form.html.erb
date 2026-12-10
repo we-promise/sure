@@ -24,6 +24,7 @@
                           name_when_new: "import_mapping[value]",
                           placeholder: t(".security_placeholder"),
                           id: dom_id(mapping, :value),
+                          mobile_at: "767px",
                           disabled: mapping.import.complete?,
                           data: { "auto-submit-form-target": "auto", "autosubmit-trigger-event": "hw-combobox:selection" } %>
       </div>

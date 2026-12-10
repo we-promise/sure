@@ -108,9 +108,11 @@ class Import::SecurityMapping < Import::Mapping
     exchange_operating_mic.present? ? "#{ticker} (#{Security.exchange_name_for(exchange_operating_mic)})" : ticker
   end
 
+  # Counts per distinct (ticker, MIC) pair in SQL, then normalizes those few
+  # pairs, rather than loading every row of the import for each mapping.
   def values_count
-    import.rows.count do |row|
-      self.class.key_for(ticker: row.ticker, exchange_operating_mic: row.exchange_operating_mic) == key
+    import.rows.group(:ticker, :exchange_operating_mic).count.sum do |(ticker, mic), count|
+      self.class.key_for(ticker: ticker, exchange_operating_mic: mic) == key ? count : 0
     end
   end
 
@@ -139,9 +141,11 @@ class Import::SecurityMapping < Import::Mapping
     parsed = Security.parse_combobox_id(value)
     return if parsed[:ticker].blank?
 
+    # A ticker typed without an exchange keeps the CSV row's exchange, so it
+    # can't resolve to another listing of the same symbol.
     security = Security::Resolver.new(
       parsed[:ticker],
-      exchange_operating_mic: parsed[:exchange_operating_mic],
+      exchange_operating_mic: parsed[:exchange_operating_mic] || exchange_operating_mic.presence,
       price_provider: parsed[:price_provider]
     ).resolve
 

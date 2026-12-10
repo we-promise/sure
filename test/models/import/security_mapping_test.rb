@@ -95,6 +95,36 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_equal 2, mapping.values_count
   end
 
+  test "values_count normalizes ticker case and exchange aliases" do
+    create_row(ticker: "aapl ", exchange_operating_mic: "xnas")
+    create_row(ticker: "AAPL", exchange_operating_mic: "XNAS")
+
+    assert_equal 2, build_mapping(key: "AAPL|XNAS").values_count
+  end
+
+  test "create_mappable! keeps the row's exchange for a ticker typed without one" do
+    mapping = build_mapping(key: "ABC|XLON", value: "ABC")
+    security = Security.create!(ticker: "ABC", exchange_operating_mic: "XLON", name: "ABC plc")
+
+    resolver = mock
+    resolver.expects(:resolve).returns(security)
+    Security::Resolver.expects(:new).with("ABC", exchange_operating_mic: "XLON", price_provider: nil).returns(resolver)
+
+    mapping.create_mappable!
+
+    assert_equal security, mapping.reload.mappable
+  end
+
+  test "create_mappable! lets a selected exchange override the row's" do
+    mapping = build_mapping(key: "ABC|XLON", value: "ABC|XNAS|")
+
+    resolver = mock
+    resolver.expects(:resolve).returns(securities(:aapl))
+    Security::Resolver.expects(:new).with("ABC", exchange_operating_mic: "XNAS", price_provider: nil).returns(resolver)
+
+    mapping.create_mappable!
+  end
+
   test "an unresolved descriptive label is invalid so the import cannot be published" do
     mapping = build_mapping(key: "VANGUARD TOTAL BOND ETF MARKET")
 
