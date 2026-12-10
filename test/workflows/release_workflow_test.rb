@@ -21,6 +21,43 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
     end
   end
 
+  test "stable hotfix compatibility aliases pass every publication validator" do
+    with_repo do |dir|
+      success, output = resolve(dir, "2026.12.9", extra_env: {
+        "COMPATIBILITY_CHANNEL" => "stable", "COMPATIBILITY_VERSION" => "0.7.7-hotfix.1"
+      })
+      assert success, output
+      assert_includes output, "compatibility_version=0.7.7-hotfix.1"
+      assert_includes output, "type=raw,value=0.7.7-hotfix.1"
+      assert_includes output, "stable=true"
+
+      remote = File.join(dir, "remote.git")
+      git!(dir, "init", "--bare", remote)
+      git!(dir, "remote", "add", "origin", remote)
+      2.times do
+        success, output = run_step(dir, "merge", "compatibility", "COMPATIBILITY_VERSION" => "0.7.7-hotfix.1")
+        assert success, output
+      end
+      assert_equal git!(dir, "rev-parse", "HEAD"), git!(remote, "rev-parse", "v0.7.7-hotfix.1")
+
+      validators = %w[publish helm-publish].flat_map do |name|
+        File.readlines(Rails.root.join(".github/workflows/#{name}.yml"))
+          .select { |line| line.include?("=~ ^0") }
+      end
+      assert_equal 3, validators.size
+      validators.each do |validator|
+        %w[0.7.7 0.7.7-alpha.3 0.7.7-beta.1 0.7.7-rc.1 0.7.7-hotfix.1].each do |version|
+          _, status = Open3.capture2e({ "compatibility" => version, "COMPATIBILITY_VERSION" => version }, "bash", "-c", validator)
+          assert status.success?, "Rejected #{version}: #{validator}"
+        end
+        %w[0.7.7-hotfix 0.7.7-hotfix.01 0.7.7-hotfix.-1 0.7.7-hotfix.x 0.7.7-unknown.1].each do |version|
+          _, status = Open3.capture2e({ "compatibility" => version, "COMPATIBILITY_VERSION" => version }, "bash", "-c", validator)
+          assert_not status.success?, "Accepted #{version}: #{validator}"
+        end
+      end
+    end
+  end
+
   test "alpha and stable promote their channel while RCs publish only versioned tags" do
     with_repo do |dir|
       %w[2026.11.2-alpha 2026.11.2-rc.0 2026.11.2-rc.1 2026.11.2-rc.10 2026.11.2].each do |version|
