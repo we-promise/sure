@@ -97,4 +97,52 @@ class AkahuAccountTest < ActiveSupport::TestCase
     refute result.key?(:errors)
     refute_includes result.inspect, raw_message
   end
+
+  test "a multi-fund account is offered for linking as its funds" do
+    parent, *funds = create_split_portfolio
+
+    linkable = @item.linkable_akahu_accounts
+
+    refute_includes linkable, parent
+    funds.each { |fund| assert_includes linkable, fund }
+    assert_equal linkable.size, @item.unlinked_accounts_count
+  end
+
+  test "funds are held back while their multi-fund account is linked" do
+    parent, *funds = create_split_portfolio
+    AccountProvider.create!(account: accounts(:investment), provider: parent)
+
+    linkable = @item.linkable_akahu_accounts
+
+    funds.each { |fund| refute_includes linkable, fund }
+    assert_includes linkable, @account
+  end
+
+  test "a multi-fund account sold down to one fund is still offered as its fund" do
+    parent, *funds = create_split_portfolio
+    payload = parent.raw_payload.deep_dup
+    payload["meta"]["portfolio"] = payload["meta"]["portfolio"].first(1)
+    parent.update!(raw_payload: payload)
+
+    linkable = @item.linkable_akahu_accounts
+
+    refute_includes linkable, parent
+    funds.each { |fund| assert_includes linkable, fund }
+  end
+
+  private
+    def create_split_portfolio
+      payload = {
+        "_id" => "acc_kernel",
+        "name" => "Portfolio",
+        "meta" => { "portfolio" => [
+          { "name" => "Global 100", "value" => 100, "fund_id" => "143705" },
+          { "name" => "High Growth", "value" => 50, "fund_id" => "157210" }
+        ] }
+      }
+
+      AkahuAccount::PortfolioSplitter.expand([ payload ]).map do |data|
+        @item.akahu_accounts.build(account_id: data["_id"]).tap { |akahu_account| akahu_account.upsert_akahu_snapshot!(data) }
+      end
+    end
 end

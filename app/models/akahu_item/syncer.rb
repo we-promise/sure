@@ -27,11 +27,11 @@ class AkahuItem::Syncer
     collect_setup_stats(sync, provider_accounts: akahu_item.akahu_accounts)
 
     linked_accounts = akahu_item.akahu_accounts.joins(:account_provider)
-    unlinked_accounts = akahu_item.akahu_accounts.left_joins(:account_provider).where(account_providers: { id: nil })
+    unlinked_accounts = akahu_item.linkable_akahu_accounts
 
     if unlinked_accounts.any?
       akahu_item.update!(pending_account_setup: true)
-      sync.update!(status_text: "#{unlinked_accounts.count} accounts need setup...") if sync.respond_to?(:status_text)
+      sync.update!(status_text: "#{unlinked_accounts.size} accounts need setup...") if sync.respond_to?(:status_text)
     else
       akahu_item.update!(pending_account_setup: false)
     end

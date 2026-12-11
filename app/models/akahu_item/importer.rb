@@ -56,7 +56,7 @@ class AkahuItem::Importer
 
     def import_accounts(accounts_data)
       stats = { updated: 0, created: 0, failed: 0 }
-      accounts = Array(accounts_data[:items])
+      accounts = AkahuAccount::PortfolioSplitter.expand(accounts_data[:items], previous: akahu_item.synthetic_account_payloads)
       linked_account_ids = akahu_item.akahu_accounts.joins(:account_provider).pluck(:account_id).map(&:to_s)
       all_existing_ids = akahu_item.akahu_accounts.pluck(:account_id).map(&:to_s)
 
@@ -115,6 +115,10 @@ class AkahuItem::Importer
       pending_refresh_succeeded = pending_result[:success]
 
       akahu_item.akahu_accounts.joins(:account).merge(Account.visible).each do |akahu_account|
+        # Synthetic per-fund accounts don't exist at Akahu; their balances come
+        # from the parent's portfolio breakdown, so there is nothing to fetch.
+        next if akahu_account.synthetic?
+
         result = fetch_and_store_transactions(
           akahu_account,
           pending_by_account[akahu_account.account_id.to_s],
