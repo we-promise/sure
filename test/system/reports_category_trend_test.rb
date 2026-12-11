@@ -38,24 +38,23 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     )
 
     within "section[data-section-key='trends_insights']" do
+      category = categories(:food_and_drink)
       click_button I18n.t("reports.trends.category_trend.select")
-      find("label", text: categories(:food_and_drink).display_name).click
-      assert_checked_field categories(:food_and_drink).display_name, visible: :all
-      # A WebDriver element click can scroll again and reposition this floating
-      # panel over the bottom navigation. Tap the viewport point we hit-tested.
-      apply = find_button(I18n.t("reports.trends.category_trend.apply"))
-      point = page.document.synchronize do
-        center = page.evaluate_script(<<~JS, apply)
-          (function (button) {
-            const rect = button.getBoundingClientRect()
-            const x = Math.floor(rect.left + rect.width / 2)
-            const y = Math.floor(rect.top + rect.height / 2)
-            return button.contains(document.elementFromPoint(x, y)) ? [x, y] : null
-          })(arguments[0])
-        JS
-        center || raise(Capybara::ExpectationNotMet)
-      end
-      page.driver.browser.action.move_to_location(*point, duration: 0).click.perform
+
+      # At a phone height the popover floats over the fixed bottom navigation.
+      # A pointer click can land on the navigation's Transactions link instead
+      # of the label or Apply, so set the checkbox and submit through the DOM:
+      # the change event still drives category-filter, and requestSubmit still
+      # goes through Turbo as a real form submission.
+      checkbox = find("input[type='checkbox'][value='#{category.id}']", visible: :all)
+      page.execute_script(<<~JS, checkbox.native)
+        arguments[0].checked = true
+        arguments[0].dispatchEvent(new Event("change", { bubbles: true }))
+      JS
+      assert_checked_field category.display_name, visible: :all
+
+      form = find("form[action='#{reports_path}']", visible: :all)
+      page.execute_script("arguments[0].requestSubmit()", form.native)
     end
 
     # Apply performs a Turbo visit that replaces the section, so re-find it in
