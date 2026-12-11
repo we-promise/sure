@@ -129,6 +129,8 @@ module Assistant
         Function::UpdateRule,
         Function::ApplyRule,
         Function::UpdateTransaction,
+        Function::SplitTransaction,
+        Function::UnsplitTransaction,
         Function::CreateTransaction,
         Function::PreviewDeleteTransaction,
         Function::DeleteTransaction,

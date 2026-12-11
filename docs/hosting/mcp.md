@@ -159,6 +159,7 @@ At the time of writing, `tools/list` includes:
 | `preview_delete_category` / `delete_category` | Delete a category, optionally moving its transactions to a replacement. [Previews first](#deletes-preview-first) |
 | `create_transaction` | Create a transaction on an account the user can write to; retries with the same `external_id` return the existing one |
 | `update_transaction` | Edit a transaction's metadata (name, notes, category, merchant, tags, investment activity label) |
+| `split_transaction` / `unsplit_transaction` | Split a transaction into parts with their own amounts, categories and tags (optionally excluding some, e.g. a flatmate's share), re-split it, or undo the split |
 | `preview_delete_transaction` / `delete_transaction` | Permanently delete a transaction and its ledger entry. [Previews first](#deletes-preview-first) |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |

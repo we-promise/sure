@@ -40,6 +40,12 @@ class PlaidAccount::Processor
     end
 
     def process_account!
+      # Read from Plaid's data alone, before the account row is locked: an
+      # investment's cash balance can wait on security lookups.
+      balance = balance_calculator.balance
+      cash_balance = balance_calculator.cash_balance
+      balance_date = self.balance_date
+
       PlaidAccount.transaction do
         # Find existing account through account_provider or legacy plaid_account_id
         account_provider = AccountProvider.find_by(provider: plaid_account)
@@ -49,6 +55,10 @@ class PlaidAccount::Processor
           # Legacy fallback: find by plaid_account_id if it still exists
           family.accounts.find_by(plaid_account_id: plaid_account.id)
         end
+
+        # Reloaded under a row lock, so a user edit that commits while this
+        # sync runs is seen with its field locks before the enrichment below.
+        account&.lock!
 
         # Initialize new account if not found
         if account.nil?
@@ -83,10 +93,6 @@ class PlaidAccount::Processor
           },
           source: "plaid"
         )
-
-        balance = balance_calculator.balance
-        cash_balance = balance_calculator.cash_balance
-        balance_date = self.balance_date
 
         new_account = account.new_record?
         if new_account

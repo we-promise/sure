@@ -450,6 +450,14 @@ class Sync < ApplicationRecord
     report_hung_lock_release(nil, false, e)
   end
 
+  # Marks this sync for a full sync once it finishes. Returns false when it
+  # is finished or being finalized, so the caller queues a sync of its own:
+  # a write that waited for the finalizer's lock would land on a finished
+  # sync and be lost.
+  def request_full_resync_while_running
+    while_running { update_columns(full_resync_requested: true) }
+  end
+
   protected
     def window_covers?(new_window_start_date, new_window_end_date)
       starts_inside = window_start_date.nil? || (new_window_start_date.present? && new_window_start_date >= window_start_date)
@@ -582,6 +590,15 @@ class Sync < ApplicationRecord
       Rails.logger.info("changing from #{aasm.from_state} to #{aasm.to_state} (event: #{aasm.current_event})")
     end
 
+    # Runs the block while this sync's row is locked, if it is still syncing
+    # and not locked by its finalizer; false otherwise.
+    def while_running
+      Sync.transaction do
+        running = Sync.where(id: id, status: "syncing").lock("FOR UPDATE SKIP LOCKED").pick(:id)
+        running.present? && yield
+      end
+    end
+
     def has_failed_children?
       children.any?(&:failed?)
     end
@@ -592,7 +609,7 @@ class Sync < ApplicationRecord
 
     def perform_post_sync
       Rails.logger.info("Performing post-sync for #{syncable_type} (#{syncable.id})")
-      syncable.perform_post_sync
+      syncable.perform_post_sync(self)
       syncable.broadcast_sync_complete
     rescue => e
       Rails.logger.error("Error performing post-sync for #{syncable_type} (#{syncable.id}): #{e.message}")
@@ -609,13 +626,11 @@ class Sync < ApplicationRecord
       # loaded its own row.
       return unless Sync.where(id: id).pick(:full_resync_requested)
 
-      # Another partial sync can already be running. Mark it instead of
-      # reusing it through sync_later, which cannot widen a running window.
-      if (running = syncable.syncs.visible.where(status: "syncing").first)
-        running.update!(full_resync_requested: true)
-      else
-        syncable.sync_later
-      end
+      # Another partial sync can already be running. Mark it even when its
+      # window covers the request; one being finalized is skipped (SKIP
+      # LOCKED) and a new sync is queued.
+      running = syncable.syncs.visible.where(status: "syncing").first
+      syncable.sync_later unless running&.request_full_resync_while_running
 
       update_column(:full_resync_requested, false)
     rescue => e

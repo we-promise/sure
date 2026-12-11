@@ -40,6 +40,167 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not_includes pairs, [ beyond.entryable_id, outflow.entryable_id ], "five days apart is outside a four-day window"
   end
 
+  # A sync from a date on changed nothing earlier, so only pairs with a leg on
+  # or after that date are matched; the other leg may lie up to the date
+  # window before it.
+  test "matching from a date skips older pairs and reaches back by the date window" do
+    on_or_after = Date.new(2026, 3, 10)
+    old_outflow = create_transaction(date: Date.new(2026, 2, 1), account: @depository, amount: 210)
+    old_inflow = create_transaction(date: Date.new(2026, 2, 2), account: @credit_card, amount: -210)
+    new_outflow = create_transaction(date: Date.new(2026, 3, 11), account: @depository, amount: 320)
+    early_inflow = create_transaction(date: Date.new(2026, 3, 7), account: @credit_card, amount: -320)
+    # Both legs inside the reach-back days, neither on or after the date.
+    band_inflow = create_transaction(date: Date.new(2026, 3, 8), account: @depository, amount: -150)
+    band_outflow = create_transaction(date: Date.new(2026, 3, 7), account: @other_asset, amount: 150)
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: on_or_after)
+
+    assert Transfer.exists?(inflow_transaction_id: early_inflow.entryable_id, outflow_transaction_id: new_outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: band_inflow.entryable_id), "a pair with no leg on or after the date is left alone"
+    assert_not Transfer.exists?(inflow_transaction_id: old_inflow.entryable_id), "a pair before the window is left to a full match"
+
+    @family.auto_match_transfers!(account: @depository)
+
+    assert Transfer.exists?(inflow_transaction_id: old_inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id)
+    assert Transfer.exists?(inflow_transaction_id: band_inflow.entryable_id, outflow_transaction_id: band_outflow.entryable_id)
+  end
+
+  # A full match pairs the outflow with the exact inflow before the date; a
+  # match from the date leaves that pair out, but must not hand the outflow to
+  # a cross-currency inflow on the date instead.
+  test "matching from a date does not take a leg an older exact pair would get" do
+    load_exchange_prices
+    link_account!(@depository)
+    link_account!(@credit_card)
+    outflow = create_transaction(date: 3.days.ago.to_date, account: @depository, amount: 500)
+    exact_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500)
+    fx_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -695, currency: "CAD")
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+    end
+
+    @family.auto_match_transfers!(account: @depository)
+
+    assert Transfer.exists?(inflow_transaction_id: exact_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id)
+  end
+
+  # The newer outflow takes the exact inflow first, so a full match could not
+  # pair that inflow with the older outflow either; the older outflow is free
+  # for the cross-currency inflow.
+  test "matching from a date takes a cross-currency pair once the older exact pair lost its other leg" do
+    load_exchange_prices
+    link_account!(@depository)
+    link_account!(@credit_card)
+    old_outflow = create_transaction(date: 3.days.ago.to_date, account: @depository, amount: 500)
+    exact_inflow = create_transaction(date: 1.day.ago.to_date, account: @credit_card, amount: -500)
+    new_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
+    fx_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -695, currency: "CAD")
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+
+    assert Transfer.exists?(inflow_transaction_id: exact_inflow.entryable_id, outflow_transaction_id: new_outflow.entryable_id)
+    assert Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id)
+  end
+
+  # A chain of equal amounts: the older outflow's closest inflow sits two
+  # steps from the window. A full match pairs the older outflow with it, so
+  # the closer inflow is left to the new outflow; a match from the date must
+  # follow the chain that far to do the same.
+  test "matching from a date follows a chain of shared legs like a full match" do
+    on_or_after = 6.days.ago.to_date
+    new_outflow = create_transaction(date: on_or_after, account: @depository, amount: 500)
+    close_inflow = create_transaction(date: on_or_after - 3, account: @credit_card, amount: -500)
+    far_inflow = create_transaction(date: on_or_after + 4, account: @credit_card, amount: -500)
+    old_outflow = create_transaction(date: on_or_after - 5, account: @depository, amount: 500)
+    old_inflow = create_transaction(date: on_or_after - 5, account: @credit_card, amount: -500)
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: on_or_after)
+
+    assert Transfer.exists?(inflow_transaction_id: close_inflow.entryable_id, outflow_transaction_id: new_outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: far_inflow.entryable_id)
+    assert_not Transfer.exists?(outflow_transaction_id: old_outflow.entryable_id), "the older pair is left to a full match"
+
+    @family.auto_match_transfers!(account: @depository)
+
+    assert Transfer.exists?(inflow_transaction_id: old_inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: far_inflow.entryable_id)
+  end
+
+  test "matching from a date matches in full when a chain is too long to follow" do
+    on_or_after = 6.days.ago.to_date
+    new_outflow = create_transaction(date: on_or_after, account: @depository, amount: 500)
+    close_inflow = create_transaction(date: on_or_after - 3, account: @credit_card, amount: -500)
+    old_outflow = create_transaction(date: on_or_after - 5, account: @depository, amount: 500)
+    old_inflow = create_transaction(date: on_or_after - 5, account: @credit_card, amount: -500)
+
+    with_window_max_steps(1) do
+      @family.auto_match_transfers!(account: @depository, on_or_after: on_or_after)
+    end
+
+    assert Transfer.exists?(inflow_transaction_id: close_inflow.entryable_id, outflow_transaction_id: new_outflow.entryable_id)
+    assert Transfer.exists?(inflow_transaction_id: old_inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id), "the full match also takes the older pair"
+  end
+
+  # Two inflows tie on rank and distance; both runs pick the same one, so a
+  # match from a date agrees with a full match.
+  test "a windowed and a full match break a tie the same way" do
+    outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflows = Array.new(2) { create_transaction(date: 1.day.ago.to_date, account: @credit_card, amount: -500) }
+    first_inflow_id = inflows.map(&:entryable_id).min
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+    windowed = Transfer.find_by!(outflow_transaction_id: outflow.entryable_id).inflow_transaction_id
+    Transfer.where(outflow_transaction_id: outflow.entryable_id).delete_all
+    @family.auto_match_transfers!(account: @depository)
+    full = Transfer.find_by!(outflow_transaction_id: outflow.entryable_id).inflow_transaction_id
+
+    assert_equal first_inflow_id, windowed
+    assert_equal first_inflow_id, full
+  end
+
+  # A full match pairs the inflow with the closer older outflow first, so a
+  # match from a date must not pair it with the newer outflow instead.
+  test "matching from a date leaves a leg to a closer exact pair before the date" do
+    old_outflow = create_transaction(date: 3.days.ago.to_date, account: @depository, amount: 500)
+    inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500)
+    new_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+    end
+
+    @family.auto_match_transfers!(account: @depository)
+
+    assert Transfer.exists?(inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id)
+    assert_not Transfer.exists?(outflow_transaction_id: new_outflow.entryable_id)
+  end
+
+  test "matching from a date still takes a cross-currency pair no older exact pair competes for" do
+    load_exchange_prices
+    link_account!(@depository)
+    link_account!(@credit_card)
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    fx_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -695, currency: "CAD")
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+
+    assert Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+  end
+
+  test "matching from a date narrows the candidates for given transactions too" do
+    outflow = create_transaction(date: Date.new(2026, 3, 10), account: @depository, amount: 432.10)
+    early_inflow = create_transaction(date: Date.new(2026, 3, 6), account: @credit_card, amount: -432.10)
+    late_inflow = create_transaction(date: Date.new(2026, 3, 14), account: @other_asset, amount: -432.10)
+
+    pairs = @family.transfer_match_candidates(date_window: 4, transaction_ids: [ outflow.entryable_id ], on_or_after: Date.new(2026, 3, 12))
+      .map { |candidate| [ candidate.inflow_transaction_id, candidate.outflow_transaction_id ] }
+
+    assert_includes pairs, [ late_inflow.entryable_id, outflow.entryable_id ]
+    assert_not_includes pairs, [ early_inflow.entryable_id, outflow.entryable_id ]
+  end
+
   test "auto-matched transfers wait for confirmation before changing transaction kinds" do
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     inflow_entry = create_transaction(date: Date.current, account: accounts(:investment), amount: -500)
@@ -700,6 +861,16 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     real_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -400, currency: "GBP")
 
     @family.auto_match_transfers!
+
+    assert_not Transfer.exists?(guess.id)
+    assert Transfer.exists?(inflow_transaction_id: real_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+  end
+
+  test "matching from a date displaces a pending guess on the window's legs" do
+    outflow, guess = pending_cross_currency_guess
+    real_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -400, currency: "GBP")
+
+    @family.auto_match_transfers!(account: @credit_card, on_or_after: Date.current)
 
     assert_not Transfer.exists?(guess.id)
     assert Transfer.exists?(inflow_transaction_id: real_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
@@ -1766,6 +1937,16 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
       guess = Transfer.find_by!(inflow_transaction_id: coincidental_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
       assert guess.pending?
       [ outflow, guess ]
+    end
+
+    def with_window_max_steps(steps)
+      original = Family::AutoTransferMatchable::AUTO_MATCH_WINDOW_MAX_STEPS
+      Family::AutoTransferMatchable.send(:remove_const, :AUTO_MATCH_WINDOW_MAX_STEPS)
+      Family::AutoTransferMatchable.const_set(:AUTO_MATCH_WINDOW_MAX_STEPS, steps)
+      yield
+    ensure
+      Family::AutoTransferMatchable.send(:remove_const, :AUTO_MATCH_WINDOW_MAX_STEPS)
+      Family::AutoTransferMatchable.const_set(:AUTO_MATCH_WINDOW_MAX_STEPS, original)
     end
 
     # Whether the automatic path's candidate query offers this exact pair.
