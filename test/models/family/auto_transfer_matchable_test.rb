@@ -1512,6 +1512,65 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_equal confirmed_outflow.entryable_id, transfer.outflow_transaction_id
   end
 
+  test "an iban-confirmed match replaces a pending guess made on amount and date alone" do
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    guessed_inflow = create_transaction(date: 1.day.ago.to_date, account: @other_asset, amount: -500)
+    @family.auto_match_transfers!
+    guess = Transfer.find_by!(inflow_transaction_id: guessed_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert guess.pending?
+
+    # The destination synced later, and the outflow's counterparty IBAN is its own.
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
+    iban_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    @family.auto_match_transfers!
+
+    assert_not Transfer.exists?(guess.id)
+    assert_equal iban_inflow.entryable_id, Transfer.find_by!(outflow_transaction_id: outflow.entryable_id).inflow_transaction_id
+    assert_not RejectedTransfer.exists?(inflow_transaction_id: guessed_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id),
+      "the user never judged the guess"
+  end
+
+  test "an iban-confirmed match does not replace a confirmed transfer or an iban-confirmed guess" do
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @other_asset.update!(account_identifier: "GB82WEST12345698765432") # pipelock:ignore IBAN
+
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "5432", counterparty_own_account: @other_asset)
+    guessed_inflow = create_transaction(date: 1.day.ago.to_date, account: @other_asset, amount: -500)
+    @family.auto_match_transfers!
+    guess = Transfer.find_by!(inflow_transaction_id: guessed_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+
+    # A later rematch points the outflow elsewhere; the earlier guess was
+    # IBAN-confirmed when it was made, but no longer is, so only a confirmed
+    # transfer keeps the leg.
+    guess.confirm!
+    outflow.transaction.update!(counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
+    create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!
+    end
+    assert Transfer.exists?(guess.id)
+  end
+
+  test "a pending guess on an account the outflow's iban names is not replaced" do
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
+    first_inflow = create_transaction(date: 1.day.ago.to_date, account: @credit_card, amount: -500)
+    @family.auto_match_transfers!
+    guess = Transfer.find_by!(inflow_transaction_id: first_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+
+    create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!
+    end
+    assert Transfer.exists?(guess.id)
+  end
+
   test "prefers the iban-confirmed destination when one outflow fits two inflows" do
     @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
