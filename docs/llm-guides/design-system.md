@@ -10,7 +10,8 @@ and existing [`DS::*` components](../../app/components/DS/) before building UI.
   dialog or input shape.
 - For a setting row (label, optional hint, and a switch, button or link on the
   right), use [`DS::SettingRow`](../../app/components/DS/setting_row.rb) and pass
-  the control as its block. Give a switch `"aria-labelledby": row.label_id`.
+  the control as its block. Give a switch `"aria-labelledby": row.label_id` and,
+  when the row has a hint, `"aria-describedby": row.hint_id`.
 - If a diff contains the same hand-built shape at least twice and no DS equivalent
   exists, propose a new DS primitive before introducing the second copy.
 - Use the `icon` helper from [`ApplicationHelper`](../../app/helpers/application_helper.rb),

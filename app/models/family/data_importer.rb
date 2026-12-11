@@ -1461,6 +1461,8 @@ class Family::DataImporter
         next unless new_account_id
 
         account = @family.accounts.find(new_account_id)
+        next invalid_record!("BondPosition", "account_id", data["account_id"]) unless account.supports_bond_positions?
+
         purchase = imported_bond_transaction(data["purchase_transaction_id"], account, required: true)
         unless purchase
           # A blank id was already reported by mapped_id.

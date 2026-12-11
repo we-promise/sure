@@ -12,7 +12,7 @@
             hint: t("investments.form.auto_buy_new_bond_issues_hint"),
             class: "py-2"
           ) do |row| %>
-        <%= investment_form.toggle :auto_buy_new_bond_issues, "aria-labelledby": row.label_id %>
+        <%= investment_form.toggle :auto_buy_new_bond_issues, "aria-labelledby": row.label_id, "aria-describedby": row.hint_id %>
       <% end %>
     <% end %>
   <% end %>

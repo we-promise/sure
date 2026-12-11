@@ -580,6 +580,37 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_equal "manual", position.current_inflation_source(on: Date.new(2025, 3, 31))
   end
 
+  test "values from cached accrual periods match a fresh calculation on every day" do
+    positions = [
+      @account.bond_positions.build(
+        purchased_on: Date.new(2022, 3, 31), amount: 1000, subtype: "inflation_linked",
+        first_period_rate: 4.0, inflation_margin: 2.0, inflation_rate_assumption: 3.0, cpi_lag_months: 2,
+        units: 10, nominal_per_unit: 100, issue_date: Date.new(2022, 3, 31), term_months: 48,
+        rate_type: "variable", coupon_frequency: "monthly"
+      ),
+      @account.bond_positions.build(
+        purchased_on: Date.new(2022, 1, 31), amount: 2000, subtype: "other_bond", term_months: 36,
+        interest_rate: 4.25, rate_type: "fixed", coupon_frequency: "semi_annual"
+      )
+    ]
+
+    positions.each do |position|
+      position.valid?
+      dates = (position.purchased_on - 3.days..position.maturity_date + 3.days).to_a
+      expected = dates.index_with { |date| BondPosition.new(position.attributes).estimated_current_value(on: date) }
+
+      dates.each { |date| assert_equal expected[date], position.estimated_current_value(on: date), "ascending, #{date}" }
+      dates.shuffle(random: Random.new(1)).first(60).each do |date|
+        assert_equal expected[date], position.estimated_current_value(on: date), "shuffled, #{date}"
+      end
+
+      later = dates[dates.size / 2]
+      position.amount = position.amount + 500
+      position.units = position.units + 5 if position.units
+      assert_equal BondPosition.new(position.attributes).estimated_current_value(on: later), position.estimated_current_value(on: later)
+    end
+  end
+
   test "keeps the manual inflation-linked rate stable within the same annual reset period" do
     position = @account.bond_positions.build(
       purchased_on: Date.new(2024, 1, 15),

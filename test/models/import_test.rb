@@ -34,6 +34,31 @@ class ImportTest < ActiveSupport::TestCase
     assert_not Entry.exists?(settlement.id)
   end
 
+  test "reverting a settlement whose bond came from another import fails and keeps everything" do
+    account = accounts(:investment)
+    position = account.bond_positions.build(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other",
+      term_months: 12,
+      interest_rate: 5,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.save_with_purchase_entry!
+    settlement = account.entries.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").sole
+    settlement_import = imports(:trade)
+    settlement.update_column(:import_id, settlement_import.id)
+
+    settlement_import.revert
+
+    assert settlement_import.reload.revert_failed?
+    assert_equal I18n.t("activerecord.errors.models.entry.attributes.base.settled_bond_position"), settlement_import.error
+    assert Entry.exists?(settlement.id)
+    assert BondPosition.exists?(position.id)
+  end
+
   test "publish_later releases the claim when enqueueing raises" do
     import = imports(:transaction)
     import.stubs(:publishable?).returns(true)

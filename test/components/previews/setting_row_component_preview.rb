@@ -9,7 +9,7 @@ class SettingRowComponentPreview < ViewComponent::Preview
       label: "Settle automatically at maturity",
       hint: "Pays the bond's value into the account's cash on its maturity date."
     ) do |row|
-      row.render DS::Toggle.new(id: "setting_row_preview", name: "setting_row_preview", checked: checked, "aria-labelledby": row.label_id)
+      row.render DS::Toggle.new(id: "setting_row_preview", name: "setting_row_preview", checked: checked, "aria-labelledby": row.label_id, "aria-describedby": row.hint_id)
     end
   end
 

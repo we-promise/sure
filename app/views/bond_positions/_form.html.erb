@@ -170,7 +170,7 @@
               label: t("bond_positions.form.auto_close_on_maturity"),
               hint: t("bond_positions.form.auto_close_on_maturity_hint")
             ) do |row| %>
-          <%= form.toggle :auto_close_on_maturity, "aria-labelledby": row.label_id %>
+          <%= form.toggle :auto_close_on_maturity, "aria-labelledby": row.label_id, "aria-describedby": row.hint_id %>
         <% end %>
 
         <% if bond_position.account_tax_sheltered? %>

@@ -3,7 +3,7 @@ require "test_helper"
 class DS::SettingRowTest < ViewComponent::TestCase
   test "renders the label, hint and the caller's switch" do
     render_inline(DS::SettingRow.new(label: "Settle at maturity", hint: "Pays the bond out when it matures")) do |row|
-      "<input type='checkbox' role='switch' aria-labelledby='#{row.label_id}'>".html_safe
+      "<input type='checkbox' role='switch' aria-labelledby='#{row.label_id}' aria-describedby='#{row.hint_id}'>".html_safe
     end
 
     assert_selector "div.flex.justify-between p.text-sm.text-primary", text: "Settle at maturity"
@@ -11,12 +11,17 @@ class DS::SettingRowTest < ViewComponent::TestCase
     label_id = page.find("p.text-primary")[:id]
     assert label_id.present?
     assert_selector "input[role=switch][aria-labelledby='#{label_id}']"
+    hint_id = page.find("p.text-xs")[:id]
+    assert hint_id.present?
+    assert_selector "input[role=switch][aria-describedby='#{hint_id}']"
   end
 
   test "omits the hint when none is given" do
-    render_inline(DS::SettingRow.new(label: "Auto-buy")) { "" }
+    row = DS::SettingRow.new(label: "Auto-buy")
+    render_inline(row) { "" }
 
     assert_selector "p", count: 1
+    assert_nil row.hint_id
   end
 
   test "takes a link or button as its control" do

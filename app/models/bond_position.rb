@@ -265,13 +265,16 @@ class BondPosition < ApplicationRecord
     period_end = [ on, maturity_date ].compact.min
     return principal if period_end.blank? || period_end <= purchased_on
 
-    value = principal
-    unpaid_coupon_accrual = 0.to_d
-    cursor = purchased_on
     issue_base = anniversary_issue_base
     accrual_months = accrual_period_months
-    accrual_idx = accrual_periods_elapsed(cursor:, issue_base:)
-    anniversary_idx = anniversary_periods_elapsed(cursor:, issue_base:)
+    checkpoints = accrual_checkpoints(principal, issue_base)
+    # Resume from the last full accrual period ending on or before period_end.
+    # The loop's state at a period boundary does not depend on `on`, so a
+    # balance sync valuing the bond for each day does not replay every period
+    # from the purchase date.
+    start = checkpoints[(checkpoints.bsearch_index { |checkpoint| checkpoint[:cursor] > period_end } || checkpoints.size) - 1]
+    cursor, value, unpaid_coupon_accrual, accrual_idx, anniversary_idx =
+      start.values_at(:cursor, :value, :unpaid_coupon_accrual, :accrual_idx, :anniversary_idx)
 
     while cursor < period_end
       # Advance the period indices forward from where we left off rather than
@@ -304,6 +307,9 @@ class BondPosition < ApplicationRecord
       end
 
       cursor = next_cursor
+      if cursor == next_accrual_boundary && cursor > checkpoints.last[:cursor]
+        checkpoints << { cursor:, value:, unpaid_coupon_accrual:, accrual_idx:, anniversary_idx: }
+      end
     end
 
     value + unpaid_coupon_accrual
@@ -758,6 +764,22 @@ class BondPosition < ApplicationRecord
         reference_on: nil,
         indicator_id: nil
       }
+    end
+
+    # Accrual state at each full period boundary reached so far, starting at
+    # the purchase date. Rebuilt whenever an attribute changes.
+    def accrual_checkpoints(principal, issue_base)
+      key = attributes.hash
+      return @accrual_checkpoints if @accrual_checkpoints_key == key
+
+      @accrual_checkpoints_key = key
+      @accrual_checkpoints = [ {
+        cursor: purchased_on,
+        value: principal,
+        unpaid_coupon_accrual: 0.to_d,
+        accrual_idx: accrual_periods_elapsed(cursor: purchased_on, issue_base:),
+        anniversary_idx: anniversary_periods_elapsed(cursor: purchased_on, issue_base:)
+      } ]
     end
 
     def normalize_legacy_subtype

@@ -448,7 +448,12 @@ class Import < ApplicationRecord
       bond_settlement_entries(bond_position_ids).destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.
-      entries.where(parent_entry_id: nil).destroy_all
+      # A settlement whose bond came from another import is kept by its
+      # before_destroy guard; fail the revert rather than report it done.
+      kept = entries.where(parent_entry_id: nil).destroy_all.reject(&:destroyed?)
+      if kept.any?
+        raise ActiveRecord::RecordNotDestroyed.new(kept.first.errors.full_messages.to_sentence, kept.first)
+      end
       revert_derived_state!
     end
 
