@@ -776,7 +776,8 @@ RSpec.configure do |config|
             required: %w[id name],
             properties: {
               id: { type: :string, format: :uuid },
-              name: { type: :string }
+              name: { type: :string },
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Merchant logo URL, or null when absent. Uploaded logos use GET /api/v1/merchants/{id}/logo with normal API read authentication and a blob-checksum version query. Third-party URLs require no Sure credentials. Brandfetch URLs use the current instance settings.' }
             }
           },
           MerchantDetail: {
@@ -785,6 +786,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :string, format: :uuid },
               name: { type: :string },
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Merchant logo URL, or null when absent. Uploaded logos use GET /api/v1/merchants/{id}/logo with normal API read authentication and a blob-checksum version query. Third-party URLs require no Sure credentials. Brandfetch URLs use the current instance settings.' },
               type: { type: :string, enum: %w[FamilyMerchant ProviderMerchant] },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
@@ -1573,11 +1575,17 @@ RSpec.configure do |config|
           },
           ProviderConnectionAccounts: {
             type: :object,
-            required: %w[total_count linked_count unlinked_count],
+            required: %w[total_count linked_count unlinked_count linked_account_ids],
             properties: {
               total_count: { type: :integer, minimum: 0 },
               linked_count: { type: :integer, minimum: 0 },
-              unlinked_count: { type: :integer, minimum: 0 }
+              unlinked_count: { type: :integer, minimum: 0 },
+              linked_account_ids: {
+                type: :array,
+                items: { type: :string, format: :uuid },
+                uniqueItems: true,
+                description: "Linked account IDs accessible to the authenticated user. Counts remain connection-wide and may exceed the number of visible IDs."
+              }
             }
           },
           ProviderConnectionSyncLatest: {
