@@ -39,8 +39,8 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
   end
 
   # With nothing to spend in retirement every year would last, so the page
-  # shows no answer, and says spending is one of the things to check.
-  test "a plan with no retirement spending shows no answer" do
+  # asks for spending, with the way to add it, rather than show an answer.
+  test "a plan with no retirement spending asks for it, with a link to add a stream" do
     IncomeStatement.any_instance.stubs(:median_expense).returns(BigDecimal("0"))
     plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
 
@@ -48,14 +48,46 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
       plan.update!(mode: mode)
       get retirement_plan_url
 
-      assert_select "[data-planner-needs='years']", { text: /spending to fund in retirement/ }, mode
+      assert_select "[data-planner-needs='retirement_spending'] a[href='#{new_retirement_plan_stream_path}']", { count: 1 }, mode
+      assert_select "[data-planner-needs='retirement_spending'] a[href='#{edit_retirement_plan_path}']", { count: 0 }, mode
       assert_select "[data-planner-outcome]", { count: 0 }, mode
       assert_select "#retirement-planner-table", { count: 0 }, mode
     end
 
+    plan.update!(mode: "traditional")
+    plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 10_000, end_year: 2030, source: "manual")
+    get retirement_plan_url
+    assert_select "[data-planner-needs='retirement_spending']", { count: 1 }, "spending that stops before retiring in 2045"
+
     plan.streams.create!(kind: "expense", name: "Living", annual_amount: 10_000, source: "manual")
     get retirement_plan_url
     assert_select "[data-planner-needs]", count: 0
+  end
+
+  # Settings that leave no years to plan are the first thing to fix, so they
+  # are what the page asks about, with or without spending.
+  test "a plan with no years to plan asks about the years before the spending" do
+    RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 60, retirement_date: Date.new(2045, 1, 1))
+
+    get retirement_plan_url
+
+    assert_select "[data-planner-needs='years']"
+    assert_select "[data-planner-needs='retirement_spending']", count: 0
+  end
+
+  # Spending left out for want of an exchange rate is there, just not yet
+  # counted: the page says it waits on the rate, beside the warning, rather
+  # than ask the user to add spending they already have.
+  test "spending with no exchange rate waits for the rate rather than asking for spending" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+    plan.streams.create!(kind: "expense", name: "Rent abroad", annual_amount: 10_000, currency: "EUR", source: "manual")
+
+    get retirement_plan_url
+
+    assert_select "[data-planner-needs='spending_unconverted']"
+    assert_select "[data-planner-needs='retirement_spending']", count: 0
+    assert_select "[data-unconverted='streams']"
   end
 
   test "a traditional plan shows a row for every year to the end age, and whether the money lasts" do
