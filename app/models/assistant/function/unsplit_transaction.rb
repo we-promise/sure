@@ -3,6 +3,8 @@
 class Assistant::Function::UnsplitTransaction < Assistant::Function
   include Assistant::Function::SplitSupport
 
+  annotate :destructive, idempotent: true
+
   class << self
     def name
       "unsplit_transaction"

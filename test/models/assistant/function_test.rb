@@ -98,7 +98,7 @@ class Assistant::FunctionTest < ActiveSupport::TestCase
 
     # get_budget bootstraps a month that has no budget yet.
     additive = %w[import_bank_statement upload_account_statement record_bill_payment get_budget]
-    destructive = %w[record_valuation match_transfer review_transfer unmatch_transfer apply_rule set_opening_balance prepare_trade_import suggest_security_classification]
+    destructive = %w[record_valuation match_transfer review_transfer unmatch_transfer apply_rule set_opening_balance prepare_trade_import suggest_security_classification split_transaction unsplit_transaction]
 
     function_classes.each do |function_class|
       name = function_class.name
@@ -137,6 +137,15 @@ class Assistant::FunctionTest < ActiveSupport::TestCase
         function_class.new(user).annotations)
     end
     assert_nil @function.annotations
+  end
+
+  test "a re-split is destructive and not idempotent; an unsplit is both" do
+    user = users(:family_admin)
+
+    assert_equal({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      Assistant::Function::SplitTransaction.new(user).annotations)
+    assert_equal({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      Assistant::Function::UnsplitTransaction.new(user).annotations)
   end
 
   test "each delete has a registered read-only preview tool and requires its preview_token" do
