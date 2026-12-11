@@ -76,8 +76,9 @@ class Property::AvmImport
 
       result = account.set_current_balance(data.valuation)
       raise Error.new(result.error) unless result.success?
-      account.property.name_avm_valuation!
-      backfill_valuation_history!(account, data.history)
+      valued_on = account.entries.valuations.maximum(:date)
+      account.property.name_avm_valuation!(valued_on)
+      backfill_valuation_history!(account, data.history, before: valued_on)
 
       account.activate!
     end
@@ -108,11 +109,13 @@ class Property::AvmImport
     # set_current_balance schedules runs after commit, so it covers them.
     # They are tagged as provider history so they never count as the
     # purchase value (Property#first_valuation_entry).
-    def backfill_valuation_history!(account, history)
+    # `before` is the current valuation's date, so a run that crosses
+    # midnight cannot overwrite it with a history point.
+    def backfill_valuation_history!(account, history, before:)
       reconciliations = Account::ReconciliationManager.new(account)
 
       history.to_a.each do |date, value|
-        next unless date < Date.current
+        next unless date < before
 
         result = reconciliations.reconcile_balance(balance: value, date: date)
         raise HistoryImportError.new(result.error_message, date: date) unless result.success?

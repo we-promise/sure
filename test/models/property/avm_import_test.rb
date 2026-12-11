@@ -38,6 +38,27 @@ class Property::AvmImportTest < ActiveSupport::TestCase
     assert_equal 780_000, account.property.reload.purchase_price.amount
   end
 
+  test "a history point on the current valuation's date is skipped even when the import crosses midnight" do
+    valued_on = Date.new(2026, 12, 10)
+    travel_to valued_on.end_of_day - 1.second
+    test_case = self
+    @import.singleton_class.prepend(Module.new do
+      define_method(:backfill_valuation_history!) do |*args, **options|
+        test_case.travel 2.seconds
+        super(*args, **options)
+      end
+    end)
+
+    account = @import.create_account(valuation_with_history([ [ valued_on.prev_month, 1_090_000.to_d ], [ valued_on, 1_000_000.to_d ] ]))
+
+    assert_equal valued_on.next_day, Date.current
+    current = account.entries.valuations.find_by!(date: valued_on)
+    assert_equal 1_104_700, current.amount
+    assert_nil current.source
+    assert_equal 1_104_700, account.property.purchase_price.amount
+    assert_equal [ valued_on.prev_month ], account.entries.where(source: Property::AVM_HISTORY_SOURCE).pluck(:date)
+  end
+
   test "a failed history import creates nothing and is logged for support" do
     failing_date = 2.years.ago.to_date
 
