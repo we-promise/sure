@@ -25,6 +25,13 @@ id:
         family_id: "%{moniker}"
         name: Nama
         subtype: Subtipe
+        logo: "Logo"
+      depository:
+        subtype: "Jenis rekening"
+      investment:
+        subtype: "Jenis investasi"
+      loan:
+        subtype: "Jenis pinjaman"
     models:
       account: Rekening
       account/credit: Kartu Kredit
@@ -35,3 +42,12 @@ id:
       account/other_liability: Liabilitas Lainnya
       account/property: Properti
       account/vehicle: Kendaraan
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: "harus berupa gambar PNG, JPEG, GIF, WebP, atau ICO"
+              too_large: "harus lebih kecil dari %{max_size} MB"
+            base:
+              cost_tag_other_family: "Tag biaya harus berasal dari tag milik Anda sendiri"

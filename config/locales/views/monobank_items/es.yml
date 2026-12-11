@@ -124,6 +124,7 @@ es:
       deletion_in_progress: Eliminación en curso
       syncing: Sincronizando
       error: Error
+      status: Sincronizado hace %{timestamp}
       status_with_summary: Sincronizado hace %{timestamp} · %{summary}
       status_never: Nunca sincronizado
       delete: Eliminar

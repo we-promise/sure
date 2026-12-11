@@ -7,6 +7,7 @@ class Import::Row < ApplicationRecord
   validate :date_valid
   validate :required_columns
   validate :currency_is_valid
+  validate :trade_activity_valid, if: -> { import.is_a?(TradeImport) }
 
   scope :ordered, -> { order(:source_row_number, :id) }
 
@@ -19,6 +20,8 @@ class Import::Row < ApplicationRecord
   end
 
   def date_iso
+    raise Import::InvalidRowDataError, Import.blank_date_error_message if date.blank?
+
     Date.strptime(date, import.date_format).iso8601
   end
 
@@ -126,10 +129,30 @@ class Import::Row < ApplicationRecord
       end
     end
 
+    def trade_activity_valid
+      return if entity_type.blank?
+
+      unless TradeImport::ACCEPTED_LABELS.include?(entity_type.strip.downcase)
+        errors.add(:entity_type, :unsupported_trade_activity)
+        return
+      end
+
+      if TradeImport.amount_label_for(entity_type) && amount.blank?
+        errors.add(:amount, :required_for_trade_activity)
+      end
+    end
+
     def required_columns
       import.required_column_keys.each do |required_key|
+        next if required_key.in?(%i[qty price]) && income_trade_row?
+
         errors.add(required_key, "is required") if self[required_key].blank?
       end
+    end
+
+    # Income and fee rows import with no quantity or price, so neither is required.
+    def income_trade_row?
+      import.is_a?(TradeImport) && TradeImport.amount_label_for(entity_type).present?
     end
 
     def date_valid

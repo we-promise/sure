@@ -23,6 +23,9 @@ class BinanceItemsController < ApplicationController
     @binance_item.name ||= t(".default_name")
 
     if @binance_item.save
+      # Binance assets are priced by the crypto provider. On a managed
+      # instance the operator chooses the providers, so it is left alone.
+      Onchain::SecurityResolver.enable_price_provider! if self_hosted?
       @binance_item.set_binance_institution_defaults!
       @binance_item.sync_later
 
