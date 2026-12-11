@@ -348,9 +348,9 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_nil @plan.solve(as_of: AS_OF)
   end
 
-  # With no spending in retirement every withdrawal is zero, so any year
-  # lasts: with no assets and no contribution the solver answered this year.
-  # Such a plan has no answer to give until it has spending to fund.
+  # With no spending in retirement every withdrawal is zero and any year
+  # would last, so a plan has no simulation and no solution until it has
+  # spending to fund.
   test "a plan with no retirement spending has no simulation and no retirement year" do
     @plan.update!(end_age: 90, retirement_date: Date.new(2040, 1, 1))
 
@@ -366,17 +366,18 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_nil plan.solve(as_of: AS_OF).retirement_year, "nothing saved and nothing to draw on never lasts"
   end
 
-  # Born 1980 with an end age of 90: the plan runs 2026..2070. Only an
-  # expense the simulation counts in one of those years is spending to fund.
-  test "retirement spending is an expense the simulation counts in a year of the plan" do
+  # Born 1980 with an end age of 90: the plan runs 2026..2070. Retiring in
+  # 2040, only an expense the simulation counts in a year from 2040 to 2070
+  # is spending to fund.
+  test "retirement spending is an expense the simulation counts from the retirement year to the end age" do
     spends = lambda do |**attributes|
       @plan.streams.delete_all
       @plan.streams.create!({ kind: "expense", name: "Spending", annual_amount: 1_000 }.merge(attributes))
-      RetirementPlan.find(@plan.id).retirement_spending?(as_of: AS_OF)
+      RetirementPlan.find(@plan.id).retirement_spending?(as_of: AS_OF, retirement_year: 2040)
     end
 
-    assert spends.call(end_year: 2026), "ends in the reference year"
-    assert_not spends.call(start_year: 2020, end_year: 2025), "ended the year before"
+    assert spends.call(end_year: 2040), "ends in the retirement year"
+    assert_not spends.call(end_year: 2039), "ends the year before retirement"
     assert spends.call(start_year: 2070), "starts in the end-age year"
     assert_not spends.call(start_year: 2071), "starts after the end-age year"
     assert_not spends.call(kind: "income"), "income"
@@ -384,6 +385,22 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
 
     ExchangeRate.stubs(:provider).returns(nil)
     assert_not spends.call(currency: "EUR"), "no rate into the family's currency, so left out of the simulation"
+  end
+
+  # Born 1980 with an end age of 90, and nothing saved or held: spending that
+  # stops after 2030 leaves a retirement from 2031 nothing to fund, which
+  # would last on no money at all. So 2031 has no simulation, and the solver
+  # tries no year after 2030.
+  test "spending that ends before retirement leaves that retirement nothing to plan" do
+    @plan.update!(end_age: 90)
+    @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 10_000, end_year: 2030)
+    plan = RetirementPlan.find(@plan.id)
+
+    assert plan.retirement_spending?(as_of: AS_OF, retirement_year: 2030)
+    assert_not plan.retirement_spending?(as_of: AS_OF, retirement_year: 2031)
+    assert_not_nil plan.simulation(as_of: AS_OF, retirement_year: 2030)
+    assert_nil plan.simulation(as_of: AS_OF, retirement_year: 2031)
+    assert_nil plan.solve(as_of: AS_OF).retirement_year
   end
 
   test "the simulation runs on the plan's own settings, streams and contribution" do
