@@ -50,6 +50,17 @@
 # figure instead: the exact total the lots are settled to after every relief
 # and split. Only the average method can drop its lots, since fifo figures are
 # read from them.
+#
+# An average book that keeps its lots restates them only when they are read.
+# A relief multiplies one running factor instead of every open lot, the open
+# quantity stays the exact figure above, and reading the lots applies the
+# factor to each lot once, rounds it to the stored precision and settles the
+# rounding from the last lot back, so they still add up to exactly the open
+# quantity. The calculators read the lots at the end, at a split and at a
+# user's figure, so a replay of many reliefs over many lots (daily interest
+# credits, each a lot) no longer restates every lot at every sale. Each lot is
+# rounded once rather than at every relief, so its quantity is the pro-rata
+# share to the stored precision.
 class Holding::LotBook
   Lot = Data.define(:source_id, :acquired_on, :qty, :unit_cost)
   # `lot_source_id` and `unit_cost` are nil for the opening lot and for units
@@ -64,6 +75,11 @@ class Holding::LotBook
   # sale, so its precision stays bounded however many trades are replayed.
   COST_SCALE = 18
 
+  # Significant digits of the running relief factor and of a lot's quantity
+  # expressed in it: far past the stored 18 places, so applying the factor
+  # once rounds as an exact pro-rata share would.
+  SCALE_DIGITS = 60
+
   attr_reader :shortfall
 
   def initialize(method: "average", track_lots: true)
@@ -71,6 +87,10 @@ class Holding::LotBook
     raise ArgumentError, "a fifo book reads its figures from its lots" if @fifo && !track_lots
 
     @track_lots = track_lots
+    # The reliefs an average book's lots have yet to take (see
+    # #restate_deferred_lots): each open lot is held at its quantity divided
+    # by it until they are read.
+    @scale = BigDecimal("1")
     @lots = []
     @open_qty = BigDecimal("0")
     @disposals = []
@@ -82,6 +102,7 @@ class Holding::LotBook
 
   def lots
     require_lots!
+    restate_deferred_lots
     @lots
   end
 
@@ -173,8 +194,10 @@ class Holding::LotBook
     # Under fifo every shortfall is queued, so the queue's total is the
     # shortfall; under average nothing is queued.
     @shortfall = @fifo ? scaled_total : Security::Split.scale(@shortfall, ratio)
+    restate_deferred_lots
     target = Security::Split.scale(open_qty, ratio)
-    return @open_qty = target unless @track_lots
+    @open_qty = target
+    return unless @track_lots
 
     rescale_lots(target) do |lot|
       lot.with(
@@ -193,6 +216,7 @@ class Holding::LotBook
   # given; those are covered too.
   def restate(unit_cost, held_qty:, covered_qty: held_qty, &entered)
     require_lots!
+    restate_deferred_lots
     unit_cost = unit_cost.to_d
     held = held_qty.to_d
     uncovered = held - [ covered_qty.to_d, held ].min
@@ -242,6 +266,7 @@ class Holding::LotBook
   # An open lot a trade brought in at a cost nothing here knows.
   def unknown_cost?
     require_lots!
+    restate_deferred_lots
     @lots.any? { |lot| lot.source_id && lot.unit_cost.nil? }
   end
 
@@ -253,6 +278,7 @@ class Holding::LotBook
   # disposal already taken from it stays as recorded, under 10^-12 apart.
   def settle_opening(target, bound:)
     require_lots!
+    restate_deferred_lots
     drift = target.to_d - open_qty
     return if drift.zero? || drift.abs > bound
 
@@ -260,15 +286,19 @@ class Holding::LotBook
     return if index.negative? || (@lots[index].qty + drift) <= 0
 
     @lots[index] = @lots[index].with(qty: @lots[index].qty + drift)
+    @open_qty += drift
   end
 
+  # The average method keeps the open quantity as a figure; fifo adds up its
+  # lots.
   def open_qty
-    @track_lots ? @lots.sum(BigDecimal("0"), &:qty) : @open_qty
+    @fifo ? @lots.sum(BigDecimal("0"), &:qty) : @open_qty
   end
 
   # Every lot booked, open or closed; a closed lot is at qty 0.
   def ledger
     require_lots!
+    restate_deferred_lots
     @closed + @lots
   end
 
@@ -297,10 +327,13 @@ class Holding::LotBook
       filled = [ qty, @shortfall ].min
       @shortfall -= filled
       cover(filled, source_id, unit_cost) if filled.positive?
-      return @open_qty += qty - filled unless @track_lots
+      @open_qty += qty - filled
+      return unless @track_lots
 
       lot = Lot.new(source_id: source_id, acquired_on: acquired_on, qty: qty - filled, unit_cost: unit_cost)
-      lot.qty.positive? ? @lots << lot : @closed << lot
+      return @closed << lot unless lot.qty.positive?
+
+      @lots << (@scale == 1 ? lot : lot.with(qty: lot.qty.div(@scale, SCALE_DIGITS)))
     end
 
     def lot_average_cost
@@ -367,17 +400,34 @@ class Holding::LotBook
       end
     end
 
-    # Pro-rata relief across every open lot; an oversell closes them all and
-    # leaves the excess as a shortfall.
+    # Pro-rata relief across every open lot (the average method); an oversell
+    # closes them all and leaves the excess as a shortfall. The lots take the
+    # relief when they are next read (#restate_deferred_lots).
     def relieve_lots(qty)
       open = open_qty
       @shortfall += qty - open if qty > open
       return if open.zero?
 
       remaining = open - [ qty, open ].min
-      return @open_qty = remaining unless @track_lots
+      @open_qty = remaining
+      return unless @track_lots
 
-      rescale_lots(remaining) { |lot| lot.with(qty: (lot.qty * remaining / open).round(Security::Split::QTY_SCALE)) }
+      if remaining.zero?
+        rescale_lots(remaining)
+        @scale = BigDecimal("1")
+      else
+        @scale = (@scale * remaining).div(open, SCALE_DIGITS)
+      end
+    end
+
+    # Applies the running relief factor to every open lot (see the class
+    # comment), as a relief of each would, and starts the factor again.
+    def restate_deferred_lots
+      return if @scale == 1
+
+      scale = @scale
+      @scale = BigDecimal("1")
+      rescale_lots(@open_qty) { |lot| lot.with(qty: (lot.qty * scale).round(Security::Split::QTY_SCALE)) }
     end
 
     # Restates each lot, then settles whatever rounding is left from the last

@@ -370,6 +370,104 @@ class Holding::LotBookTest < ActiveSupport::TestCase
     end
   end
 
+  # The relief as it was before lots took it only when read: every open lot
+  # restated, rounded and settled at every sale.
+  class EagerLotBook < Holding::LotBook
+    private
+      def relieve_lots(qty)
+        open = open_qty
+        @shortfall += qty - open if qty > open
+        return if open.zero?
+
+        remaining = open - [ qty, open ].min
+        @open_qty = remaining
+        rescale_lots(remaining) { |lot| lot.with(qty: (lot.qty * remaining / open).round(Security::Split::QTY_SCALE)) }
+      end
+  end
+
+  # Random sequences, seeded so a failure replays, with the lots read at
+  # random steps, through a user's figure and an opening settled. The figures
+  # match exactly at every step and the lots add up to exactly the open
+  # quantity. A lot differs from the eager book's only by the rounding the
+  # eager book kept at every relief, so by far less than a stored unit per
+  # relief; a lot open in one book only holds no more than that.
+  test "lots that take their reliefs when read match lots restated at every relief" do
+    random = Random.new(20261212)
+    ratios = [ Rational(2, 1), Rational(1, 3), Rational(3, 2), Rational(1, 7) ]
+    tolerance = BigDecimal("1e-15")
+
+    200.times do |sequence|
+      deferred = Holding::LotBook.new
+      eager = EagerLotBook.new
+      books = [ deferred, eager ]
+
+      40.times do |step|
+        label = "sequence #{sequence}, step #{step}"
+        case random.rand(14)
+        when 0..3
+          price = random.rand(20).zero? ? nil : BigDecimal(random.rand(1..1_000_000)) / 100
+          qty = BigDecimal(random.rand(1..1_000_000)) / 10_000
+          books.each { |book| book.apply(price, qty, source_id: step, acquired_on: step) }
+        when 4
+          qty = BigDecimal(random.rand(1..100_000)) / 1_000
+          books.each { |book| book.add_unknown(qty, source_id: step) }
+        when 5..9
+          held = eager.open_qty
+          qty = if random.rand(4).zero? || held.zero?
+            THIRD * random.rand(1..5)
+          else
+            (held * random.rand(1..120) / 100).round(8).nonzero? || held
+          end
+          books.each { |book| book.apply(nil, -qty) }
+        when 10
+          ratio = ratios[random.rand(ratios.size)]
+          books.each { |book| book.split(ratio) }
+        when 11
+          deferred.lots
+        when 12
+          cost = BigDecimal(random.rand(1..100_000)) / 100
+          books.each { |book| book.restate(cost, held_qty: book.open_qty) }
+        when 13
+          books.each { |book| book.settle_opening(book.open_qty + BigDecimal("1e-15"), bound: Holding::LotBook::OPENING_RESIDUAL_BOUND) }
+        end
+
+        assert_equal eager.open_qty, deferred.open_qty, label
+        assert_equal eager.shortfall, deferred.shortfall, label
+        assert_equal eager.unpriced?, deferred.unpriced?, label
+        if eager.average_cost.nil?
+          assert_nil deferred.average_cost, label
+        else
+          assert_equal eager.average_cost, deferred.average_cost, label
+        end
+      end
+
+      label = "sequence #{sequence}"
+      assert_equal deferred.open_qty, deferred.lots.sum(BigDecimal("0"), &:qty), label
+      assert_equal eager.unknown_cost?, deferred.unknown_cost?, label
+      lots = deferred.lots.index_by(&:source_id)
+      eager_lots = eager.lots.index_by(&:source_id)
+      (lots.keys | eager_lots.keys).each do |source_id|
+        lot, eager_lot = lots[source_id], eager_lots[source_id]
+        assert_operator ((lot&.qty || 0) - (eager_lot&.qty || 0)).abs, :<=, tolerance, "#{label}, lot #{source_id}"
+        assert eager_lot.unit_cost == lot.unit_cost, "#{label}, lot #{source_id}" if lot && eager_lot
+      end
+      assert_equal eager.ledger.map(&:source_id).sort_by(&:to_s), deferred.ledger.map(&:source_id).sort_by(&:to_s), label
+    end
+  end
+
+  # One relief over lots that divide evenly: the same lots as before.
+  test "a relief read at once gives each lot its exact share" do
+    book = Holding::LotBook.new
+    book.apply(BigDecimal("10"), 3, source_id: "a")
+    book.apply(BigDecimal("20"), 1, source_id: "b")
+    book.apply(nil, -2)
+    book.apply(BigDecimal("30"), 2, source_id: "c")
+    book.apply(nil, -2)
+
+    assert_equal [ BigDecimal("0.75"), BigDecimal("0.25"), BigDecimal("1") ], book.lots.map(&:qty)
+    assert_equal 2, book.open_qty
+  end
+
   test "a book without lots refuses to answer from lots" do
     book = Holding::LotBook.new(track_lots: false)
     book.apply(BigDecimal("10"), 10, source_id: "buy")
