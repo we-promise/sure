@@ -1,0 +1,18 @@
+<%# locals: (rule:) %>
+
+<%# One blank picker per kind for the whole form. A condition or action row clones it
+    and renames RULE_PICKER to its own field (see utils/rule_value_picker). Actions and
+    conditions list different merchants, so each side has its own. %>
+<% { "action" => rule.action_executors, "condition" => rule.condition_filters }.each do |side, entries| %>
+  <% entries.select(&:picker).uniq(&:picker).each do |entry| %>
+    <template data-rule-picker-template="<%= side %>-<%= entry.picker %>">
+      <%= fields_for "RULE_PICKER", nil do |picker_form| %>
+        <%= render "rule/value_picker",
+              form: picker_form,
+              rule: rule,
+              picker: entry.picker,
+              records: rule.option_list([ :"#{side}_picker", entry.key ]) { entry.picker_records } %>
+      <% end %>
+    </template>
+  <% end %>
+<% end %>

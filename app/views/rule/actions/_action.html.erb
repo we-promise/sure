@@ -19,13 +19,21 @@
       end
     %>
     <%= tag.div class: class_names(action_value_classes, { "hidden": action.executor.type == "function" }),
-                data: { rule__actions_target: "actionValue" } do %>
+                data: { rule__actions_target: "actionValue", value_name: form.field_name(:value), value_id: form.field_id(:value) } do %>
       <%# Initial rendering based on the action executor type. %>
       <%# Subsequent renders are injected by the Stimulus controller, which uses the templates from below. %>
       <% unless action.executor.type == "split" %>
         <span class="font-medium text-primary uppercase text-xs"><%= t("rules.actions.to_label") %></span>
       <% end %>
-      <% if action.executor.type == "select" %>
+      <% if action.executor.picker %>
+        <%= render "rule/value_picker",
+              form: form,
+              rule: rule,
+              picker: action.executor.picker,
+              records: action.picker_records,
+              selected_id: action.value,
+              fallback_label: action.picker_fallback_label %>
+      <% elsif action.executor.type == "select" %>
         <%= form.select :value, action.options || [], {} %>
       <% elsif action.executor.type == "multi_select" %>
         <%= render DS::TagSelect.new(

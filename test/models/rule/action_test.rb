@@ -20,6 +20,48 @@ class Rule::ActionTest < ActiveSupport::TestCase
     @rule_scope = @account.transactions
   end
 
+  test "category and merchant actions name their picker and list its records" do
+    Current.stubs(:user).returns(users(:family_admin))
+    category_executor = Rule::ActionExecutor::SetTransactionCategory.new(@transaction_rule)
+    merchant_executor = Rule::ActionExecutor::SetTransactionMerchant.new(@transaction_rule)
+
+    assert_equal :category, category_executor.as_json[:picker]
+    assert_includes category_executor.picker_records, @grocery_category
+    assert_equal :merchant, merchant_executor.as_json[:picker]
+    assert_nil Rule::ActionExecutor::SetTransactionName.new(@transaction_rule).as_json[:picker]
+  end
+
+  test "a saved value the picker doesn't list keeps its label from the options" do
+    Current.stubs(:user).returns(users(:family_admin))
+    action = @transaction_rule.actions.build(action_type: "set_transaction_merchant", value: @whole_foods_merchant.id)
+    action.stubs(:picker_records).returns([])
+
+    assert_equal "Whole Foods", action.picker_fallback_label
+  end
+
+  test "a category or merchant action set by a user needs a value" do
+    Current.stubs(:user).returns(users(:family_admin))
+
+    blank_category = @transaction_rule.actions.build(action_type: "set_transaction_category", value: "")
+    assert_not blank_category.valid?
+    assert blank_category.errors.of_kind?(:value, :blank)
+
+    blank_name = @transaction_rule.actions.build(action_type: "set_transaction_name", value: "")
+    blank_name.valid?
+    assert_not blank_name.errors.of_kind?(:value, :blank)
+  end
+
+  test "an older category action saved without a value stays valid until its type changes" do
+    action = @transaction_rule.actions.create!(action_type: "set_transaction_category", value: nil)
+    Current.stubs(:user).returns(users(:family_admin))
+
+    action.value = ""
+    assert action.valid?
+
+    action.action_type = "set_transaction_merchant"
+    assert_not action.valid?
+  end
+
   test "set_transaction_category" do
     # Does not modify transactions that are locked (user edited them)
     @txn1.lock_attr!(:category_id)

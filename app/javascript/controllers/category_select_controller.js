@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
 import { createCategory } from "utils/category_create";
+import { addParentRow, lastOptionInGroup } from "utils/category_options";
 
 export default class extends Controller {
   static targets = [
@@ -281,6 +282,15 @@ export default class extends Controller {
 
       if (newOption) this.selectOption(newOption);
       if (!parentId) this.#addParentOption(category, newOption);
+      // Lets a form with several pickers (the rule editor) list it in each.
+      this.dispatch("created", {
+        detail: {
+          html: category.html,
+          id: String(category.id),
+          name: category.name,
+          parentId: parentId ? String(parentId) : null,
+        },
+      });
 
       this.searchTarget.value = "";
       this.filter();
@@ -307,17 +317,7 @@ export default class extends Controller {
   }
 
   #lastOptionInGroup(parentId) {
-    let node = this.optionTargets.find(
-      (option) => option.dataset.categoryId === String(parentId),
-    );
-    while (
-      node?.nextElementSibling?.querySelector?.(
-        "[data-testid=category-select-subcategory-indicator]",
-      )
-    ) {
-      node = node.nextElementSibling;
-    }
-    return node;
+    return lastOptionInGroup(this.optionTargets, parentId);
   }
 
   // A top-level category created inline can be a parent straight away,
@@ -325,23 +325,14 @@ export default class extends Controller {
   #addParentOption(category, option) {
     if (!this.hasParentOptionTemplateTarget) return;
 
-    const row =
-      this.parentOptionTemplateTarget.content.firstElementChild.cloneNode(true);
-    row.dataset.parentId = String(category.id);
-    row.dataset.parentName = category.name;
-
-    const badge = option?.querySelector("[data-category-select-badge]");
-    const slot = row.querySelector("[data-category-select-parent-badge]");
-    if (badge && slot) slot.replaceWith(badge.cloneNode(true));
-
-    const name = category.name.toLocaleLowerCase();
-    const before = this.parentOptionTargets.find(
-      (existing) =>
-        (existing.dataset.parentName || "").toLocaleLowerCase() > name,
-    );
-    this.parentRowsTarget.insertBefore(
-      row,
-      before || this.parentOptionTemplateTarget,
+    addParentRow(
+      {
+        template: this.parentOptionTemplateTarget,
+        rows: this.parentRowsTarget,
+        parentOptions: this.parentOptionTargets,
+      },
+      category,
+      option,
     );
   }
 

@@ -205,6 +205,7 @@ class RulesTest < ApplicationSystemTestCase
       click_on "Add condition"
       find("[data-rules-target='conditionsList'] input[name$='[value]']").fill_in(with: "Coffee")
       click_on "Add action"
+      within("[data-rules-target='actionsList']") { pick_category(categories(:food_and_drink).name) }
       click_on "Create Rule"
     end
 
@@ -217,7 +218,46 @@ class RulesTest < ApplicationSystemTestCase
     assert_equal "transaction_name", rule.conditions.first.condition_type
     assert_equal "Coffee", rule.conditions.first.value
     assert_equal "set_transaction_category", rule.actions.first.action_type
-    assert rule.actions.first.value.present?
+    assert_equal categories(:food_and_drink).id, rule.actions.first.value
+  end
+
+  test "picks category and merchant in the rule form with the transaction form's searchable pickers" do
+    merchant = @user.family.merchants.create!(name: "Corner Bakery", type: "FamilyMerchant")
+    subcategory = categories(:subcategory)
+
+    visit new_rule_path(resource_type: "transaction")
+
+    within "dialog" do
+      click_on "Add condition"
+      within "[data-rules-target='conditionsList']" do
+        find("select[name$='[condition_type]'] option[value='transaction_category']").select_option
+        pick_category(subcategory.name)
+
+        # Back to a text condition and again to a picker: each field replaces the last.
+        find("select[name$='[condition_type]'] option[value='transaction_name']").select_option
+        assert_no_selector "[data-rule-value-picker]"
+        find("select[name$='[condition_type]'] option[value='transaction_category']").select_option
+        pick_category(subcategory.name)
+      end
+
+      click_on "Add action"
+      within "[data-rules-target='actionsList']" do
+        find("select[name$='[action_type]'] option[value='set_transaction_merchant']").select_option
+        find("[data-rule-value-picker='merchant'] button[data-merchant-select-target='button']").click
+        find("input[data-merchant-select-target='search']").fill_in(with: "bakery")
+        find("[data-merchant-select-target='option'][data-merchant-name='#{merchant.name}']").click
+      end
+
+      click_on "Create Rule"
+    end
+
+    assert_text "Confirm changes"
+
+    rule = Rule.order(:created_at).last
+    condition = rule.conditions.sole
+    assert_equal [ "transaction_category", subcategory.id ], [ condition.condition_type, condition.value ]
+    action = rule.actions.sole
+    assert_equal [ "set_transaction_merchant", merchant.id ], [ action.action_type, action.value ]
   end
 
   test "moves a group with its rules and the rules inside it with the keyboard" do
@@ -393,6 +433,66 @@ class RulesTest < ApplicationSystemTestCase
     assert_operator new_rule.native.rect.x + new_rule.native.rect.width, :<=, viewport_width
   end
 
+  test "a category made in one rule picker can be picked in the others, and is empty resets the picker" do
+    visit new_rule_path(resource_type: "transaction")
+
+    within "dialog" do
+      click_on "Add action"
+      within "[data-rules-target='actionsList']" do
+        find("[data-rule-value-picker='category'] button[data-category-select-target='button']").click
+        find("input[data-category-select-target='search']").fill_in(with: "Coffee shops")
+        find("[data-category-select-target='createForm']").click
+        assert_selector "[data-rule-value-picker='category'] [data-category-select-target='selectionContainer']", text: "Coffee shops"
+      end
+
+      click_on "Add condition"
+      within "[data-rules-target='conditionsList']" do
+        find("select[name$='[condition_type]'] option[value='transaction_category']").select_option
+        pick_category("Coffee shops")
+        assert_equal Category.find_by!(name: "Coffee shops").id, find("[data-rule-value-picker] input[type='hidden']", visible: :all).value
+
+        find("select[name$='[operator]'] option[value='is_null']").select_option
+        find("select[name$='[operator]'] option[value='=']").select_option
+        assert_equal "", find("[data-rule-value-picker] input[type='hidden']", visible: :all).value
+        assert_selector "[data-category-select-target='selectionContainer']", text: I18n.t("transactions.form.category_prompt")
+      end
+    end
+  end
+
+  test "categories made in one rule picker reach new rows unselected, as parents and under their parent" do
+    visit new_rule_path(resource_type: "transaction")
+
+    within "dialog" do
+      click_on "Add condition"
+      within "[data-rules-target='conditionsList']" do
+        find("select[name$='[condition_type]'] option[value='transaction_category']").select_option
+        create_category("Travel")
+        create_category("Coffee", parent: categories(:food_and_drink))
+      end
+
+      # The new action row comes from the form's action template.
+      click_on "Add action"
+      within "[data-rules-target='actionsList']" do
+        picker = find("[data-rule-value-picker='category']")
+        assert_equal "", picker.find("input[type='hidden']", visible: :all).value
+        picker.find("button[data-category-select-target='button']").click
+
+        travel = picker.find("[data-category-select-target='option'][data-category-name='Travel']")
+        assert_equal "false", travel["aria-selected"]
+        assert_no_selector "[data-category-select-target='option'][aria-selected='true']", visible: :all
+
+        # A subcategory sits right after its parent's group, not at the end.
+        ids = picker.all("[data-category-select-target='option']", visible: :all).map { |option| option["data-category-name"] }
+        assert_equal ids.index(categories(:subcategory).name) + 1, ids.index("Coffee")
+
+        # A new top-level category can be a parent here too.
+        find("input[data-category-select-target='search']").fill_in(with: "Flights")
+        find("[data-category-select-target='createAsSubcategory']").click
+        assert_selector "[data-category-select-target='parentOption'][data-parent-name='Travel']"
+      end
+    end
+  end
+
   test "removing a saved condition group deletes it and its sub-conditions on save" do
     rule = rule_with_condition_group(sub_values: [ "Coffee" ])
     group = rule.conditions.find_by!(condition_type: "compound")
@@ -447,6 +547,24 @@ class RulesTest < ApplicationSystemTestCase
   end
 
   private
+    def create_category(name, parent: nil)
+      find("[data-rule-value-picker='category'] button[data-category-select-target='button']").click
+      find("input[data-category-select-target='search']").fill_in(with: name)
+      if parent
+        find("[data-category-select-target='createAsSubcategory']").click
+        find("[data-category-select-target='parentOption'][data-parent-name='#{parent.name}']").click
+      else
+        find("[data-category-select-target='createForm']").click
+      end
+      assert_selector "[data-category-select-target='selectionContainer']", text: name
+    end
+
+    def pick_category(name)
+      find("[data-rule-value-picker='category'] button[data-category-select-target='button']").click
+      find("input[data-category-select-target='search']").fill_in(with: name.first(4))
+      find("[data-category-select-target='option'][data-category-name='#{name}']").click
+    end
+
     def create_exclude_rule(name, group: nil, active: true)
       @user.family.rules.create!(name: name, resource_type: "transaction", rule_group: group, active: active,
         actions: [ Rule::Action.new(action_type: "exclude_transaction") ])

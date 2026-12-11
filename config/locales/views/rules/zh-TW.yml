@@ -1,6 +1,9 @@
 ---
 zh-TW:
   rules:
+    value_picker:
+      unavailable: 無法使用
+      merchant_prompt: 選擇商家
     no_action: 無動作
     no_condition: 無條件
     rule:

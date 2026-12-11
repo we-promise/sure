@@ -12,6 +12,9 @@ ca:
       condition:
         value_placeholder: Introdueix un valor
   rules:
+    value_picker:
+      unavailable: No disponible
+      merchant_prompt: Selecciona un comerç
     actions:
       value_placeholder: Introdueix un valor
       to_label: a

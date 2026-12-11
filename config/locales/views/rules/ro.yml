@@ -1,6 +1,9 @@
 ---
 ro:
   rules:
+    value_picker:
+      unavailable: Indisponibil
+      merchant_prompt: Selectează un comerciant
     no_action: Nicio acțiune
     no_condition: Nicio condiție
     recent_runs:

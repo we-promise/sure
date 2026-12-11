@@ -7,6 +7,14 @@ class Rule::ActionExecutor::SetTransactionMerchant < Rule::ActionExecutor
     family.assignable_merchants_for(Current.user).alphabetically.pluck(:name, :id)
   end
 
+  def picker
+    :merchant
+  end
+
+  def picker_records
+    family.assignable_merchants_for(Current.user).with_attached_logo.alphabetically.to_a
+  end
+
   # A saved merchant outside the current user's options stays selected and is
   # marked instead of the form silently switching to another merchant. Its
   # name is only shown while the family still has a record of the unlink: a

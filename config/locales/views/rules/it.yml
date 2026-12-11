@@ -1,6 +1,9 @@
 ---
 it:
   rules:
+    value_picker:
+      unavailable: Non disponibile
+      merchant_prompt: Seleziona un commerciante
     no_action: Nessuna azione
     no_condition: Nessuna condizione
     rule:

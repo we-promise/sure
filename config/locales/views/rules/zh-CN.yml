@@ -1,6 +1,9 @@
 ---
 zh-CN:
   rules:
+    value_picker:
+      unavailable: 不可用
+      merchant_prompt: 选择商户
     no_action: 无操作
     no_condition: 无条件
     ai_unavailable:

@@ -1,11 +1,11 @@
 class DS::MerchantSelect < DesignSystemComponent
   attr_reader :form, :method, :merchants, :selected_id, :disabled, :auto_submit,
-              :menu_placement, :label, :include_blank
+              :menu_placement, :label, :include_blank, :prompt, :selected_label
 
   MENU_PLACEMENTS = %w[auto down up].freeze
 
   def initialize(form:, method:, merchants:, selected_id:, disabled: false, auto_submit: false,
-                 menu_placement: :auto, label: nil, include_blank: nil)
+                 menu_placement: :auto, label: nil, include_blank: nil, prompt: nil, selected_label: nil)
     @form = form
     @method = method
     @merchants = merchants
@@ -15,6 +15,11 @@ class DS::MerchantSelect < DesignSystemComponent
     @menu_placement = normalize_menu_placement(menu_placement)
     @label = label
     @include_blank = include_blank
+    # Shown while nothing is selected; defaults to the blank option's text.
+    @prompt = prompt || include_blank
+    # Shown for a selected id that isn't among `merchants`, e.g. a merchant the
+    # user can't see that a rule already uses.
+    @selected_label = selected_label
   end
 
   def field_name

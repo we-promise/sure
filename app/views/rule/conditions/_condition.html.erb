@@ -25,8 +25,17 @@
 
     <%= form.select :operator, condition.operators, { container_class: "w-full" }, data: { rule__conditions_target: "operatorSelect", action: "rule--conditions#handleOperatorChange" } %>
 
-    <div data-rule--conditions-target="filterValue" class="col-span-2 w-full">
-      <% if condition.filter.type == "select" %>
+    <div data-rule--conditions-target="filterValue" class="col-span-2 w-full"
+         data-value-name="<%= form.field_name(:value) %>" data-value-id="<%= form.field_id(:value) %>">
+      <% if condition.filter.picker %>
+        <%= render "rule/value_picker",
+              form: form,
+              rule: rule,
+              picker: condition.filter.picker,
+              records: condition.picker_records,
+              selected_id: condition.value,
+              fallback_label: condition.picker_fallback_label %>
+      <% elsif condition.filter.type == "select" %>
         <%= form.select :value, condition.options, {} %>
       <% else %>
         <% if condition.filter.type == "number" %>
@@ -44,4 +53,9 @@
     size: "sm",
     data: { action: "rule--conditions#remove", rule__conditions_destroy_param: condition.persisted? }
   ) %>
+
+  <%# A plain field for the controller to turn into a select or text input when a picker was shown. %>
+  <template data-rule--conditions-target="plainValueTemplate">
+    <%= form.select :value, [], {} %>
+  </template>
 </li>

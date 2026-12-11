@@ -1,4 +1,6 @@
 class Rule::Action < ApplicationRecord
+  include Rule::PickerValue
+
   # The action_type of the "Send email notification" action: the key of
   # Rule::ActionExecutor::SendEmailNotification, which is derived from its class
   # name. Rule::ActionTest checks the two agree.
@@ -46,6 +48,14 @@ class Rule::Action < ApplicationRecord
   validate :merchant_assignable_by_user, if: -> {
     action_type == "set_transaction_merchant" && Current.user && value.present? &&
       (new_record? || will_save_change_to_value? || will_save_change_to_action_type?)
+  }
+
+  # The form's category and merchant pickers start empty, unlike a plain select
+  # that always has its first option chosen, so a user must pick one. An older
+  # action that was saved blank stays valid until its type changes.
+  validates :value, presence: true, if: -> {
+    Current.user && value.blank? && picker_action? &&
+      (new_record? || value_was.present? || will_save_change_to_action_type?)
   }
 
   # Pre-seed (watermark): when an EMAIL_NOTIFICATION action is created — on a
@@ -119,6 +129,10 @@ class Rule::Action < ApplicationRecord
     saved_option ? executor_options + [ saved_option ] : executor_options
   end
 
+  def picker_records
+    rule.option_list([ :action_picker, action_type ]) { executor.picker_records }
+  end
+
   def claimed_attributes
     executor.claimed_attributes
   end
@@ -153,6 +167,12 @@ class Rule::Action < ApplicationRecord
   end
 
   private
+    def picker_action?
+      rule.present? && rule.registry.get_executor!(action_type).picker.present?
+    rescue Rule::Registry::UnsupportedActionError, Rule::UnsupportedResourceTypeError
+      false
+    end
+
     def merchant_assignable_by_user
       return if UuidFormat.valid?(value) && rule&.family&.assignable_merchants_for(Current.user)&.exists?(id: value)
 

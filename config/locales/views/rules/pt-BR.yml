@@ -1,6 +1,9 @@
 ---
 pt-BR:
   rules:
+    value_picker:
+      unavailable: Indisponível
+      merchant_prompt: Selecione um estabelecimento
     no_action: Nenhuma ação
     no_condition: Nenhuma condição
     notification_baseline_timed_out: Esta regra continua desativada. A verificação de quais transações ela já atende demorou demais e, sem essa verificação, ela enviaria um e-mail sobre todas elas. Simplifique as condições e ative-a novamente.

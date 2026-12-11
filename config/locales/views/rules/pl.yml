@@ -12,6 +12,9 @@ pl:
         match: pasuje
         of_the_following_conditions: z poniższych warunków
   rules:
+    value_picker:
+      unavailable: Niedostępne
+      merchant_prompt: Wybierz kontrahenta
     actions:
       to_label: na
       value_placeholder: Wprowadź wartość

@@ -30,6 +30,18 @@ class Rule::ActionExecutor
     nil
   end
 
+  # The searchable picker the rule form shows for the value instead of a plain
+  # select: :category or :merchant, or nil for a plain select.
+  def picker
+    nil
+  end
+
+  # The records the picker lists. The labels in #options stay the lookup for
+  # the rule summary.
+  def picker_records
+    []
+  end
+
   # The option for a saved value that options leaves out (e.g. a merchant only
   # on accounts the current user can't see, or one no longer assigned), so
   # editing the rule keeps the value instead of silently switching to the
@@ -76,7 +88,8 @@ class Rule::ActionExecutor
       type: type,
       key: key,
       label: label,
-      options: options
+      options: options,
+      picker: picker
     }
   end
 
