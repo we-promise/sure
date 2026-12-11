@@ -288,6 +288,32 @@ module Security::Provided
     :ok
   end
 
+  PriceSource = Data.define(:provider, :status)
+
+  # Where this security's prices come from, for display. `provider` is the
+  # provider key (nil when none); `status` says how it applies:
+  # :assigned, :default (fallback to the first enabled provider),
+  # :unavailable (assigned provider disabled or not configured),
+  # :offline (fetching paused for this security) or :none (no provider fetches prices).
+  def price_source
+    resolved = price_data_provider
+    resolved_key = resolved && self.class.provider_key_for(resolved)
+
+    if resolved.nil? && price_provider.present?
+      PriceSource.new(provider: price_provider, status: :unavailable)
+    elsif offline?
+      # Without an assigned provider an offline security may never have had
+      # provider prices (e.g. synced-only tickers), so name no fallback.
+      PriceSource.new(provider: price_provider.presence, status: price_provider.present? ? :offline : :none)
+    elsif resolved.nil?
+      PriceSource.new(provider: nil, status: :none)
+    elsif price_provider.present?
+      PriceSource.new(provider: price_provider, status: :assigned)
+    else
+      PriceSource.new(provider: resolved_key, status: :default)
+    end
+  end
+
   # A crypto asset as either form stores it: a Binance listing (crypto?) or
   # the CRYPTO:BTC ticker the holdings processors write without a MIC.
   def crypto_listing?
