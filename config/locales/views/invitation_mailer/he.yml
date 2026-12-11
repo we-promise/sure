@@ -1,0 +1,8 @@
+---
+he:
+  invitation_mailer:
+    invite_email:
+      accept_button: אישור ההזמנה
+      body: "קיבלת הזמנה מ%{inviter} להצטרף ל%{moniker} %{family} ב%{product_name}!"
+      expiry_notice: תוקף ההזמנה יפוג בעוד %{days} ימים
+      greeting: ברוכים הבאים ל%{product_name}!

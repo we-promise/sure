@@ -1,0 +1,20 @@
+---
+he:
+  activerecord:
+    attributes:
+      goal_pledge:
+        amount: סכום
+        currency: מטבע
+        account: חשבון
+        kind: סוג
+        status: סטטוס
+        expires_at: מועד פקיעה
+    errors:
+      models:
+        goal_pledge:
+          attributes:
+            account:
+              must_be_linked_to_goal: יש לבחור אחד מהחשבונות המקושרים ליעד.
+            currency:
+              must_match_goal: המטבע של ההפקדה המתוכננת חייב להתאים למטבע היעד.
+          duplicate_open_pledge: כבר יש לך הפקדה מתוכננת פתוחה בסכום הזה בחשבון הזה. יש לבטל או להאריך אותה לפני שרושמים הפקדה נוספת.

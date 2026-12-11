@@ -1,0 +1,11 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        transaction:
+          attributes:
+            attachments:
+              too_many: "אפשר לצרף עד %{max} קבצים לתנועה"
+              too_large: "קובץ %{index} גדול מדי (עד %{max_mb}MB)"
+              invalid_format: "הפורמט של קובץ %{index} לא נתמך (%{file_format})"

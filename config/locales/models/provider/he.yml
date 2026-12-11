@@ -1,0 +1,35 @@
+---
+he:
+  providers:
+    truelayer:
+      description: חיבור לבנק הבריטי שלך באמצעות TrueLayer
+    property_valuation:
+      not_configured: ספק נתוני הנדל״ן הזה לא מוגדר.
+      missing_fields: נא להזין שם וכתובת מלאה בארצות הברית (רחוב, עיר, מדינה ומיקוד ZIP).
+      missing_fields_gb: נא להזין שם, את כתובת הרחוב והמיקוד, ואת הUPRN של הנכס.
+      preview_expired: תוקף התצוגה המקדימה של הנכס פג. נא לאתר שוב את הכתובת.
+      entry_name: "הערכת שווי של %{provider}"
+    rentcast:
+      errors:
+        no_valuation: לא התקבל מRentCast אומדן שווי לכתובת הזו.
+        not_found: לא נמצא בRentCast נכס שתואם לכתובת הזו.
+    realie:
+      errors:
+        no_property: לא התקבל מRealie נכס לכתובת הזו.
+        no_valuation: לא התקבלה מRealie הערכת שווי לנכס הזה.
+        not_found: לא נמצא בRealie נכס שתואם לכתובת הזו.
+        location_mismatch: ההתאמה שהתקבלה מRealie היא לנכס בעיר אחרת או במיקוד ZIP אחר. נא לבדוק שוב את הכתובת.
+    chimnie:
+      errors:
+        invalid_uprn: UPRN הוא מספר של עד 12 ספרות. נא לבדוק את הUPRN ולנסות שוב.
+        no_estimate: אין בChimnie אומדן שווי לנכס הזה.
+        not_found: לא נמצא בChimnie נכס עם הUPRN הזה.
+        unsupported_property: הערכת השווי של Chimnie זמינה לנכסי מגורים בלבד; הUPRN הזה שייך לנכס מסחרי או לנכס בשימוש מעורב.
+        unauthorized: מפתח הAPI נדחה על ידי Chimnie. כדאי לבדוק את המפתח בהגדרות ← אירוח עצמי.
+        insufficient_balance: היתרה בחשבון Chimnie שלך נמוכה מדי לבקשה הזו.
+    terrascoutx:
+      errors:
+        no_property: לא נמצא בTerraScoutX נכס שתואם לכתובת הזו.
+        no_valuation: לא התקבל מTerraScoutX שווי לנכס הזה.
+        location_mismatch: ההתאמה שהתקבלה מTerraScoutX היא לנכס עם מספר בית אחר או מיקוד ZIP אחר. נא לבדוק שוב את הכתובת.
+        insecure_url: הכתובת בTERRASCOUTX_URL חייבת להשתמש בפרוטוקול HTTPS.

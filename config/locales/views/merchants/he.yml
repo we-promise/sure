@@ -1,0 +1,95 @@
+---
+he:
+  family_merchants:
+    create:
+      error: 'שגיאה ביצירת בית העסק: %{error}'
+      success: בית העסק נוצר בהצלחה
+    destroy:
+      success: בית העסק נמחק בהצלחה
+      unlinked_success: בית העסק הוסר מהתנועות שלך
+    edit:
+      title: עריכת בית עסק
+    form:
+      name_placeholder: שם בית העסק
+      website_placeholder: אתר אינטרנט (למשל starbucks.com)
+      website_hint: אחרי הזנת כתובת האתר של בית העסק, הלוגו שלו יוצג אוטומטית
+      logo_label: לוגו
+      logo_hint: מחליף את הלוגו מהאתר. JPEG, PNG או WebP, עד %{max_megabytes}MB.
+      remove_logo_label: הסרת הלוגו שהועלה
+    index:
+      empty: עדיין אין בתי עסק
+      new: בית עסק חדש
+      import: ייבוא בתי עסק
+      merge: מיזוג בתי עסק
+      title: בתי עסק
+      family_title: "בתי עסק ברמת %{moniker}"
+      family_empty: "עדיין אין בתי עסק ברמת %{moniker}"
+      provider_title: בתי עסק מהספקים
+      provider_empty: "עדיין לא קושרו בתי עסק מהספקים ברמת %{moniker}"
+      provider_read_only: בתי עסק מהספקים מסתנכרנים מהמוסדות הפיננסיים המחוברים. אי אפשר לערוך אותם כאן.
+      provider_info: בתי העסק האלה זוהו אוטומטית על ידי החיבורים לבנק או על ידי AI. עריכה תיצור עותק משלך, והסרה תנתק אותם מהתנועות שלך.
+      enhance_info:
+        one: "לבית עסק אחד מהספקים חסרים פרטי אתר. השלמה עם AI תזהה אתרים, תציג לוגואים ותמזג בתי עסק כפולים."
+        other: "ל-%{count} בתי עסק מהספקים חסרים פרטי אתר. השלמה עם AI תזהה אתרים, תציג לוגואים ותמזג בתי עסק כפולים."
+      enhance_button: השלמה עם AI
+      search_family_merchants: חיפוש בתי עסק של משק הבית...
+      search_provider_merchants: חיפוש בתי עסק מהספקים...
+      no_family_merchants_found: לא נמצאו בתי עסק מתאימים של משק הבית
+      no_provider_merchants_found: לא נמצאו בתי עסק מתאימים מהספקים
+      per_page: בעמוד
+      unlinked_title: נותקו לאחרונה
+      unlinked_info: בתי העסק האלה הוסרו לאחרונה מהתנועות שלך. הם ייעלמו מהרשימה אחרי 30 יום, אלא אם ישויכו שוב לתנועה.
+      table:
+        merchant: בית עסק
+        actions: פעולות
+        source: מקור
+    family_merchant:
+      edit: עריכה
+      delete: מחיקה
+    merchant:
+      confirm_accept: מחיקת בית העסק
+      confirm_body: למחוק את בית העסק? הסרתו תנתק ממנו את כל התנועות המשויכות
+        ועלולה להשפיע על הדוחות שלך.
+      confirm_title: למחוק את בית העסק?
+      delete: מחיקת בית העסק
+      edit: עריכת בית העסק
+    merge:
+      title: מיזוג בתי עסק
+      description: יש לבחור בית עסק כיעד ואת בתי העסק שימוזגו לתוכו. כל התנועות של בתי העסק הממוזגים ישויכו ליעד.
+      target_label: מיזוג לתוך (יעד)
+      select_target: בחירת בית עסק כיעד...
+      sources_label: בתי עסק למיזוג
+      sources_search_placeholder: חיפוש בתי עסק...
+      no_merchants_found: לא נמצאו בתי עסק מתאימים
+      sources_hint: בתי העסק שנבחרו ימוזגו לתוך היעד. בתי עסק של משק הבית יימחקו, ובתי עסק מהספקים ינותקו.
+      submit: מיזוג הנבחרים
+    new:
+      title: בית עסק חדש
+    perform_merge:
+      success:
+        one: בית עסק אחד מוזג בהצלחה
+        other: "%{count} בתי עסק מוזגו בהצלחה"
+      no_merchants_selected: לא נבחרו בתי עסק למיזוג
+      target_not_found: בית העסק שנבחר כיעד לא נמצא
+      invalid_merchants: נבחרו בתי עסק לא תקינים
+    provider_merchant:
+      edit: עריכה
+      remove: הסרה
+      remove_confirm_title: להסיר את בית העסק?
+      remove_confirm_body: להסיר את %{name}? כל התנועות המשויכות ינותקו מבית העסק, אבל בית העסק עצמו לא יימחק.
+    enhance:
+      success: השלמת הפרטים של בתי העסק מהספקים התחילה. בקרוב הפרטים יושלמו והכפילויות ימוזגו.
+      already_running: השלמת הפרטים כבר מתבצעת. נא להמתין לסיומה.
+      enqueue_failed: לא ניתן היה להתחיל את השלמת הפרטים. נא לנסות שוב בעוד רגע.
+    update:
+      success: בית העסק עודכן בהצלחה
+      converted_success: בית העסק הומר ועודכן בהצלחה
+  merchants:
+    show:
+      average_transaction: תנועה ממוצעת
+      edit: עריכת בית עסק
+      first_transaction: תנועה ראשונה
+      last_transaction: תנועה אחרונה
+      summary: סיכום
+      total_spending: סה״כ הוצאות
+      total_transactions: סה״כ תנועות

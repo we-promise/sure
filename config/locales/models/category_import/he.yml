@@ -1,0 +1,8 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        category_import:
+          own_parent: "הקטגוריה '%{name}' לא יכולה להיות קטגוריית האב של עצמה"
+          missing_columns: "חסרות עמודות חובה: %{columns}"

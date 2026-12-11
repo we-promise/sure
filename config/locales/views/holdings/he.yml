@@ -1,0 +1,120 @@
+---
+he:
+  holdings:
+    cash:
+      brokerage_cash: מזומן בחשבון ההשקעות
+    destroy:
+      success: האחזקה נמחקה
+      cannot_delete: אי אפשר למחוק את האחזקה הזו
+    update:
+      success: עלות הרכישה נשמרה.
+      error: ערך לא תקין לעלות הרכישה.
+    unlock_cost_basis:
+      success: נעילת עלות הרכישה בוטלה. ייתכן שהיא תתעדכן בסנכרון הבא.
+    remap_security:
+      success: נייר הערך עודכן.
+      security_not_found: נייר הערך שנבחר לא נמצא.
+      failed: לא הצלחנו לעדכן את נייר הערך. שום דבר לא השתנה, נא לנסות שוב.
+    reset_security:
+      success: נייר הערך אופס לערך שהתקבל מהספק.
+      failed: לא הצלחנו לאפס את נייר הערך. שום דבר לא השתנה, נא לנסות שוב.
+    sync_prices:
+      success: נתוני השוק סונכרנו.
+      unavailable: סנכרון נתוני שוק אינו זמין לניירות ערך ללא מקור מחירים מקוון.
+      provider_error: לא הצלחנו לקבל את המחירים העדכניים. נא לנסות שוב בעוד כמה דקות.
+    errors:
+      security_collision: "אי אפשר למפות מחדש: כבר יש לך אחזקה ב%{ticker} בתאריך %{date}."
+    cost_basis_sources:
+      manual: הוגדרה ידנית
+      calculated: מפעולות מסחר
+      provider: מהספק
+    cost_basis_cell:
+      unknown: "--"
+      set: הגדרה
+      set_cost_basis_header: "הגדרת עלות רכישה ל%{ticker}"
+      total_cost_basis_label: עלות רכישה כוללת
+      per_share_label: "למניה"
+      cancel: ביטול
+      save: שמירה
+      overwrite_confirm_title: להחליף את עלות הרכישה?
+      overwrite_confirm_body: "עלות הרכישה הנוכחית, %{current}, תוחלף."
+    holding:
+      per_share: למניה
+      shares: "%{qty} מניות"
+      unknown: "--"
+      no_cost_basis: אין עלות רכישה
+    index:
+      average_cost: עלות ממוצעת
+      holdings: אחזקות
+      name: שם
+      new_holding: פעילות חדשה
+      no_holdings: אין אחזקות להצגה.
+      positions:
+        one: אחזקה אחת
+        other: "%{count} אחזקות"
+      return: תשואה כוללת
+      weight: משקל
+    lots:
+      title: מנות רכישה
+      opening: הוחזקה לפני פעולת המסחר הראשונה
+      unknown: עלות ליחידה לא ידועה
+      per_unit: "%{amount} ליחידה"
+      total_cost_label: הסכום הכולל ששולם על המנה
+      total_cost_hint: כמה עלתה כל המנה כשנרכשה. מחיקת פעולת המסחר שלה מסירה
+        את המנה ואת העלות שהוגדרה.
+      save: שמירה
+      unlock: ניקוי העלות הידנית
+      provider_cost_hint: עלות האחזקה הזו מגיעה מהספק, ולכן אי אפשר להגדיר
+        עלויות למנות שלה.
+      provider_cost_clear_hint: עדיין אפשר לנקות עלות שהוגדרה בעבר.
+    missing_price_tooltip:
+      description: בהשקעה הזו חסרים ערכים, ולא הצלחנו לחשב את התשואה או את
+        השווי שלה.
+      missing_data: חסרים נתונים
+    show:
+      avg_cost_label: עלות ממוצעת
+      current_market_price_label: מחיר שוק נוכחי
+      delete: מחיקה
+      delete_subtitle: האחזקה וכל פעולות המסחר שלך שקשורות אליה בחשבון הזה
+        יימחקו. אי אפשר לבטל את הפעולה.
+      delete_title: מחיקת אחזקה
+      edit_security: עריכת נייר הערך
+      history: היסטוריה
+      no_trade_history: אין היסטוריית מסחר לאחזקה הזו.
+      overview: סקירה
+      portfolio_weight_label: משקל בתיק
+      settings: הגדרות
+      security_label: נייר ערך
+      originally: "במקור %{ticker}"
+      search_security: חיפוש נייר ערך
+      search_security_placeholder: חיפוש לפי סימול או שם
+      cancel: ביטול
+      remap_security: שמירה
+      provider_disabled_warning: "עדכון המחירים מושהה: הספק %{provider} כבוי. אפשר לעבור לספק אחר למטה או להפעיל אותו מחדש בהגדרות."
+      truncated_history_warning: "היסטוריית המחירים זמינה רק החל מ-%{date}. לתאריכים מוקדמים יותר אין נתונים אצל הספק שנבחר. זה קורה כשהנכס נרשם למסחר אחרי תאריך הרכישה שלך, או כשהתוכנית הנוכחית אצל הספק כוללת רק חלון היסטורי מוגבל."
+      switch_provider_label: החלפת ספק
+      switch_provider_description: "הספק %{provider} כבוי. אפשר לחפש את נייר הערך הזה אצל ספק פעיל אחר."
+      switch_provider_button: החלפה
+      no_security_provider: לא הוגדר ספק ניירות ערך. אי אפשר לחפש ניירות ערך.
+      security_remapped_label: נייר הערך מופה מחדש
+      provider_sent: "מהספק התקבל: %{ticker}"
+      reset_to_provider: איפוס לערך מהספק
+      reset_confirm_title: לאפס את נייר הערך לערך שמהספק?
+      reset_confirm_body: "נייר הערך ישתנה מ%{current} בחזרה ל%{original}, וכל פעולות המסחר הקשורות יועברו."
+      ticker_label: סימול
+      trade_history_entry: "%{qty} מניות של %{security} במחיר %{price}"
+      total_return_label: תשואה כוללת
+      unknown: לא ידוע
+      cost_basis_locked_label: עלות הרכישה נעולה
+      cost_basis_locked_description: עלות הרכישה שהגדרת ידנית לא תשתנה בסנכרונים.
+      unlock_cost_basis: ביטול הנעילה
+      unlock_confirm_title: לבטל את נעילת עלות הרכישה?
+      unlock_confirm_body: עלות הרכישה תוכל להתעדכן בסנכרון מול הספק או לפי חישובי פעולות המסחר. גם כל עלות רכישה שהגדרת לאחזקה הזו בתאריך מוקדם יותר תשתחרר מהנעילה.
+      shares_label: מניות
+      book_value_label: שווי בספרים
+      market_value_label: שווי שוק
+      market_data_label: נתוני שוק
+      market_data_sync_button: רענון
+      last_price_update: עדכון המחיר האחרון
+      syncing: מתבצע סנכרון...
+      never: טרם עודכן

@@ -1,0 +1,9 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        goal_account:
+          attributes:
+            base:
+              account_already_fully_earmarked: החשבון הזה כבר משוריין במלואו ליעד “%{goal_name}”. כדי לפצל אותו, יש להזין סכום.

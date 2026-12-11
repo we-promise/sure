@@ -1,0 +1,39 @@
+---
+he:
+  plans:
+    show:
+      title: תכנון
+      subtitle: "כאן מחליטים לאן הולך הכסף: כמה מוציאים וכמה חוסכים."
+    budget_card:
+      title: החודש
+      edit_budget: עריכת תקציב
+      of_total: מתוך %{total}
+      days_left:
+        one: נותר יום אחד
+        other: נותרו %{count} ימים
+      percent_used: "%{percent}% נוצלו"
+      top_categories: קטגוריות מובילות
+      view_budget: לתקציב המלא
+      empty_body: אפשר להגדיר יעד הוצאה חודשי ומגבלות לכל קטגוריה, ולראות איך החודש מתקדם.
+      set_up: הגדרת התקציב לחודש הזה
+    goals_card:
+      title: היעדים שלך
+      currency_warning:
+        one: "יעד אחד לא כולל יתרות ב%{currencies} (אין עדיין שער חליפין)."
+        other: "%{count} יעדים לא כוללים יתרות ב%{currencies} (אין עדיין שער חליפין)."
+      new_goal: יעד חדש
+      active_count:
+        one: אחד פעיל
+        other: "%{count} פעילים"
+      of_targets: מתוך %{total} בכל היעדים
+      behind_count:
+        one: יעד אחד בפיגור
+        other: "%{count} יעדים בפיגור"
+      pending_count:
+        one: הפקדה מתוכננת אחת ממתינה
+        other: "%{count} הפקדות מתוכננות ממתינות"
+      all_on_pace: הכול בקצב
+      active_goals: יעדים פעילים
+      pending_marker: ממתינה
+      runway: "מספיק ל-%{months} חודשים · %{pace} בחודש"
+      all_goals: כל היעדים

@@ -1,0 +1,78 @@
+---
+he:
+  trades:
+    api_errors:
+      activity_label_must_match_type: "הערך של investment_activity_label חייב להיות %{label} כאשר type הוא %{type}"
+      invalid_activity_label: תווית פעילות ההשקעה לא תקינה
+      invalid_type: סוג לא תקין
+      supported_types: "הערך של type חייב להיות אחד מאלה: %{types}"
+    form:
+      account: חשבון להעברה (לא חובה)
+      account_prompt: חיפוש חשבון
+      amount: סכום
+      fee: עמלת עסקה
+      holding: סימול
+      holding_optional: סימול (לא חובה)
+      price: מחיר למניה
+      qty: כמות
+      submit: הוספת תנועה
+      ticker_placeholder: AAPL
+      type: סוג
+      type_buy: קנייה
+      type_sell: מכירה
+      type_deposit: הפקדה
+      type_withdrawal: משיכה
+      type_dividend: דיבידנד
+      type_interest: ריבית
+      dividend_requires_security: לדיבידנד חובה לבחור נייר ערך
+      trade_requires_security: לפעולות קנייה ומכירה חובה לבחור נייר ערך (סימול)
+    trade:
+      scheduled: מתוזמנת
+      scheduled_tooltip: "התאריך עתידי: היתרה לא תושפע עד אז"
+    header:
+      buy: קנייה
+      sell: מכירה
+      dividend: דיבידנד
+      interest: ריבית
+      contribution: הפקדה
+      exchange: המרה
+      fee: עמלה
+      other: אחר
+      reinvestment: השקעה מחדש
+      sweep_in: העברה אוטומטית נכנסת
+      sweep_out: העברה אוטומטית יוצאת
+      transfer: העברה
+      withdrawal: משיכה
+      current_market_price_label: מחיר שוק נוכחי
+      overview: סקירה
+      purchase_price_label: מחיר רכישה
+      purchase_qty_label: כמות שנרכשה
+      symbol_label: סימול
+      total_return_label: רווח/הפסד לא ממומש
+    new:
+      title: תנועה חדשה
+    show:
+      additional: פרטים נוספים
+      amount_label: סכום
+      buy: קנייה
+      category_label: קטגוריה
+      cost_per_share_label: עלות למניה
+      date_label: תאריך
+      delete: מחיקה
+      fee_label: עמלת עסקה
+      lot_label: נמכר ממנת הרכישה
+      lot_oldest_first: מהישנה ביותר
+      lot_option: "%{date} · %{qty} במחיר %{price}"
+      delete_subtitle: אי אפשר לבטל את הפעולה הזאת
+      delete_title: מחיקת פעולת המסחר
+      details: פרטים
+      provider_disabled_warning: "עדכוני המחירים מושהים: הספק %{provider} כבוי. אפשר להפעיל אותו מחדש בהגדרות או לשייך את האחזקה לספק אחר."
+      exclude_subtitle: פעולת המסחר הזאת לא תיכלל בדוחות ובחישובים
+      exclude_title: החרגה מהניתוח
+      no_category: ללא קטגוריה
+      note_label: הערה
+      note_placeholder: אפשר להוסיף כאן הערות...
+      quantity_label: כמות
+      sell: מכירה
+      settings: הגדרות
+      type_label: סוג

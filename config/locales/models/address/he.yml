@@ -1,0 +1,11 @@
+---
+he:
+  address:
+    attributes:
+      country: מדינה
+      line1: כתובת (שורה 1)
+      line2: כתובת (שורה 2)
+      locality: יישוב
+      postal_code: מיקוד
+      region: מחוז
+    format: "%{line1} %{line2}, %{locality}, %{region} %{postal_code} %{country}"

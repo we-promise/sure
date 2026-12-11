@@ -1,0 +1,160 @@
+---
+he:
+  loans:
+    edit:
+      edit: עריכת %{account}
+      stale_rate_schedule: הטופס הזה לא עדכני. יש לטעון מחדש את ההלוואה ולהזין שוב את השינויים. שום דבר לא נשמר.
+    form:
+      interest_rate: שיעור ריבית
+      interest_rate_placeholder: '5.25'
+      initial_balance: סכום ההלוואה המקורי
+      day_count_convention: בסיס חישוב הריבית
+      day_count_convention_actual_365: Actual/365
+      day_count_convention_actual_actual: Actual/actual
+      day_count_convention_hint: איך המלווה מחשב כל תקופה ביחס לשנה. בשיטת
+        Actual/365 החיוב הוא לפי אורך החודש, וזה המקובל במשכנתאות בבריטניה
+        ובאוסטרליה. בשיטת 30/360 החיוב הוא חלק שנים עשר קבוע, וזה הבסיס שהיה
+        בשימוש בSure מאז ומתמיד.
+      day_count_convention_thirty_360: 30/360 (חלק שנים עשר קבוע)
+      rate_type: סוג ריבית
+      term_months: תקופת ההלוואה (בחודשים)
+      term_months_placeholder: '360'
+      none: ללא
+      subtype_prompt: בחירת סוג הלוואה
+      subtype_none: ללא
+      rate_type_adjustable: מתעדכנת
+      rate_type_fixed: קבועה
+      rate_type_variable: משתנה
+      rate_changes: שינויי ריבית
+      rate_changes_hint: כל שורה קובעת את הריבית שתקפה מתאריך התחולה שלה ועד לשינוי הבא. הזנה חוזרת של אותו תאריך מחליפה את השורה במקום להוסיף שורה נוספת.
+      rate_changes_empty: לא נרשמו שינויי ריבית. ההלוואה מחושבת לפי שיעור הריבית שלמעלה.
+      rate_change_effective_date: תאריך תחולה
+      rate_change_rate: ריבית
+      rate_change_add: הוספת שינוי ריבית
+      rate_change_remove: הסרה
+      start_date: תאריך העמדת ההלוואה
+      start_date_hint: מתי ההלוואה הועמדה. היסטוריית היתרה של הלוואה חדשה מתחילה בתאריך הזה ולא בתאריך יתרת הפתיחה. אם השדה ריק, ייעשה שימוש בתאריך יתרת הפתיחה.
+      down_payment: הון עצמי
+      insurance_rate: תעריף ביטוח
+      insurance_rate_placeholder: '0.36'
+      insurance_rate_hint: תעריף שנתי, שנגבה מדי חודש יחד עם ההחזר. בביטוח בסכום קבוע החישוב הוא לפי הסכום המקורי; בביטוח בסכום פוחת, לפי היתרה שנותרה לתשלום.
+      insurance_rate_type: סוג ביטוח
+      insurance_rate_type_decreasing_life: בסכום פוחת
+      insurance_rate_type_level_term: בסכום קבוע
+      principal_only_transfers: ההעברות המקושרות הן על חשבון הקרן בלבד
+      principal_only_transfers_hint: יש להפעיל כשמעבירים רק את הקרן ורושמים את הריבית בנפרד. כשההעברה המקושרת היא התשלום המלא, האפשרות צריכה להישאר כבויה.
+    new:
+      title: הזנת פרטי הלוואה
+    overview:
+      interest_rate: שיעור ריבית
+      monthly_payment: תשלום חודשי
+      not_applicable: לא רלוונטי
+      original_payoff_date: מועד הסילוק המקורי
+      original_principal: סכום ההלוואה המקורי
+      remaining_principal: יתרת ההלוואה
+      term: תקופת ההלוואה
+      type: סוג
+      unknown: לא ידוע
+    subtypes:
+      auto:
+        long: הלוואת רכב
+        short: הלוואת רכב
+      business:
+        long: הלוואה לעסק
+        short: הלוואה לעסק
+      home_equity:
+        long: הלוואה בשעבוד דירה
+        short: בשעבוד דירה
+      line_of_credit:
+        long: קו אשראי
+        short: קו אשראי
+      mortgage:
+        long: משכנתא
+        short: משכנתא
+      other:
+        long: הלוואה אחרת
+        short: הלוואה אחרת
+      student:
+        long: הלוואת סטודנטים
+        short: הלוואת סטודנטים
+    tabs:
+      extra_repayments:
+        amount_label: תשלום נוסף
+        amount_placeholder: "0.00"
+        apply: החלה
+        baseline_not_cleared: בהחזר הנוכחי ההלוואה לא תסולק עד מועד הסיום המקורי, ועדיין תישאר יתרת חוב של %{balloon}, ולכן אין מועד מוקדם יותר או חיסכון בריבית להשוואה. עם התוספת הזו ההלוואה תסולק בתאריך שלמעלה.
+        clear: ניקוי
+        comparison_basis: בהשוואה להמשך ההחזר הנוכחי ללא תוספות, החל מהיתרה של היום.
+        dated_note: תוספות שבועיות ודו שבועיות נזקפות בהחזר הקרוב שאחרי כל אחת מהן, ולכן אם יש סטייה, החיסכון בריבית מוצג בחסר.
+        extra: תוספת
+        extra_not_cleared: גם עם התוספת הזו ההלוואה לא תסולק עד מועד הסיום המקורי. אפשר לנסות סכום גדול יותר.
+        frequencies:
+          fortnightly: פעם בשבועיים
+          monthly: פעם בחודש
+          weekly: פעם בשבוע
+        frequency_label: תדירות
+        interest_saved: חיסכון בריבית
+        intro: כאן אפשר לראות כמה מוקדם יותר תסולק ההלוואה, וכמה ריבית אפשר לחסוך, אם משלמים סכום נוסף בכל שבוע, שבועיים או חודש מעבר להחזרים הרגילים.
+        invalid_amount: יש להזין בספרות סכום של אפס או יותר.
+        invalid_frequency: "יש לבחור תדירות: שבועית, דו שבועית או חודשית."
+        months_sooner:
+          zero: הסילוק יהיה באותו חודש
+          one: מוקדם יותר בחודש אחד
+          other: "מוקדם יותר ב-%{count} חודשים"
+        no_scheduled_repayments: לא נותרו בהלוואה הזו החזרים מתוזמנים, אבל עדיין יש יתרת חוב, ולכן אין החזר שאפשר להוסיף עליו תשלום.
+        not_applicable: לא נותר מה להחזיר בהלוואה הזו, ולכן אין תשלום נוסף לחשב.
+        payoff_with_extra: מועד סילוק עם התוספת
+        revised_schedule: לוח סילוקין מעודכן
+        revised_schedule_intro: כל ההחזרים כולל התוספת, עד לסילוק ההלוואה. ״תשלום״ הוא ההחזר המתוזמן; ״תוספת״ היא מה שמוסיפים באותה תקופה.
+        total_cost: עלות כוללת מהיום
+        total_cost_not_cleared: לא תסולק עד מועד הסיום המקורי
+        total_cost_saved: "%{amount} פחות מאשר בלי התוספת"
+        variable_rate_notice: הריבית בהלוואה הזו משתנה לאורך זמן. הנתונים כוללים את שינויי הריבית שכבר נרשמו; שינוי שעדיין לא נרשם יזיז אותם.
+      repayment_progress:
+        estimated_interest: הריבית היא הערכה לפי לוח הסילוקין.
+        incomplete_data: לא הצלחנו להמיר חלק מהתשלומים למטבע ההלוואה, ולכן ייתכן שהסכומים האלה חלקיים.
+        instalment: תשלום %{number} · %{date}
+        insurance: ביטוח
+        interest: ריבית
+        of_original: מתוך %{amount}
+        paid_so_far: שולם עד כה · %{date}
+        principal: קרן
+        principal_and_interest: קרן + ריבית
+        repaid: הוחזר
+        total: סה״כ
+      schedule:
+        date: תאריך
+        description: תחזית לפי הסכום המקורי, הריבית ותקופת ההלוואה, החל מ-%{start_date}. תשלומים נוספים לא נכללים בה.
+        variable_rate_notice: הריבית בהלוואה הזו משתנה לאורך זמן. לוח הסילוקין מחושב מחדש בכל שינוי שנרשם, תוך שמירה על מועד הסילוק המקורי ועדכון גובה ההחזר; שינוי שעדיין לא נרשם יזיז את הנתונים האלה.
+        opening_payment: תשלום ראשוני
+        forecasted_payoff_date: מועד סילוק צפוי
+        forecasted_payoff_not_converged: לא תסולק בהחזר הנוכחי
+        interest: ריבית
+        monthly_payment: תשלום חודשי
+        not_applicable: לא רלוונטי
+        number: "מס׳"
+        payment: תשלום
+        principal: קרן
+        remaining_balance: יתרה לתשלום
+        total_cost: עלות כוללת
+        total_interest: סה״כ ריבית
+      overview:
+        insurance_rate_only: "%{rate} בשנה"
+        interest_rate: שיעור ריבית
+        leverage: מינוף
+        leverage_band_conservative: שמרני
+        leverage_band_high: גבוה
+        leverage_band_moderate: מתון
+        leverage_multiple: "%{ratio}x"
+        monthly_payment: תשלום חודשי
+        not_applicable: לא רלוונטי
+        original_payoff_date: מועד הסילוק המקורי
+        original_principal: סכום ההלוואה המקורי
+        remaining_principal: יתרת ההלוואה
+        total_cost: עלות כוללת
+        total_cost_with_insurance: עלות כוללת עם ביטוח
+        total_insurance: ביטוח
+        term: תקופת ההלוואה
+        type: סוג
+        unknown: לא ידוע
+        edit_loan_details: "עריכת פרטי ההלוואה"

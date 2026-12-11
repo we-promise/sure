@@ -1,0 +1,38 @@
+---
+he:
+  activerecord:
+    attributes:
+      goal:
+        name: שם
+        target_amount: סכום היעד
+        currency: מטבע
+        target_date: תאריך יעד
+        color: צבע
+        notes: הערות
+        state: מצב
+        linked_accounts: חשבונות מקושרים
+    errors:
+      models:
+        goal:
+          attributes:
+            base:
+              missing_exchange_rate: עדיין אין שער חליפין לאחד החשבונות של היעד, ולכן אי אפשר להשלים אותו.
+              at_least_one_linked_account_required: יש לבחור לפחות חשבון אחד למימון היעד.
+              whole_account_conflict_on_restore: "אי אפשר לשחזר את היעד: החשבון “%{account_name}” משוריין עכשיו במלואו ליעד “%{goal_name}”. קודם צריך להזין סכום באחד היעדים."
+            target_mode:
+              months_requires_maintained: רק לעתודה קבועה אפשר להגדיר יעד לפי חודשי הוצאות.
+            target_months:
+              blank: יש לציין כמה חודשי הוצאות העתודה צריכה לכסות.
+              only_with_months_mode: חודשי הוצאות רלוונטיים רק כשהיעד מוגדר לפיהם.
+            linked_accounts:
+              must_be_fundable: כל החשבונות המקושרים חייבים להיות חשבונות מזומן, השקעה או קריפטו.
+              must_belong_to_family: החשבונות המקושרים חייבים להשתייך לאותו משק בית כמו היעד.
+            kind:
+              locked_while_released: יש לפתוח מחדש את היעד לפני שהופכים אותו לעתודה.
+              locked_once_consumed: כבר נרשם ביעד הזה כסף שהוצא, ולכן אי אפשר להפוך אותו לעתודה.
+            progress_basis:
+              locked_once_completed: כדי לשנות מה נספר ליעד, צריך קודם לפתוח אותו מחדש או לשחזר אותו.
+            target_amount:
+              below_consumed: אי אפשר להגדיר יעד נמוך מהסכום שכבר נרשם ביעד כהוצאה.
+            currency:
+              locked_after_linked: אי אפשר לשנות את המטבע אחרי שהיעד קושר לחשבונות.

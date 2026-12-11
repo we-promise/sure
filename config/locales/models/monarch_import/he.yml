@@ -1,0 +1,21 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        monarch_import:
+          missing_columns: "בקובץ %{file} חסרות העמודות %{columns}. האם זה קובץ הייצוא הנכון מMonarch?"
+          malformed_csv: "אי אפשר לקרוא את קובץ %{file} כCSV: %{error}"
+          invalid_number: "הערך %{value} אינו מספר"
+          invalid_date: "הערך %{value} אינו תאריך בתבנית 2024-01-31"
+          date_out_of_range: "הערך %{value} נמצא מחוץ לטווח התאריכים שאפשר לייבא לSure (%{from} עד %{to})"
+          blank_account: "באחת השורות חסר שם חשבון. כדאי לוודא שהקובץ הוא קובץ ייצוא מMonarch."
+          blank_transaction_id: "לאחת התנועות אין Id. כדאי לוודא שהקובץ הוא ייצוא תנועות מMonarch."
+          opening_balance_changed: "יתרת הפתיחה של %{account} השתנתה במהלך הייבוא. יש לבדוק את הייבוא ולבצע אותו שוב."
+          target_not_supported: "כבר אי אפשר לייבא אל %{accounts}. היעדים חייבים להיות חשבונות ידניים ללא אחזקות או פעולות מסחר. יש לבחור יעדים אחרים ולבצע שוב את הייבוא."
+          no_accounts: "אין אף חשבון בקובצי הייצוא. כדאי לוודא שייצאת מMonarch את הקבצים הנכונים."
+          files:
+            balances: היתרות
+            transactions: התנועות
+        import/monarch_account_mapping:
+          target_taken: "החשבון %{account} כבר משמש יעד לחשבון Monarch אחר. יש לבחור חשבון אחר עבור %{monarch}, או לייבא אותו כחשבון חדש."

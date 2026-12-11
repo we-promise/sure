@@ -1,0 +1,9 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        sophtron_item:
+          attributes:
+            base_url:
+              official_hosts_only: יש להשאיר את השדה ריק או להזין https://api.sophtron.com/api

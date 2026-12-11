@@ -1,0 +1,18 @@
+---
+he:
+  category:
+    dropdowns:
+      row:
+        delete: מחיקת קטגוריה
+        edit: עריכת קטגוריה
+      show:
+        assign_error: הקטגוריה נוצרה, אבל לא ניתן היה לשייך אותה. כדי לנסות שוב, יש לבחור שוב ב״יצירה״.
+        back: חזרה
+        choose_parent: 'יצירת ״%{name}״ תחת:'
+        clear: ניקוי הקטגוריה
+        create: יצירת ״%{name}״
+        create_as_subcategory: הוספה כתת קטגוריה…
+        create_error: לא ניתן היה ליצור את הקטגוריה. נא לנסות שוב.
+        no_categories: לא נמצאו קטגוריות
+        recent: אחרונות
+        search_placeholder: חיפוש

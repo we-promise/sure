@@ -1,0 +1,44 @@
+---
+he:
+  layouts:
+    application:
+      insights: תובנות
+      privacy_mode: הפעלה או כיבוי של מצב פרטיות
+      resize_left_sidebar: שינוי רוחב סרגל החשבונות
+      resize_right_sidebar: שינוי רוחב סרגל העוזר
+      skip_to_main: דילוג לתוכן הראשי
+      release_highlight:
+        title: מה חדש
+        done: הבנתי
+      nav:
+        assistant: עוזר
+        bills: חיובים
+        budgets: תקציבים
+        home: בית
+        plan: תכנון
+        portfolio: תיק
+        reports: דוחות
+        goals: יעדים
+        transactions: תנועות
+    auth:
+      existing_account: כבר יש לך חשבון?
+      no_account: פעם ראשונה ב%{product_name}?
+      sign_in: כניסה
+      sign_up: יצירת חשבון
+    shared:
+      footer:
+        privacy_policy: מדיניות פרטיות
+        terms_of_service: תנאי שימוש
+      confirm_dialog:
+        are_you_sure: להמשיך?
+        cannot_be_undone: אי אפשר לבטל את הפעולה הזו.
+        confirm: אישור
+      notification_tray:
+        download_complete: ההורדה הושלמה
+        download_failed: ההורדה נכשלה. נא לנסות שוב.
+        download_location: הקובץ נמצא בתיקיית ההורדות שלך.
+        order_save_failed: "לא הצלחנו לוודא שהסדר החדש נשמר. כדאי לבדוק את החיבור ולטעון מחדש את הדף כדי לראות את הסדר השמור."
+    trial:
+      open_demo: הדגמה פתוחה
+      data_deleted_in_days: "ימים עד למחיקת הנתונים: %{days}"
+      contribute: תרומה

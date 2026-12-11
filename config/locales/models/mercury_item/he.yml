@@ -1,0 +1,9 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        mercury_item:
+          attributes:
+            base_url:
+              official_hosts_only: יש להשאיר את השדה ריק, או להזין https://api.mercury.com/api/v1 או https://api-sandbox.mercury.com/api/v1

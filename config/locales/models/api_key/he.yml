@@ -1,0 +1,7 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        api_key:
+          cannot_destroy_demo_key: "אי אפשר למחוק את מפתח הAPI לניטור ההדגמה"

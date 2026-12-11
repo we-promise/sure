@@ -1,32 +1,51 @@
 ---
 he:
+  defaults:
+    brand_name: "%{brand_name}"
+    product_name: "%{product_name}"
+    common:
+      close: "סגירה"
+  global:
+    expand: "הרחבה"
+  mcp:
+    errors:
+      invalid_session_id: "מזהה סשן הMCP לא תקין"
+      unsupported_protocol_version: "גרסת פרוטוקול MCP לא נתמכת: %{version}"
+  oauth:
+    registration:
+      invalid_redirect_uris: "הערכים בredirect_uris חייבים להשתמש בhttps, בhttp בכתובת loopback או בסכימת URI של אפליקציה מקורית (native)"
+      invalid_client_name: "הערך של client_name לא יכול לכלול תווי בקרה דו כיווניים"
+      reserved_client_name: "הערך של client_name שמור לאפליקציות של Sure עצמה"
   activerecord:
     errors:
       messages:
         record_invalid: 'האימות נכשל: %{errors}'
+        restrict_dependent_destroy:
+          has_many: אי אפשר למחוק את הרשומה כי יש רשומות שתלויות בה (%{record})
+          has_one: אי אפשר למחוק את הרשומה כי יש רשומה שתלויה בה (%{record})
   date:
     abbr_day_names:
-    - א
-    - ב
-    - ג
-    - ד
-    - ה
-    - ו
-    - ש
+    - א׳
+    - ב׳
+    - ג׳
+    - ד׳
+    - ה׳
+    - ו׳
+    - ש׳
     abbr_month_names:
     -
-    - ינו
-    - פבר
+    - ינו׳
+    - פבר׳
     - מרץ
-    - אפר
+    - אפר׳
     - מאי
-    - יונ
-    - יול
-    - אוג
-    - ספט
-    - אוק
-    - נוב
-    - דצמ
+    - יוני
+    - יולי
+    - אוג׳
+    - ספט׳
+    - אוק׳
+    - נוב׳
+    - דצמ׳
     day_names:
     - ראשון
     - שני
@@ -36,10 +55,12 @@ he:
     - שישי
     - שבת
     formats:
-      default: "%d-%m-%Y"
-      long: "%e ב%B, %Y"
-      short: "%e %b"
-      short_with_year: "%-d ב%b, %Y"
+      default: "%d.%m.%Y"
+      long: "%-d ב%B %Y"
+      short: "%-d ב%b"
+      month_year: "%B %Y"
+      short_month_year: "%b %Y"
+      short_with_year: "%-d ב%b %Y"
     month_names:
     -
     - ינואר
@@ -61,29 +82,29 @@ he:
   datetime:
     distance_in_words:
       about_x_hours:
-        one: בערך שעה אחת
-        other: בערך %{count} שעות
+        one: כשעה
+        other: כ-%{count} שעות
       about_x_months:
-        one: בערך חודש אחד
-        other: בערך %{count} חודשים
+        one: כחודש
+        other: כ-%{count} חודשים
       about_x_years:
-        one: בערך שנה אחת
-        other: בערך %{count} שנים
+        one: כשנה
+        other: כ-%{count} שנים
       almost_x_years:
         one: כמעט שנה
         other: כמעט %{count} שנים
       half_a_minute: חצי דקה
       less_than_x_minutes:
-        one: פחות מדקה אחת
-        other: פחות מ- %{count} דקות
-        zero: פחות מדקה אחת
+        one: פחות מדקה
+        other: פחות מ-%{count} דקות
+        zero: פחות מדקה
       less_than_x_seconds:
-        one: פחות משניה אחת
-        other: פחות מ- %{count} שניות
-        zero: פחות משניה אחת
+        one: פחות משנייה
+        other: פחות מ-%{count} שניות
+        zero: פחות משנייה
       over_x_years:
-        one: מעל שנה אחת
-        other: מעל %{count} שנים
+        one: יותר משנה
+        other: יותר מ-%{count} שנים
       x_days:
         one: יום אחד
         other: "%{count} ימים"
@@ -94,49 +115,67 @@ he:
         one: חודש אחד
         other: "%{count} חודשים"
       x_seconds:
-        one: שניה אחת
+        one: שנייה אחת
         other: "%{count} שניות"
+      x_years:
+        one: שנה אחת
+        other: "%{count} שנים"
     prompts:
       day: יום
       hour: שעה
       minute: דקה
       month: חודש
-      second: שניות
+      second: שנייה
       year: שנה
   errors:
-    format: "%{attribute} %{message}"
+    # Hebrew predicates agree with their subject in gender and number, so the
+    # attribute is set off with a colon and the messages stand on their own.
+    format: "%{attribute}: %{message}"
     messages:
-      accepted: חייב באישור
-      blank: לא יכול להיות ריק
-      confirmation: לא תואם לאישורו
-      empty: לא יכול להיות ריק
-      equal_to: חייב להיות שווה ל- %{count}
-      even: חייב להיות זוגי
-      exclusion: לא זמין
-      greater_than: חייב להיות גדול מ- %{count}
-      greater_than_or_equal_to: חייב להיות גדול או שווה ל- %{count}
-      inclusion: לא נכלל ברשימה
-      invalid: לא תקין
-      less_than: חייב להיות קטן מ- %{count}
-      less_than_or_equal_to: חייב להיות קטן או שווה ל- %{count}
-      not_a_number: חייב להיות מספר
-      not_an_integer: חייב להיות מספר שלם
-      odd: חייב להיות אי זוגי
+      accepted: נדרש אישור
+      blank: שדה חובה
+      confirmation: אין התאמה לשדה %{attribute}
+      empty: לא ניתן להשאיר ריק
+      equal_to: הערך חייב להיות %{count}
+      even: הערך חייב להיות מספר זוגי
+      exclusion: הערך שמור ואי אפשר להשתמש בו
+      greater_than: הערך חייב להיות גדול מ-%{count}
+      greater_than_or_equal_to: הערך חייב להיות לפחות %{count}
+      in: הערך חייב להיות בטווח %{count}
+      inclusion: הערך לא מופיע ברשימה
+      invalid: ערך לא תקין
+      less_than: הערך חייב להיות קטן מ-%{count}
+      less_than_or_equal_to: הערך חייב להיות %{count} לכל היותר
+      model_invalid: 'האימות נכשל: %{errors}'
+      not_a_number: הערך אינו מספר
+      not_an_integer: הערך חייב להיות מספר שלם
+      odd: הערך חייב להיות מספר אי זוגי
+      other_than: הערך חייב להיות שונה מ-%{count}
+      present: השדה חייב להישאר ריק
+      required: שדה חובה
       taken: כבר בשימוש
-      too_long: ארוך מדי (יותר מ- %{count} תווים)
-      too_short: קצר מדי (פחות מ- %{count} תווים)
-      wrong_length: לא באורך הנכון (חייב להיות %{count} תווים)
+      too_long:
+        one: יותר מדי תווים (אפשר תו אחד לכל היותר)
+        other: יותר מדי תווים (אפשר עד %{count})
+      too_short:
+        one: נדרש לפחות תו אחד
+        other: נדרשים לפחות %{count} תווים
+      wrong_length:
+        one: אורך שגוי (נדרש תו אחד בדיוק)
+        other: אורך שגוי (נדרשים %{count} תווים בדיוק)
     template:
-      body: 'אנא בדוק את השדות הבאים:'
+      body: 'יש לבדוק את השדות הבאים:'
       header:
-        one: 'לא ניתן לשמור את ה%{model}: שגיאה אחת'
-        other: 'לא ניתן לשמור את ה%{model}: %{count} שגיאות.'
+        one: "שגיאה אחת מנעה את שמירת הרשומה (%{model})"
+        other: "%{count} שגיאות מנעו את שמירת הרשומה (%{model})"
   helpers:
     select:
       prompt: נא לבחור
+      search_placeholder: "חיפוש"
+      default_label: "בחירה..."
     submit:
       create: יצירת %{model}
-      submit: שמור %{model}
+      submit: שמירת %{model}
       update: עדכון %{model}
   number:
     currency:
@@ -151,6 +190,7 @@ he:
     format:
       delimiter: ","
       precision: 3
+      round_mode: default
       separator: "."
       significant: false
       strip_insignificant_zeros: false
@@ -159,10 +199,14 @@ he:
         format: "%n %u"
         units:
           billion: מיליארד
-          million: מיליון
-          quadrillion: קודריליון
+          million:
+            one: מיליון
+            other: מיליון
+          quadrillion: קוודריליון
           thousand: אלף
-          trillion: טריליון
+          trillion:
+            one: טריליון
+            other: טריליון
           unit: ''
       format:
         delimiter: ''
@@ -174,14 +218,17 @@ he:
         units:
           byte:
             one: בייט
-            other: בתים
-          gb: ג'יגה-בייט
-          kb: קילו-בייט
-          mb: מגה-בייט
-          tb: טרה-בייט
+            other: בייטים
+          eb: EB
+          gb: GB
+          kb: KB
+          mb: MB
+          pb: PB
+          tb: TB
     percentage:
       format:
         delimiter: ''
+        format: "%n%"
     precision:
       format:
         delimiter: ''
@@ -191,9 +238,9 @@ he:
       two_words_connector: " ו"
       words_connector: ", "
   time:
-    am: am
+    am: לפנה״צ
     formats:
-      default: "%a %d %b %H:%M:%S %Z %Y"
-      long: "%d ב%B, %Y %H:%M"
-      short: "%d %b %H:%M"
-    pm: pm
+      default: "%a, %-d ב%b %Y %H:%M:%S %z"
+      long: "%-d ב%B %Y, %H:%M"
+      short: "%-d ב%b, %H:%M"
+    pm: אחה״צ

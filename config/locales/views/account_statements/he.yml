@@ -1,0 +1,118 @@
+---
+he:
+  account_statements:
+    account_tab:
+      coverage_title: כיסוי דפי החשבון
+      coverage_description: חודשים קודמים שמגובים בדפי חשבון שהועלו ובבדיקות יתרה.
+      coverage_range: "%{start} - %{end}"
+      empty: אין עדיין דפי חשבון שמקושרים לחשבון הזה.
+      open_inbox: תיבת נכנסים
+      statements_title: דפי חשבון
+      year_label: שנת כיסוי
+    balance:
+      unknown: לא ידועה
+    coverage:
+      status:
+        ambiguous: לא חד משמעי
+        covered: מכוסה
+        duplicate: כפול
+        mismatched: לא תואם
+        missing: חסר
+        not_expected: לא צפוי
+    create:
+      duplicates:
+        one: דף חשבון כפול אחד דולג.
+        other: "%{count} דפי חשבון כפולים דולגו."
+      invalid_file_type: יש להעלות דף חשבון בפורמט PDF, CSV או XLSX שאינו חורג ממגבלת הגודל.
+      no_files: יש לבחור לפחות קובץ אחד של דף חשבון.
+      success:
+        one: דף חשבון אחד הועלה.
+        other: "%{count} דפי חשבון הועלו."
+    destroy:
+      failure: לא ניתן היה למחוק את דף החשבון.
+      success: דף החשבון נמחק.
+    form:
+      account_upload: העלאת דף חשבון
+      files_hint: PDF, CSV או XLSX. עד %{max_size}MB לקובץ.
+      files_label: קובצי דפי חשבון
+      inbox_upload: העלאה
+      period_hint: "התקופה נקראת מתוך קובץ הPDF כשהיא מצוינת בו, או מתאריך שמופיע בשם הקובץ (למשל 2026-04). אפשר גם להגדיר אותה בדף החשבון."
+    index:
+      account_label: חשבון
+      confidence: "רמת התאמה: %{confidence}"
+      empty_linked: אין עדיין דפי חשבון מקושרים.
+      empty_unmatched: תיבת הנכנסים של דפי החשבון ריקה.
+      leave_unmatched: ללא שיוך
+      linked_title: דפי חשבון מקושרים
+      no_suggestion: אין הצעה
+      storage_used: נפח אחסון בשימוש
+      title: כספת דפי החשבון
+      unmatched_title: ממתינים לשיוך
+      upload_description: אפשר להעלות דפי חשבון לתיבת הנכנסים, או לבחור חשבון ולקשר אותם מיד.
+      upload_title: העלאת דפי חשבון
+    link:
+      no_account: יש לבחור חשבון לפני קישור דף החשבון.
+      success: דף החשבון קושר לחשבון %{account}.
+    period:
+      unknown: תקופה לא ידועה
+    reconciliation:
+      checks:
+        closing_balance: יתרת סגירה
+        opening_balance: יתרת פתיחה
+        period_movement: שינוי בתקופה
+        unknown_check: בדיקה לא ידועה
+      matched: תואם
+      mismatched: לא תואם
+      unavailable: לא נבדק
+    reject:
+      success: הצעת השיוך של דף החשבון נדחתה.
+    show:
+      account_label: חשבון
+      account_last4_hint: 4 הספרות האחרונות של החשבון
+      account_name_hint: שם חשבון שזוהה
+      closing_balance: יתרת סגירה
+      currency: מטבע
+      delete: מחיקה
+      difference: הפרש
+      download: הורדה
+      institution_name_hint: מוסד פיננסי שזוהה
+      ledger_amount: ברישומי Sure
+      linked_to: מקושר לחשבון %{account}.
+      linking_title: קישור לחשבון
+      link_suggestion: קישור לפי ההצעה
+      metadata_title: פרטי דף החשבון
+      no_suggestion: אין עדיין הצעה לחשבון.
+      opening_balance: יתרת פתיחה
+      period_end_on: סוף התקופה
+      period_start_on: תחילת התקופה
+      reconciliation_title: התאמה
+      reconciliation_unavailable: יש להוסיף לדף החשבון תקופה ויתרת פתיחה או סגירה, ולוודא שקיימת בSure היסטוריית יתרות לתאריכים האלה.
+      reject: דחייה
+      save: שמירת דף החשבון
+      statement_amount: בדף החשבון
+      suggested_account: "החשבון המוצע: %{account} (רמת ודאות %{confidence})."
+      title: דף חשבון
+      unlink: ניתוק
+      unmatched_account: ממתין לשיוך
+      unknown_value: לא ידוע
+    status:
+      linked: מקושר
+      rejected: נדחה
+      unmatched: לא משויך
+    table:
+      account: חשבון
+      actions: פעולות
+      download: הורדה
+      edit: עריכה
+      file: קובץ
+      link_suggestion: קישור לפי ההצעה
+      period: תקופה
+      reconciliation: התאמה
+      reject: דחיית ההצעה
+      suggestion: הצעה
+      unlink: ניתוק
+      view: צפייה
+    unlink:
+      success: דף החשבון הוחזר לתיבת הנכנסים וממתין לשיוך.
+    update:
+      success: דף החשבון עודכן.

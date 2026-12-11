@@ -1,0 +1,94 @@
+---
+he:
+  credit_cards:
+    due:
+      in_days:
+        zero: לתשלום היום
+        one: לתשלום מחר
+        other: לתשלום בעוד %{count} ימים
+      overdue:
+        one: מועד התשלום היה אתמול
+        other: "באיחור של %{count} ימים"
+    edit:
+      edit: עריכת %{account}
+    form:
+      annual_fee: דמי כרטיס שנתיים
+      annual_fee_placeholder: '99'
+      apr: ריבית שנתית (APR)
+      apr_placeholder: '15.99'
+      available_credit: אשראי זמין
+      available_credit_placeholder: '10000'
+      due_day: יום התשלום בחודש
+      expiration_date: תאריך תפוגה
+      minimum_payment: תשלום מינימלי
+      minimum_payment_placeholder: '100'
+      statement_close_day: יום סגירת הפירוט
+      statement_cycle_description: היום בחודש שבו הפירוט נסגר והיום שבו צריך
+        לשלם. אחרי שמגדירים אותם, בלשונית הסקירה יוצגו סכום הפירוט האחרון ומה
+        שמצטבר לקראת הפירוט הבא. בכרטיס מקושר הפרטים האלה מתמלאים אוטומטית,
+        ומה שהוגדר ידנית נשמר.
+      sophtron_balance_sign_auto: אוטומטי
+      sophtron_balance_sign_credit: זכות (מגיע לך כסף מהבנק)
+      sophtron_balance_sign_debt: חוב (מגיע לבנק כסף ממך)
+      sophtron_balance_sign_description: מומלץ לקבוע ערך ידנית רק כשהסימן
+        שמתקבל מSophtron אינו חד משמעי. במצב אוטומטי ממשיכים להפוך את הסימן
+        של יתרות ותנועות בכרטיס אשראי. קביעה ידנית מתקנת גם את סימני התנועות
+        בכרטיס הזה בסנכרון הבא.
+      sophtron_balance_sign_label: משמעות היתרה בSophtron
+      simplefin_balance_sign_auto: אוטומטי
+      simplefin_balance_sign_credit: זכות (מגיע לך כסף מהבנק)
+      simplefin_balance_sign_debt: חוב (מגיע לבנק כסף ממך)
+      simplefin_balance_sign_description: מומלץ לקבוע ערך ידנית רק כשהסימן
+        שמתקבל מSimpleFIN אינו חד משמעי. במצב אוטומטי ממשיכים להסתמך על
+        היסטוריית התנועות ועל היתרה שמתקבלת מהספק.
+      simplefin_balance_sign_label: משמעות היתרה בSimpleFIN
+      treat_balance_as_available_credit_description: יש להפעיל אם הבנק מדווח
+        על יתרת הכרטיס כאשראי שנותר לניצול ולא כסכום החוב. במקרה כזה החוב מחושב
+        לפי מסגרת האשראי שהבנק מדווח עליה, או לפי השדה ״אשראי זמין״ אם הבנק לא
+        מעביר אותה.
+      treat_balance_as_available_credit_label: היתרה היא האשראי הזמין
+    tabs:
+      overview:
+        above_minimum: הפירוט הזה הסתכם ב-%{balance}, מעל התשלום המינימלי שעומד
+          על %{minimum}. כשמשלמים רק את המינימום, היתרה נשארת בכרטיס וצוברת ריבית
+          בשיעור הזה.
+        annual_percentage_rate: ריבית שנתית (APR)
+        apr: APR
+        balance_carried_label: יתרה שנגררה
+        balance_updates: עדכוני יתרה
+        charges: חיובים
+        estimated_interest_label: ריבית משוערת
+        monthly_rate_label: ריבית חודשית
+        per_month: "%{amount} לחודש"
+        closes_on_days:
+          zero: הפירוט נסגר ב-%{date} (היום)
+          one: הפירוט נסגר ב-%{date} (בעוד יום)
+          other: הפירוט נסגר ב-%{date} (בעוד %{count} ימים)
+        due_overdue_days:
+          one: "מועד תשלום: %{date} (באיחור של יום)"
+          other: "מועד תשלום: %{date} (באיחור של %{count} ימים)"
+        due_on_days:
+          zero: "מועד תשלום: %{date} (היום)"
+          one: "מועד תשלום: %{date} (בעוד יום)"
+          other: "מועד תשלום: %{date} (בעוד %{count} ימים)"
+        credit_toward_next: זיכוי לקראת הפירוט הבא
+        edit_card_details: עריכת פרטי הכרטיס
+        payments_applied: תשלומים שנזקפו
+        scheduled_payment: תשלום מתוזמן בסך %{amount} בתאריך %{date}
+        since_last_statement: מאז הפירוט האחרון
+        statement_balance: יתרת הפירוט
+        status_paid: שולם
+        status_partial: שולם חלקית
+        multi_currency_unavailable: הפירוט הזה מסכם רשומות ביותר ממטבע אחד, ואי
+          אפשר לסכם אותן כאן בלי שער חליפין לכל אחת מהן. לכן היתרות נשארות ריקות
+          ולא מוצגת הערכה.
+        no_cycle_description: אחרי הגדרת יום סגירת הפירוט ויום התשלום, בלשונית
+          הזו יוצגו סכום הפירוט האחרון ומה שמצטבר לקראת הפירוט הבא. בכרטיס מקושר
+          הפרטים האלה בדרך כלל מתמלאים אוטומטית.
+        no_cycle_title: לא הוגדר מחזור חיוב לכרטיס
+        unknown: לא ידוע
+    new:
+      title: הזנת פרטי כרטיס אשראי
+    update:
+      sophtron_balance_sign_error: לא הצלחנו להחיל את משמעות היתרה בSophtron.
+        ההגדרה הקודמת נשמרה. נא לנסות שוב.

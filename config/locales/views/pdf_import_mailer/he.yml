@@ -1,0 +1,19 @@
+---
+he:
+  pdf_import_mailer:
+    next_steps:
+      greeting: "שלום %{name},"
+      intro: "סיימנו לנתח את מסמך הPDF שהעלית ל%{product}."
+      document_type_label: סוג המסמך
+      summary_label: סיכום AI
+      transactions_note: נראה שהמסמך מכיל תנועות. אפשר לחלץ ולבדוק אותן עכשיו.
+      review_flag_note: חלק מהתנועות שחולצו לא עברו את הבדיקות, ולכן ייתכן שחלק מהשורות שגויות או חסרות. כדאי לבדוק אותן לפני ביצוע הייבוא.
+      unchecked_note: יתרת הפתיחה ויתרת הסגירה של דף החשבון לא נמצאו, ולכן לא היה אפשר לבדוק את התנועות שחולצו במלואן. כדאי לבדוק אותן לפני ביצוע הייבוא.
+      document_stored_note: המסמך נשמר לעיונך. הוא יכול לשמש כהקשר בשיחות עתידיות עם הAI.
+      next_steps_label: מה עכשיו?
+      next_steps_intro: "יש כמה אפשרויות:"
+      option_extract_transactions: חילוץ התנועות מדף החשבון הזה
+      option_keep_reference: שמירת המסמך לעיון בשיחות עתידיות עם הAI
+      option_delete: מחיקת הייבוא, אם אין בו עוד צורך
+      view_import_button: הצגת פרטי הייבוא
+      footer_note: זו הודעה אוטומטית. אין להשיב ישירות לאימייל הזה.

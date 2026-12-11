@@ -1,0 +1,9 @@
+---
+he:
+  sure_import:
+    preflight:
+      missing_reference: "שורה %{line} (%{type}): יש הפניה אל %{field} %{value}, שחסר בקובץ."
+      skipped_missing_reference: "שורה %{line} (%{type}): יש הפניה אל %{field} %{value}, שחסר בקובץ. השורה תדולג בייבוא."
+      skipped_missing_merchant_reference: "שורה %{line} (%{type}): יש הפניה לבית עסק (%{value}) שלא נכלל בקובץ הייצוא הזה. זה יכול לקרות בייצוא שנעשה לפני שבתי עסק שהגיעו מספקים נוספו לקובצי הייצוא של Sure. השורה תיובא בלי בית העסק הזה."
+      skipped_unnamed_recurring: "שורה %{line} (%{type}): אין שם, ויש הפניה לבית עסק (%{value}) שלא נכלל בקובץ הייצוא הזה. השורה תדולג בייבוא."
+      provider_merchant_diff: "שורה %{line}: כבר קיים ProviderMerchant בשם %{name} עם ערכים שונים בשדות %{fields}. בית העסק הקיים יישמר."

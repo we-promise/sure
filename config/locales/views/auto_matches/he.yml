@@ -1,0 +1,35 @@
+---
+he:
+  auto_matches:
+    title: התאמות אוטומטיות
+    settings:
+      enable_label: הפעלת התאמה אוטומטית
+      enable_description: זיהוי אוטומטי של העברות אפשריות בין חשבונות בכל סנכרון, והצעת התאמות. ההצעות לא יוחלו לפני אישור שלך כאן למטה.
+      admin_only: רק מנהלים יכולים לשנות את ההגדרה הזו.
+    update_settings:
+      settings_updated: הגדרות ההתאמה האוטומטית עודכנו
+    bulk_update:
+      invalid_selection: יש לבחור לפחות הצעה אחת לאישור או לדחייה
+      bulk_confirmed:
+        one: העברה אחת אושרה
+        other: "%{count} העברות אושרו"
+      bulk_rejected:
+        one: העברה אחת נדחתה
+        other: "%{count} העברות נדחו"
+    empty:
+      title: אין הצעות התאמה ממתינות
+      description: כשסנכרון יזהה העברה אפשרית בין שניים מהחשבונות שלך, היא תופיע כאן לבדיקה.
+    table:
+      from: מהחשבון
+      to: אל החשבון
+      date: תאריך
+      days_apart:
+        one: בהפרש של יום אחד
+        other: בהפרש של %{count} ימים
+      actions: פעולות
+      separator: "·"
+    bulk_actions:
+      selected_label: נבחרו
+      confirm_selected: אישור הנבחרות
+      reject_selected: דחיית הנבחרות
+      select_all: בחירת הכול

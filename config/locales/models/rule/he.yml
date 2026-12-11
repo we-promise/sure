@@ -1,0 +1,47 @@
+---
+he:
+  activerecord:
+    attributes:
+      rule:
+        new_rule_group_name: "קבוצה חדשה"
+        rule_group: "קבוצה"
+    errors:
+      models:
+        rule:
+          conflicting_note_actions: "כלל לא יכול גם להגדיר את הערות התנועה וגם להוסיף להן שורה"
+          min_actions: "יש להגדיר לפחות פעולה אחת"
+          duplicate_actions: "כלל לא יכול לכלול פעולות כפולות: %{types}"
+          nested_conditions: "אי אפשר לקנן תנאים מורכבים זה בתוך זה"
+          split_not_alone: "בכלל פיצול אי אפשר להגדיר פעולות נוספות"
+        rule/action:
+          attributes:
+            value:
+              invalid_config: "יש להגדיר פיצול תקין"
+              invalid_split_count: "מספר החלקים בפיצול חייב להיות בין %{min} ל-%{max}"
+              split_name_required: "חסר שם לחלק #%{index} בפיצול"
+              split_name_too_long: "השם של חלק #%{index} בפיצול ארוך מדי (עד 255 תווים)"
+              split_name_invalid: "השם של חלק #%{index} בפיצול מכיל תווים לא תקינים"
+              split_type_invalid: "הסוג של חלק #%{index} בפיצול חייב להיות סכום קבוע או אחוז"
+              split_share_invalid: "הנתח של חלק #%{index} בפיצול חייב להיות מספר חיובי"
+              split_category_invalid: "הקטגוריה של חלק #%{index} בפיצול לא שייכת למשק הבית הזה"
+              split_merchant_invalid: "בית העסק של חלק #%{index} בפיצול לא שייך למשק הבית הזה"
+              split_tags_invalid: "בחלק #%{index} בפיצול יש תגית שלא שייכת למשק הבית הזה"
+              percentages_must_total_100: "האחוזים חייבים להסתכם ב-100 (התקבל %{total})"
+              fixed_requires_exact_amount_condition: "פיצול לסכומים קבועים מחייב תנאי בכלל שמתאים לסכום תנועה מדויק (למשל: סכום = 42.00), אחרת אי אפשר להבטיח שסכום החלקים יתאים לכל תנועה תואמת"
+              fixed_shares_must_equal_condition_amount: "סכום החלקים בפיצול חייב להיות %{amount}, הסכום המדויק שנדרש בתנאי הכלל"
+
+        rule/condition:
+          attributes:
+            value:
+              regex_invalid: "הביטוי הרגולרי לא תקין"
+              regex_too_complex: "הביטוי מורכב מדי להרצה בטוחה"
+              regex_too_long: "הביטוי ארוך מדי (עד %{count} תווים)"
+              regex_backreference: "אי אפשר להשתמש בהפניות לאחור (\\1 עד \\9)"
+  rule:
+    actions:
+      set_transaction_merchant:
+        not_accessible: "בית עסק בחשבון שאין לך גישה אליו"
+        unassigned: "%{name} (כבר לא משויך)"
+        unavailable: "בית העסק כבר לא זמין"
+    conditions:
+      unsupported_label: "לא נתמך (%{type})"

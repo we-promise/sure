@@ -1,0 +1,24 @@
+---
+he:
+  transfer_matches:
+    create:
+      success: ההעברה נוצרה
+    new:
+      header:
+        title: התאמת העברה או תשלום
+        subtitle: אפשר להתאים לתנועה המקבילה בחשבון אחר, או ליצור אותה אם היא לא קיימת.
+      from_account: מהחשבון
+      from_account_named: "מהחשבון: %{name}"
+      to_account: לחשבון
+      to_account_named: "לחשבון: %{name}"
+      outflow_transaction: תנועה יוצאת
+      inflow_transaction: תנועה נכנסת
+      create_transfer_match: יצירת התאמת העברה
+    matching_fields:
+      select_method: יש לבחור שיטה להתאמת התנועות.
+      match_existing_recommended: התאמה לתנועה קיימת (מומלץ)
+      create_new_transaction: יצירת תנועה חדשה
+      matching_method: שיטת התאמה
+      matching_transaction: תנועה מתאימה
+      target_account: חשבון יעד
+      no_matching_transactions: לא מצאנו בחשבונות האחרים שלך תנועות להתאמה. יש לבחור חשבון, ואנחנו ניצור בו תנועה נכנסת חדשה.

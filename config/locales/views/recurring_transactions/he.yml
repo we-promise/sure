@@ -1,0 +1,251 @@
+---
+he:
+  recurring_transactions:
+    title: תנועות חוזרות
+    upcoming: תנועות חוזרות קרובות
+    projected: צפויה
+    recurring: חוזרת
+    expected_today: "צפויה היום"
+    expected_in:
+      one: "צפויה בעוד יום"
+      other: "צפויה בעוד %{count} ימים"
+    day_of_month: יום %{day} בחודש
+    frequency_presets:
+      once: חד פעמית
+      monthly: חודשית
+      weekly: שבועית
+      biweekly: כל שבועיים
+      semimonthly: פעמיים בחודש
+      quarterly: רבעונית
+      semiannual: כל 6 חודשים
+      annual: שנתית
+      custom: לוח זמנים מותאם אישית
+      interval: מרווח מותאם אישית
+    frequency_interval_units:
+      weekly: שבועות
+      monthly: חודשים
+      yearly: שנים
+    frequency:
+      monthly: "בכל חודש ביום %{day}"
+      weekly: "בכל שבוע ביום %{weekday}"
+      biweekly: "כל שבועיים ביום %{weekday}"
+      semimonthly: "פעמיים בחודש: ביום %{first} וביום %{second}"
+      quarterly: "בכל רבעון ביום %{day}"
+      semiannual: "כל 6 חודשים ביום %{day}"
+      annual: "בכל שנה ביום %{day} בחודש %{month}"
+      once: פעם אחת
+      once_on: "פעם אחת בתאריך %{date}"
+      every_n_weeks: "כל %{interval} שבועות ביום %{weekday}"
+      every_n_months: "כל %{interval} חודשים ביום %{day}"
+      every_n_years: "כל %{interval} שנים ביום %{day} בחודש %{month}"
+      custom: לוח זמנים מותאם אישית
+      last_day: האחרון
+    identify_patterns: זיהוי דפוסים
+    cleanup_stale: ניקוי תנועות ישנות
+    actions:
+      edit_payment_link: עריכת קישור התשלום
+      pause: השהיה
+      resume: חידוש
+      delete: הסרה
+    pay_action:
+      pay: תשלום
+      pay_aria: "תשלום עבור %{name} (נפתח בלשונית חדשה)"
+      add_link: הוספת קישור
+      add_link_aria: "הוספת קישור לתשלום עבור %{name}"
+      autopay: תשלום אוטומטי
+      autopay_aria: "%{name} בתשלום אוטומטי, פתיחת אתר התשלום בלשונית חדשה"
+    new:
+      title: חיוב חדש
+      income_title: הכנסה חדשה
+      start_from_title: אפשר להתחיל מחיוב חוזר שזיהינו
+      start_from_income_title: אפשר להתחיל מהפקדה חוזרת שזיהינו
+      start_from_hint: לא חובה. הבחירה רק ממלאת את הטופס, ועדיין אפשר לשנות הכול.
+      candidate_meta: "%{count}× · לאחרונה %{date}"
+      search_all_prompt: לא מופיע כאן מה שחיפשת?
+      search_all_cta: חיפוש בכל התנועות שלך
+      pick_different: התחלה מתנועה אחרת
+      smart_fill: מילוי חכם עם AI
+      smart_fill_applied: הערכים האלה הוצעו על ידי AI לפי היסטוריית החיובים. כדאי לבדוק לפני השמירה.
+      covered_title: התנועה הזו כבר שייכת לחיוב
+      covered_body: "החיוב %{name} כבר עוקב אחרי התשלום הזה, כך שחיוב חדש יספור אותו פעמיים."
+      covered_open: פתיחת החיוב
+      covered_suggested_title: כבר קיימת בSure הצעה לחיוב עבור התשלום הזה
+      covered_suggested_body: "החיוב %{name} ממתין בהצעות שלך. אישור שלו יתחיל את המעקב, כך שחיוב חדש לא יספור את התשלום הזה פעמיים. תשלומים תואמים מקושרים אוטומטית, ואת התשלום הזה אפשר לקשר מתוך החיוב."
+      covered_confirm: אישור החיוב
+      covered_create_anyway: יצירת חיוב נפרד בכל זאת
+      covered_income_title: ההפקדה הזו כבר שייכת להכנסה
+      covered_income_body: "ההכנסה %{name} כבר עוקבת אחרי ההפקדה הזו, כך שהוספה חוזרת תספור אותה פעמיים."
+      covered_income_open: פתיחת ההכנסה
+      covered_income_suggested_title: ההכנסה הזו כבר הוצעה בSure
+      covered_income_suggested_body: "ההכנסה %{name} ממתינה בהצעות שלך. הוספה שלה תתחיל את המעקב, כדי שההפקדה הזו לא תיספר פעמיים. הפקדות תואמות מקושרות אוטומטית, ואת ההפקדה הזו אפשר לקשר מתוך ההכנסה."
+      covered_income_confirm: הוספת ההכנסה
+      covered_income_create_anyway: הוספת הכנסה נפרדת בכל זאת
+    smart_fills:
+      stop: עצירה
+      create:
+        failed: לא הצלחנו לנתח כרגע את היסטוריית החיובים. בטופס נשארו הערכים של התנועה עצמה.
+        waiting: קוראים את היסטוריית החיוב הזה כדי להציע את הפרטים שלו.
+        worker_unhealthy: ייתכן שתהליך הרקע שמריץ משימות AI מושבת או עמוס.
+      result:
+        failed: לא הצלחנו לנתח כרגע את היסטוריית החיוב הזה. הערכים של התנועה עצמה עדיין כאן.
+        stopped: נעצר. ייתכן שהמודל עדיין יסיים את הבקשה הזו; שום דבר כאן לא ישתנה.
+        no_changes: הניתוח הסתיים בלי להציע שינויים לחיוב הזה.
+        access_revoked: התנועה הזו כבר לא זמינה, ולכן אי אפשר להציג את ההצעה שלה.
+    pick_entry:
+      title: איתור תנועה להתחיל ממנה
+      income_title: איתור הפקדה להתחיל ממנה
+      hint: הבחירה רק ממלאת את הטופס, ועדיין אפשר לשנות הכול.
+      search_placeholder: חיפוש לפי שם, הערות או בית עסק
+      back: חזרה לטופס
+      showing_recent: מוצגות %{count} האחרונות שלך. אפשר לחפש כדי לצמצם.
+      no_results: אין תוצאות עבור ״%{query}״. אפשר לנסות פחות מילים, או לחזור ולמלא את הטופס ידנית.
+    picker_row:
+      claimed: שייכת ל%{name}
+    create:
+      success: החיוב נוסף
+      success_income: ההכנסה נוספה
+      due_date_required: "יש להזין את מועד התשלום הבא של החיוב"
+      amount_invalid: "יש להזין את הסכום כמספר בלבד"
+      amount_too_precise: אפשר להזין עד 4 ספרות אחרי הנקודה
+      account_invalid: "יש לבחור חשבון שאפשר להוסיף לו חיובים, או להשאיר ריק"
+      category_invalid: "יש לבחור אחת מהקטגוריות שלך, או להשאיר ריק"
+      already_exists: "החיוב הזה כבר קיים"
+    edit:
+      trigger_label: עריכת חיוב
+      title: "עריכת %{name}"
+      income_title: "עריכת הכנסה · %{name}"
+    form:
+      payment_url_label: קישור לתשלום
+      payment_url_placeholder: bank.example.com/pay
+      payment_url_hint: הכתובת שבה משלמים את החיוב. נפתחת בלשונית חדשה מתוך רשימות התנועות החוזרות והקרובות.
+      bank_reference_label: אסמכתה בנקאית
+      bank_reference_placeholder: מספר חוזה או מספר לקוח
+      reference_only_label: התאמה לפי אסמכתה בלבד
+      reference_only_hint: שם החיוב והמוטב לא נלקחים בחשבון; מותאמים רק תשלומים שההערה שלהם מכילה את האסמכתה. נדרשת אסמכתה בנקאית.
+      bank_reference_hint: מזהה קבוע מתוך הערת התשלום (Verwendungszweck). תשלומים בחשבון הזה שההערה שלהם מכילה אותו מותאמים לחיוב בלי קשר לסכום או לתאריך, אלא אם בתשלום מופיע בית עסק שונה מזה שאליו החיוב קשור. כדאי לבחור מזהה ייחודי, באורך 3 תווים לפחות.
+      autopay_label: משולם אוטומטית
+      autopay_hint: החיוב נשאר ברשימת החיובים, אבל לא נחשב יותר למשימה שצריך לבצע.
+      more_options: אפשרויות נוספות
+      notes_label: הערות
+      notes_placeholder: חשבון 4821, מחויב בכרטיס Amex
+      notes_hint: כל מה שכדאי לראות בזמן התשלום. מוצג בחיוב.
+      apply_to_siblings:
+        one: "שימוש בקישור הזה גם בחיוב הנוסף של %{name}"
+        other: "שימוש בקישור הזה גם ב-%{count} החיובים הנוספים של %{name}"
+      submit: שמירת החיוב
+      submit_income: שמירת ההכנסה
+      income_name_label: מקור
+      income_name_placeholder: מעסיק, לקוח, עבודה צדדית
+      income_amount_label: סכום בכל משכורת
+      income_due_on_label: יום המשכורת הבא
+      income_account_label: מופקדת לחשבון
+      income_frequency_hint: באיזו תדירות המשכורת משולמת. יש לבחור את פרטי היום בהתאם ליום המשכורת.
+      income_frequency_label: תדירות התשלום
+      income_frequency_new_hint: פרטי יום המשכורת נקבעים לפי התאריך שלמעלה. אפשר לדייק את לוח הזמנים אחרי השמירה.
+      income_notes_placeholder: הפקדה ישירה, מתחלקת בין שני חשבונות
+      income_notes_hint: כל מה שכדאי לזכור לגבי ההכנסה הזו.
+      name_label: שם
+      name_placeholder: שכר דירה, חברת החשמל, Netflix
+      amount_label: סכום
+      first_due_on_label: מועד התשלום הבא
+      account_label: משולם מהחשבון
+      account_blank: כל חשבון
+      bill_type_label: סוג
+      installment_count_label: מספר תשלומים
+      installment_count_hint: הפריסה מסתיימת אחרי מספר התשלומים הזה, ועד אז מוצגת ההתקדמות שלה.
+      renews_on_label: מועד חידוש
+      trial_ends_on_label: סיום תקופת הניסיון
+      amount_edit_hint: חל על חיובים שמועד התשלום שלהם מעכשיו והלאה. מה שכבר הגיע מועדו נשאר בסכום שהיה.
+      income_amount_edit_hint: חל על ימי משכורת מעכשיו והלאה. מה שכבר הגיע מועדו נשאר בסכום שהיה.
+      cancelled_on_label: תאריך ביטול
+      cancelled_on_hint: רישום התאריך הוא לצורך מעקב שלך בלבד. כדי שלא יופיעו חיובים נוספים, צריך להשהות את החיוב.
+      category_blank: ללא קטגוריה
+      frequency_new_hint: פרטי היום נקבעים לפי מועד התשלום שלמעלה. אפשר לדייק את לוח הזמנים אחרי השמירה.
+      frequency_label: תדירות
+      frequency_hint: באיזו תדירות החיוב מגיע לתשלום. יש לבחור את פרטי היום בהתאם לדף החשבון.
+      once_on_label: מועד תשלום
+      income_once_on_label: "בתאריך"
+      once_hint: לתשלום פעם אחת, בתאריך הזה. לא יחזור על עצמו. כדי שלא ייכלל בממוצעים, אפשר לסמן את התנועה כחד פעמית.
+      income_once_hint: מגיעה פעם אחת, בתאריך הזה. לא תחזור על עצמה. כדי שלא תיכלל בממוצעים, אפשר לסמן את התנועה כחד פעמית.
+      once_new_hint: לתשלום פעם אחת, בתאריך שלמעלה. לא יחזור על עצמו. כדי שלא ייכלל בממוצעים, אפשר לסמן את התנועה כחד פעמית.
+      income_once_new_hint: מגיעה פעם אחת, בתאריך שלמעלה. לא תחזור על עצמה. כדי שלא תיכלל בממוצעים, אפשר לסמן את התנועה כחד פעמית.
+      frequency_day_label: ביום
+      frequency_interval_label: חוזר כל
+      frequency_interval_unit_label: יחידה
+      frequency_second_day_label: וביום
+      frequency_weekday_label: "ביום"
+      frequency_month_label: "בחודש"
+    update:
+      success: החיוב עודכן
+      once_date_locked: התשלום הזה כבר נרשם, ולכן אי אפשר להזיז את התאריך שלו.
+      success_with_siblings:
+        one: "החיוב עודכן, וקישור התשלום הועתק לחיוב נוסף אחד"
+        other: "החיוב עודכן, וקישור התשלום הועתק ל-%{count} חיובים נוספים"
+    manage:
+      title: החיובים שלך נמצאים בדף החיובים
+      description: שם אפשר להוסיף, לערוך, להשהות ולשלם הכול. הדף הזה שולט בזיהוי.
+      cta: פתיחת כל החיובים
+    settings:
+      enable_label: הפעלת תנועות חוזרות
+      enable_description: זיהוי אוטומטי של דפוסים בתנועות חוזרות והצגת תנועות צפויות בקרוב.
+    settings_updated: הגדרות התנועות החוזרות עודכנו
+    info:
+      title: זיהוי דפוסים אוטומטי
+      manual_description: אפשר לזהות דפוסים ידנית או לנקות תנועות חוזרות ישנות באמצעות הכפתורים שלמעלה.
+      automatic_description: "הזיהוי האוטומטי רץ גם אחרי:"
+      triggers:
+        - סיום ייבוא CSV (תנועות, פעולות מסחר, חשבונות ועוד)
+        - סיום כל סנכרון מול ספק (Plaid, SimpleFIN ועוד)
+    identified: "דפוסים של תנועות חוזרות שזוהו: %{count}"
+    identify_already_running: הזיהוי כבר רץ. כדאי לבדוק שוב בעוד רגע.
+    cleaned_up: "תנועות חוזרות ישנות שנוקו: %{count}"
+    marked_inactive: הושהה. לא יופיע שוב עד לחידוש.
+    marked_active: הפעילות חודשה.
+    deleted: החיוב הוסר. לא בוצע שום שינוי בתנועות שלך.
+    deleted_income: ההכנסה הוסרה. לא בוצע שום שינוי בתנועות שלך.
+    confirm_delete: "להסיר את %{name} מהחיובים? התנועות שלך נשארות בדיוק כמו שהן. רק החיוב ולוח התשלומים שלו יוסרו."
+    confirm_delete_income: "להסיר את %{name} מההכנסות? התנועות שלך נשארות בדיוק כמו שהן. רק ההכנסה ולוח הזמנים שלה יוסרו."
+    marked_as_recurring: התנועה סומנה כחוזרת
+    already_exists: כבר קיימת תנועה חוזרת ידנית לדפוס הזה
+    already_covered: התנועה הזו כבר מתאימה לתנועה חוזרת
+    creation_failed: יצירת התנועה החוזרת נכשלה. נא לבדוק את פרטי התנועה ולנסות שוב.
+    unexpected_error: אירעה שגיאה לא צפויה ביצירת התנועה החוזרת
+    amount_range: "טווח: %{min} עד %{max}"
+    empty:
+      title: לא נמצאו תנועות חוזרות
+      description: לחיצה על ״זיהוי דפוסים״ תאתר אוטומטית תנועות חוזרות בהיסטוריית התנועות שלך.
+    table:
+      merchant: שם
+      amount: סכום
+      frequency: תדירות
+      next_date: התאריך הבא
+      last_occurrence: המופע האחרון
+      status: סטטוס
+      actions: פעולות
+    status:
+      active: פעיל
+      inactive: מושהה
+      suggested: חיוב אפשרי
+      paused: מושהה
+      ended: נדחה
+    suggested:
+      title: חיובים חדשים אפשריים
+      seen_count:
+        one: "זוהה פעם אחת"
+        other: "זוהה %{count} פעמים"
+      collapsed_hint: לחיצה לבדיקה
+      confirm: הוספת חיוב
+      dismiss: זה לא חיוב
+    suggested_income:
+      title: הכנסות חדשות אפשריות
+      confirm: הוספת הכנסה
+      dismiss: זו לא הכנסה
+    confirmed: החיוב נוסף לתנועות החוזרות שלך
+    confirmed_income: ההכנסה נוספה לתנועות החוזרות שלך
+    dismissed: "ההצעה נדחתה. הדפוס הזה לא יוצע שוב."
+    badges:
+      manual: ידני
+    transfer_marked_as_recurring: ההעברה סומנה כחוזרת
+    transfer_already_exists: כבר קיימת העברה חוזרת לצמד החשבונות הזה
+    transfer_creation_failed: יצירת ההעברה החוזרת נכשלה. נא לבדוק את פרטי ההעברה ולנסות שוב.
+    transfer_feature_disabled: תנועות חוזרות כבויות במשק הבית הזה

@@ -1,0 +1,325 @@
+---
+he:
+  reports:
+    index:
+      title: דוחות
+      subtitle: תמונה מקיפה של המצב הפיננסי שלך
+      export: ייצוא CSV
+      print_report: הדפסת דוח
+      tag_filter:
+        all: כל התגיות
+        selected:
+          one: תגית אחת
+          other: "%{count} תגיות"
+        search: חיפוש תגיות
+        apply: החלה
+      section_aria: "אזור %{title}. לחיצה על Enter או על מקש הרווח תופסת אותו לשינוי הסדר, ואז אפשר להזיז אותו בעזרת מקשי החצים."
+      sections_aria: אזורי הדוחות
+      built_at: עודכן לפני %{time}
+      updating: מתעדכן ברקע
+      refresh: רענון
+      periods:
+        monthly: חודשי
+        quarterly: רבעוני
+        ytd: שנתי
+        last_6_months: 6 החודשים האחרונים
+        last_12_months: 12 החודשים האחרונים
+        all_time: כל הזמן
+        custom: טווח מותאם אישית
+      date_range:
+        from: מתאריך
+        to: עד תאריך
+      showing_period: "מוצגים נתונים מ-%{start} עד %{end}"
+      previous_period: "התקופה הקודמת"
+      next_period: "התקופה הבאה"
+      shortcut_hint: "%{action} (%{key})"
+      today: "היום"
+      period_label:
+        quarterly: "רבעון %{quarter} %{year}"
+        ytd: "מתחילת %{year}"
+        past_year: "%{year}"
+        last_6_months: "%{start} – %{end}"
+        last_12_months: "%{start} – %{end}"
+        all_time: "%{start} – %{end}"
+      period_picker:
+        quarter: "רבעון %{quarter} %{year}"
+        ytd: "מתחילת %{year}"
+      previous_year: "השנה הקודמת"
+      next_year: "השנה הבאה"
+      previous_decade: "העשור הקודם"
+      next_decade: "העשור הבא"
+    invalid_date_range: "תאריך הסיום לא יכול להיות לפני תאריך ההתחלה. התאריכים הוחלפו ביניהם."
+    summary:
+      total_income: סך ההכנסות
+      total_expenses: סך ההוצאות
+      net_savings: חיסכון נטו
+      budget_performance: ביצועי תקציב
+      vs_previous: לעומת התקופה הקודמת
+      income_minus_expenses: הכנסות פחות הוצאות
+      of_budget_used: מהתקציב נוצלו
+      no_budget_data: אין נתוני תקציב לתקופה הזו
+    budget_performance:
+      title: ביצועי תקציב
+      spent: הוצאו
+      budgeted: מתוקצב
+      remaining: נותר
+      over_by: חריגה
+      shared: משותף
+      suggested_daily: "הוצאה יומית מומלצת: %{amount} (ימים שנותרו: %{days})"
+      no_budgets: לא הוגדרו קטגוריות תקציב לחודש הזה
+      status:
+        good: לפי התכנון
+        warning: קרוב למגבלה
+        over: חריגה מהתקציב
+    trends:
+      title: מגמות ותובנות
+      category_trend:
+        title: מגמות לפי קטגוריה
+        subtitle: סכומים חודשיים או שנתיים לקטגוריות שנבחרו, בניכוי החזרים.
+        filtered_by_tags: מסונן לפי תגיות
+        select: בחירת קטגוריות
+        selected:
+          one: קטגוריה אחת
+          other: "%{count} קטגוריות"
+        search: חיפוש קטגוריות
+        apply: החלה
+        clear: ניקוי
+        month: חודש
+        year: שנה
+        granularity_aria: רזולוציית המגמה
+        data_table: הצגת טבלת נתונים
+        data_table_caption: ערכי המגמה לפי תקופה
+        data_table_period: תקופה
+        no_data: כדי לראות מגמה, יש לבחור תקופה ארוכה יותר.
+        prompt: יש לבחור קטגוריות כדי לראות את המגמה שלהן.
+      monthly_breakdown: פירוט חודשי
+      month: חודש
+      income: הכנסות
+      expenses: הוצאות
+      net: נטו
+      savings_rate: שיעור חיסכון
+      current: נוכחי
+      avg_monthly_income: הכנסה חודשית ממוצעת
+      avg_monthly_expenses: הוצאה חודשית ממוצעת
+      avg_monthly_savings: חיסכון חודשי ממוצע
+      no_data: אין נתוני מגמה זמינים
+      spending_patterns: דפוסי הוצאה
+      weekday_spending: הוצאות בימי חול
+      weekend_spending: הוצאות בסופי שבוע
+      total: סה״כ
+      avg_per_transaction: ממוצע לתנועה
+      transactions: תנועות
+      insight_title: תובנה
+      insight_higher_weekend: "ההוצאה לתנועה בסופי שבוע גבוהה ב-%{percent}% מאשר בימי חול"
+      insight_higher_weekday: "ההוצאה לתנועה בימי חול גבוהה ב-%{percent}% מאשר בסופי שבוע"
+      insight_similar: "ההוצאה לתנועה דומה בימי חול ובסופי שבוע"
+      no_spending_data: אין נתוני הוצאות לתקופה הזו
+    empty_state:
+      title: אין נתונים זמינים
+      description: כדי לראות דוחות מקיפים, אפשר להתחיל לעקוב אחר הכספים על ידי הוספת תנועות או חיבור חשבונות
+      add_transaction: הוספת תנועה
+      add_account: הוספת חשבון
+    biggest_expenses:
+      title: ההוצאות הגדולות ביותר
+      one_time: חד פעמית
+      limit_aria: מספר ההוצאות להצגה
+      table:
+        name: שם
+        category: קטגוריה
+        amount: סכום
+    transactions_breakdown:
+      title: פירוט הפעילות
+      no_transactions: לא נמצאה פעילות בתקופה ובמסננים שנבחרו
+      filters:
+        title: מסננים
+        category: קטגוריה
+        account: חשבון
+        tag: תגית
+        amount_min: סכום מינימלי
+        amount_max: סכום מרבי
+        date_range: טווח תאריכים
+        all_categories: כל הקטגוריות
+        all_accounts: כל החשבונות
+        all_tags: כל התגיות
+        apply: החלת מסננים
+        clear: ניקוי מסננים
+      sort:
+        label: מיון לפי
+        date_desc: תאריך (מהחדש לישן)
+        amount_desc: סכום (מהגבוה לנמוך)
+        amount_asc: סכום (מהנמוך לגבוה)
+      export:
+        label: ייצוא
+        csv: CSV
+        excel: Excel
+        pdf: PDF
+        google_sheets: פתיחה בGoogle Sheets
+      table:
+        category: קטגוריה
+        amount: סכום
+        type: סוג
+        expense: הוצאות
+        income: הכנסות
+        uncategorized: ללא קטגוריה
+        entries:
+          one: רשומה אחת
+          other: "%{count} רשומות"
+        percentage: "% מהסה״כ"
+      pagination:
+        showing:
+          one: מוצגת רשומה אחת
+          other: מוצגות %{count} רשומות
+        previous: הקודם
+        next: הבא
+    net_worth:
+      title: שווי נקי
+      current_net_worth: שווי נקי נוכחי
+      period_change: שינוי בתקופה
+      assets_vs_liabilities: נכסים מול התחייבויות
+      total_assets: נכסים
+      total_liabilities: התחייבויות
+      no_assets: אין נכסים
+      no_liabilities: אין התחייבויות
+    spending_vs_normal:
+      title: הוצאות לעומת הרגיל
+      summary_html: "בתקופה הזו הוצאו %{total}. בתקופה באורך כזה מוציאים בדרך כלל %{normal}, על סמך הנתונים מ-%{baseline_start} עד %{baseline_end}."
+      summary_so_far_html: "עד כה הוצאו %{total}. במספר ימים כזה מוציאים בדרך כלל %{normal}, על סמך הנתונים מ-%{baseline_start} עד %{baseline_end}."
+      no_history_html: "בתקופה הזו הוצאו %{total}. אין עדיין מספיק היסטוריה קודמת כדי לקבוע מה רגיל."
+      no_history_short: אין עדיין מספיק היסטוריה קודמת להשוואה.
+      no_spending: אין הוצאות בתקופה הזו.
+      no_changes: ההוצאות בכל הקטגוריות היו כרגיל.
+      treemap_title: לאן הלך הכסף
+      changes_title: מה השתנה
+      direct: "%{category} (ללא תת קטגוריה)"
+      tooltip:
+        path: "%{parent} › %{category}"
+        total: "%{category}: %{amount}"
+        normal: "בדרך כלל: %{amount}"
+        more: "%{amount} יותר מהרגיל (%{percent})"
+        less: "%{amount} פחות מהרגיל (%{percent})"
+        more_no_percent: "%{amount} יותר מהרגיל"
+        less_no_percent: "%{amount} פחות מהרגיל"
+        no_normal: אין היסטוריה קודמת להשוואה
+        open: לחיצה תציג את התנועות האלה
+      legend:
+        less: 50–100% פחות
+        slightly_less: 15–50% פחות
+        normal: בערך כרגיל
+        slightly_more: 15–50% יותר
+        more: 50–100% יותר
+        much_more: מעל 100% יותר
+    investment_performance:
+      title: ביצועי השקעות
+      portfolio_value: שווי התיק
+      total_return: תשואה כוללת
+      period_return: תשואה לתקופה
+      contributions: הפקדות בתקופה
+      withdrawals: משיכות בתקופה
+      top_holdings: אחזקות מובילות
+      holding: אחזקה
+      weight: משקל
+      value: שווי
+      return: תשואה
+      accounts: חשבונות השקעה
+      gains_by_tax_treatment: רווחים לפי סוג מיסוי
+      unrealized_gains: רווחים לא ממומשים
+      realized_gains: רווחים ממומשים
+      total_gains: סך הרווחים
+      taxable_realized_note: ייתכן שהרווחים האלה חייבים במס
+      unconverted_note:
+        one: "רווח אחד לא נכלל: אין שער חליפין ל%{currency}"
+        other: "%{count} רווחים לא נכללו: אין שער חליפין ל%{currency}"
+      no_data: "-"
+      view_details: הצגת פרטים
+      holdings_count:
+        one: אחזקה אחת
+        other: "%{count} אחזקות"
+      sells_count:
+        one: מכירה אחת
+        other: "%{count} מכירות"
+      holdings: אחזקות
+      sell_trades: פעולות מכירה
+      and_more: "ועוד %{count}"
+    investment_flows:
+      title: תזרימי השקעה
+      description: מעקב אחר כסף שנכנס לחשבונות ההשקעה ויוצא מהם, באמצעות הפקדות ומשיכות.
+      contributions: הפקדות
+      contributions_description: כסף שנוסף להשקעות
+      withdrawals: משיכות
+      withdrawals_description: כסף שנמשך מההשקעות
+      net_flow: תזרים נטו
+      net_flow_description: סך השינוי נטו
+    google_sheets_instructions:
+      title_no_key: "נדרש מפתח API"
+      need_key: כדי לייבא נתונים לGoogle Sheets צריך מפתח API.
+      step1: "מעבר אל הגדרות ← מפתחות API"
+      step2: "יצירת מפתח API חדש עם הרשאת ״קריאה בלבד״"
+      step3: העתקת מפתח הAPI
+      step4: "הוספת המפתח לכתובת הזו אחרי הסימן &, כך: api_key=YOUR_KEY"
+      example: דוגמה
+      then_use: לאחר מכן, יש להשתמש בכתובת המלאה בנוסחה IMPORTDATA בGoogle Sheets.
+      go_to_api_keys: מעבר למפתחות API
+      close: הבנתי
+    print:
+      document_title: דוח פיננסי
+      title: דוח פיננסי
+      generated_on: "תאריך הפקה: %{date}"
+      # Summary section
+      summary:
+        title: סיכום
+        income: הכנסות
+        expenses: הוצאות
+        net_savings: חיסכון נטו
+        budget: תקציב
+        vs_prior: "%{percent}% לעומת התקופה הקודמת"
+        of_income: "%{percent}% מההכנסות"
+        used: נוצלו
+      # Net Worth section
+      net_worth:
+        title: שווי נקי
+        current_balance: יתרה נוכחית
+        this_period: בתקופה הזו
+        assets: נכסים
+        liabilities: התחייבויות
+        no_liabilities: אין התחייבויות
+      # Monthly Trends section
+      trends:
+        title: מגמות חודשיות
+        month: חודש
+        income: הכנסות
+        expenses: הוצאות
+        net: נטו
+        savings_rate: שיעור חיסכון
+        average: ממוצע
+        current_month_note: "* החודש הנוכחי (נתונים חלקיים)"
+      # Investments section
+      investments:
+        title: השקעות
+        portfolio_value: שווי התיק
+        total_return: תשואה כוללת
+        period_return: תשואה לתקופה
+        contributions: הפקדות
+        withdrawals: משיכות
+        this_period: בתקופה הזו
+        top_holdings: אחזקות מובילות
+        holding: אחזקה
+        weight: משקל
+        value: שווי
+        return: תשואה
+      # Spending by Category section
+      spending:
+        title: הוצאות לפי קטגוריה
+        income: הכנסות
+        expenses: הוצאות
+        category: קטגוריה
+        amount: סכום
+        percent: "%"
+        more_categories: "קטגוריות נוספות: %{count}"
+      biggest_expenses:
+        title: ההוצאות הגדולות ביותר
+        date: תאריך
+        name: שם
+        category: קטגוריה
+        account: חשבון
+        amount: סכום
+        one_time: חד פעמית

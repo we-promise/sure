@@ -1,0 +1,381 @@
+---
+he:
+  goals:
+    currency_warning:
+      title: חלק מהיתרות לא נספרות
+      body:
+        one: "עדיין אין שער חליפין מ%{from} ל%{to}, ולכן יתרות ב%{from} לא נכללות בסכום הזה."
+        other: "עדיין אין שערי חליפין מ%{from} ל%{to}, ולכן היתרות האלה לא נכללות בסכום הזה."
+      settings_link: הגדרות ספק שערי החליפין
+    color_picker:
+      trigger_label: בחירת צבע וסמל
+      color_heading: צבע
+      icon_heading: סמל
+      poor_contrast: הניגודיות חלשה. אפשר לבחור צבע כהה יותר או
+      auto_adjust: להתאים אוטומטית.
+    index:
+      title: יעדים
+      subtitle: חיסכון למה שחשוב.
+      new_goal: יעד חדש
+      empty_filtered: אין יעדים תואמים.
+      pending_pledges_callout: יש לך הפקדות מתוכננות ממתינות. Sure תאשר אותן בסנכרון הבא.
+      kpi:
+        contributed_label: הופקד · 30 יום אחרונים
+        velocity_delta_up: "↑ %{percent}%% לעומת 30 הימים הקודמים"
+        velocity_delta_down: "↓ %{percent}%% לעומת 30 הימים הקודמים"
+        velocity_delta_flat: לעומת 30 הימים הקודמים
+        velocity_delta_zero_base: 30 ימי הפעילות הראשונים
+        needs_this_month_label: נדרש החודש
+        needs_this_month_sub:
+          one: יעד אחד בפיגור
+          other: "%{count} יעדים בפיגור"
+        needs_this_month_zero_sub: אין יעדים בפיגור
+        on_track_label: יעדים בקצב
+        on_track_value: "%{on_track} מתוך %{total}"
+        on_track_sub_parts:
+          reached:
+            one: אחד הושג
+            other: "%{count} הושגו"
+          behind:
+            one: אחד בפיגור
+            other: "%{count} בפיגור"
+          no_date:
+            one: אחד ללא מועד
+            other: "%{count} ללא מועד"
+          paused:
+            one: אחד מושהה
+            other: "%{count} מושהים"
+          pace_unknown:
+            one: אחד בקצב לא ידוע
+            other: "%{count} בקצב לא ידוע"
+        on_track_sub_all_good: כל היעדים הפעילים בקצב
+        on_track_all_caught_up: הכול מסודר
+      goals_section:
+        heading: יעדים
+        subtitle: חיסכון למה שחשוב.
+      ongoing_section:
+        heading: יעדים
+      archived_section:
+        heading: בארכיון
+      search:
+        placeholder: חיפוש יעדים…
+        aria_label: חיפוש יעדים
+        empty: אין יעדים תואמים.
+        empty_with_query: "אין יעדים שמתאימים לחיפוש ״%{query}״."
+        empty_with_filter: אין יעדים שמתאימים לסינון הזה.
+        empty_with_both: "אין יעדים שמתאימים לחיפוש ״%{query}״ בסינון הזה."
+        clear_search: ניקוי החיפוש
+        show_all: הצגת הכול
+      chips_aria: סינון יעדים לפי מצב
+      chips:
+        all: הכול
+        on_track: בקצב
+        behind: בפיגור
+        no_target_date: ללא מועד
+        paused: מושהים
+        completed: הושלמו
+    new:
+      heading: יעד חדש
+      subtitle: חיסכון למטרה מסוימת.
+    edit:
+      heading: עריכת יעד
+      save: שמירת השינויים
+    create:
+      success: היעד נוצר.
+    update:
+      success: היעד עודכן.
+    destroy:
+      success: היעד נמחק.
+    pause:
+      success: היעד הושהה.
+      invalid_transition: אי אפשר להשהות את היעד במצבו הנוכחי.
+    resume:
+      success: היעד הופעל מחדש.
+      invalid_transition: אי אפשר להפעיל מחדש את היעד במצבו הנוכחי.
+    complete:
+      success: היעד סומן כהושלם.
+      invalid_transition: אי אפשר להשלים את היעד במצבו הנוכחי.
+    archive:
+      success: היעד הועבר לארכיון.
+      invalid_transition: אי אפשר להעביר את היעד לארכיון במצבו הנוכחי.
+    unarchive:
+      success: היעד שוחזר.
+      invalid_transition: אי אפשר לשחזר את היעד במצבו הנוכחי.
+    reopen:
+      success: היעד נפתח מחדש.
+      invalid_transition: אי אפשר לפתוח מחדש את היעד במצבו הנוכחי.
+    consume:
+      title: רישום הוצאה
+      subtitle: "%{goal}"
+      amount_label: כמה מהכסף נוצל?
+      amount_hint: "כרגע היעד הזה מגובה ב-%{saved}."
+      account_label: מאיזה חשבון?
+      earmark_note: הסכום שיירשם יפסיק להיות משוריין ליעד הזה, כך שהיעדים האחרים בחשבון יקבלו בחזרה את חלקם.
+      goal_currency_hint: "יש להזין את הסכום ב%{currency}. בחשבון במטבע אחר, הסכום מומר לפי השער של היום לפני שהוא יורד מהשריון של אותו חשבון."
+      cancel: ביטול
+      submit: רישום
+      success: "נרשם ניצול של %{amount}."
+      errors:
+        missing_exchange_rate: עדיין אין שער חליפין למטבע של החשבון הזה, ולכן אי אפשר לרשום את ההוצאה.
+        non_positive: יש להזין סכום גדול מאפס.
+        maintained: "בעתודה לא רושמים הוצאה: מושכים ממנה וממלאים אותה מחדש, והחוסר כבר מוצג ביעד."
+        exceeds_target: זה יותר ממה שהיעד הזה נועד לחסוך מלכתחילה.
+        account_required: היעד הזה ממומן מכמה חשבונות. צריך לציין מאיזה מהם יצא הכסף.
+        account_not_linked: החשבון הזה לא מממן את היעד.
+        not_active: היעד כבר לא פעיל, ולכן אי אפשר לרשום עליו דבר.
+        exceeds_earmark: זה יותר ממה ששוריין ליעד בחשבון הזה.
+        transaction_already_claimed: התנועה היוצאת הזאת כבר שויכה.
+        transaction_not_found: התנועה היוצאת הזאת כבר לא זמינה לשיוך.
+        no_linked_account: ליעד הזה לא נותרו חשבונות מממנים.
+    unattributed_outflows:
+      heading: כסף יצא מהחשבונות האלה
+      body: אם חלק ממנו הוצא לטובת היעד %{goal}, אפשר לסמן זאת, והסכום יפסיק להיחשב כחסר ביעד.
+      attribute: זו ההוצאה
+    show:
+      edit: עריכה
+      consume: השתמשתי בחלק מהכסף
+      pause: השהיה
+      resume: הפעלה מחדש
+      complete: סימון כהושלם
+      archive: העברה לארכיון
+      unarchive: שחזור
+      reopen: פתיחה מחדש של היעד
+      delete: מחיקה
+      reserve_shortfall:
+        heading: העתודה מתחת ליתרת היעד
+        body: "יש בה כרגע %{saved} מתוך %{target}. הוספה של %{missing} תחזיר אותה ליתרת היעד."
+      record_pledge_cta: רישום הפקדה מתוכננת
+      pledge_just_transferred: רישום העברה שביצעת
+      pledge_just_saved: רישום כסף ששמרת בצד
+      funding_accounts_heading: חשבונות מממנים
+      funding_accounts:
+        earmarked_of: "%{earmarked} משוריינים מתוך %{balance}"
+        converted: "≈ %{amount}"
+        rate_unavailable: עדיין אין שער חליפין, ולכן החשבון הזה לא נספר.
+        empty:
+          heading: עדיין לא קושרו חשבונות מממנים
+          body: אפשר לערוך את היעד כדי לקשר את חשבונות הבנק שבהם נחסך הכסף.
+      notes: הערות
+      funding_last_30d: 30 יום אחרונים
+      funding_last_90d: 90 יום אחרונים
+      status_callout:
+        depleted: "%{amount} מתחת ליתרת היעד, כדאי להשלים כדי להחזיר את העתודה לרמתה"
+        behind: "חיסכון של עוד %{amount} בחודש יסגור את הפער"
+        behind_covered: "ההפקדות המתוכננות הממתינות סוגרות את הפער"
+        on_track: "היעד יושג בסביבות %{date}"
+        no_target_date: "קביעת תאריך יעד תאפשר לחזות מועד סיום"
+        pace_unknown: "עדיין אי אפשר למדוד קצב לפי החשבונות האלה; לשם כך צריך עדכון יתרה בשנה האחרונה והיסטוריית יתרות של שנה"
+      pending_pledge:
+        title:
+          zero: "ממתינה: %{amount} לחשבון %{account} · פוקעת היום"
+          one: "ממתינה: %{amount} לחשבון %{account} · נותר יום אחד"
+          other: "ממתינה: %{amount} לחשבון %{account} · נותרו %{count} ימים"
+        body_transfer: תאושר אוטומטית כשSure תזהה הפקדה תואמת בסנכרון הבא.
+        body_manual: תאושר בעדכון הידני הבא של היתרה.
+        pledged_at: "נרשמה לפני %{time_ago}"
+        extend: הארכה ב-7 ימים
+        cancel: ביטול
+        confirm_cancel_title: לבטל את ההפקדה המתוכננת?
+        confirm_cancel_body: "ההפקדה המתוכננת על סך %{amount} תוסר. אפשר לרשום חדשה בכל עת."
+        confirm_cancel_cta: ביטול ההפקדה
+      header:
+        target: "יעד: %{amount}"
+        target_by: "יעד: %{amount} עד %{date}"
+        target_by_past: "יעד: %{amount} · המועד היה %{date}"
+      ring:
+        including_used: "כולל %{amount} שכבר נוצלו"
+        saved: נחסך
+        of: "מתוך %{target}"
+        to_go: "נותרו %{amount}"
+        of_target: מהיעד
+        market_value: "שווי שוק: %{amount}"
+        basis:
+          balance: נספר השווי הנוכחי של החשבונות
+          contributions: נספר רק מה שהפקדת
+        basis_at_completion:
+          balance: נספר השווי של החשבונות בעת השלמת היעד
+          contributions: נספר רק מה שהופקד עד להשלמת היעד
+        aria_label: "הושלמו %{percent}% מהיעד. נחסכו %{amount} מתוך %{target}."
+        aria_label_with_used: "הושלמו %{percent}% מהיעד. %{amount} מתוך %{target}, כולל %{used} שכבר נוצלו."
+      projection:
+        heading: תחזית
+        legend_saved: נחסך
+        legend_projection: תחזית
+        legend_required: נדרש
+        reserve: "עתודה שומרת על יתרת יעד, ולכן אין קו סיום לחזות."
+        reached: הגעת ליעד. אין צורך בתחזית.
+        no_target_date: לא נקבע תאריך יעד. קביעת תאריך תאפשר לחזות מועד סיום.
+        no_pace: עדיין אין הפקדות. כדי להתחיל תחזית, צריך להוסיף כסף לחשבון מקושר.
+        pace_unknown: אין עדיין מספיק היסטוריה בחשבונות האלה כדי למדוד קצב, ולכן אין תחזית.
+        behind: בקצב הנוכחי היעד לא יושג בזמן.
+        on_track_html: בקצב הנוכחי, היעד יושג בסביבות <strong class="text-primary whitespace-nowrap">%{date}</strong>.
+        aria_label: "תרשים תחזית עבור %{name}"
+        today_marker: היום
+        tooltip_projected: "תחזית: %{amount}"
+        tooltip_saved: "נחסך: %{amount}"
+        tooltip_target_relation: "%{percent}% מתוך יעד של %{target}"
+      catch_up:
+        title: "חיסכון של עוד %{amount} בחודש יסגור את הפער"
+        body: "קצב נוכחי: %{avg} בחודש · נדרשים %{required} בחודש כדי להגיע ליעד."
+        adjust_target_cta: שינוי היעד במקום זאת
+      confirm_complete_title: לסמן את היעד כהושלם?
+      confirm_complete_body: הכסף ששוריין עבורו משתחרר ליעדים האחרים באותו חשבון. היעד יוצא מרשימת היעדים השוטפים, ועדיין אפשר יהיה להעביר אותו לארכיון או לשחזר אותו בהמשך.
+      confirm_complete_body_short: "ההתקדמות כרגע %{progress}%, כלומר %{saved} מתוך %{target}. סימון כהושלם ירשום את זה כהישג במקום היעד המקורי. להמשיך, או לסגור את החלון ולשנות את היעד?"
+      confirm_complete_cta: סימון כהושלם
+      confirm_archive_title: להעביר את היעד לארכיון?
+      confirm_archive_body: יעדים בארכיון לא מופיעים ברשימה הראשית. אפשר לשחזר אותם בהמשך. העברה לארכיון לא מתעדת את מה שהושג. כדי לשמור את זה, יש לסמן קודם את היעד כהושלם.
+      confirm_archive_cta: העברה לארכיון
+      confirm_delete_title: למחוק את היעד?
+      confirm_delete_body: "היעד %{name} והיסטוריית ההפקדות המתוכננות שלו יימחקו לצמיתות. החשבונות המקושרים, היתרות והתנועות לא יושפעו. כדי לשמור תיעוד, אפשר להעביר אותו לארכיון במקום זאת."
+      confirm_delete_cta: מחיקת היעד
+      paused_banner:
+        title: היעד מושהה
+        body: אפשר להפעיל אותו מחדש כדי להמשיך לעקוב אחרי ההתקדמות.
+        resume_cta: הפעלת היעד מחדש
+      archived_banner:
+        title: היעד בארכיון
+        body: אפשר לשחזר אותו כדי להמשיך להפקיד, או להשאיר אותו כתיעוד.
+        restore_cta: שחזור היעד
+      celebration:
+        heading_reserve: העתודה מלאה
+        body_reserve: "העתודה שלך עומדת על יתרת היעד, %{saved} מתוך %{target}. אין צורך לעשות דבר: הכסף נשאר משוריין."
+        heading: היעד הושג. כל הכבוד.
+        body_reached: "הגעת ליעד: %{saved} מתוך %{target}. הוא עדיין לא נסגר: הכסף נשאר משוריין עבורו."
+        close_cta: סגירת היעד
+        close_hint: סגירה משחררת את הכסף המשוריין ליעדים האחרים באותו חשבון. כדאי לעשות זאת אחרי שהכסף הוצא בפועל.
+        frozen: "הושג ב-%{date} · %{amount}"
+        body: "היעד נסגר עם %{saved} מתוך %{target}. אפשר להשאיר אותו כתיעוד, או להעביר אותו לארכיון עכשיו."
+        archive_cta: העברת היעד לארכיון
+      inactive:
+        heading_paused: היעד מושהה
+        heading_archived: היעד בארכיון
+        body: "עד כה נחסכו %{saved} מתוך %{target}."
+      no_target_date:
+        heading: הוספת תאריך יעד
+        body: קביעת מועד אחרון תאפשר לחזות את מועד הסיום ולעקוב אחרי הקצב הנדרש.
+        cta: קביעת תאריך יעד
+      empty:
+        heading: עדיין אין הפקדות
+        body: אפשר להעביר כסף לחשבון המקושר, וSure תזהה זאת בסנכרון הבא. אפשר גם לעדכן את היתרה בחשבון ידני.
+    errors:
+      not_found: היעד לא נמצא. ייתכן שהוא נמחק.
+    states:
+      active: פעיל
+      paused: מושהה
+      completed: הושלם
+      archived: בארכיון
+    status:
+      funded: העתודה מלאה
+      depleted: נדרשת השלמה
+      on_track: בקצב
+      behind: בפיגור
+      reached: הושג
+      completed: הושלם
+      no_target_date: ללא מועד
+      pace_unknown: קצב לא ידוע
+      paused: מושהה
+      archived: בארכיון
+    empty_state:
+      heading: עדיין אין יעדים
+      body: קובעים יעד, מקשרים את החשבונות שבהם חוסכים, ורואים איך ההתקדמות מצטברת.
+      subtitle: קביעת יעד והתחלת חיסכון לקראתו.
+      new_goal: יצירת היעד הראשון
+      no_depository_accounts: כדי ליצור יעד צריך לפחות חשבון פיקדון אחד (עו״ש, חיסכון, HSA, תעודת פיקדון או חשבון שוק הכסף).
+      add_account: הוספת חשבון
+    goal_card:
+      including_used: "כולל %{amount} שכבר נוצלו"
+      partial_total: חלק מהיתרות לא נספרות (עדיין אין שער חליפין)
+      no_accounts: אין חשבונות מקושרים
+      n_accounts: "%{first} \u2066+%{count}\u2069"
+      left: נותרו
+      aria_progress: "%{percent}% מתוך %{target}"
+      accounts:
+        one: חשבון אחד
+        other: "%{count} חשבונות"
+      no_target_date: ללא מועד
+      completed: הושלם
+      past_due: המועד עבר
+      days_left:
+        one: נותר יום אחד
+        other: "נותרו %{count} ימים"
+      pace_with_target: "%{avg} לחודש · נדרש: %{target} לחודש"
+      pace_no_target: "ממוצע: %{avg} לחודש"
+      pace_unknown_with_target: "קצב לא ידוע · נדרש: %{target} לחודש"
+      pace_unknown: קצב לא ידוע
+      footer_paused: מושהה
+      footer_archived: בארכיון
+      footer_reserve_intact: העתודה מלאה
+      footer_reserve_short: "%{amount} להשלמה"
+      footer_reached: היעד הושג
+      footer_catch_up: "לסגירת הפער: %{amount} בחודש"
+      footer_no_deadline: ללא מועד
+      pending_pledge: הפקדה מתוכננת ממתינה
+      pending_count:
+        one: אחת ממתינה
+        other: "%{count} ממתינות"
+      footer_no_pledges: עדיין לא הותאמו הפקדות מתוכננות
+      footer_last_today: ההפקדה המתוכננת האחרונה הותאמה היום
+      footer_last_days:
+        one: ההפקדה המתוכננת האחרונה הותאמה לפני יום
+        other: "ההפקדה המתוכננת האחרונה הותאמה לפני %{count} ימים"
+    form:
+      target_modes:
+        fixed: סכום קבוע
+        months_of_expenses: מספר חודשי הוצאות
+      progress_basis_locked: ההתקדמות ביעד הוקפאה כשהוא הושלם. כדי לשנות מה נספר, יש לפתוח אותו מחדש או לשחזר אותו.
+      progress_bases:
+        balance:
+          label: השווי הנוכחי של החשבונות
+          hint: שווי שוק. רווחים והפסדים מהשקעות נספרים ליעד.
+        contributions:
+          label: רק מה שהפקדתי
+          hint: הפקדות נטו. רווחים והפסדים בשוק לא נספרים.
+      kinds:
+        one_off:
+          hint: חוסכים למשהו, וסוגרים את היעד כשמוציאים את הכסף.
+          label: יעד חד פעמי
+        maintained:
+          hint: יתרה שרוצים לשמור, כמו קרן חירום. יעד כזה לא נסגר אף פעם.
+          label: עתודה קבועה
+      create: יצירת יעד
+      save: שמירת השינויים
+      suggested_with_date: "כדי להגיע בזמן: חיסכון של {monthly} בחודש, בפריסה על {accounts}."
+      suggested_no_date: קביעת תאריך יעד תאפשר לחזות מועד סיום.
+      errors:
+        name_required: יש לתת שם ליעד.
+        amount_required: יש להגדיר סכום יעד גדול מאפס.
+        accounts_required: יש לבחור לפחות חשבון מממן אחד.
+      earmark:
+        headroom: "בחשבון הזה נותרו {left} לשריון."
+        converted: "השריון הזה ≈ {amount}."
+        prorata: "סך היעדים בחשבון הזה הוא {total}, והיתרה היא {balance}. הם יתקדמו באופן יחסי."
+        whole_balance: החשבון הזה יממן את מה שנשאר אחרי שאר השריונים.
+        whole_balance_alone: "היעד הזה ישתמש בכל היתרה של החשבון."
+      fields:
+        target_mode: איך נקבעת יתרת היעד
+        target_months: חודשי הוצאות
+        target_months_hint: מחושב מחדש ב-1 בכל חודש לפי חציון ההוצאות החודשיות שלך.
+        name: שם
+        name_placeholder: קרן חירום, הון עצמי לדירה…
+        target_amount: סכום היעד
+        target_balance: "יתרת היעד"
+        target_balance_pending: "תחושב בעת השמירה"
+        target_balance_hint: "לפי חציון ההוצאות החודשיות שלך, כפול מספר החודשים שלמעלה. מתעדכן בכל חודש."
+        target_date: תאריך יעד
+        color: צבע
+        notes: הערות (לא חובה)
+        notes_placeholder: תזכורת לעצמך בעתיד…
+        funding_accounts: חשבונות מממנים
+        progress_basis: מה נספר ליעד הזה
+        funding_accounts_hint: יתרת היעד היא היתרה (או החלק המשוריין) של החשבונות האלה.
+        whole_balance: "ריק: כל היתרה"
+        earmark_for: סכום לשריון בחשבון %{account}
+        earmark_hint: כדי להקדיש ליעד את כל יתרת החשבון, משאירים את הסכום ריק.
+        currency_conversion_hint: "החשבונות יכולים להיות במטבעות שונים. הסכומים הכוללים מומרים ל%{currency}; השריון בכל חשבון נשאר במטבע של החשבון."
+      subtypes:
+        checking: עו״ש
+        savings: חיסכון
+        hsa: HSA
+        cd: CD
+        money_market: שוק הכסף
+        other: אחר

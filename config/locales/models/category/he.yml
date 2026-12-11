@@ -1,0 +1,29 @@
+---
+he:
+  models:
+    category:
+      uncategorized: ללא קטגוריה
+      other_investments: השקעות אחרות
+      investment_contributions: הפקדות להשקעות
+      defaults:
+        income: הכנסות
+        food_and_drink: אוכל ושתייה
+        groceries: קניות מזון
+        shopping: קניות
+        transportation: תחבורה
+        travel: חופשות וטיולים
+        entertainment: בילויים ופנאי
+        healthcare: בריאות
+        personal_care: טיפוח אישי
+        home_improvement: שיפוץ ותחזוקת הבית
+        mortgage_rent: משכנתא / שכר דירה
+        utilities: חשמל, מים וגז
+        subscriptions: מנויים
+        insurance: ביטוח
+        sports_and_fitness: ספורט וכושר
+        gifts_and_donations: מתנות ותרומות
+        taxes: מיסים
+        loan_payments: החזרי הלוואות
+        services: שירותים
+        fees: עמלות
+        savings_and_investments: חיסכון והשקעות

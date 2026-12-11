@@ -1,0 +1,7 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        plaid_account:
+          no_balance: "לחשבון Plaid חייבת להיות יתרה נוכחית או יתרה זמינה"

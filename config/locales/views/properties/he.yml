@@ -1,0 +1,161 @@
+---
+he:
+  properties:
+    edit:
+      edit: עריכת %{account}
+      title: הזנת נכס ידנית
+    form:
+      address_line1: רחוב ומספר
+      address_line1_placeholder: 123 Main St
+      area: שטח מגורים
+      area_placeholder: '2000'
+      area_unit: יחידת מידה
+      country: מדינה
+      country_placeholder: US
+      locality: עיר
+      locality_placeholder: San Francisco
+      none: ללא
+      postal_code: מיקוד
+      postal_code_placeholder: '94105'
+      region: מחוז/אזור
+      region_placeholder: CA
+      subtype_prompt: בחירת סוג הנכס
+      year_built: שנת בנייה
+      year_built_placeholder: '2000'
+    avm_providers:
+      rentcast: RentCast
+      realie: Realie
+      chimnie: Chimnie
+      terrascoutx: TerraScoutX
+    new:
+      title: הזנת נכס ידנית
+      next: "הבא"
+      avm_option: "הוספה דרך %{provider}"
+      avm_title: "הוספת נכס דרך %{provider}"
+      avm_description: "יש להזין שם לנכס ואת כתובתו. %{provider} תאתר עבורך את פרטי הנכס ואת שווי השוק המוערך."
+      avm_us_only: "%{provider} תומכת רק בנכסים בארצות הברית."
+      avm_uk_only: "%{provider} תומכת רק בנכסי מגורים בבריטניה."
+      avm_uprn_label: "UPRN"
+      avm_uprn_placeholder: "100023336956"
+      avm_uprn_help: "מספר הUPRN (עד 12 ספרות) מזהה באופן ייחודי כל כתובת בבריטניה. אפשר למצוא אותו באתר findmyaddress.co.uk של GeoPlace או לברר ברשות המקומית. %{provider} משתמשת בו כדי להעריך את שווי הנכס בחינם."
+      avm_county_label: "מחוז (לא חובה)"
+      avm_town_label: "עיר או יישוב"
+      avm_postcode_label: "מיקוד"
+      avm_submit: "איתור הנכס"
+      avm_preview_title: "אישור פרטי הנכס"
+      avm_preview_description: "אלה הנתונים ש%{provider} מצאה. כדאי לבדוק את הפרטים לפני הוספת הנכס. עדיין לא נוצר דבר."
+      avm_descriptions:
+        terrascoutx: "יש להזין שם לנכס ואת כתובתו. %{provider} תאתר את פרטי הנכס ואת השווי שקבע המחוז לצורכי מס לפי רשימת השומה האחרונה שלו. זו אינה הערכת שוק עדכנית."
+      avm_roll_value_notes:
+        terrascoutx: "%{provider} מציגה את השווי שקבע המחוז לצורכי מס לפי רשימת השומה האחרונה שלו. זו אינה הערכת שוק עדכנית, ולכן הוא עשוי להיות שונה מהמחיר שבו הנכס היה נמכר."
+      avm_preview_no_record: "%{provider} לא מצאה רשומת נכס בכתובת הזאת, ולכן השווי המוצג הוא הערכה לפי הסביבה. כדאי לבדוק שוב את הכתובת לפני שממשיכים."
+      avm_preview_back: "חזרה"
+      avm_preview_uprn: "UPRN"
+      avm_preview_range: "טווח ההערכה"
+      avm_preview_confidence: "רמת ודאות"
+      avm_confidence:
+        high: "גבוהה"
+        medium: "בינונית"
+        low: "נמוכה"
+      avm_attribution_chimnie: "נתוני הערכת השווי מאת Chimnie. כולל נתוני OS © Crown copyright and database right, נתוני Royal Mail © Royal Mail copyright and database right ונתוני HM Land Registry © Crown copyright and database right, ברישיון Open Government Licence v3.0."
+      avm_preview_confirm: "הוספת הנכס"
+    address:
+      title: "הזנת נכס ידנית"
+      address_line1_label: "שורת כתובת 1"
+      address_line1_placeholder: "הרצל 12"
+      city_label: "עיר"
+      city_placeholder: "תל אביב"
+      state_region_label: "מחוז/אזור"
+      state_region_placeholder: "מחוז תל אביב"
+      postal_code_label: "מיקוד"
+      postal_code_placeholder: "6688218"
+      country_label: "מדינה"
+      country_placeholder: "IL"
+      save: "שמירה"
+    balances:
+      title: "הזנת נכס ידנית"
+      market_value_label: "שווי שוק מוערך"
+      market_value_tooltip: "שווי השוק המוערך של הנכס. לרוב אפשר למצוא את המספר באתרים כמו Zillow או Redfin, והוא אף פעם לא מדויק לגמרי."
+      purchase_date_label: "תאריך רכישה"
+      save: "שמירה"
+      next: "הבא"
+    overview_fields:
+      notes_label: "הערות"
+      notes_placeholder: "גוש וחלקה, אסמכתת טאבו, פרטי עורך הדין וכו׳"
+      name_label: "שם"
+      name_placeholder: "דירת נופש"
+      subtype_prompt: "בחירת סוג"
+      property_type_label: "סוג הנכס"
+      year_built_label: "שנת בנייה (לא חובה)"
+      year_built_placeholder: "1990"
+      area_label: "שטח (לא חובה)"
+      area_placeholder: "1200"
+      square_feet: "רגל רבועה"
+      square_meters: "מ״ר"
+      area_unit_label: "יחידת שטח"
+      cost_tag_label: "תגית עלויות (לא חובה)"
+      cost_tag_prompt: "ללא"
+      cost_tag_hint: "תנועות עם התגית הזאת, כמו שכר טרחה ומסים, נכללות בעלות הרכישה של הנכס."
+    overview:
+      living_area: שטח מגורים
+      market_value: שווי שוק
+      purchase_price: מחיר רכישה
+      trend: מגמה
+      unknown: לא ידוע
+      year_built: שנת בנייה
+    tabs:
+      overview:
+        living_area: שטח מגורים
+        market_value: שווי שוק
+        purchase_price: מחיר רכישה
+        trend: מגמה
+        trend_in_currency: "מגמה ב%{currency}"
+        rate_unavailable: "שער החליפין לא זמין"
+        purchase_costs: הוצאות נלוות לרכישה
+        purchase_costs_in_currency: "הוצאות נלוות לרכישה ב%{currency}"
+        cost_transactions:
+          one: "תנועה אחת עם התגית %{tag}"
+          other: "%{count} תנועות עם התגית %{tag}"
+        cost_basis: עלות רכישה
+        cost_basis_in_currency: "עלות רכישה ב%{currency}"
+        gain_after_costs: רווח לאחר הוצאות
+        gain_after_costs_in_currency: "רווח לאחר הוצאות ב%{currency}"
+        unknown: לא ידוע
+        year_built: שנת בנייה
+        edit_account_details: "עריכת פרטי החשבון"
+        refresh_valuation: "רענון הערכת השווי"
+        valuation_source: "הערכת שווי מאת %{provider}, עודכנה לאחרונה ב-%{date}"
+        link_valuation: "עדכון אוטומטי של השווי באמצעות %{provider}"
+        link_valuation_description: "שווי הנכס הזה מתעדכן רק ידנית."
+    update_balances:
+      invalid_currency: "יש לבחור מטבע מהרשימה."
+      invalid_purchase_date: "יש להזין תאריך רכישה שאינו בעתיד ואינו לפני יותר מ-30 שנה."
+    refresh_valuation:
+      queued: "רענון הערכת השווי התחיל. השווי החדש יופיע בקרוב."
+      not_linked: "הנכס הזה לא מקושר לספק הערכות שווי."
+      not_configured: "%{provider} לא מוגדרת. כדי לרענן את ההערכה, יש להוסיף את מפתח הAPI שלה בהגדרות ← אירוח עצמי."
+    link_valuation:
+      linked: "הנכס קושר אל %{provider} ושוויו עודכן."
+      link_failed: "%{provider} לא הצליחה להעריך את שווי הנכס, ולכן הנכס לא קושר. כדאי לוודא שהכתובת נכונה ולנסות שוב."
+      not_linkable: "אי אפשר לקשר את הנכס לספק הזה. כדאי לוודא שהכתובת מלאה ונמצאת במדינה נתמכת, ושמטבע החשבון תואם לספק."
+    subtypes:
+      apartment:
+        short: דירה
+        long: דירה
+      plot:
+        short: מגרש
+        long: מגרש / קרקע
+      commercial:
+        short: מסחרי
+        long: נכס מסחרי
+      rented:
+        short: מושכר
+        long: נכס מושכר
+      agri_land:
+        short: קרקע חקלאית
+        long: קרקע חקלאית
+    form_tabs:
+      address: כתובת
+      aria_label: פרטי הנכס
+      overview: סקירה
+      value: שווי

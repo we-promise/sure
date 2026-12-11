@@ -1,0 +1,82 @@
+---
+he:
+  concerns:
+    self_hostable:
+      redis_configured: "Redis מוגדר עכשיו כראוי! אפשר להגדיר את אפליקציית Sure."
+  shared:
+    ai_turn_on:
+      button: הפעלת AI
+      description: "%{feature}: התכונה משתמשת בAI, והAI כבוי אצלך."
+    ai_suggestion_failure:
+      generation_failed: לא הצלחנו להשלים את הניתוח. מה שהזנת לא השתנה.
+    preview: תצוגה מוקדמת
+    exchange_rate_notes:
+      missing:
+        one: "עדיין לא שמור שער חליפין מ%{currencies} ל%{currency}, ולכן ייתכן שסכומים ב%{currencies} חסרים בחלק מהסיכומים."
+        other: "עדיין לא שמורים שערי חליפין מ%{currencies} ל%{currency}, ולכן ייתכן שסכומים במטבעות האלה חסרים בחלק מהסיכומים."
+      stale:
+        one: "שער החליפין האחרון ל%{currency} לא מעודכן: %{rates}. הסיכומים של היום מחושבים לפיו."
+        other: "שערי החליפין האחרונים ל%{currency} לא מעודכנים: %{rates}. הסיכומים של היום מחושבים לפיהם."
+      stale_rate: "%{from} מ-%{date}"
+    dot_separator: "·"
+    sync_toast:
+      message: "יש נתונים חדשים"
+      refresh: "רענון"
+    confirm_modal:
+      accept: אישור
+      body_html: "<p>אי אפשר לבטל את ההחלטה הזו</p>"
+      cancel: ביטול
+      title: להמשיך?
+    money_field:
+      above_max: יש להזין סכום של %{max} לכל היותר.
+      below_min: יש להזין סכום של %{min} לפחות.
+      invalid_amount: יש להזין סכום או ביטוי חשבוני תקין.
+      label: סכום
+      operator_add: חיבור
+      operator_subtract: חיסור
+      operator_multiply: כפל
+      operator_divide: חילוק
+      operator_equals: חישוב
+      calculator_show: הצגת המחשבון
+      calculator_hide: הסתרת המחשבון
+      expression_placeholder: "לדוגמה: %{example}"
+    exchange_rate_tabs:
+      calculate_rate_tab: חישוב שער
+      convert_tab: המרה לפי שער
+      destination_amount: סכום ביעד
+      exchange_rate: שער חליפין
+      exchange_rate_help: אפשר לבחור איך להזין את הסכום.
+    syncing_notice:
+      syncing: סנכרון נתוני החשבונות...
+    require_admin: "רק מנהלים יכולים לבצע את הפעולה הזו"
+    require_non_guest: "אורחים לא יכולים לבצע את הפעולה הזו"
+    require_connector_owner: "אפשר לנהל רק חיבורים שהוספת"
+    custom_confirm:
+      default_title: "להמשיך?"
+      default_body: "אי אפשר לבטל את הפעולה."
+      default_btn_text: "אישור"
+      resource_deletion_title: "למחוק את %{resource}?"
+      resource_deletion_body: "למחוק את %{resource}? אי אפשר לבטל את הפעולה."
+      resource_deletion_btn_text: "מחיקת %{resource}"
+    family_moniker:
+      group_plural: קבוצות
+      group_singular: קבוצה
+      plural: משקי בית
+      singular: משק בית
+    trend_change:
+      no_change: "ללא שינוי"
+    cancel: ביטול
+    transaction_tabs:
+      expense: הוצאה
+      income: הכנסה
+      transfer: העברה
+    sidekiq_health_banner:
+      title: ייתכן שחלק מהנתונים לא מעודכנים
+      body: "משימות הרקע לא מעובדות, ולכן ייתכן שהיתרות, השווי הנקי וסנכרון החשבונות לא מעודכנים או חסרים."
+      cta: הצגת תקינות המערכת
+      reasons:
+        redis_unreachable: "האפליקציה לא מצליחה להתחבר לRedis. כדאי לבדוק את REDIS_URL ולוודא שRedis פועל."
+        no_worker_processes: "אין אף תהליך worker של Sidekiq מחובר. יש להפעיל את קונטיינר הworker או את יחידת הsystemd."
+        stale_heartbeat: "תהליך הworker של Sidekiq לא שלח לאחרונה אות חיים. ייתכן שהוא תקוע או שקרס."
+        ai_queues_not_polled: "אף worker לא מעבד את תורי הAI (צ׳אט, זיהוי בתי עסק, סיווג). כדאי לוודא שהworker טוען את config/sidekiq.yml."
+        queue_backed_up: "המשימה הוותיקה ביותר בתור ממתינה מעבר לזמן ההשהיה המותר. הworker פעיל, אבל לא עומד בקצב."

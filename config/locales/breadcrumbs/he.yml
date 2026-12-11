@@ -1,0 +1,96 @@
+---
+he:
+  breadcrumbs:
+    account_sharings: שיתוף חשבונות
+    account_statements: כספת דפי החשבון
+    accounts: חשבונות
+    ai_prompts: הנחיות AI
+    api_key: מפתח API
+    api_keys: מפתחות API
+    appearance: תצוגה
+    appearances: תצוגה
+    bank_sync: סנכרון בנקים
+    binance_items: Binance
+    brex_items: Brex
+    budget_categories: קטגוריות תקציב
+    budgets: תקציבים
+    categories: קטגוריות
+    categorize: סיווג לקטגוריות
+    changelog: מה חדש
+    chats: צ׳אטים
+    classifier: מסווג
+    coinbase_items: Coinbase
+    coinstats_items: CoinStats
+    credit_cards: כרטיסי אשראי
+    cryptos: קריפטו
+    dashboard: לוח בקרה
+    debug: ניפוי שגיאות
+    debugs: ניפוי שגיאות
+    depositories: חשבונות מזומן
+    enable_banking_items: Enable Banking
+    exports: ייצוא
+    family_exports: ייצוא
+    family_merchants: בתי עסק
+    feedback: משוב
+    guides: מדריכים
+    holdings: אחזקות
+    home: בית
+    hostings: אירוח עצמי
+    ibkr_items: Interactive Brokers
+    impersonation_sessions: התחזות למשתמשים
+    imports: ייבוא
+    indexa_capital_items: Indexa Capital
+    intro: מבוא
+    investments: השקעות
+    invitations: הזמנות
+    invite_codes: קודי הזמנה
+    kraken_items: Kraken
+    llm_usage: שימוש בLLM
+    llm_usages: שימוש בLLM
+    loans: הלוואות
+    lunchflow_items: Lunch Flow
+    mcp: שרת MCP
+    merchants: בתי עסק
+    mercury_items: Mercury
+    messages: הודעות
+    mfa: אימות דו שלבי
+    monobank_items: Monobank
+    oidc_accounts: חשבונות SSO
+    onboardings: הגדרה ראשונית
+    other_assets: נכסים אחרים
+    other_liabilities: התחייבויות אחרות
+    payments: תשלומים
+    pending_duplicate_merges: בדיקת כפילויות
+    plaid_items: Plaid
+    plan: תכנון
+    portfolio: תיק השקעות
+    preferences: העדפות
+    profile: פרטי פרופיל
+    profiles: פרטי פרופיל
+    properties: נדל״ן
+    providers: ספקים
+    recurring_transactions: תנועות חוזרות
+    redbark_items: Redbark
+    registrations: הרשמה
+    reports: דוחות
+    rules: כללים
+    securities: אבטחה
+    security: אבטחה
+    self_hosting: אירוח עצמי
+    sessions: כניסה
+    simplefin_items: SimpleFIN
+    snaptrade_items: SnapTrade
+    sophtron_items: Sophtron
+    splits: פיצול
+    sso_identities: חיבורי SSO
+    sso_providers: ספקי SSO
+    subscriptions: מנוי
+    system_health: תקינות המערכת
+    tags: תגיות
+    trades: פעולות מסחר
+    transactions: תנועות
+    transfer_matches: התאמת העברות
+    transfers: העברות
+    users: משתמשים
+    valuations: הערכות שווי
+    vehicles: כלי רכב

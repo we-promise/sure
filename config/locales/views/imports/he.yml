@@ -1,0 +1,719 @@
+---
+he:
+  import:
+    qif_category_selections:
+      update:
+        success: "הקטגוריות והתגיות נשמרו."
+      show:
+        title: "הגדרה ובחירה"
+        description: "יש לבדוק את פורמט התאריך שזוהה, ואז לבחור אילו קטגוריות ותגיות מקובץ הQIF להכניס ל%{product_name}."
+        categories_heading: קטגוריות
+        categories_found:
+          one: "נמצאה קטגוריה אחת"
+          other: "נמצאו %{count} קטגוריות"
+        category_name_col: שם הקטגוריה
+        transactions_col: תנועות
+        tags_heading: תגיות
+        tags_found:
+          one: "נמצאה תגית אחת"
+          other: "נמצאו %{count} תגיות"
+        tag_name_col: שם התגית
+        txn_count:
+          one: "תנועה אחת"
+          other: "%{count} תנועות"
+        split_warning_title: זוהו תנועות מפוצלות
+        split_warning_description: "קובץ הQIF הזה כולל תנועות מפוצלות. לפני הייבוא, כדאי לבדוק את הקטגוריות והתגיות שזוהו בפיצולים."
+        split_badge: פיצול
+        selection_list_changed_title: הקטגוריות והתגיות השתנו
+        selection_list_changed_description: "עם פורמט התאריך החדש, הקובץ כולל קטגוריות או תגיות אחרות. יש לבדוק את הבחירה למטה; כל הפריטים מסומנים שוב."
+        unknown_account_type_name: "״%{type}״"
+        unknown_account_type_title:
+          one: סוג חשבון לא מוכר
+          other: סוגי חשבון לא מוכרים
+        unknown_account_type_description:
+          one: "קובץ הQIF הזה כולל את סוג החשבון %{types}, ש%{product_name} לא מזהה. התנועות שלו ייובאו כמו תנועות של חשבון בנק."
+          other: "קובץ הQIF הזה כולל את סוגי החשבון %{types}, ש%{product_name} לא מזהה. התנועות שלהם ייובאו כמו תנועות של חשבון בנק."
+        empty_state_primary: לא נמצאו קטגוריות או תגיות בקובץ הQIF הזה.
+        empty_state_secondary: כל התנועות ייובאו ללא קטגוריות או תגיות.
+        submit: המשך לבדיקה
+    cleans:
+      show:
+        not_configured: "נא להגדיר את הייבוא לפני שממשיכים."
+        description: אפשר לערוך את הנתונים בטבלה שלמטה. תאים אדומים אינם תקינים.
+        errors_notice: יש שגיאות בנתונים. ריחוף מעל שגיאה יציג את הפרטים.
+        errors_notice_mobile: יש שגיאות בנתונים. הקשה על סימון השגיאה תציג את
+          הפרטים.
+        title: ניקוי הנתונים
+        data_cleaned: הנתונים נוקו
+        next_step: לשלב הבא
+        all_rows: כל השורות
+        error_rows: שורות עם שגיאות
+    configurations:
+      update:
+        success: הייבוא הוגדר בהצלחה.
+        monarch_success: בחירות החשבונות נשמרו.
+      monarch:
+        title: בדיקת כל חשבון מMonarch
+        description: לכל חשבון יש לבחור לאן הוא נכנס, מה הסוג שלו ומה להעביר.
+        help_title: איך כל בחירה עובדת
+        help_account: "אפשר לייבא לחשבון חדש, בשם לבחירתך, או לאחד מהחשבונות הידניים שלך. חשבון קיים שומר על השם, הסוג והרשומות שלו, ויתרת הפתיחה שלו עוברת לתחילת ההיסטוריה מMonarch אם היא נופלת בתוך טווח ההיסטוריה. מצב החשבון נקבע לפי הבחירה בעמודה ״סטטוס״. אי אפשר לייבא לחשבונות שיש בהם אחזקות או פעולות מסחר."
+        help_closed: "בחשבונות שנסגרו, יש להעביר את הסטטוס ל״סגור״. הם מתאפסים ביום שאחרי היתרה האחרונה שלהם בMonarch ומוסתרים מהיתרות הנוכחיות, אבל נשארים בהיסטוריית השווי הנקי. בחשבונות שמסומנים כלא פעילים לא הייתה פעילות ב-%{days} הימים האחרונים, וזה לא תמיד אומר שהם סגורים."
+        help_transactions: כדי לייבא רק את היסטוריית היתרות של חשבון, יש לכבות את האפשרות ״תנועות״.
+        help_balance: "העמודה ״יתרה היום״ מתחילה מהיתרה העדכנית ביותר בMonarch. אם היא לא מעודכנת, אפשר לשנות אותה, והערך יירשם כיתרה של היום. סכומי חוב בכרטיסים ובהלוואות יש להזין כמספרים חיוביים."
+        table_label: חשבונות Monarch
+        import_column: ייבוא
+        account_column: שם החשבון
+        destination_column: ייבוא אל
+        type_column: סוג
+        status_column: סטטוס
+        status_open: פתוח
+        status_closed: סגור
+        toggle_all_label: "%{column} לכל החשבונות"
+        transactions_column: תנועות
+        balance_column: יתרה היום
+        import_label: "ייבוא החשבון %{name}"
+        destination_label: "לאן לייבא את %{name}"
+        name_label: "השם בSure של %{name}"
+        monarch_name: "בMonarch: %{name}"
+        type_label: "הסוג של %{name}"
+        status_label: "החשבון %{name} פתוח"
+        transactions_label: "ייבוא התנועות של %{name}"
+        balance_label: "היתרה היום של %{name}"
+        new_account: חשבון חדש
+        inactive: לא פעיל
+        last_activity: "פעילות אחרונה: %{date}"
+        no_activity: אין פעילות
+        no_transactions: אין
+        submit: בדיקת הייבוא
+      account_import:
+        leave_empty: להשאיר ריק
+        default: ברירת מחדל
+        entity_type: סוג ישות
+        name: שם
+        balance: יתרה
+        currency: מטבע
+        balance_date: תאריך היתרה
+        date_format: פורמט תאריך
+        select_format: בחירת פורמט
+        apply_configuration: החלת ההגדרות
+      transaction_import:
+        date_label: תאריך
+        select_column: בחירת עמודה
+        select_format: בחירת פורמט
+        amount_label: סכום
+        default: ברירת מחדל
+        currency_label: מטבע
+        format_label: פורמט
+        amount_type_strategy_label: שיטה לקביעת סוג הסכום
+        select_strategy: בחירת שיטה
+        set: להגדיר את
+        as_amount_type_column: כעמודת סוג הסכום
+        select_value: בחירת ערך
+        as_identifier_value: כערך המזהה
+        treat_as_html: "להתייחס אל ״<span class=\"font-medium\">%{value}</span>״ בתור"
+        income_inflow: הכנסה (כסף נכנס)
+        expense_outflow: הוצאה (כסף יוצא)
+        select_type: בחירת סוג
+        leave_empty: להשאיר ריק
+        account_label: חשבון
+        name_label: שם
+        category_label: קטגוריה
+        tags_label: תגיות
+        notes_label: הערות
+        apply_configuration: החלת ההגדרות
+        incomes_are_positive: הכנסות הן חיוביות
+        incomes_are_negative: הכנסות הן שליליות
+        amount_type_label: סוג הסכום
+        select_convention: בחירת מוסכמה
+        date_format_label: פורמט תאריך
+        rows_to_skip_label: מספר שורות לדילוג בתחילת הקובץ
+      trade_import:
+        select_column: בחירת עמודה
+        date_label: תאריך
+        quantity_label: כמות
+        buys_are_positive: קניות בכמות חיובית
+        buys_are_negative: קניות בכמות שלילית
+        default: ברירת מחדל
+        currency_label: מטבע
+        format_label: פורמט
+        select_format: בחירת פורמט
+        ticker_label: סימול
+        leave_empty: להשאיר ריק
+        stock_exchange_code_label: קוד בורסה
+        price_label: מחיר
+        account_label: חשבון
+        name_label: שם
+        activity_label: סוג פעילות
+        amount_label: סכום
+        activity_hint: בשורות שמסומנות Dividend, Interest או Fee, הערך בייבוא נלקח מעמודת הסכום. שורות Buy וSell ממשיכות להשתמש בכמות ובמחיר, והתווית שלהן קובעת את הכיוון. הגדרת סימן הכמות חלה רק על שורות ללא תווית פעילות.
+        note_label: הערה
+        no_security_provider_warning: ספק מחירי ניירות הערך לא מוגדר. ייבוא פעולות המסחר יעבוד, אבל Sure לא תשלים את היסטוריית המחירים. אפשר להגדיר זאת בהגדרות.
+        date_format_label: פורמט תאריך
+        apply_configuration: החלת ההגדרות
+      category_import:
+        button_label: המשך
+        description: יש להעלות קובץ CSV פשוט (כמו זה שנוצר בייצוא הנתונים). העמודות
+          ימופו אוטומטית.
+        instructions: לחיצה על ״המשך״ תנתח את קובץ הCSV ותעביר לשלב הניקוי.
+      merchant_import:
+        button_label: המשך
+        description: יש להעלות קובץ CSV עם בתי העסק שלך. העמודות ימופו אוטומטית.
+        instructions: לחיצה על ״המשך״ תנתח את קובץ הCSV ותעביר לשלב הניקוי.
+      mint_import:
+        date_format_label: פורמט תאריך
+        account_optional: חשבון (לא חובה)
+        amount: סכום
+        apply_configuration: החלת ההגדרות
+        category_optional: קטגוריה (לא חובה)
+        currency: מטבע
+        date: תאריך
+        format: פורמט
+        incomes_negative: הכנסות הן שליליות
+        incomes_positive: הכנסות הן חיוביות
+        intro: ייבוא Mint כבר הוגדר עבורך מראש. אפשר להמשיך לשלב הבא.
+        leave_empty: להשאיר ריק
+        name_optional: שם (לא חובה)
+        select_format: בחירת פורמט
+        tags_optional: תגיות (לא חובה)
+      actual_import:
+        preconfigured_notice: ייבוא Actual Budget כבר הוגדר עבורך מראש. אפשר להמשיך לשלב הבא.
+        leave_empty: להשאיר ריק
+        date_label: תאריך
+        date_format_label: פורמט תאריך
+        amount_label: סכום
+        signage_convention_label: מוסכמת סימנים
+        incomes_are_negative: הכנסות הן שליליות
+        incomes_are_positive: הכנסות הן חיוביות
+        account_label: חשבון (לא חובה)
+        name_label: מוטב (לא חובה)
+        category_label: קטגוריה (לא חובה)
+        notes_label: הערות (לא חובה)
+        apply_configuration: החלת ההגדרות
+      ynab_import:
+        preconfigured_notice: ייבוא YNAB כבר הוגדר עבורך מראש. אפשר להמשיך לשלב הבא.
+        amount_notice: הסכומים מזוהים אוטומטית מהעמודות Outflow וInflow.
+        leave_empty: להשאיר ריק
+        date_label: תאריך
+        date_format_label: פורמט תאריך
+        account_label: חשבון (לא חובה)
+        name_label: מוטב (לא חובה)
+        category_label: קטגוריה (לא חובה)
+        notes_label: הערה (לא חובה)
+        apply_configuration: החלת ההגדרות
+      rule_import:
+        description: הגדרת ייבוא הכללים. כללים ייווצרו או יעודכנו לפי נתוני
+          הCSV.
+        process_button: עיבוד הכללים
+        process_help: לחיצה על הכפתור שלמטה תעבד את קובץ הCSV ותיצור שורות כללים.
+      show:
+        description: יש לבחור את העמודות שמתאימות לכל שדה בקובץ הCSV.
+        title: הגדרת הייבוא
+        template_found: נמצאה תבנית הגדרות
+        template_description: נמצאו הגדרות מייבוא קודם לחשבון הזה. להחיל אותן על הייבוא הנוכחי?
+        manually_configure: הגדרה ידנית
+        apply_template: החלת התבנית
+        sample_caption: נתוני דוגמה מקובץ הCSV שהועלה
+    confirms:
+      sure_import:
+        title: אישור הייבוא
+        description: כדאי לבדוק את הנתונים שייובאו מקובץ הייצוא.
+        summary: סיכום הייבוא
+        empty_summary: לא נמצאו בקובץ רשומות שאפשר לייבא. ייתכן שהוא ריק, או שהשורות לא תואמות לפורמט הייצוא הצפוי (כל שורה צריכה להיות אובייקט JSON עם המפתחות "type" ו-"data", מסוגים שהייבוא הזה תומך בהם).
+        publish_button: התחלת הייבוא
+        cancel: ביטול
+      mappings:
+        create_account: יצירת חשבון
+        csv_mapping_label: "%{mapping} בCSV"
+        sure_mapping_label: "%{mapping} ב%{product_name}"
+        no_accounts: עדיין אין חשבונות. נא ליצור חשבון שישמש לשורות (לא משויכות)
+          בקובץ הCSV, או לחזור לשלב הניקוי ולהזין שם של חשבון שאפשר להשתמש בו.
+        rows_label: שורות
+        unassigned_account: צריך ליצור חשבון חדש לשורות שלא שויכו?
+        next: הבא
+      show:
+        invalid_data: "יש נתונים לא תקינים. נא לערוך אותם עד לתיקון כל השגיאות"
+        account_mapping_description: יש לשייך את כל החשבונות מהקובץ המיובא לחשבונות
+          הקיימים ב%{product_name}. אפשר גם להוסיף חשבונות חדשים או להשאיר אותם
+          ללא קטגוריה.
+        account_mapping_title: שיוך החשבונות
+        account_type_mapping_description: יש לשייך את כל סוגי החשבונות מהקובץ המיובא
+          לסוגים של %{product_name}.
+        account_type_mapping_title: שיוך סוגי החשבונות
+        category_mapping_description: יש לשייך את כל הקטגוריות מהקובץ המיובא לקטגוריות
+          הקיימות ב%{product_name}. אפשר גם להוסיף קטגוריות חדשות או להשאיר אותן
+          ללא קטגוריה.
+        category_mapping_title: שיוך הקטגוריות
+        tag_mapping_description: יש לשייך את כל התגיות מהקובץ המיובא לתגיות הקיימות
+          ב%{product_name}. אפשר גם להוסיף תגיות חדשות או להשאיר אותן ללא קטגוריה.
+        tag_mapping_title: שיוך התגיות
+    uploads:
+      sample_csv:
+        unavailable: אין קובץ CSV לדוגמה לסוג הייבוא הזה.
+      handle_qif_upload:
+        qif_uploaded: "קובץ הQIF הועלה בהצלחה."
+        qif_account_required: נא לבחור חשבון לייבוא הQIF
+      update:
+        qif_uploaded: "קובץ הQIF הועלה בהצלחה."
+        qif_account_required: נא לבחור חשבון לייבוא הQIF
+        monarch_uploaded: קובצי הייצוא מMonarch הועלו.
+        monarch_balances_required: נא לבחור את קובץ ייצוא היתרות מMonarch.
+      show:
+        monarch_title: העלאת קובצי הייצוא מMonarch
+        monarch_description: העברת החשבונות, התנועות והיסטוריית היתרות מMonarch.
+        monarch_export_title: הורדת הנתונים מMonarch
+        monarch_export_step_settings_html: "יש להתחבר לMonarch בדפדפן ולפתוח את %{link}."
+        monarch_export_settings_link: Settings → Data
+        monarch_export_step_download: יש להוריד את התנועות ואת היסטוריית יתרות החשבונות, בקובצי CSV נפרדים.
+        monarch_export_step_upload: יש לבחור את הקבצים כאן למטה.
+        monarch_export_help_html: "הסבר על כל הורדה: %{link}."
+        monarch_export_help_link: מאמר העזרה של Monarch
+        monarch_balances_label: ייצוא היתרות
+        monarch_transactions_label: ייצוא התנועות
+        monarch_transactions_hint: כדי לייבא רק את היסטוריית היתרות, אפשר לא לצרף את ייצוא התנועות.
+        monarch_upload_button: העלאת הקבצים
+        csv_invalid: "הקובץ חייב להיות CSV תקין, עם כותרות ולפחות שורת נתונים אחת"
+        drop_csv_title: שחרור קובץ CSV להעלאה
+        drop_csv_subtitle: הקובץ יועלה אוטומטית
+        upload_csv_tab: העלאת CSV
+        copy_paste_tab: העתקה והדבקה
+        account_optional_label: חשבון (לא חובה)
+        multi_account_import: ייבוא לכמה חשבונות
+        upload_csv_button: העלאת CSV
+        paste_csv_placeholder: כאן מדביקים את תוכן קובץ הCSV
+        download_sample_csv: הורדת קובץ CSV לדוגמה
+        to_see_format: כדי לראות את פורמט הCSV הנדרש
+        qif_title: העלאת קובץ QIF
+        qif_description: בקובץ של חשבון יחיד יש לבחור חשבון. אם ייצוא הQIF כולל שמות חשבונות, אפשר להשאיר ריק.
+        qif_account_label: חשבון
+        qif_account_placeholder: בחירת חשבון…
+        qif_file_prompt: כדי להוסיף לכאן את קובץ הQIF
+        qif_file_hint: קובצי QIF בלבד
+        qif_submit: העלאת QIF
+        browse: עיון
+        csv_file_prompt: כדי להוסיף לכאן את קובץ הCSV
+        description: אפשר להדביק או להעלות את קובץ הCSV למטה. לפני שמתחילים, כדאי
+          לעבור על ההוראות שבטבלה.
+        instructions_1: להלן קובץ CSV לדוגמה, עם העמודות שאפשר לייבא.
+        instructions_2: קובץ הCSV חייב לכלול שורת כותרת
+        instructions_3: אפשר לתת לעמודות כל שם. המיפוי שלהן ייעשה בשלב מאוחר
+          יותר.
+        instructions_4: עמודות המסומנות בכוכבית (*) הן נתוני חובה.
+        instructions_5: במספרים אין להשתמש בפסיקים, בסמלי מטבע או בסוגריים.
+        title: ייבוא הנתונים שלך
+      sure_import:
+        title: ייבוא מקובץ ייצוא
+        description: העלאת הקובץ all.ndjson מייצוא הנתונים תשחזר את החשבונות, התנועות, הקטגוריות ועוד.
+        drop_title: שחרור קובץ NDJSON להעלאה
+        drop_subtitle: הקובץ יועלה אוטומטית
+        browse: עיון
+        browse_hint: כדי להוסיף לכאן את הקובץ all.ndjson
+        upload_button: העלאת NDJSON
+        hint_html: יש להעלות את הקובץ <strong>all.ndjson</strong> מתוך קובץ הZIP של ייצוא הנתונים
+        ndjson_invalid: הקובץ חייב להיות NDJSON תקין עם רשומה אחת לפחות
+  imports:
+    configuration_locked: "הנתונים של הייבוא הזה כבר נמצאים בSure, ולכן אי אפשר לשנות את הקבצים והבחירות שלו. אפשר לנסות שוב כדי להשלים אותו, או למחוק אותו ולהתחיל מחדש."
+    mapping_labels:
+      account_type: "סוג חשבון"
+      account: "חשבון"
+      category: "קטגוריה"
+      tag: "תגית"
+    dry_run_resources:
+      transactions: "תנועות"
+      balances: "יתרות"
+      accounts: "חשבונות"
+      categories: "קטגוריות"
+      tags: "תגיות"
+      rules: "כללים"
+      merchants: "בתי עסק"
+      recurring_transactions: "תנועות חוזרות"
+      transfers: "העברות"
+      rejected_transfers: "העברות שנדחו"
+      trades: "פעולות מסחר"
+      holdings: "אחזקות"
+      valuations: "הערכות שווי"
+      budgets: "תקציבים"
+      budget_categories: "קטגוריות תקציב"
+    column_labels:
+      date: "תאריך"
+      amount: "סכום"
+      name: "שם"
+      currency: "מטבע"
+      category: "קטגוריה"
+      tags: "תגיות"
+      account: "חשבון"
+      notes: "הערות"
+      qty: "כמות"
+      ticker: "סימול"
+      exchange: "בורסה"
+      price: "מחיר"
+      entity_type: "סוג"
+      category_parent: "קטגוריית אב"
+      category_color: "צבע"
+      category_icon: "אייקון Lucide"
+      merchant_color: "צבע"
+      merchant_website: "כתובת האתר"
+    summary:
+      title: "סיכום הייבוא"
+      subtitle: "מה קרה לכל תנועה בדף החשבון הזה, בחשבון %{account}."
+      subtitle_no_account: "מה קרה לכל תנועה בדף החשבון הזה."
+      extracted: "נמצאו בדף החשבון"
+      already_recorded: "כבר היו רשומות"
+      already_recorded_hint: "הותאמו לתנועות שכבר היו בחשבון הזה, וסומנו כמותאמות."
+      imported: "יובאו כחדשות"
+      awaiting_review: "ממתינות לייבוא"
+      fully_reconciled:
+        one: "לא היה צורך בייבוא: התנועה היחידה בדף החשבון כבר הייתה רשומה."
+        other: "לא היה צורך בייבוא: כל %{count} התנועות כבר היו רשומות."
+      statement_evidence_html: "ההתאמה בוצעה מול %{statement}."
+      close: "סגירה"
+    update:
+      account_saved: "החשבון נשמר."
+      account_locked: "הייבוא הזה כבר בוצע, ולכן אי אפשר לשנות את החשבון שלו. כדי לייבא למקום אחר, צריך קודם לבטל את הייבוא."
+      invalid_account: "החשבון לא נמצא."
+    publish:
+      started: "הייבוא התחיל לרוץ ברקע."
+      enqueue_failed: "לא ניתן היה להוסיף את הייבוא לתור. שום דבר לא יובא. נא לנסות שוב."
+      already_claimed: "הייבוא הזה כבר בעיבוד. כדאי לבדוק שוב בעוד רגע."
+      max_rows_exceeded: "הייבוא חורג ממספר השורות המרבי: %{max}."
+      guest_new_categories_or_tags: "אורחים לא יכולים ליצור קטגוריות או תגיות. יש למפות אותן לקיימות או להשאיר ריק."
+    revert:
+      started: "ביטול הייבוא מתבצע ברקע."
+    cancel:
+      cancelled: "הייבוא סומן כנכשל. אפשר לנסות שוב מעמוד הייבוא."
+      not_cancellable: "אי אפשר לסמן את הייבוא הזה כנכשל כרגע. ייתכן שהמשימה שלו עדיין רצה. אפשר לנסות שוב אחרי שעה ללא פעילות."
+    apply_template:
+      template_applied: "התבנית הוחלה."
+      no_template_found: "לא נמצאה תבנית. נא להגדיר את הייבוא ידנית."
+    destroy:
+      deleted: "הייבוא נמחק."
+    failure:
+      title: הייבוא נכשל
+      description: נא לבדוק את פורמט הקובץ, לחפש בו שגיאות ולוודא שכל שדות החובה מלאים, ואז לחזור ולנסות שוב.
+      try_again: ניסיון נוסף
+    success:
+      title: הייבוא הצליח
+      description: הנתונים שיובאו נוספו בהצלחה לאפליקציה ומוכנים לשימוש.
+      back_to_dashboard: חזרה ללוח הבקרה
+      verification:
+        title: אימות בקריאה חוזרת
+        checked: נבדקו
+        mismatches: אי התאמות
+        status:
+          not_verified: לא אומת
+          matched: תואם
+          mismatch: לא תואם
+          failed: נכשל
+          reverted: בוטל
+    importing:
+      title: הייבוא בתהליך
+      description: "הייבוא בתהליך. אפשר לעקוב אחר המצב בתפריט הייבוא, או ללחוץ על ״בדיקת מצב״ כדי לרענן את העמוד. בינתיים אפשר להמשיך להשתמש באפליקציה."
+      check_status: בדיקת מצב
+      back_to_dashboard: חזרה ללוח הבקרה
+    revert_failure:
+      title: ביטול הייבוא נכשל
+      description: נא לנסות שוב
+      try_again: ניסיון נוסף
+    date_format:
+      heading: פורמט תאריך
+      description: "פורמט התאריך זוהה אוטומטית מהקובץ. אם התאריכים נראים שגויים, אפשר לשנות אותו."
+      preview: "התאריך הראשון שפוענח"
+      error_title: "לא ניתן לזהות את פורמט התאריך"
+      error_description: "אף אחד מפורמטי התאריך הנתמכים לא הצליח לפענח את התאריכים בקובץ. נא לוודא שהקובץ כולל תאריכים תקינים."
+    type_labels:
+      transaction_import: "ייבוא תנועות"
+      trade_import: "ייבוא פעולות מסחר"
+      account_import: "ייבוא חשבונות"
+      mint_import: "ייבוא Mint"
+      actual_import: "ייבוא Actual"
+      ynab_import: "ייבוא YNAB"
+      monarch_import: "ייבוא Monarch"
+      qif_import: "ייבוא QIF"
+      category_import: "ייבוא קטגוריות"
+      rule_import: "ייבוא כללים"
+      merchant_import: "ייבוא בתי עסק"
+      pdf_import: "ייבוא PDF"
+      document_import: "ייבוא מסמך"
+      sure_import: "ייבוא Sure"
+    steps:
+      upload: העלאה
+      accounts: חשבונות
+      configure: הגדרה
+      clean: ניקוי
+      map: מיפוי
+      confirm: אישור
+      select: בחירה
+      label: "שלב %{step}"
+      progress: "שלב %{step} מתוך %{total}"
+    empty:
+      message: לא נמצאו פעולות ייבוא.
+    index:
+      title: ייבוא נתונים
+      new: ייבוא חדש
+    table:
+      title: ייבוא נתונים
+      header:
+        date: תאריך
+        operation: סוג ייבוא
+        status: סטטוס
+        actions: פעולות
+      row:
+        type_labels:
+          transaction_import: "תנועות"
+          trade_import: "פעולות מסחר"
+          account_import: "חשבונות"
+          mint_import: "Mint"
+          actual_import: "Actual"
+          ynab_import: "YNAB"
+          qif_import: "QIF"
+          category_import: "קטגוריות"
+          rule_import: "כללים"
+          merchant_import: "בתי עסק"
+          pdf_import: "PDF"
+          document_import: "מסמך"
+          sure_import: "Sure"
+        status:
+          in_progress: בתהליך
+          uploading: שורות בעיבוד
+          cancelled: נעצר
+          reverting: בביטול
+          revert_failed: הביטול נכשל
+          complete: הושלם
+          failed: נכשל
+        actions:
+          revert: ביטול הייבוא
+          confirm_revert: התנועות שיובאו יימחקו, אבל עדיין אפשר יהיה לבדוק את הנתונים ולייבא אותם מחדש בכל עת.
+          delete: מחיקה
+          view: צפייה
+          mark_failed: סימון כנכשל
+          confirm_mark_failed: הייבוא הזה לא פעיל כבר זמן מה, וכנראה משימת הרקע שלו נקטעה. לסמן אותו כנכשל כדי שאפשר יהיה לנסות שוב? נתונים שיובאו לא יישמרו.
+      empty: עדיין לא בוצע ייבוא.
+    new:
+      description: ייבוא מכלי פיננסי או העלאת קובצי נתונים גולמיים.
+      tab_financial_tools: כלים וקבצים פיננסיים
+      tab_raw_data: נתונים גולמיים
+      import_ynab: ייבוא מYNAB
+      import_monarch: ייבוא מMonarch
+      import_accounts: ייבוא חשבונות
+      import_categories: ייבוא קטגוריות
+      import_merchants: ייבוא בתי עסק
+      import_mint: ייבוא מMint
+      import_actual: ייבוא מActual Budget
+      import_portfolio: ייבוא השקעות
+      import_rules: ייבוא כללים
+      import_transactions: ייבוא תנועות
+      import_qif: ייבוא מQuicken (QIF)
+      import_sure: ייבוא מSure
+      import_sure_description: קובץ NDJSON של ייצוא מלא
+      import_file: ייבוא מסמך
+      import_file_description: ניתוח קובצי PDF מבוסס AI והעלאת קבצים לחיפוש
+      requires_account: כדי לפתוח את האפשרות הזו, יש לייבא קודם חשבונות.
+      failed_documents_title: "לא ניתן היה להוסיף חלק מהמסמכים לאינדקס"
+      failed_documents_description: "אי אפשר לחפש בהם. אפשר להעלות אותם שוב כדי לנסות מחדש."
+      resume: "המשך: %{type}"
+      sources: מקורות
+      title: ייבוא חדש
+    create:
+      file_too_large: הקובץ גדול מדי. הגודל המרבי הוא %{max_size}MB.
+      invalid_file_type: סוג קובץ לא תקין. נא להעלות קובץ CSV.
+      csv_uploaded: קובץ הCSV הועלה בהצלחה.
+      ndjson_uploaded: קובץ הNDJSON הועלה בהצלחה.
+      pdf_too_large: קובץ הPDF גדול מדי. הגודל המרבי הוא %{max_size}MB.
+      pdf_processing: הPDF בעיבוד. כשהניתוח יסתיים, יישלח אליך אימייל.
+      invalid_pdf: הקובץ שהועלה אינו PDF תקין.
+      missing_upload: הקובץ לא התקבל. נא לנסות להעלות אותו שוב.
+      duplicate_pdf_unavailable: הPDF הזה כבר שמור כדף חשבון שאין לך גישה אליו.
+      document_too_large: קובץ המסמך גדול מדי. הגודל המרבי הוא %{max_size}MB.
+      invalid_document_file_type: סוג הקובץ של המסמך לא נתמך במאגר הווקטורי הפעיל.
+      document_uploaded: המסמך הועלה; אפשר יהיה לחפש בו אחרי שיתווסף לאינדקס.
+      document_upload_failed: לא ניתן היה להעלות את המסמך למאגר הווקטורי. נא לנסות שוב.
+      invalid_ndjson_file_type: סוג או פורמט קובץ לא תקין. נא להעלות קובץ ייצוא תקין בפורמט NDJSON או JSON.
+      document_provider_not_configured: לא הוגדר מאגר וקטורי להעלאת מסמכים.
+    show:
+      finalize_upload: נא להשלים את העלאת הקובץ.
+      finalize_mappings: נא להשלים את המיפוי לפני שממשיכים.
+    ready:
+      description: סיכום הפריטים החדשים שיתווספו לחשבון שלך לאחר ביצוע
+        הייבוא.
+      monarch_existing_names_title: כבר קיימים חשבונות בשמות האלה
+      monarch_existing_names_description: "כבר יש לך חשבונות בשם %{names}. ביצוע הייבוא ייצור לצידם חשבונות חדשים. כדי לייבא לאחד מהם במקום זאת, יש לבחור אותו בשלב ״חשבונות״."
+      monarch_conflicts_title: חלק מהיתרות הקיימות שונות מאלה שבMonarch
+      monarch_conflicts_description:
+        one: "בתאריך אחד כבר קיים בחשבון היעד עדכון יתרה ששונה מזה של Monarch. הערך הקיים נשמר."
+        other: "ב-%{count} תאריכים כבר קיימים בחשבונות היעד עדכוני יתרה ששונים מאלה של Monarch. הערכים הקיימים נשמרים."
+      monarch_overlap_title: תנועות קיימות באותה תקופה
+      monarch_overlap_description:
+        one: "תנועה קיימת אחת נמצאת בטווח ההיסטוריה מMonarch של חשבון שאליו מייבאים, ואינה תואמת לאף תנועה מMonarch. היא נשמרת ונכללת ביתרה."
+        other: "%{count} תנועות קיימות נמצאות בטווח ההיסטוריה מMonarch של חשבונות שאליהם מייבאים, ואינן תואמות לאף תנועה מMonarch. הן נשמרות ונכללות ביתרה."
+      monarch_duplicates_title: תנועות שכבר קיימות בSure ידולגו
+      monarch_duplicates_description:
+        one: "תנועה אחת מMonarch כבר נמצאת בחשבון היעד שלה, מייבוא קודם או עם אותו תאריך וסכום, ולכן היא תדולג."
+        other: "%{count} תנועות מMonarch כבר נמצאות בחשבונות היעד שלהן, מייבוא קודם או עם אותו תאריך וסכום, ולכן הן ידולגו."
+      monarch_kept_title: חלק מיתרות הפתיחה נשארו כפי שערכת אותן
+      monarch_kept_description: "ביטול הייבוא לא שחזר את יתרת הפתיחה של %{names}, כי היא שונתה אחרי הייבוא. כדאי לבדוק אותה לפני ייבוא נוסף."
+      monarch_opening_title: יתרות פתיחה יוזזו
+      monarch_opening_description:
+        one: "יתרת הפתיחה של חשבון קיים אחד תעבור לתחילת ההיסטוריה שלו מMonarch. ביטול הייבוא יחזיר אותה."
+        other: "יתרות הפתיחה של %{count} חשבונות קיימים יעברו לתחילת ההיסטוריה שלהם מMonarch. ביטול הייבוא יחזיר אותן."
+      title: אישור נתוני הייבוא
+      summary_item_label: פריט
+      summary_count_label: כמות
+      empty_summary: לא נמצאו בקובץ רשומות שאפשר לייבא. ייתכן שהוא ריק, או שהשורות לא תואמות לפורמט הייצוא הצפוי (כל שורה צריכה להיות אובייקט JSON עם המפתחות "type" ו-"data", מסוגים שהייבוא הזה תומך בהם).
+      publish_import: ביצוע הייבוא
+      back_to_imports: חזרה לייבוא
+      missing_merchant_warning_title: חלק מבתי העסק חסרים בקובץ הייצוא הזה
+      missing_merchant_warning_description:
+        one: >-
+          הפניה אחת בקובץ מצביעה על בית עסק שלא נכלל בו. זה יכול לקרות בקובץ ייצוא
+          שנוצר לפני שבתי עסק שהוקצו על ידי ספק נוספו לקובצי הייצוא של Sure. עדיין אפשר
+          לבצע את הייבוא -- הרשומה הרלוונטית פשוט תיובא ללא בית עסק, ואפשר לשייך לה
+          בית עסק אחר כך.
+        other: >-
+          %{count} הפניות בקובץ מצביעות על בתי עסק שלא נכללים בו. זה יכול לקרות בקובץ ייצוא
+          שנוצר לפני שבתי עסק שהוקצו על ידי ספק נוספו לקובצי הייצוא של Sure. עדיין אפשר
+          לבצע את הייבוא -- הרשומות הרלוונטיות פשוט ייובאו ללא בית עסק, ואפשר לשייך להן
+          בית עסק אחר כך.
+      skipped_recurring_description:
+        one: >-
+          לתנועה חוזרת אחת אין שם ובית העסק שלה חסר, ולכן היא תדולג.
+          תנועות חוזרות שזוהו אוטומטית נבנות מחדש אחרי הייבוא.
+        other: >-
+          ל-%{count} תנועות חוזרות אין שם ובתי העסק שלהן חסרים, ולכן הן ידולגו.
+          תנועות חוזרות שזוהו אוטומטית נבנות מחדש אחרי הייבוא.
+      reused_taxonomy_notice_title: חלק מהקטגוריות, התגיות או בתי העסק כבר קיימים
+      reused_taxonomy_notice_description:
+        one: >-
+          פריט אחד בקובץ (קטגוריה, תגית או בית עסק) כבר קיים בחשבון שלך (למשל,
+          מקטגוריות ברירת המחדל שנוצרו בהגדרה הראשונית). במקום ליצור כפילות,
+          נשתמש בפריט הקיים ונעדכן אותו בנתונים מהקובץ.
+        other: >-
+          %{count} קטגוריות, תגיות או בתי עסק בקובץ כבר קיימים בחשבון שלך (למשל,
+          מקטגוריות ברירת המחדל שנוצרו בהגדרה הראשונית). במקום ליצור כפילויות,
+          נשתמש בפריטים הקיימים ונעדכן אותם בנתונים מהקובץ.
+      provider_merchant_diff_title: חלק מבתי העסק כבר קיימים עם פרטים שונים
+      provider_merchant_diff_description:
+        one: >-
+          בית עסק אחד בקובץ כבר קיים עם פרטים שונים. בית העסק הקיים
+          יישמר, והערכים מהקובץ לא יוחלו.
+        other: >-
+          %{count} בתי עסק בקובץ כבר קיימים עם פרטים שונים. בתי העסק הקיימים
+          יישמרו, והערכים מהקובץ לא יוחלו.
+      provider_merchant_diff_summary: הצגת ההבדלים
+      provider_merchant_diff_none: ללא
+      provider_merchant_diff_fields:
+        website_url: אתר
+        name: שם
+        provider_merchant_id: מזהה אצל הספק
+      provider_merchant_diff_row: "%{field}: נשמר %{kept}, ובקובץ מופיע %{imported}"
+    errors:
+      custom_column_requires_inflow: "בייבוא עם עמודה מותאמת אישית יש לבחור עמודת כסף נכנס"
+      interrupted: "תהליך הרקע נקטע לפני שהפעולה הסתיימה. הנתונים שיובאו בוטלו. אפשר לנסות שוב בבטחה."
+      presumed_lost: "סומן כנכשל כי משימת הרקע כנראה אבדה. הנתונים שיובאו בוטלו. אפשר לנסות שוב בבטחה."
+      blank_dates: "לפני ביצוע הייבוא יש להזין תאריך בכל שורה."
+    document_types:
+      bank_statement: דף חשבון בנק
+      credit_card_statement: פירוט כרטיס אשראי
+      investment_statement: דוח השקעות
+      financial_document: מסמך פיננסי
+      contract: חוזה
+      other: מסמך אחר
+      unknown: מסמך לא מזוהה
+    pdf_import:
+      processing_title: הPDF בעיבוד
+      processing_description: המסמך מנותח באמצעות AI. זה עשוי לקחת רגע. כשהניתוח יסתיים, יישלח אליך אימייל.
+      check_status: בדיקת מצב
+      stop: עצירה
+      stopped_title: העיבוד נעצר
+      back_to_dashboard: חזרה ללוח הבקרה
+      failed_title: העיבוד נכשל
+      failed_description: לא ניתן היה לעבד את מסמך הPDF. נא לנסות שוב או לפנות לתמיכה.
+      try_again: ניסיון נוסף
+      delete_import: מחיקת הייבוא
+      complete_title: המסמך נותח
+      complete_description: ניתוח הPDF הסתיים, והנה מה שנמצא.
+      document_type_label: סוג המסמך
+      source_statement: דף החשבון המקורי
+      summary_label: תקציר
+      email_sent_notice: נשלח אליך אימייל עם השלבים הבאים.
+      back_to_imports: חזרה לייבוא
+      unknown_state_title: מצב לא מוכר
+      unknown_state_description: הייבוא הזה נמצא במצב לא צפוי. נא לחזור לעמוד הייבוא.
+      processing_failed_with_message: "%{message}"
+      processing_failed_generic: "העיבוד נכשל: %{error}"
+      account_errors:
+        no_credit: בחשבון אצל ספק הAI לא נותר קרדיט.
+        unauthorized: ספק הAI דחה את מפתח הAPI.
+        rate_limited: ספק הAI מגביל כרגע את קצב הבקשות של החשבון.
+        model_missing: המודל שהוגדר לא קיים אצל ספק הAI.
+      errors:
+        unavailable:
+          default: אף מודל שמוגדר בהתקנה הזו לא יכול לקרוא את הPDF הזה.
+          not_configured: ייבוא PDF דורש ספק AI. אפשר לבקש ממנהל המערכת להגדיר ספק כזה.
+          capability_missing: מודל הAI שמוגדר בהתקנה הזו לא יכול לקרוא מסמכים.
+          no_text_layer: הPDF הזה הוא סריקה ללא טקסט, ולכן אי אפשר לקרוא אותו כטקסט. אם מוגדר כאן מודל שיכול לקרוא עמודים סרוקים, אפשר לקרוא את הקובץ בתור ״אוטומטי״, ״תמונות״ או OCR.
+          needs_documents: מודל הAI שמוגדר כאן לא יכול לקרוא קובץ PDF ישירות. אפשר לקרוא אותו כטקסט או כתמונות.
+          needs_vision: מודל הAI שמוגדר כאן לא יכול לקרוא תמונות של עמודים. אפשר לקרוא את הקובץ כטקסט.
+          needs_ocr_route: לא הוגדר מודל OCR בהתקנה הזו.
+          too_large: הPDF הזה גדול ממה שספק הAI מקבל כקובץ אחד. אפשר לפצל אותו לקבצים קטנים יותר, או לקרוא אותו כטקסט או כתמונות.
+          page_too_large: אחד העמודים בPDF הזה גדול מדי לקריאה כתמונה. יש לשמור את הPDF בגודל עמוד קטן יותר ולהעלות אותו שוב.
+          missing_binary: "השרת הזה לא יכול להמיר עמודי PDF לתמונות: pdftoppm (poppler-utils) לא מותקן. אפשר לבקש ממנהל המערכת להתקין אותו."
+          render_failed: השרת הזה לא הצליח להמיר את עמודי הPDF לתמונות. אפשר לנסות שוב, או לבקש ממנהל המערכת לבדוק את הלוגים.
+          unreadable: לא ניתן היה לפתוח את הקובץ הזה כPDF.
+          invalid_output: מודל הAI שמוגדר כאן החזיר תשובה, אבל לא בצורה שSure יכולה לקרוא כדף חשבון. אפשר לנסות דרך קריאה אחרת, או מודל שמקפיד על הוראות JSON.
+      read_as:
+        label: קריאת PDF בתור
+        options:
+          auto: אוטומטי
+          pdf: PDF
+          images: תמונות
+          ocr: OCR
+          text: טקסט
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: נדרש מודל שקורא PDF
+          needs_vision: נדרש מודל שקורא תמונות
+          needs_ocr_route: נדרש מודל OCR
+      reread:
+        label: קריאה חוזרת בתור
+        submit: קריאה חוזרת
+        success: הקריאה החוזרת של דף החשבון התחילה.
+        enqueue_failed: "לא ניתן היה להוסיף את הקריאה החוזרת לתור, ולכן הקריאה הנוכחית נשמרה. נא לנסות שוב."
+        not_allowed: אי אפשר לקרוא שוב את הקובץ אחרי שהתנועות מהייבוא הזה כבר יובאו.
+      review_flag:
+        title: כדאי לבדוק את התנועות האלה לפני הייבוא
+        description: דף החשבון נקרא בתור %{way}, והחילוץ לא עבר את הבדיקות הבאות, ולכן ייתכן שחלק מהשורות שגויות או חסרות.
+        checks:
+          balances: יתרות הפתיחה והסגירה של דף החשבון לא נמצאו, ולכן לא ניתן היה לבדוק את התנועות מולן.
+          reconciles: יתרת הפתיחה בצירוף כל התנועות לא מגיעה ליתרת הסגירה.
+          amounts_in_source: חלק מהסכומים לא מופיעים בטקסט של דף החשבון.
+          dates_anchored: תאריכים רבים לא תואמים לתאריכים המודפסים לצד הסכומים שלהם.
+          complete: חלק מהעמודים לא נקראו, ולכן ייתכן שחסרות תנועות.
+        confirm_title: לייבא תנועות שלא עברו את הבדיקות?
+        confirm_body: ייתכן שחלק מהשורות שגויות או חסרות. כדאי לבדוק אותן קודם, או לקרוא שוב את דף החשבון בדרך אחרת.
+        confirm_button: ייבוא בכל זאת
+      ready_for_review_title: מוכן לבדיקה
+      ready_for_review_description:
+        one: "תנועה אחת מדף החשבון עדיין לא נמצאת בחשבון הזה. כדי להוסיף אותה, יש לבדוק ולייבא אותה."
+        other: "%{count} תנועות מדף החשבון עדיין לא נמצאות בחשבון הזה. כדי להוסיף אותן, יש לבדוק ולייבא אותן."
+      transactions_extracted: תנועות שחולצו
+      transactions_extracted_count:
+        one: "תנועה אחת"
+        other: "%{count} תנועות"
+      select_account: חשבון לייבוא
+      select_account_placeholder: בחירת חשבון...
+      select_account_hint: יש לבחור לאיזה חשבון לייבא את התנועות האלה.
+      no_accounts: אין חשבונות זמינים. נא ליצור חשבון קודם.
+      create_account: יצירת חשבון
+      save_account: שמירה
+      publish_transactions:
+        one: "ייבוא תנועה אחת"
+        other: "ייבוא %{count} תנועות"
+      review_transactions: בדיקת התנועות
+      view_summary: הצגת סיכום הייבוא
+      already_recorded_note:
+        one: "תנועה אחת כבר הייתה בחשבון הזה והותאמה לדף החשבון."
+        other: "%{count} תנועות כבר היו בחשבון הזה והותאמו לדף החשבון."
+      complete_fully_reconciled:
+        one: "כל תנועה בדף החשבון הזה כבר הייתה בחשבון שלך. תנועה אחת הותאמה וסומנה כמותאמת. לא היה צורך בייבוא."
+        other: "כל התנועות בדף החשבון הזה כבר היו בחשבון שלך. כל %{count} התנועות הותאמו וסומנו כמותאמות. לא היה צורך בייבוא."
+      select_account_to_continue: כדי להמשיך, נא לבחור חשבון למעלה.
+      unknown_document_type: לא ידוע

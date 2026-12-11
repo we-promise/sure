@@ -1,0 +1,136 @@
+---
+he:
+  budgets:
+    switcher:
+      aria_label: "החלפת תקציב"
+      household: "משק הבית"
+    budget_donut:
+      spent: "הוצאו"
+      new_budget: "תקציב חדש"
+      of_budget: "מתוך %{amount}"
+      unused: "לא נוצל"
+    budget_header:
+      today: "היום"
+    budget_nav:
+      categories: קטגוריות
+      setup: הגדרה
+    over_allocation_warning:
+      over_allocated_message: "ההקצאות חורגות מהתקציב. נא לתקן אותן."
+      fix_allocations: "תיקון ההקצאות"
+    actuals_summary:
+      income: "הכנסות"
+      expenses: "הוצאות"
+    budgeted_summary:
+      expected_income: "הכנסה צפויה"
+      budgeted: "מתוקצב"
+      earned: "התקבלו %{amount}"
+      over: "%{amount} מעבר לתכנון"
+      left: "נותרו %{amount}"
+      spent: "הוצאו %{amount}"
+    edit:
+      setup_title: "הגדרת התקציב שלך"
+      setup_description: "כדי להגדיר את התקציב, יש להזין למטה את ההכנסה החודשית ואת ההוצאות המתוכננות."
+      budgeted_spending: "הוצאות מתוקצבות"
+      expected_income: "הכנסה צפויה"
+      autosuggest_title: "הצעה אוטומטית לתקציב הכנסות והוצאות"
+      autosuggest_description: "ההצעה תתבסס על היסטוריית התנועות. בינה מלאכותית (AI) עלולה לטעות, ולכן כדאי לבדוק לפני שממשיכים."
+      continue: "המשך"
+    name:
+      custom_range: "%{start} - %{end_date}"
+      month_year: "%{month}"
+    available_cash:
+      heading: יתרת מזומנים
+      subtitle: לצד התוכנית שלמעלה, לא חלק ממנה.
+      available: זמין במזומן
+      earmarked: כבר משוריין ליעדים
+      free: פנוי באמת
+      goals_link: צפייה ביעדים
+      currency_warning: "יתרות ב%{currencies} לא נכללות, כי עדיין אין שער חליפין ל%{currency}."
+    show:
+      categories:
+        amount: סכום
+        edit: עריכה
+        title: קטגוריות
+      on_track_categories:
+        short_title: לפי התכנון
+        title: לפי התכנון
+      over_budget_categories:
+        short_title: בחריגה
+        title: חריגה מהתקציב
+      filter:
+        all: הכול
+        aria_label: סינון קטגוריות תקציב
+        on_track: לפי התכנון
+        over_budget: חריגה מהתקציב
+      tabs:
+        actual: בפועל
+        budgeted: מתוקצב
+    copy_previous_prompt:
+      title: "הגדרת התקציב שלך"
+      description: "אפשר להעתיק את התקציב של %{source_name} או להתחיל מאפס."
+      copy_button: "העתקת התקציב של %{source_name}"
+      fresh_button: "התחלה מאפס"
+    copy_previous:
+      success: "התקציב של %{source_name} הועתק"
+      no_source: "לא נמצא תקציב קודם להעתקה"
+      already_initialized: "התקציב הזה כבר הוגדר"
+  budget_categories:
+    bills_reserved: "%{amount} משוריינים לחיובים"
+    bills_reserved_unconvertible:
+      one: "חיוב אחד לא שוריין, אין שער חליפין זמין"
+      other: "%{count} חיובים לא שוריינו, אין שער חליפין זמין"
+    allocation_progress:
+      budget_exceeded_html: 'חריגה מהתקציב ב-<span class="text-red-500 privacy-sensitive">%{amount}</span>'
+      left_to_allocate: נותרו להקצאה
+      over_set: "הוקצו מעל 100%"
+      percent_set: "%{percent} הוקצו"
+    budget_category:
+      rolled_over: "\u2066+%{amount}\u2069 שגולגלו"
+    budget_category_form:
+      monthly_average: "%{amount} בחודש בממוצע"
+      rollover_label: גלגול יתרה
+      rollover_title: העברת הכסף שלא נוצל בקטגוריה הזו מחודש לחודש
+      shared_placeholder: משותף
+      shared_title: אם משאירים ריק, התקציב משותף עם קטגוריית האב
+    confirm_button:
+      confirm: "אישור"
+    move:
+      button_title: העברת כסף מהקטגוריה הזו
+      cancel: ביטול
+      dialog_title: העברת כסף
+      no_destination: כרגע אין מעטפה אחרת שאפשר להעביר אליה כסף. מקטגוריה אי אפשר להעביר לקטגוריית האב או לתת קטגוריה שלה.
+      submit: העברה
+      amount_label: סכום
+      available: "%{amount} זמינים"
+      from_label: מקטגוריה
+      to_label: לקטגוריה
+      success: הכסף הועבר.
+      errors:
+        different_budgets: שתי הקטגוריות צריכות להשתייך לאותו תקציב.
+        insufficient_funds: הסכום גדול ממה שהוקצה לקטגוריה הזו.
+        non_positive_amount: יש להזין סכום גדול מאפס.
+        parent_child: אי אפשר להעביר כסף בין קטגוריה לתת קטגוריה שלה. צריך לעדכן את תת הקטגוריה ישירות.
+        same_category: יש לבחור קטגוריה אחרת להעברת הכסף.
+        uncategorized: ״ללא קטגוריה״ אינה מעטפה אמיתית, ולכן אי אפשר להעביר כסף אליה או ממנה.
+    no_categories:
+      oops: "אופס!"
+      no_categories_message: "עדיין לא נוצרו קטגוריות הוצאה ולא שויכו כאלה לתנועות."
+      use_defaults: "שימוש בברירות המחדל (מומלץ)"
+      new_category: "קטגוריה חדשה"
+    index:
+      title: "עריכת תקציבי הקטגוריות"
+      description: "כאן קובעים מגבלות הוצאה באמצעות תקציב לכל קטגוריה. כספים שלא הוקצו ישויכו אוטומטית ל״ללא קטגוריה״."
+    show:
+      category: "קטגוריה"
+      overview: "סקירה"
+      spending: "הוצאות %{date}"
+      status: "סטטוס"
+      overspent: "בחריגה"
+      left: "נותרו"
+      budgeted: "מתוקצב"
+      rolled_over: "יתרה שגולגלה"
+      monthly_average_spending: "הוצאה חודשית ממוצעת"
+      monthly_median_spending: "הוצאה חודשית חציונית"
+      recent_transactions: "תנועות אחרונות"
+      view_all_transactions: "הצגת כל התנועות בקטגוריה"
+      no_transactions: "לא נמצאו תנועות בתקופת התקציב הזו."

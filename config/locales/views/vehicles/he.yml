@@ -1,0 +1,39 @@
+---
+he:
+  vehicles:
+    edit:
+      edit: עריכת %{account}
+    form:
+      make: יצרן
+      make_placeholder: Toyota
+      mileage: נסועה
+      mileage_placeholder: '15000'
+      mileage_unit: יחידה
+      model: דגם
+      model_placeholder: Camry
+      purchase_date: תאריך רכישה
+      purchase_price: מחיר רכישה
+      year: שנת ייצור
+      year_placeholder: '2023'
+      mileage_unit_kilometers: קילומטרים
+      mileage_unit_miles: מיילים
+    new:
+      title: הזנת פרטי הרכב
+    overview:
+      current_price: מחיר נוכחי
+      make_model: יצרן ודגם
+      mileage: נסועה
+      purchase_price: מחיר רכישה
+      trend: מגמה
+      unknown: לא ידוע
+      year: שנת ייצור
+    tabs:
+      overview:
+        current_price: מחיר נוכחי
+        make_model: יצרן ודגם
+        mileage: נסועה
+        purchase_price: מחיר רכישה
+        trend: מגמה
+        unknown: לא ידוע
+        year: שנת ייצור
+        edit_account_details: "עריכת פרטי החשבון"

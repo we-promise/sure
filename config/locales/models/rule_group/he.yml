@@ -1,0 +1,10 @@
+---
+he:
+  activerecord:
+    models:
+      rule_group:
+        one: "קבוצה"
+        other: "קבוצות"
+    attributes:
+      rule_group:
+        name: "שם"

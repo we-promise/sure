@@ -1,0 +1,24 @@
+---
+he:
+  activerecord:
+    attributes:
+      import:
+        col_sep: מפריד עמודות
+        col_seps:
+          comma: פסיק (,)
+          semicolon: נקודה פסיק (;)
+        currency: מטבע
+        number_format: פורמט מספרים
+    errors:
+      models:
+        import:
+          duplicate_headers: "אחרי נרמול, כותרות הCSV יוצרות עמודות כפולות: %{columns}"
+          attributes:
+            raw_file_str:
+              invalid_csv_format: הפורמט אינו CSV תקין
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: הערך חייב להיות Buy, Sell, Dividend, Interest או Fee
+            amount:
+              required_for_trade_activity: שדה חובה בשורות מסוג Dividend, Interest וFee

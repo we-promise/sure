@@ -1,0 +1,10 @@
+---
+he:
+  activerecord:
+    attributes:
+      family:
+        ai_prompt_chat_system: "הנחיית המערכת לצ׳אט"
+        ai_prompt_categorizer_openai: "הנחיית סיווג התנועות (OpenAI)"
+        ai_prompt_categorizer_anthropic: "הנחיית סיווג התנועות (Anthropic)"
+        ai_prompt_merchant_openai: "הנחיית זיהוי בתי העסק (OpenAI)"
+        ai_prompt_merchant_anthropic: "הנחיית זיהוי בתי העסק (Anthropic)"

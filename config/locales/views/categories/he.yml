@@ -1,0 +1,75 @@
+---
+he:
+  categories:
+    bootstrap:
+      success: קטגוריות ברירת המחדל נוצרו בהצלחה
+    locked: הקטגוריות נעולות. כדי להוסיף קטגוריה חדשה צריך לבטל את הנעילה.
+    toggle_lock:
+      locked: הקטגוריות ננעלו
+      unlocked: נעילת הקטגוריות בוטלה
+    category:
+      delete: מחיקת קטגוריה
+      edit: עריכת קטגוריה
+    create:
+      success: הקטגוריה נוצרה בהצלחה
+    destroy:
+      success: הקטגוריה נמחקה בהצלחה
+    edit:
+      edit: עריכת קטגוריה
+    form:
+      placeholder: שם הקטגוריה
+      name_label: שם
+      unassigned: "(לא משויכת)"
+      parent_category_label: "קטגוריית אב (לא חובה)"
+      trigger_label: בחירת צבע וסמל
+      color: צבע
+      icon: סמל
+      auto_adjust: להתאים אוטומטית.
+      poor_contrast: "הניגודיות חלשה. אפשר לבחור צבע כהה יותר או"
+    destroy_all:
+      success: כל הקטגוריות נמחקו
+    index:
+      bootstrap: שימוש בברירות המחדל (מומלץ)
+      categories: קטגוריות
+      categories_expenses: קטגוריות הוצאה
+      categories_incomes: קטגוריות הכנסה
+      delete_all: מחיקת הכול
+      empty: לא נמצאו קטגוריות
+      lock_categories: נעילת יצירת קטגוריות
+      locked_message: יצירת קטגוריות נעולה. ייבוא וסנכרון מול הבנק עדיין יכולים להוסיף קטגוריות.
+      merge: מיזוג קטגוריות
+      new: קטגוריה חדשה
+      unlock_categories: ביטול הנעילה של יצירת קטגוריות
+    merge:
+      title: מיזוג קטגוריות
+      description: יש לבחור קטגוריית יעד ואת הקטגוריות שימוזגו לתוכה. התנועות ושורות התקציב המתאימות יעברו לקטגוריית היעד.
+      target_label: מיזוג לתוך (יעד)
+      select_target: בחירת קטגוריית יעד...
+      sources_label: קטגוריות למיזוג
+      sources_hint: הקטגוריות שנבחרו יימחקו אחרי שהתנועות ושורות התקציב שלהן יעברו ליעד. אין לבחור את היעד גם כמקור.
+      submit: מיזוג הנבחרות
+    new:
+      new_category: קטגוריה חדשה
+    perform_merge:
+      success:
+        one: קטגוריה אחת מוזגה בהצלחה
+        other: "%{count} קטגוריות מוזגו בהצלחה"
+      no_categories_selected: לא נבחרו קטגוריות למיזוג
+      target_not_found: קטגוריית היעד לא נמצאה
+      invalid_categories: נבחרו קטגוריות לא תקינות
+      target_selected_as_source: יש לבחור קטגוריות שונות ליעד ולמקורות.
+    update:
+      success: הקטגוריה עודכנה בהצלחה
+    virtual:
+      transfer: העברה
+      payment: תשלום
+      trade: פעולת מסחר
+  category:
+    dropdowns:
+      show:
+        bootstrap: יצירת קטגוריות ברירת מחדל
+        empty: לא נמצאו קטגוריות
+        match_transfer: "התאמת העברה/תשלום"
+        one_time: "%{type} חד פעמית"
+        income: "הכנסה"
+        expense: "הוצאה"

@@ -1,0 +1,12 @@
+---
+he:
+  activerecord:
+    attributes:
+      wise_item:
+        sca_private_key: מפתח פרטי לSCA
+    errors:
+      models:
+        wise_item:
+          attributes:
+            sca_private_key:
+              encryption_unavailable: אי אפשר לשמור את המפתח, כי הצפנת Active Record לא מוגדרת בהתקנה הזו

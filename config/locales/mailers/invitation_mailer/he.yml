@@ -1,0 +1,5 @@
+---
+he:
+  invitation_mailer:
+    invite_email:
+      subject: "קיבלת הזמנה מ%{inviter} להצטרף למשק הבית ב%{product_name}!"

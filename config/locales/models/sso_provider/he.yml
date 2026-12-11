@@ -1,0 +1,12 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        sso_provider:
+          attributes:
+            settings:
+              saml_url_required: "בספקי SAML חובה להזין את כתובת המטא נתונים של הIdP או את כתובת הSSO של הIdP"
+              saml_cert_required: "כשלא משתמשים בכתובת מטא נתונים, חובה להזין את תעודת הIdP או את טביעת האצבע של התעודה"
+              metadata_url_invalid: "כתובת המטא נתונים של הIdP חייבת להיות URL תקין"
+              sso_url_invalid: "כתובת הSSO של הIdP חייבת להיות URL תקין"

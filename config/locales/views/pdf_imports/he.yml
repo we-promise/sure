@@ -1,0 +1,7 @@
+---
+he:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: העיבוד נעצר. ייתכן שהמודל עדיין יסיים את הבקשה הזו.
+        not_processing: הייבוא הזה כבר לא בעיבוד.

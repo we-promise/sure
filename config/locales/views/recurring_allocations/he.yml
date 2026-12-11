@@ -1,0 +1,17 @@
+---
+he:
+  recurring_allocations:
+    over_allocation: ההקצאה הזאת תעלה על סכום התנועה
+    missing_rate: אין שער חליפין זמין; יש להזין את הסכום במפורש
+    already_allocated: התנועה הזאת כבר שויכה לחיוב הזה
+    split_counterpart_allocated: התנועה הזאת מפוצלת, והתנועה המקורית או אחד מחלקיה כבר שויכו לחיוב
+    entry_exhausted: הסכום המלא של התנועה כבר שויך לתשלומים אחרים
+    invalid: לא ניתן היה לרשום את התשלום
+    create:
+      success: התשלום שויך
+    destroy:
+      success: שיוך התשלום בוטל
+    confirm:
+      success: התשלום שויך לחיוב
+    reject:
+      success: "ההצעה נדחתה. התנועה הזאת לא תוצע שוב לחיוב הזה."

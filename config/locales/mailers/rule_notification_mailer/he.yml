@@ -1,0 +1,16 @@
+---
+he:
+  rule_notification_mailer:
+    digest:
+      subject:
+        one: "תנועה חדשה אחת התאימה לכלל שלך ב%{product_name}"
+        other: "%{count} תנועות חדשות התאימו לכלל שלך ב%{product_name}"
+      heading:
+        one: "תנועה חדשה אחת התאימה לכלל שלך"
+        other: "%{count} תנועות חדשות התאימו לכלל שלך"
+      intro: 'התנועות שהתאימו לכלל "%{rule}":'
+      date: "תאריך"
+      name: "שם"
+      account: "חשבון"
+      amount: "סכום"
+      cta: "הצגת התנועות"

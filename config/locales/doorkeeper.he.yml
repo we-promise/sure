@@ -1,0 +1,158 @@
+he:
+  activerecord:
+    attributes:
+      doorkeeper/application:
+        name: 'שם'
+        redirect_uri: 'כתובת הפניה (Redirect URI)'
+    errors:
+      models:
+        doorkeeper/application:
+          attributes:
+            redirect_uri:
+              fragment_present: 'אסור לכלול fragment.'
+              invalid_uri: 'יש להזין URI תקין.'
+              unspecified_scheme: 'יש לציין סכימה (scheme).'
+              relative_uri: 'יש להזין URI מוחלט.'
+              secured_uri: 'יש להזין URI מסוג HTTPS/SSL.'
+              forbidden_uri: 'הכתובת חסומה על ידי השרת.'
+            scopes:
+              not_match_configured: 'אין התאמה להגדרות השרת.'
+
+  doorkeeper:
+    applications:
+      confirmations:
+        destroy: 'להמשיך?'
+      buttons:
+        edit: 'עריכה'
+        destroy: 'מחיקה'
+        submit: 'שליחה'
+        cancel: 'ביטול'
+        authorize: 'אישור'
+      form:
+        error: 'אופס! כדאי לבדוק אם יש שגיאות בטופס'
+      help:
+        confidential: 'האפליקציה תפעל בסביבה שבה אפשר לשמור בסוד את הclient secret. אפליקציות מובייל מקוריות (native) ואפליקציות עמוד יחיד (SPA) אינן נחשבות חסויות.'
+        redirect_uri: 'שורה אחת לכל URI'
+        blank_redirect_uri: 'אפשר להשאיר את השדה ריק אם הספק מוגדר להשתמש בClient Credentials, בResource Owner Password Credentials או בכל סוג הרשאה (grant type) אחר שלא דורש כתובת הפניה.'
+        scopes: 'יש להפריד בין ההרשאות (scopes) ברווחים. אם השדה נשאר ריק, ייעשה שימוש בהרשאות ברירת המחדל.'
+      edit:
+        title: 'עריכת אפליקציה'
+      index:
+        title: 'האפליקציות שלך'
+        new: 'אפליקציה חדשה'
+        name: 'שם'
+        callback_url: 'כתובת Callback'
+        confidential: 'חסויה?'
+        actions: 'פעולות'
+        confidentiality:
+          'yes': 'כן'
+          'no': 'לא'
+      new:
+        title: 'אפליקציה חדשה'
+      show:
+        title: 'אפליקציה: %{name}'
+        application_id: 'UID'
+        secret: 'מפתח סודי (Secret)'
+        secret_hashed: 'המפתח הסודי נשמר כhash'
+        scopes: 'הרשאות'
+        confidential: 'חסויה'
+        callback_urls: 'כתובות Callback'
+        actions: 'פעולות'
+        not_defined: 'לא הוגדר'
+
+    authorizations:
+      buttons:
+        authorize: 'אישור'
+        deny: 'דחייה'
+      error:
+        title: 'אירעה שגיאה'
+        go_back: 'חזרה'
+      new:
+        title: 'נדרש אישור'
+        prompt: 'לאשר ל%{client_name} להשתמש בחשבון שלך?'
+        able_to: 'האפליקציה תוכל'
+      show:
+        title: 'קוד אישור'
+        authorization_code_label: 'קוד אישור:'
+        copy_instructions: 'יש להעתיק את הקוד ולהדביק אותו באפליקציה.'
+      form_post:
+        title: 'שליחת הטופס'
+
+    authorized_applications:
+      confirmations:
+        revoke: 'להמשיך?'
+      buttons:
+        revoke: 'ביטול הגישה'
+      index:
+        title: 'האפליקציות המורשות שלך'
+        application: 'אפליקציה'
+        created_at: 'תאריך יצירה'
+        date_format: '%d.%m.%Y %H:%M:%S'
+
+    pre_authorization:
+      status: 'אישור מקדים'
+
+    errors:
+      messages:
+        # Common error messages
+        invalid_request:
+          unknown: 'בבקשה חסר פרמטר נדרש, יש בה ערך פרמטר שאינו נתמך, או שהיא פגומה מסיבה אחרת.'
+          missing_param: 'חסר פרמטר נדרש: %{value}.'
+          request_not_authorized: 'הבקשה מחייבת אישור. הפרמטר הנדרש לאישור הבקשה חסר או לא תקין.'
+          invalid_code_challenge: 'נדרש code challenge.'
+        invalid_redirect_uri: 'כתובת ההפניה (redirect URI) שבבקשה פגומה או לא תואמת לכתובת ההפניה של הלקוח.'
+        unauthorized_client: 'הלקוח אינו מורשה לבצע את הבקשה בשיטה הזו.'
+        access_denied: 'בעל המשאב או שרת ההרשאות דחו את הבקשה.'
+        invalid_scope: 'ההרשאה (scope) שהתבקשה לא תקינה, לא מוכרת או פגומה.'
+        invalid_code_challenge_method:
+          zero: 'שרת ההרשאות לא תומך בPKCE, כי אין ערכי code_challenge_method מקובלים.'
+          one: 'הערך של code_challenge_method חייב להיות %{challenge_methods}.'
+          other: 'הערך של code_challenge_method חייב להיות אחד מאלה: %{challenge_methods}.'
+        server_error: 'שרת ההרשאות נתקל במצב לא צפוי שמנע ממנו להשלים את הבקשה.'
+        temporarily_unavailable: 'שרת ההרשאות לא יכול לטפל בבקשה כרגע בגלל עומס זמני או תחזוקה של השרת.'
+
+        # Configuration error messages
+        credential_flow_not_configured: 'תהליך Resource Owner Password Credentials נכשל, כי Doorkeeper.configure.resource_owner_from_credentials לא הוגדר.'
+        resource_owner_authenticator_not_configured: 'איתור בעל המשאב נכשל, כי Doorkeeper.configure.resource_owner_authenticator לא הוגדר.'
+        admin_authenticator_not_configured: 'הגישה ללוח הניהול חסומה, כי Doorkeeper.configure.admin_authenticator לא הוגדר.'
+
+        # Access grant errors
+        unsupported_response_type: 'שרת ההרשאות לא תומך בסוג התגובה הזה.'
+        unsupported_response_mode: 'שרת ההרשאות לא תומך במצב התגובה הזה.'
+
+        # Access token errors
+        invalid_client: 'אימות הלקוח נכשל: הלקוח לא מוכר, לא צורף אימות לקוח, או ששיטת האימות לא נתמכת.'
+        invalid_grant: 'הרשאת הגישה (authorization grant) שסופקה לא תקינה, פג תוקפה, היא בוטלה, היא לא תואמת לכתובת ההפניה שבבקשת האישור, או שהיא הונפקה ללקוח אחר.'
+        unsupported_grant_type: 'שרת ההרשאות לא תומך בסוג ההרשאה (grant type) הזה.'
+
+        invalid_token:
+          revoked: 'טוקן הגישה בוטל'
+          expired: 'תוקף טוקן הגישה פג'
+          unknown: 'טוקן הגישה לא תקין'
+        revoke:
+          unauthorized: 'אין לך הרשאה לבטל את הטוקן הזה'
+
+        forbidden_token:
+          missing_scope: 'הגישה למשאב הזה מחייבת את ההרשאה "%{oauth_scopes}".'
+
+    flash:
+      applications:
+        create:
+          notice: 'האפליקציה נוצרה.'
+        destroy:
+          notice: 'האפליקציה נמחקה.'
+        update:
+          notice: 'האפליקציה עודכנה.'
+      authorized_applications:
+        destroy:
+          notice: 'הגישה של האפליקציה בוטלה.'
+
+    layouts:
+      admin:
+        title: 'Doorkeeper'
+        nav:
+          oauth2_provider: 'ספק OAuth2'
+          applications: 'אפליקציות'
+          home: 'בית'
+      application:
+        title: 'נדרשת הרשאת OAuth'

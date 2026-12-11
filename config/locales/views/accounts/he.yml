@@ -1,0 +1,293 @@
+---
+he:
+  account:
+    entries:
+      destroy:
+        success: "הרשומה נמחקה."
+        part_transferred: "חלק מהפיצול הזה מקושר כהעברה. יש להסיר את ההעברה לפני מחיקת התנועה."
+  accounts:
+    reconciliation_indicator:
+      matched: כל התנועות מותאמות
+      needs_attention: יש תנועות שדורשות התאמה
+    not_authorized: "אין לך הרשאה לנהל את החשבון הזה"
+    reconcile_all:
+      success:
+        one: "תנועה אחת סומנה בסטטוס ״%{status}״."
+        other: "%{count} תנועות סומנו בסטטוס ״%{status}״."
+      invalid_status: "יש לבחור סטטוס התאמה תקין."
+      not_manual_account: "התאמה מרוכזת זמינה רק בחשבונות שמוזנים ידנית."
+    scheduled_balance_tooltip:
+      description: היתרה שלך אחרי שכל התנועות המתוזמנות ייקלטו
+      current: יתרה נוכחית
+      scheduled: מתוזמן
+      projected: יתרה צפויה
+    account:
+      complete_setup: השלמת ההגדרה
+      edit: עריכה
+      link_lunchflow: חיבור באמצעות Lunch Flow
+      link_provider: חיבור לספק
+      unlink_provider: ניתוק מהספק
+      change_simplefin_account: החלפת חשבון SimpleFIN
+      troubleshoot: פתרון בעיות
+      enable: הפעלת החשבון
+      disable: השבתת החשבון
+      exclude_from_reports: החרגה מכל הדוחות
+      include_in_reports: הכללה בדוחות
+      excluded_from_reports_indicator: מוחרג מהדוחות
+      set_default: הגדרה כברירת מחדל
+      remove_default: ביטול ברירת המחדל
+      default_label: ברירת מחדל
+      delete: מחיקת החשבון
+      sharing: שיתוף
+    chart:
+      data_not_available: אין נתונים לתקופה שנבחרה
+    create:
+      success: "החשבון נוצר (%{type})"
+    logo_caption:
+      appstore: מApp Store
+      brandfetch: מBrandfetch
+      duckduckgo: מDuckDuckGo
+      google: מGoogle
+      googleplay: מGoogle Play
+      none: אין עדיין סמל
+      rustore: מRuStore
+      uploaded: הועלה על ידך
+      yandex: מYandex
+    logo_field:
+      current: נוכחי
+      domain_needed: כדי לבחור סמל, יש להזין את הדומיין של המוסד הפיננסי, למשל tbank.ru.
+      empty: לא נמצאו סמלים לדומיין הזה. אפשר להעלות סמל משלך למטה.
+      pick: בחירת סמל
+      pending: יוחל בעת השמירה
+      remove: הסרה
+      removal: יוסר בעת השמירה; הסמל האוטומטי יחזור
+      searching: מתבצע חיפוש…
+    logo_options:
+      size: "%{size} px"
+      sources:
+        appstore: App Store
+        brandfetch: Brandfetch
+        duckduckgo: DuckDuckGo
+        google: Google
+        googleplay: Google Play
+        rustore: RuStore
+        yandex: Yandex
+      stored: סמל שמור
+    set_default:
+      depository_only: "אפשר להגדיר כברירת מחדל רק חשבונות מזומן וכרטיסי אשראי."
+    destroy:
+      success: "החשבון ממתין למחיקה (%{type})"
+      cannot_delete_linked: "אי אפשר למחוק חשבון מקושר. יש לנתק אותו קודם."
+      failed: "המחיקה נכשלה. אפשר לנסות שוב מאוחר יותר."
+    empty:
+      empty_message: אפשר להוסיף חשבון באמצעות חיבור לספק, ייבוא או הזנה ידנית.
+      new_account: חשבון חדש
+      no_accounts: אין עדיין חשבונות
+    form:
+      balance: "יתרה בתאריך:"
+      opening_balance_date_label: תאריך יתרת הפתיחה
+      name_label: שם החשבון
+      name_placeholder: שם חשבון לדוגמה
+      additional_details: פרטים נוספים
+      institution_name_label: שם המוסד הפיננסי
+      institution_name_placeholder: למשל Chase Bank
+      institution_domain_label: דומיין המוסד הפיננסי
+      institution_domain_placeholder: למשל chase.com
+      institution_domain_hint: משמש לאיתור הסמל של המוסד הפיננסי.
+      institution_domain_missing_logo_key_hint: משמש לאיתור הסמל של המוסד הפיננסי. הלוגואים של Brandfetch אינם זמינים כי לא הוגדר מזהה לקוח (client ID) של Brandfetch.
+      institution_domain_settings_link: הוספה בהגדרות האירוח העצמי
+      logo_label: סמל
+      logo_hint: אפשר גם להעלות תמונה משלך בפורמט PNG, JPEG, GIF, WebP או ICO בגודל של עד 1MB. היא תחליף את הלוגו מBrandfetch.
+      notes_label: הערות
+      notes_placeholder: מקום למידע נוסף, כמו מספר חשבון, מספר סניף, קוד בנק, IBAN ועוד.
+      exclude_from_reports: החרגה מכל הדוחות
+      enable_category_matcher_label: הפעלת שיוך קטגוריות
+      enable_category_matcher_hint: כשהאפשרות פעילה, הקטגוריה שהספק מציע מוחלת על תנועות מיובאות. כשהיא כבויה, תנועות חדשות נשארות ללא קטגוריה.
+      cost_basis_method_label: שיטת חישוב עלות הרכישה
+      cost_basis_method_hint: איך מכירה משויכת למניות שמהן היא בוצעה. שינוי השיטה מחשב מחדש את הרווחים הממומשים בעבר ואת העלות הממוצעת של האחזקות. כשעלות המניות שנמכרו אינה ידועה, גם הרווח מהמכירה מוצג כלא ידוע.
+      cost_basis_methods:
+        average: עלות ממוצעת
+        fifo: ראשון נכנס, ראשון יוצא (FIFO)
+    index:
+      accounts: חשבונות
+      financekit_accounts:
+        title: Apple Wallet
+        description: ניהול החיבורים והסנכרון של Apple Wallet באפליקציית Sure לiOS.
+      cancel_sync: ביטול הסנכרון
+      manual_accounts:
+        other_accounts: חשבונות אחרים
+      new_account: חשבון חדש
+      sync: סנכרון הכול
+    sync_all:
+      syncing: "מתבצע סנכרון של החשבונות..."
+    new:
+      import_accounts: ייבוא חשבונות
+      container:
+        select: בחירה
+        navigate: ניווט
+        close: סגירה
+        next: הבא
+        previous: הקודם
+      method_selector:
+        connected_entry: חיבור חשבון
+        connected_entry_eu: חיבור חשבון אירופי
+        link_with_provider: "חיבור באמצעות %{provider}"
+        lunchflow_entry: חיבור חשבון Lunch Flow
+        manual_entry: הזנת יתרת החשבון
+        title: איך להוסיף?
+      title: מה להוסיף?
+    health_status:
+      negative_positions:
+        detail: "%{name} (%{ticker}): מתחת לאפס מתאריך %{date}, הכמות הנמוכה ביותר: \u2066%{qty}\u2069"
+        hint: כנראה חסרה קנייה או העברה. אפשר להוסיף אותה, או לתקן את פעולות המסחר שהורידו את האחזקה מתחת לאפס.
+        link: בדיקת האחזקות
+        message: חלק מהאחזקות ירדו מתחת לאפס
+      sync_failed:
+        message: הסנכרון האחרון נכשל
+      sync_hint: ייתכן שהנתונים כאן אינם עדכניים. סנכרון נוסף יעדכן אותם.
+      sync_stale:
+        message: הסנכרון האחרון לא הושלם
+    show:
+      limited_fx_history_warning: "היסטוריית שערי החליפין זמינה רק החל מ-%{date}. בתנועות שקדמו לתאריך הזה המרות המטבע הן משוערות. זה קורה כשספק שערי החליפין מציע רק חלון היסטורי מוגבל."
+      tabs:
+        activity: פעילות
+        extra_repayments: תשלומים נוספים
+        holdings: אחזקות
+        overview: סקירה
+        schedule: לוח סילוקין
+        statements: דפי חשבון
+      activity:
+        amount: סכום
+        balance: יתרה
+        date: תאריך
+        entries: רשומות
+        entry: רשומה
+        filter: סינון
+        new: חדש
+        new_activity: פעילות חדשה
+        new_balance: יתרה חדשה
+        new_trade: פעולת מסחר חדשה
+        new_transaction: תנועה חדשה
+        new_transfer: העברה חדשה
+        no_entries: לא נמצאו רשומות
+        search:
+          placeholder: חיפוש רשומות לפי שם
+        search_placeholder: חיפוש רשומות לפי שם
+        title: פעילות
+      chart:
+        balance: יתרה
+        owed: סכום החוב
+      header:
+        complete_setup: השלמת ההגדרה
+      menu:
+        confirm_accept: מחיקת ״%{name}״
+        confirm_body_html: "<p>מחיקת החשבון תמחק גם את היסטוריית השווי שלו,
+          ותשפיע על היבטים שונים בתמונה הכוללת שלך. לפעולה תהיה השפעה ישירה
+          על חישובי השווי הנקי ועל התרשימים של החשבון.</p><br /> <p>אחרי המחיקה
+          לא תהיה שום דרך לשחזר את פרטי החשבון, וכדי להחזיר אותו יהיה צריך להוסיף
+          אותו כחשבון חדש.</p>"
+        confirm_title: למחוק את החשבון?
+        delete_account: מחיקת החשבון
+        edit: עריכה
+        import: ייבוא תנועות
+        import_trades: ייבוא פעולות מסחר
+        import_transactions: ייבוא תנועות
+        manage: ניהול חשבונות
+        reconcile_all:
+          cleared: סימון הכול כתנועות שנסלקו
+          confirm_accept: סימון הכול בסטטוס ״%{status}״
+          confirm_body: הפעולה משנה את סטטוס ההתאמה של כל התנועות בחשבון הזה. דפי החשבון שהועלו לא משתנים.
+          confirm_title: לסמן את כל התנועות בסטטוס ״%{status}״?
+          reconciled: סימון הכול כמותאמות
+          unreconciled: סימון הכול כלא מותאמות
+        sharing: שיתוף
+        statements: דפי חשבון
+        exclude_from_reports: החרגה מכל הדוחות
+        include_in_reports: הכללה בדוחות
+    update:
+      success: "החשבון עודכן (%{type})"
+      logo_not_applied: החשבון נשמר, אבל לא הצלחנו להוריד את הסמל שנבחר. אפשר לנסות שוב או להעלות סמל משלך.
+    sidebar:
+      missing_data: חסרים נתונים היסטוריים
+      missing_data_description: "ב%{product} נעשה שימוש בספקי צד שלישי כדי לקבל שערי חליפין היסטוריים, מחירי ניירות ערך ועוד. הנתונים האלה נדרשים לחישוב מדויק של יתרות החשבונות בעבר."
+      configure_providers: להגדרת הספקים.
+      tabs:
+        all: הכול
+        assets: נכסים
+        debts: חובות
+      new_asset: נכס חדש
+      new_debt: חוב חדש
+      new_account: חשבון חדש
+      new_account_group: "הוספת %{account_group}"
+      expand_all: הרחבת הכול
+      collapse_all: כיווץ הכול
+      reorder_account: "הזזת החשבון %{account}"
+      reorder_hint: אפשר לגרור כדי לשנות את הסדר. במקלדת, יש ללחוץ על Enter ואז על מקשי החצים.
+      sort_mode:
+        start: מיון חשבונות
+        hint: אפשר לגרור חשבונות מהידית שלהם כדי לשנות את הסדר.
+        done: סיום
+    types:
+      depository: מזומן
+      investment: השקעה
+      crypto: קריפטו
+      property: נדל״ן
+      vehicle: רכב
+      other_asset: נכס אחר
+      credit_card: כרטיס אשראי
+      loan: הלוואה
+      other_liability: התחייבות אחרת
+    types_plural:
+      depository: מזומן
+      investment: השקעות
+      crypto: קריפטו
+      property: נדל״ן
+      vehicle: כלי רכב
+      other_asset: נכסים אחרים
+      credit_card: כרטיסי אשראי
+      loan: הלוואות
+      other_liability: התחייבויות אחרות
+    tax_treatments:
+      taxable: חייב במס
+      tax_deferred: מס נדחה
+      tax_exempt: פטור ממס
+      tax_advantaged: הטבות מס
+    tax_treatment_descriptions:
+      taxable: הרווחים ממוסים בעת המימוש
+      tax_deferred: ההפקדות מוכרות לניכוי, והמס משולם בעת המשיכה
+      tax_exempt: ההפקדות מכסף אחרי מס, והרווחים פטורים ממס
+      tax_advantaged: הטבות מס מיוחדות בכפוף לתנאים
+    subtype_regions:
+      us: ארצות הברית
+      uk: בריטניה
+      ca: קנדה
+      au: אוסטרליה
+      eu: אירופה
+      in: הודו
+      generic: כללי
+    confirm_unlink:
+      title: לנתק את החשבון מהספק?
+      description_html: "החשבון <strong>%{account_name}</strong> ינותק מהספק <strong>%{provider_name}</strong> ויהפוך לחשבון ידני."
+      warning_title: מה זה אומר
+      warning_wallet_connection: כל החשבונות בחיבור הזה של Apple Wallet ינותקו. התנועות והיתרות שלהם יישמרו. אפשר להתחבר מחדש דרך אפליקציית Sure לiOS עם הגדרה חדשה של Wallet.
+      warning_no_sync: החשבון לא יסתנכרן יותר אוטומטית עם הספק
+      warning_manual_updates: יהיה צריך להוסיף תנועות ולעדכן יתרות ידנית
+      warning_transactions_kept: כל התנועות והיתרות הקיימות יישמרו
+      warning_can_delete: אחרי הניתוק אפשר יהיה למחוק את החשבון במידת הצורך
+      confirm_button: אישור וניתוק
+    unlink:
+      success: "החשבון נותק. מעכשיו זה חשבון ידני."
+      not_linked: "החשבון אינו מחובר לספק"
+      error: "ניתוק החשבון נכשל: %{error}"
+      generic_error: "אירעה שגיאה לא צפויה. נא לנסות שוב."
+    select_provider:
+      title: בחירת ספק לחיבור
+      description: "יש לבחור באיזה ספק להשתמש לחיבור החשבון %{account_name}"
+      already_linked: "החשבון כבר מחובר לספק"
+      no_providers: "כרגע לא מוגדרים ספקים"
+
+  email_confirmations:
+    new:
+      invalid_token: קישור האישור אינו תקין או שפג תוקפו.
+      success_login: כתובת האימייל שלך אושרה. אפשר להתחבר עם כתובת האימייל
+        החדשה.

@@ -1,0 +1,10 @@
+---
+he:
+  password_mailer:
+    password_reset:
+      cta: איפוס הסיסמה
+      ignore_if_not_requested: אם לא שלחת את הבקשה הזו, אפשר להתעלם מהאימייל
+        הזה.
+      request_made: התקבלה בקשה לאיפוס הסיסמה שלך ב%{product_name}. כדי לאפס אותה,
+        יש ללחוץ על הקישור.
+      subject: '%{product_name}: איפוס הסיסמה'

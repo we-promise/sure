@@ -1,0 +1,85 @@
+---
+he:
+  valuations:
+    names:
+      current_account_value: שווי החשבון הנוכחי
+      current_balance: יתרה נוכחית
+      current_loan_balance: יתרת ההלוואה הנוכחית
+      current_market_value: שווי שוק נוכחי
+      manual_balance_update: עדכון יתרה ידני
+      manual_principal_update: עדכון קרן ידני
+      manual_value_update: עדכון שווי ידני
+      opening_account_value: שווי החשבון בפתיחה
+      opening_balance: יתרת פתיחה
+      original_principal: קרן מקורית
+      original_purchase_price: מחיר הרכישה המקורי
+      synced_balance: יתרה מסונכרנת
+      synced_principal: קרן מסונכרנת
+      synced_value: שווי מסונכרן
+    confirmation_contents:
+      this_will: "עם האישור: %{action_verb} שווי החשבון בתאריך"
+      to_colon: "לנתונים הבאים:"
+      total_account_value: שווי החשבון הכולל
+      holdings_value: שווי האחזקות
+      brokerage_cash: מזומן בחשבון ההשקעות
+      account_balance: יתרת החשבון
+      credit_card_balance: יתרת כרטיס האשראי
+      loan_balance: יתרת ההלוואה
+      property_value: שווי הנכס
+      vehicle_value: שווי הרכב
+      crypto_balance: יתרת הקריפטו
+      asset_value: שווי הנכס
+      liability_balance: יתרת ההתחייבות
+      balance: היתרה
+      "on": "בתאריך"
+      to: "לסכום של"
+      recalculate_notice: "%{change_or_update} זה יגרום לחישוב מחדש של כל התנועות והיתרות מהתאריך הזה והלאה."
+      change: שינוי
+      update: עדכון
+      action_set: קביעת
+      action_update: עדכון
+    create:
+      account_updated: החשבון עודכן
+    update:
+      account_updated: החשבון עודכן
+      entry_updated: הרשומה עודכנה
+    errors:
+      amount_required: חובה להזין סכום
+    form:
+      amount: סכום
+      submit: הוספת עדכון יתרה
+    header:
+      balance: יתרה
+    index:
+      change: שינוי
+      date: תאריך
+      new_entry: רשומה חדשה
+      no_valuations: אין עדיין הערכות שווי לחשבון הזה
+      valuations: שווי
+      value: שווי
+    new:
+      title: יתרה חדשה
+      amount: סכום
+      submit: הוספת עדכון יתרה
+    show:
+      amount: סכום
+      amount_label: שווי החשבון בתאריך
+      date_label: תאריך
+      delete: מחיקה
+      delete_subtitle: אי אפשר לבטל את הפעולה
+      delete_title: מחיקת רשומה
+      details: פרטים
+      name_label: שם
+      name_placeholder: שם לרשומה הזו
+      note_label: הערות
+      note_placeholder: אפשר להוסיף פרטים נוספים על הרשומה
+      overview: סקירה
+      settings: הגדרות
+      opening_balance: "יתרת פתיחה"
+      update_value: עדכון השווי
+    confirm_create:
+      confirm: אישור
+      title: אישור יתרה חדשה
+    confirm_update:
+      title: עדכון יתרה
+      update: עדכון

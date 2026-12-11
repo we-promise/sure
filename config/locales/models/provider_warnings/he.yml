@@ -1,0 +1,25 @@
+---
+he:
+  provider_warnings:
+    limited_investment_data: "נתוני ההשקעות מהספק הזה מוגבלים. תוויות הפעילות (קנייה, מכירה, דיבידנד) לא זמינות, וזה עלול להשפיע על דיוק התקציב. כדאי ליצור כללים שיחריגו או יסווגו תנועות השקעה."
+    enable_banking_history_truncated:
+      one: "Enable Banking: לא הצלחנו לאחזר את היסטוריית התנועות המלאה של חשבון אחד, ולכן ייתכן שחסרות תנועות ישנות"
+      other: "Enable Banking: לא הצלחנו לאחזר את היסטוריית התנועות המלאה של %{count} חשבונות, ולכן ייתכן שחסרות תנועות ישנות"
+    truelayer_accounts_failed:
+      one: "ייבוא מTrueLayer: עדכון חשבון אחד נכשל"
+      other: "ייבוא מTrueLayer: עדכון %{count} חשבונות נכשל"
+    truelayer_transactions_failed:
+      one: "ייבוא מTrueLayer: אחזור התנועות נכשל בחשבון אחד"
+      other: "ייבוא מTrueLayer: אחזור התנועות נכשל ב-%{count} חשבונות"
+    truelayer_balances_failed:
+      one: "ייבוא מTrueLayer: אחזור היתרה נכשל בחשבון אחד"
+      other: "ייבוא מTrueLayer: אחזור היתרה נכשל ב-%{count} חשבונות"
+    truelayer_processing_failed:
+      one: "ייבוא מTrueLayer: לא הצלחנו לעבד חשבון אחד"
+      other: "ייבוא מTrueLayer: לא הצלחנו לעבד %{count} חשבונות"
+    truelayer_entries_failed:
+      one: "ייבוא מTrueLayer: לא הצלחנו לייבא תנועה אחת"
+      other: "ייבוא מTrueLayer: לא הצלחנו לייבא %{count} תנועות"
+    truelayer_scheduling_failed:
+      one: "ייבוא מTrueLayer: לא הצלחנו לתזמן עדכון יתרה לחשבון אחד"
+      other: "ייבוא מTrueLayer: לא הצלחנו לתזמן עדכון יתרה ל-%{count} חשבונות"

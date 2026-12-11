@@ -1,0 +1,23 @@
+---
+he:
+  entries:
+    create:
+      success: הרשומה נוצרה
+    destroy:
+      success: הרשומה נמחקה
+    empty:
+      description: אפשר להוסיף רשומה, לשנות את המסננים או לדייק את החיפוש
+      title: לא נמצאו רשומות
+    loading:
+      loading: טעינת רשומות...
+    update:
+      success: הרשומה עודכנה
+    unlock:
+      success: נעילת הרשומה בוטלה. ייתכן שהיא תתעדכן בסנכרון הבא.
+    protection:
+      tooltip: מוגנת מסנכרון
+      title: מוגנת מסנכרון
+      description: סנכרון מול הספק לא ידרוס את העריכות שלך ברשומה הזו.
+      locked_fields_label: "שדות נעולים:"
+      unlock_button: לאפשר לסנכרון לעדכן
+      unlock_confirm: לאפשר לסנכרון לעדכן את הרשומה? השינויים שלך עלולים להידרס בסנכרון הבא.

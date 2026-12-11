@@ -1,0 +1,329 @@
+---
+he:
+  bills:
+    row_overdue: באיחור
+    row_today: היום
+    detect:
+      found:
+        one: נמצא חיוב אפשרי אחד. אפשר לבדוק אותו למטה.
+        other: נמצאו %{count} חיובים אפשריים. אפשר לבדוק אותם למטה.
+      none_found: לא נמצאו דפוסים חוזרים חדשים. אפשר להוסיף חיובים ידנית.
+      already_running: האיתור כבר רץ. כדאי לבדוק שוב בעוד רגע.
+    feed:
+      calendar_name: החיובים בSure
+    ai_prompts:
+      due_before_paycheck: מה צריך לשלם לפני המשכורת הבאה שלי?
+      subscriptions_up: אילו מנויים התייקרו השנה?
+      monthly_subscriptions: כמה יוצא לי כל חודש על מנויים?
+      safe_to_spend: כמה אפשר להוציא בבטחה בתקופה הזאת?
+    smart_configurations:
+      create:
+        title: "הצעות AI עבור %{name}"
+        waiting: בודקים את הגדרות החיוב לפי היסטוריית התשלומים שלו.
+        worker_unhealthy: ייתכן שתהליך הרקע שמריץ את משימות הAI אינו פעיל או שהצטבר בו עומס.
+        failed: לא ניתן היה להתחיל את הניתוח. הגדרות החיוב לא השתנו.
+      show:
+        stop: עצירה
+        trigger: הגדרה בעזרת AI
+        title: "הצעות AI עבור %{name}"
+        intro: יש לסמן את השינויים להחלה. מה שלא מסומן נשאר בדיוק כמו שהוא.
+        stopped: הניתוח נעצר. ייתכן שהמודל עדיין יסיים את הבקשה, אבל שום דבר כאן לא ישתנה.
+        back: חזרה לחיוב
+        no_changes: החיוב כבר תואם להיסטוריית התשלומים שלו. אין מה לשנות.
+        failed: לא ניתן לנתח את החיוב כרגע. ההגדרות שלו לא השתנו.
+        field_name: שם
+        field_amount: סכום
+        field_schedule: תזמון
+        field_category: קטגוריה
+        field_kind: סוג
+        field_autopay: תשלום אוטומטי
+        uncategorized: ללא קטגוריה
+        autopay_off: כבוי
+        autopay_on: פעיל
+        apply: החלת הנבחרים
+    detail:
+      current: נוכחי
+      next_payment: התשלום הבא
+      around: "בסביבות %{date}"
+      overview: סקירה
+      rules: איך מותאמים תשלומים לחיוב הזה
+      once_kind_hint: כדי שהתנועה לא תשפיע על הממוצעים, אפשר לסמן אותה כחד פעמית.
+      rule_named: "%{name}"
+      rule_amount_range: "מ-%{min} עד %{max}"
+      rule_reference: "תשלומים שבהערה שלהם מופיע ״%{reference}״ מותאמים לחיוב הזה, בכל סכום ובכל תאריך"
+      rule_reference_only: "רק תשלומים שבהערה שלהם מופיע ״%{reference}״ מותאמים לחיוב הזה, בכל סכום ובכל תאריך"
+      rule_aliases: "התאמה גם עבור %{names}"
+      rule_detected: "מותאמות תנועות בשם %{name}"
+      rule_learned_tolerance: "סכומים בסטייה של עד %{percent} מהסכום הרגיל מותאמים לחיוב הזה"
+      history_title: 12 החודשים האחרונים
+      history_aria: תשלומים ב-12 החודשים האחרונים
+      key_metrics: לפי שנה
+      year: שנה
+      spent_per_year: שולם
+      avg_payment: תשלום ממוצע
+      average: ממוצע ששולם
+      range: "%{min} עד %{max}"
+      annualized: בשנה
+      ytd: שולם השנה
+      last_account: החשבון האחרון ששימש
+      upcoming: בקרוב
+      manual_payment: תשלום ידני
+      history: היסטוריה
+      payment_count:
+        one: "תשלום אחד"
+        other: "%{count} תשלומים"
+      notes: הערות
+      trial_chip: "תקופת הניסיון מסתיימת ב-%{date}"
+      renews_chip: "מתחדש ב-%{date}"
+      cancelled_chip: "בוטל ב-%{date}"
+      price_changes: שינויי מחיר
+      price_change_line: "%{from} ← %{to}"
+    month_pulse:
+      bill_count:
+        one: חיוב אחד
+        other: "%{count} חיובים"
+      left_to_pay: נותר לתשלום
+      pulse_paid: שולם
+      pulse_overdue: באיחור
+      pulse_next_seven: ב-7 הימים הקרובים
+      pulse_until: עד %{date}
+      pulse_bar_aria: "%{percent}% מחיובי החודש שולמו"
+      next_up: הבאים בתור
+      view_calendar: ללוח השנה
+      date_today: היום
+      date_tomorrow: מחר
+      unconvertible:
+        one: "חיוב אחד לא נכלל, אין שער חליפין זמין"
+        other: "%{count} חיובים לא נכללו, אין שער חליפין זמין"
+    summary:
+      remaining: "נותרו %{amount}"
+      paid_headline: "שולמו %{amount}"
+    add_bill: הוספת חיוב
+    manage: צפייה
+    find_payment: איתור תשלום
+    add_payment: הוספת תשלום
+    review_match: בדיקת התאמה
+    resolve: טיפול
+    manage_payments: ניהול תשלומים
+    match:
+      same_merchant: אותו בית עסק
+      name_matches: השם תואם
+      same_transfer: העברה לאותו חשבון
+      reference: הערת התשלום מכילה ״%{reference}״
+      exact_amount: סכום זהה
+      amount_off: "הפרש של %{amount}"
+      due_date: תואם למועד התשלום
+      days_before:
+        one: יום אחד לפני המועד
+        other: "%{count} ימים לפני המועד"
+      days_after:
+        one: יום אחד אחרי המועד
+        other: "%{count} ימים אחרי המועד"
+    attention:
+      paused: מושהה
+      needs_review: ההתאמה ממתינה לבדיקה
+      partial: חלקי
+      amount_changed: הסכום השתנה
+      overdue:
+        one: באיחור של יום
+        other: "באיחור של %{count} ימים"
+    paid_label: שולם
+    paid_over_short: שולם ביתר
+    installment_progress: "תשלום %{done_plus_one} מתוך %{total}"
+    partial_progress: "שולמו %{paid} מתוך %{expected}"
+    cancelled_still_scheduled: "סימנת שהחיוב בוטל בתאריך %{date}, אבל התזמון שלו עדיין פעיל, ולכן ימשיכו להופיע חיובים עתידיים."
+    paid_over: "שולמו %{paid}, יותר מהצפוי"
+    remaining_label: נותר
+    debt_payment: החזר חוב
+    paid_from: "מהחשבון %{account}"
+    amount_range: "נע בין %{min} ל-%{max}"
+    possible_duplicate: כפילות אפשרית
+    due_label:
+      overdue:
+        one: "באיחור של יום, המועד היה %{date}"
+        other: "באיחור של %{count} ימים, המועד היה %{date}"
+      today: "לתשלום היום"
+      settled: "מועד התשלום היה %{date}"
+      due_since: "מועד תשלום: %{date}"
+      snoozed: "הושהה עד %{date}"
+      upcoming:
+        one: "לתשלום מחר, %{date}"
+        other: "לתשלום בעוד %{count} ימים, %{date}"
+    views:
+      aria_label: תצוגות חיובים
+      overview: סקירה
+      calendar: לוח שנה
+      paycheck: תכנון הכנסות
+      all: כל החיובים
+    pay_period:
+      paycheck_on: "משכורת %{date}"
+      before_next_paycheck: לפני המשכורת הבאה
+      due_before_date: "%{amount} לתשלום לפני %{date}"
+    paycheck:
+      unconvertible:
+        one: "התחייבות אחת לא נכללה, אין שער חליפין זמין"
+        other: "%{count} התחייבויות לא נכללו, אין שער חליפין זמין"
+      income_section_title: מועדי הכנסות
+      manage: ניהול
+      add_income: הוספת הכנסה
+      income_paused: מושהית, לא נכללת בתכנון
+      income_detected: זוהתה אוטומטית, לא קובעת ימי משכורת
+      income_next_payday: "הבאה ב-%{date}"
+      income_source_count:
+        one: "מקור הכנסה אחד"
+        other: "%{count} מקורות הכנסה"
+      next_on: "הבא ב-%{date}"
+      no_upcoming_income: אין הכנסות מתוכננות מכאן והלאה.
+      empty:
+        title: הגדרת מועדי ההכנסות
+        description: אחרי שמוסיפים את ההכנסות, אפשר לראות מה כל משכורת צריכה לכסות. הכנסות שזוהו אוטומטית לא קובעות לבדן את ימי המשכורת. ההחלטה בידיים שלך.
+        action: הוספת הכנסה
+      all_clear:
+        title: אין מה לכסות
+        description: "אין חיובים לתשלום מעכשיו ועד %{date}, כך ששום סכום לא משוריין בתקופה הזאת."
+      safe_after_bills: פנוי אחרי החיובים
+      short_after_bills: חסר אחרי החיובים
+      period_source: " · %{source}"
+      period_source_multiple: " · %{count} מקורות הכנסה"
+      before_next_paycheck: "לפני %{date}"
+      no_income_arriving: לא צפויה הכנסה
+      income_amount: "הכנסה: %{amount}"
+      due_this_period: לתשלום בתקופה
+      reserved_ahead: משוריין להמשך
+      safe_short: פנוי
+      short_short: חסר
+      reserved_footer:
+        one: משוריין מראש לחיוב מאוחר אחד
+        other: "משוריין מראש ל-%{count} חיובים מאוחרים"
+      bills_this_period:
+        one: חיובים בתקופה · 1
+        other: "חיובים בתקופה · %{count}"
+      bills_before_payday:
+        one: חיובים לפני המשכורת הבאה · 1
+        other: "חיובים לפני המשכורת הבאה · %{count}"
+      of_total: "מתוך %{amount}"
+      bridge_label: לפני המשכורת הבאה
+      bridge_amount: "· %{amount} לתשלום"
+      bridge_split: "לתשלום לפני %{date}, מכוסה מתוך %{cash} שבחשבונות שלך."
+      bridge_left: "נותרו %{amount} אחרי החיובים"
+      bridge_show_more:
+        one: הצגת עוד אחד
+        other: "הצגת עוד %{count}"
+      bridge_allocation_aria: "מתוך %{cash} בחשבונות שלך, %{due} לתשלום לפני המשכורת הבאה ונותרים %{left}."
+      item_overdue: באיחור
+      shortfall_label: חסר כסף לפני המשכורת הבאה
+      shortfall_amount: "· %{amount}"
+      shortfall_split: "לפני %{date} צריך לשלם %{obligations}, ובחשבונות שלך יש %{cash}."
+      shortfall_largest: "ההתחייבות הקרובה הגדולה ביותר:"
+      review_plan: בדיקת התוכנית
+      allocation_aria: "מתוך הכנסה של %{income}: לתשלום עכשיו %{due}, משוריין להמשך %{reserved}, ופנוי להוצאה %{safe}."
+      allocation_aria_short: "כל ההכנסה, %{income}, הולכת להתחייבויות של התקופה, וחסרים עוד %{short}."
+    reset_feed_token:
+      done: קישור לוח השנה אופס. אפליקציות לוח שנה שמשתמשות בקישור הישן יפסיקו להתעדכן; יש להירשם מחדש עם הקישור החדש.
+      confirm: לאפס את הקישור ללוח השנה? כל קישור ששותף בעבר יפסיק לפעול.
+    calendar:
+      subscribe_ical: הרשמה (iCal)
+      reset_feed: איפוס הקישור
+      previous_month: החודש הקודם
+      next_month: החודש הבא
+      today: היום
+      month_totals: "צפוי: %{expected} · שולם: %{paid}"
+      empty_month: אין חיובים לתשלום החודש.
+    all:
+      search_placeholder: חיפוש חיובים
+      current_bills: חיובים נוכחיים
+      dismissed_hidden_description: חיובים שנדחו מוסתרים.
+      status_filters:
+        overdue: באיחור
+        due: לתשלום בקרוב
+        partial: שולמו חלקית
+        paid: שולמו
+        paused: מושהים
+        ended: נדחו
+      subscription_monthly: בחודש
+      subscription_annual: בשנה
+      subscription_active: פעילים
+      subscription_price_changes: שינויי מחיר השנה
+      subscription_price_change_line: "%{from} ← %{to} (%{percent}%)"
+      any_type: כל הסוגים
+      sort_due: לפי המועד הבא
+      sort_name: לפי שם
+      sort_amount: לפי סכום
+      no_matches_title: אין תוצאות מתאימות
+      no_matches_description: אפשר לנסות לנקות את הסינון או את החיפוש.
+      col_name: שם
+      col_amount: סכום
+      col_next: המועד הבא
+      col_actions: פעולות
+      monthly_equivalent: "%{amount} לחודש"
+      types:
+        bill: חיוב
+        subscription: מנוי
+        installment: פריסת תשלומים
+        income: הכנסה
+        transfer: העברה
+        other: אחר
+    show:
+      edit: עריכת חיוב
+    index:
+      left_to_pay: נותר לתשלום
+      paid_so_far: שולם עד כה
+      hero_past_due: "%{amount} באיחור"
+      hero_next_seven: "%{amount} לתשלום ב-7 הימים הקרובים"
+      add_bill: חיוב חדש
+      add_income: הכנסה חדשה
+      review_with_ai: בדיקה עם AI
+      detected_review:
+        one: מצאנו תשלום חוזר אחד בתנועות שלך. כדאי לעבור עליו כדי שהסכומים כאן יתאימו למה שיוצא בפועל.
+        other: מצאנו %{count} תשלומים חוזרים בתנועות שלך. כדאי לעבור עליהם כדי שהסכומים כאן יתאימו למה שיוצא בפועל.
+      detected_review_action: לבדיקה
+      notices_heading: שינויים
+      needs_review: ממתינים לבדיקה
+      notice_trial: "תקופת הניסיון של %{name} מסתיימת ב-%{date}"
+      notice_renewal: "%{name}: חידוש ב-%{date}"
+      notice_price: "%{name}: המחיר השתנה, %{from} ← %{to} (%{percent})"
+      notices_routine:
+        one: "שינוי קטן אחד"
+        other: "%{count} שינויים קטנים"
+      suggestion_line: "%{entry}: כנראה תשלום עבור %{bill}"
+      suggestion_unknown_entry: תנועה
+      confidence: "התאמה של %{percent}%"
+      accept: אישור
+      reject: לא החיוב הזה
+      title: חיובים
+      summary_label: לתשלום החודש
+      summary_count:
+        one: "חיוב אחד לתשלום"
+        other: "%{count} חיובים לתשלום"
+      summary_needs_action:
+        one: "אחד מחכה לך"
+        other: "%{count} מחכים לך"
+      all_automatic: "הכול בתשלום אוטומטי"
+      recurring_label: התחייבות חוזרת
+      recurring_monthly: "%{amount} בחודש"
+      recurring_annual: "%{amount} בשנה"
+      unconvertible:
+        one: "חיוב אחד לא נכלל, אין שער חליפין זמין"
+        other: "%{count} חיובים לא נכללו, אין שער חליפין זמין"
+      overdue: באיחור
+      needs_attention: דורשים טיפול
+      attention_overdue_total: "%{amount} באיחור"
+      this_month: החודש
+      later: אחרי החודש הזה
+      paid_this_month: שולמו החודש
+      dormant: מושהים
+      kpi_remaining: נותר החודש
+      kpi_paid: שולם החודש
+      kpi_next_seven: לתשלום בשבוע הקרוב
+      kpi_past_due: באיחור
+      paid_count:
+        one: "חיוב אחד הוסדר"
+        other: "%{count} חיובים הוסדרו"
+      needs_action_count:
+        one: "אחד מחכה לך"
+        other: "%{count} מחכים לך"
+      empty:
+        title: עדיין אין חיובים
+        description: חיובים הם ההוצאות החוזרות שלך. Sure מאתרת אותם אוטומטית מתוך היסטוריית התנועות, ואפשר להוסיף לכל אחד קישור תשלום כדי לשלם ישירות מכאן.
+        action: איתור תנועות חוזרות
+        no_history_description: עדיין אין תנועות. אפשר לחבר חשבון או לייבא היסטוריה וSure תאתר את החיובים אוטומטית, או להוסיף חיוב ידנית.

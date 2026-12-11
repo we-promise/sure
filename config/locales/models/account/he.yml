@@ -1,0 +1,53 @@
+---
+he:
+  account_order:
+    balance_asc:
+      label: יתרה (מהנמוכה לגבוהה)
+      label_short: יתרה ↑
+    balance_desc:
+      label: יתרה (מהגבוהה לנמוכה)
+      label_short: יתרה ↓
+    manual:
+      label: ידני (גרירה לשינוי הסדר)
+      label_short: ידני
+    name_asc:
+      label: שם (א ת)
+      label_short: שם ↑
+    name_desc:
+      label: שם (ת א)
+      label_short: שם ↓
+  activerecord:
+    attributes:
+      account:
+        balance: יתרה
+        currency: מטבע
+        family: "%{moniker}"
+        family_id: "%{moniker}"
+        logo: לוגו
+        name: שם
+        subtype: תת סוג
+      depository:
+        subtype: סוג חשבון
+      investment:
+        subtype: סוג השקעה
+      loan:
+        subtype: סוג הלוואה
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: יש להעלות תמונה בפורמט PNG, JPEG, GIF, WebP או ICO
+              too_large: הקובץ חייב להיות קטן מ-%{max_size} MB
+            base:
+              cost_tag_other_family: תגית העלויות חייבת להיות אחת מהתגיות שלך
+    models:
+      account: חשבון
+      account/credit: כרטיס אשראי
+      account/depository: חשבון בנק
+      account/investment: השקעה
+      account/loan: הלוואה
+      account/other_asset: נכס אחר
+      account/other_liability: התחייבות אחרת
+      account/property: נדל״ן
+      account/vehicle: רכב

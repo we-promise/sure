@@ -1,0 +1,466 @@
+---
+he:
+  transactions:
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: "תנועה מפוצלת אחת לא נמחקה: חלק ממנה מקושר כהעברה. קודם יש להסיר את ההעברה."
+          other: "%{count} תנועות מפוצלות לא נמחקו: בכל אחת מהן יש חלק שמקושר כהעברה. קודם יש להסיר את ההעברות האלה."
+    bulk_updates:
+      new:
+        cancel: ביטול
+        category_label: קטגוריה
+        category_prompt: בחירת קטגוריה
+        date_label: תאריך
+        header_title: עריכת תנועות
+        merchant_label: בית עסק
+        merchant_prompt: בחירת בית עסק
+        name_label: שם
+        name_placeholder: שם שיוחל על התנועות שנבחרו
+        no_change: (ללא שינוי)
+        none: "(ללא)"
+        notes_label: הערות
+        notes_placeholder: הערה שתוחל על התנועות שנבחרו
+        overview: סקירה
+        reconciled_status_hint: חל רק על חשבונות שמוזנים ידנית (ללא סנכרון מול הבנק).
+        reconciled_status_label: סטטוס התאמה
+        transfer_fields_hint: בהעברות, התאריך ובית העסק לא משתנים. הקטגוריה חלה רק על הצד היוצא של העברות שמאפשרות זאת.
+        save: שמירה
+        tags_label: תגיות
+        transactions_section: תנועות
+    unknown_name: תנועה לא ידועה
+    selection_bar:
+      duplicate: שכפול
+      edit: "עריכה:"
+      reconcile: התאמה
+      selected: בבחירה
+    form:
+      details: פרטים
+      account: חשבון
+      account_prompt: בחירת חשבון
+      amount: סכום
+      category: קטגוריה
+      category_label: קטגוריה
+      category_prompt: בחירת קטגוריה
+      category_search_placeholder: חיפוש קטגוריות
+      create_category: 'יצירת ״%{name}״'
+      create_category_error: לא הצלחנו ליצור את הקטגוריה
+      create_as_subcategory: הוספה כתת קטגוריה…
+      choose_parent: 'יצירת ״%{name}״ תחת:'
+      back_to_categories: חזרה
+      date: תאריך
+      description: תיאור
+      description_placeholder: תיאור התנועה
+      description_placeholder_optional: אם השדה ריק, ישמש שם הקטגוריה או בית העסק (יש לבחור אחד מהם קודם)
+      expense: הוצאה
+      income: הכנסה
+      merchant_label: בית עסק
+      none: (ללא)
+      note_label: הערות
+      note_placeholder: הוספת הערה
+      create_tag: יצירה
+      create_merchant: יצירה
+      create_merchant_error: לא הצלחנו ליצור את בית העסק
+      merchant_search_placeholder: חיפוש או יצירה של בית עסק
+      no_matching_categories: אין קטגוריות תואמות
+      submit: הוספת תנועה
+      tag_search_placeholder: חיפוש או יצירה של תגית
+      tags_label: תגיות
+      tags_save_error: לא הצלחנו לשמור את התגיות. אפשר לשנות אותן שוב כדי לנסות מחדש, או לטעון מחדש את הדף.
+      transfer: העברה
+    create:
+      created: התנועה נוצרה
+    update:
+      updated: התנועה עודכנה
+    new:
+      new_transaction: תנועה חדשה
+    transaction_category:
+      set_on_outflow: "הקטגוריה שייכת לצד היוצא של ההעברה, ואפשר לשנות אותה רק שם"
+    show:
+      category_set_on_hidden_outflow: "זהו הצד הנכנס של העברה. הקטגוריה נקבעת בצד היוצא, בחשבון שאין לך גישה אליו, ואפשר לשנות אותה רק שם."
+      category_set_on_outflow: "זהו הצד הנכנס של העברה. הקטגוריה נקבעת בצד היוצא ואפשר לשנות אותה רק שם, כדי שתיספר בתקציב פעם אחת בלבד."
+      keep_both: לא, להשאיר את שתיהן
+      loan_payment: תשלום הלוואה
+      mark_recurring: סימון כתנועה חוזרת
+      create_bill: יצירת חיוב
+      mark_recurring_subtitle: מעקב אחרי התנועה כתנועה חוזרת. טווח השינוי בסכום מחושב אוטומטית לפי תנועות דומות מ-6 החודשים האחרונים.
+      mark_recurring_title: תנועה חוזרת
+      applied_to_title: חיובים ששולמו בתנועה הזו
+      applied_to_detail: "%{amount} עבור החיוב שמועד התשלום שלו %{date}"
+      applied_to_unreviewed: דורש בדיקה
+      merge_duplicate: כן, למזג אותן
+      potential_duplicate_description: ייתכן שהתנועה הממתינה הזו היא אותה תנועה כמו התנועה שנקלטה שמופיעה למטה. אם כן, כדאי למזג אותן כדי למנוע ספירה כפולה.
+      potential_duplicate_title: זוהתה כפילות אפשרית
+      transfer: העברה
+      account_label: חשבון
+      amount: סכום
+      category_label: קטגוריה
+      date_label: תאריך
+      delete: מחיקה
+      delete_subtitle: התנועה תימחק לצמיתות. המחיקה תשפיע על היתרות ההיסטוריות
+        שלך, ואי אפשר לבטל אותה.
+      delete_title: מחיקת תנועה
+      details: פרטים
+      attachments: קבצים מצורפים
+      exclude: החרגה
+      exclude_description: תנועות מוחרגות לא נכללות בחישובי התקציב ובדוחות.
+      activity_type: סוג פעילות
+      activity_type_description: סוג פעילות ההשקעה (קנייה, מכירה, דיבידנד וכו׳). מזוהה אוטומטית או נקבע ידנית.
+      one_time_title: "%{type} חד פעמית"
+      one_time_description: תנועות חד פעמיות לא נכללות בחלק מחישובי התקציב ובדוחות, כדי שיהיה קל יותר לראות מה באמת חשוב.
+      convert_to_trade_title: המרה לפעולת מסחר בנייר ערך
+      convert_to_trade_description: המרת התנועה לפעולת קנייה או מכירה עם פרטי נייר הערך, לצורך מעקב אחרי תיק ההשקעות.
+      convert_to_trade_button: המרה לפעולת מסחר
+      transfer_matcher_description: חיבור התנועה לתנועה המקבילה בחשבון אחר.
+      pending_duplicate_merger_title: כפילות של תנועה שנקלטה?
+      pending_duplicate_merger_description: מיזוג ידני של התנועה הממתינה הזו עם הגרסה שלה שנקלטה.
+      pending_duplicate_merger_button: פתיחת כלי המיזוג
+      merchant_label: בית עסק
+      name_label: שם
+      nature: סוג
+      none: "(ללא)"
+      note_label: הערות
+      note_placeholder: הוספת הערה
+      overview: סקירה
+      settings: הגדרות
+      tags_label: תגיות
+      tab_transactions: תנועות
+      tab_upcoming: קרובות
+      uncategorized: "(ללא קטגוריה)"
+      additional_details: "פרטים נוספים"
+      payee: "מוטב"
+      description: "תיאור"
+      memo: "מזכר"
+      original_description: "תיאור מקורי"
+      payment_channel: "ערוץ תשלום"
+      transaction_code: "קוד תנועה"
+      provider_extras: "נתונים נוספים מהספק"
+      plaid_payment_meta_label: "פרטי תשלום · %{name}"
+      plaid_counterparty_label: "צד שכנגד %{index}"
+      # Provider field names. The set is open-ended — anything not listed falls
+      # back to a humanized form of the provider's own identifier.
+      provider_extra_fields:
+        by_order_of: "לפי הוראת"
+        confidence_level: "רמת ודאות"
+        entity_id: "מזהה ישות"
+        logo_url: "כתובת הלוגו"
+        name: "שם"
+        payee: "מוטב"
+        payer: "משלם"
+        phone_number: "מספר טלפון"
+        ppd_id: "מזהה PPD"
+        reason: "סיבה"
+        reference_number: "מספר אסמכתה"
+        type: "סוג"
+        website: "אתר אינטרנט"
+      transfer_or_debt_payment: "העברה או תשלום חוב?"
+      open_matcher: "פתיחת כלי ההתאמה"
+      convert: "המרה"
+    activity_labels:
+      buy: קנייה
+      sell: מכירה
+      sweep_in: העברה אוטומטית פנימה
+      sweep_out: העברה אוטומטית החוצה
+      dividend: דיבידנד
+      reinvestment: השקעה מחדש
+      interest: ריבית
+      fee: עמלה
+      transfer: העברה
+      contribution: הפקדה
+      withdrawal: משיכה
+      exchange: המרה
+      other: אחר
+    mark_recurring: סימון כתנועה חוזרת
+    mark_recurring_subtitle: מעקב אחרי התנועה כתנועה חוזרת. טווח השינוי בסכום מחושב אוטומטית לפי תנועות דומות מ-6 החודשים האחרונים.
+    mark_recurring_title: תנועה חוזרת
+    potential_duplicate_title: זוהתה כפילות אפשרית
+    potential_duplicate_description: ייתכן שהתנועה הממתינה הזו היא אותה תנועה כמו התנועה שנקלטה שמופיעה למטה. אם כן, כדאי למזג אותן כדי למנוע ספירה כפולה.
+    keep_both: לא, להשאיר את שתיהן
+    split_parent_row:
+      split_label: "פיצול"
+    transfer_match:
+      auto_matched: התאמה?
+      auto_matched_short: התאמה?
+      auto_matched_tooltip_html: "%{amount} בחשבון %{account} בתאריך %{date}. אפשר ללחוץ כדי לבדוק."
+      auto_matched_tooltip_hidden: תנועה בחשבון שאין לך אפשרות לראות.
+      confirm_match: אישור ההתאמה
+      payment_confirmed: התשלום אושר
+      reject_match: דחיית ההתאמה
+      transfer_confirmed: ההעברה אושרה
+    category_provenance:
+      title: שיוך אוטומטי לקטגוריה
+      assigned: 'הקטגוריה ״%{category}״ שויכה על ידי %{source} לפני %{time_ago}.'
+      changed_afterwards: הקטגוריה שונתה לאחר מכן.
+      deleted_category: קטגוריה שכבר לא קיימת
+      sources:
+        ai: AI
+        bayes: מסווג הBayes המקומי
+      labels:
+        ai:
+          current: AI
+          history: היסטוריית AI
+        bayes:
+          current: Bayes
+          history: היסטוריית Bayes
+    transaction:
+      pending: ממתינה
+      pending_tooltip: תנועה ממתינה, עשויה להשתנות כשתיקלט
+      linked_with_provider: מקושרת ל%{provider}
+      activity_type_tooltip: סוג פעילות ההשקעה
+      possible_duplicate: כפילות?
+      potential_duplicate_tooltip: ייתכן שזו כפילות של תנועה אחרת
+      review_recommended: לבדיקה
+      review_recommended_tooltip: הפרש גדול בסכום, מומלץ לבדוק אם זו כפילות
+      scheduled: מתוזמנת
+      scheduled_tooltip: "התאריך עתידי: לא תשפיע על היתרה עד אז"
+      split: מפוצלת
+      split_tooltip: התנועה הזו פוצלה לכמה רשומות
+      split_child_tooltip: חלק מתנועה מפוצלת
+      transfer_hint: העברה?
+      transfer_hint_dismiss: זו לא העברה
+      transfer_hint_tooltip: תנועה תואמת בחשבון אחר נראית כמו הצד השני של העברה, אפשר ללחוץ כדי להתאים ביניהן
+      view_merchant: צפייה בבית העסק
+    merge_duplicate:
+      success: התנועות מוזגו
+      failure: לא הצלחנו למזג את התנועות
+    dismiss_duplicate:
+      success: נשמרו כתנועות נפרדות
+      failure: לא הצלחנו לדחות את הצעת הכפילות
+    reconcile:
+      success: התנועה סומנה בסטטוס ״%{status}״
+      failure: לא הצלחנו לעדכן את סטטוס ההתאמה
+      unavailable: התאמה לא מופעלת במשק הבית הזה
+      not_manual_account: סטטוס התאמה חל רק על חשבונות שמוזנים ידנית (ללא סנכרון מול הבנק)
+      statuses:
+        unreconciled: לא מותאמת
+        cleared: נסלקה
+        reconciled: מותאמת
+      badge:
+        unreconciled_tooltip: "עדיין לא נבדקה מול דף חשבון. לחיצה תסמן אותה כתנועה שנסלקה."
+        cleared_tooltip: "אושרה בדף חשבון, אבל טרם הותאמה סופית. לחיצה תסמן אותה כמותאמת."
+        reconciled_tooltip: "תקופת דף החשבון הותאמה במלואה. לחיצה תחזיר אותה לסטטוס ״לא מותאמת״."
+    pending_duplicate_merge:
+      possible_duplicate: כפילות?
+      possible_duplicate_short: כפול?
+      review_recommended: לבדיקה
+      review_recommended_short: בדיקה
+      confirm_title: "מיזוג עם התנועה שנקלטה (%{posted_amount})"
+      reject_title: שמירה כתנועות נפרדות
+    summary:
+      total_transactions: סה״כ תנועות
+      scheduled_count:
+        one: "כולל תנועה מתוזמנת אחת"
+        other: "כולל %{count} מתוזמנות"
+      income: הכנסות
+      expenses: הוצאות
+      inflow: כסף נכנס
+      outflow: כסף יוצא
+    header:
+      edit_categories: עריכת קטגוריות
+      edit_imports: עריכת ייבואים
+      edit_merchants: עריכת בתי עסק
+      edit_tags: עריכת תגיות
+      import: ייבוא
+    index:
+      title: "תנועות"
+      transaction: תנועה
+      transactions: תנועות
+      import: ייבוא
+      new_rule: "כלל חדש"
+      edit_rules: "עריכת כללים"
+      edit_categories: "עריכת קטגוריות"
+      edit_tags: "עריכת תגיות"
+      edit_merchants: "עריכת בתי עסק"
+      edit_imports: "עריכת ייבואים"
+      new_transaction: "תנועה חדשה"
+      categorize_button:
+        one: "שיוך לקטגוריה (1)"
+        other: "שיוך לקטגוריות (%{count})"
+    categorizes:
+      show:
+        exit: "יציאה"
+        skip: "דילוג"
+        remaining:
+          one: "נותרה תנועה אחת ללא קטגוריה"
+          other: "נותרו %{count} תנועות ללא קטגוריה"
+        transaction_count:
+          one: "תנועה אחת"
+          other: "%{count} תנועות"
+        transactions_hint: "ביטול הסימון מחריג תנועה. אפשר גם לשייך לה קטגוריה אחרת ישירות בשורה שלה."
+        assign_category: "שיוך קטגוריה"
+        assign_category_prompt: "← שיוך"
+        filter_placeholder: "חיפוש קטגוריות..."
+        col_transaction: "תנועה"
+        col_date: "תאריך"
+        col_amount: "סכום"
+        col_category: "קטגוריה"
+        type_income: "הכנסה"
+        type_expense: "הוצאה"
+        create_rule_label: "יצירת כלל לשיוך קטגוריה"
+        rule_description_prefix: "תנועות %{type} עתידיות שהשם שלהן מכיל"
+        rule_description_suffix: "יקבלו גם הן את הקטגוריה הזו."
+        no_categories: "אין קטגוריות תואמות"
+        all_done: "כל התנועות משויכות לקטגוריות"
+      create:
+        categorized:
+          one: "תנועה אחת שויכה לקטגוריה"
+          other: "%{count} תנועות שויכו לקטגוריה"
+        rule_creation_failed: "התנועות שויכו לקטגוריה, אבל לא הצלחנו ליצור את הכלל (ייתכן שהוא כבר קיים)."
+      entry_row:
+        include_checkbox: "הכללת %{name}"
+        assign_category_select: "שיוך קטגוריה ל%{name}"
+    list:
+      drag_drop_title: שחרור קובץ CSV לייבוא
+      drag_drop_subtitle: העלאת תנועות ישירות
+      transaction: תנועה
+      transactions: תנועות
+    toggle_recurring_section: הצגה או הסתרה של תנועות חוזרות קרובות
+    search:
+      filters:
+        balance_updates: יתרות
+        account: חשבון
+        date: תאריך
+        type: סוג
+        status: סטטוס
+        reconcile_status: התאמה
+        reconcile_status_hint: נכללים רק חשבונות ידניים.
+        amount: סכום
+        category: קטגוריה
+        tag: תגית
+        merchant: בית עסק
+        ai: AI
+        attachment: קובץ מצורף
+    convert_to_trade:
+      title: המרה לפעולת מסחר בנייר ערך
+      description: המרת התנועה לפעולת מסחר עם פרטי נייר הערך
+      date_label: "תאריך:"
+      account_label: "חשבון:"
+      amount_label: "סכום:"
+      security_label: נייר ערך
+      security_prompt: בחירת נייר ערך...
+      security_custom: "+ הזנת סימול ידנית"
+      security_not_listed_hint: נייר הערך לא מופיע? אפשר לבחור ״הזנת סימול ידנית״ בתחתית הרשימה.
+      ticker_placeholder: AAPL
+      ticker_hint: יש להזין את סימול המניה או קרן הסל (למשל AAPL, MSFT)
+      ticker_search_placeholder: חיפוש סימול...
+      ticker_search_hint: אפשר לחפש לפי סימול או שם חברה, או להקליד סימול ידנית
+      price_mismatch_title: ייתכן שהמחיר לא תואם
+      price_mismatch_message: "המחיר שהוזן (%{entered_price} למניה) שונה משמעותית ממחיר השוק הנוכחי של %{ticker} (%{market_price}). אם זה נראה שגוי, ייתכן שנבחר נייר הערך הלא נכון. אפשר להשתמש ב״הזנת סימול ידנית״ כדי לציין את הנכון."
+      quantity_label: כמות (מניות)
+      quantity_placeholder: למשל 20
+      quantity_hint: מספר המניות שנסחרו
+      price_label: מחיר למניה
+      price_placeholder: למשל 52.15
+      price_hint: מחיר למניה (%{currency})
+      qty_or_price_hint: יש להזין לפחות כמות או מחיר. הנתון השני יחושב לפי סכום התנועה (%{amount}).
+      trade_type_label: סוג פעולה
+      trade_type_hint: קנייה או מכירה של נייר ערך
+      exchange_label: בורסה (לא חובה)
+      exchange_placeholder: XNAS
+      exchange_hint: אפשר להשאיר ריק לזיהוי אוטומטי
+      cancel: ביטול
+      submit: המרה לפעולת מסחר
+      success: התנועה הומרה לפעולת מסחר
+      conversion_note: "הומרה מתנועה: %{original_name} (%{original_date})"
+      errors:
+        not_investment_account: אפשר להמיר לפעולות מסחר רק תנועות בחשבונות השקעה
+        already_converted: התנועה הזו כבר הומרה או הוחרגה
+        enter_ticker: נא להזין סימול
+        security_not_found: נייר הערך שנבחר כבר לא קיים. נא לבחור אחר.
+        select_security: נא לבחור או להזין נייר ערך
+        enter_qty_or_price: נא להזין כמות או מחיר למניה. הנתון השני יחושב לפי סכום התנועה.
+        invalid_qty_or_price: הכמות או המחיר אינם תקינים. נא להזין ערכים חיוביים תקינים.
+        conversion_failed: "המרת התנועה נכשלה: %{error}"
+        unexpected_error: "שגיאה לא צפויה במהלך ההמרה: %{error}"
+    searches:
+      filters:
+        balance_updates_filter:
+          always_shown: מוצגים תמיד, לפי מה שנקבע במסך
+          hint: לתצוגה הזו בלבד. כדי להציג אותם תמיד, אפשר להפעיל את האפשרות במסך
+          preferences_link: העדפות
+          show: הצגת עדכוני יתרה מסונכרנים
+        account_filter:
+          filter_accounts: סינון חשבונות
+        category_filter:
+          filter_category: סינון קטגוריות
+        date_filter:
+          start_date: "תאריך התחלה"
+          end_date: "תאריך סיום"
+        merchant_filter:
+          filter_merchants: סינון בתי עסק
+        tag_filter:
+          filter_tags: סינון תגיות
+        amount_filter:
+          equal_to: בדיוק
+          greater_than: מעל
+          less_than: מתחת לסכום
+          placeholder: '0'
+        badge:
+          balance_updates: יתרות מסונכרנות
+          expense: הוצאה
+          income: הכנסה
+          on_or_after: החל מ-%{date}
+          on_or_before: עד %{date} (כולל)
+          transfer: העברה
+          confirmed: מאושרת
+          pending: ממתינה
+          ai_current: AI
+          ai_history: היסטוריית AI
+          attachment_with: עם קובץ מצורף
+          attachment_without: ללא קובץ מצורף
+          budget: "תקציב: %{name}"
+        attachment_filter:
+          with: עם קובץ מצורף
+          without: ללא קובץ מצורף
+        ai_filter:
+          current: AI
+          current_description: הקטגוריה היא עדיין זו ששויכה אוטומטית (AI או Bayes).
+          history: היסטוריית AI
+          history_description: שויכה לקטגוריה אוטומטית, אבל הקטגוריה שונתה מאז.
+        type_filter:
+          expense: הוצאה
+          income: הכנסה
+          transfer: העברה
+        status_filter:
+          confirmed: מאושרת
+          pending: ממתינה
+      menu:
+        account_filter: חשבון
+        amount_filter: סכום
+        apply: החלה
+        cancel: ביטול
+        category_filter: קטגוריה
+        clear_filters: ניקוי מסננים
+        date_filter: תאריך
+        loading: טעינת מסננים...
+        merchant_filter: בית עסק
+        reconcile_status_filter: התאמה
+        status_filter: סטטוס
+        tag_filter: תגית
+        type_filter: סוג
+      search:
+        equal_to: בדיוק
+        greater_than: מעל
+        less_than: מתחת לסכום
+      form:
+        toggle_selection_checkboxes: הצגה או הסתרה של תיבות הסימון
+        search_placeholder: "חיפוש תנועות ..."
+        filter: "סינון"
+    attachments:
+      cannot_exceed: "אפשר לצרף לכל תנועה עד %{count} קבצים"
+      uploaded_one: "הקובץ הועלה"
+      uploaded_many: "%{count} קבצים הועלו"
+      failed_upload: "העלאת הקובץ נכשלה: %{error}"
+      no_files_selected: "לא נבחרו קבצים להעלאה"
+      attachment_deleted: "הקובץ נמחק"
+      failed_delete: "מחיקת הקובץ נכשלה: %{error}"
+      upload_failed: "העלאת הקובץ נכשלה. נא לנסות שוב או לפנות לתמיכה."
+      delete_failed: "מחיקת הקובץ נכשלה. נא לנסות שוב או לפנות לתמיכה."
+      upload: "העלאה"
+      no_attachments: "אין עדיין קבצים מצורפים"
+      select_up_to: "אפשר לבחור עד %{count} קבצים (תמונות או PDF, עד %{size}MB לקובץ) • בשימוש: %{used} מתוך %{count}"
+      files:
+        one: "קובץ (1)"
+        other: "קבצים (%{count})"
+      browse_to_add: "בחירת קבצים להוספה"
+      max_reached: "הגעת למספר הקבצים המרבי (%{count}/%{max}). כדי להעלות קובץ נוסף, יש למחוק קובץ קיים."

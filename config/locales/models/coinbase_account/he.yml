@@ -1,0 +1,5 @@
+---
+he:
+  coinbase:
+    processor:
+      paid_via: "שולם באמצעות %{method}"

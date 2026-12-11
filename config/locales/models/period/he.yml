@@ -1,0 +1,56 @@
+---
+he:
+  period:
+    last_day:
+      label_short: "יום"
+      label: "היום האחרון"
+      comparison_label: "לעומת אתמול"
+    current_week:
+      label_short: "השבוע"
+      label: "השבוע הנוכחי"
+      comparison_label: "לעומת תחילת השבוע"
+    last_7_days:
+      label_short: "7 ימים"
+      label: "7 הימים האחרונים"
+      comparison_label: "לעומת השבוע שעבר"
+    current_month:
+      label_short: "החודש"
+      label: "החודש הנוכחי"
+      comparison_label: "לעומת תחילת החודש"
+    last_month:
+      label_short: "חודש קודם"
+      label: "החודש הקודם"
+      comparison_label: "לעומת החודש שעבר"
+    last_30_days:
+      label_short: "30 יום"
+      label: "30 הימים האחרונים"
+      comparison_label: "לעומת לפני 30 יום"
+    last_90_days:
+      label_short: "90 יום"
+      label: "90 הימים האחרונים"
+      comparison_label: "לעומת הרבעון הקודם"
+    current_year:
+      label_short: "השנה"
+      label: "השנה הנוכחית"
+      comparison_label: "לעומת תחילת השנה"
+    last_365_days:
+      label_short: "365 יום"
+      label: "365 הימים האחרונים"
+      comparison_label: "לעומת לפני שנה"
+    last_5_years:
+      label_short: "5 שנים"
+      label: "5 השנים האחרונות"
+      comparison_label: "לעומת לפני 5 שנים"
+    last_10_years:
+      label_short: "10 שנים"
+      label: "10 השנים האחרונות"
+      comparison_label: "לעומת לפני 10 שנים"
+    all_time:
+      label_short: "הכול"
+      label: "כל התקופה"
+      comparison_label: "לעומת ההתחלה"
+    custom:
+      label_short: מותאם אישית
+      label: "תקופה מותאמת אישית"
+      comparison_label: "%{start_date} עד %{end_date}"
+    range: "%{start_date} – %{end_date}"

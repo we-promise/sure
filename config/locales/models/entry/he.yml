@@ -1,0 +1,10 @@
+---
+he:
+  activerecord:
+    errors:
+      models:
+        entry:
+          attributes:
+            base:
+              invalid_sell_quantity: אי אפשר למכור %{sell_qty} מניות של %{ticker},
+                כי בבעלותך רק %{current_qty} מניות

@@ -32,7 +32,8 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
   DATE_FORMATS = %w[%m/%d %-m/%-d %d/%m %-d/%-m %d.%m %-d.%-m %-d%B %-d%b %B%-d %b%-d %Y-%m-%d].freeze
   # strftime's %B/%b are English; statements use whichever locale the bank prints. Build the
   # month names once from Rails' locale data instead of keeping an English-only list.
-  LOCALIZED_MONTH_NAMES = I18n.available_locales.each_with_object({}) do |locale, names|
+  # Seeded with a three-letter June and July that Hebrew statements use and no locale lists.
+  LOCALIZED_MONTH_NAMES = I18n.available_locales.each_with_object({ 6 => [ "יונ" ], 7 => [ "יול" ] }) do |locale, names|
     %w[month_names abbr_month_names].each do |key|
       month_names = I18n.t("date.#{key}", locale:, default: nil)
       next unless month_names.is_a?(Array)
@@ -40,7 +41,8 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
       month_names.each_with_index do |name, month|
         next if month.zero? || name.blank?
 
-        (names[month] ||= []) << name.downcase.gsub(/\s+/, "")   # as the source text is normalized
+        # No Hebrew geresh: statements may leave it out, and a printed one just follows the match.
+        (names[month] ||= []) << name.downcase.gsub(/\s+/, "").delete("׳")   # as the source text is normalized
       end
     end
   end.transform_values(&:uniq).freeze

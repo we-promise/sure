@@ -1,0 +1,35 @@
+---
+he:
+  ai:
+    availability:
+      capability_missing:
+        admin: "%{feature}: התכונה לא זמינה, כי אף אחד ממודלי הAI שהוגדרו לא מסוגל לבצע אותה. כדאי לבדוק את המודלים בהגדרות ← אירוח עצמי."
+        member: "%{feature}: התכונה לא זמינה, כי אף אחד ממודלי הAI שהוגדרו לא מסוגל לבצע אותה."
+      no_family_consent:
+        member: "%{feature}: כדי להשתמש בתכונה, מנהל של משק הבית צריך להפעיל את הAI. ההפעלה נעשית מתוך עוזר הAI."
+      not_configured:
+        admin: "%{feature}: התכונה לא זמינה, כי לא הוגדר עבורה מודל AI. אפשר להוסיף מודל בהגדרות ← אירוח עצמי."
+        member: "%{feature}: התכונה לא זמינה, כי הAI לא הוגדר עבורה בהתקנה הזו."
+      user_disabled:
+        member: "%{feature}: כדי להשתמש בתכונה צריך להפעיל את הAI. אפשר להפעיל אותו מתוך עוזר הAI."
+    consent_rows:
+      bill_setup: חיובים
+      categorize: קטגוריות
+      chat: צ׳אט
+      detect_merchants: בתי עסק
+      embed: מסמכים
+      extract_pdf: ייבוא PDF
+    sends:
+      bill_configuration: ההגדרות הנוכחיות של החיוב
+      category_names: שמות הקטגוריות שלך
+      chat_messages: ההודעות שלך בצ׳אט
+      depends_on_vector_store: המסמכים שהעלית, כקבצים שלמים למאגר וקטורי או כקטעי טקסט למודל הטמעה (embedding)
+      looked_up_financial_data: הנתונים הפיננסיים שהעוזר שולף כדי לענות
+      merchant_names: שמות בתי העסק
+      provider_category_hints: קטגוריות שהבנק שלך מציע
+      search_query: טקסט החיפוש שלך
+      stored_document_text: הטקסט של דפי החשבון השמורים בכספת שלך
+      transaction_amounts: סכומי התנועות
+      transaction_dates: תאריכי התנועות
+      transaction_names: שמות התנועות
+      uploaded_document: המסמך שהעלית

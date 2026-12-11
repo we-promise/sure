@@ -1,0 +1,9 @@
+---
+he:
+  tag:
+    dropdowns:
+      show:
+        empty: עדיין אין תגיות
+        manage: ניהול תגיות
+        no_tags: לא נמצאו תגיות
+        search_placeholder: חיפוש

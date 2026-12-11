@@ -1,0 +1,229 @@
+---
+he:
+  rules:
+    no_action: ללא פעולה
+    no_condition: ללא תנאי
+    notification_baseline_timed_out: הכלל הזה עדיין כבוי. הבדיקה אילו תנועות כבר מתאימות לו נמשכה יותר מדי זמן, ובלעדיה היה נשלח אימייל על כולן. כדאי לפשט את התנאים ולהפעיל אותו שוב.
+    category_rule_cta:
+      close: סגירה
+      create_rule: יצירת כלל
+      description: "לסווג תמיד כך תנועות דומות?"
+      not_today: "לא היום"
+      turn_off_suggestions: "כיבוי הצעות לכללים"
+      message: "הקטגוריה עודכנה: %{category_name}"
+    classifier_rules:
+      category_classifier: מסווג קטגוריות
+      merchant_matcher: התאמת בתי עסק
+    filters:
+      search_label: חיפוש כללים
+      search_placeholder: חיפוש בשם, בתנאים ובפעולות
+      reset: איפוס
+      button: סינון
+      done: סיום
+      active_label: מסננים פעילים
+      remove: "הסרת המסנן %{filter}"
+      status:
+        label: מצב
+        all: כל המצבים
+        active: פעיל
+        inactive: לא פעיל
+      action_type:
+        label: פעולה
+        all: כל הפעולות
+      condition_type:
+        label: תנאי
+        all: כל התנאים
+      account:
+        label: חשבון
+        all: כל החשבונות
+      group:
+        label: קבוצה
+        all: כל הקבוצות
+        none: ללא קבוצה
+    group:
+      rules_count:
+        one: כלל אחד
+        other: "%{count} כללים"
+      inactive_count:
+        one: אחד לא פעיל
+        other: "%{count} לא פעילים"
+      empty: עדיין אין כללים בקבוצה הזאת. את הקבוצה בוחרים בטופס של הכלל.
+      activate_all: הפעלת כל הכללים
+      deactivate_all: כיבוי כל הכללים
+      rename: שינוי שם
+      delete: מחיקת קבוצה
+      delete_confirm_title: למחוק את הקבוצה ״%{name}״?
+      delete_confirm_body: הכללים נשארים במקומם, ללא קבוצה. אף כלל לא נמחק.
+    rule:
+      edit: עריכה
+      re_apply_rule: החלה מחדש של הכלל
+      delete: מחיקה
+      then: אז
+      and_more_conditions:
+        one: ועוד תנאי אחד
+        other: ועוד %{count} תנאים
+      and_more_actions:
+        one: ועוד פעולה אחת
+        other: ועוד %{count} פעולות
+      action_label_to: "%{label}: %{value}"
+      all_past_and_future: כל התנועות (%{resource}) מהעבר ומהעתיד
+      on_or_after: "תנועות (%{resource}) מהתאריך %{date} ואילך"
+      stop_processing: עצירה
+      stop_processing_hint: כללים שבהמשך הרשימה לא משנים תנועות שמתאימות לכלל הזה.
+      apply_immediately: מיידי
+      apply_immediately_hint: רץ גם מיד אחרי יצירה או עריכה ידנית של תנועה, בעריכה מרובה, במסך השיוך לקטגוריות, דרך הAPI או על ידי העוזר, יחד עם הכללים הפעילים שמעליו.
+    form:
+      rule_name_label: שם הכלל (לא חובה)
+      rule_name_placeholder: יש להזין שם לכלל
+      add_condition: הוספת תנאי
+      add_condition_group: הוספת קבוצת תנאים
+      add_action: הוספת פעולה
+      all_past_and_future: כל התנועות (%{resource}) מהעבר ומהעתיד
+      starting_from: החל מתאריך
+      then: אז
+      stop_processing_label: עצירת העיבוד של כללים נוספים
+      stop_processing_description: כללים שבהמשך הרשימה לא משנים תנועות שמתאימות לכלל הזה.
+      apply_immediately_label: החלה מיידית על תנועות חדשות ותנועות ששונו
+      apply_immediately_description: רץ מיד אחרי יצירה או עריכה ידנית של תנועה, בעריכה מרובה, במסך השיוך לקטגוריות, דרך הAPI או על ידי העוזר, וממשיך לרוץ גם בלילה.
+      group_label: קבוצה (לא חובה)
+      group_select_label: קבוצה
+      no_group: ללא קבוצה
+      new_group_label: או קבוצה חדשה
+      new_group_placeholder: שם לקבוצה חדשה
+      group_hint: קבוצות רק מסדרות את הרשימה. כלל שנמצא בקבוצה רץ לפי המיקום של הקבוצה ברשימה.
+    index:
+      page_title: כללים
+      delete_all_rules: מחיקת כל הכללים
+      new_rule: כלל חדש
+      ai_cost_warning: פעולות בכללים שמשתמשות בAI עולות כסף. כדאי לצמצם את הסינון ככל האפשר כדי להימנע מעלויות מיותרות.
+      rules_heading: כללים
+      order_hint: הכללים רצים מלמעלה למטה, כולל הכללים שבתוך קבוצות. אחרי שכלל קובע שדה בתנועה, כללים שבהמשך לא משנים את השדה הזה. תגיות מתווספות מכל כלל שמתאים. אפשר לגרור כללים וקבוצות כדי לשנות את הסדר.
+      new_group: קבוצה חדשה
+      reorder_group: "העברת הקבוצה %{name}. לחיצה על Enter או על מקש הרווח תופסת אותה, ומקשי החצים מזיזים אותה."
+      filters:
+        no_matches: אין כללים שמתאימים לחיפוש או לסינון.
+        drag_disabled: אי אפשר לשנות את הסדר בזמן חיפוש או סינון. איפוס שלהם יאפשר לשנות אותו.
+      fold_rule: "כיווץ או הרחבה של הכלל %{name}"
+      reorder_rule: "העברת הכלל %{name}. לחיצה על Enter או על מקש הרווח תופסת אותו, ומקשי החצים מזיזים אותו."
+      no_rules_title: עדיין אין כללים
+      no_rules_description: אפשר להגדיר כללים שיבצעו פעולות על התנועות ועל נתונים אחרים בכל סנכרון של חשבון.
+    confirm:
+      title: אישור השינויים
+      title_with_name: "אישור השינויים בכלל ״%{name}״"
+      apply_notice_html: "הכלל יוחל על התנועות שעומדות בתנאים שלו: <span class=\"text-primary font-medium\">%{count} %{resource}</span>. נא לאשר כדי להמשיך."
+      rules_above_notice:
+        one: הכלל הפעיל שמעליו רץ קודם, ולכן התוצאה זהה לזו של הרצה מלאה.
+        other: "%{count} הכללים הפעילים שמעליו רצים קודם, ולכן התוצאה זהה לזו של הרצה מלאה."
+      ai_cost_title: הערכת עלות AI
+      ai_cost_with_estimate_html: "מספר התנועות לסיווג בעזרת AI: %{count}. עלות משוערת: <span class=\"font-semibold\">~$%{cost}</span>"
+      ai_cost_no_estimate_html: "מספר התנועות לסיווג בעזרת AI: %{count}."
+      cost_unavailable_model: "אין הערכת עלות למודל ״%{model}״."
+      cost_unavailable_no_provider: אין הערכת עלות (לא מוגדר ספק LLM).
+      cost_warning: ייתכן שיהיו עלויות. את המחירים העדכניים כדאי לבדוק אצל ספק המודל.
+      view_usage_history: להיסטוריית השימוש
+      confirm_changes: אישור השינויים
+    ai_unavailable:
+      title: פעולות AI לא ירוצו
+    action_executors:
+      append_transaction_notes: הוספת שורה להערות התנועה
+      set_transaction_notes: הגדרת הערות לתנועה
+    actions:
+      to_label: ל-
+      value_placeholder: יש להזין ערך
+      split:
+        type_fixed: סכום קבוע
+        type_percentage: אחוז
+        type_label: סוג הפיצול
+        add_split: הוספת פיצול
+        name_placeholder: שם הפיצול
+        share_label: סכום או אחוז בפיצול
+        category_label: קטגוריה בפיצול
+        merchant_label: בית עסק בפיצול
+        tags_label: "תגיות בפיצול"
+        remove_split: "הסרת פיצול"
+        hint: "קודם מופחתים הפיצולים בסכום קבוע, בדיוק לפי הסכום. אחר כך הפיצולים באחוזים מחלקים את מה שנשאר. אם כל הפיצולים כאן בסכום קבוע, צריך להוסיף גם תנאי על סכום תנועה מדויק (למשל סכום = 42.00), כי כדי שהסכומים הקבועים יסתכמו נכון, כל התנועות המתאימות צריכות להיות באותו סכום. כלל פיצול לא יכול לכלול פעולות נוספות."
+        fixed_summary_label: קבוע
+        summary:
+          one: "פיצול אחד"
+          other: "%{count} פיצולים"
+    update:
+      success: הכלל עודכן
+    destroy:
+      success: הכלל נמחק
+    destroy_all:
+      success: כל הכללים נמחקו
+    apply_all:
+      button: החלת הכול
+      confirm_title: החלת כל הכללים
+      confirm_message: "מספר הכללים להחלה: %{count}. מספר התנועות שיושפעו: %{transactions}. נא לאשר כדי להמשיך."
+      confirm_button: אישור והחלת הכול
+      success: כל הכללים נוספו לתור להרצה
+      ai_cost_title: הערכת עלות AI
+      ai_cost_message: "מספר התנועות לסיווג בעזרת AI: עד %{transactions}."
+      estimated_cost: "עלות משוערת: ~$%{cost}"
+      cost_unavailable_model: אין הערכת עלות למודל ״%{model}״.
+      cost_unavailable_no_provider: אין הערכת עלות (לא מוגדר ספק LLM).
+      cost_warning: ייתכן שיהיו עלויות. את המחירים העדכניים כדאי לבדוק אצל ספק המודל.
+      view_usage: להיסטוריית השימוש
+    recent_runs:
+      title: הרצות אחרונות
+      description: היסטוריית ההרצות של הכללים, כולל הצלחה או כישלון ומספר התנועות.
+      unnamed_rule: כלל ללא שם
+      columns:
+        date_time: תאריך/שעה
+        execution_type: סוג
+        status: מצב
+        rule_name: שם הכלל
+        transactions_counts:
+          queued: בתור
+          processed: עובדו
+          modified: שונו
+          blocked: נחסמו
+      execution_types:
+        manual: ידנית
+        scheduled: מתוזמנת
+        immediate: מיידית
+      statuses:
+        pending: ממתינה
+        success: הצליחה
+        failed: נכשלה
+    clear_ai_cache:
+      button: איפוס מטמון הAI
+      confirm_title: לאפס את מטמון הAI?
+      confirm_body: לאפס את מטמון הAI? כללי AI יוכלו לעבד מחדש את כל התנועות. ייתכנו עלויות API נוספות.
+      confirm_button: איפוס המטמון
+      success: מטמון הAI מתאפס. זה עשוי לקחת כמה רגעים.
+    condition_filters:
+      transaction_additional_detail:
+        label: פרטים נוספים (key=value)
+      transaction_type:
+        income: הכנסה
+        expense: הוצאה
+        transfer: העברה
+        equal_to: שווה ל-
+      operators:
+        contains: מכיל
+        does_not_contain: לא מכיל
+        starts_with: מתחיל ב-
+        ends_with: מסתיים ב-
+        matches_regex: תואם לביטוי רגולרי
+        equal_to: שווה ל-
+        is_equal_to: שווה ל-
+        not_equal_to: שונה מ-
+        is_empty: ריק
+        is_not_empty: לא ריק
+        greater_than: גדול מ-
+        greater_or_equal_to: גדול או שווה ל-
+        less_than: קטן מ-
+        less_than_or_equal_to: קטן או שווה ל-
+  rule:
+    conditions:
+      condition_group:
+        and_prefix: וגם
+        match: כשמתקיים
+        all: כל אחד
+        any: לפחות אחד
+        of_the_following_conditions: מהתנאים הבאים
+        add_condition: הוספת תנאי
+      condition:
+        value_placeholder: יש להזין ערך

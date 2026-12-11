@@ -1,0 +1,31 @@
+---
+he:
+  tags:
+    create:
+      created: התגית נוצרה
+      error: 'שגיאה ביצירת התגית: %{error}'
+    destroy:
+      deleted: התגית נמחקה
+    destroy_all:
+      all_deleted: כל התגיות נמחקו
+    edit:
+      edit: עריכת תגית
+    form:
+      placeholder: שם התגית
+    index:
+      empty: אין עדיין תגיות
+      new: תגית חדשה
+      tags: תגיות
+      delete_all: מחיקת הכול
+    menu:
+      label: עריכת תגיות
+    new:
+      new: תגית חדשה
+    summary:
+      add: הוספת תגיות
+      title: 'תגיות: %{names}'
+    tag:
+      delete: מחיקה
+      edit: עריכה
+    update:
+      updated: התגית עודכנה

@@ -1,0 +1,60 @@
+---
+he:
+  transfers:
+    create:
+      success: ההעברה נוצרה
+      exchange_rate_unavailable: אין שער חליפין זמין למטבעות ולתאריך שנבחרו
+      date_invalid: לא תקין
+      stale_form: הטופס הזה כבר נשלח עם פרטים אחרים. נא לרענן את העמוד ולנסות שוב.
+    destroy:
+      success: ההעברה הוסרה
+    form:
+      amount: סכום
+      bank_charges: עמלות בנק
+      outgoing_fee: עמלת העברה יוצאת
+      incoming_fee: עמלת העברה נכנסת
+      date: תאריך
+      destination_amount: הסכום שמתקבל
+      destination_amount_display: "הסכום שמתקבל: %{amount}"
+      exchange_rate_display: "שער חליפין: %{rate}"
+      expense: הוצאה
+      from: מהחשבון
+      income: הכנסה
+      select_account: בחירת חשבון
+      source_amount: הסכום שנשלח
+      submit: יצירת העברה
+      to: אל החשבון
+      transfer: העברה
+    new:
+      title: העברה חדשה
+    show:
+      delete: הסרת ההעברה
+      delete_subtitle: ההעברה תוסר. התנועות שמרכיבות אותה לא יימחקו.
+      delete_title: להסיר את ההעברה?
+      details: פרטים
+      investment_contribution_subtitle: ההעברה תיספר כהוצאה בתקציבים ובדוחות. אפשר
+        לכבות את זה כשחשבון המסחר או הקריפטו רק ממיר את הכסף למטבע אחר.
+      investment_contribution_title: הפקדה להשקעות
+      mark_recurring: סימון כחוזרת
+      mark_recurring_subtitle: מעקב אחר ההעברה הזו כדפוס חוזר, ברשימת התנועות הקרובות
+        ובעמוד התנועות החוזרות.
+      mark_recurring_title: סימון ההעברה כחוזרת
+      note_label: הערות
+      note_placeholder: הוספת הערה להעברה
+      overview: סקירה
+      settings: הגדרות
+      from: מהחשבון
+      to: אל החשבון
+      date: תאריך
+      transfer_amount: סכום ההעברה
+      transaction: תנועה
+      total: סה״כ
+      bank_charges: עמלות בנק
+      source_fee: עמלה בחשבון המקור
+      destination_fee: עמלה בחשבון היעד
+      category: קטגוריה
+      uncategorized: ללא קטגוריה
+    update:
+      busy: ההעברה הזו מתעדכנת כרגע במקום אחר, ולכן שום דבר לא נשמר. נא לנסות שוב.
+      removed: ההעברה הזו הוחלפה או הוסרה, ולכן השינויים שלך לא נשמרו.
+      success: ההעברה עודכנה

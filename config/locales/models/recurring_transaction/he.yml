@@ -1,0 +1,39 @@
+---
+he:
+  recurring_transactions:
+    allocator:
+      missing_rate: "אין שער חליפין מ%{from} ל%{to}; יש להזין סכום במפורש"
+      unmeasurable: "לתנועה הזו יש שיוך שאי אפשר להמיר ל%{currency}, ולכן אי אפשר לחשב כמה נותר ממנה. יש להוסיף שער חליפין לתאריך %{date} או להסיר קודם את התשלום הקיים"
+      over_allocated: "שיוך של %{amount} חורג ממה שנותר בתנועה: %{capacity} %{currency}"
+      entry_exhausted: "כל הסכום של התנועה הזו כבר שויך לתשלומים אחרים"
+      split_counterpart_allocated: "התנועה הזו מפוצלת, והתנועה המקורית או אחד מחלקיה כבר משויכים לחיוב"
+      already_allocated: "התנועה הזו כבר משויכת לחיוב הזה"
+      exceeds_remaining: "%{amount} חורג מהסכום שנותר במחזור הזה: %{remaining}"
+  activerecord:
+    attributes:
+      recurring_transaction:
+        payment_url: "קישור לתשלום"
+        bank_reference: "אסמכתה בנקאית"
+        frequency_interval: "מרווח החזרה"
+    errors:
+      models:
+        recurring_transaction:
+          merchant_or_name_required: "יש להזין בית עסק או שם"
+          attributes:
+            bank_reference:
+              needs_account_and_expense: "זמינה רק בחיוב מסוג הוצאה שמשויך לחשבון, כי ההתאמה נעשית מול התשלומים מאותו חשבון"
+            payment_url:
+              invalid_scheme: "יש להזין כתובת HTTP או HTTPS תקינה"
+            anchor_date:
+              required_for_intervals: "שדה חובה כשהכלל חוזר כל 2 תקופות או יותר"
+            bill_type:
+              transfer_shape_mismatch: "אפשר לבחור בהעברה רק כשמוגדר חשבון יעד"
+            expected_amount_min:
+              greater_than_max: "הסכום המינימלי לא יכול להיות גדול מהסכום המרבי הצפוי"
+            account:
+              required_for_transfer: "שדה חובה בהעברה חוזרת"
+              wrong_family: "החשבון חייב להשתייך למשק הבית הזה"
+            destination_account:
+              same_as_source: "חשבון היעד לא יכול להיות זהה לחשבון המקור"
+              family_mismatch: "חשבון היעד חייב להשתייך לאותו משק בית כמו חשבון המקור"
+              wrong_family: "חשבון היעד חייב להשתייך למשק הבית הזה"

@@ -1,0 +1,149 @@
+---
+he:
+  insights:
+    notification:
+      title: תובנה פיננסית חדשה
+      body: אפשר לפתוח את Sure כדי לראות את התובנה האחרונה.
+    index:
+      title: תובנות
+      subtitle: מה קורה בכספים שלך. מתעדכן בכל לילה.
+      refresh: בדיקה אם יש תובנות חדשות
+      empty:
+        title: עדיין אין תובנות
+        description: תובנות יופיעו כאן כשתצטבר מספיק פעילות בחשבונות שלך. הן מתעדכנות אוטומטית בכל לילה.
+    refresh:
+      queued: אנחנו מפיקים תובנות חדשות. כדאי לחזור בעוד דקה.
+      checking: בבדיקה…
+    card:
+      acknowledged: "התובנה נדחתה"
+      acknowledge: הבנתי
+      acknowledge_title: הסתרה עד שהמספרים ישתנו
+      new: חדשה
+      dig_in: העמקה עם AI
+    dig_in:
+      prompt: |-
+        אשמח לעזרה להעמיק בתובנה הזאת.
+
+        תובנה: %{title}
+        מה Sure מצאה: %{body}
+        תקופה: %{period}
+        נתונים:
+        %{facts}
+
+        מה עומד מאחוריה, והאם יש משהו שכדאי לי לעשות?
+    feed:
+      view_all: לכל התובנות
+      header: אחרונות
+      header_new: חדשות
+      acknowledge_aria: "הבנתי: %{title}"
+    types:
+      spending_anomaly: הוצאות
+      cash_flow_warning: תזרים מזומנים
+      net_worth_milestone: שווי נקי
+      subscription_audit: מנויים
+      savings_rate_change: שיעור החיסכון
+      idle_cash: מזומן לא מנוצל
+      budget_at_risk: תקציב
+      budget_on_track: תקציב
+      maintained_goal_depleted: עתודה
+      bill_not_covered: חיובים
+      loan_payment_change: החזר הלוואה
+      bank_fees: עמלות
+      fixed_commitments_ratio: התחייבויות קבועות
+    meta:
+      next_n_days:
+        one: היום הקרוב
+        other: "%{count} הימים הקרובים"
+      last_n_days:
+        one: היום האחרון
+        other: "%{count} הימים האחרונים"
+      date_range: "%{from} עד %{to}"
+    figures:
+      vs_previous_three_months: לעומת 3 החודשים הקודמים
+      today: היום
+      on_pace: לפי הקצב
+      of_budget: מהתקציב
+      need_attention: דורשות תשומת לב
+      of_income: מההכנסה
+      days_overdue:
+        one: באיחור של יום
+        other: "באיחור של %{count} ימים"
+      idle_days:
+        one: יום אחד ללא פעילות
+        other: "%{count} ימים ללא פעילות"
+      short_on: חסר ב-%{date}
+      fee_charges:
+        one: "חיוב אחד"
+        other: "%{count} חיובים"
+    actions:
+      spending_anomaly: "לתנועות בקטגוריה %{category}"
+      cash_flow_warning: בדיקת התנועות החוזרות
+      net_worth_milestone: לדוח השווי הנקי
+      subscription_audit: בדיקת התנועות החוזרות
+      savings_rate_change: לתנועות מאותם חודשים
+      idle_cash: מעבר לחשבון
+      budget: לתקציב
+      maintained_goal_depleted: לעתודה
+      bill_not_covered: מעבר לחשבון
+      loan_payment_change: להלוואה
+      bank_fees: לעמלות
+      fixed_commitments_ratio: בדיקת התנועות החוזרות
+    titles:
+      spending_anomaly:
+        above: "ההוצאות על %{category} במגמת עלייה"
+        below: "ההוצאות על %{category} במגמת ירידה"
+      cash_flow_warning:
+        low: יתרת המזומן שלך עלולה להיות נמוכה
+        negative: יתרת המזומן שלך עלולה לרדת למינוס
+      net_worth_milestone: "אבן דרך בשווי הנקי: %{milestone}"
+      maintained_goal_depleted: "העתודה %{goal} ירדה מתחת לרמה שנקבעה"
+      subscription_audit: "החיוב %{name} עדיין פעיל?"
+      savings_rate_change:
+        up: שיעור החיסכון שלך השתפר בשלושת החודשים האחרונים
+        down: שיעור החיסכון שלך ירד בשלושת החודשים האחרונים
+      idle_cash: מזומן לא מנוצל בחשבון %{account}
+      budget_at_risk:
+        one: קטגוריה אחת בתקציב דורשת תשומת לב
+        other: "%{count} קטגוריות בתקציב דורשות תשומת לב"
+      budget_on_track: התקציב שלך מתנהל כמתוכנן
+      bill_not_covered: "ייתכן שהחשבון %{account} לא יכסה את החיוב %{name}"
+      loan_payment_change:
+        up: "ההחזר על %{account} עומד לעלות"
+        down: "ההחזר על %{account} עומד לרדת"
+      bank_fees: עמלות בחשבון %{account}
+      fixed_commitments_ratio:
+        up: ההתחייבויות הקבועות תופסות חלק גדול יותר מההכנסה שלך
+        over_half: ההתחייבויות הקבועות תופסות כעת חצי מההכנסה שלך או יותר
+    templates:
+      spending_anomaly:
+        above: לפי הקצב הנוכחי, ההוצאות החודש על %{category} יגיעו ל-%{projected_spend}, בערך %{deviation_pct}% יותר מהממוצע החודשי שלך בתקופה האחרונה, %{baseline_spend}.
+        below: לפי הקצב הנוכחי, ההוצאות החודש על %{category} יגיעו ל-%{projected_spend}, בערך %{deviation_pct}% פחות מהממוצע החודשי שלך בתקופה האחרונה, %{baseline_spend}.
+      cash_flow_warning:
+        low: לפי התנועות החוזרות הקרובות וההוצאות הרגילות שלך, יתרת המזומן עשויה לרדת לסכום של %{projected_low} בסביבות %{projected_low_date}.
+        negative: לפי התנועות החוזרות הקרובות וההוצאות הרגילות שלך, יתרת המזומן עלולה לצנוח לסכום של %{projected_low} בסביבות %{projected_low_date}.
+      net_worth_milestone: השווי הנקי שלך חצה את הרף של %{milestone} ועומד כעת על %{net_worth}.
+      maintained_goal_depleted: "בעתודה %{goal} יש %{saved} מתוך %{target} שאמורים להישמר בה. חסרים %{missing}."
+      subscription_audit: "החיוב %{name} (%{amount}) היה צפוי ב-%{expected_on} ומאז לא הופיע. ייתכן שהוא בוטל, או שהחיוב עבר למקום אחר."
+      savings_rate_change:
+        up: בתקופה %{from_month}–%{to_month} שיעור החיסכון שלך ביחס להכנסה החודשית הרגילה היה %{current_rate}%, עלייה של %{change_pp} נקודות אחוז לעומת %{previous_rate}% בשלושת החודשים שקדמו לה.
+        down: בתקופה %{from_month}–%{to_month} שיעור החיסכון שלך ביחס להכנסה החודשית הרגילה היה %{current_rate}%, ירידה של %{change_pp} נקודות אחוז לעומת %{previous_rate}% בשלושת החודשים שקדמו לה.
+        down_negative: "בתקופה %{from_month}–%{to_month} ההוצאות שלך עלו על ההכנסות: שיעור החיסכון ירד לרמה של %{current_rate}%, לעומת %{previous_rate}% בשלושת החודשים שקדמו לה."
+      idle_cash: "בחשבון %{account} יש %{balance}, ללא כל פעילות ב-%{idle_days} הימים האחרונים."
+      budget_at_risk:
+        over: "חריגה מהתקציב החודש: %{categories}. עד כה נוצלו %{budget_spent_pct}% מהתקציב הכולל."
+        near: "קרוב לתקרה החודש: %{categories}. עד כה נוצלו %{budget_spent_pct}% מהתקציב הכולל."
+      budget_on_track: ניצלת %{spent} מתוך תקציב של %{budgeted} (%{budget_spent_pct}%), והכול בתוך המסגרת.
+      bill_not_covered: "החיוב %{name} על סך %{amount} אמור לרדת ב-%{due_on} מהחשבון %{account}. בהתחשב בשאר החיובים וההכנסות המתוכננים בחשבון עד אז, יחסרו בו בערך %{shortfall}."
+      loan_payment_change:
+        up: "לפי לוח הסילוקין של ההלוואה ושיעורי הריבית הרשומים, ב-%{effective_on} ההחזר על %{account} ישתנה מ-%{previous_payment} ל-%{new_payment}, כלומר %{change_pct}% יותר."
+        down: "לפי לוח הסילוקין של ההלוואה ושיעורי הריבית הרשומים, ב-%{effective_on} ההחזר על %{account} ישתנה מ-%{previous_payment} ל-%{new_payment}, כלומר %{change_pct}% פחות."
+      bank_fees:
+        recurring: "בחשבון %{account} ירדו עמלות בסך %{amount} ב-%{days} הימים האחרונים."
+        new: "בחשבון %{account} ירדו עמלות בסך %{amount} ב-%{days} הימים האחרונים, אחרי שב-%{days} הימים שלפניהם לא ירדו עמלות כלל."
+      fixed_commitments_ratio: "התחייבויות חוזרות בסך %{commitments} בחודש תופסות %{current_ratio}% מההכנסה החודשית הרגילה שלך, %{income}, לעומת %{previous_ratio}% לפני חצי שנה. %{explanation}"
+    fixed_commitments_ratio:
+      contributors: "השינויים העיקריים: %{list}."
+      contributor:
+        new: "%{name} (חדש, %{amount} בחודש)"
+        raised: "%{name} (תוספת של %{amount} בחודש)"
+      income_fell: ההכנסה החודשית הרגילה שלך ירדה מ-%{previous_income} ל-%{current_income}.
