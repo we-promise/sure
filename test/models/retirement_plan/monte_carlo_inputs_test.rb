@@ -85,6 +85,24 @@ class RetirementPlan::MonteCarloInputsTest < ActiveSupport::TestCase
     end
   end
 
+  # Retiring in 2040 after the only spending stops in 2039 leaves every path
+  # nothing to withdraw, so there is no run, as there is no simulation. In
+  # FIRE mode a plan that never lasts is run retiring in the last year that
+  # still has spending, 2050 here, not in the end-age year 2065.
+  test "a run never retires after the plan's spending stops" do
+    @plan.streams.delete_all
+    @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 30_000, end_year: 2039)
+    assert_nil RetirementPlan.find(@plan.id).monte_carlo(as_of: AS_OF), "traditional, retiring in 2040"
+
+    @plan.streams.delete_all
+    @plan.streams.create!(kind: "expense", name: "Everything", annual_amount: 1_000_000, end_year: 2050)
+    @plan.update!(mode: "fire")
+    plan = RetirementPlan.find(@plan.id)
+
+    assert_nil plan.solve(as_of: AS_OF).retirement_year
+    assert_equal 2050, plan.monte_carlo(as_of: AS_OF).retirement_year
+  end
+
   # Born 1980 with an end age of 85, the end-age year is 2065. 1,000,000 a
   # year of spending against 400,000 and no income lasts from no year, so the
   # solver finds none; the run still answers, retiring in the end-age year,

@@ -144,13 +144,14 @@ class RetirementPlan < ApplicationRecord
   # The run for this plan: retiring on its date, or in FIRE mode in the
   # expected-returns year. Nil while the plan cannot be simulated, on the
   # same terms as #simulation: unsaved (the seed is the plan's id), no years
-  # to plan, no retirement spending, no retirement date, or retirement after
-  # the end age.
+  # to plan, no retirement date, retirement after the end age, or no
+  # spending from the retirement year on.
   def monte_carlo(as_of:)
     return nil if new_record? || !plannable?(as_of)
 
     year = monte_carlo_retirement_year(as_of)
     return nil if year.nil? || year > birth_year + end_age
+    return nil unless retirement_spending?(as_of: as_of, retirement_year: year)
 
     projection = projection(as_of: as_of)
     RetirementPlan::MonteCarlo.new(
@@ -251,11 +252,14 @@ class RetirementPlan < ApplicationRecord
       years_to_plan?(as_of: as_of) && retirement_spending?(as_of: as_of)
     end
 
-    # Called only for a plannable plan, so `solve` always answers.
+    # Called only for a plannable plan, so `solve` always answers. A FIRE
+    # plan that never lasts is run retiring in the last year the solver
+    # tried, the last with spending to fund.
     def monte_carlo_retirement_year(as_of)
       return retirement_date&.year unless mode == "fire"
 
-      solve(as_of: as_of).retirement_year || (birth_year + end_age)
+      solve(as_of: as_of).retirement_year ||
+        RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).streams, birth_year + end_age)
     end
 
     # Two spending figures, on purpose. The contribution before retirement is
