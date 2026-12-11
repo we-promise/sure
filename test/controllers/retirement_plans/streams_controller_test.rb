@@ -105,16 +105,16 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#retirement_plan_stream_end_year_help_text", text: "Leave blank for a one-off."
   end
 
-  # The model checks a one-off's years like any other kind's, so the hint asks
-  # for a blank To year rather than promising it is ignored.
-  test "a one-off ending before it starts is refused, and one with no To year saves" do
-    params = ->(end_year) { { retirement_plan_stream: { kind: "one_off", name: "New roof", annual_amount: "20000", start_year: "2045", end_year: end_year } } }
+  # A one-off is paid once, so a To year typed in for one is not kept, and
+  # cannot refuse the save.
+  test "a one-off saves without the To year typed in for it" do
+    assert_difference("RetirementPlan::Stream.count", 1) do
+      post retirement_plan_streams_url, params: { retirement_plan_stream: {
+        kind: "one_off", name: "New roof", annual_amount: "20000", start_year: "2045", end_year: "2041"
+      } }
+    end
 
-    assert_no_difference("RetirementPlan::Stream.count") { post retirement_plan_streams_url, params: params.call("2041") }
-    assert_response :unprocessable_entity
-
-    assert_difference("RetirementPlan::Stream.count", 1) { post retirement_plan_streams_url, params: params.call("") }
-    assert_nil RetirementPlan.find_by!(user: @user).streams.sole.end_year
+    assert_equal [ 2045, nil ], RetirementPlan.find_by!(user: @user).streams.sole.then { [ _1.start_year, _1.end_year ] }
   end
 
   test "an invalid stream is refused and nothing is written, not even the plan" do
