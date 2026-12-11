@@ -799,6 +799,32 @@ class User < ApplicationRecord
     end
   end
 
+  # Stores a new order for the accounts of one sidebar subgroup (see
+  # AccountGrouping) of an account group. The given accounts take the
+  # positions they already hold in the group's manual order, as AccountOrder
+  # lists it for the sidebar, so a subgroup is reordered without moving the
+  # accounts of the other subgroups or dropping their saved positions. Ids
+  # the user cannot access are dropped.
+  def update_manual_subgroup_account_order(group_key, account_ids)
+    group_key = group_key.to_s
+    return false unless Accountable::TYPES.map(&:underscore).include?(group_key)
+    return false unless account_ids.is_a?(Array)
+
+    requested_ids = account_ids.map(&:to_s).uniq.first(MANUAL_ACCOUNT_ORDER_LIMIT)
+
+    with_locked_preferences do |prefs|
+      group_accounts = accessible_accounts.where(accountable_type: group_key.camelize).select(:id, :name, :accountable_type).to_a
+      current_ids = AccountOrder.new("manual").sort(group_accounts, manual_order: manual_account_order).map(&:id)
+
+      moved_ids = requested_ids & current_ids
+      moved_set = moved_ids.to_set
+      remaining = moved_ids.each
+      ordered_ids = current_ids.map { |id| moved_set.include?(id) ? remaining.next : id }
+
+      prefs["manual_account_order"] = manual_account_order.merge(group_key => ordered_ids.first(MANUAL_ACCOUNT_ORDER_LIMIT))
+    end
+  end
+
   # Locked read-modify-write of the preferences JSONB: yields a copy of the
   # current preferences (re-read under a row lock) to change in place, then
   # saves it, so concurrent updates of other keys are not lost. Attributes set
@@ -1029,6 +1055,29 @@ class User < ApplicationRecord
   # expanded in the sidebar and dashboard balance sheet.
   def always_expanded_account_group?(account_group_key)
     always_expanded_account_groups.include?(account_group_key.to_s)
+  end
+
+  # Returns the first grouping dimension for an account list view ("sidebar"
+  # or "dashboard"); the account type unless the user picked another one.
+  # Unknown or stale keys read as the default. See AccountGrouping.
+  def account_grouping_primary_for(view)
+    key = preferences&.dig("account_grouping_primary", view.to_s)
+    AccountGrouping.valid_dimension?(key) ? key : AccountGrouping::DEFAULT_PRIMARY
+  end
+
+  # Returns the second grouping dimension for an account list view, or nil
+  # when the view has only one level. Unknown or stale keys, and a key equal
+  # to the first level, read as nil. See AccountGrouping.
+  def account_grouping_for(view)
+    key = preferences&.dig("account_grouping", view.to_s)
+    return nil unless AccountGrouping.valid_dimension?(key)
+
+    key == account_grouping_primary_for(view) ? nil : key
+  end
+
+  # The user's own name for the free-text "custom group" account field.
+  def custom_account_group_label
+    preferences&.dig("custom_account_group_label").presence || I18n.t("account_grouping.dimensions.custom_group")
   end
 
   # Returns whether clicking outside a modal is prevented from closing it.

@@ -1880,6 +1880,46 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ accounts(:depository).id ], @user.reload.manual_account_order["depository"]
   end
 
+  test "update_manual_subgroup_account_order moves only the given accounts among their positions" do
+    group = families(:dylan_family).accounts
+    first = group.create!(name: "A first", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
+    last = group.create!(name: "Z last", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
+    @user.update_manual_account_order("depository", [ first.id, accounts(:depository).id, accounts(:connected).id, last.id ])
+
+    # A subgroup holding only the first and last account swaps them; the
+    # accounts in between keep their places.
+    assert @user.update_manual_subgroup_account_order("depository", [ last.id, first.id ])
+
+    assert_equal [ last.id, accounts(:depository).id, accounts(:connected).id, first.id ], @user.reload.manual_account_order["depository"]
+  end
+
+  # Unsaved accounts sit where the sidebar lists them, by NameSortKey: "Æble"
+  # reads as "aeble" and "écu" as "ecu", both before "Zulu".
+  test "update_manual_subgroup_account_order uses the positions the sidebar shows" do
+    names = [ "Zulu brokerage", "Æble brokerage", "Bravo brokerage", "écu brokerage" ]
+    created = names.to_h do |name|
+      [ name, families(:dylan_family).accounts.create!(name: name, currency: "USD", balance: 0, accountable: Investment.new, owner: @user) ]
+    end
+
+    assert @user.update_manual_subgroup_account_order("investment", [ created["Zulu brokerage"].id, created["écu brokerage"].id ])
+
+    expected = [ "Æble brokerage", "Bravo brokerage", "Zulu brokerage", "écu brokerage" ].map { |name| created[name].id }
+    assert_equal expected, @user.reload.manual_account_order["investment"] & expected
+  end
+
+  test "update_manual_subgroup_account_order drops foreign accounts and rejects bad input" do
+    foreign = families(:empty).accounts.create!(name: "Foreign", currency: "USD", balance: 0, accountable: Depository.new, owner: users(:empty))
+
+    assert @user.update_manual_subgroup_account_order("depository", [ foreign.id, accounts(:credit_card).id, accounts(:depository).id ])
+
+    saved = @user.reload.manual_account_order["depository"]
+    assert_includes saved, accounts(:depository).id
+    assert_not_includes saved, foreign.id
+    assert_not_includes saved, accounts(:credit_card).id
+    assert_not @user.update_manual_subgroup_account_order("transactions", [ accounts(:depository).id ])
+    assert_not @user.update_manual_subgroup_account_order("depository", { "0" => accounts(:depository).id })
+  end
+
   test "update_manual_account_order rejects account ids that are not a list" do
     assert_not @user.update_manual_account_order("depository", { "0" => accounts(:depository).id })
     assert_equal({}, @user.reload.manual_account_order)

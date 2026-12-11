@@ -136,6 +136,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#sidebar-scroll[class*='[scrollbar-gutter:stable]']"
   end
 
+  test "sidebar subgroups keep each account's logo and sparkline across visits" do
+    @account.update!(custom_group: "Household")
+    @user.update!(preferences: @user.preferences.merge(
+      "preview_features_enabled" => true,
+      "account_grouping" => { "sidebar" => "custom_group" }
+    ))
+
+    get account_url(@account)
+
+    assert_response :success
+    assert_select "[data-subgroup-key] [id^='logo_keep_'][id*='#{@account.id}'][data-turbo-permanent]"
+    assert_select "[data-subgroup-key] [id^='sparkline_keep_'][id*='#{@account.id}'][data-turbo-permanent] turbo-frame##{dom_id(@account, :sparkline)}"
+
+    ids = css_select("[data-turbo-permanent]").map { |el| el["id"] }
+    assert ids.any?
+    assert_equal ids.uniq, ids, "each sidebar copy needs its own wrapper ids"
+  end
+
   test "show points an unmatched transaction with a counterpart to the transfer matcher" do
     outflow = create_transaction(account: @account, name: "Hint outflow", amount: 500, date: Date.current)
     create_transaction(account: accounts(:credit_card), name: "Hint inflow", amount: -500, date: Date.current)
@@ -2562,6 +2580,18 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal [ @account.id ], @user.reload.manual_account_order["depository"]
+  end
+
+  test "reorder of a sidebar subgroup keeps the other accounts' positions" do
+    first = @user.family.accounts.create!(name: "A first", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
+    last = @user.family.accounts.create!(name: "Z last", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
+    @user.update_manual_account_order("depository", [ first.id, @account.id, accounts(:connected).id, last.id ])
+
+    # The sortable list of one subgroup sends only that subgroup's accounts.
+    patch reorder_accounts_url(group: "depository", subgroup: "subgroup-token"), params: { account_ids: [ last.id, first.id ] }, as: :json
+
+    assert_response :success
+    assert_equal [ last.id, @account.id, accounts(:connected).id, first.id ], @user.reload.manual_account_order["depository"].first(4)
   end
 
   test "reorder rejects an unknown group" do
