@@ -114,10 +114,6 @@ gem "after_commit_everywhere", "~> 1.0"
 # Category hierarchy
 gem "ancestry", "~> 4.3"
 
-# Feature flags
-gem "flipper"
-gem "flipper-active_record"
-
 # AI
 gem "ruby-openai"
 gem "anthropic", "~> 1.0"

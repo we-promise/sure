@@ -250,13 +250,6 @@ GEM
     ffi (1.17.2-x86_64-darwin)
     ffi (1.17.2-x86_64-linux-gnu)
     ffi (1.17.2-x86_64-linux-musl)
-    flipper (1.5.1)
-      concurrent-ruby (< 2)
-      logger (< 2)
-      pstore (< 1)
-    flipper-active_record (1.5.1)
-      activerecord (>= 4.2, < 9)
-      flipper (~> 1.5.1)
     foreman (0.88.1)
     fugit (1.11.1)
       et-orbi (~> 1, >= 1.2.11)
@@ -602,7 +595,6 @@ GEM
       activesupport (>= 7.0.0)
       rack
       railties (>= 7.0.0)
-    pstore (0.3.0)
     psych (5.5.0)
       date
       stringio
@@ -979,8 +971,6 @@ DEPENDENCIES
   faraday
   faraday-multipart
   faraday-retry
-  flipper
-  flipper-active_record
   foreman
   google-cloud-storage (~> 1.59)
   hotwire-livereload
