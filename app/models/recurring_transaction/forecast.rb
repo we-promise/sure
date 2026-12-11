@@ -148,6 +148,7 @@ class RecurringTransaction::Forecast
       RecurringOccurrence.open_status.where(recurring_transaction_id: candidates.map(&:id))
         .includes(:recurring_transaction)
         .where("GREATEST(due_on, COALESCE(snoozed_until, due_on)) BETWEEN ? AND ?", start_date, end_date).to_a
+        .tap { |open| RecurringOccurrence.preload_last_paid_totals(open) }
     end
 
     # The last stored schedule date of each candidate that has any.
