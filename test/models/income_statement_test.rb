@@ -340,6 +340,19 @@ class IncomeStatementTest < ActiveSupport::TestCase
     end
   end
 
+  test "monthly income/expense totals can be narrowed to accounts like totals_for" do
+    income_statement = IncomeStatement.new(@family)
+    period = Period.current_month
+    month = Date.current.beginning_of_month
+
+    monthly = income_statement.monthly_income_expense_totals(period: period, account_ids: [ @credit_card_account.id ])
+    expected = income_statement.totals_for(period, account_ids: [ @credit_card_account.id ])
+
+    assert_equal expected.expense_money.amount.to_d, monthly.fetch(month)[:expense].to_d
+    assert_equal 700, monthly.fetch(month)[:expense]
+    assert_equal 900, income_statement.monthly_income_expense_totals(period: period).fetch(month)[:expense]
+  end
+
   test "orphaned categories still count as root category totals" do
     orphan_category = @family.categories.create! name: "Orphaned Category"
     orphan_category.update_column(:parent_id, SecureRandom.uuid)
