@@ -1488,6 +1488,26 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert lock_open_at_destroy, "the lock's transaction is closed before the account is destroyed"
   end
 
+  # complete_account_setup takes the actions in the order submitted. Entries
+  # moved into another stale account would go when that one is deleted.
+  test "complete_account_setup does not move a stale account's entries into another stale account" do
+    first_sfa, first_account = stale_owned_link(account_id: "stale_move_first")
+    second_sfa, second_account = stale_owned_link(account_id: "stale_move_second")
+    entry = stale_link_entry(first_account)
+
+    post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+      stale_account_actions: {
+        first_sfa.id => { action: "move", target_account_id: second_account.id },
+        second_sfa.id => { action: "delete" }
+      }
+    }
+
+    assert Entry.exists?(entry.id), "the moved entry was deleted with the second stale account"
+    assert_equal first_account.id, entry.reload.account_id
+    assert_not Account.exists?(second_account.id)
+    assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
+  end
+
   test "complete_account_setup's stream lists only the manual accounts the viewer can access" do
     own, shared, private_account = create_manual_accounts_for_scope_test
 

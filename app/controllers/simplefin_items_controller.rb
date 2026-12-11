@@ -621,6 +621,10 @@ class SimplefinItemsController < ApplicationController
       results = { deleted: 0, moved: 0, skipped: 0, errors: [] }
       return results if stale_actions.blank?
 
+      # A move must not put entries into a stale account, nor into one this
+      # request has already acted on: either may be deleted, entries and all.
+      unavailable_target_ids = detect_stale_simplefin_accounts.filter_map { |sfa| sfa.current_account&.id }.to_set
+
       stale_actions.each do |simplefin_account_id, action_params|
         action = action_params[:action]
         next if action.blank? || action == "skip"
@@ -641,6 +645,7 @@ class SimplefinItemsController < ApplicationController
             results[:errors] << { account: account.name, action: action }
             next
           end
+          unavailable_target_ids << account.id
 
           case action
           when "delete"
@@ -651,7 +656,7 @@ class SimplefinItemsController < ApplicationController
             end
           when "move"
             target_account_id = action_params[:target_account_id]
-            if target_account_id.present? && handle_stale_account_move(sfa, account, target_account_id)
+            if target_account_id.present? && handle_stale_account_move(sfa, account, target_account_id, unavailable_target_ids)
               results[:moved] += 1
             else
               results[:errors] << { account: account.name, action: "move" }
@@ -678,9 +683,10 @@ class SimplefinItemsController < ApplicationController
       false
     end
 
-    def handle_stale_account_move(simplefin_account, source_account, target_account_id)
+    def handle_stale_account_move(simplefin_account, source_account, target_account_id, unavailable_target_ids)
       target_account = @simplefin_item.accounts.find { |acct| acct.id.to_s == target_account_id.to_s }
       return false unless target_account && writable_account_ids.include?(target_account.id)
+      return false if unavailable_target_ids.include?(target_account.id)
 
       ActiveRecord::Base.transaction(requires_new: true) do
         # Handle transfers that would become invalid after moving entries.
