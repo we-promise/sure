@@ -251,4 +251,41 @@ class Assistant::Function::SplitTransactionTest < ActiveSupport::TestCase
     assert_equal "split_part_transferred", result[:error]
     assert_equal %w[A B], @entry.reload.child_entries.order(:name).pluck(:name)
   end
+
+  test "keeps a fee's stored name when a member sends back the name it was shown" do
+    fee = create_transfer_fee_to_hidden_account
+    shown = "Transfer fee — Transfer to another account"
+    function = Assistant::Function::SplitTransaction.new(users(:family_member))
+
+    result = function.call(
+      "id" => fee.entryable_id,
+      "splits" => [ { "name" => shown, "amount" => "1.5" }, { "name" => "FX charge", "amount" => "0.5" } ]
+    )
+
+    assert_equal true, result[:success], result[:message]
+    assert_equal [ fee.name, "FX charge" ], fee.reload.child_entries.in_split_order.pluck(:name)
+
+    result = function.call(
+      "id" => fee.entryable_id,
+      "replace_existing" => true,
+      "splits" => result[:transaction][:children].map { |part| part.slice(:name, :amount).stringify_keys }
+    )
+
+    assert_equal true, result[:success], result[:message]
+    assert_equal [ fee.name, "FX charge" ], fee.reload.child_entries.in_split_order.pluck(:name)
+  end
+
+  test "does not name a member's hidden account in its response" do
+    fee = create_transfer_fee_to_hidden_account
+
+    result = Assistant::Function::SplitTransaction.new(users(:family_member)).call(
+      "id" => fee.entryable_id,
+      "splits" => [ { "amount" => "1" }, { "amount" => "1" } ]
+    )
+
+    assert_equal true, result[:success], result[:message]
+    assert_equal "Transfer fee — Transfer to another account", result[:transaction][:name]
+    assert_equal [ "Transfer fee — Transfer to another account" ] * 2, result[:transaction][:children].map { |part| part[:name] }
+    assert_not_includes result.to_json, "Hidden Savings"
+  end
 end

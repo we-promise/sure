@@ -59,4 +59,15 @@ class Assistant::Function::UnsplitTransactionTest < ActiveSupport::TestCase
     assert_equal "split_part_transferred", result[:error]
     assert @entry.reload.split_parent?
   end
+
+  test "does not name a member's hidden account in its response" do
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: fee.name, amount: 1 }, { name: fee.name, amount: 1 } ])
+
+    result = Assistant::Function::UnsplitTransaction.new(users(:family_member)).call("id" => fee.entryable_id)
+
+    assert_equal true, result[:success], result[:message]
+    assert_equal "Transfer fee — Transfer to another account", result[:transaction][:name]
+    assert_not_includes result.to_json, "Hidden Savings"
+  end
 end

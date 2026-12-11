@@ -522,6 +522,9 @@ class RecurringTransaction
 
           unless known.include?(Matcher.normalize_name(entry.name))
             hints["name_aliases"] = (Array(hints["name_aliases"]) + [ entry.name ]).uniq
+            # The alias may name a transfer's other side, as a leg's or fee's
+            # name does (RecurringTransaction#name_as_read).
+            series.named_account ||= entry.entryable.named_account if entry.transaction?
           end
         end
 
@@ -540,7 +543,7 @@ class RecurringTransaction
           end
         end
 
-        series.update!(matcher_hints: hints) if hints != series.matcher_hints
+        series.update!(matcher_hints: hints) if hints != series.matcher_hints || series.named_account_changed?
       end
 
       # One transaction can pay several occurrences, but never more than

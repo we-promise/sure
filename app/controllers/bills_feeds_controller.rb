@@ -37,14 +37,16 @@ class BillsFeedsController < ApplicationController
                         .order(:due_on)
 
     I18n.with_locale(family.locale.presence || I18n.default_locale) do
-      render plain: to_ical(occurrences), content_type: "text/calendar"
+      render plain: to_ical(occurrences, user.accessible_account_ids), content_type: "text/calendar"
     end
   rescue ActiveRecord::RecordNotFound
     head :not_found
   end
 
   private
-    def to_ical(occurrences)
+    # +accessible_account_ids+: the token's member's accounts, as the feed has
+    # no session (RecurringTransaction#display_name).
+    def to_ical(occurrences, accessible_account_ids)
       events = occurrences.map do |occurrence|
         series = occurrence.recurring_transaction
         amount = Money.new(occurrence.resolved_expected_amount, occurrence.currency).format
@@ -54,7 +56,7 @@ class BillsFeedsController < ApplicationController
           UID:#{occurrence.id}@sure-bills
           DTSTAMP:#{Time.current.utc.strftime("%Y%m%dT%H%M%SZ")}
           DTSTART;VALUE=DATE:#{occurrence.effective_due_on.strftime("%Y%m%d")}
-          SUMMARY:#{escape_ical(series.display_name)} (#{escape_ical(amount)})
+          SUMMARY:#{escape_ical(series.display_name(accessible_account_ids))} (#{escape_ical(amount)})
           END:VEVENT
         EVENT
       end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_100100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2287,6 +2287,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.jsonb "matcher_hints", default: {}, null: false
     t.uuid "merchant_id"
     t.string "name"
+    t.jsonb "named_account", default: {}, null: false
     t.date "next_expected_date", null: false
     t.text "notes"
     t.integer "notify_days_before"

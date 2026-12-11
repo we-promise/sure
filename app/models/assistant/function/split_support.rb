@@ -41,8 +41,9 @@ module Assistant::Function::SplitSupport
     end
 
     # The split is committed by the time the sync is enqueued, so a failure to
-    # enqueue is reported as a warning rather than as a failed call.
-    def split_response(entry, message)
+    # enqueue is reported as a warning rather than as a failed call. The block
+    # builds the message from the entry's name as this user may read it.
+    def split_response(entry, accessible)
       sync_warning = nil
       begin
         entry.sync_account_later
@@ -50,7 +51,8 @@ module Assistant::Function::SplitSupport
         sync_warning = "The change was saved, but the account sync could not be enqueued (#{e.class}). Balances will recalculate on the next sync."
       end
 
-      response = { success: true, transaction: serialize_split(entry.reload), message: message }
+      entry.reload
+      response = { success: true, transaction: serialize_split(entry, accessible), message: yield(entry_name(entry, accessible)) }
       response[:warning] = sync_warning if sync_warning
       response
     end
@@ -58,31 +60,34 @@ module Assistant::Function::SplitSupport
 
     # Amounts are positive with the direction in classification, as
     # get_transactions returns them, so a response can be sent back as parts.
-    def serialize_split(entry)
+    # Names are shown as this user may read them, as get_transactions shows
+    # them; a part name sent back unchanged keeps the stored one (see
+    # Entry#unredact_split_names).
+    def serialize_split(entry, accessible)
       children = Transaction
         .joins(:entry)
         .where(entries: { parent_entry_id: entry.id })
-        .preload(:entry, :category, :merchant, :tags)
-        .order("entries.created_at")
+        .preload(:entry, :category, :merchant, :tags, *Transaction::NAME_PRELOAD)
+        .order("entries.created_at", "entries.id")
 
       {
         id: entry.entryable_id,
-        name: entry.name,
+        name: entry_name(entry, accessible),
         date: entry.date,
         amount: entry.amount.abs.to_s("F"),
         classification: split_classification(entry),
         currency: entry.currency,
         split: entry.split_parent?,
         excluded: entry.excluded,
-        children: children.map { |child| serialize_split_child(child) }
+        children: children.map { |child| serialize_split_child(child, accessible) }
       }
     end
 
-    def serialize_split_child(transaction)
+    def serialize_split_child(transaction, accessible)
       entry = transaction.entry
       {
         id: transaction.id,
-        name: entry.name,
+        name: entry_name(entry, accessible),
         amount: entry.amount.abs.to_s("F"),
         classification: split_classification(entry),
         excluded: entry.excluded,

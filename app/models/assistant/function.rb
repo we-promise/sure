@@ -150,7 +150,7 @@ class Assistant::Function
     # Read on every call: one instance serves a whole chat response, and a
     # share can be revoked between its tool calls.
     def accessible_account_ids
-      family.accounts.accessible_by(user).pluck(:id).to_set
+      user.accessible_account_ids
     end
 
     def family
@@ -161,6 +161,13 @@ class Assistant::Function
     # names many entries reads accessible_account_ids once and passes it in.
     def entry_name(entry, accessible = accessible_account_ids)
       entry&.name_for(accessible)
+    end
+
+    # A recurring series' name as this user may read it
+    # (RecurringTransaction#display_name). Only a series named after a
+    # transfer's other side reads account access.
+    def series_name(series)
+      series&.display_name(series.named_account && accessible_account_ids)
     end
 
     def valid_uuid?(str)

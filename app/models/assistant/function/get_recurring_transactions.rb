@@ -79,7 +79,7 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
     def serialize(recurring)
       {
         id: recurring.id,
-        name: recurring.name || recurring.merchant&.name,
+        name: series_name(recurring),
         amount: recurring.amount_money.format,
         expected_amount_range: expected_amount_range(recurring),
         currency: recurring.currency,
