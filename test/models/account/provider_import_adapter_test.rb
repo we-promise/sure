@@ -7,6 +7,24 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     @family = families(:dylan_family)
   end
 
+  test "protected names keep absent source keys absent unless none were stored" do
+    { { "description" => "Coffee" } => { "description" => "Coffee" },
+      { "pending" => false } => { "description" => "Incoming", "payee" => "Incoming payee" } }.each_with_index do |(stored, expected), index|
+      args = { external_id: "synthetic_name_sources_#{index}", amount: 10, currency: "USD",
+               date: Date.current, name: "Original", source: "example",
+               extra: { "example" => stored }, replace_extra_namespaces: [ "example" ],
+               name_extra_keys: { "example" => %w[payee description] } }
+      entry = @adapter.import_transaction(**args)
+      entry.update!(user_modified: true)
+
+      @adapter.import_transaction(**args.merge(name: "Incoming",
+        extra: { "example" => { "description" => "Incoming", "payee" => "Incoming payee" } }))
+
+      assert_equal "Original", entry.reload.name
+      assert_equal expected, entry.transaction.extra.fetch("example").slice("payee", "description")
+    end
+  end
+
   test "amount provenance preservation is opt in and leaves other providers unchanged" do
     args = { external_id: "synthetic_other_provider_metadata", amount: 10, currency: "USD",
              date: Date.current, name: "Original", source: "example",

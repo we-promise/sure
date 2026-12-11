@@ -153,6 +153,20 @@ class SimplefinEntry::FidelityDividendTest < ActiveSupport::TestCase
     end
   end
 
+  test "protected names do not gain name source fields their stored row lacked" do
+    @simplefin_account.update!(org_data: { domain: "example.com" })
+    [ :user_modified, :name_lock ].each do |protection|
+      id = "absent_sources_#{protection}"
+      entry = process(id, "-1", "Coffee")
+      protection == :name_lock ? entry.lock_attr!(:name) : entry.update!(user_modified: true)
+      process(id, "-1", "Coffee shop", payee: "New Payee", memo: "New memo")
+      entry.reload
+      assert_equal "Coffee", entry.name
+      assert_equal({ "description" => "Coffee" },
+        entry.transaction.extra.fetch("simplefin").slice("payee", "description", "memo"))
+    end
+  end
+
   private
     def process(id, raw, description, **attributes)
       SimplefinEntry::Processor.new(
