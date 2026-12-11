@@ -66,13 +66,17 @@ class Chat < ApplicationRecord
   # empty) is written again in full. A cancel left over from the deadline would stop it at once.
   # Returns false, doing nothing, when no reply failed or the failed turn's run still holds the
   # chat: clearing its cancel then would let it go on.
+  # Checked under the lock a new message takes, whose turn may have started since this record
+  # was read.
   def retry!
-    return false if reply_error.blank? || running?
+    retried = with_lock do
+      next false if reply_error.blank? || running?
 
-    transaction do
       unfinished_reply&.destroy!
       update!(reply_error: nil, cancelled: false)
     end
+    return false unless retried
+
     broadcast_status
     ChatResponseJob.perform_later(self)
     true
@@ -151,11 +155,14 @@ class Chat < ApplicationRecord
     def tool_round?(message) = message.ruby_llm_tool_calls.load.any?
 
     # The assistant messages from just after the answer before the first of `answers` to the last
-    # of them: the rounds whose calls those answers carry, and no more of a long chat.
+    # of them: the rounds whose calls those answers carry, and no more of a long chat. A reply with
+    # text and tool calls is an answer whose calls go to the next one, so the range starts after
+    # a reply without calls.
     def replies_leading_to(answers)
       first, last = answers.minmax_by { [ _1.created_at, _1.id ] }
       replies = messages.where(role: "assistant").where("(messages.created_at, messages.id) <= (?, ?)", last.created_at, last.id)
-      before = replies.where.not(content: [ nil, "" ]).where("(messages.created_at, messages.id) < (?, ?)", first.created_at, first.id).reorder(:created_at, :id).last
+      before = replies.where.not(content: [ nil, "" ]).where.not(id: RubyLLM::ActiveRecord::ToolCall.select(:message_id))
+        .where("(messages.created_at, messages.id) < (?, ?)", first.created_at, first.id).reorder(:created_at, :id).last
       before ? replies.where("(messages.created_at, messages.id) > (?, ?)", before.created_at, before.id) : replies
     end
 
