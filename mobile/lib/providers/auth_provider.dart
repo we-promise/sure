@@ -97,6 +97,7 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
 
     try {
+      _sessionOwnerId = await _authService.getStoredSessionOwner();
       final authMode = await _authService.getStoredAuthMode();
 
       if (authMode == 'api_key') {
@@ -168,7 +169,7 @@ class AuthProvider with ChangeNotifier {
     }
     notifyListeners();
 
-    await _waitForLogoutCleanup();
+    if (!await _waitForLogoutCleanup()) return false;
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -257,7 +258,7 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await _waitForLogoutCleanup();
+    if (!await _waitForLogoutCleanup()) return false;
 
     try {
       final result = await _authService.loginWithApiKey(apiKey: apiKey);
@@ -320,7 +321,7 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await _waitForLogoutCleanup();
+    if (!await _waitForLogoutCleanup()) return false;
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -376,7 +377,7 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await _waitForLogoutCleanup();
+    if (!await _waitForLogoutCleanup()) return;
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -414,7 +415,7 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await _waitForLogoutCleanup();
+    if (!await _waitForLogoutCleanup()) return false;
 
     try {
       final result = await _authService.handleSsoCallback(uri);
@@ -494,7 +495,7 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await _waitForLogoutCleanup();
+    if (!await _waitForLogoutCleanup()) return false;
 
     try {
       final result = await _authService.ssoLink(
@@ -555,7 +556,7 @@ class AuthProvider with ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await _waitForLogoutCleanup();
+    if (!await _waitForLogoutCleanup()) return false;
 
     try {
       final result = await _authService.ssoCreateAccount(
@@ -625,9 +626,11 @@ class AuthProvider with ChangeNotifier {
   /// cleanup was in flight; callers must then treat the sign-in as unsuccessful
   /// instead of resurrecting the cleared session.
   Future<bool> _recordAuthenticatedSession() async {
-    final newOwnerId = _user?.id;
+    final newOwnerId = _currentOwnerIdentity();
     final hadPreviousOwner = _sessionOwnerId != null;
-    if (hadPreviousOwner && newOwnerId != null && _sessionOwnerId != newOwnerId) {
+    if (hadPreviousOwner &&
+        newOwnerId != null &&
+        _sessionOwnerId != newOwnerId) {
       // The authenticated user changed to a known, different user: erase the
       // previous user's locally cached data — including pending offline
       // transactions — before the new session becomes usable. Otherwise
@@ -638,29 +641,64 @@ class AuthProvider with ChangeNotifier {
         operation: 'auth.owner_change_cleanup',
         logLabel: 'Owner-change cleanup',
       )) {
-        return false;
+        return _rejectUnsafeSession();
       }
     } else if (hadPreviousOwner && newOwnerId == null) {
-      // The new owner cannot be resolved locally (API-key auth). It is not
-      // treated as a different owner, so user-created pending offline work is
-      // preserved rather than destroyed. But the previous identity's
-      // server-derived accounts cache must not be served to this session, so
-      // drop it — AccountsProvider.fetchAccounts would otherwise display the
-      // prior user's cached accounts before any server call.
+      // No authenticated identity is available. Do not expose server-derived
+      // cached accounts to this unverified session.
       if (!await _runSessionCleanup(
         _clearCachedAccounts,
         operation: 'auth.unverified_owner_account_cache',
         logLabel: 'Unverified-owner account cache cleanup',
       )) {
-        return false;
+        return _rejectUnsafeSession();
       }
     }
     // The first sign-in after launch has no prior owner to reconcile, and a
     // same-user re-authentication (e.g. after an expired session) keeps its
     // cached data and pending offline work.
+    if (newOwnerId != null) {
+      try {
+        await _authService.saveSessionOwner(newOwnerId);
+      } catch (e, stackTrace) {
+        _logAuthException('Session owner persistence', e);
+        _captureTelemetryException(
+          e,
+          stackTrace,
+          operation: 'auth.session_owner_persistence',
+        );
+        return _rejectUnsafeSession();
+      }
+    }
     _sessionMarker = ++_nextSessionMarker;
     _sessionOwnerId = newOwnerId;
     return true;
+  }
+
+  String? _currentOwnerIdentity() {
+    final userId = _user?.id;
+    if (userId != null) return 'user:$userId';
+
+    final apiKey = _apiKey;
+    if (_isApiKeyAuth && apiKey != null) {
+      return 'api_key:${_fingerprintApiKey(apiKey)}';
+    }
+
+    return null;
+  }
+
+  /// Produces a stable identifier without retaining the API key after an
+  /// automatic authentication invalidation. Two independent 32-bit FNV-1a
+  /// passes keep collision risk negligible for session ownership checks.
+  String _fingerprintApiKey(String apiKey) {
+    var left = 0x811c9dc5;
+    var right = 0x9e3779b9;
+    for (final codeUnit in apiKey.codeUnits) {
+      left = ((left ^ codeUnit) * 0x01000193) & 0xffffffff;
+      right = ((right ^ codeUnit) * 0x85ebca6b) & 0xffffffff;
+    }
+    return '${left.toRadixString(16).padLeft(8, '0')}'
+        '${right.toRadixString(16).padLeft(8, '0')}';
   }
 
   /// Runs an owner-reconciliation [cleanup] while recording a session. Returns
@@ -672,20 +710,61 @@ class AuthProvider with ChangeNotifier {
     required String logLabel,
   }) async {
     final endCountBefore = _sessionEndCount;
+    // Owner reconciliation calls cleanup directly rather than through
+    // [_endSession], so it owns the single synchronous invalidation here.
+    _invalidateSessionWork?.call();
     try {
       await cleanup?.call();
     } catch (e, stackTrace) {
       _logAuthException(logLabel, e);
       _captureTelemetryException(e, stackTrace, operation: operation);
+      return false;
     }
     return _sessionEndCount == endCountBefore;
   }
 
-  Future<void> _waitForLogoutCleanup() async {
+  Future<bool> _rejectUnsafeSession() async {
+    try {
+      await _endSession(
+        clearLocalData: false,
+        invalidateSession: false,
+      );
+    } catch (_) {
+      // Cleanup failures are already logged and captured by
+      // [_performLogoutCleanup]. Authentication still remains invalidated.
+    }
+    _errorMessage =
+        'Unable to safely switch accounts. Please try signing in again.';
+    return false;
+  }
+
+  Future<bool> _waitForLogoutCleanup() async {
     while (true) {
       final pending = _pendingLogoutCleanup;
-      await pending;
-      if (identical(pending, _pendingLogoutCleanup)) return;
+      try {
+        await pending;
+      } catch (_) {
+        // Retry once before blocking authentication. A database operation that
+        // was already being drained can make the first clear fail transiently.
+        final retry = pending.catchError((Object _) {}).then(
+              (_) => _performLogoutCleanup(
+                // If even memory-only invalidation failed, a full clear is the
+                // only safe state from which to accept another identity.
+                clearLocalData: true,
+              ),
+            );
+        _pendingLogoutCleanup = retry;
+        try {
+          await retry;
+        } catch (_) {
+          _errorMessage =
+              'Local data cleanup did not finish. Sign-in is blocked to protect your data.';
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
+      }
+      if (identical(pending, _pendingLogoutCleanup)) return true;
     }
   }
 
@@ -711,9 +790,8 @@ class AuthProvider with ChangeNotifier {
     // session gone and the replacement must be preserved.
     final replacedByNewSession =
         _sessionMarker != null && marker != _sessionMarker;
-    final differentUserSignedIn = userId != null &&
-        _sessionOwnerId != null &&
-        userId != _sessionOwnerId;
+    final differentUserSignedIn =
+        userId != null && _sessionOwnerId != null && userId != _sessionOwnerId;
     if (replacedByNewSession || differentUserSignedIn) {
       return false;
     }
@@ -724,9 +802,14 @@ class AuthProvider with ChangeNotifier {
   Future<void> _invalidateAuthentication() =>
       _endSession(clearLocalData: false);
 
-  Future<void> _endSession({required bool clearLocalData}) {
+  Future<void> _endSession({
+    required bool clearLocalData,
+    bool invalidateSession = true,
+  }) {
     _sessionEndCount++;
-    _invalidateSessionWork?.call();
+    if (invalidateSession) {
+      _invalidateSessionWork?.call();
+    }
     _tokens = null;
     _user = null;
     _apiKey = null;
@@ -741,15 +824,20 @@ class AuthProvider with ChangeNotifier {
     }
     ApiConfig.clearApiKeyAuth();
 
-    final cleanup = _pendingLogoutCleanup.then(
-      (_) => _performLogoutCleanup(clearLocalData: clearLocalData),
-    );
+    final cleanup = _pendingLogoutCleanup
+        .catchError(
+          (Object _) => _performLogoutCleanup(clearLocalData: true),
+        )
+        .then((_) => _performLogoutCleanup(clearLocalData: clearLocalData));
     _pendingLogoutCleanup = cleanup;
     notifyListeners();
     return cleanup;
   }
 
   Future<void> _performLogoutCleanup({required bool clearLocalData}) async {
+    Object? firstError;
+    StackTrace? firstStackTrace;
+
     try {
       await _authService.logout();
     } catch (e, stackTrace) {
@@ -759,11 +847,14 @@ class AuthProvider with ChangeNotifier {
         stackTrace,
         operation: 'auth.secure_storage_cleanup',
       );
+      firstError = e;
+      firstStackTrace = stackTrace;
     }
 
     if (clearLocalData) {
       try {
         await _clearSessionData?.call();
+        await _authService.clearSessionOwner();
       } catch (e, stackTrace) {
         _logAuthException('Local session cleanup', e);
         _captureTelemetryException(
@@ -771,6 +862,8 @@ class AuthProvider with ChangeNotifier {
           stackTrace,
           operation: 'auth.local_session_cleanup',
         );
+        firstError ??= e;
+        firstStackTrace ??= stackTrace;
       }
     } else {
       try {
@@ -782,6 +875,8 @@ class AuthProvider with ChangeNotifier {
           stackTrace,
           operation: 'auth.local_session_invalidation',
         );
+        firstError ??= e;
+        firstStackTrace ??= stackTrace;
       }
     }
 
@@ -789,6 +884,10 @@ class AuthProvider with ChangeNotifier {
       TelemetryService.instance.addBreadcrumb('auth', 'logout');
       await TelemetryService.instance.clearUser();
     });
+
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
+    }
   }
 
   Future<bool> _refreshToken() async {

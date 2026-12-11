@@ -236,6 +236,7 @@ class ChatProvider with ChangeNotifier {
     required String chatId,
     required Map<String, dynamic> firstPage,
     required int session,
+    int? pollGeneration,
   }) async {
     final chat = firstPage['chat'] as Chat;
     final pagination = firstPage['pagination'] as Map<String, dynamic>?;
@@ -252,7 +253,7 @@ class ChatProvider with ChangeNotifier {
         chatId: chatId,
         page: page,
       );
-      if (!_sessionGuard.isCurrent(session)) {
+      if (!_isCurrentPoll(session, pollGeneration)) {
         return (chat: chat, complete: false);
       }
 
@@ -587,7 +588,12 @@ class ChatProvider with ChangeNotifier {
       if (_isPollingRequestInFlight) return;
       _isPollingRequestInFlight = true;
       try {
-        await _pollForUpdates(accessToken, chatId, session);
+        await _pollForUpdates(
+          accessToken,
+          chatId,
+          session,
+          pollGeneration,
+        );
       } finally {
         // Only release the flag if this poll still owns it: a newer run (same
         // or later session) may have taken over while the request was awaiting.
@@ -601,6 +607,7 @@ class ChatProvider with ChangeNotifier {
 
   /// Stop polling
   void _stopPolling() {
+    _pollingGeneration++;
     _pollingTimer?.cancel();
     _pollingTimer = null;
     _pollingStartTime = null;
@@ -615,13 +622,14 @@ class ChatProvider with ChangeNotifier {
     String accessToken,
     String chatId,
     int session,
+    int pollGeneration,
   ) async {
     try {
       final result = await _chatService.getChat(
         accessToken: accessToken,
         chatId: chatId,
       );
-      if (!_sessionGuard.isCurrent(session)) return;
+      if (!_isCurrentPoll(session, pollGeneration)) return;
 
       if (result['success'] == true) {
         // Load every page before comparing. A long chat spans multiple server
@@ -633,8 +641,9 @@ class ChatProvider with ChangeNotifier {
           chatId: chatId,
           firstPage: result,
           session: session,
+          pollGeneration: pollGeneration,
         );
-        if (!_sessionGuard.isCurrent(session)) return;
+        if (!_isCurrentPoll(session, pollGeneration)) return;
         final updatedChat = loaded.chat;
         _hasIncompleteHistory = !loaded.complete;
 
@@ -714,14 +723,14 @@ class ChatProvider with ChangeNotifier {
         }
       }
     } catch (e) {
-      if (!_sessionGuard.isCurrent(session)) return;
+      if (!_isCurrentPoll(session, pollGeneration)) return;
       // Network error — allow polling to continue; timeout check below will
       // stop it if the deadline has passed.
       _log.warning('ChatProvider', 'Polling failed: ${e.runtimeType}');
     }
 
     // Evaluate timeout only after the attempt, and only when no progress was made.
-    if (_sessionGuard.isCurrent(session) &&
+    if (_isCurrentPoll(session, pollGeneration) &&
         _pollingStartTime != null &&
         DateTime.now().difference(_pollingStartTime!) >= _pollingTimeout) {
       _stopPolling();
@@ -729,6 +738,11 @@ class ChatProvider with ChangeNotifier {
           'The assistant took too long to respond. Please try again.';
       notifyListeners();
     }
+  }
+
+  bool _isCurrentPoll(int session, int? pollGeneration) {
+    return _sessionGuard.isCurrent(session) &&
+        (pollGeneration == null || _pollingGeneration == pollGeneration);
   }
 
   /// Clear current chat

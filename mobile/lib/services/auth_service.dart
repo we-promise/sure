@@ -15,6 +15,7 @@ class AuthService {
   static const String _userKey = 'user_data';
   static const String _apiKeyKey = 'api_key';
   static const String _authModeKey = 'auth_mode';
+  static const String _sessionOwnerKey = 'offline_session_owner';
 
   String _responseErrorMessage(dynamic responseData, String fallback) {
     if (responseData is! Map) return fallback;
@@ -692,6 +693,14 @@ class AuthService {
       Error.throwWithStackTrace(firstError, firstStackTrace!);
     }
   }
+
+  Future<String?> getStoredSessionOwner() =>
+      _storage.read(key: _sessionOwnerKey);
+
+  Future<void> saveSessionOwner(String owner) =>
+      _storage.write(key: _sessionOwnerKey, value: owner);
+
+  Future<void> clearSessionOwner() => _storage.delete(key: _sessionOwnerKey);
 
   Future<AuthTokens?> getStoredTokens() async {
     final tokensJson = await _storage.read(key: _tokenKey);
