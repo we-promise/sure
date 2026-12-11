@@ -791,6 +791,19 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert @occurrence.reload.scheduled?
   end
 
+  test "rejecting a suggestion another cycle already removed records the rejection without raising" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    # A reference confirmation on another cycle supersedes suggestions on the
+    # same entry while this request was in flight; the row is gone by now.
+    suggestion.destroy!
+
+    Allocator.new(@occurrence).reject_suggestion!(suggestion)
+
+    assert RecurringMatchRejection.exists?(recurring_transaction: @rent, entry: entry)
+    assert_not RecurringAllocation.exists?(entry_id: entry.id)
+  end
+
   test "a suggested match leaves the category alone until the suggestion is confirmed" do
     category = bill_category!
     entry = entry_for(2000)

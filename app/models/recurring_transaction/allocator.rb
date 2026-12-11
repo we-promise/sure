@@ -272,13 +272,19 @@ class RecurringTransaction
     # Records the (series, entry) pair so the matcher never proposes it again.
     # The matcher may have confirmed the suggestion since the form was shown
     # (a pending charge that posted), so the state is read again under the lock
-    # and a payment's removal reopens the cycle it auto-closed.
+    # and a payment's removal reopens the cycle it auto-closed. A reference
+    # confirmation on another cycle can supersede the suggestion while the
+    # request is in flight; the rejection is recorded either way, and only a
+    # row that still exists is removed.
     def reject_suggestion!(allocation)
       occurrence.with_lock do
         with_entry_lock(allocation.entry) do
           record_rejection!(allocation.entry)
-          was_payment = allocation.reload.allocation_confirmed?
-          allocation.destroy!
+          current = RecurringAllocation.find_by(id: allocation.id)
+          next unless current
+
+          was_payment = current.allocation_confirmed?
+          current.destroy!
           refresh_close_state! if was_payment
         end
       end
