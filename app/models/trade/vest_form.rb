@@ -281,12 +281,14 @@ class Trade::VestForm
       errors.add(:base, I18n.t("vests.form.security_required")) unless security
     end
 
-    # Some shares must reach the account, or there is no lot to record.
+    # A vest can withhold every share: its trade then has no shares, as a
+    # dividend's has none, and adds no lot, while the pay and its taxes are
+    # recorded as for any vest. One with no shares and no pay records nothing.
     def withheld_within_vested
-      if vested_qty.to_d <= units_withheld.to_d
+      if vested_qty.to_d < units_withheld.to_d
         errors.add(:base, I18n.t("vests.form.withheld_exceeds_vested"))
-      elsif received_qty.zero?
-        errors.add(:base, I18n.t("vests.form.received_too_small"))
+      elsif received_qty.zero? && stored(gross_pay).zero?
+        errors.add(:base, I18n.t("vests.form.vested_too_small"))
       end
     end
 

@@ -45,8 +45,8 @@ en:
       tax_amount_required: Each tax line needs an amount, in numbers
       tax_amount_negative: A tax amount cannot be negative
       tax_line_repeated: Each tax line can be saved only once
-      withheld_exceeds_vested: Shares withheld must be fewer than the shares vested
-      received_too_small: Too few shares reach the account to record
+      withheld_exceeds_vested: Shares withheld can't be more than the shares vested
+      vested_too_small: Too few shares vested to record
       price_too_small: The price per share is too small to record
       too_large: A number is too large to record
     entries:

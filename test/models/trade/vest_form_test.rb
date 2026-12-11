@@ -152,11 +152,11 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ [ tax.id, 250, "from the paystub" ] ], Trade::VestForm.parts_of(form.entry.reload).second.map { |part| [ part.id, part.amount, part.notes ] }
   end
 
-  test "some shares must reach the account at the precision they're stored" do
+  test "a vest worth nothing at the precision it's stored is refused" do
     form = vest_form(vested_qty: BigDecimal("0.0000000000000000014"), units_withheld: BigDecimal("0.000000000000000001"), price: 10)
 
     assert_not form.save
-    assert_includes form.errors[:base], I18n.t("vests.form.received_too_small")
+    assert_includes form.errors[:base], I18n.t("vests.form.vested_too_small")
   end
 
   test "a reopened vest saves the same amounts, with quantities and price read back as stored" do
@@ -243,8 +243,41 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ [ "Federal", 300 ] ], saved.map { |tax| [ tax.name, tax.amount ] }
     assert_not_equal others_tax.id, saved.first.id
   end
-  test "some vested shares must reach the account" do
-    form = vest_form(vested_qty: 30, units_withheld: 30, price: 10)
+  # 1 share vests at 10 and the plan withholds it: the pay and its tax are
+  # still on the W-2, but no share reaches the account.
+  test "a vest can withhold every share: its pay and tax are recorded, with no shares" do
+    form = vest_form(vested_qty: 1, units_withheld: 1, price: 10, manual_ticker: "VESTONLY")
+    assert form.save, form.errors.full_messages.to_sentence
+
+    vest = form.entry.reload
+    income, taxes = Trade::VestForm.parts_of(vest)
+    assert_equal [ 0, 1, 0 ], [ vest.trade.qty, vest.trade.units_withheld, vest.amount ]
+    assert_equal [ -10, [ 10 ] ], [ income.amount, taxes.map(&:amount) ]
+    assert_equal 0, form.cash_left
+
+    reopened = Trade::VestForm.for(vest)
+    assert_equal [ 1, 1 ], [ reopened.vested_qty, reopened.units_withheld ]
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+    assert_equal [ 0, -10, 10 ], [ vest.reload.amount, *Trade::VestForm.parts_of(vest).flatten.map(&:amount) ]
+  end
+
+  test "a vest that withholds every share adds no lot, under fifo or average cost" do
+    %w[fifo average].each do |method|
+      account = @family.accounts.create!(name: "Plan #{method}", balance: 0, currency: "USD",
+                                         accountable: Investment.new, cost_basis_method: method)
+      first = vest_form(account: account, vested_qty: 10, units_withheld: 0, price: 10, manual_ticker: "VESTONLY", date: 2.days.ago.to_date)
+      assert first.save
+      assert vest_form(account: account, vested_qty: 1, units_withheld: 1, price: 50, manual_ticker: "VESTONLY").save
+
+      holding = Holding::ForwardCalculator.new(account).calculate
+        .find { |h| h.security_id == first.entry.trade.security_id && h.date == Date.current }
+
+      assert_equal [ 10, 10 ], [ holding.qty, holding.cost_basis ], method
+    end
+  end
+
+  test "more shares withheld than vested is refused" do
+    form = vest_form(vested_qty: 30, units_withheld: 31, price: 10)
 
     assert_not form.save
     assert_includes form.errors[:base], I18n.t("vests.form.withheld_exceeds_vested")
