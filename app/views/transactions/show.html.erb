@@ -317,11 +317,7 @@
       <%# Bond entries change only through their bond, so the drawer offers no
           settings of its own (exclude, split, convert, delete). %>
       <% dialog.with_section(title: t(".settings")) do %>
-        <div class="flex items-center justify-between gap-4 p-3">
-          <div class="text-sm space-y-1">
-            <h4 class="text-primary"><%= t(".bond_managed_title") %></h4>
-            <p class="text-secondary"><%= t(".bond_managed_description") %></p>
-          </div>
+        <%= render DS::SettingRow.new(label: t(".bond_managed_title"), hint: t(".bond_managed_description"), class: "p-3") do %>
           <% if (bond_position = @entry.transaction.bond_position) %>
             <%= render DS::Link.new(
               text: t(".view_bond"),
@@ -331,7 +327,7 @@
               frame: :drawer
             ) %>
           <% end %>
-        </div>
+        <% end %>
       <% end %>
     <% elsif can_edit_entry? %>
       <% dialog.with_section(title: t(".settings")) do %>

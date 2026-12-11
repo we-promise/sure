@@ -7,7 +7,7 @@
                        { label: true, prompt: t("investments.form.subtype_prompt"), include_blank: t("investments.form.none") } %>
 
     <% if account.offers_bond_auto_buy? %>
-      <%= render DS::ToggleRow.new(
+      <%= render DS::SettingRow.new(
             label: t("investments.form.auto_buy_new_bond_issues"),
             hint: t("investments.form.auto_buy_new_bond_issues_hint"),
             class: "py-2"

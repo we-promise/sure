@@ -1,8 +1,8 @@
 require "test_helper"
 
-class DS::ToggleRowTest < ViewComponent::TestCase
+class DS::SettingRowTest < ViewComponent::TestCase
   test "renders the label, hint and the caller's switch" do
-    render_inline(DS::ToggleRow.new(label: "Settle at maturity", hint: "Pays the bond out when it matures")) do |row|
+    render_inline(DS::SettingRow.new(label: "Settle at maturity", hint: "Pays the bond out when it matures")) do |row|
       "<input type='checkbox' role='switch' aria-labelledby='#{row.label_id}'>".html_safe
     end
 
@@ -14,13 +14,21 @@ class DS::ToggleRowTest < ViewComponent::TestCase
   end
 
   test "omits the hint when none is given" do
-    render_inline(DS::ToggleRow.new(label: "Auto-buy")) { "" }
+    render_inline(DS::SettingRow.new(label: "Auto-buy")) { "" }
 
     assert_selector "p", count: 1
   end
 
+  test "takes a link or button as its control" do
+    render_inline(DS::SettingRow.new(label: "Managed by its bond", hint: "Change it from the bond")) do
+      "<a href='/bond'>View bond</a>".html_safe
+    end
+
+    assert_selector "div.flex.justify-between a[href='/bond']", text: "View bond"
+  end
+
   test "uses a given label id and merges the caller's class" do
-    render_inline(DS::ToggleRow.new(label: "Auto-buy", label_id: "auto_buy_label", class: "py-2")) { "" }
+    render_inline(DS::SettingRow.new(label: "Auto-buy", label_id: "auto_buy_label", class: "py-2")) { "" }
 
     assert_selector "div.flex.py-2 p#auto_buy_label", text: "Auto-buy"
   end

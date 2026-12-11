@@ -1,10 +1,10 @@
-class DS::ToggleRow < DesignSystemComponent
-  # A setting row: a label and an optional hint on the left, a switch on the
-  # right. The switch comes from the caller, usually `form.toggle`, and points
-  # at the row's label through `label_id` so assistive tech reads the label as
-  # the switch's name:
+class DS::SettingRow < DesignSystemComponent
+  # A setting row: a label and an optional hint on the left, the setting's
+  # control on the right. The control comes from the caller as the block: a
+  # switch, a button or a link. A switch points at the row's label through
+  # `label_id` so assistive tech reads the label as the switch's name:
   #
-  #   <%= render DS::ToggleRow.new(label: t(".auto_close"), hint: t(".auto_close_hint")) do |row| %>
+  #   <%= render DS::SettingRow.new(label: t(".auto_close"), hint: t(".auto_close_hint")) do |row| %>
   #     <%= form.toggle :auto_close_on_maturity, "aria-labelledby": row.label_id %>
   #   <% end %>
   attr_reader :label, :hint, :label_id, :opts
@@ -16,7 +16,7 @@ class DS::ToggleRow < DesignSystemComponent
   def initialize(label:, hint: nil, label_id: nil, **opts)
     @label = label
     @hint = hint
-    @label_id = label_id || "toggle-row-label-#{SecureRandom.hex(4)}"
+    @label_id = label_id || "setting-row-label-#{SecureRandom.hex(4)}"
     @opts = opts
   end
 
