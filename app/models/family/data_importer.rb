@@ -717,6 +717,7 @@ class Family::DataImporter
           trial_ends_on: parse_import_date(data["trial_ends_on"]),
           cancelled_on: parse_import_date(data["cancelled_on"]),
           anchor_date: parse_import_date(data["anchor_date"]),
+          declared_on: parse_import_date(data["declared_on"]),
           end_mode: imported_enum_value(data["end_mode"], RecurringTransaction.end_modes, "never"),
           end_on: parse_import_date(data["end_on"]),
           end_after_count: data["end_after_count"],
@@ -737,6 +738,7 @@ class Family::DataImporter
           }.compact
         )
 
+        recurring_transaction.restoring_from_export = true
         recurring_transaction.save!
         map_source!(:recurring_transactions, old_id, recurring_transaction)
         # A replacement points at another series that may not exist yet, so it
@@ -1429,6 +1431,7 @@ class Family::DataImporter
           exchange_mic: data["exchange_mic"],
           exchange_acronym: data["exchange_acronym"],
           country_code: data["country_code"],
+          country_source: data["country_source"],
           kind: data["kind"],
           website_url: data["website_url"]
         )
@@ -1443,6 +1446,10 @@ class Family::DataImporter
           cost_basis: data["cost_basis"]&.to_d,
           cost_basis_source: importable_cost_basis_source(data["cost_basis_source"]),
           cost_basis_locked: truthy?(data["cost_basis_locked"]) || false,
+          cost_basis_carried: truthy?(data["cost_basis_carried"]) || false,
+          cost_basis_locked_qty: data["cost_basis_locked_qty"]&.to_d,
+          cost_basis_locked_unit_cost: data["cost_basis_locked_unit_cost"]&.to_d,
+          cost_basis_locked_at: (Time.zone.parse(data["cost_basis_locked_at"].to_s) if data["cost_basis_locked_at"].present?),
           security_locked: truthy?(data["security_locked"]) || false
         }
 
@@ -1997,7 +2004,13 @@ class Family::DataImporter
       assign_if_blank(security, :exchange_operating_mic, attributes[:exchange_operating_mic].presence&.upcase)
       assign_if_blank(security, :exchange_mic, attributes[:exchange_mic].presence)
       assign_if_blank(security, :exchange_acronym, attributes[:exchange_acronym].presence)
-      assign_if_blank(security, :country_code, attributes[:country_code].presence)
+      # A file's country fills a blank country, with the file's source (trusted
+      # when it names none); only a country a provider gave replaces a hint.
+      country = attributes[:country_code].presence
+      source = attributes[:country_source].presence_in(Security::COUNTRY_SOURCES)
+      if country && (security.country_code.blank? || (source == "provider" && security.country_hint?))
+        security.assign_country(country, source: source)
+      end
       assign_if_blank(security, :website_url, attributes[:website_url].presence)
       security.kind = security_kind_for(attributes[:kind]) if security.new_record? || security.kind.blank?
 

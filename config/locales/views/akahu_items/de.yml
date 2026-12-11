@@ -38,6 +38,7 @@ de:
       setup_description: "%{linked} von %{total} Konten verknüpft."
       setup_needed: Konten müssen eingerichtet werden
       status_never: Noch nie synchronisiert
+      status: Synchronisiert vor %{timestamp}
       status_with_summary: Synchronisiert vor %{timestamp} · %{summary}
       syncing: Sync läuft
     complete_account_setup:
