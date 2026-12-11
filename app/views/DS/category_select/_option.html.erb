@@ -1,4 +1,5 @@
 <%# locals: (category:, selected:, view_helpers:) %>
+<% indentation_class = { 1 => "ml-2", 2 => "ml-4", 3 => "ml-6", 4 => "ml-8" }.fetch(category.depth, "ml-10") %>
 
 <button type="button"
         role="option"
@@ -16,7 +17,7 @@
   </span>
 
   <% if category.parent_id.present? %>
-    <span class="ml-2 shrink-0"
+    <span class="<%= indentation_class %> shrink-0"
           data-testid="category-select-subcategory-indicator"
           style="color: <%= category.color %>">
       <%= view_helpers.icon("corner-down-right", size: "sm", color: "current") %>

@@ -28,6 +28,19 @@ class TransactionCategorySelectTest < ApplicationSystemTestCase
     assert Category.exists?(name: "Inline Test Category")
   end
 
+  test "indents category options by their full hierarchy depth" do
+    housing = @user.family.categories.create!(name: "Combobox Housing", color: "#123456", lucide_icon: "folder")
+    utilities = @user.family.categories.create!(name: "Combobox Utilities", parent: housing, color: "#123456", lucide_icon: "folder")
+    electricity = @user.family.categories.create!(name: "Combobox Electricity", parent: utilities, color: "#123456", lucide_icon: "folder")
+    meter = @user.family.categories.create!(name: "Combobox Meter", parent: electricity, color: "#123456", lucide_icon: "folder")
+
+    visit new_transaction_url
+
+    assert_selector "[data-category-id='#{utilities.id}'] [data-testid='category-select-subcategory-indicator'].ml-2", visible: :all
+    assert_selector "[data-category-id='#{electricity.id}'] [data-testid='category-select-subcategory-indicator'].ml-4", visible: :all
+    assert_selector "[data-category-id='#{meter.id}'] [data-testid='category-select-subcategory-indicator'].ml-6", visible: :all
+  end
+
   test "can clear a category from an existing transaction" do
     transaction = transactions(:one)
     transaction.update!(category: categories(:food_and_drink))
