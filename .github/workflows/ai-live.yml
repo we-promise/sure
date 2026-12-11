@@ -83,9 +83,9 @@ jobs:
           JEV_LIVE_API_KEY: public   # OpenCode Zen's anonymous key for its free Jev, not a secret
         run: bin/rails test test/models/ai/live
 
+      # Without the key, says so in the log and the PR comment, rather than skipping in silence.
       - name: Evals, live
         id: evals
-        if: env.HAS_OPENAI_KEY == 'true'
         env:
           OPENAI_ACCESS_TOKEN: ${{ secrets.OPENAI_ACCESS_TOKEN }}
           EVAL_MODEL: gpt-4.1-mini
@@ -93,6 +93,12 @@ jobs:
         run: |
           set -euo pipefail
           : > tmp/ai-live-evals.md
+          if [ "${HAS_OPENAI_KEY}" != "true" ]; then
+            message="Evals skipped: the repository has no OPENAI_ACCESS_TOKEN secret."
+            echo "::warning::${message}"
+            echo "${message}" > tmp/ai-live-evals.md
+            exit 0
+          fi
           failed=0
           for dataset in categorization_golden_v1_light merchant_detection_golden_v1 merchant_enhancement_golden_v1; do
             bundle exec rake "evals:import_dataset[db/eval_data/${dataset}.yml]"
@@ -101,8 +107,9 @@ jobs:
           done
           echo "failed=${failed}" >> "$GITHUB_OUTPUT"
 
+      # A fork PR's token can't comment; its results stay in the job log.
       - name: Post the results
-        if: steps.evals.outcome == 'success'
+        if: steps.evals.outcome == 'success' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

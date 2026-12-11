@@ -30,24 +30,28 @@ class Eval::GenerationClient
     @endpoint, @model_name, @budget = endpoint, model, budget
   end
 
+  # The ids, as strings, of the items the last call never sent: the endpoint failed part-way
+  # through the batch (Ai::Result#remaining), so they have no answer through no fault of the model.
+  def unreached_ids = @unreached_ids.to_a
+
   # json_mode overrides every request's (the Langfuse runner forces strict on null-heavy batches).
   def auto_categorize(transactions:, user_categories:, json_mode: nil, **)
     respond(:categorize, json_mode) do
-      value = Ai::Generations::CategorizeTransactions.new(transactions:, categories: user_categories, family: nil).call!
+      value = generate(Ai::Generations::CategorizeTransactions.new(transactions:, categories: user_categories, family: nil))
       value[:categorizations].map { Categorization.new(**_1.slice(:transaction_id, :category_name, :confidence, :probabilities)) }
     end
   end
 
   def auto_detect_merchants(transactions:, user_merchants:, json_mode: nil, **)
     respond(:detect_merchants, json_mode) do
-      value = Ai::Generations::DetectMerchants.new(transactions:, merchants: user_merchants, family: nil).call!
+      value = generate(Ai::Generations::DetectMerchants.new(transactions:, merchants: user_merchants, family: nil))
       value[:merchants].map { DetectedMerchant.new(**_1.slice(:transaction_id, :business_name, :business_url)) }
     end
   end
 
   def enhance_provider_merchants(merchants:, json_mode: nil, **)
     respond(:enhance_merchants, json_mode) do
-      value = Ai::Generations::EnhanceMerchants.new(merchants:, family: nil).call!
+      value = generate(Ai::Generations::EnhanceMerchants.new(merchants:, family: nil))
       value[:merchants].map { EnhancedMerchant.new(**_1.slice(:merchant_id, :business_url)) }
     end
   end
@@ -66,8 +70,8 @@ class Eval::GenerationClient
     end
   end
 
-  # A one-route config for `feature` on the run's model, with the prompt variant for this kind
-  # of endpoint.
+  # A one-route config for `feature` on the run's model, running the prompt production would run
+  # (prompt_for).
   def ai_config(feature, json_mode: nil)
     judge = @endpoint.protocol == :jev
     model = Ai::Config::Model.new(endpoint: @endpoint, name: @model_name,
@@ -76,12 +80,39 @@ class Eval::GenerationClient
                                   max_output_tokens: @budget&.max_output_tokens,
                                   batch_size: @budget&.batch_size || Ai::Config::Model::DEFAULT_BATCH_SIZE)
     route = Ai::Route.new(feature:, model:, json_mode: json_mode.presence,
-                          prompt: Ai::LegacyEnvConfig.prompt_for(feature, @endpoint))
+                          prompt: prompt_for(feature))
     Ai::Config.new(endpoints: [ @endpoint ], models: [ model ], routes: { feature => [ route ] })
   end
 
+  # The prompt folder EVAL_PROMPT names, to measure a candidate, or nil when it's unset. The eval
+  # tasks check it before a run starts.
+  def self.eval_prompt
+    name = ENV["EVAL_PROMPT"].presence or return
+    raise ArgumentError, "EVAL_PROMPT names no prompt folder in app/prompts: #{name}" unless Ai::Prompt.exists?(name)
+
+    name
+  end
+
+  # The app/prompts folder the run measures: EVAL_PROMPT when set; else the installed route's, nil
+  # being the feature's default; else the variant for this kind of endpoint.
+  def prompt_for(feature)
+    if (name = self.class.eval_prompt)
+      return name
+    end
+
+    installed = Ai::Config.current.routes_for(feature).first
+    installed ? installed.prompt : Ai::LegacyEnvConfig.prompt_for(feature, @endpoint)
+  end
+
   private
+    def generate(generation)
+      result = generation.call
+      @unreached_ids = result.remaining_ids.map(&:to_s)
+      result.value!
+    end
+
     def respond(feature, json_mode)
+      @unreached_ids = []
       data = Ai::Capsule.outside { Ai::Config.with(ai_config(feature, json_mode:)) { yield } }
       Provider::Response.new(success?: true, data:, error: nil)
     rescue Ai::Error::Base => error
