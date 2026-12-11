@@ -53,6 +53,27 @@ class EvalsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "an outage still prints the baseline and hard failures before it fails the gate" do
+    finish_run_with(status: "failed", metrics: { "accuracy" => 0.0, "hard_failures" => 1, "hard_failure_samples" => [ "s1" ] },
+                    error_message: "Eval::Outage: 5 of 5 samples failed with an outage")
+
+    with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_THRESHOLD" => "0", "EVAL_BASELINE" => "96") do
+      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      assert_match(/Baseline Accuracy: 96.0%.*HARD FAILURES!.*INFRASTRUCTURE FAILURE!/m, out)
+      assert_no_match "REGRESSION DETECTED!", out
+    end
+  end
+
+  test "an EVAL_PROMPT that names no prompt fails the gate as an infrastructure failure before it runs" do
+    finish_run_with(status: "completed", metrics: { "accuracy" => 90.0 })
+    Eval::Runners::MerchantEnhancementRunner.any_instance.expects(:run).never
+
+    with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_PROMPT" => "enhance_merchants_v9") do
+      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      assert_match(/INFRASTRUCTURE FAILURE!\nEVAL_PROMPT names no prompt folder in app\/prompts: enhance_merchants_v9/, out)
+    end
+  end
+
   test "the recorder's OpenAI organization and project are redacted in any header case" do
     headers = { "openai-organization" => [ "org-real" ], "Openai-Project" => [ "proj_real" ], "X-Request-Id" => [ "req_1" ] }
 

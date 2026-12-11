@@ -57,6 +57,7 @@ namespace :evals do
 
   desc "Run evaluation against a model"
   task :run, [ :dataset_name, :model ] => %i[environment ai:installed_config] do |_t, args|
+    exit_on_bad_eval_prompt
     dataset_name = args[:dataset_name] || ENV["DATASET"]
     model = args[:model] || ENV["MODEL"] || "gpt-4.1"
     provider = ENV["PROVIDER"] || "openai"
@@ -140,6 +141,7 @@ namespace :evals do
 
   desc "Compare multiple models on a dataset"
   task :compare, [ :dataset_name ] => %i[environment ai:installed_config] do |_t, args|
+    exit_on_bad_eval_prompt
     dataset_name = args[:dataset_name] || ENV["DATASET"]
     models = (ENV["MODELS"] || "gpt-4.1,gpt-4o-mini").split(",").map(&:strip)
     provider = ENV["PROVIDER"] || "openai"
@@ -309,6 +311,7 @@ namespace :evals do
 
   desc "Quick smoke test to verify the categorize route works"
   task smoke_test: %i[environment ai:installed_config] do
+    exit_on_bad_eval_prompt
     puts "Running smoke test..."
 
     route = Ai::Config.current.routes_for(:categorize).first   # Jev too: the generation answers through its judgement
@@ -398,6 +401,16 @@ namespace :evals do
     end
   end
 
+  # An EVAL_PROMPT that names no prompt is a broken setup, not the model's accuracy: stop before
+  # any sample.
+  def exit_on_bad_eval_prompt
+    Eval::GenerationClient.eval_prompt
+  rescue ArgumentError => e
+    puts "INFRASTRUCTURE FAILURE!"
+    puts e.message
+    exit 1
+  end
+
   # A run that measured an outage instead of the model (Eval::Outage) is no result: say so and fail.
   def exit_on_outage(eval_run)
     return unless eval_run.failed?
@@ -410,6 +423,7 @@ namespace :evals do
 
   desc "Run CI regression test"
   task ci_regression: %i[environment ai:installed_config] do
+    exit_on_bad_eval_prompt
     dataset_name = ENV["EVAL_DATASET"] || "categorization_golden_v1"
     model = ENV["EVAL_MODEL"] || "gpt-4.1-mini"
     threshold = (ENV["EVAL_THRESHOLD"] || "80").to_f
@@ -453,8 +467,6 @@ namespace :evals do
     puts "  Model: #{model}"
     puts "  Current Accuracy: #{current_accuracy}%"
 
-    exit_on_outage(result)
-
     if baseline_accuracy
       accuracy_diff = current_accuracy - baseline_accuracy
       puts "  Baseline Accuracy: #{baseline_accuracy}%"
@@ -463,7 +475,7 @@ namespace :evals do
 
     # Answers a dataset marks as never acceptable (a website for a private person, say) fail the
     # run whatever the accuracy. Printed after the results and before any verdict, so a run that
-    # also regressed still names them.
+    # also regressed or failed still names them.
     hard_failures = result.metrics["hard_failures"].to_i
     if hard_failures > 0
       puts
@@ -471,6 +483,9 @@ namespace :evals do
       puts "#{hard_failures} sample(s) answered where only null is acceptable: " \
            "#{Array(result.metrics["hard_failure_samples"]).join(", ")}"
     end
+
+    # After the figures above, so a failed run still shows them.
+    exit_on_outage(result)
 
     if baseline_accuracy && accuracy_diff < -5
       puts
@@ -674,6 +689,7 @@ namespace :evals do
 
     desc "Run experiment in Langfuse"
     task :run_experiment, [ :dataset_name, :model ] => %i[environment ai:installed_config] do |_t, args|
+      exit_on_bad_eval_prompt
       dataset_name = args[:dataset_name] || ENV["DATASET"]
       model = args[:model] || ENV["MODEL"] || "gpt-4.1"
       provider = ENV["PROVIDER"] || "openai"

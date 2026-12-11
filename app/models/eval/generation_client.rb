@@ -84,12 +84,19 @@ class Eval::GenerationClient
     Ai::Config.new(endpoints: [ @endpoint ], models: [ model ], routes: { feature => [ route ] })
   end
 
-  # The app/prompts folder the run measures: EVAL_PROMPT when set, to measure a candidate; else the
-  # installed route's, nil being the feature's default; else the variant for this kind of endpoint.
-  def prompt_for(feature)
-    if (name = ENV["EVAL_PROMPT"].presence)
-      raise ArgumentError, "EVAL_PROMPT names no prompt folder in app/prompts: #{name}" unless Ai::Prompt.exists?(name)
+  # The prompt folder EVAL_PROMPT names, to measure a candidate, or nil when it's unset. The eval
+  # tasks check it before a run starts.
+  def self.eval_prompt
+    name = ENV["EVAL_PROMPT"].presence or return
+    raise ArgumentError, "EVAL_PROMPT names no prompt folder in app/prompts: #{name}" unless Ai::Prompt.exists?(name)
 
+    name
+  end
+
+  # The app/prompts folder the run measures: EVAL_PROMPT when set; else the installed route's, nil
+  # being the feature's default; else the variant for this kind of endpoint.
+  def prompt_for(feature)
+    if (name = self.class.eval_prompt)
       return name
     end
 
