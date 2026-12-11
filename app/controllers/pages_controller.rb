@@ -905,15 +905,23 @@ class PagesController < ApplicationController
       selected_period = nil
       selected_totals = nil
 
+      # One grouped-by-month query covers every bar, rather than a totals
+      # query per month. Capped at today so an in-progress month (most
+      # commonly the current one) doesn't report its not-yet-arrived days.
+      chart_period = Period.custom(start_date: months.first, end_date: [ selected_month.end_of_month, Date.current ].min)
+      monthly = income_statement.monthly_income_expense_totals(period: chart_period, account_ids: account_ids)
+      currency = income_statement.family.currency
+
       bars = months.map do |month_start|
-        # Cap at today so an in-progress month (most commonly the current one)
-        # doesn't report totals for its not-yet-arrived days.
         end_date = [ month_start.end_of_month, Date.current ].min
-        period = Period.custom(start_date: month_start, end_date: end_date)
-        totals = income_statement.totals_for(period, account_ids: account_ids)
+        sums = monthly[month_start] || {}
+        totals = {
+          income_money: Money.new(sums[:income] || 0, currency),
+          expense_money: Money.new(sums[:expense] || 0, currency)
+        }
 
         if month_start == selected_month
-          selected_period = period
+          selected_period = Period.custom(start_date: month_start, end_date: end_date)
           selected_totals = totals
         end
 
@@ -926,8 +934,8 @@ class PagesController < ApplicationController
           # collide with its neighbours on a phone. The bar chart measures the
           # rendered labels and drops to this when they overlap.
           short_label: I18n.l(month_start, format: "%b"),
-          income: totals.income_money.amount.to_f.round(2),
-          expense: totals.expense_money.amount.to_f.round(2),
+          income: totals[:income_money].amount.to_f.round(2),
+          expense: totals[:expense_money].amount.to_f.round(2),
           highlighted: month_start == selected_month,
           partial: end_date < month_start.end_of_month
         }
@@ -937,9 +945,9 @@ class PagesController < ApplicationController
         bars: bars,
         period: selected_period,
         month: selected_month,
-        income: selected_totals.income_money,
-        expense: selected_totals.expense_money,
-        balance: selected_totals.income_money - selected_totals.expense_money,
+        income: selected_totals[:income_money],
+        expense: selected_totals[:expense_money],
+        balance: selected_totals[:income_money] - selected_totals[:expense_money],
         account_ids: account_ids
       }
     end
