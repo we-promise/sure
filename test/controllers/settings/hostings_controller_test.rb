@@ -929,6 +929,86 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an invalid browser push contact URI is rejected and preserved for correction" do
+    with_self_hosting do
+      Setting.web_push_vapid_subject = "mailto:ops@example.test"
+
+      [ "ops@example.test", "http://sure.example.test", "https://user:pass@sure.example.test" ].each do |invalid|
+        patch settings_hosting_url, params: { setting: {
+          web_push_vapid_subject: invalid,
+          web_push_vapid_subject_rendered: "mailto:ops@example.test"
+        } }
+
+        assert_response :unprocessable_entity
+        assert_equal I18n.t("settings.hostings.update.web_push_subject_invalid"), flash[:alert]
+        assert_select "input[name='setting[web_push_vapid_subject]'][value='#{invalid}']"
+        assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
+      end
+    end
+  end
+
+  test "bogus padding on a pasted public key is rejected" do
+    with_self_hosting do
+      key = WebPush.generate_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: "#{key.public_key}====",
+        web_push_vapid_private_key: key.private_key
+      } }
+
+      assert_response :unprocessable_entity
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "unrelated hosting updates do not acquire the web push advisory lock" do
+    with_self_hosting do
+      lock_sql = "SELECT pg_advisory_xact_lock(hashtext('sure:web-push-vapid-settings'))"
+      Setting.connection.expects(:select_value).with(lock_sql).never
+
+      patch settings_hosting_url, params: { setting: { twelve_data_api_key: "1234567890" } }
+
+      assert_response :redirect
+    end
+  end
+
+  test "generating push keys preserves a newly committed subject even when cache is stale" do
+    with_self_hosting do
+      Setting.web_push_vapid_subject = "mailto:stale@example.test"
+      Setting.unscoped.find_by!(var: "web_push_vapid_subject")
+        .update_columns(value: "mailto:db-fresh@example.test")
+      Setting.stubs(:web_push_vapid_subject).returns(nil)
+
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_response :redirect
+      assert_equal "mailto:db-fresh@example.test", Setting.unscoped.find_by!(var: "web_push_vapid_subject").value
+    end
+  end
+
+  test "web push form arms replacement confirmation only when keys are stored and hides submit when all env vars are set" do
+    with_self_hosting do
+      get settings_hosting_url
+      assert_select "form[data-controller='web-push-settings']", count: 0
+      assert_select "button[type='submit']", text: I18n.t("settings.hostings.web_push_settings.save_keys")
+
+      post generate_web_push_keys_settings_hosting_url
+      get settings_hosting_url
+      assert_select "form[data-controller='web-push-settings'][data-web-push-settings-confirm-value]"
+
+      ClimateControl.modify(
+        WEB_PUSH_VAPID_PUBLIC_KEY: "env-public",
+        WEB_PUSH_VAPID_PRIVATE_KEY: "env-private",
+        WEB_PUSH_VAPID_SUBJECT: "mailto:env@example.test"
+      ) do
+        get settings_hosting_url
+        assert_select "form[data-controller='web-push-settings']", count: 0
+        assert_select "button[type='submit']", text: I18n.t("settings.hostings.web_push_settings.save_keys"), count: 0
+      end
+    end
+  end
+
   test "can update settings when self hosting is enabled" do
     with_self_hosting do
       patch settings_hosting_url, params: { setting: { twelve_data_api_key: "1234567890" } }
