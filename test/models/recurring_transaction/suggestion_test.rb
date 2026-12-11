@@ -198,7 +198,8 @@ class RecurringTransaction::SuggestionTest < ActiveSupport::TestCase
     complete_answer(fill_suggestion)
 
     assert_includes requests.first.input, "#{Date.current.iso8601} 40.0 GYM MEMBERSHIP"
-    assert_includes requests.first.input, "AVAILABLE CATEGORIES: #{@family.categories.pluck(:name).join(", ")}"
+    expected_categories = @family.categories.order(:name).pluck(:name).join(", ")
+    assert_includes requests.first.input, "AVAILABLE CATEGORIES: #{expected_categories}"
     assert_not_includes requests.first.instructions, "A current configuration is provided"
   end
 

@@ -94,7 +94,7 @@ class RecurringTransaction::Suggestion < ApplicationRecord
     raise Error, "No charge history to analyze" if charges.empty?
 
     Ai::Generations::SuggestBillSetup.new(
-      charges:, categories: family.categories.pluck(:name), current_config: current_config(series), family:, user:
+      charges:, categories: family.categories.order(:name).pluck(:name), current_config: current_config(series), family:, user:
     )
   end
 
