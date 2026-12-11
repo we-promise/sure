@@ -287,26 +287,47 @@ class Provider::TwelveData < Provider
 
       Array(parsed["splits"]).filter_map do |row|
         numerator, denominator = split_terms(row["from_factor"], row["to_factor"])
-        next unless numerator
+        unless numerator
+          capture_discarded_split_row(row, symbol, "terms do not describe a split")
+          next
+        end
 
-        ex_date = Date.parse(row["date"].to_s)
-        next unless dates.cover?(ex_date)
+        begin
+          ex_date = Date.parse(row["date"].to_s)
+          next unless dates.cover?(ex_date)
 
-        Split.new(
-          symbol: symbol,
-          ex_date: ex_date,
-          numerator: numerator,
-          denominator: denominator,
-          exchange_operating_mic: exchange_operating_mic
-        )
-      rescue Date::Error
-        nil
+          Split.new(
+            symbol: symbol,
+            ex_date: ex_date,
+            numerator: numerator,
+            denominator: denominator,
+            exchange_operating_mic: exchange_operating_mic
+          )
+        rescue Date::Error
+          capture_discarded_split_row(row, symbol, "unreadable ex-date")
+          nil
+        end
       end.sort_by(&:ex_date)
     end
   end
 
   private
     attr_reader :api_key
+
+    # A split row the provider sent but this could not read is a partial
+    # response (AGENTS.md): the range stays marked checked for the next
+    # SPLIT_CHECK_INTERVAL, so without an entry here a dropped split is
+    # indistinguishable from a genuine no-splits answer.
+    def capture_discarded_split_row(row, symbol, reason)
+      DebugLogEntry.capture(
+        category: "security_split",
+        level: "warn",
+        message: "TwelveData split row discarded: #{reason}",
+        source: self.class.name,
+        provider_key: "twelve_data",
+        metadata: { symbol: symbol, from_factor: row["from_factor"], to_factor: row["to_factor"], date: row["date"] }.compact
+      )
+    end
 
     # TwelveData tags crypto symbols with `instrument_type: "Digital Currency"` and
     # `mic_code: "DIGITAL_CURRENCY"`, and returns an empty `currency` field for them.

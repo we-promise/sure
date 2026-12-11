@@ -345,6 +345,34 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2020, 9, 2) ], response.data.map(&:ex_date)
   end
 
+  test "fetch_security_splits logs a debug entry for rows it discards as unreadable" do
+    stub_splits(
+      "splits" => [
+        { "date" => "not a date", "from_factor" => 2, "to_factor" => 1 },
+        { "date" => "2020-09-01", "from_factor" => nil, "to_factor" => 1 },
+        { "date" => "2020-09-02", "from_factor" => 2, "to_factor" => 1 }
+      ]
+    )
+
+    response = nil
+    assert_difference "DebugLogEntry.count", 2 do
+      response = @provider.fetch_security_splits(
+        symbol: "AAPL", start_date: Date.new(2020, 1, 1), end_date: Date.new(2020, 12, 31)
+      )
+    end
+
+    assert_equal [ Date.new(2020, 9, 2) ], response.data.map(&:ex_date)
+    entries = DebugLogEntry.where(category: "security_split").order(:id).to_a
+    assert_equal 2, entries.size
+    assert_equal "warn", entries.first.level
+    assert_equal "twelve_data", entries.first.provider_key
+    assert_equal "Provider::TwelveData", entries.first.source
+    assert_match "unreadable ex-date", entries.first.message
+    assert_match "do not describe a split", entries.last.message
+    assert_equal "AAPL", entries.first.metadata["symbol"]
+    assert_equal "not a date", entries.first.metadata["date"]
+  end
+
   test "fetch_security_splits is empty for a security with no splits" do
     stub_splits("meta" => { "symbol" => "AAPL" }, "splits" => [])
 
