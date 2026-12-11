@@ -29,7 +29,8 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
   end
 
   test "a retirement after the end age leaves no years to plan, and the page says so" do
-    RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 60, retirement_date: Date.new(2045, 1, 1))
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 60, retirement_date: Date.new(2045, 1, 1))
+    plan.streams.create!(kind: "expense", name: "Living", annual_amount: 10_000, source: "manual")
 
     get retirement_plan_url
 
@@ -37,8 +38,29 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
     assert_select "[data-planner-needs='years']"
   end
 
+  # With nothing to spend in retirement every year would last, so the page
+  # shows no answer, and says spending is one of the things to check.
+  test "a plan with no retirement spending shows no answer" do
+    IncomeStatement.any_instance.stubs(:median_expense).returns(BigDecimal("0"))
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+
+    %w[traditional fire].each do |mode|
+      plan.update!(mode: mode)
+      get retirement_plan_url
+
+      assert_select "[data-planner-needs='years']", { text: /spending to fund in retirement/ }, mode
+      assert_select "[data-planner-outcome]", { count: 0 }, mode
+      assert_select "#retirement-planner-table", { count: 0 }, mode
+    end
+
+    plan.streams.create!(kind: "expense", name: "Living", annual_amount: 10_000, source: "manual")
+    get retirement_plan_url
+    assert_select "[data-planner-needs]", count: 0
+  end
+
   test "a traditional plan shows a row for every year to the end age, and whether the money lasts" do
-    RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+    plan.streams.create!(kind: "expense", name: "Living", annual_amount: 10_000, source: "manual")
 
     get retirement_plan_url
 
@@ -50,7 +72,8 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
   end
 
   test "the planner chart has an id, which the chart's tooltip selects it by" do
-    RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+    plan.streams.create!(kind: "expense", name: "Living", annual_amount: 10_000, source: "manual")
 
     get retirement_plan_url
 
@@ -72,9 +95,13 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
     assert_select "#retirement-planner-table tbody tr.bg-warning\\/10[data-year='#{depletion}']"
   end
 
+  # 1,000,000 covers 10,000 a year to the end age many times over, so the
+  # plan can retire this year.
   test "a FIRE plan shows the earliest year on expected returns" do
     IncomeStatement.any_instance.stubs(:median_expense).returns(BigDecimal("0"))
-    RetirementPlan.create!(user: @user, birth_year: 1980, mode: "fire")
+    RetirementPlan.any_instance.stubs(:funding_total).returns(BigDecimal("1000000"))
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, mode: "fire")
+    plan.streams.create!(kind: "expense", name: "Living", annual_amount: 10_000, source: "manual")
 
     get retirement_plan_url
 
