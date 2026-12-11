@@ -260,6 +260,17 @@ class Assistant::Function::GetBillsTest < ActiveSupport::TestCase
     assert_nil call_tool("due_within_days" => 30)[:error]
   end
 
+  test "a bill made from a transfer fee does not name an account the user cannot open" do
+    series = create_series_from_transfer_fee_to_hidden_account
+
+    member = Assistant::Function::GetBills.new(users(:family_member)).call({})
+    admin = Assistant::Function::GetBills.new(@user).call({})
+
+    assert_equal "Transfer fee — Transfer to another account", member[:bills].find { |bill| bill[:id] == series.id }[:name]
+    assert_not_includes member.to_json, "Hidden Savings"
+    assert_equal "Transfer fee — Transfer to Hidden Savings", admin[:bills].find { |bill| bill[:id] == series.id }[:name]
+  end
+
   private
 
     def call_tool(params = {})

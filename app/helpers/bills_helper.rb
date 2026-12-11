@@ -98,11 +98,11 @@ module BillsHelper
   # surfaced the bill quietly widened what it would match without saying so.
   def bills_matcher_hints(series)
     {
-      aliases: Array(series.matcher_hints["name_aliases"]).compact_blank,
+      aliases: Array(series.matcher_hints["name_aliases"]).compact_blank.map { |name| series.name_as_read(name) },
       learned_pct: series.learned_amount_tolerance_pct.to_f,
       reference: series.matcher_hints["bank_reference"].presence,
       reference_only: series.matcher_hints["bank_reference"].present? && series.matcher_hints["reference_only"] == true,
-      detected_name: series.merchant_id.blank? ? series.matcher_hints["detected_name"].presence : nil
+      detected_name: series.merchant_id.blank? ? series.name_as_read(series.matcher_hints["detected_name"].presence) : nil
     }
   end
 
