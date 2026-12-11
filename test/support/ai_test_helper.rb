@@ -37,7 +37,8 @@ module AiTestHelper
       gpu = endpoint.(:gpu, base_url: "http://gpu.local:8080/v1", location: :local)
       embed = endpoint.(:embed, base_url: "http://embed.local:8081/v1", location: :local)
       jev = Ai::Config::Endpoint.new(name: :jev, protocol: :jev, preset: :jev, base_url: "https://api.typesafe.ai", api_key: "test-key")
-      agent = endpoint.(:agent, base_url: "https://agent.example.test/v1", agent: true, agent_settings: { allowed_emails: [] })
+      agent = endpoint.(:agent, base_url: "https://agent.example.test/v1/chat/completions", agent: true, timeout_seconds: 600,
+                                  agent_settings: { allowed_emails: [], agent_id: "main" })
 
       models = [
         Ai::Config::Model.new(endpoint: openai, name: "gpt-4.1-mini", capabilities: LLM_CAPABILITIES),

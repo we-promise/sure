@@ -1,7 +1,7 @@
 # What the RubyLLM transports share: one RubyLLM context per endpoint, errors mapped onto
 # Ai::Error, the probe calls and chat turns. Only RubyLLM's public API is used (context, chat,
-# generate, the persisted chat, the with_* setters, Tool), so an upgrade can't break Sure through
-# a private method.
+# generate, the persisted chat, the with_* setters, Tool), and Ai::RubyLlmInternals, so an upgrade
+# can't break Sure through a private method unnoticed.
 module Ai::Transport::RubyLlmAdapter
   OPENROUTER_APP_NAME = "Sure".freeze
   OPENROUTER_APP_URL = "https://sure.am".freeze
@@ -35,6 +35,18 @@ module Ai::Transport::RubyLlmAdapter
   KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
   CHAT_PROVIDER_LOCK = Mutex.new
 
+  # An external assistant brings its own tools, so the calls Sure's tools made in earlier turns,
+  # and their results, stay out of what it's sent (a chat can move to it from the built-in one);
+  # text written beside the calls stays.
+  def self.for_agent_session(messages)
+    messages.filter_map do |message|
+      next if message.role == :tool
+      next message unless message.tool_call?
+
+      RubyLLM::Message.new(role: :assistant, content: message.content, model: message.model, provider: message.provider) if message.content.present?
+    end
+  end
+
   private
     def run_probe(model, check, timeout:)
       case check
@@ -64,6 +76,9 @@ module Ai::Transport::RubyLlmAdapter
       @ruby_llm_contexts ||= {}
       @ruby_llm_contexts[timeout] ||= RubyLLM.context do |config|
         config.request_timeout = timeout
+        # RubyLLM resumes a persisted chat's run elsewhere once it goes this long without progress,
+        # so it outlasts a request waiting the whole timeout for its first byte, plus a claim's lease.
+        config.max_run_time = [ config.max_run_time, timeout + 60 ].max
         config.max_retries = 0
         config.http_proxy = Ai::Transport::Http.proxy_or_warn(ruby_llm_api_base)
         config.ssl = Ai::Transport::Http.faraday_ssl_options
@@ -231,10 +246,14 @@ module Ai::Transport::RubyLlmAdapter
       slug = :"sure_#{endpoint.name.parameterize(separator: "_")}"
       # A class per slug: registering sets the class's slug, which names the `<slug>_protocol`
       # setting it reads and the endpoint RubyLLM records on each message.
-      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols ]) do
+      agent = endpoint.agent?
+      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols, agent ]) do
         base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
         protocols = chat_protocols
-        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }
+        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }.tap do |provider_class|
+          # On every request: RubyLLM re-reads the chat as it claims it, and queued messages join.
+          Ai::RubyLlmInternals.filter_sent_messages(provider_class) { |messages, _slug| Ai::Transport::RubyLlmAdapter.for_agent_session(messages) } if agent
+        end
       end
       CHAT_PROVIDER_LOCK.synchronize do
         RubyLLM::Provider.register(slug, provider) unless RubyLLM::Provider.providers[slug] == provider

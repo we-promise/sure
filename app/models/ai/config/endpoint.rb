@@ -4,7 +4,7 @@
 #
 # - vector_store: the endpoint offers OpenAI-style vector stores, which the `embed` route uses.
 # - agent: the endpoint is an external assistant, which serves only `chat`, for families whose
-#   chat mode is external. agent_settings holds its allowed emails, agent id and session key.
+#   chat mode is external. agent_settings holds its allowed emails and agent id.
 # - json_mode: how chat completions ask for JSON. A route entry can override it. The Responses
 #   API and Anthropic always send the schema.
 # - parallel_requests: how many requests one call may have in flight. Only the Jev transport

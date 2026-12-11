@@ -2,6 +2,7 @@
 
 class Api::V1::BaseController < ApplicationController
   include Doorkeeper::Rails::Helpers
+  include AiFeatureGuard
   include ApiUsageTracking
 
   InvalidFilterError = Class.new(StandardError)
@@ -491,10 +492,10 @@ class Api::V1::BaseController < ApplicationController
       Current.session.active_impersonator_session = nil
     end
 
-    # Check if AI features are enabled for the current user
-    def require_ai_enabled
-      unless current_resource_owner&.ai_enabled?
-        render_json({ error: "feature_disabled", message: "AI features are not enabled for this user" }, status: :forbidden)
-      end
+    # AiFeatureGuard's user and refusal, in the API's error format.
+    def ai_requester = current_resource_owner
+
+    def refuse_ai(availability)
+      render_json({ error: "feature_disabled", message: availability.message_for(current_resource_owner) }, status: :forbidden)
     end
 end

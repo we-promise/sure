@@ -7,6 +7,7 @@ class AiNestedCallTest < ActiveSupport::TestCase
 
   CHAT_URL = "http://gpu.local:8080/v1/chat/completions".freeze
   EMBED_URL = "http://gpu.local:8080/v1/embeddings".freeze
+  AGENT_URL = "https://agent.example.test/v1/chat/completions".freeze
 
   # Searches by embedding the query, as Pgvector does.
   class EmbeddingAdapter
@@ -99,8 +100,7 @@ class AiNestedCallTest < ActiveSupport::TestCase
     @user.family.update!(assistant_type: "external")
 
     assert_equal "agent", Ai.plan(:chat, family: @user.family, user: @user).route.endpoint.name
-    assert_nil Ai::Sequencer.chat_endpoint(@user)
-    assert Ai::Sequencer.external_chat?(@user)
+    assert_nil Ai::Sequencer.gate_for(agent)
     assert_empty Ai::Sequencer.local_endpoints
   end
 
@@ -109,31 +109,31 @@ class AiNestedCallTest < ActiveSupport::TestCase
     gpu = AiTestHelper.test_config.endpoint(:gpu)
     ChatReservation.new([ gpu ], lanes: %i[background], user: @user).hold!
     @user.family.update!(assistant_type: "external")
-    Assistant::External.stubs(configured?: true, allowed_user?: true)
     refused = nil
-    client = Object.new
-    client.define_singleton_method(:chat) do |**, &answer|
+    stub_request(:post, AGENT_URL).to_return do
       refused = %i[gpu embed].map do |name|
         Ai::Sequencer.gate_for(AiTestHelper.test_config.endpoint(name)).hold(:background) { :ran }
       rescue Ai::Error::Busy
         :refused
       end
-      answer.call("Hello")
-      nil
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: sse({ content: "Hello" }) }
     end
-    Assistant::External.any_instance.stubs(:build_client).returns(client)
 
     ChatResponseJob.perform_now(@chat)
 
     assert_equal %i[refused refused], refused
-    assert_equal "Hello", @chat.messages.last.content
+    assert_equal "Hello", @chat.messages.reload.last.content
     assert_equal :ran, Ai::Sequencer.gate_for(gpu).hold(:background) { :ran }, "the turn is over, and the message ended the hold"
   end
 
   test "background requests start again after an external assistant's turn fails" do
     use_ai_routes
-    assert_raises(RuntimeError) { Ai::Sequencer.external_chat(@user) { raise "boom" } }
+    @user.family.update!(assistant_type: "external")
+    stub_request(:post, AGENT_URL).to_return(status: 500, body: "{}")
 
+    ChatResponseJob.perform_now(@chat)
+
+    assert @chat.reload.reply_error.present?
     assert_equal :ran, Ai::Sequencer.gate_for(AiTestHelper.test_config.endpoint(:gpu)).hold(:background) { :ran }
   end
 

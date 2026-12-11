@@ -275,27 +275,36 @@ class InsightsHelperTest < ActionView::TestCase
   end
 
   test "dig in is unavailable when the family's assistant is MCP-only" do
+    use_ai_routes
     insight = build_insight("idle_cash")
-    Assistant.expects(:builtin_provider).never
-    insight.family.stubs(:assistant_enabled?).returns(false)
+    insight.family.update!(assistant_type: "mcp_only")
 
     assert_not insight_dig_in_available?(insight)
   end
 
   test "dig in is available through a configured external assistant without an LLM provider" do
+    use_ai_routes(chat: %w[agent/openclaw/main])
     insight = build_insight("idle_cash")
-    Assistant.expects(:builtin_provider).never
-    insight.family.stubs(:effective_assistant_type).returns("external")
-    Assistant::External.stubs(:configured?).returns(true)
+    insight.family.update!(assistant_type: "external")
+
+    assert insight_dig_in_available?(insight)
+  end
+
+  test "dig in is available when the external assistant serves only some of the family" do
+    insight = build_insight("idle_cash")
+    insight.family.update!(assistant_type: "external")
+    agent = Ai::Config::Endpoint.new(name: :agent, protocol: :compatible, agent: true,
+                                     agent_settings: { allowed_emails: [ insight.family.users.first.email ] })
+    model = Ai::Config::Model.new(endpoint: agent, name: "openclaw/main")
+    Ai::Config.override = Ai::Config.new(endpoints: [ agent ], models: [ model ], routes: { chat: [ Ai::Route.new(feature: :chat, model:) ] })
 
     assert insight_dig_in_available?(insight)
   end
 
   test "dig in is unavailable when the external assistant is not configured" do
+    use_ai_routes(chat: %w[openai/gpt-4.1-mini])
     insight = build_insight("idle_cash")
-    Assistant.expects(:builtin_provider).never
-    insight.family.stubs(:effective_assistant_type).returns("external")
-    Assistant::External.stubs(:configured?).returns(false)
+    insight.family.update!(assistant_type: "external")
 
     assert_not insight_dig_in_available?(insight)
   end

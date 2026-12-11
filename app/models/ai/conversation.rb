@@ -9,6 +9,11 @@
 # - what the person sees: streamed text at most every BROADCAST_INTERVAL, and `reply_error` when
 #   the turn fails or ends without an answer.
 #
+# An external assistant (an agent endpoint, OpenClaw) answers with its own prompt and tools, which
+# reach Sure through MCP, so its turn gets neither. Its first turn on a new session can take
+# minutes on a local model, so its deadline is at least the endpoint's timeout. While it answers,
+# no new background request starts on the local hosts, which may serve its models.
+#
 # Runs in ChatResponseJob, on the chat lane.
 class Ai::Conversation
   BROADCAST_INTERVAL = 0.1
@@ -41,14 +46,15 @@ class Ai::Conversation
     @asked_at = Time.current
     plan = Ai.plan(:chat, family: user.family, user:)
     return fail_turn(:unavailable) unless plan
-    return Assistant::External.for_chat(chat).respond if plan.route.agent?
 
-    # The message has been sent, so the typing hold that kept the model host free ends.
-    ChatReservation.release(plan.routes.map(&:endpoint), user:)
-    Usage.capture("ai_assistant_served_daily")
-    config = Assistant.config_for(chat)
-    tools = Ai::Conversation::SureTool.wrap(config[:functions].map { _1.new(user) })
-    response = within_deadline { answer(plan, instructions: config[:instructions], tools:) }
+    agent = plan.route.agent?
+    response = holding_background_off(agent) do
+      # The message has been sent, so the typing hold ends: on the model's host, or for an external
+      # assistant on every local host, once its own hold keeps background work off them.
+      ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
+      Usage.capture("ai_assistant_served_daily")
+      within_deadline(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
+    end
     check_answer(response)
     response
   rescue Ai::Error::Cancelled
@@ -63,6 +69,31 @@ class Ai::Conversation
 
   private
     def user = chat.user
+
+    # An external assistant brings its own.
+    def prompt_and_tools(agent)
+      return { instructions: nil, tools: [] } if agent
+
+      config = Assistant.config_for(chat)
+      { instructions: config[:instructions], tools: Ai::Conversation::SureTool.wrap(config[:functions].map { _1.new(user) }) }
+    end
+
+    def turn_seconds(plan)
+      seconds = Ai::LegacyEnvConfig.chat_turn_seconds
+      plan.route.agent? ? [ seconds, plan.route.endpoint.timeout_seconds ].max : seconds
+    end
+
+    # An external assistant's turn holds no place at a gate, so a tool it calls in Sure never waits
+    # for it.
+    def holding_background_off(agent)
+      return yield unless agent
+
+      gates = Ai::Sequencer.local_endpoints.filter_map { Ai::Sequencer.gate_for(_1) }.uniq
+      gates.each(&:hold_off_background)
+      yield
+    ensure
+      gates&.each(&:let_background_in)
+    end
 
     # Routes marked down are tried last, and only when every route is: someone is waiting. The next
     # route is tried only while nothing has happened yet: no text shown and no tool run, which
@@ -112,8 +143,7 @@ class Ai::Conversation
     # turn still holds it, so a message sent once it lets go isn't blocked by a late error. The
     # deadline is per run, a claim on the chat: when it cancels a turn while messages wait in the
     # queue, RubyLLM answers them in a new run, which gets a deadline of its own.
-    def within_deadline
-      seconds = Ai::LegacyEnvConfig.chat_turn_seconds
+    def within_deadline(seconds)
       timed_out = I18n.t("chat.errors.timed_out")
       run = nil
       started_at = monotonic_now

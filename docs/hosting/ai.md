@@ -384,9 +384,6 @@ ASSISTANT_MAX_TOOL_CALL_ITERATIONS=2
 #     + tool execution
 # Here (1 + 2) * 180 = 540s of model time, plus headroom, so 720.
 AI_RESPONSE_TIMEOUT=720
-
-# Optional: enable debug logging in the AI chat
-AI_DEBUG_MODE=true 
 ```
 
 **Important:** When using Ollama or any custom provider:
@@ -428,7 +425,6 @@ services:
       - OPENAI_MODEL=llama3.1:13b
       - LLM_CONTEXT_WINDOW=8192
       - OPENAI_REQUEST_TIMEOUT=180
-      - AI_DEBUG_MODE=true # Optional: enable debug logging in the AI chat
     depends_on:
       - ollama
   
@@ -571,11 +567,12 @@ ASSISTANT_TYPE=external                          # Global override (or set per-f
 EXTERNAL_ASSISTANT_URL=https://your-agent/v1/chat/completions
 EXTERNAL_ASSISTANT_TOKEN=your-api-token
 EXTERNAL_ASSISTANT_AGENT_ID=main                 # Optional, defaults to "main"
-EXTERNAL_ASSISTANT_SESSION_KEY=agent:main:main   # Optional, for session persistence
 EXTERNAL_ASSISTANT_ALLOWED_EMAILS=user@example.com  # Optional, comma-separated allowlist
 ```
 
 When environment variables are set, the corresponding UI fields are disabled (env takes precedence).
+
+Each Sure chat is its own session on the agent (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits at least 15 minutes, or `AI_RESPONSE_TIMEOUT` if that is longer. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
 
 ### MCP Callback Endpoint
 
@@ -758,16 +755,22 @@ Or configure the assistant via the Settings UI after startup (MCP env vars are s
 
 ## Assistant Architecture
 
-This section is for contributors who want to understand or extend chat.
+This section is for contributors. Chat runs on RubyLLM's persisted chat (`acts_as_chat`, `acts_as_message`); Sure decides what each turn runs on and when it stops.
 
-### How a chat is answered
+### One turn
 
-A chat is RubyLLM's persisted chat: `Chat` is `acts_as_chat` and `Message` is `acts_as_message`, with one message per role (`user`, `assistant`, `tool`). RubyLLM keeps the run's claim on the chat, runs the tools and resumes an unfinished round.
+1. `Chat#ask_assistant_later` saves the person's message, or queues it while a reply runs, and enqueues `ChatResponseJob`.
+2. The job runs `Ai::Conversation#respond` on the chat lane. It asks the router for the chat route (`Ai.plan(:chat, ...)`), then runs one turn through the route's transport (`converse`), failing over to the next route only before the first chunk.
+3. RubyLLM runs the turn: the claim on the chat, the tool calls, a Stop (`Chat#stop!`), and resuming an unfinished round after a worker dies (`ChatResumeJob`).
+4. A failure, a Stop or the deadline leaves `chats.reply_error`, which the chat shows with Retry.
 
-- `Chat#ask_assistant_later(content)` saves the person's message, or queues it while a reply runs, and enqueues `ChatResponseJob`.
-- `ChatResponseJob` runs `Ai::Conversation.new(chat).respond`. It picks the route (`Ai.plan(:chat, ...)`), and answers through the route's transport (`converse`), with failover only before the first chunk.
-- A failure becomes the chat's `reply_error`, shown with Retry (`Chat#retry!`). `ChatResumeJob` answers chats whose worker died and messages whose job never ran.
-- When the route is an external assistant, `Assistant::External` answers instead (see [External AI Assistant](#external-ai-assistant)).
+The family's assistant type picks the route:
+
+- **builtin:** the configured LLM, with Sure's system prompt and its functions as tools (`Ai::Conversation::SureTool`).
+- **external:** the agent endpoint built from the `EXTERNAL_ASSISTANT_*` settings. It runs its own prompt and tools and reaches Sure through `/mcp`, so the turn sends neither. Each chat is its own session on the agent.
+- **mcp_only:** no in-app chat (`Ai::Consent` denies it); MCP is unaffected.
+
+Every chat entry point declares `requires_ai :chat`, so the pages, the API and the router give the same answer.
 
 ### Function Registry
 
@@ -778,17 +781,21 @@ it drifts). Passing a user matters: preview tools
 features enabled.
 
 These functions are:
-- Used by builtin assistants for LLM function calling
+- Used by the builtin assistant as tools
 - Exposed via the MCP endpoint for external agents
 - Defined in `app/models/assistant/function/`
 
 ### Tool rounds
 
-Facts that matter when adding a function:
-
-- The cap counts **rounds** (model round-trips), not individual calls; parallel calls in one round count once. Default 8, override with `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`.
-- After the last round the model is asked once more **without tools**, so it answers in text with whatever it gathered.
-- Tool failures don't raise out of the turn. `Assistant::FunctionToolCaller` returns `{error:, hint:}` results, and the system prompt tells the model to follow the hint and retry exactly once. Functions should return `{ error: "...", message: "..." }`-shaped soft failures for expected problems (unknown ids, invalid dates) rather than raising.
+- The cap counts **rounds** (model round-trips), not individual calls;
+  parallel calls in one round count once. Default 8, override with
+  `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`. After the last round the model
+  answers once more without tools, so the chat gets an answer.
+- Tool failures do not raise out of the turn. `Assistant::FunctionToolCaller`
+  returns `{error:, hint:}` results, and the system prompt tells the model to
+  follow the hint and retry exactly once. Functions should return
+  `{ error: "...", message: "..." }`-shaped soft failures for expected
+  problems (unknown ids, invalid dates) rather than raising.
 
 ### System prompt structure
 
@@ -802,9 +809,7 @@ configured context window is below 4096 tokens.
 A family admin can replace the static half from **Settings → AI Prompts**
 without a redeploy; see [Custom System Prompts](#custom-system-prompts).
 
-### Integration Points
-
-#### Pipelock Integration
+### Pipelock Integration
 
 For external assistants, Pipelock can scan traffic:
 - **Outbound:** Sure -> agent (via `HTTPS_PROXY`)

@@ -78,6 +78,8 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       field.fill_in with: "1000"
       select I18n.t("loans.tabs.extra_repayments.frequencies.weekly"), from: I18n.t("loans.tabs.extra_repayments.frequency_label")
       click_button I18n.t("loans.tabs.extra_repayments.apply")
+      # Clear comes only with the applied page; the fields already read as entered before it.
+      assert_link I18n.t("loans.tabs.extra_repayments.clear")
       assert_field I18n.t("loans.tabs.extra_repayments.frequency_label"), with: "weekly"
 
       # With an amount entered, Clear joins Apply as a right-aligned pair:

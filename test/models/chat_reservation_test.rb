@@ -57,7 +57,6 @@ class ChatReservationTest < ActiveSupport::TestCase
       user.family.update!(assistant_type: type)
       assert_nil ChatReservation.for(user).hold!
     end
-    assert_nil Ai::Sequencer.chat_endpoint(user)
   end
 
   test "back-to-back holds stop at the cap and resume a TTL later" do

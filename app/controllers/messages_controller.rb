@@ -1,8 +1,8 @@
 class MessagesController < ApplicationController
-  include RequiresAiConsent
+  include AiFeatureGuard
 
   before_action :set_chat
-  before_action :guard_ai_enabled, only: :create
+  requires_ai :chat, only: :create
 
   # The route chooses the model, so a form's `ai_model` is ignored.
   def create
@@ -22,9 +22,5 @@ class MessagesController < ApplicationController
 
     def message_params
       params.require(:message).permit(:content)
-    end
-
-    def guard_ai_enabled
-      redirect_unless_ai_enabled(chat_path(@chat))
     end
 end

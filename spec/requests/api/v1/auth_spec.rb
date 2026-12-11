@@ -548,7 +548,7 @@ RSpec.describe 'API V1 Auth', type: :request do
     end
   end
 
-  path '/api/v1/auth/enable_ai' do
+  path '/api/v1/auth/enable_ai', with_ai: true do
     patch 'Enable AI features for the authenticated user' do
       tags 'Auth'
       consumes 'application/json'

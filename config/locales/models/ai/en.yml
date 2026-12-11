@@ -2,6 +2,9 @@
 en:
   ai:
     availability:
+      assistant_off:
+        admin: "%{feature} is off: this household's assistant is set to None in app. Change it in Settings → Self-Hosting."
+        member: "%{feature} is off: this household uses its own agent through MCP instead."
       capability_missing:
         admin: "%{feature} is unavailable: none of the configured AI models can do it. Check the models in Settings → Self-Hosting."
         member: "%{feature} is unavailable: none of the configured AI models can do it."

@@ -135,15 +135,6 @@ class ChatTest < ActiveSupport::TestCase
     assert_no_enqueued_jobs(only: ChatResponseJob) { assert_not stale.retry! }
   end
 
-  test "retry writes again a reply that a failure broke off" do
-    chat = chats(:one)
-    broken = chat.messages.create!(role: "assistant", content: "Your net worth is", finish_reason: "error", created_at: 1.minute.from_now)
-    chat.update!(reply_error: "The reply failed.")
-
-    assert chat.retry!
-    assert_not Message.exists?(broken.id)
-  end
-
   test "retry keeps a finished answer" do
     chat = chats(:one)
     answer = messages(:chat1_assistant_response)

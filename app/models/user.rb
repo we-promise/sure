@@ -263,25 +263,9 @@ class User < ApplicationRecord
     show_ai_sidebar
   end
 
+  # Whether chat can answer this person once their AI switch is on: the router's answer.
   def ai_available?
-    effective_type = family&.effective_assistant_type || "builtin"
-    return false if effective_type == "mcp_only"
-    return true unless Rails.application.config.app_mode.self_hosted?
-
-    case effective_type
-    when "external"
-      Assistant::External.available_for?(self)
-    else
-      openai_configured? || anthropic_configured?
-    end
-  end
-
-  def openai_configured?
-    Provider::Openai.configured?
-  end
-
-  def anthropic_configured?
-    Provider::Anthropic.configured?
+    Ai.availability(:chat, family:, user: self).offered?
   end
 
   def ai_enabled?

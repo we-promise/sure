@@ -138,6 +138,7 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "creating account from guest invitation assigns guest role and intro layout" do
+    use_ai_routes
     invitation = invitations(:one)
     invitation.update!(role: "guest", email: "guest-signup@example.com")
 

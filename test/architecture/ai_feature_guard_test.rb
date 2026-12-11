@@ -7,22 +7,19 @@ class AiFeatureGuardTest < ActiveSupport::TestCase
   AI_ACTIONS = {
     "Bills::SmartConfigurationsController#create" => :bill_setup,
     "RecurringTransactions::SmartFillsController#create" => :bill_setup,
-    "FamilyMerchantsController#enhance" => :enhance_merchants
+    "FamilyMerchantsController#enhance" => :enhance_merchants,
+    "ChatsController#create" => :chat,
+    "MessagesController#create" => :chat,
+    "Chats::ResponsesController#create" => :chat,
+    "ChatReservationsController#create" => :chat,
+    "Bills::AiReviewsController#create" => :chat,
+    "Api::V1::ChatsController#create" => :chat,
+    "Api::V1::MessagesController#create" => :chat,
+    "Api::V1::MessagesController#retry" => :chat
   }.freeze
 
-  # Chat's entry points keep chat's own checks, not `requires_ai :chat`. The list may only shrink.
-  CHAT_ALLOWLIST = %w[
-    ChatsController#create
-    ChatsController#retry
-    MessagesController#create
-    ChatReservationsController#create
-    Api::V1::ChatsController#create
-    Api::V1::MessagesController#create
-    Bills::AiReviewsController#create
-  ].freeze
-
   # What a controller has to mention to start an AI feature. A new one needs its action above.
-  AI_STARTERS = /ProviderMerchant::Enhancer\.enhance_later|Ai::GenerationRun\.enqueue/
+  AI_STARTERS = /ProviderMerchant::Enhancer\.enhance_later|Ai::GenerationRun\.enqueue|chats\.start!|ask_assistant_later|\.retry!|ChatReservation\.for/
 
   AI_ACTIONS.each do |action, feature|
     test "#{action} requires #{feature}" do
@@ -42,14 +39,6 @@ class AiFeatureGuardTest < ActiveSupport::TestCase
     starters.each do |path|
       name = path.delete_prefix(Rails.root.join("app/controllers/").to_s).delete_suffix(".rb")
       assert_includes listed, name, "#{name} starts an AI feature; add its action to AI_ACTIONS and declare requires_ai"
-    end
-  end
-
-  test "chat's allowlisted controllers exist and don't use requires_ai yet" do
-    CHAT_ALLOWLIST.each do |action|
-      klass = action.split("#").first.constantize
-      assert_not klass.include?(AiFeatureGuard) && klass.ai_requirements.key?(:chat),
-                 "#{action} declares requires_ai :chat; remove it from CHAT_ALLOWLIST"
     end
   end
 

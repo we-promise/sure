@@ -3,8 +3,6 @@
 class Chats::QueuedMessagesController < ApplicationController
   include RendersWithdrawnMessages
 
-  include RequiresAiConsent
-
   before_action :set_chat
 
   def destroy
