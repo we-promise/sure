@@ -350,7 +350,7 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
   # that is almost right.
   WRONG_SHAPES = {
     uuid: [ [ "x" ], { "a" => "b" }, false, "", "not-a-uuid" ],
-    number: [ [ 1 ], false, "12abc", "1_000", 12345678901234.1234, "1e-99999999999999999999", "1e-1000000000" ],
+    number: [ [ 1 ], false, "12abc", "1_000", "1e-99999999999999999999", "1e-1000000000" ],
     date: [ "2024-13-45", "2024-1-5", 20240120, [ "2024-01-20" ], false ],
     tag_ids: [ "x", { "a" => "b" }, [ "not-a-uuid" ], [ 5 ] ]
   }.freeze
@@ -396,6 +396,53 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal 10, transfer.outflow_transaction.entry.amount
     assert_equal(-5, transfer.inflow_transaction.entry.amount)
     assert_equal 0.25, transfer.derived_source_fee_amount
+  end
+
+  # Ruby's JSON parser would read these as Floats, which keep about 15
+  # significant digits, so the body is written out by hand.
+  test "create books a JSON number exactly as it was written" do
+    body = %({"transfer": {"from_account_id": "#{@account.id}", "to_account_id": "#{@destination_account.id}", "amount": 10000000000000.0001, "source_fee_amount": 0.0001, "date": "2024-01-20"}})
+
+    post api_v1_transfers_url, params: body, headers: api_headers(write_api_key).merge("Content-Type" => "application/json")
+
+    assert_response :created
+    transfer = Transfer.find(JSON.parse(response.body)["id"])
+    assert_equal BigDecimal("10000000000000.0001"), transfer.outflow_transaction.entry.amount
+    assert_equal BigDecimal("0.0001"), transfer.derived_source_fee_amount
+  end
+
+  test "create refuses a JSON number with more decimal places than are stored" do
+    body = %({"transfer": {"from_account_id": "#{@account.id}", "to_account_id": "#{@destination_account.id}", "amount": 10000000000000.00001}})
+
+    assert_no_difference "Transfer.count" do
+      post api_v1_transfers_url, params: body, headers: api_headers(write_api_key).merge("Content-Type" => "application/json")
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes JSON.parse(response.body)["message"], "amount can have at most 4 decimal places"
+  end
+
+  test "create lets two source accounts use the same idempotency_key into one destination" do
+    key = SecureRandom.uuid
+    other_source = @family.accounts.create!(name: "Second source", accountable: Depository.new, balance: 0, currency: "USD")
+
+    post_transfer(idempotency_key: key)
+    assert_response :created
+
+    assert_difference "Transfer.count", 1 do
+      post_transfer(idempotency_key: key, from_account_id: other_source.id)
+    end
+    assert_response :created
+  end
+
+  test "create answers a reused key with 409 even when the amount could not be converted" do
+    key = SecureRandom.uuid
+    post_transfer(idempotency_key: key, to_account_id: euro_account.id, amount: "100", exchange_rate: "0.9")
+    assert_response :created
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+    assert_transfer_rejected(status: :conflict, idempotency_key: key, to_account_id: euro_account.id, amount: "99")
+    assert_equal "idempotency_key_conflict", JSON.parse(response.body)["error"]
   end
 
   test "create replays a keyed request that left the date out even on a later day" do

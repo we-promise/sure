@@ -143,7 +143,7 @@ RSpec.describe 'API V1 Transfers', type: :request do
                   'numeric strings, the date as `YYYY-MM-DD`. A value of the wrong type, such as an array or a boolean, ' \
                   'is rejected with a 422 instead of being ignored; null means the field was not sent (so does an empty string ' \
                   'for an amount, a rate or the date, but not for an id or the idempotency_key). ' \
-                  'A number with more than 15 digits has to be sent as a string, because a JSON number cannot carry it exactly.'
+                  'JSON numbers are read exactly as written, without rounding.'
       parameter name: :body, in: :body, required: true, schema: {
         type: :object,
         properties: {

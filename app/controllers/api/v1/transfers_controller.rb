@@ -3,6 +3,7 @@
 class Api::V1::TransfersController < Api::V1::BaseController
   include Pagy::Backend
   include Api::V1::TransferDecisionScoping
+  include Api::V1::ExactJsonParams
 
   # entries.amount is numeric(19, 4): at most 15 digits before the point.
   MAX_AMOUNT = BigDecimal("999999999999999.9999")
@@ -100,7 +101,7 @@ class Api::V1::TransfersController < Api::V1::BaseController
     # else that is not an object, an empty array included, is the wrong type.
     def transfer_params
       @transfer_params ||= begin
-        transfer = params[:transfer]
+        transfer = exact_json_param(:transfer)
         raise ActionController::ParameterMissing, :transfer if omitted?(transfer) || (transfer.is_a?(ActionController::Parameters) && transfer.empty?)
         raise InvalidParam, "transfer must be an object" unless transfer.is_a?(ActionController::Parameters)
 
@@ -124,8 +125,6 @@ class Api::V1::TransfersController < Api::V1::BaseController
         return nil
       end
 
-      raise InvalidParam, "#{key} has more digits than a JSON number can carry; send it as a string" if rounded_float?(raw)
-
       text = raw.to_s.strip
       value = parse_decimal(text) if (raw.is_a?(String) || raw.is_a?(Numeric)) && text.match?(NUMBER_FORMAT)
       raise InvalidParam, "#{key} must be a number" unless value
@@ -135,12 +134,6 @@ class Api::V1::TransfersController < Api::V1::BaseController
       raise InvalidParam, "#{key} must be at least #{minimum}" if minimum && value < minimum
 
       value
-    end
-
-    # A JSON number is read as a Float, which holds about 15 digits exactly.
-    # A longer one has already been rounded by the time it gets here.
-    def rounded_float?(raw)
-      raw.is_a?(Float) && raw.to_s.sub(/e.*/i, "").delete("-.").sub(/\A0+/, "").length > 15
     end
 
     # nil when the date was left out: Transfer::Creator then uses today for a
