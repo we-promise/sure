@@ -1,6 +1,8 @@
 class Assistant::Function::UpdateBill < Assistant::Function
   include Assistant::Function::BillsSupport
 
+  annotate :destructive, idempotent: true
+
   # UI-parity only: exactly the fields the edit dialog exposes. No income or
   # transfer flips (they change sign and shape semantics), no end-condition
   # juggling, no currency.
@@ -111,6 +113,9 @@ class Assistant::Function::UpdateBill < Assistant::Function
           end
         end
 
+        # A name read back from get_bills keeps the stored one where it shows
+        # the stand-in for a hidden account.
+        value = series.unredact_name(value, accessible_account_ids) if key == "name"
         series.public_send("#{attribute}=", value)
         changed << key
       end
@@ -122,7 +127,7 @@ class Assistant::Function::UpdateBill < Assistant::Function
 
       unless EDITABLE_BILL_TYPES.include?(series.bill_type)
         return {
-          error: "#{series.display_name} is #{series.bill_type} and cannot change kind here",
+          error: "#{series_name(series)} is #{series.bill_type} and cannot change kind here",
           hint: "Only bill, subscription and installment kinds are editable."
         }
       end

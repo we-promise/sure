@@ -1476,6 +1476,50 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden Savings", response.body
   end
 
+  test "saving the form with the stand-in it showed keeps a bill's stored name" do
+    series = create_series_from_transfer_fee_to_hidden_account
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    get edit_recurring_transaction_url(series), headers: { "Turbo-Frame" => "modal" }
+    assert_response :success
+    assert_no_match "Hidden Savings", response.body
+
+    patch recurring_transaction_url(series), params: { recurring_transaction: { name: "Transfer fee — Transfer to another account", notes: "Checked" } }
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", series.reload.name
+    assert_equal "Checked", series.notes
+  end
+
+  test "a bill started from a transfer fee keeps the account its name refers to" do
+    fee = create_transfer_fee_to_hidden_account
+
+    post recurring_transactions_url, params: {
+      entry_id: fee.id,
+      recurring_transaction: { name: fee.name, amount: "2", first_due_on: (Date.current + 5).iso8601, frequency_preset: "monthly", account_id: fee.account_id }
+    }
+
+    series = @family.recurring_transactions.find_by!(name: "Transfer fee — Transfer to Hidden Savings")
+    assert_equal "Transfer fee — Transfer to another account", series.display_name(Account.accessible_by(users(:family_member)).pluck(:id).to_set)
+  end
+
+  test "a member's bill started from a transfer fee stores the fee's own name" do
+    fee = create_transfer_fee_to_hidden_account
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    post recurring_transactions_url, params: {
+      entry_id: fee.id,
+      recurring_transaction: { name: "Transfer fee — Transfer to another account", amount: "2", first_due_on: (Date.current + 5).iso8601,
+                               frequency_preset: "monthly", account_id: fee.account_id }
+    }
+
+    series = @family.recurring_transactions.find_by!(name: "Transfer fee — Transfer to Hidden Savings")
+    assert_equal "Transfer fee — Transfer to Hidden Savings", series.display_name(Account.accessible_by(users(:family_admin)).pluck(:id).to_set)
+  end
+
   test "picker filters by sign in each mode" do
     picker_entry(name: "PAYCHECK DEPOSIT", amount: -900)
     picker_entry(name: "ACME POWER", amount: 120)

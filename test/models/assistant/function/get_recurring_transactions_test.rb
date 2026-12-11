@@ -76,4 +76,13 @@ class Assistant::Function::GetRecurringTransactionsTest < ActiveSupport::TestCas
 
     assert_empty result[:recurring_transactions]
   end
+
+  test "a series made from a transfer fee does not name an account the user cannot open" do
+    series = create_series_from_transfer_fee_to_hidden_account
+
+    result = Assistant::Function::GetRecurringTransactions.new(users(:family_member)).call
+
+    assert_equal "Transfer fee — Transfer to another account", result[:recurring_transactions].find { |row| row[:id] == series.id }[:name]
+    assert_not_includes result.to_json, "Hidden Savings"
+  end
 end

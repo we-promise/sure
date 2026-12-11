@@ -54,7 +54,7 @@ class Insight::Generators::BillNotCoveredGenerator < Insight::Generator
     end
 
     def build_bill_insight(account, bill, bill_amount, shortfall)
-      name = bill.occurrence.recurring_transaction.display_name
+      name = series_name(bill.occurrence.recurring_transaction)
 
       build_insight(
         insight_type: "bill_not_covered",

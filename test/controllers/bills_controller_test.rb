@@ -2217,6 +2217,26 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden Savings", response.body
   end
 
+  test "a bill made from a transfer fee does not name an account the member cannot open" do
+    series = create_series_from_transfer_fee_to_hidden_account
+    bill = create_bill(name: "Bank fees", amount: 2000)
+    occurrence = bill.recurring_occurrences.order(:due_on).first
+    # Attached through the allocator, which learns the fee's name as an alias.
+    RecurringTransaction::Allocator.new(occurrence).allocate!(entry: create_transfer_to_hidden_account(amount: 1, source_fee_amount: 2000).fee_transactions.sole.entry)
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    [ -> { get bills_url(view: "all") }, -> { get_bill_drawer(series) }, -> { get_bill_drawer(bill) } ].each do |visit|
+      visit.call
+
+      assert_response :success
+      assert_no_match "Hidden Savings", response.body
+    end
+    get bills_url(view: "all")
+    assert_match "Transfer fee — Transfer to another account", response.body
+  end
+
   # History is the only list of cycles older than this month, and the payment
   # drawer it points into is the only place a payment can be unlinked. Rows
   # were static text, so a past payment was a dead end here.

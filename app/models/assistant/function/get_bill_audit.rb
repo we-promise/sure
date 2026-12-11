@@ -1,6 +1,8 @@
 class Assistant::Function::GetBillAudit < Assistant::Function
   include Assistant::Function::BillsSupport
 
+  annotate :read_only
+
   SECTION_LIMIT = 20
   NOTICE_WINDOW_DAYS = 30
 
@@ -86,7 +88,7 @@ class Assistant::Function::GetBillAudit < Assistant::Function
             .select { |group| group.size > 1 }
             .map do |group|
         {
-          name: group.first.display_name,
+          name: series_name(group.first),
           amount: group.first.amount_money.abs.format,
           bills: group.map { |series| { id: series.id, account: series.account&.name } }
         }
@@ -101,7 +103,7 @@ class Assistant::Function::GetBillAudit < Assistant::Function
                           .order(effective_on: :desc)
                           .map do |change|
         {
-          bill: change.recurring_transaction.display_name,
+          bill: series_name(change.recurring_transaction),
           bill_id: change.recurring_transaction_id,
           effective_on: change.effective_on.iso8601,
           previous_amount: Money.new(change.previous_amount, change.currency).abs.format,
@@ -119,7 +121,7 @@ class Assistant::Function::GetBillAudit < Assistant::Function
             .map do |series|
         {
           bill_id: series.id,
-          name: series.display_name,
+          name: series_name(series),
           date: series.public_send(date_column).iso8601,
           amount: series.amount_money.abs.format
         }
@@ -134,7 +136,7 @@ class Assistant::Function::GetBillAudit < Assistant::Function
             .map do |series|
         {
           bill_id: series.id,
-          name: series.display_name,
+          name: series_name(series),
           cycles_overdue: series.cycles_overdue,
           next_due_date: series.next_due_date&.iso8601,
           amount: series.amount_money.abs.format
@@ -149,13 +151,13 @@ class Assistant::Function::GetBillAudit < Assistant::Function
                        .merge(RecurringOccurrence.open_status)
                        .distinct
                        .map do |series|
-        { bill_id: series.id, name: series.display_name, status: display_status(series) }
+        { bill_id: series.id, name: series_name(series), status: display_status(series) }
       end
     end
 
     def awaiting_confirmation
       accessible_series.suggested.order(next_expected_date: :asc).map do |series|
-        { bill_id: series.id, name: series.display_name, amount: series.amount_money.abs.format }
+        { bill_id: series.id, name: series_name(series), amount: series.amount_money.abs.format }
       end
     end
 

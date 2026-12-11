@@ -1,4 +1,6 @@
 class Assistant::Function::GetRecurringTransactions < Assistant::Function
+  annotate :read_only
+
   MAX_RESULTS = 200
 
   class << self
@@ -77,7 +79,7 @@ class Assistant::Function::GetRecurringTransactions < Assistant::Function
     def serialize(recurring)
       {
         id: recurring.id,
-        name: recurring.name || recurring.merchant&.name,
+        name: series_name(recurring),
         amount: recurring.amount_money.format,
         expected_amount_range: expected_amount_range(recurring),
         currency: recurring.currency,

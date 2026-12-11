@@ -66,7 +66,7 @@ module Assistant::Function::BillsSupport
 
       if series.account_id.present? && !Account.writable_by(user).where(id: series.account_id).exists?
         return [ nil, {
-          error: "#{series.display_name} is on an account shared with you read-only",
+          error: "#{series_name(series)} is on an account shared with you read-only",
           hint: "You can read this bill but not change it. Do not retry."
         } ]
       end
@@ -86,7 +86,7 @@ module Assistant::Function::BillsSupport
 
       {
         id: series.id,
-        name: series.display_name,
+        name: series_name(series),
         bill_type: series.bill_type,
         status: display_status(series),
         amount: series.amount_money.abs.format,

@@ -7,7 +7,29 @@ class Assistant::Function
     def description
       raise NotImplementedError, "Subclasses must implement the description class method"
     end
+
+    # Declares the tool's effect as MCP tool annotations (ToolAnnotations,
+    # 2025-03-26 and 2025-06-18 schemas), which clients use to decide which
+    # calls need the user's confirmation:
+    #   :read_only   changes nothing
+    #   :additive    only adds records
+    #   :destructive may overwrite or remove existing data
+    # idempotent: repeating the call with the same arguments changes nothing
+    # more. Every tool works on the family's own data, so none is open-world.
+    def annotate(effect, idempotent: false)
+      hints =
+        case effect
+        when :read_only then { readOnlyHint: true }
+        when :additive then { readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent }
+        when :destructive then { readOnlyHint: false, destructiveHint: true, idempotentHint: idempotent }
+        else raise ArgumentError, "unknown tool effect: #{effect.inspect}"
+        end
+
+      self.annotations = hints.merge(openWorldHint: false).freeze
+    end
   end
+
+  class_attribute :annotations, instance_writer: false
 
   # The AI feature (a key in Ai::Routes::MATRIX) a tool calls a model for, if any. A tool that
   # sets one is listed only while that feature is available, so chat and MCP clients never see a
@@ -128,7 +150,7 @@ class Assistant::Function
     # Read on every call: one instance serves a whole chat response, and a
     # share can be revoked between its tool calls.
     def accessible_account_ids
-      family.accounts.accessible_by(user).pluck(:id).to_set
+      user.accessible_account_ids
     end
 
     def family
@@ -139,6 +161,13 @@ class Assistant::Function
     # names many entries reads accessible_account_ids once and passes it in.
     def entry_name(entry, accessible = accessible_account_ids)
       entry&.name_for(accessible)
+    end
+
+    # A recurring series' name as this user may read it
+    # (RecurringTransaction#display_name). Only a series named after a
+    # transfer's other side reads account access.
+    def series_name(series)
+      series&.display_name(series.named_account && accessible_account_ids)
     end
 
     def valid_uuid?(str)

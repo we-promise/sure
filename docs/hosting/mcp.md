@@ -55,7 +55,7 @@ openssl rand -base64 32
 The `MCP_USER_EMAIL` must match the email address of an existing, active Sure user. The AI assistant will have access to all financial data for that user's family.
 
 > [!CAUTION]
-> The AI assistant can call the MCP tools available to the specified user. This includes reading financial data and write-capable tools such as statement import, goal/category/tag changes, transaction updates, and budget updates. Only set this for users you trust with your AI provider.
+> The AI assistant can call the MCP tools available to the specified user. This includes reading financial data and write-capable tools such as statement import, goal/category/tag changes, creating, updating and deleting transactions, deleting categories, and budget updates. Only set this for users you trust with your AI provider.
 
 ## Configuration
 
@@ -140,6 +140,7 @@ At the time of writing, `tools/list` includes:
 | Tool | Description |
 |------|-------------|
 | `get_transactions` | Search transactions with filters (exact names or ids), sorting by date or absolute amount, and pagination |
+| `get_uncategorized_transactions` | Spending with no category yet, grouped by payee |
 | `get_recurring_transactions` | Detected and manual recurring transactions (subscriptions, bills, salaries) with expected dates and per-currency totals |
 | `get_accounts` | Accounts with ids and current balances; pass `include_balance_series: true` for a period-bounded history series |
 | `get_holdings` | Query investment holdings |
@@ -151,11 +152,15 @@ At the time of writing, `tools/list` includes:
 | `get_categories` | Categories with hierarchy and pagination |
 | `create_goal` | Create a savings goal linked to depository accounts |
 | `set_opening_balance` | Set a manual account's opening balance and the date it applies from, reporting whether the current balance changes. Supports `dry_run` |
-| `unmatch_transfer` | Unlink a confirmed or pending transfer (by either transaction's id) so a wrong match can be redone; rejects the pairing for auto-match by default. Supports `dry_run` |
+| `preview_unmatch_transfer` / `unmatch_transfer` | Unlink a confirmed or pending transfer (by either transaction's id) so a wrong match can be redone; rejects the pairing for auto-match by default and deletes the transfer's fee transactions. [Previews first](#deletes-preview-first) |
 | `update_transfer` | Switch a confirmed transfer into an investment or crypto account between an investment contribution (counted as spending) and a plain transfer, e.g. when a brokerage or crypto account only converts currency. Supports `dry_run` |
 | `create_tag` / `update_tag` | Manage tags |
-| `create_category` / `update_category` / `delete_category` | Manage categories: create, rename, recolor, move between parents, and delete (optionally moving transactions to a replacement) |
+| `create_category` / `update_category` | Manage categories: create, rename, recolor, move between parents |
+| `preview_delete_category` / `delete_category` | Delete a category, optionally moving its transactions to a replacement. [Previews first](#deletes-preview-first) |
+| `create_transaction` | Create a transaction on an account the user can write to; retries with the same `external_id` return the existing one |
 | `update_transaction` | Edit a transaction's metadata (name, notes, category, merchant, tags, investment activity label) |
+| `split_transaction` / `unsplit_transaction` | Split a transaction into parts with their own amounts, categories and tags (optionally excluding some, e.g. a flatmate's share), re-split it, or undo the split |
+| `preview_delete_transaction` / `delete_transaction` | Permanently delete a transaction and its ledger entry. [Previews first](#deletes-preview-first) |
 | `get_transfer_match_candidates` | A transaction's current transfer (including a pending auto-match) or the transactions it could be matched with, as in the "Match transfer" dialog |
 | `match_transfer` | Match a transaction as a transfer with an existing counterpart, or create the counterpart in a target account (e.g. a manual loan). Supports `dry_run` |
 | `review_transfer` | Confirm or reject a pending auto-matched transfer |
@@ -171,6 +176,33 @@ When their AI feature is available, both AI-backed tools run in a worker. If no
 worker polls that queue, or too many calls are already waiting, they answer
 `isError` with a "busy, try again" message; `import_bank_statement` says to call
 again with the same `pdf_import_id` when its extraction is still running.
+
+### Tool annotations
+
+Every tool in `tools/list` carries MCP [tool annotations](https://modelcontextprotocol.io/specification/2025-06-18/schema#toolannotations), so a client can ask for confirmation on writes and let reads through:
+
+| Tools | `readOnlyHint` | `destructiveHint` | `idempotentHint` |
+|-------|----------------|-------------------|------------------|
+| Reads (`get_*` except `get_budget`, `list_account_statements`, `search_family_files`, `preview_*`) | `true` | | |
+| Additions (`create_*`, `import_bank_statement`, `upload_account_statement`, `record_bill_payment`, `get_budget`, which creates a month's budget the first time it is read) | `false` | `false` | `true` only for `import_bank_statement` (per `pdf_import_id`), `upload_account_statement` and `get_budget` |
+| Changes and deletions (`update_*`, `delete_*`, `apply_rule`, `match_transfer`, `review_transfer`, `unmatch_transfer`, `set_opening_balance`, `record_valuation`, `split_transaction`, whose `replace_existing` deletes the parts it replaces, `unsplit_transaction`, `prepare_trade_import`, whose `replace_import_id` deletes the earlier pending import, `suggest_security_classification`, which replaces a pending proposal and clears the answers the new one leaves out) | `false` | `true` | `true` except `apply_rule`, `match_transfer`, `split_transaction` and `prepare_trade_import` |
+
+`openWorldHint` is `false` on every tool: they only read and change the family's own data. Annotations are hints for the client; Sure still enforces each user's permissions on every call.
+
+### Deletes preview first
+
+`delete_transaction`, `delete_category` and `unmatch_transfer` change something only with a `preview_token` from their read-only preview tool, as `apply_rule` needs one from `preview_rule`:
+
+1. Call `preview_delete_transaction`, `preview_delete_category` or `preview_unmatch_transfer` with the arguments the change will take. Nothing changes. The result has a `preview` of what would go and a `preview_token`. The preview is the transaction, with a split's children or, for a transfer leg, the transfer, its other leg and the fee transactions deleted with it; the category with its transaction count, replacement, subcategories, budget allocations and the recurring bills left uncategorized; or the transfer with the fee transactions it would delete and whether the pairing would be rejected. An entry in an account the caller cannot open shows only `account: "another account"`, and a category's bills are listed only where the caller can open their accounts (`uncategorized_bill_count` counts them all).
+2. Call the delete tool with the same arguments and that `preview_token` to make the change.
+
+The preview tools carry `readOnlyHint`, and the delete tools `destructiveHint`, so a client that asks before destructive calls asks once, on the call that makes the change, and an "always allow" given to a preview tool does not cover the delete.
+
+The token is bound to the delete tool, the user, the record and what the preview showed, and expires after 30 minutes. A delete call without a token, or with one for another record, user or tool, or an expired one, returns `preview_required` with `preview_tool` naming the preview tool to call. The confirming call locks the record and checks the caller's access again: write access lost since the preview gets the same refusal a first call would, with no preview. Then it rebuilds the preview before it writes; if that differs from what the token was issued for (a changed transaction, split or fee; for a category, also a different `replacement_id`, new transactions or bills in it; for a transfer, a different `reject` or a new fee), the call returns `preview_stale` with a fresh preview and a token for the same delete tool. In every one of these cases nothing changes.
+
+`delete_transaction` and `unmatch_transfer` refuse a transfer with `transfer_spans_unwritable_account` when one of its fee transactions is in an account the caller cannot write, since deleting a leg or unlinking deletes the fees. The web's transfer unlink refuses the same case.
+
+Clients written against the earlier one-call contract get `preview_required` instead of the change until they call the preview tool and pass its token. `unmatch_transfer` no longer takes `dry_run`: `preview_unmatch_transfer` is the preview.
 
 ### Preview Tools
 
@@ -261,7 +293,7 @@ curl -X POST https://your-sure-instance/mcp \
   }'
 ```
 
-Response includes tool names, descriptions, and JSON schemas for parameters.
+Response includes tool names, descriptions, JSON schemas for parameters, and each tool's [annotations](#tool-annotations).
 
 ### OAuth discovery
 

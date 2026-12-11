@@ -1,6 +1,8 @@
 class Assistant::Function::GetPaycheckPlan < Assistant::Function
   include Assistant::Function::BillsSupport
 
+  annotate :read_only
+
   class << self
     def name
       "get_paycheck_plan"
@@ -137,7 +139,7 @@ class Assistant::Function::GetPaycheckPlan < Assistant::Function
     # the date it was snoozed to, and record_bill_payment finds it by due_on.
     def serialize_item(item)
       {
-        name: item.occurrence.recurring_transaction.display_name,
+        name: series_name(item.occurrence.recurring_transaction),
         due_on: item.occurrence.due_on.iso8601,
         effective_due_on: item.occurrence.effective_due_on.iso8601,
         this_period_share: fmt(item.share),
@@ -150,7 +152,7 @@ class Assistant::Function::GetPaycheckPlan < Assistant::Function
       return nil if item.nil?
 
       {
-        name: item.occurrence.recurring_transaction.display_name,
+        name: series_name(item.occurrence.recurring_transaction),
         remaining_total: fmt(item.remaining_total)
       }
     end
