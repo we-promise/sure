@@ -82,6 +82,17 @@ class ChatTest < ActiveSupport::TestCase
     assert_equal [ call ], chat.tool_calls_by_answer([ answer ])[answer.id]
   end
 
+  test "an answer keeps the calls of a round with text before it when read on its own" do
+    chat = chats(:one)
+    round = chat.messages.create!(role: "assistant", content: "Let me look.", created_at: 1.minute.from_now)
+    result = chat.messages.create!(role: "tool", content: "[]", created_at: 2.minutes.from_now)
+    call = RubyLLM::ActiveRecord::ToolCall.create!(message: round, result:, tool_call_id: "call_text", name: "get_balance_sheet", arguments: {})
+    answer = chat.messages.create!(role: "assistant", content: "Your net worth is $10.", created_at: 3.minutes.from_now)
+
+    assert_equal [ call ], chat.tool_calls_by_answer([ answer ])[answer.id]
+    assert_equal [ call ], chat.tool_calls_by_answer([ round, answer ])[answer.id]
+  end
+
   test "an answer's tool calls are read without the rounds before the answer ahead of it" do
     chat = chats(:one)
     round = chat.messages.create!(role: "assistant", content: nil, created_at: 1.minute.from_now)

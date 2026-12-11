@@ -132,11 +132,14 @@ class Chat < ApplicationRecord
     def tool_round?(message) = message.ruby_llm_tool_calls.load.any?
 
     # The assistant messages from just after the answer before the first of `answers` to the last
-    # of them: the rounds whose calls those answers carry, and no more of a long chat.
+    # of them: the rounds whose calls those answers carry, and no more of a long chat. A reply with
+    # text and tool calls is an answer whose calls go to the next one, so the range starts after
+    # a reply without calls.
     def replies_leading_to(answers)
       first, last = answers.minmax_by { [ _1.created_at, _1.id ] }
       replies = messages.where(role: "assistant").where("(messages.created_at, messages.id) <= (?, ?)", last.created_at, last.id)
-      before = replies.where.not(content: [ nil, "" ]).where("(messages.created_at, messages.id) < (?, ?)", first.created_at, first.id).reorder(:created_at, :id).last
+      before = replies.where.not(content: [ nil, "" ]).where.not(id: RubyLLM::ActiveRecord::ToolCall.select(:message_id))
+        .where("(messages.created_at, messages.id) < (?, ?)", first.created_at, first.id).reorder(:created_at, :id).last
       before ? replies.where("(messages.created_at, messages.id) > (?, ?)", before.created_at, before.id) : replies
     end
 
