@@ -31,6 +31,9 @@
       <% end %>
     </div>
   <% else %>
-    <%= render "recurring_transactions/empty" %>
+    <div id="upcoming-empty" class="flex flex-col items-center justify-center py-40">
+      <p class="text-secondary mb-2"><%= t(".empty_title") %></p>
+      <p class="text-subdued max-w-xs text-center"><%= t(".empty_description") %></p>
+    </div>
   <% end %>
 </div>

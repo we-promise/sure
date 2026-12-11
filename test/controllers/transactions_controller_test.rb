@@ -265,6 +265,14 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match bill.name, response.body
   end
 
+  test "upcoming says nothing is due rather than that no recurring transactions exist" do
+    @user.family.recurring_transactions.destroy_all
+    get transactions_url(tab: "upcoming")
+
+    assert_select "#upcoming-empty", text: /#{I18n.t("transactions.upcoming.empty_title")}/
+    assert_no_match I18n.t("recurring_transactions.empty.title"), response.body
+  end
+
   test "upcoming lists a monthly bill once per due date in the range" do
     first_due = Date.current.next_month.beginning_of_month
     bill = create_upcoming_bill("Monthly Rent", due_on: first_due)
