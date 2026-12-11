@@ -13,7 +13,8 @@ class PortfoliosHelperTest < ActionView::TestCase
   end
 
   # The controller has already reduced the query string to the whitelists, so
-  # the links use the values they are given and never re-read params.
+  # the links use the sort and grouping they are given and never re-read
+  # those from params.
   test "a holdings sort link carries the grouping it is given, not the one in params" do
     params[:by] = "currency"
 
@@ -35,6 +36,43 @@ class PortfoliosHelperTest < ActionView::TestCase
     assert_equal portfolio_path(sort: "value", dir: "asc"),
       holdings_sort_link("value", active_sort: "value", active_dir: "desc", by: nil)
     assert_equal portfolio_path(by: "currency"), allocation_grouping_link("currency", sort: nil, dir: nil)
+  end
+
+  # The grouping picker is one more portfolio link, so it keeps the custom
+  # range and the account filter as the holdings headers do.
+  test "a grouping link keeps the page's custom range and account filter" do
+    controller.params.merge!(start_date: "2026-01-01", end_date: "2026-06-30", account_id: "acct-1", period: "last_year")
+
+    assert_equal portfolio_path(start_date: "2026-01-01", end_date: "2026-06-30", account_id: "acct-1", by: "kind", sort: "name", dir: "asc"),
+                 allocation_grouping_link("kind", sort: "name", dir: "asc")
+  end
+
+  # Picking an account keeps the grouping, but only a whitelisted one.
+  test "an account filter link keeps a whitelisted grouping and drops any other" do
+    controller.params.merge!(by: "kind")
+    assert_equal portfolio_path(by: "kind", account_id: "acct-1"), portfolio_account_filter_path(Struct.new(:id).new("acct-1"))
+
+    controller.params.merge!(by: "drop table")
+    assert_equal portfolio_path(account_id: "acct-1"), portfolio_account_filter_path(Struct.new(:id).new("acct-1"))
+  end
+
+  # A custom date range lives only in the request, so a header link that
+  # dropped it would reload the page on the user's default period.
+  test "a holdings header link keeps the page's period" do
+    controller.params.merge!(start_date: "2026-01-01", end_date: "2026-06-30", page: "2")
+
+    assert_equal portfolio_path(start_date: "2026-01-01", end_date: "2026-06-30", sort: "value", dir: "asc"),
+                 holdings_sort_link("value", active_sort: "value", active_dir: "desc", by: nil)
+  end
+
+  # A named period is not carried: Periodable saves a `period` param as the
+  # user's default, so a sort link would re-save it, overwriting a default
+  # changed meanwhile in another tab. The page shows the default anyway.
+  test "a holdings header link does not carry a named period" do
+    controller.params.merge!(period: "last_year")
+
+    assert_equal portfolio_path(sort: "value", dir: "asc"),
+                 holdings_sort_link("value", active_sort: "value", active_dir: "desc", by: nil)
   end
 
   test "only the active holdings column carries an aria-sort value" do
@@ -88,5 +126,73 @@ class PortfoliosHelperTest < ActionView::TestCase
     assert_equal "equity", allocation_child_parent("asset_class", segment, nil)
     assert_equal "liquidity", allocation_child_parent("asset_sub_class", segment, "liquidity")
     assert_nil allocation_child_parent("asset_sub_class", segment, nil)
+  end
+
+  # A KPI card's hint. Three branches a regression would break
+  # silently: the plain label when nothing was excluded, the singular and
+  # plural disclosure, and the concatenation that keeps the label in front
+  # of it.
+  class KpiHintTest < ActionView::TestCase
+    include PortfoliosHelper
+
+    setup { @period = Period.current_month }
+
+    test "no disclosure when everything converted" do
+      assert_equal @period.comparison_label, kpi_hint(@period.comparison_label, 0)
+      assert_equal @period.comparison_label, kpi_hint(@period.comparison_label, nil)
+    end
+
+    test "one excluded account reads in the singular" do
+      hint = kpi_hint(@period.comparison_label, 1)
+
+      assert_includes hint, @period.comparison_label, "the comparison label was dropped"
+      assert_match(/1 account/, hint)
+      assert_no_match(/accounts/, hint, "singular count used the plural string")
+    end
+
+    test "more than one reads in the plural, with the count" do
+      hint = kpi_hint(@period.comparison_label, 3)
+
+      assert_includes hint, @period.comparison_label
+      assert_match(/3 accounts/, hint)
+    end
+
+    test "an account left out for an unpriced transfer out is named apart from one with no rate" do
+      label = @period.comparison_label
+
+      assert_equal label, kpi_hint(label, 0, 0)
+      assert_equal "#{label} · excludes 1 account with an unpriced transfer out", kpi_hint(label, 0, 1)
+      assert_equal "#{label} · excludes 1 account with no exchange rate · excludes 2 accounts with an unpriced transfer out",
+                   kpi_hint(label, 1, 2)
+    end
+
+    test "the unpriced transfer out reason reads in German" do
+      I18n.with_locale(:de) do
+        assert_equal "Zeitraum · 1 Konto mit unbewertetem ausgehendem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 1)
+        assert_equal "Zeitraum · 3 Konten mit unbewertetem ausgehendem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 3)
+      end
+    end
+  end
+
+  class KpiPartialHintsTest < ActionView::TestCase
+    include PortfoliosHelper
+
+    test "the day change hint appears only when a position is left out" do
+      assert_nil kpi_day_change_hint([ 3, 3 ])
+      assert_nil kpi_day_change_hint([ 0, 0 ])
+      assert_equal I18n.t("portfolios.kpi_row.day_change_partial", covered: 2, total: 3), kpi_day_change_hint([ 2, 3 ])
+    end
+
+    test "the unrealised hint appears only when a position has no cost basis" do
+      assert_nil kpi_unrealized_hint(0)
+      assert_equal "excludes 1 position with no cost basis", kpi_unrealized_hint(1)
+      assert_equal "excludes 2 positions with no cost basis", kpi_unrealized_hint(2)
+    end
+
+    test "the unrealised hint also counts positions with no exchange rate" do
+      assert_nil kpi_unrealized_hint(0, 0)
+      assert_equal "excludes 1 position with no exchange rate", kpi_unrealized_hint(0, 1)
+      assert_equal "excludes 1 position with no cost basis · excludes 2 positions with no exchange rate", kpi_unrealized_hint(1, 2)
+    end
   end
 end

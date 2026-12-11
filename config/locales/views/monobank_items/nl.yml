@@ -124,6 +124,7 @@ nl:
       deletion_in_progress: "Verwijderen bezig"
       syncing: "Synchroniseren"
       error: "Fout"
+      status: "Gesynchroniseerd %{timestamp} geleden"
       status_with_summary: "Gesynchroniseerd %{timestamp} geleden · %{summary}"
       status_never: "Nooit gesynchroniseerd"
       delete: "Verwijderen"

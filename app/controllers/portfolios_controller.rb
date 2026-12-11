@@ -10,12 +10,19 @@ class PortfoliosController < ApplicationController
     # date reads the same one and the partials stay pure (no Date.current /
     # Current.family lookups of their own).
     @as_of = Date.current
-    @statement = Current.family.investment_statement(user: Current.user)
-    # Query-string state for the holdings sort and the allocation grouping,
-    # reduced to the statement's whitelists so the sort links and the picker
-    # never carry anything else back into the URL.
-    @sort = params[:sort].presence_in(InvestmentStatement::HOLDINGS_SORT_KEYS)
-    @dir = params[:dir].presence_in(InvestmentStatement::HOLDINGS_SORT_DIRECTIONS)
+    statement = Current.family.investment_statement(user: Current.user)
+    # The account filter only picks among the accounts the unfiltered page
+    # already shows, so an id the user may not count is ignored.
+    @filter_accounts = statement.investment_accounts.to_a.sort_by(&:name)
+    @account = @filter_accounts.find { |account| account.id == params[:account_id] } if params[:account_id].present?
+    @statement = @account ? Current.family.investment_statement(user: Current.user, account_ids: [ @account.id ]) : statement
+    # The holdings sort from the query string; the statement whitelists it
+    # (InvestmentStatement.holdings_sort).
+    @sort = params[:sort]
+    @dir = params[:dir]
+    # The allocation grouping, reduced to the statement's whitelist so the
+    # grouping picker and the other portfolio links never carry anything else
+    # back into the URL.
     @by = params[:by].presence_in(InvestmentStatement::ALLOCATION_GROUPINGS)
     registry = Portfolio::SectionRegistry.new(
       statement: @statement,

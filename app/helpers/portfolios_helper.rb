@@ -1,21 +1,36 @@
 module PortfoliosHelper
   # Where a holdings column header links: the same column flips direction,
   # another column opens on its natural direction (names ascending, figures
-  # descending). The allocation grouping `by` goes with it.
+  # descending). A custom range and the account filter go with it, since they
+  # live only in the request, and so does the allocation grouping `by`. A
+  # named period does not: Periodable saves a `period` param as the user's
+  # default, and the page shows that default anyway.
   def holdings_sort_link(key, active_sort:, active_dir:, by:)
     next_dir = if active_sort == key
       active_dir == "asc" ? "desc" : "asc"
     else
       key == "name" ? "asc" : "desc"
     end
-    portfolio_path(by: by, sort: key, dir: next_dir)
+    portfolio_path(**portfolio_request_params(:start_date, :end_date, :account_id), by: by, sort: key, dir: next_dir)
+  end
+
+  # Where an account filter option links: the custom range and the holdings
+  # sort and the allocation grouping stay, the account changes. A nil account
+  # shows every account.
+  def portfolio_account_filter_path(account)
+    portfolio_path(**portfolio_request_params(:start_date, :end_date, :sort, :dir), by: params[:by].presence_in(InvestmentStatement::ALLOCATION_GROUPINGS), account_id: account&.id)
   end
 
   # A grouping picker link, keeping the holdings sort as the sort links keep
-  # the grouping. Both take the values PortfoliosController already reduced to
-  # the statement's whitelists, so nothing else goes back into the URL.
+  # the grouping, and the custom range and account filter as every portfolio
+  # link does. `by`, `sort` and `dir` are the values already reduced to the
+  # statement's whitelists, so nothing else goes back into the URL.
   def allocation_grouping_link(grouping, sort:, dir:)
-    portfolio_path(by: grouping, sort: sort, dir: dir)
+    portfolio_path(**portfolio_request_params(:start_date, :end_date, :account_id), by: grouping, sort: sort, dir: dir)
+  end
+
+  def portfolio_request_params(*keys)
+    params.slice(*keys).permit(*keys).to_h.compact_blank.symbolize_keys
   end
 
   # The aria-sort value for a column header, or nil when it is not the
@@ -35,6 +50,31 @@ module PortfoliosHelper
             class: class_names("inline-flex items-center gap-1 hover:text-primary focus-ring rounded", "text-primary" => active) do
       safe_join([ label, (icon(active_dir == "asc" ? "chevron-up" : "chevron-down", size: "xs") if active) ].compact)
     end
+  end
+
+  # A KPI card's hint. Ordinarily just `label`; when an account has been
+  # withheld for want of an exchange rate, or because units it transferred out
+  # had no price, it also says so, because a partial figure that does not
+  # announce itself reads as a whole one.
+  def kpi_hint(label, unconvertible_count, unpriced_count = 0)
+    parts = [ label ]
+    parts << t("portfolios.kpi_row.unconvertible_accounts", count: unconvertible_count) unless unconvertible_count.to_i.zero?
+    parts << t("portfolios.kpi_row.unpriced_journal_accounts", count: unpriced_count) unless unpriced_count.to_i.zero?
+    parts.join(" · ")
+  end
+
+  # The day change card's hint, only when some positions are left out of it.
+  def kpi_day_change_hint((covered, total))
+    t("portfolios.kpi_row.day_change_partial", covered: covered, total: total) if covered < total
+  end
+
+  # The unrealised P&L card's hint, only when a position is left out of it:
+  # for want of a cost basis, or of an exchange rate.
+  def kpi_unrealized_hint(missing_cost_basis_count, unconvertible_count = 0)
+    parts = []
+    parts << t("portfolios.kpi_row.unrealized_missing_cost_basis", count: missing_cost_basis_count) if missing_cost_basis_count.positive?
+    parts << t("portfolios.kpi_row.unrealized_unconvertible", count: unconvertible_count) if unconvertible_count.positive?
+    parts.join(" · ").presence
   end
 
   # Deterministic segment colours for the allocation donut: the chart palette

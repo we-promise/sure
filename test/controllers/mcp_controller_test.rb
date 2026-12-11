@@ -1,4 +1,5 @@
 require "test_helper"
+require Rails.root.join("db/migrate/20261209100000_remove_legacy_mobile_oauth_applications")
 
 class McpControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
@@ -8,6 +9,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:family_admin)
     @token = "test-mcp-token-#{SecureRandom.hex(8)}"
+    MobileDevice.instance_variable_set(:@shared_oauth_application, nil)
   end
 
   # -- Authentication --
@@ -53,43 +55,13 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "authenticates a token issued to a dynamically registered MCP client" do
-    post "/register",
-      params: {
-        client_name: "Claude",
-        redirect_uris: [ "https://claude.ai/callback" ],
-        grant_types: [ "authorization_code" ],
-        response_types: [ "code" ],
-        token_endpoint_auth_method: "none"
-      }.to_json,
-      headers: { "Content-Type" => "application/json" }
-
-    assert_response :created
-    app = Doorkeeper::Application.find_by!(uid: JSON.parse(response.body)["client_id"])
+    app = register_mcp_client
     assert_equal "read_write", app.scopes.to_s
 
-    sign_in(@user)
     verifier = SecureRandom.urlsafe_base64(64)
-    challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false)
+    code = authorize_mcp_client(app, verifier)
 
-    post "/oauth/authorize", params: {
-      client_id: app.uid,
-      redirect_uri: app.redirect_uri,
-      response_type: "code",
-      code_challenge: challenge,
-      code_challenge_method: "S256"
-    }
-
-    assert_response :redirect
-    code = Rack::Utils.parse_query(URI.parse(response.location).query)["code"]
-    assert code.present?, "Authorization response should contain a code"
-
-    post "/oauth/token", params: {
-      grant_type: "authorization_code",
-      client_id: app.uid,
-      redirect_uri: app.redirect_uri,
-      code: code,
-      code_verifier: verifier
-    }
+    post_authorization_code(app, code, code_verifier: verifier)
 
     assert_response :success
     token_response = JSON.parse(response.body)
@@ -100,6 +72,30 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_mcp_initialize_response(JSON.parse(response.body)["result"])
+  end
+
+  test "refuses a dynamically registered MCP client's code exchanged with the wrong PKCE verifier" do
+    app = register_mcp_client
+    code = authorize_mcp_client(app, SecureRandom.urlsafe_base64(64))
+
+    assert_no_difference -> { Doorkeeper::AccessToken.count } do
+      post_authorization_code(app, code, code_verifier: SecureRandom.urlsafe_base64(64))
+    end
+
+    assert_response :bad_request
+    assert_equal "invalid_grant", JSON.parse(response.body)["error"]
+  end
+
+  test "refuses a dynamically registered MCP client's code exchanged without a PKCE verifier" do
+    app = register_mcp_client
+    code = authorize_mcp_client(app, SecureRandom.urlsafe_base64(64))
+
+    assert_no_difference -> { Doorkeeper::AccessToken.count } do
+      post_authorization_code(app, code)
+    end
+
+    assert_response :bad_request
+    assert_equal "invalid_request", JSON.parse(response.body)["error"]
   end
 
   test "rejects token with read-only scope" do
@@ -161,6 +157,86 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   ensure
     inactive_user&.update!(active: true)
+  end
+
+  test "rejects a token issued to the mobile app" do
+    token = issue_mobile_token(@user)
+
+    post "/mcp", params: jsonrpc_request("initialize").to_json,
+         headers: mcp_headers(token[:access_token])
+
+    assert_response :unauthorized
+  end
+
+  test "rejects a mobile app token refreshed through the OAuth token endpoint" do
+    token = issue_mobile_token(@user)
+
+    post "/oauth/token", params: {
+      grant_type: "refresh_token",
+      client_id: MobileDevice.shared_oauth_application.uid,
+      refresh_token: token[:refresh_token]
+    }
+
+    assert_response :success
+    refreshed = JSON.parse(response.body)["access_token"]
+    assert_nil Doorkeeper::AccessToken.by_token(refreshed).mobile_device_id,
+      "Doorkeeper's refresh grant does not carry mobile_device_id over"
+
+    post "/mcp", params: jsonrpc_request("initialize").to_json,
+         headers: mcp_headers(refreshed)
+
+    assert_response :unauthorized
+  end
+
+  # Releases before the shared Sure Mobile client issued each device's tokens
+  # under a client of its own, without a mobile_device_id.
+  test "rejects a mobile app token from a per-device client once the installation upgrades" do
+    legacy_client = Doorkeeper::Application.create!(
+      name: "Mobile App - test-device-#{SecureRandom.hex(4)}",
+      redirect_uri: MobileDevice::CALLBACK_URL,
+      scopes: "read_write",
+      confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
+      application: legacy_client,
+      resource_owner_id: @user.id,
+      scopes: "read_write",
+      expires_in: 30.days.to_i,
+      use_refresh_token: true
+    )
+
+    ActiveRecord::Migration.suppress_messages { RemoveLegacyMobileOauthApplications.new.up }
+
+    post "/mcp", params: jsonrpc_request("initialize").to_json,
+         headers: mcp_headers(token.plaintext_token)
+
+    assert_response :unauthorized
+  end
+
+  test "rejects a Doorkeeper token revoked after its session started" do
+    app = Doorkeeper::Application.create!(
+      name: "Test MCP Client #{SecureRandom.hex(4)}",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
+      application: app,
+      resource_owner_id: @user.id,
+      scopes: "read_write",
+      expires_in: 1.year
+    )
+
+    with_mcp_cache do
+      post "/mcp", params: jsonrpc_request("initialize").to_json, headers: mcp_headers(token.token)
+      assert_response :ok
+      session_id = response.headers["Mcp-Session-Id"]
+
+      token.revoke
+
+      post "/mcp", params: jsonrpc_request("tools/list").to_json,
+           headers: mcp_headers(token.token).merge("Mcp-Protocol-Version" => MCP_PROTOCOL_VERSION, "Mcp-Session-Id" => session_id)
+      assert_response :unauthorized
+    end
   end
 
   test "env-var token still works as fallback" do
@@ -443,6 +519,8 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       assert_includes tool_names, "get_balance_sheet"
       assert_includes tool_names, "get_income_statement"
       assert_includes tool_names, "update_transaction"
+      assert_includes tool_names, "split_transaction"
+      assert_includes tool_names, "unsplit_transaction"
       assert_includes tool_names, "update_budget"
       assert_includes tool_names, "get_transfer_match_candidates"
       assert_includes tool_names, "match_transfer"
@@ -597,6 +675,60 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   end
 
   # -- tools/call --
+
+  test "tools/call runs an available AI tool through Ai::ToolJob" do
+    use_ai_routes
+    SidekiqHealth.stubs(:current).returns(stub(reason: nil))
+    arguments = { query: "tax return" }
+    Assistant::Function::SearchFamilyFiles.any_instance.expects(:call).with(arguments.stringify_keys)
+                                           .returns(success: true, results: [])
+
+    with_mcp_env do
+      perform_enqueued_jobs(only: Ai::ToolJob) do
+        post "/mcp", params: jsonrpc_request("tools/call", { name: "search_family_files", arguments: }).to_json,
+             headers: mcp_headers(@token)
+      end
+    end
+
+    assert_response :ok
+    result = JSON.parse(response.body)["result"]
+    assert_not result["isError"]
+    assert_equal({ "success" => true, "results" => [] }, JSON.parse(result["content"][0]["text"]))
+  end
+
+  test "tools/call hands AI work to the worker without calling a transport on the web thread" do
+    use_ai_routes
+    SidekiqHealth.stubs(:current).returns(stub(reason: nil))
+    Ai::ToolJob.expects(:run)
+               .with(Assistant::Function::SearchFamilyFiles, anything, anything)
+               .returns({ "success" => true, "results" => [] })
+    Ai::Transport.expects(:for).never
+
+    with_mcp_env do
+      post "/mcp", params: jsonrpc_request("tools/call", { name: "search_family_files", arguments: { query: "tax" } }).to_json,
+           headers: mcp_headers(@token)
+    end
+
+    assert_response :ok
+    assert_equal({ "success" => true, "results" => [] }, JSON.parse(JSON.parse(response.body)["result"]["content"][0]["text"]))
+  end
+
+  test "tools/call returns a busy tool error in the MCP envelope" do
+    use_ai_routes
+    SidekiqHealth.stubs(:current).returns(stub(reason: :ai_queues_not_polled))
+
+    with_mcp_env do
+      post "/mcp", params: jsonrpc_request("tools/call", { name: "search_family_files", arguments: { query: "tax" } }).to_json,
+           headers: mcp_headers(@token)
+    end
+
+    assert_response :ok
+    result = JSON.parse(response.body)["result"]
+    assert result["isError"]
+    answer = JSON.parse(result["content"][0]["text"])
+    assert_equal "busy", answer["error"]
+    assert_match(/try again/i, answer["message"])
+  end
 
   test "tools/call rejects a preview tool for a user without preview features" do
     Usage.expects(:capture).with("mcp_call_served_daily").never
@@ -813,6 +945,56 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "tools/call runs in the family's time zone" do
+    @user.family.update!(timezone: "America/Los_Angeles")
+
+    # 03:00 UTC on December 1st is still November 30th in Los Angeles.
+    travel_to Time.utc(2026, 12, 1, 3) do
+      with_mcp_env do
+        post "/mcp", params: jsonrpc_request("tools/call", {
+          name: "get_budget",
+          arguments: {}
+        }).to_json, headers: mcp_headers(@token)
+
+        assert_response :ok
+        inner = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
+        assert_equal "2026-11-01", inner["months"].last.dig("period", "start_date")
+      end
+    end
+  end
+
+  test "tools/call answers in the user's saved locale" do
+    @user.update!(locale: "es")
+
+    with_mcp_env do
+      post "/mcp", params: jsonrpc_request("tools/call", {
+        name: "create_tag",
+        arguments: { name: tags(:one).name }
+      }).to_json, headers: mcp_headers(@token)
+
+      assert_response :ok
+      inner = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
+      assert_equal "validation_failed", inner["error"]
+      assert_includes inner["message"], I18n.t("errors.messages.taken", locale: :es)
+    end
+  end
+
+  test "tools/call applies Accept-Language to the response without saving it to the user" do
+    assert_nil @user.locale
+
+    with_mcp_env do
+      post "/mcp", params: jsonrpc_request("tools/call", {
+        name: "create_tag",
+        arguments: { name: tags(:one).name }
+      }).to_json, headers: mcp_headers(@token).merge("Accept-Language" => "es-ES,es;q=0.9")
+
+      assert_response :ok
+      inner = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
+      assert_includes inner["message"], I18n.t("errors.messages.taken", locale: :es)
+      assert_nil @user.reload.locale
+    end
+  end
+
   test "tools/call wraps function errors as isError response" do
     Usage.expects(:capture).with("mcp_call_served_daily").once
     with_mcp_env do
@@ -900,22 +1082,46 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "tools/call create_goal does not link another member's private account" do
+    @user = users(:family_member)
+    hidden = accounts(:connected)
+
+    with_mcp_env do
+      assert_no_difference "GoalAccount.count" do
+        post "/mcp", params: jsonrpc_request("tools/call", {
+          name: "create_goal",
+          arguments: { name: "X", target_amount: 100, linked_account_names: [ hidden.name ], earmarks: { hidden.name => 50 } }
+        }).to_json, headers: mcp_headers(@token)
+      end
+
+      assert_response :ok
+      result = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
+      assert_equal "unknown_accounts", result["error"]
+      assert_not_includes result["available_accounts"].map { |a| a["name"] }, hidden.name
+    end
+  end
+
   test "tools/call import_bank_statement offers and accepts only accounts the user can write to" do
     use_ai_routes
+    SidekiqHealth.stubs(:current).returns(stub(reason: nil))
     @user = users(:family_member)
     pdf_import = PdfImport.create!(family: @user.family, document_type: "bank_statement")
     Provider::Registry.expects(:preferred_llm_provider).never
 
     with_mcp_env do
-      post "/mcp", params: jsonrpc_request("tools/call", { name: "import_bank_statement", arguments: { pdf_import_id: pdf_import.id } }).to_json,
-           headers: mcp_headers(@token)
+      perform_enqueued_jobs(only: Ai::ToolJob) do
+        post "/mcp", params: jsonrpc_request("tools/call", { name: "import_bank_statement", arguments: { pdf_import_id: pdf_import.id } }).to_json,
+             headers: mcp_headers(@token)
+      end
       listed = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
       assert_equal "account_required", listed["error"]
       assert_not_includes listed["available_accounts"].map { |a| a["id"] }, accounts(:connected).id
 
       assert_no_difference "Import.count" do
-        post "/mcp", params: jsonrpc_request("tools/call", { name: "import_bank_statement", arguments: { pdf_import_id: pdf_import.id, account_id: accounts(:connected).id } }).to_json,
-             headers: mcp_headers(@token)
+        perform_enqueued_jobs(only: Ai::ToolJob) do
+          post "/mcp", params: jsonrpc_request("tools/call", { name: "import_bank_statement", arguments: { pdf_import_id: pdf_import.id, account_id: accounts(:connected).id } }).to_json,
+               headers: mcp_headers(@token)
+        end
       end
       refused = JSON.parse(JSON.parse(response.body).dig("result", "content", 0, "text"))
       assert_equal "account_not_found", refused["error"]
@@ -948,6 +1154,16 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
   private
 
+    def issue_mobile_token(user)
+      device = MobileDevice.create!(
+        user: user,
+        device_id: "test-device-#{SecureRandom.hex(4)}",
+        device_name: "Test Phone",
+        device_type: "ios"
+      )
+      device.issue_token!
+    end
+
     def with_mcp_env(&block)
       with_env_overrides("MCP_API_TOKEN" => @token, "MCP_USER_EMAIL" => @user.email, &block) # pipelock:ignore
     end
@@ -969,6 +1185,47 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       yield
     ensure
       Rails.cache = original_cache
+    end
+
+    def register_mcp_client
+      post "/register",
+        params: {
+          client_name: "Claude",
+          redirect_uris: [ "https://claude.ai/callback" ],
+          grant_types: [ "authorization_code" ],
+          response_types: [ "code" ],
+          token_endpoint_auth_method: "none"
+        }.to_json,
+        headers: { "Content-Type" => "application/json" }
+
+      assert_response :created
+      Doorkeeper::Application.find_by!(uid: JSON.parse(response.body)["client_id"])
+    end
+
+    def authorize_mcp_client(app, verifier)
+      sign_in(@user)
+      post "/oauth/authorize", params: {
+        client_id: app.uid,
+        redirect_uri: app.redirect_uri,
+        response_type: "code",
+        code_challenge: Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false),
+        code_challenge_method: "S256"
+      }
+
+      assert_response :redirect
+      code = Rack::Utils.parse_query(URI.parse(response.location).query)["code"]
+      assert code.present?, "Authorization response should contain a code"
+      code
+    end
+
+    def post_authorization_code(app, code, code_verifier: nil)
+      post "/oauth/token", params: {
+        grant_type: "authorization_code",
+        client_id: app.uid,
+        redirect_uri: app.redirect_uri,
+        code: code,
+        code_verifier: code_verifier
+      }.compact
     end
 
     def mcp_headers(token)
