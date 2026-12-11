@@ -94,13 +94,6 @@ module Transaction::Transferable
       entry.parent_entry&.then { |parent| parent.entryable.named_account if parent.transaction? }
   end
 
-  # Keeps the account on the other side of +transfer+, which is being
-  # released, so the name still reads without it (see #named_account).
-  def record_named_account(transfer)
-    named = Transfer::NamedAccount.of(transfer.inflow_transaction_id == id ? transfer.from_account : transfer.to_account)
-    self.extra = (extra || {}).merge("named_account" => named.to_h) if named && (extra.nil? || extra.is_a?(Hash))
-  end
-
   def transfer_match_candidates(
     date_window: 30,
     exchange_rate_tolerance: Family::AutoTransferMatchable.manual_match_exchange_rate_tolerance
@@ -122,7 +115,7 @@ module Transaction::Transferable
   end
 
   private
-    # What #record_named_account kept in extra, which a provider or SQL may
+    # What Transfer#record_named_accounts kept in extra, which a provider or SQL may
     # have written as something other than a hash.
     def recorded_named_account
       extra["named_account"] if extra.is_a?(Hash)
