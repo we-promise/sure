@@ -14,6 +14,7 @@ class McpController < ApplicationController
   skip_before_action :detect_os
 
   before_action :authenticate_mcp_token!
+  localize_after_authentication
   after_action :set_mcp_response_headers
 
   def handle
@@ -163,6 +164,8 @@ class McpController < ApplicationController
       access_token&.revoke_previous_refresh_token!
       return false unless access_token&.accessible?
       return false unless access_token.scopes.include?(REQUIRED_SCOPE)
+      # The mobile app uses /api/v1 only, and Settings > MCP leaves its tokens out.
+      return false if MobileDevice.oauth_access_tokens.exists?(access_token.id)
 
       user = User.find_by(id: access_token.resource_owner_id)
       return false unless user&.active?

@@ -1,14 +1,26 @@
 module PortfoliosHelper
   # Where a holdings column header links: the same column flips direction,
   # another column opens on its natural direction (names ascending, figures
-  # descending).
+  # descending). A custom range and the account filter go with it, since they
+  # live only in the request. A named period does not: Periodable saves a
+  # `period` param as the user's default, and the page shows that default anyway.
   def holdings_sort_link(key, active_sort:, active_dir:)
     next_dir = if active_sort == key
       active_dir == "asc" ? "desc" : "asc"
     else
       key == "name" ? "asc" : "desc"
     end
-    portfolio_path(sort: key, dir: next_dir)
+    portfolio_path(**portfolio_request_params(:start_date, :end_date, :account_id), sort: key, dir: next_dir)
+  end
+
+  # Where an account filter option links: the custom range and the holdings
+  # sort stay, the account changes. A nil account shows every account.
+  def portfolio_account_filter_path(account)
+    portfolio_path(**portfolio_request_params(:start_date, :end_date, :sort, :dir), account_id: account&.id)
+  end
+
+  def portfolio_request_params(*keys)
+    params.slice(*keys).permit(*keys).to_h.compact_blank.symbolize_keys
   end
 
   # The aria-sort value for a column header, or nil when it is not the
