@@ -1,6 +1,8 @@
 # Moves chat history into the shape RubyLLM's persisted chat replays: a role on every message,
 # no pending or failed bubbles, and each tool round as an assistant message with its calls, one
-# tool message per result, then the answer. The old rows can't be rebuilt, so there's no down.
+# tool message per result, then the answer. Gemini's thought signatures stay behind: no usage row
+# says which endpoint wrote them, so RubyLLM would replay them to any endpoint. The old rows can't
+# be rebuilt, so there's no down.
 # It runs in one transaction, so a failure leaves the old history as it was, to run again.
 class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
   BATCH = 1_000
@@ -79,7 +81,6 @@ class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
                          tool_call_id: call_id,
                          provider_call_id: row["provider_id"], name: row["function_name"],
                          arguments: arguments(row["function_arguments"]),
-                         thought_signature: thought_signature(row["extra_content"]),
                          created_at: row["created_at"], updated_at: now }
         end
         # A failed or unfinished reply's text was cut short: its tools ran, and Retry answers again.
@@ -125,12 +126,6 @@ class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
       text.nil? ? nil : JSON.parse(text)
     rescue JSON::ParserError
       nil
-    end
-
-    def thought_signature(extra_content)
-      return if extra_content.blank?
-
-      JSON.parse(extra_content).dig("google", "thought_signature")
     end
 
     def insert_rows(table, rows)

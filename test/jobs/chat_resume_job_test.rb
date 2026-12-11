@@ -3,6 +3,9 @@ require "test_helper"
 class ChatResumeJobTest < ActiveJob::TestCase
   setup do
     @user = users(:family_admin)
+    # Fixtures load with updated_at now, which on a chat with an old unanswered message reads as a
+    # Retry just saved.
+    Chat.update_all(updated_at: 1.year.ago)
   end
 
   test "answers a chat whose worker died mid-turn" do
@@ -61,6 +64,32 @@ class ChatResumeJobTest < ActiveJob::TestCase
     assert_no_changes -> { chat.reload.reply_error } do
       ChatResumeJob.perform_now
     end
+  end
+
+  test "a Retry whose job never ran is answered again" do
+    chat = chat_asked(30.minutes.ago)
+    chat.update!(reply_error: "The reply failed.")
+    chat.retry!
+    chat.update_columns(updated_at: 2.minutes.ago)
+
+    assert_enqueued_with(job: ChatResponseJob, args: [ chat ]) { ChatResumeJob.perform_now }
+  end
+
+  test "a retried round of tools whose job never ran is answered again" do
+    chat = chat_asked(3.minutes.ago)
+    round = chat.messages.create!(role: "assistant", content: nil, created_at: 3.minutes.ago)
+    result = chat.messages.create!(role: "tool", content: "[]", created_at: 2.minutes.ago)
+    RubyLLM::ActiveRecord::ToolCall.create!(message: round, result:, tool_call_id: "call_1", name: "get_accounts", arguments: {})
+    chat.update_columns(updated_at: 2.minutes.ago)
+
+    assert_enqueued_with(job: ChatResponseJob, args: [ chat ]) { ChatResumeJob.perform_now }
+  end
+
+  test "an answered chat isn't waiting, however recently it was saved" do
+    chat = chat_asked(3.minutes.ago)
+    chat.messages.create!(role: "assistant", content: "Hello", created_at: 2.minutes.ago)
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) { ChatResumeJob.perform_now }
   end
 
   private
