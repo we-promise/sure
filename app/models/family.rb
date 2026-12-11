@@ -56,6 +56,7 @@ class Family < ApplicationRecord
   has_many :holdings, through: :accounts
 
   has_many :tags, dependent: :destroy
+  has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
   has_many :categories, dependent: :destroy
   has_many :ai_comparisons, class_name: "Ai::Comparison", dependent: :delete_all
   has_many :merchants, dependent: :destroy, class_name: "FamilyMerchant"
@@ -617,9 +618,9 @@ class Family < ApplicationRecord
   end
 
   # Memoized per user for the same reason as #balance_sheet above.
-  def investment_statement(user: Current.user)
+  def investment_statement(user: Current.user, account_ids: nil)
     @investment_statements ||= {}
-    @investment_statements[user&.id] ||= InvestmentStatement.new(self, user: user)
+    @investment_statements[[ user&.id, account_ids&.map(&:to_s)&.sort ]] ||= InvestmentStatement.new(self, user: user, account_ids: account_ids)
   end
 
   def eu?
