@@ -273,6 +273,25 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match I18n.t("recurring_transactions.empty.title"), response.body
   end
 
+  test "upcoming summary uses inflow and outflow labels when every match is a transfer, as the list summary does" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    savings = family.accounts.create! name: "Savings", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 100, kind: "funds_movement")
+    family.recurring_transactions.create!(name: "Savings", amount: 250, currency: "USD", account: account, destination_account: savings,
+      status: "active", manual: true, expected_day_of_month: 3.days.from_now.day,
+      last_occurrence_date: 1.month.ago.to_date + 3.days, next_expected_date: 3.days.from_now.to_date)
+
+    get transactions_url(tab: "upcoming", q: { types: [ "transfer" ] })
+
+    assert_select "#forecast-summary" do
+      assert_select "p.text-secondary", text: I18n.t("transactions.summary.outflow")
+      assert_select "p.text-secondary", text: I18n.t("transactions.summary.expenses"), count: 0
+      assert_select "#forecast-total-expense", text: Money.new(350, "USD").format
+    end
+  end
+
   test "upcoming lists a monthly bill once per due date in the range" do
     first_due = Date.current.next_month.beginning_of_month
     bill = create_upcoming_bill("Monthly Rent", due_on: first_due)

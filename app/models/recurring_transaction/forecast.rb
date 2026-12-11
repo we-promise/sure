@@ -21,10 +21,12 @@ class RecurringTransaction::Forecast
   # occurrence's expected amount when there is one, so a single bill's
   # override shows, filters and totals as it does on the Bills page.
   Occurrence = Data.define(:date, :series, :amount)
-  Totals = Data.define(:count, :income_money, :expense_money) do
+  Totals = Data.define(:count, :transfer_count, :income_money, :expense_money, :transfer_inflow_money, :transfer_outflow_money) do
     def +(other)
-      with(count: count + other.count, income_money: income_money + other.income_money,
-           expense_money: expense_money + other.expense_money)
+      with(count: count + other.count, transfer_count: transfer_count + other.transfer_count,
+           income_money: income_money + other.income_money, expense_money: expense_money + other.expense_money,
+           transfer_inflow_money: transfer_inflow_money + other.transfer_inflow_money,
+           transfer_outflow_money: transfer_outflow_money + other.transfer_outflow_money)
     end
   end
 
@@ -70,27 +72,31 @@ class RecurringTransaction::Forecast
     occurrences.map(&:series).uniq
   end
 
-  # Transfers count as occurrences but not as income or expense, as in
-  # Transaction::Search#totals. Amounts convert to the family currency at the
-  # current rate; a currency with no rate is left out rather than counted at 1.
+  # Transfers count as occurrences and as inflow or outflow, not as income or
+  # expense, as in Transaction::Search#totals. Amounts convert to the family
+  # currency at the current rate; a currency with no rate is left out rather
+  # than counted at 1.
   def totals
     @totals ||= begin
       rates = ExchangeRate.rates_for(occurrences.map { |o| o.series.currency }, to: family.currency)
-      income = expense = 0.to_d
+      sums = Hash.new(0.to_d)
 
       occurrences.each do |occurrence|
-        series = occurrence.series
-        rate = rates[series.currency]
-        next if series.transfer? || rate.nil?
+        rate = rates[occurrence.series.currency]
+        next if rate.nil?
 
         amount = occurrence.amount * rate
-        amount.negative? ? income += amount.abs : expense += amount
+        prefix = occurrence.series.transfer? ? "transfer_" : ""
+        sums[amount.negative? ? "#{prefix}in" : "#{prefix}out"] += amount.abs
       end
 
       Totals.new(
         count: occurrences.size,
-        income_money: Money.new(income, family.currency),
-        expense_money: Money.new(expense, family.currency)
+        transfer_count: occurrences.count { |occurrence| occurrence.series.transfer? },
+        income_money: Money.new(sums["in"], family.currency),
+        expense_money: Money.new(sums["out"], family.currency),
+        transfer_inflow_money: Money.new(sums["transfer_in"], family.currency),
+        transfer_outflow_money: Money.new(sums["transfer_out"], family.currency)
       )
     end
   end
@@ -98,7 +104,19 @@ class RecurringTransaction::Forecast
   # The filtered transactions' totals plus this forecast, for the Upcoming
   # tab's summary.
   def combined_with(actual_totals, actual_count)
-    Totals.new(count: actual_count, income_money: actual_totals.income_money, expense_money: actual_totals.expense_money) + totals
+    Totals.new(
+      count: actual_count, transfer_count: actual_totals.transfer_count,
+      income_money: actual_totals.income_money, expense_money: actual_totals.expense_money,
+      transfer_inflow_money: actual_totals.transfer_inflow_money, transfer_outflow_money: actual_totals.transfer_outflow_money
+    ) + totals
+  end
+
+  # Whether the filtered transactions and this forecast are all transfers, so
+  # the summary shows Inflow/Outflow. Decided by count as in
+  # transactions/_summary, since the sums leave excluded entries out.
+  def only_transfers_with?(actual_totals)
+    count = actual_totals.count + totals.count
+    count.positive? && actual_totals.transfer_count + totals.transfer_count == count
   end
 
   def ignored_filters

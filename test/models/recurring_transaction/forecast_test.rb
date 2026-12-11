@@ -166,7 +166,7 @@ class RecurringTransaction::ForecastTest < ActiveSupport::TestCase
     assert_series [ rent, salary ], amount: "1000", amount_operator: "greater"
   end
 
-  test "totals split income and expense, converted to the family currency, without transfers" do
+  test "totals split income and expense, converted to the family currency, with transfers apart" do
     due = 3.days.from_now.to_date
     ExchangeRate.create!(from_currency: "EUR", to_currency: @family.currency, date: Date.current, rate: 2)
     create_series(name: "Rent", amount: 1000, next_expected_date: due)
@@ -177,8 +177,31 @@ class RecurringTransaction::ForecastTest < ActiveSupport::TestCase
     totals = forecast_with.totals
 
     assert_equal 4, totals.count
+    assert_equal 1, totals.transfer_count
     assert_equal Money.new(3000, @family.currency), totals.income_money
     assert_equal Money.new(1100, @family.currency), totals.expense_money
+    assert_equal Money.new(500, @family.currency), totals.transfer_outflow_money
+    assert_equal Money.new(0, @family.currency), totals.transfer_inflow_money
+  end
+
+  test "counts as transfers only when the actuals and the forecast are all transfers" do
+    family = families(:empty)
+    account = family.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    savings = family.accounts.create!(name: "Savings", balance: 0, currency: "USD", accountable: Depository.new)
+    forecast = -> { RecurringTransaction::Forecast.new(family, user: users(:empty), filters: {}) }
+    actual = -> { Transaction::Search.new(family).totals }
+
+    assert_not forecast.().only_transfers_with?(actual.()), "nothing at all is not all transfers"
+
+    family.recurring_transactions.create!(name: "Savings", amount: 500, currency: "USD", account: account, destination_account: savings,
+      status: "active", expected_day_of_month: 3.days.from_now.day, last_occurrence_date: 1.month.ago.to_date + 3.days,
+      next_expected_date: 3.days.from_now.to_date)
+    assert forecast.().only_transfers_with?(actual.())
+
+    family.recurring_transactions.create!(name: "Rent", amount: 1000, currency: "USD", account: account,
+      status: "active", expected_day_of_month: 3.days.from_now.day, last_occurrence_date: 1.month.ago.to_date + 3.days,
+      next_expected_date: 3.days.from_now.to_date)
+    assert_not forecast.().only_transfers_with?(actual.())
   end
 
   test "combines the filtered actuals with the forecast" do
@@ -188,7 +211,9 @@ class RecurringTransaction::ForecastTest < ActiveSupport::TestCase
     combined = forecast_with.combined_with(actual, 7)
 
     assert_equal 8, combined.count
+    assert_equal actual.transfer_count, combined.transfer_count
     assert_equal actual.expense_money + Money.new(1000, @family.currency), combined.expense_money
+    assert_equal actual.transfer_outflow_money, combined.transfer_outflow_money
   end
 
   test "reports the filters that only apply to posted transactions" do
