@@ -104,7 +104,7 @@ class Rule::SafeRegex
         rescue TimeoutError
           next
         rescue ActiveRecord::StatementInvalid => e
-          raise unless e.cause.is_a?(PG::InvalidRegularExpression)
+          raise unless self.class.invalid_pattern_error?(e)
 
           return :invalid
         end
