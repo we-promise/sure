@@ -34,3 +34,5 @@ id:
               below_consumed: Tidak dapat menetapkan target di bawah jumlah yang telah dicatat sebagai pengeluaran oleh target ini.
             currency:
               locked_after_linked: Tidak dapat mengubah mata uang setelah target dihubungkan ke rekening.
+            progress_basis:
+              locked_once_completed: "Buka kembali atau pulihkan target ini sebelum mengubah apa yang dihitung ke dalamnya."

@@ -183,6 +183,31 @@ class Assistant::Function::GetHoldingsTest < ActiveSupport::TestCase
     assert_equal drawer.format, row[:formatted_average_cost]
   end
 
+  # The page's average costs come from one batch (Holding.preload_avg_costs),
+  # not from a replay per row.
+  test "get_holdings costs the page in one batch" do
+    3.times do |i|
+      security = Security.create!(ticker: "BAT#{i}", name: "BAT#{i}")
+      create_trade(security, account: @account, qty: 10, price: 20, date: Date.current)
+      @account.holdings.create!(security: security, date: Date.current, qty: 10, price: 30, amount: 300, currency: "USD")
+    end
+    Holding.any_instance.expects(:calculate_avg_cost).never
+
+    rows = @fn.call("accounts" => [ @account.name ])[:holdings].select { |row| row[:ticker].start_with?("BAT") }
+
+    assert_equal [ 20.0 ] * 3, rows.map { |row| row[:average_cost] }
+  end
+
+  # The page's open lots feed both the lots listed and a fifo holding's cost,
+  # so they are read once for both.
+  test "get_holdings reads the page's open lots once" do
+    fifo_position
+    lot_reads = ->(&block) { capture_sql_queries(&block).count { |sql| sql.include?('FROM "holding_lots"') } }
+    once = lot_reads.call { Holding.open_lots_for([ @holding ]) }
+
+    assert_equal once, lot_reads.call { lot_row }
+  end
+
   test "get_holdings lists a position's open lots, oldest first" do
     fifo_position
     lots = lot_row[:lots]
@@ -190,6 +215,7 @@ class Assistant::Function::GetHoldingsTest < ActiveSupport::TestCase
     assert_equal [ @first_buy.date, @second_buy.date ], lots.map { |lot| lot[:acquired_on] }
     assert_equal [ 20.0, 40.0 ], lots.map { |lot| lot[:quantity] }
     assert_equal [ 12.0, 20.0 ], lots.map { |lot| lot[:unit_cost] }
+    assert_equal [ "USD", "USD" ], lots.map { |lot| lot[:currency] }, "the numeric cost names its own currency"
     assert_equal [ "$12.00", "$20.00" ], lots.map { |lot| lot[:formatted_unit_cost] }
     assert_equal [ false, false ], lots.map { |lot| lot[:opening] }
   end

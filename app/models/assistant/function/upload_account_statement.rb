@@ -99,7 +99,7 @@ class Assistant::Function::UploadAccountStatement < Assistant::Function
     end
 
     prepared = AccountStatement.prepare_upload!(upload_for(content, filename))
-    statement = AccountStatement.create_from_prepared_upload!(family: family, account: account, prepared_upload: prepared)
+    statement = AccountStatement.create_from_prepared_upload!(family: family, account: account, prepared_upload: prepared, uploader: user)
 
     {
       success: true,
