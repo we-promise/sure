@@ -3,6 +3,9 @@ require "test_helper"
 class ChatResumeJobTest < ActiveJob::TestCase
   setup do
     @user = users(:family_admin)
+    # Fixtures load with updated_at now, which on a chat with an old unanswered message reads as a
+    # Retry just saved.
+    Chat.update_all(updated_at: 1.year.ago)
   end
 
   test "answers a chat whose worker died mid-turn" do
