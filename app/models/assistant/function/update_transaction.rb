@@ -143,7 +143,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     {
       success: true,
       transaction: serialize(transaction.reload),
-      message: "Transaction '#{transaction.entry.name}' updated."
+      message: "Transaction '#{entry_name(transaction.entry)}' updated."
     }
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.join("; "))
@@ -223,7 +223,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       end
 
       attrs = {}
-      attrs[:name] = params["name"].to_s.strip if params.key?("name")
+      # The tools show the name this user may read, which can stand in for a hidden account.
+      attrs[:name] = entry.unredact_name(params["name"].to_s.strip, accessible_account_ids) if params.key?("name")
       attrs[:notes] = params["notes"] if params.key?("notes")
       attrs[:entryable_attributes] = entryable_attrs if entryable_attrs.keys.size > 1
       attrs
@@ -252,7 +253,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       entry = transaction.entry
       {
         id: transaction.id,
-        name: entry.name,
+        name: entry_name(entry),
         date: entry.date,
         notes: entry.notes,
         kind: transaction.kind,

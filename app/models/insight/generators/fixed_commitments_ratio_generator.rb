@@ -211,7 +211,7 @@ class Insight::Generators::FixedCommitmentsRatioGenerator < Insight::Generator
       if contributors.any?
         names = contributors.max_by(MAX_CONTRIBUTORS) { |_, added, _| added }.map do |recurring, added, before|
           I18n.t("insights.fixed_commitments_ratio.contributor.#{before ? "raised" : "new"}",
-                 name: recurring.display_name, amount: format_money(added))
+                 name: series_name(recurring), amount: format_money(added))
         end
         sentences << I18n.t("insights.fixed_commitments_ratio.contributors", list: names.to_sentence)
       end

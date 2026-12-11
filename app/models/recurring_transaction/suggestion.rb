@@ -204,6 +204,12 @@ class RecurringTransaction::Suggestion < ApplicationRecord
       family.entries.joins(:account).merge(Account.accessible_by(user))
     end
 
+    # What the model is shown names entries and series by: never an account
+    # the user cannot open (Entry#name_for).
+    def accessible_account_ids
+      @accessible_account_ids ||= user.accessible_account_ids
+    end
+
     def scrub_error(message)
       scrubbed = Ai::Instrumentation::Redactor.scrub(message)
       ACCOUNT_IDENTIFIER_PATTERNS.reduce(scrubbed) { |text, pattern| text.gsub(pattern, Ai::Instrumentation::Redactor::MASK) }
@@ -211,7 +217,7 @@ class RecurringTransaction::Suggestion < ApplicationRecord
 
     def charges_from(entries)
       entries.first(MAX_CHARGES).map do |entry|
-        { date: entry.date.iso8601, amount: entry.amount.abs.to_s, name: entry.name }
+        { date: entry.date.iso8601, amount: entry.amount.abs.to_s, name: entry.name_for(accessible_account_ids) }
       end
     end
 
@@ -238,7 +244,7 @@ class RecurringTransaction::Suggestion < ApplicationRecord
 
       detection = RecurringTransaction::FrequencyPreset.detect(series)
       {
-        name: series.display_name,
+        name: series.display_name(accessible_account_ids),
         amount: series.amount.abs.to_s,
         # Only PRESETS are offered back; anything else reads as custom.
         frequency: detection.key.presence_in(RecurringTransaction::FrequencyPreset::PRESETS) || RecurringTransaction::FrequencyPreset::CUSTOM,

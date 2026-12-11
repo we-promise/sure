@@ -21,6 +21,18 @@ class Insight::Generators::SubscriptionAuditGeneratorTest < ActiveSupport::TestC
     assert_equal "subscription_audit:#{@overdue.id}", insights.first.dedup_key
   end
 
+  test "does not name an account a member cannot open in a bill made from a transfer fee" do
+    @overdue.recurring_occurrences.delete_all
+    series = create_series_from_transfer_fee_to_hidden_account
+    series.recurring_occurrences.delete_all
+    series.recurring_occurrences.create!(family: @family, original_due_on: 50.days.ago.to_date, due_on: 50.days.ago.to_date, currency: "USD")
+
+    insight = Insight::Generators::SubscriptionAuditGenerator.new(@family).generate.sole
+
+    assert_includes insight.to_json, "Transfer fee — Transfer to another account"
+    assert_not_includes insight.to_json, "Hidden Savings"
+  end
+
   test "a quarterly bill between its normal occurrences is not nagged about" do
     @overdue.recurring_occurrences.delete_all
     quarterly = @family.recurring_transactions.create!(

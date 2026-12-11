@@ -82,6 +82,12 @@ class Insight::Generator
       ]))
     end
 
+    # A series' name as every member it is shown to may read it
+    # (RecurringTransaction#display_name).
+    def series_name(series)
+      series.display_name(shared_account_ids.to_set)
+    end
+
     # Recurring series follow the same rule, matching
     # RecurringTransaction.accessible_by: a series without an account (legacy
     # rows) belongs to nobody in particular and stays in.

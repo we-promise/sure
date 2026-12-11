@@ -53,7 +53,9 @@ class TransactionsController < ApplicationController
                              inflow_transaction: { entry: :account },
                              outflow_transaction: [ :category, { entry: :account } ]
                            }
-                         }
+                         },
+                         # A fee's or fee part's name hides the account on its transfer's other side.
+                         Transaction::NAME_PRELOAD
                        )
 
     @pagy, @transactions = pagy(base_scope, limit: safe_per_page(stored_params["per_page"]))
@@ -84,7 +86,7 @@ class TransactionsController < ApplicationController
     # Counts what the categorize wizard can act on, so read-only shares don't
     # keep the "Categorize" menu item visible.
     @uncategorized_count = Rails.cache.fetch(uncategorized_count_cache_key) do
-      Current.annotatable_entries.uncategorized_transactions.count
+      Current.categorizable_entries.uncategorized_transactions.count
     end
 
     # Load projected recurring transactions for next 10 days. Only the IDs are
@@ -191,7 +193,7 @@ class TransactionsController < ApplicationController
           type: "category_rule",
           category_id: transaction.category_id,
           category_name: transaction.category.name,
-          merchant_name: @entry.name
+          merchant_name: @entry.name_for(Current.accessible_account_ids)
         }
       end
 
@@ -588,6 +590,7 @@ class TransactionsController < ApplicationController
   def name_suggestions
     unknown_names = LanguagesHelper::SUPPORTED_LOCALES.map { |locale| I18n.t("transactions.unknown_name", locale: locale) }
     transactions = Current.family.transactions.merge(Account.accessible_by(Current.user)).where.not(entries: { name: unknown_names })
+                          .where.not(id: hidden_counterpart_transaction_ids)
     query = params[:q].to_s.strip
 
     @suggestions = if query.length < Transaction::MIN_LENGTH_FOR_NAME_SUGGESTION
@@ -600,7 +603,7 @@ class TransactionsController < ApplicationController
 
   private
     def uncategorized_count_cache_key
-      "transactions_uncategorized_count/v5/#{Current.family.id}/#{Current.user.id}/" \
+      "transactions_uncategorized_count/v6/#{Current.family.id}/#{Current.user.id}/" \
         "#{Current.family.entries_version}/#{Current.family.accounts_status_version}/#{Current.account_share_version}"
     end
 
@@ -658,7 +661,7 @@ class TransactionsController < ApplicationController
     def apply_duplicate_attributes!
       return unless duplicate_source
       @entry.assign_attributes(
-        name: duplicate_source.name,
+        name: duplicate_source.name_for(Current.accessible_account_ids),
         amount: duplicate_source.amount.abs,
         currency: duplicate_source.currency,
         notes: duplicate_source.notes
@@ -811,12 +814,19 @@ class TransactionsController < ApplicationController
       Current.accessible_entries
         .where(entryable_type: "Transaction")
         .where.not(name: unknown_names)
+        .where.not(entryable_id: hidden_counterpart_transaction_ids)
         .order(created_at: :desc)
         .limit(200)
         .pluck(:name, :created_at)
         .map(&:first)
         .uniq
         .first(20)
+    end
+
+    # Transfer legs and fees named after an account the user cannot open; their
+    # names are not offered as suggestions.
+    def hidden_counterpart_transaction_ids
+      Transaction.with_counterpart_hidden_from(Current.user).select(:id)
     end
 
     # Filters entry_params based on the user's permission on the account.
@@ -850,6 +860,9 @@ class TransactionsController < ApplicationController
       if permitted[:entryable_attributes]&.key?(:category_id) && @entry.transaction.category_set_on_transfer_outflow?
         permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:category_id)
       end
+
+      # The drawer shows the name this user may read, which can stand in for a hidden account.
+      permitted[:name] = @entry.unredact_name(permitted[:name], Current.accessible_account_ids) if permitted.key?(:name)
 
       permitted
     end

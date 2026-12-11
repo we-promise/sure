@@ -19,7 +19,7 @@
               <div class="mt-3 p-3 rounded bg-container border border-primary">
                 <div class="flex items-center justify-between">
                   <div>
-                    <p class="text-sm font-medium text-primary"><%= potential_match.name %></p>
+                    <p class="text-sm font-medium text-primary"><%= entry_display_name(potential_match) %></p>
                     <p class="text-xs text-secondary"><%= potential_match.date.strftime("%b %d, %Y") %> • <%= potential_match.account.name %></p>
                   </div>
                   <p class="text-sm font-medium privacy-sensitive <%= potential_match.amount.negative? ? "text-green-600" : "text-primary" %>">
@@ -66,6 +66,7 @@
           <%# "change", not "blur": leaving the field untouched must not send its stale value. %>
           <%= f.text_field :name,
                 label: t(".name_label"),
+                value: entry_display_name(@entry),
                 disabled: @entry.split_child? || edit_locked,
                 "data-auto-submit-form-target": "auto",
                 "data-autosubmit-trigger-event": "change" %>
@@ -233,10 +234,10 @@
       <% dialog.with_section(title: t("splits.show.title"), open: true) do %>
         <div class="px-3 py-2 space-y-2">
           <p class="text-xs text-secondary"><%= t("splits.show.description") %></p>
-          <% @entry.child_entries.in_split_order.includes(:entryable).each do |child| %>
+          <% @entry.child_entries.in_split_order.includes(entryable: Transaction::NAME_PRELOAD).each do |child| %>
             <div class="flex items-center justify-between p-2 rounded-lg border border-primary">
               <div>
-                <p class="text-sm font-medium text-primary"><%= child.name %></p>
+                <p class="text-sm font-medium text-primary"><%= entry_display_name(child) %></p>
                 <p class="text-xs text-secondary"><%= child.entryable.try(:category)&.name || t("splits.new.uncategorized") %></p>
               </div>
               <p class="text-sm font-medium privacy-sensitive <%= child.amount.negative? ? "text-green-600" : "text-primary" %>">
@@ -278,7 +279,7 @@
             <div class="p-3 rounded-lg border border-secondary space-y-3">
               <div class="flex items-center justify-between">
                 <div>
-                  <p class="text-sm font-medium text-primary"><%= parent.name %></p>
+                  <p class="text-sm font-medium text-primary"><%= entry_display_name(parent) %></p>
                   <p class="text-xs text-secondary"><%= parent.date.strftime("%b %d, %Y") %></p>
                 </div>
                 <p class="text-sm font-medium privacy-sensitive text-primary">
