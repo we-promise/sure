@@ -1874,7 +1874,13 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     leg = create_linked_transfer(family: @family, from: checking, to: account, amount: 100, date: period.start_date).inflow_transaction.entry
     leg.update!(amount: 100)
     savings_leg = create_labelled_transaction(account: savings, label: nil, amount: -100, kind: "funds_movement", date: period.start_date)
-    Transfer.create!(outflow_transaction: leg.entryable, inflow_transaction: savings_leg.entryable, status: "confirmed")
+    # Inserted directly: Transfer rejects a leg in both roles, but the unique
+    # indexes cover one role each, so rows written around the model can still
+    # hold a leg on both sides.
+    Transfer.insert_all([ {
+      outflow_transaction_id: leg.entryable_id, inflow_transaction_id: savings_leg.entryable_id,
+      amount: 100, status: "confirmed", created_at: Time.current, updated_at: Time.current
+    } ])
 
     totals = @statement.totals(period: period)
 
