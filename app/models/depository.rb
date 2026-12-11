@@ -8,6 +8,7 @@ class Depository < ApplicationRecord
     "checking" => { short: "Checking", long: "Checking" },
     "savings" => { short: "Savings", long: "Savings" },
     "hsa" => { short: "HSA", long: "Health Savings Account" },
+    "able" => { short: "ABLE", long: "ABLE Account (529A)" },
     "cd" => { short: "CD", long: "Certificate of Deposit" },
     "money_market" => { short: "MM", long: "Money Market" }
   }.freeze
@@ -16,9 +17,9 @@ class Depository < ApplicationRecord
   # cashflow / income-statement filters (`Family#tax_advantaged_account_ids`,
   # `TaxTreatable#tax_advantaged?`). HSA cash sits here because Plaid routes
   # `depository.hsa` to `Depository` (not `Investment`) via
-  # `PlaidAccount::TypeMappable`, so a real-world Plaid-linked HSA cash account
-  # was previously invisible to the tax-advantaged filter PR #724 introduced.
-  TAX_ADVANTAGED_SUBTYPES = %w[hsa].freeze
+  # `PlaidAccount::TypeMappable`, and ABLE cash accounts can also be held as
+  # depositories.
+  TAX_ADVANTAGED_SUBTYPES = %w[hsa able].freeze
 
   # `TaxTreatable` (the `Account` concern) reads this via `respond_to?` so
   # adding it here transparently flips `Account#tax_advantaged?` for HSA

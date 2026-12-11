@@ -1191,17 +1191,22 @@ class IncomeStatementTest < ActiveSupport::TestCase
     refute_includes tax_advantaged_ids, @credit_card_account.id
   end
 
-  test "family.tax_advantaged_account_ids includes HSA depository accounts and excludes non-HSA depositories" do
-    # Plaid routes `depository.hsa` to `Depository` (not Investment), so HSA
-    # cash accounts created from a Plaid sync end up as Depository(subtype:
-    # "hsa") rows. They are semantically tax-advantaged but were previously
-    # invisible to this filter because it only joined `investments` and
-    # `cryptos`.
+  test "family.tax_advantaged_account_ids includes HSA and ABLE depository accounts and excludes non-tax-advantaged depositories" do
+    # Plaid routes `depository.hsa` to `Depository` (not Investment), and ABLE
+    # cash accounts can also be depositories. They are semantically
+    # tax-advantaged, so `Depository::TAX_ADVANTAGED_SUBTYPES` includes them.
     hsa_depository = @family.accounts.create!(
       name: "Fidelity HSA Cash",
       currency: @family.currency,
       balance: 3_000,
       accountable: Depository.new(subtype: "hsa")
+    )
+
+    able_depository = @family.accounts.create!(
+      name: "State ABLE Cash",
+      currency: @family.currency,
+      balance: 2_500,
+      accountable: Depository.new(subtype: "able")
     )
 
     savings_depository = @family.accounts.create!(
@@ -1218,6 +1223,7 @@ class IncomeStatementTest < ActiveSupport::TestCase
     tax_advantaged_ids = @family.tax_advantaged_account_ids
 
     assert_includes tax_advantaged_ids, hsa_depository.id
+    assert_includes tax_advantaged_ids, able_depository.id
     refute_includes tax_advantaged_ids, savings_depository.id
     refute_includes tax_advantaged_ids, @checking_account.id
   end
