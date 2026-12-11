@@ -1,4 +1,21 @@
 module TransactionsHelper
+  # Returns [label, masked value, own account] for the counterparty row, or
+  # nil when the transaction carries no counterparty data. Only an IBAN is
+  # labelled as one; an account number or other identifier gets a neutral
+  # label. Only the scheme and the last four characters are stored; the mask
+  # is added here. The own account is the family's account with that
+  # identifier, shown only to a user who can see it.
+  def counterparty_account_display(transaction, user: Current.user)
+    last4 = transaction.counterparty_identifier_last4.presence
+    return if last4.nil?
+
+    own_account = transaction.counterparty_own_account
+    own_account = nil unless own_account && user&.accessible_accounts&.exists?(own_account.id)
+    label_key = transaction.counterparty_identifier_scheme == "IBAN" ? "counterparty_iban_label" : "counterparty_account_label"
+
+    [ t("transactions.show.#{label_key}"), mask_last4(last4), own_account ]
+  end
+
   # @param exclude [Array<String>] filter keys to leave out (e.g. the account
   #   tab doesn't apply to the account activity feed, which is already scoped
   #   to one account)
@@ -342,7 +359,10 @@ module TransactionsHelper
         simplefin: {},
         plaid: {},
         provider_extras: [],
-        raw: pretty_json(extra)
+        # The import never stores counterparty keys in extra; a row synced by an
+        # older build may still carry a full IBAN there, so they never reach
+        # the raw dump.
+        raw: pretty_json(extra.is_a?(Hash) ? extra.except("counterparty_iban", "counterparty_account_id", "counterparty_reference", "counterparty_account") : extra)
       }
     end
   end
