@@ -16,6 +16,10 @@ nb:
       operator_subtract: "Trekk fra"
       operator_multiply: "Gang"
       operator_divide: "Del"
+      operator_equals: Beregn
+      calculator_show: Vis kalkulator
+      calculator_hide: Skjul kalkulator
+      expression_placeholder: "f.eks. %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: Beregn valutakurs
       convert_tab: Konverter med valutakurs

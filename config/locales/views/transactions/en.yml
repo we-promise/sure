@@ -255,6 +255,8 @@ en:
       expenses: Expenses
       inflow: Inflow
       outflow: Outflow
+      transfers_in: "Transfers in %{amount}"
+      transfers_out: "Transfers out %{amount}"
     header:
       edit_categories: Edit categories
       edit_imports: Edit imports
@@ -397,6 +399,7 @@ en:
           placeholder: '0'
         badge:
           balance_updates: Synced balances
+          exclude_transfers: Excluding transfers
           expense: Expense
           income: Income
           on_or_after: on or after %{date}
@@ -408,6 +411,7 @@ en:
           ai_history: AI history
           attachment_with: With attachment
           attachment_without: Without attachment
+          budget: "Budget: %{name}"
         attachment_filter:
           with: With attachment
           without: Without attachment

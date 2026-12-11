@@ -118,7 +118,7 @@ module InsightsHelper
       fee_names = insight.family.categories.fees.pluck(:name)
       return nil unless account && fee_names.any? && insight.period_start && insight.period_end
       { text: t("insights.actions.bank_fees"),
-        href: transactions_path(q: { account_ids: [ account.id ], categories: fee_names, status: [ "confirmed" ], types: [ "expense", "income" ],
+        href: transactions_path(q: { account_ids: [ account.id ], categories: fee_names, status: [ "confirmed" ], types: [ "expense", "income" ], exclude_transfers: true,
                                      start_date: insight.period_start.to_s, end_date: insight.period_end.to_s }) }
     when "subscription_audit"
       { text: t("insights.actions.subscription_audit"), href: recurring_transactions_path }
@@ -146,7 +146,7 @@ module InsightsHelper
     family = insight.family
     return false unless family.assistant_enabled?
 
-    family.effective_assistant_type == "external" ? Assistant::External.configured? : Provider::Registry.preferred_llm_provider.present?
+    family.effective_assistant_type == "external" ? Assistant::External.configured? : Assistant.builtin_provider.present?
   end
 
   # Fills only these placeholders, so a mistyped one in an override stays as typed.

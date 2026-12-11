@@ -219,7 +219,7 @@ class InsightsHelperTest < ActionView::TestCase
       period_start: Date.new(2026, 8, 18), period_end: Date.new(2026, 11, 16))
 
     assert_equal [ "$36.00", "3 charges" ], insight_key_figure(insight)
-    assert_equal transactions_path(q: { account_ids: [ account.id ], categories: [ "Fees" ], status: [ "confirmed" ], types: [ "expense", "income" ], start_date: "2026-08-18", end_date: "2026-11-16" }),
+    assert_equal transactions_path(q: { account_ids: [ account.id ], categories: [ "Fees" ], status: [ "confirmed" ], types: [ "expense", "income" ], exclude_transfers: true, start_date: "2026-08-18", end_date: "2026-11-16" }),
       insight_action(insight)[:href]
   end
 
@@ -276,7 +276,7 @@ class InsightsHelperTest < ActionView::TestCase
 
   test "dig in is unavailable when the family's assistant is MCP-only" do
     insight = build_insight("idle_cash")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(mock)
+    Assistant.expects(:builtin_provider).never
     insight.family.stubs(:assistant_enabled?).returns(false)
 
     assert_not insight_dig_in_available?(insight)
@@ -284,7 +284,7 @@ class InsightsHelperTest < ActionView::TestCase
 
   test "dig in is available through a configured external assistant without an LLM provider" do
     insight = build_insight("idle_cash")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    Assistant.expects(:builtin_provider).never
     insight.family.stubs(:effective_assistant_type).returns("external")
     Assistant::External.stubs(:configured?).returns(true)
 
@@ -293,7 +293,7 @@ class InsightsHelperTest < ActionView::TestCase
 
   test "dig in is unavailable when the external assistant is not configured" do
     insight = build_insight("idle_cash")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(mock)
+    Assistant.expects(:builtin_provider).never
     insight.family.stubs(:effective_assistant_type).returns("external")
     Assistant::External.stubs(:configured?).returns(false)
 

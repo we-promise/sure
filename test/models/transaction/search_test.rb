@@ -56,13 +56,14 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_not_includes transfer_ids, one_time_entry.entryable.id
     assert_not_includes transfer_ids, standard_entry.entryable.id
 
-    # Test expense type filter (excludes transfer kinds but includes one_time)
+    # Test expense type filter (excludes the neutral transfer kinds, includes
+    # one_time and the loan payments the totals count as expenses)
     expense_results = Transaction::Search.new(@family, filters: { types: [ "expense" ] }).transactions_scope
     expense_ids = expense_results.pluck(:id)
 
     assert_includes expense_ids, standard_entry.entryable.id
     assert_includes expense_ids, one_time_entry.entryable.id
-    assert_not_includes expense_ids, loan_payment_entry.entryable.id
+    assert_includes expense_ids, loan_payment_entry.entryable.id
     assert_not_includes expense_ids, transfer_entry.entryable.id
     assert_not_includes expense_ids, payment_entry.entryable.id
 
@@ -81,14 +82,15 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_not_includes income_ids, loan_payment_entry.entryable.id
     assert_not_includes income_ids, transfer_entry.entryable.id
 
-    # Test combined expense and income filter (excludes transfer kinds but includes one_time)
+    # Test combined expense and income filter (the expense rows, loan
+    # payments and one_time included, plus the income rows)
     non_transfer_results = Transaction::Search.new(@family, filters: { types: [ "expense", "income" ] }).transactions_scope
     non_transfer_ids = non_transfer_results.pluck(:id)
 
     assert_includes non_transfer_ids, standard_entry.entryable.id
     assert_includes non_transfer_ids, income_entry.entryable.id
     assert_includes non_transfer_ids, one_time_entry.entryable.id
-    assert_not_includes non_transfer_ids, loan_payment_entry.entryable.id
+    assert_includes non_transfer_ids, loan_payment_entry.entryable.id
     assert_not_includes non_transfer_ids, transfer_entry.entryable.id
     assert_not_includes non_transfer_ids, payment_entry.entryable.id
   end
@@ -323,7 +325,8 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_includes result_ids, funds_movement.entryable.id
   end
 
-  test "expense filter excludes investment_contribution transactions" do
+  test "expense filter excludes investment_contribution transactions when investing isn't counted as spending" do
+    @family.update!(investment_contributions_as_spending: false)
     investment_contribution = create_transaction(
       account: @checking_account,
       amount: 500,
@@ -341,6 +344,15 @@ class Transaction::SearchTest < ActiveSupport::TestCase
 
     assert_not_includes result_ids, investment_contribution.entryable.id
     assert_includes result_ids, standard_expense.entryable.id
+  end
+
+  test "the type filter requires a family" do
+    [ [ "expense" ], [ "transfer" ], [ "expense", "income", "transfer" ] ].each do |types|
+      error = assert_raises(ArgumentError, types.inspect) do
+        Transaction::Search.apply_type_filter(Transaction.joins(:entry), types, nil)
+      end
+      assert_equal "family is required to filter by type", error.message
+    end
   end
 
   test "family-based API requires family parameter" do
@@ -547,7 +559,7 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     key2 = search2.cache_key_base
 
     assert_equal key1, key2
-    assert_not_nil cache.read("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{key2}")
+    assert_not_nil cache.read("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{key2}")
     assert_equal result1, search2.totals
   end
 
@@ -642,6 +654,214 @@ class Transaction::SearchTest < ActiveSupport::TestCase
 
     assert_equal Money.new(60, "USD"), search.totals.expense_money
     assert_equal [ excluded.entryable_id, kept.entryable_id ].sort, search.transactions_scope.map(&:id).sort
+  end
+
+  # The dashboard and get_income_statement count loan payments (and, when the
+  # family counts investing as spending, investment contributions) as
+  # expenses whatever their sign (IncomeStatement::ScopedTransactionsQuery).
+  # The summary must too, or a category's card and its click-through disagree.
+  test "totals counts a loan payment as an expense" do
+    create_transaction(account: @checking_account, amount: 500, kind: "loan_payment")
+    create_transaction(account: @checking_account, amount: 100, kind: "standard")
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(600, "USD"), totals.expense_money
+    assert_equal Money.new(0, "USD"), totals.transfer_outflow_money
+    assert_equal 2, totals.expense_count
+  end
+
+  test "totals counts a loan payment's inflow leg as an expense" do
+    create_transaction(account: @loan_account, amount: -500, kind: "loan_payment")
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(500, "USD"), totals.expense_money
+    assert_equal Money.new(0, "USD"), totals.income_money
+    assert_equal Money.new(0, "USD"), totals.transfer_inflow_money
+    assert_equal Money.new(0, "USD"), totals.transfer_outflow_money
+  end
+
+  test "totals counts a loan payment transfer's outflow as an expense and keeps its inflow leg a transfer" do
+    transfer = Transfer::Creator.new(
+      family: @family, source_account_id: @checking_account.id, destination_account_id: @loan_account.id,
+      date: Date.current, amount: 500
+    ).create
+    assert_equal "loan_payment", transfer.outflow_transaction.kind
+    assert_equal "funds_movement", transfer.inflow_transaction.kind
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(500, "USD"), totals.expense_money
+    assert_equal Money.new(0, "USD"), totals.income_money
+    assert_equal Money.new(500, "USD"), totals.transfer_inflow_money
+    assert_equal Money.new(0, "USD"), totals.transfer_outflow_money
+  end
+
+  test "totals converts a foreign-currency loan payment at its rate" do
+    entry = create_transaction(account: @checking_account, amount: 500, currency: "EUR", kind: "loan_payment")
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", rate: 1.1, date: entry.date)
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(550, "USD"), totals.expense_money
+  end
+
+  test "totals counts an investment contribution as an expense when the family counts investing as spending" do
+    @family.update!(investment_contributions_as_spending: true)
+    create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(300, "USD"), totals.expense_money
+    assert_equal Money.new(0, "USD"), totals.transfer_outflow_money
+  end
+
+  test "totals keeps an investment contribution a transfer when investing isn't counted as spending" do
+    @family.update!(investment_contributions_as_spending: false)
+    create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(0, "USD"), totals.expense_money
+    assert_equal Money.new(300, "USD"), totals.transfer_outflow_money
+  end
+
+  test "totals keeps a counted kind with an internal-movement label a transfer" do
+    @family.update!(investment_contributions_as_spending: true)
+    entry = create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")
+    entry.entryable.update!(investment_activity_label: "Sweep In")
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(0, "USD"), totals.expense_money
+    assert_equal Money.new(300, "USD"), totals.transfer_outflow_money
+    assert_equal 1, totals.transfer_count
+  end
+
+  test "totals keeps funds movements and card payments as transfers" do
+    create_transaction(account: @checking_account, amount: 200, kind: "funds_movement")
+    create_transaction(account: @checking_account, amount: 150, kind: "cc_payment")
+    create_transaction(account: @loan_account, amount: -200, kind: "funds_movement")
+
+    totals = Transaction::Search.new(@family).totals
+
+    assert_equal Money.new(0, "USD"), totals.expense_money
+    assert_equal Money.new(0, "USD"), totals.income_money
+    assert_equal Money.new(350, "USD"), totals.transfer_outflow_money
+    assert_equal Money.new(200, "USD"), totals.transfer_inflow_money
+  end
+
+  # MerchantsController#show and the dashboard's Money flow Expenses link read
+  # totals through this filter.
+  test "totals with the expense type filter counts loan payments as the unfiltered totals do" do
+    create_transaction(account: @checking_account, amount: 500, kind: "loan_payment")
+    create_transaction(account: @checking_account, amount: 100, kind: "standard")
+    create_transaction(account: @checking_account, amount: 200, kind: "funds_movement")
+
+    unfiltered = Transaction::Search.new(@family).totals
+    totals = Transaction::Search.new(@family, filters: { types: [ "expense" ] }).totals
+
+    assert_equal Money.new(600, "USD"), unfiltered.expense_money
+    assert_equal unfiltered.expense_money, totals.expense_money
+    assert_equal 2, totals.expense_count
+    assert_equal 2, totals.count
+  end
+
+  test "the income and expense type filter is the expense rows plus the income rows" do
+    @family.update!(investment_contributions_as_spending: true)
+    standard = create_transaction(account: @checking_account, amount: 100, kind: "standard")
+    loan_payment = create_transaction(account: @checking_account, amount: 500, kind: "loan_payment")
+    contribution = create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")
+    income = create_transaction(account: @checking_account, amount: -50, kind: "standard")
+    create_transaction(account: @checking_account, amount: 200, kind: "funds_movement")
+    create_transaction(account: @checking_account, amount: -200, kind: "funds_movement")
+
+    expense_ids = Transaction::Search.new(@family, filters: { types: [ "expense" ] }).transactions_scope.map(&:id)
+    search = Transaction::Search.new(@family, filters: { types: [ "income", "expense" ] })
+
+    assert_equal [ standard, loan_payment, contribution, income ].map(&:entryable_id).sort, search.transactions_scope.map(&:id).sort
+    assert_empty expense_ids - search.transactions_scope.map(&:id)
+    assert_equal Money.new(900, "USD"), search.totals.expense_money
+  end
+
+  # The property cost link and the bank fees insight link pass this flag, so
+  # their lists leave out the transfers their own counts leave out.
+  test "exclude_transfers leaves every transfer kind out" do
+    standard = create_transaction(account: @checking_account, amount: 100, kind: "standard")
+    income = create_transaction(account: @checking_account, amount: -50, kind: "standard")
+    create_transaction(account: @checking_account, amount: 500, kind: "loan_payment")
+    create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")
+    create_transaction(account: @checking_account, amount: 200, kind: "funds_movement")
+
+    search = Transaction::Search.new(@family, filters: { types: [ "income", "expense" ], exclude_transfers: true })
+
+    assert_equal [ standard.entryable_id, income.entryable_id ].sort, search.transactions_scope.map(&:id).sort
+    assert_equal Money.new(100, "USD"), search.totals.expense_money
+    assert_equal 5, Transaction::Search.new(@family, filters: { exclude_transfers: false }).transactions_scope.count
+  end
+
+  test "the expense type filter counts the same investment contributions as the totals" do
+    @family.update!(investment_contributions_as_spending: true)
+    counted = create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")
+    labelled = create_transaction(account: @checking_account, amount: 40, kind: "investment_contribution")
+    labelled.entryable.update!(investment_activity_label: "Sweep In")
+
+    assert_equal [ counted.entryable_id ], Transaction::Search.new(@family, filters: { types: [ "expense" ] }).transactions_scope.map(&:id)
+
+    @family.update!(investment_contributions_as_spending: false)
+
+    assert_empty Transaction::Search.new(@family.reload, filters: { types: [ "expense" ] }).transactions_scope
+  end
+
+  test "transfer_count leaves out the transfer kinds counted as expenses" do
+    create_transaction(account: @checking_account, amount: 500, kind: "loan_payment")
+
+    loan_only = Transaction::Search.new(@family, filters: { types: [ "transfer" ] }).totals
+
+    assert_equal 1, loan_only.count
+    assert_equal 0, loan_only.transfer_count
+
+    @checking_account.entries.delete_all
+    create_transaction(account: @checking_account, amount: 200, kind: "funds_movement")
+
+    neutral_only = Transaction::Search.new(@family, filters: { types: [ "transfer" ] }).totals
+
+    assert_equal 1, neutral_only.transfer_count
+    assert_equal neutral_only.count, neutral_only.transfer_count
+  end
+
+  test "totals cache changes when investment_contributions_as_spending toggles" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    @family.update!(investment_contributions_as_spending: true)
+    create_transaction(account: @checking_account, amount: 300, kind: "investment_contribution")
+
+    before = Transaction::Search.new(@family.reload).totals.expense_money
+    @family.update!(investment_contributions_as_spending: false)
+    after = Transaction::Search.new(@family.reload).totals.expense_money
+
+    assert_equal Money.new(300, "USD"), before - after
+  end
+
+  test "totals matches the income statement for a loan payment category" do
+    loan_payments = @family.categories.create!(name: "Mortgage repayments", color: "#6471eb")
+    create_transaction(account: @checking_account, amount: 500, kind: "loan_payment", category: loan_payments)
+    create_transaction(account: @checking_account, amount: 100, kind: "standard", category: loan_payments)
+    labelled = create_transaction(account: @checking_account, amount: 70, kind: "loan_payment", category: loan_payments)
+    labelled.entryable.update!(investment_activity_label: "Transfer")
+
+    period = Period.custom(start_date: Date.current - 1.day, end_date: Date.current)
+    statement_total = IncomeStatement.new(@family, user: users(:family_admin))
+      .expense_totals(period: period)
+      .category_totals.find { |ct| ct.category.id == loan_payments.id }.total
+
+    totals = Transaction::Search.new(
+      @family,
+      filters: { categories: [ loan_payments.name ], start_date: period.start_date.to_s, end_date: period.end_date.to_s }
+    ).totals
+
+    assert_equal 600, statement_total
+    assert_equal Money.new(statement_total, "USD"), totals.expense_money
   end
 
   test "category filter includes subcategories" do
@@ -1435,7 +1655,164 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_equal [ without_file.id ], without_ids
   end
 
+  # The API's filters (Api::V1::TransactionsController#index) are attributes
+  # whose defaults leave the web query exactly as it was.
+  test "the defaults reproduce the web query" do
+    web_query = @family.transactions.merge(Entry.excluding_split_parents)
+                       .where(accounts: { status: [ "draft", "active" ] })
+
+    assert_equal web_query.to_sql, Transaction::Search.new(@family).transactions_scope.to_sql
+
+    filters = { search: "coffee", merchants: [ merchants(:netflix).name ], start_date: "2026-01-01" }
+    web_query = Transaction::Search.apply_merchant_filter(web_query, filters[:merchants])
+    web_query = EntrySearch.apply_search_filter(web_query, filters[:search])
+    web_query = EntrySearch.apply_date_filters(web_query, filters[:start_date], nil)
+
+    assert_equal web_query.to_sql, Transaction::Search.new(@family, filters:).transactions_scope.to_sql
+  end
+
+  test "include_split_parents keeps split parents next to their children" do
+    parent = create_transaction(account: @checking_account, amount: 100)
+    children = parent.split!([ { name: "One", amount: 60 }, { name: "Two", amount: 40 } ]).map(&:entryable_id)
+
+    assert_equal children.sort, search_ids
+    search = Transaction::Search.new(@family, include_split_parents: true)
+    assert_equal [ parent.entryable_id, *children ].sort, search.transactions_scope.pluck(:id).sort
+    assert_not_equal Transaction::Search.new(@family).cache_key_base, search.cache_key_base
+  end
+
+  # Callers such as the assistant pass user input as filters, so the caller's
+  # options are not among them.
+  test "caller options are keywords, not filters" do
+    %i[include_split_parents exclude_split_parents search_merchant_names].each do |key|
+      assert_raises(ActiveModel::UnknownAttributeError, key.to_s) do
+        Transaction::Search.new(@family, filters: { key => false })
+      end
+    end
+  end
+
+  test "excluded keeps only rows with that excluded flag" do
+    counted = create_transaction(account: @checking_account, amount: 10)
+    excluded = create_transaction(account: @checking_account, amount: 20, excluded: true)
+
+    assert_equal [ counted.entryable_id ], search_ids(excluded: false)
+    assert_equal [ excluded.entryable_id ], search_ids(excluded: true)
+    assert_equal [ counted, excluded ].map(&:entryable_id).sort, search_ids(excluded: nil)
+  end
+
+  test "category_ids, merchant_ids and tag_ids match ids exactly, and an empty list matches nothing" do
+    parent = categories(:food_and_drink)
+    child = @family.categories.create!(name: "Search child #{SecureRandom.hex(3)}", parent:, color: "#000000")
+    in_parent = create_transaction(account: @checking_account, category: parent, merchant: merchants(:netflix), tags: [ tags(:one) ])
+    in_child = create_transaction(account: @checking_account, category: child, merchant: merchants(:amazon), tags: [ tags(:one), tags(:two) ])
+    bare = create_transaction(account: @checking_account)
+
+    assert_equal [ in_parent.entryable_id ], search_ids(category_ids: [ parent.id ])
+    assert_equal [ in_child.entryable_id ], search_ids(merchant_ids: [ merchants(:amazon).id ])
+    assert_equal [ in_parent, in_child ].map(&:entryable_id).sort, search_ids(tag_ids: [ tags(:one).id, tags(:two).id ])
+    %i[category_ids merchant_ids tag_ids].each do |key|
+      assert_empty search_ids(key => []), "#{key}: [] must match nothing"
+      assert_equal [ in_parent, in_child, bare ].map(&:entryable_id).sort, search_ids(key => nil)
+    end
+  end
+
+  # The API passes its account list into the web form's account_ids; the
+  # API's reader never hands over [], so only Ruby callers see the difference.
+  test "account_ids is the web form's list, where an empty list is no filter" do
+    mine = create_transaction(account: @checking_account)
+
+    assert_equal search_ids(account_ids: nil), search_ids(account_ids: [])
+    assert_includes search_ids(account_ids: []), mine.entryable_id
+  end
+
+  test "account_id, category_id and merchant_id narrow their lists, so both must match" do
+    other_account = accounts(:credit_card)
+    mine = create_transaction(account: @checking_account, category: categories(:food_and_drink), merchant: merchants(:netflix))
+    create_transaction(account: other_account, category: categories(:food_and_drink), merchant: merchants(:netflix))
+
+    assert_equal [ mine.entryable_id ], search_ids(account_id: @checking_account.id, account_ids: [ @checking_account.id, other_account.id ])
+    assert_empty search_ids(account_id: @checking_account.id, account_ids: [ other_account.id ])
+    assert_equal [ mine.entryable_id ], search_ids(account_id: @checking_account.id.upcase), "UUIDs match in any case"
+    assert_empty search_ids(category_id: categories(:food_and_drink).id, category_ids: [ SecureRandom.uuid ])
+    assert_empty search_ids(merchant_id: merchants(:netflix).id, merchant_ids: [ SecureRandom.uuid ])
+    assert_includes search_ids(merchant_id: merchants(:netflix).id, merchant_ids: [ merchants(:netflix).id ]), mine.entryable_id
+  end
+
+  test "min_amount and max_amount bound the signed amount, inclusively" do
+    refund = create_transaction(account: @checking_account, amount: -50)
+    small = create_transaction(account: @checking_account, amount: 10)
+    large = create_transaction(account: @checking_account, amount: 100)
+
+    assert_equal [ small, large ].map(&:entryable_id).sort, search_ids(min_amount: BigDecimal("10"))
+    assert_equal [ refund, small ].map(&:entryable_id).sort, search_ids(max_amount: BigDecimal("10"))
+    assert_equal [ small.entryable_id ], search_ids(min_amount: BigDecimal("-49.99"), max_amount: BigDecimal("10"))
+  end
+
+  test "nature splits rows by the sign of the amount, transfers included" do
+    inflow = create_transaction(account: @checking_account, amount: -50)
+    outflow = create_transaction(account: @checking_account, amount: 10)
+    transfer_out = create_transaction(account: @checking_account, amount: 20, kind: "funds_movement")
+    create_transaction(account: @checking_account, amount: 0)
+
+    assert_equal [ inflow.entryable_id ], search_ids(nature: "inflow")
+    assert_equal [ outflow, transfer_out ].map(&:entryable_id).sort, search_ids(nature: "outflow")
+  end
+
+  test "search_merchant_names also matches the merchant name, with one merchants join" do
+    by_merchant = create_transaction(account: @checking_account, merchant: merchants(:netflix), name: "Monthly plan")
+    create_transaction(account: @checking_account, merchant: merchants(:amazon), name: "Order")
+
+    assert_empty search_ids(search: merchants(:netflix).name)
+    by_name = Transaction::Search.new(@family, filters: { search: merchants(:netflix).name }, search_merchant_names: true)
+    assert_equal [ by_merchant.entryable_id ], by_name.transactions_scope.pluck(:id)
+    assert_not_equal Transaction::Search.new(@family, filters: { search: merchants(:netflix).name }).cache_key_base, by_name.cache_key_base
+
+    search = Transaction::Search.new(@family, filters: { search: "plan", merchants: [ merchants(:netflix).name ] }, search_merchant_names: true)
+    assert_equal 1, search.transactions_scope.to_sql.scan("JOIN merchants").size
+    assert_equal [ by_merchant.entryable_id ], search.transactions_scope.pluck(:id)
+  end
+
+  test "budget keeps only the rows the budget drill-down counts" do
+    budget = @family.budgets.create!(start_date: 7.months.ago.beginning_of_month.to_date,
+      end_date: 7.months.ago.end_of_month.to_date, budgeted_spending: 1000, currency: "USD")
+    budget.current_user = users(:family_admin)
+    counted = create_transaction(account: @checking_account, amount: 30, date: budget.start_date + 3.days)
+    create_transaction(account: @checking_account, amount: 30, date: budget.start_date - 1.day)
+    create_transaction(account: @checking_account, amount: 500, date: budget.start_date + 3.days, kind: "funds_movement")
+
+    search = Transaction::Search.new(@family, budget:)
+    assert_equal [ counted.entryable_id ], search.transactions_scope.pluck(:id)
+    assert_includes search.cache_key_base, budget.id
+    assert_not_equal Transaction::Search.new(@family).cache_key_base, search.cache_key_base
+  end
+
+  test "cached budget totals follow each viewer's reporting accounts" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account_shares(:depository_shared_with_member).update!(include_in_finances: false)
+    budget = @family.budgets.create!(start_date: 7.months.ago.beginning_of_month.to_date,
+      end_date: 7.months.ago.end_of_month.to_date, budgeted_spending: 1000, currency: "USD")
+    category = categories(:food_and_drink)
+    create_transaction(account: @checking_account, amount: 40, category:, date: budget.start_date + 3.days)
+
+    totals_for = ->(user) do
+      viewer_budget = Budget.find(budget.id).tap { |b| b.current_user = user }
+      search = Transaction::Search.new(@family, filters: { categories: [ category.name ] },
+        accessible_account_ids: [ @checking_account.id ], budget: viewer_budget)
+      [ search.transactions_scope.count, search.totals ]
+    end
+
+    admin_count, admin_totals = totals_for.(users(:family_admin))
+    member_count, member_totals = totals_for.(users(:family_member))
+
+    assert_equal [ 1, Money.new(40, "USD") ], [ admin_count, admin_totals.expense_money ]
+    assert_equal [ 0, 0, Money.new(0, "USD") ], [ member_count, member_totals.count, member_totals.expense_money ]
+  end
+
   private
+    def search_ids(filters = {})
+      Transaction::Search.new(@family, filters:).transactions_scope.pluck(:id).sort
+    end
+
     # Attaches a small PDF to the transaction.
     def attach_file(transaction, filename: "invoice.pdf")
       transaction.attachments.attach(io: StringIO.new("invoice"), filename: filename, content_type: "application/pdf")

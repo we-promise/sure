@@ -52,6 +52,100 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
     ActionController::Base.perform_caching, ActionController::Base.cache_store = original
   end
 
+  test "a signed-in request without the session cookie still gets a nonce" do
+    sign_in users(:family_admin)
+    cookies.delete(Rails.application.config.session_options[:key])
+
+    get root_path
+    assert_response :success
+
+    nonce = csp_directive("script-src").grep(/\A'nonce-/).sole[/\A'nonce-(.*)'\z/, 1]
+    assert_match(/\A[0-9a-f]{32}\z/, nonce)
+
+    inline_scripts = assert_select "script:not([src])"
+    assert_select "script:not([src])[nonce=?]", nonce, count: inline_scripts.size
+  end
+
+  test "the nonce stays the same across requests in one session" do
+    sign_in users(:family_admin)
+    cookies.delete(Rails.application.config.session_options[:key])
+
+    nonces = 2.times.map do
+      get root_path
+      assert_response :success
+      response.headers["Content-Security-Policy"][/'nonce-([0-9a-f]+)'/, 1]
+    end
+
+    assert nonces.first.present?
+    assert_equal nonces.first, nonces.last
+  end
+
+  test "a request without the session cookie gets a new nonce" do
+    sign_in users(:family_admin)
+
+    nonces = 2.times.map do
+      get root_path
+      assert_response :success
+      cookies.delete(Rails.application.config.session_options[:key])
+      response.headers["Content-Security-Policy"][/'nonce-([0-9a-f]+)'/, 1]
+    end
+
+    assert nonces.all?(&:present?)
+    assert_not_equal nonces.first, nonces.last
+  end
+
+  test "a Turbo Stream request gets the nonce of its session" do
+    sign_in users(:family_admin)
+    get root_path
+    page_nonce = response.headers["Content-Security-Policy"][/'nonce-([0-9a-f]+)'/, 1]
+
+    get root_path, headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
+    assert_response :success
+    assert_equal :turbo_stream, request.format.to_sym
+
+    assert page_nonce.present?
+    assert_equal page_nonce, response.headers["Content-Security-Policy"][/'nonce-([0-9a-f]+)'/, 1]
+  end
+
+  test "a session stored without a nonce keeps its session id as the nonce" do
+    sign_in users(:family_admin)
+    get root_path
+    assert_response :success
+
+    stored = session_cookie_data
+    assert stored.delete("csp_nonce").present?
+    self.session_cookie_data = stored
+
+    get root_path
+    assert_response :success
+
+    nonce = response.headers["Content-Security-Policy"][/'nonce-([0-9a-f]+)'/, 1]
+    assert_match(/\A[0-9a-f]{32}\z/, stored["session_id"])
+    assert_equal stored["session_id"], session.id.to_s
+    assert_equal stored["session_id"], nonce
+  end
+
+  test "an unparseable Accept header still gets its response and a nonce" do
+    get "/settings/bank_sync", headers: { "Accept" => "garbage" }
+
+    assert_response :moved_permanently
+    assert_redirected_to "/settings/providers"
+    assert_match(/'nonce-[0-9a-f]{32}'/, response.headers["Content-Security-Policy"])
+  end
+
+  test "a JSON API request gets a nonce without starting a session" do
+    user = users(:family_admin)
+    user.api_keys.active.destroy_all
+    api_key = ApiKey.create!(user: user, name: "CSP test key", key: ApiKey.generate_secure_key, scopes: %w[read], source: "mobile")
+
+    get "/api/v1/categories", headers: api_headers(api_key)
+    assert_response :success
+
+    assert_match(/'nonce-[0-9a-f]{32}'/, response.headers["Content-Security-Policy"])
+    session_cookie = Array(response.headers["Set-Cookie"]).grep(/\A#{Rails.application.config.session_options[:key]}=/)
+    assert_empty session_cookie
+  end
+
   test "allows every Plaid API host whatever environment PLAID_ENV names" do
     # The effective Plaid environment can come from Settings > Providers or
     # PLAID_EU_ENV, so the policy must not depend on PLAID_ENV alone.
@@ -170,5 +264,26 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
   private
     def csp_directive(name)
       response.headers["Content-Security-Policy"][/#{name} ([^;]+)/, 1].to_s.split
+    end
+
+    # Reads and rewrites the encrypted cookie-store session the way the app does.
+    def session_cookie_data
+      jar = session_cookie_jar
+      jar[session_cookie_key] = cookies[session_cookie_key]
+      jar.encrypted[session_cookie_key]
+    end
+
+    def session_cookie_data=(data)
+      jar = session_cookie_jar
+      jar.encrypted[session_cookie_key] = { value: data }
+      cookies[session_cookie_key] = jar[session_cookie_key]
+    end
+
+    def session_cookie_jar
+      ActionDispatch::Request.new(Rails.application.env_config.deep_dup).cookie_jar
+    end
+
+    def session_cookie_key
+      Rails.application.config.session_options[:key]
     end
 end

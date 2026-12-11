@@ -21,6 +21,109 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
+  test "index counts its pages without joining entries twice" do
+    queries = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record") do
+      get transactions_url
+    end
+
+    assert_response :success
+    page_count = queries.find { |sql| sql.start_with?('SELECT COUNT(*) FROM "transactions"') }
+    assert page_count, "expected the page count query"
+    assert_equal 1, page_count.scan('JOIN "entries"').size, page_count
+  end
+
+  test "index keeps active filters in the search form until the filter menu loads" do
+    get transactions_url(q: { categories: [ "Food & Drink", "Income" ], start_date: "2026-10-01" })
+
+    assert_response :success
+    assert_select "#transactions-search turbo-frame#transaction-filters" do
+      assert_select "input[type=hidden][name='q[categories][]'][value=?]", "Food & Drink", count: 1
+      assert_select "input[type=hidden][name='q[categories][]'][value=?]", "Income", count: 1
+      assert_select "input[type=hidden][name='q[start_date]'][value=?]", "2026-10-01", count: 1
+    end
+  end
+
+  test "index keeps the amount filter pair but not the search text in the unloaded filter menu" do
+    get transactions_url(q: { search: "coffee", amount: "50", amount_operator: "greater" })
+
+    assert_response :success
+    assert_select "#transactions-search turbo-frame#transaction-filters" do
+      assert_select "input[type=hidden][name='q[amount]'][value=?]", "50", count: 1
+      assert_select "input[type=hidden][name='q[amount_operator]'][value=?]", "greater", count: 1
+      assert_select "input[name='q[search]']", count: 0
+    end
+    assert_select "#transactions-search input[name='q[search]']", count: 1
+  end
+
+  test "index renders no hidden filter inputs when no filter is active" do
+    get transactions_url
+
+    assert_response :success
+    assert_select "#transactions-search turbo-frame#transaction-filters input", count: 0
+  end
+
+  test "index submits an active budget filter once, outside the unloaded filter menu" do
+    budget = budgets(:one)
+
+    get transactions_url(q: { budget_id: budget.id, start_date: "2026-10-01" })
+
+    assert_response :success
+    assert_select "#transactions-search input[name='q[budget_id]']", count: 1
+    assert_select "#transactions-search turbo-frame#transaction-filters input[name='q[budget_id]']", count: 0
+    assert_select "#transactions-search turbo-frame#transaction-filters input[name='q[start_date]']", count: 1
+  end
+
+  test "a budget filter shows as a badge, rides along with the search form and clears like any other" do
+    budget = budgets(:one)
+
+    get transactions_url(q: { budget_id: budget.id })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li", text: /Budget: #{Regexp.escape(budget.name)}/
+    assert_select "#transactions-search input[type=hidden][name='q[budget_id]'][value=?]", budget.id
+
+    delete clear_filter_transactions_url(param_key: "budget_id", param_value: budget.id, q: { budget_id: budget.id })
+
+    assert_redirected_to transactions_url(filter_cleared: "1")
+  end
+
+  test "a budget filter for a budget the user cannot see is dropped" do
+    family = @user.family
+    family.update!(personal_budgets: true)
+    month = 2.months.ago
+    hidden_budget = family.budgets.create!(user: users(:family_member), start_date: month.beginning_of_month.to_date,
+      end_date: month.end_of_month.to_date, budgeted_spending: 100, currency: "USD")
+    pending = create_transaction(account: accounts(:depository), amount: 25, date: month.to_date, name: "Synthetic pending row")
+    pending.transaction.update!(extra: { plaid: { pending: true } })
+
+    get transactions_url(q: { budget_id: hidden_budget.id, start_date: month.beginning_of_month.to_date, end_date: month.end_of_month.to_date })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li", text: /Budget:/, count: 0
+    assert_select "#transactions-search input[name='q[budget_id]']", count: 0
+    assert response.body.include?("Synthetic pending row"), "the unscoped list still shows the pending row"
+
+    get transactions_url(q: { budget_id: "not-a-budget" })
+
+    assert_response :success
+    assert_select "#transactions-search input[name='q[budget_id]']", count: 0
+  end
+
+  test "show disables the calculator and operator buttons of a locked amount" do
+    entry = create_transaction(amount: 100, name: "Linked", account: accounts(:depository))
+    entry.update!(external_id: "bank-123", source: "plaid")
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "input[data-money-field-target=amount][disabled]", count: 1
+    assert_select "button[data-money-field-target=toggle][disabled]", count: 1
+    # "+", "−", "×", "÷" and "=": none may change the disabled amount.
+    assert_select "[data-money-field-target=operators] button", count: 5
+    assert_select "[data-money-field-target=operators] button:not([disabled])", count: 0
+  end
+
   test "show lists split rows in the order they were entered" do
     entry = create_transaction(amount: 100, name: "Split parent", account: accounts(:depository))
     entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
@@ -1207,7 +1310,7 @@ end
       transfer_outflow_money: Money.new(0, "USD")
     )
 
-    Transaction::Search.expects(:new).with(family, filters: {}, accessible_account_ids: [ account.id ]).returns(search)
+    Transaction::Search.expects(:new).with(family, filters: {}, accessible_account_ids: [ account.id ], budget: nil).returns(search)
     search.expects(:totals).once.returns(totals)
 
     get transactions_url
@@ -1233,7 +1336,7 @@ end
       transfer_outflow_money: Money.new(0, "USD")
     )
 
-    Transaction::Search.expects(:new).with(family, filters: { "categories" => [ "Food" ], "types" => [ "expense" ] }, accessible_account_ids: [ account.id ]).returns(search)
+    Transaction::Search.expects(:new).with(family, filters: { "categories" => [ "Food" ], "types" => [ "expense" ] }, accessible_account_ids: [ account.id ], budget: nil).returns(search)
     search.expects(:totals).once.returns(totals)
 
     get transactions_url(q: { categories: [ "Food" ], types: [ "expense" ] })
@@ -1258,7 +1361,7 @@ end
       transfer_outflow_money: Money.new(3000, "USD")
     )
 
-    Transaction::Search.expects(:new).with(family, filters: { "types" => [ "transfer" ] }, accessible_account_ids: [ account.id ]).returns(search)
+    Transaction::Search.expects(:new).with(family, filters: { "types" => [ "transfer" ] }, accessible_account_ids: [ account.id ], budget: nil).returns(search)
     search.expects(:totals).once.returns(totals)
 
     get transactions_url(q: { types: [ "transfer" ] })
@@ -1309,6 +1412,102 @@ end
     assert_select "#total-transactions", text: "0"
     assert_select "p.text-secondary", text: I18n.t("transactions.summary.income")
     assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow"), count: 0
+  end
+
+  test "shows the transfers left out of income and expenses in a mixed result" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 80, kind: "standard")
+    create_transaction(account: account, amount: 200, kind: "funds_movement")
+    create_transaction(account: account, amount: -30, kind: "funds_movement")
+
+    get transactions_url
+
+    assert_response :success
+    assert_select "#total-expense", text: Money.new(80, "USD").format
+    assert_select "#transfer-outflow-total", text: I18n.t("transactions.summary.transfers_out", amount: Money.new(200, "USD").format)
+    assert_select "#transfer-inflow-total", text: I18n.t("transactions.summary.transfers_in", amount: Money.new(30, "USD").format)
+  end
+
+  test "shows no transfers line when the result has no transfers" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 80, kind: "standard")
+
+    get transactions_url
+
+    assert_response :success
+    assert_select "#transfer-outflow-total", count: 0
+    assert_select "#transfer-inflow-total", count: 0
+  end
+
+  test "shows a loan-payment-only result as expenses" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 500, kind: "loan_payment")
+
+    get transactions_url(q: { types: [ "transfer" ] })
+
+    assert_response :success
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.expenses")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.outflow"), count: 0
+    assert_select "#total-expense", text: Money.new(500, "USD").format
+    assert_select "#transfer-outflow-total", count: 0
+  end
+
+  test "the dashboard's Money flow Expenses link counts loan payments as the dashboard does" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 100, kind: "standard")
+    create_transaction(account: account, amount: 500, kind: "loan_payment")
+
+    get transactions_url(q: { types: [ "expense" ], status: [ "confirmed" ], start_date: Date.current - 1.day, end_date: Date.current })
+
+    assert_response :success
+    assert_select "#total-expense", text: Money.new(600, "USD").format
+  end
+
+  test "exclude_transfers leaves transfers out of the list and shows a badge" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 100, kind: "standard", name: "Notary fee")
+    create_transaction(account: account, amount: 500, kind: "loan_payment", name: "Mortgage repayment")
+
+    get transactions_url(q: { types: [ "expense", "income" ], exclude_transfers: true })
+
+    assert_response :success
+    assert_includes response.body, "Notary fee"
+    assert_not_includes response.body, "Mortgage repayment"
+    assert_select "#transaction-search-filters", text: /#{I18n.t("transactions.searches.filters.badge.exclude_transfers")}/
+  end
+
+  test "exclude_transfers set to false lists transfers with no badge and no hidden field" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 100, kind: "standard", name: "Notary fee")
+    create_transaction(account: account, amount: 500, kind: "loan_payment", name: "Mortgage repayment")
+
+    get transactions_url(q: { types: [ "expense", "income" ], exclude_transfers: false })
+
+    assert_response :success
+    assert_includes response.body, "Mortgage repayment"
+    assert_select "form#transactions-search input[name='q[exclude_transfers]']", count: 0
+    assert_select "#transaction-search-filters", text: /#{I18n.t("transactions.searches.filters.badge.exclude_transfers")}/, count: 0
+  end
+
+  test "exclude_transfers set to true carries the flag in the search form" do
+    sign_in users(:empty)
+
+    get transactions_url(q: { exclude_transfers: true })
+
+    assert_response :success
+    assert_select "form#transactions-search input[type='hidden'][name='q[exclude_transfers]'][value='true']", count: 1
   end
 
   test "mark_as_recurring creates a manual recurring transaction" do

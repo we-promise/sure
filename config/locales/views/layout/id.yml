@@ -19,6 +19,7 @@ id:
         reports: Laporan
         goals: Target
         transactions: Transaksi
+        portfolio: "Portofolio"
     auth:
       existing_account: Sudah punya akun?
       no_account: Baru di %{product_name}?
@@ -36,6 +37,7 @@ id:
         download_complete: Unduhan selesai
         download_failed: Unduhan gagal. Silakan coba lagi.
         download_location: File berada di folder Unduhan Anda.
+        order_save_failed: "Tidak dapat memastikan urutan baru telah tersimpan. Periksa koneksi Anda lalu muat ulang halaman untuk melihat urutan tersimpan."
     trial:
       open_demo: Buka demo
       data_deleted_in_days: Data akan dihapus dalam %{days} hari

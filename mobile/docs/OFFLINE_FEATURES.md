@@ -250,12 +250,12 @@ The app automatically syncs in these scenarios:
    - Gets all pending transactions from local DB
    - Uploads each to server sequentially
    - Updates local records with server IDs on success
-   - Marks as 'failed' if upload fails
+   - Keeps unsuccessful creates and deletes queued for the next sync. A create reuses its original local ID as the idempotency key.
 
 2. **Download Phase**:
    - Fetches all transactions from server
    - Updates local cache with server data
-   - Server data takes precedence over local changes
+   - A download preserves locally queued deletes until the server acknowledges them.
 
 3. **Account Sync**:
    - Updates local account cache with latest balances
@@ -269,7 +269,7 @@ The app automatically syncs in these scenarios:
 - Visual indicator shows sync failure
 
 ### Sync Conflicts
-- Server data always takes precedence
+- A server refresh updates synced rows and preserves pending deletes.
 - Local pending transactions are uploaded first
 - Then server data is downloaded and cached
 

@@ -1,6 +1,11 @@
 ---
 de:
   shared:
+    ai_turn_on:
+      button: KI einschalten
+      description: "%{feature} nutzt KI, die für dich ausgeschaltet ist."
+    ai_suggestion_failure:
+      generation_failed: Die Analyse konnte nicht abgeschlossen werden. Deine Einträge bleiben unverändert.
     confirm_modal:
       accept: Bestätigen
       body_html: "<p>Diese Entscheidung kann nicht rückgängig gemacht werden</p>"
@@ -15,6 +20,10 @@ de:
       operator_subtract: "Subtrahieren"
       operator_multiply: "Multiplizieren"
       operator_divide: "Dividieren"
+      operator_equals: "Ausrechnen"
+      calculator_show: "Rechner einblenden"
+      calculator_hide: "Rechner ausblenden"
+      expression_placeholder: "z. B. %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: FX-Kurs berechnen
       convert_tab: Mit FX-Kurs konvertieren
