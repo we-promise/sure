@@ -1,4 +1,7 @@
 class Import < ApplicationRecord
+  # Carried by ImportJob so account mappings do not depend on request-local state.
+  attr_accessor :initiating_user
+
   MaxRowCountExceededError = Class.new(StandardError)
   MappingError = Class.new(StandardError)
   # A second publish (or a reread) already owns the record: the caller should
@@ -308,7 +311,7 @@ class Import < ApplicationRecord
     end
 
     enqueued = begin
-      ImportJob.perform_later(self, publish_token: token)
+      ImportJob.perform_later(self, publish_token: token, initiating_user_id: Current.user&.id)
     rescue StandardError => e
       release_publish_claim!(previous_status, token)
       raise EnqueueFailedError, e.message
