@@ -45,6 +45,9 @@ id:
           paused:
             one: 1 dijeda
             other: "%{count} dijeda"
+          pace_unknown:
+            one: "1 dengan laju belum diketahui"
+            other: "%{count} dengan laju belum diketahui"
         on_track_sub_all_good: Semua target aktif sesuai jadwal
         on_track_all_caught_up: Semua sesuai jadwal
       goals_section:
@@ -161,6 +164,7 @@ id:
         behind_covered: "komitmen tertunda menutup kekurangan"
         on_track: "mencapai target sekitar %{date}"
         no_target_date: "tetapkan tanggal target untuk memproyeksikan garis akhir"
+        pace_unknown: "belum dapat mengukur laju dari rekening-rekening ini; diperlukan pembaruan saldo dalam setahun terakhir dan riwayat saldo selama satu tahun"
       pending_pledge:
         title:
           zero: "Tertunda: %{amount} ke %{account} · berakhir hari ini"
@@ -187,6 +191,12 @@ id:
         market_value: "Nilai pasar %{amount}"
         aria_label: "Target %{percent}% selesai. Tersimpan %{amount} dari %{target}."
         aria_label_with_used: "Target %{percent}% selesai. %{amount} dari %{target}, termasuk %{used} yang sudah digunakan."
+        basis:
+          balance: "Menghitung nilai rekening saat ini"
+          contributions: "Hanya menghitung dana yang Anda setor"
+        basis_at_completion:
+          balance: "Menghitung nilai rekening saat target selesai"
+          contributions: "Hanya menghitung dana yang Anda setor saat target selesai"
       projection:
         heading: Proyeksi
         legend_saved: Tersimpan
@@ -203,6 +213,9 @@ id:
         tooltip_projected: "Diproyeksikan: %{amount}"
         tooltip_saved: "Tersimpan: %{amount}"
         tooltip_target_relation: "%{percent}% dari target %{target}"
+        target_label: "Target · %{amount}"
+        shortfall_label: "Kurang %{amount}"
+        pace_unknown: "Riwayat pada rekening-rekening ini belum cukup untuk mengukur laju, sehingga belum ada proyeksi."
       catch_up:
         title: "Tabung %{amount}/bln lebih banyak untuk mengejar target"
         body: "Laju saat ini %{avg}/bln · dibutuhkan %{required}/bln untuk mencapai target Anda."
@@ -263,6 +276,7 @@ id:
       no_target_date: Terbuka
       paused: Dijeda
       archived: Diarsipkan
+      pace_unknown: "Laju belum diketahui"
     empty_state:
       heading: Belum ada target
       body: Tetapkan target, hubungkan rekening tempat Anda menabung, dan pantau perkembangan tabungan Anda.
@@ -304,6 +318,8 @@ id:
       footer_last_days:
         one: Komitmen terakhir cocok 1 hari yang lalu
         other: "Komitmen terakhir cocok %{count} hari yang lalu"
+      pace_unknown_with_target: "Laju belum diketahui · target %{target}/bln"
+      pace_unknown: "Laju belum diketahui"
     form:
       target_modes:
         fixed: Jumlah tetap
@@ -349,6 +365,7 @@ id:
         earmark_for: Jumlah alokasi untuk %{account}
         earmark_hint: Biarkan kosong untuk mendedikasikan seluruh saldo rekening tersebut.
         currency_conversion_hint: "Rekening dapat menggunakan mata uang yang berbeda. Total dikonversi ke %{currency}; alokasi rekening tetap dalam mata uang masing-masing rekening."
+        progress_basis: "Yang dihitung ke dalam target ini"
       subtypes:
         checking: Giro
         savings: Tabungan
@@ -356,3 +373,11 @@ id:
         cd: Deposito
         money_market: Pasar uang
         other: Lainnya
+      progress_basis_locked: "Progres target ini dibekukan saat selesai. Buka kembali atau pulihkan untuk mengubah apa yang dihitung ke dalamnya."
+      progress_bases:
+        balance:
+          label: "Nilai rekening saat ini"
+          hint: "Nilai pasar. Keuntungan dan kerugian investasi dihitung ke dalam target."
+        contributions:
+          label: "Hanya dana yang saya setor"
+          hint: "Kontribusi bersih. Keuntungan dan kerugian pasar tidak disertakan."

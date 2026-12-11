@@ -344,8 +344,68 @@ class SettingTest < ActiveSupport::TestCase
     Setting.anthropic_access_token = nil
   end
 
+  test "the exchange-rate default reads ENV at read time" do
+    Setting.where(var: "exchange_rate_provider").delete_all
+    Setting.clear_cache
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "moex_public") do
+      assert_equal "moex_public", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "") do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => nil) do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+  end
+
+  test "the exchange-rate default ignores padding and case in ENV" do
+    Setting.where(var: "exchange_rate_provider").delete_all
+    Setting.clear_cache
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => " Frankfurter ") do
+      assert_equal "frankfurter", Setting.exchange_rate_provider
+    end
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "  ") do
+      assert_equal "twelve_data", Setting.exchange_rate_provider
+    end
+  end
+
+  test "a saved exchange-rate provider wins over the ENV default" do
+    Setting.exchange_rate_provider = "frankfurter"
+
+    with_env_overrides("EXCHANGE_RATE_PROVIDER" => "moex_public") do
+      assert_equal "frankfurter", Setting.exchange_rate_provider
+    end
+  ensure
+    Setting.exchange_rate_provider = nil
+  end
+
   test "reencrypt_secrets_from rejects a blank old key" do
     assert_raises(ArgumentError) { Setting.reencrypt_secrets_from("") }
+  end
+
+  test "a page cache env variable wins over the saved value, and bad values from either are ignored" do
+    Setting.page_cache_max_mb = 250
+    assert_equal 250, Setting.page_cache_max_mb_in_effect
+
+    with_env_overrides PAGE_CACHE_MAX_MB: "10" do
+      assert_equal 10, Setting.page_cache_max_mb_in_effect
+    end
+
+    with_env_overrides PAGE_CACHE_MAX_MB: "0", PAGE_CACHE_DAYS: "lots", PAGE_CACHE_COOLDOWN_MINUTES: "0" do
+      assert_equal 250, Setting.page_cache_max_mb_in_effect, "0 MB is out of range, so the saved value stands"
+      assert_equal Setting::PAGE_CACHE_DAYS_DEFAULT.days, Setting.page_cache_ttl
+      assert_equal 0.minutes, Setting.page_cache_cooldown, "0 is a valid cooldown"
+    end
+
+    Setting.page_cache_max_mb = 999_999
+    assert_equal Setting::PAGE_CACHE_MAX_MB_DEFAULT, Setting.page_cache_max_mb_in_effect
+  ensure
+    Setting.page_cache_max_mb = nil
   end
 
   private

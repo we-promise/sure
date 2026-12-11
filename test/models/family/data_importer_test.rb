@@ -778,6 +778,88 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Tag::COLORS.first, tag.color
   end
 
+  test "round trips a property's cost tag through full export" do
+    source_family = Family.create!(name: "Source Cost Tag Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    tag = source_family.tags.create!(name: "Round Trip Land Costs")
+    source_family.accounts.create!(name: "Round Trip Plot", balance: 30_000, currency: "USD", accountable: Property.new(cost_tag: tag))
+
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source_family).generate_export) do |zip|
+      ndjson = zip.read("all.ndjson")
+    end
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    imported_tag = @family.tags.find_by!(name: "Round Trip Land Costs")
+    assert_not_equal tag.id, imported_tag.id
+    assert_equal imported_tag.id, @family.accounts.find_by!(name: "Round Trip Plot").property.cost_tag_id
+  end
+
+  test "a property whose cost tag is not in the import is left unlinked" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-plot", name: "Orphan Plot", balance: "100", currency: "USD",
+                                 accountable_type: "Property", accountable: { cost_tag_id: "missing-tag" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_nil @family.accounts.find_by!(name: "Orphan Plot").property.cost_tag_id
+  end
+
+  test "a session mapping to a since-deleted cost tag leaves the property unlinked" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    tag = @family.tags.create!(name: "Gone Land Costs")
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-gone", target: tag)
+    tag.delete
+
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-plot", name: "Replayed Plot", balance: "100", currency: "USD",
+                                 accountable_type: "Property", accountable: { cost_tag_id: "tag-gone" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+
+    assert_nil @family.accounts.find_by!(name: "Replayed Plot").property.cost_tag_id
+  end
+
+  test "a replayed import clears a cost tag link the file no longer has" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    tag = @family.tags.create!(name: "Replayed Land Costs")
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    plot = { type: "Account", data: { id: "old-plot", name: "Relinked Plot", balance: "100", currency: "USD",
+                                      accountable_type: "Property", accountable: { cost_tag_id: "tag-1" } } }
+
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    property = @family.accounts.find_by!(name: "Relinked Plot").property
+    assert_equal tag.id, property.cost_tag_id
+
+    plot[:data][:accountable] = { cost_tag_id: "tag-unknown" }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    assert_nil property.reload.cost_tag_id
+
+    plot[:data][:accountable] = { cost_tag_id: "tag-1" }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    assert_equal tag.id, property.reload.cost_tag_id
+
+    plot[:data][:accountable] = { cost_tag_id: nil }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    assert_nil property.reload.cost_tag_id
+  end
+
+  test "an import without the cost tag key keeps the property's link" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    tag = @family.tags.create!(name: "Kept Land Costs")
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    plot = { type: "Account", data: { id: "old-plot", name: "Kept Plot", balance: "100", currency: "USD",
+                                      accountable_type: "Property", accountable: { cost_tag_id: "tag-1" } } }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+
+    plot[:data][:accountable] = {}
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+
+    assert_equal tag.id, @family.accounts.find_by!(name: "Kept Plot").property.cost_tag_id
+  end
+
   test "imports merchants" do
     ndjson = build_ndjson([
       {
@@ -857,6 +939,47 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal(-89.99, recurring_transaction.expected_amount_avg.to_f)
   end
 
+  test "restoring an active bill does not reconstruct its history" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Main Checking", balance: "5000", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "RecurringTransaction",
+        data: {
+          id: "recurring-1", account_id: "acct-1", name: "CITY WATER", amount: "80", currency: "USD",
+          expected_day_of_month: 9, last_occurrence_date: Date.current.to_s,
+          next_expected_date: (Date.current + 1.month).to_s, status: "active", manual: true
+        }
+      }
+    ])
+    RecurringTransaction::HistoryBackfiller.any_instance.expects(:run!).never
+    BackfillRecurringHistoryJob.expects(:perform_later).never
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    restored = @family.recurring_transactions.find_by!(name: "CITY WATER")
+    assert_equal "active", restored.status
+    assert_nil restored.declared_on, "an export without a declaration date restores without one"
+  end
+
+  test "restoring a bill keeps the declaration date its export carries" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Main Checking", balance: "5000", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "RecurringTransaction",
+        data: {
+          id: "recurring-1", account_id: "acct-1", name: "CITY WATER", amount: "80", currency: "USD",
+          expected_day_of_month: 9, last_occurrence_date: Date.current.to_s,
+          next_expected_date: (Date.current + 1.month).to_s, status: "active", manual: true,
+          declared_on: "2026-08-01"
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal Date.new(2026, 8, 1), @family.recurring_transactions.find_by!(name: "CITY WATER").declared_on
+  end
+
   test "round trips recurring transaction export semantics" do
     source_family = Family.create!(name: "Recurring Source", currency: "USD")
     source_account = source_family.accounts.create!(
@@ -918,6 +1041,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Date.parse("2024-01-14"), restored_provider.last_occurrence_date
     assert_equal Date.parse("2024-02-14"), restored_provider.next_expected_date
     assert_equal "active", restored_provider.status
+    assert_equal source_family.recurring_transactions.find_by!(merchant: source_merchant).declared_on, restored_provider.declared_on
+    assert_not_nil restored_provider.declared_on
     assert_equal 6, restored_provider.occurrence_count
     assert_equal true, restored_provider.manual
     assert_equal(-95.0, restored_provider.expected_amount_min.to_f)
@@ -1621,6 +1746,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       cost_basis: 200,
       cost_basis_source: "manual",
       cost_basis_locked: true,
+      cost_basis_carried: true,
+      cost_basis_locked_qty: 80,
+      cost_basis_locked_unit_cost: 190,
+      cost_basis_locked_at: Time.zone.parse("2024-01-16 09:30:00.123456"),
       security_locked: true
     )
 
@@ -1643,6 +1772,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 200.0, imported_holding.cost_basis.to_f
     assert_equal "manual", imported_holding.cost_basis_source
     assert imported_holding.cost_basis_locked
+    assert imported_holding.cost_basis_carried, "a carried lock came back as the user's own"
+    assert_equal 80, imported_holding.cost_basis_locked_qty, "the lock came back covering every unit held"
+    assert_equal 190, imported_holding.cost_basis_locked_unit_cost, "the lock came back seeded from the shown figure"
+    assert_equal Time.zone.parse("2024-01-16 09:30:00.123456"), imported_holding.cost_basis_locked_at, "the lock came back knowing when it was set"
     assert imported_holding.security_locked
   end
 
@@ -2029,6 +2162,40 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "ARCX", security.exchange_operating_mic
     assert_equal "US", security.country_code
     assert_equal "https://investor.vanguard.com", security.website_url
+  end
+
+  # A country with no recorded source (an older export) is trusted, as it is
+  # in the database; one the file says a provider gave replaces a hint.
+  test "an imported country keeps the source the file records" do
+    %w[HINTC HINTD].each do |ticker|
+      Security.create!(ticker: ticker, exchange_operating_mic: "ARCX", country_code: "GB", country_source: "user_hint")
+    end
+    holdings = [ [ "HINTA", "GB", nil ], [ "HINTB", "GB", "provider" ], [ "HINTC", "US", "provider" ], [ "HINTD", "US", nil ] ].map do |ticker, country, source|
+      {
+        type: "Holding",
+        data: {
+          id: "holding-#{ticker}", account_id: "inv-acct-1", security_id: "security-#{ticker}", ticker: ticker,
+          exchange_operating_mic: "ARCX", country_code: country, country_source: source,
+          date: "2024-01-15", qty: "1", price: "1", amount: "1", currency: "USD"
+        }.compact
+      }
+    end
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "inv-acct-1", name: "Investment Account", balance: "10", currency: "USD", accountable_type: "Investment" } },
+      *holdings
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    stored = %w[HINTA HINTB HINTC HINTD].index_with do |ticker|
+      Security.find_by!(ticker: ticker).slice(:country_code, :country_source, :region).values
+    end
+    assert_equal({
+      "HINTA" => [ "GB", nil, "europe" ],
+      "HINTB" => [ "GB", "provider", "europe" ],
+      "HINTC" => [ "US", "provider", "north_america" ],
+      "HINTD" => [ "GB", "user_hint", nil ]
+    }, stored)
   end
 
   test "imports valuations" do

@@ -2,6 +2,8 @@ require "test_helper"
 
 class RecurringTransactionTest < ActiveSupport::TestCase
   include EntriesTestHelper
+  include ActiveJob::TestHelper
+  include FamilyLockTestHelper
 
   def setup
     @family = families(:dylan_family)
@@ -10,6 +12,52 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     # Clear any existing recurring transactions
     @family.recurring_transactions.destroy_all
   end
+
+  test "bank_reference lives in matcher_hints, squished, and blank removes it" do
+    series = @family.recurring_transactions.create!(
+      name: "Water", account: @account, amount: 80, currency: "USD", expected_day_of_month: 5,
+      last_occurrence_date: Date.current, next_expected_date: 1.month.from_now.to_date,
+      status: "active", manual: true, matcher_hints: { "name_aliases" => [ "WATER CO" ] }
+    )
+
+    series.update!(bank_reference: "  VN   4711 ")
+    assert_equal "VN 4711", series.reload.bank_reference
+    assert_equal [ "WATER CO" ], series.matcher_hints["name_aliases"], "other learned hints survive"
+
+    series.update!(bank_reference: "  ")
+    assert_nil series.reload.bank_reference
+    assert_not series.matcher_hints.key?("bank_reference")
+  end
+
+  test "reference_only is stored in matcher_hints and only effective with a reference" do
+    series = @family.recurring_transactions.create!(
+      name: "Water", account: @account, amount: 80, currency: "USD", expected_day_of_month: 5,
+      last_occurrence_date: Date.current, next_expected_date: 1.month.from_now.to_date,
+      status: "active", manual: true
+    )
+
+    series.update!(reference_only: "1")
+    assert_not series.reference_only?, "no reference, no effect"
+
+    series.update!(bank_reference: "VN 4711")
+    assert series.reference_only?
+
+    series.update!(reference_only: "0")
+    assert_not series.reference_only?
+    assert_not series.matcher_hints.key?("reference_only")
+  end
+
+  test "a bank_reference too short to be distinctive is invalid" do
+    series = @family.recurring_transactions.new(
+      name: "Water", account: @account, amount: 80, currency: "USD", expected_day_of_month: 5,
+      last_occurrence_date: Date.current, next_expected_date: 1.month.from_now.to_date,
+      status: "active", manual: true, bank_reference: "ab"
+    )
+
+    assert_not series.valid?
+    assert series.errors.key?(:bank_reference)
+  end
+
 
   test "payable ignores a debt destination that belongs to another family" do
     foreign_card = families(:empty).accounts.create!(
@@ -865,8 +913,10 @@ class RecurringTransactionTest < ActiveSupport::TestCase
   # is still covered by it.
   test "covering does not match a transfer leg to a bill by identity" do
     setup_covering_family
-    entry = create_transaction(account: @account, amount: 50, name: "Netflix")
+    # The bill first: declaring it after the charge would link the charge,
+    # and a linked charge is covered by its allocation, not by identity.
     bill = covering_series(name: "Netflix", amount: 50)
+    entry = create_transaction(account: @account, amount: 50, name: "Netflix")
     assert_equal bill, @family.recurring_transactions.covering(entry), "precondition: the ordinary charge is covered"
 
     entry.entryable.update!(kind: "funds_movement")
@@ -1431,6 +1481,174 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_equal "active", rt.status
   end
 
+  test "create_from_transfer keeps same-amount series between the same accounts apart by day" do
+    source = @account
+    destination = accounts(:credit_card)
+
+    first = build_transfer_between(source, destination, Date.new(2026, 1, 1))
+    second = build_transfer_between(source, destination, Date.new(2026, 1, 28))
+    repeat = build_transfer_between(source, destination, Date.new(2026, 2, 28))
+
+    RecurringTransaction.create_from_transfer(first)
+    day28 = RecurringTransaction.create_from_transfer(second)
+
+    assert_equal [ 1, 28 ], @family.recurring_transactions.where(destination_account: destination).order(:expected_day_of_month).pluck(:expected_day_of_month)
+    assert_equal day28, RecurringTransaction.transfer_series_for(repeat)
+    assert_raises(ActiveRecord::RecordNotUnique) { RecurringTransaction.create_from_transfer(repeat) }
+  end
+
+  test "transfer_series_for finds a series edited to a non-monthly cadence" do
+    source = @account
+    destination = accounts(:credit_card)
+    series = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 5)))
+    RecurringTransaction::FrequencyPreset.apply(series, preset: "weekly", weekday: Date.new(2026, 1, 5).wday)
+    series.save!
+
+    later_week = build_transfer_between(source, destination, Date.new(2026, 1, 19))
+
+    assert_equal series, RecurringTransaction.transfer_series_for(later_week)
+  end
+
+  test "editing the day of a recurring transfer keeps its dedup_scope in step" do
+    source = @account
+    destination = accounts(:credit_card)
+    series = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 1)))
+
+    series.update!(expected_day_of_month: 28)
+
+    assert_equal "day-28", series.reload.dedup_scope
+    assert_nothing_raised do
+      RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 2, 1)))
+    end
+  end
+
+  test "editing a recurring transfer onto the day of another series is invalid" do
+    source = @account
+    destination = accounts(:credit_card)
+    RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 28)))
+    series = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 1)))
+
+    assert_not series.update(expected_day_of_month: 28)
+    assert series.errors[:expected_day_of_month].present?
+    assert_equal 1, series.reload.expected_day_of_month
+    assert_equal "day-1", series.dedup_scope
+  end
+
+  test "transfer_series_for finds a day-31 series for the last day of a short month" do
+    source = @account
+    destination = accounts(:credit_card)
+    series = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 31)))
+
+    assert_equal series, RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 2, 28)))
+    assert_nil RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 2, 25)))
+  end
+
+  test "transfer_series_for keeps a day-28 transfer apart from a day-31 series when a day-28 series exists" do
+    source = @account
+    destination = accounts(:credit_card)
+    RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 31)))
+    day28 = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 28)))
+
+    assert_equal day28, RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 2, 28)))
+  end
+
+  test "transfer_series_for finds a series for a transfer posted within the posting tolerance" do
+    source = @account
+    destination = accounts(:credit_card)
+    series = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 7, 1)))
+
+    # August 1 is a Saturday, so the payment lands on Monday the 3rd.
+    assert_equal series, RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 8, 3)))
+    assert_nil RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 8, 4)))
+  end
+
+  test "transfer_series_for prefers the series whose day the transfer is on" do
+    source = @account
+    destination = accounts(:credit_card)
+    RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 7, 1)))
+    day3 = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 7, 3)))
+
+    assert_equal day3, RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 8, 3)))
+  end
+
+  test "Cleaner does not let a transfer allocated to another series keep a stale series alive" do
+    travel_to Date.new(2026, 12, 1) do
+      source = @account
+      destination = accounts(:credit_card)
+      stale = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 1)))
+      live = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 2)))
+      stale.update!(last_occurrence_date: 7.months.ago.to_date)
+      live.update!(last_occurrence_date: Date.current)
+
+      # The stopped series' tolerance window still covers the live series' day.
+      recent = 1.month.ago.to_date.beginning_of_month + 1.day
+      entry = build_transfer_between(source, destination, recent).outflow_transaction.entry
+      # Creation generates the current cycle, which can already contain recent.
+      # This scenario supplies its own occurrence and allocation.
+      live.recurring_occurrences.destroy_all
+      occurrence = live.recurring_occurrences.create!(
+        family: @family, original_due_on: recent, due_on: recent, expected_amount: live.amount, currency: "USD", status: "scheduled"
+      )
+      occurrence.allocations.create!(
+        entry: entry, allocated_amount: live.amount, currency: "USD", state: "confirmed", source: "auto_matched"
+      )
+
+      assert_includes stale.matching_transactions.map(&:id), entry.id
+
+      RecurringTransaction.cleanup_stale_for(@family)
+
+      assert_equal "inactive", stale.reload.status
+      assert_equal "active", live.reload.status
+    end
+  end
+
+  test "Cleaner keeps a series alive on a transfer nothing else has claimed" do
+    source = @account
+    destination = accounts(:credit_card)
+    series = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 1)))
+    series.update!(last_occurrence_date: 7.months.ago.to_date)
+    build_transfer_between(source, destination, 1.month.ago.to_date.beginning_of_month)
+
+    RecurringTransaction.cleanup_stale_for(@family)
+
+    assert_equal "active", series.reload.status
+  end
+
+  test "transfer_series_for ignores a monthly series whose schedule skips the date" do
+    source = @account
+    destination = accounts(:credit_card)
+    series = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 31)))
+    series.update!(weekend_adjust: "skip")
+    saturday = Date.new(2026, 2, 28)
+
+    assert_not series.schedule.matches_day?(saturday)
+    assert_nil RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, saturday))
+  end
+
+  test "an exact day beats a clamped day when both are equally close" do
+    source = @account
+    destination = accounts(:credit_card)
+    day31 = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 31)))
+    day28 = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 28)))
+    # Ids decide ties otherwise: give the day-28 series the losing one.
+    [ day31, day28 ].each { |series| series.recurring_occurrences.delete_all }
+    day31.update_column(:id, "00000000-0000-4000-8000-000000000031")
+    day28.update_column(:id, "ffffffff-ffff-4fff-8fff-ffffffffff28")
+    day28 = RecurringTransaction.find(day28.id)
+
+    assert_equal day28, RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 2, 28)))
+  end
+
+  test "transfer_series_for measures the day across the month boundary" do
+    source = @account
+    destination = accounts(:credit_card)
+    day31 = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 31)))
+    RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 3)))
+
+    # May 1 is one day from the day-31 series' April 30 occurrence, two from day 3.
+    assert_equal day31, RecurringTransaction.transfer_series_for(build_transfer_between(source, destination, Date.new(2026, 5, 1)))
+  end
+
   test "projected_entry exposes source and destination on a recurring transfer" do
     destination = accounts(:credit_card)
     rt = @family.recurring_transactions.create!(
@@ -1988,6 +2206,412 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_equal "LEGACY CO", bill.reload.matcher_name
   end
 
+  # --- A bill declared by hand links what it already paid ---
+
+  test "a bill declared active links past payments it matches exactly" do
+    payments = past_payments("CITY WATER", 3)
+
+    series = declare_bill("CITY WATER")
+
+    assert_equal 3, confirmed_allocations_for(series),
+      "declaring a bill must link the past payments it matches exactly"
+    payments.each do |entry|
+      assert RecurringAllocation.where(entry_id: entry.id, state: "confirmed").exists?
+    end
+  end
+
+  test "a bill marked recurring from a transaction links its earlier payments" do
+    entries = past_payments("CITY WATER", 3)
+    latest = entries.max_by(&:date)
+
+    series = perform_enqueued_jobs(only: BackfillRecurringHistoryJob) do
+      RecurringTransaction.create_from_transaction(latest.transaction)
+    end
+
+    linked = RecurringAllocation.where(entry_id: entries.map(&:id), state: "confirmed").count
+    assert_equal 3, linked, "the transaction's own earlier payments must be linked"
+    assert_equal 3, confirmed_allocations_for(series)
+  end
+
+  test "a declared bill does not fabricate past debt" do
+    series = declare_bill("CITY WATER")
+
+    past = series.recurring_occurrences.where("due_on < ?", series.anchor_date)
+    assert_equal 0, past.count, "a past cycle no payment anchors must not be kept"
+    assert_equal 0, confirmed_allocations_for(series)
+  end
+
+  test "a declared bill does not link a charge with another name" do
+    past_payments("CITY GAS", 3)
+
+    series = declare_bill("CITY WATER")
+
+    assert_equal 0, confirmed_allocations_for(series)
+    assert_equal 0, series.recurring_occurrences.where("due_on < ?", series.anchor_date).count
+  end
+
+  test "a detected suggestion gets no history when it is created" do
+    entries = past_payments("CITY WATER", 3)
+    # The backfill's matcher pass is family-wide, so a suggestion must not
+    # start one: it would close other bills' history on a detection run.
+    RecurringTransaction::HistoryBackfiller.any_instance.expects(:run!).never
+
+    @family.recurring_transactions.create!(
+      name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+      expected_day_of_month: entries.first.date.day, last_occurrence_date: entries.max_by(&:date).date,
+      next_expected_date: entries.max_by(&:date).date + 1.month, status: "suggested", manual: false
+    )
+
+    assert_equal 0, RecurringAllocation.where(entry_id: entries.map(&:id)).count,
+      "a suggestion is not a bill yet; its history is linked when it is confirmed"
+  end
+
+  test "restoring a bill from an export does not reconstruct its history" do
+    past_payments("CITY WATER", 3)
+    RecurringTransaction::HistoryBackfiller.any_instance.expects(:run!).never
+
+    series = @family.recurring_transactions.new(
+      name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+      expected_day_of_month: 9, last_occurrence_date: Date.current,
+      next_expected_date: Date.current + 1.month, status: "active", manual: true
+    )
+    series.restoring_from_export = true
+    assert_no_enqueued_jobs(only: BackfillRecurringHistoryJob) { series.save! }
+
+    assert_equal 0, confirmed_allocations_for(series)
+    assert_nil series.reload.declared_on, "a restore keeps the declaration date its export carries, not today"
+  end
+
+  test "declaring a bill while a pipeline holds the family lock queues the history" do
+    past_payments("CITY WATER", 3)
+    series = nil
+
+    with_family_lock_held_elsewhere(@family.id) do
+      assert_enqueued_jobs 1, only: BackfillRecurringHistoryJob do
+        series = declare_bill("CITY WATER", run_history: false)
+      end
+    end
+
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ])
+    assert_equal 0, confirmed_allocations_for(series), "nothing may run under another session's lock"
+
+    # The refused pg_try_advisory_lock is a SELECT the test's query cache
+    # would replay; a real job runs on its own execution, with a fresh cache.
+    ActiveRecord::Base.connection.clear_query_cache
+    perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
+
+    assert_equal 3, confirmed_allocations_for(series)
+  end
+
+  test "a deferred declaration backfill keeps the first obligation after declaration" do
+    # Declared on 2026-11-19, first due 2026-11-20. The backfill waits on the
+    # family lock and runs on 2026-12-25, a cycle later; it must keep what an
+    # immediate run on the 19th keeps.
+    series = nil
+    travel_to Date.new(2026, 11, 19) do
+      with_family_lock_held_elsewhere(@family.id) do
+        series = @family.recurring_transactions.create!(
+          name: "STORAGE UNIT", account: @account, amount: 80, currency: "USD",
+          expected_day_of_month: 20, anchor_date: Date.new(2026, 11, 20),
+          last_occurrence_date: Date.new(2026, 10, 20), next_expected_date: Date.new(2026, 11, 20),
+          status: "active", manual: true
+        )
+      end
+    end
+
+    travel_to Date.new(2026, 12, 25) do
+      ActiveRecord::Base.connection.clear_query_cache
+      perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
+
+      assert series.recurring_occurrences.exists?(original_due_on: Date.new(2026, 11, 20)),
+        "the first obligation after declaration must survive a deferred backfill"
+    end
+  end
+
+  test "declaring a bill whose schedule has already ended leaves no past occurrences" do
+    travel_to Date.new(2026, 11, 19) do
+      series = perform_enqueued_jobs(only: BackfillRecurringHistoryJob) do
+        @family.recurring_transactions.create!(
+          name: "STORAGE UNIT", account: @account, amount: 80, currency: "USD",
+          expected_day_of_month: 9, anchor_date: Date.new(2026, 8, 9),
+          last_occurrence_date: Date.new(2026, 9, 9), next_expected_date: Date.new(2026, 9, 9),
+          end_mode: "on_date", end_on: Date.new(2026, 9, 9),
+          status: "active", manual: true
+        )
+      end
+
+      assert_empty series.recurring_occurrences.open_status.where("due_on < ?", Date.current).pluck(:due_on),
+        "an ended schedule owes nothing, so its unpaid past rows must be pruned"
+    end
+  end
+
+  test "a family backfill does not bring back what a declaration pruned" do
+    series = nil
+    travel_to Date.new(2026, 11, 19) do
+      series = perform_enqueued_jobs(only: BackfillRecurringHistoryJob) do
+        @family.recurring_transactions.create!(
+          name: "STORAGE UNIT", account: @account, amount: 80, currency: "USD",
+          expected_day_of_month: 9, anchor_date: Date.new(2026, 8, 9),
+          last_occurrence_date: Date.new(2026, 9, 9), next_expected_date: Date.new(2026, 9, 9),
+          end_mode: "on_date", end_on: Date.new(2026, 9, 9),
+          status: "active", manual: true
+        )
+      end
+    end
+
+    travel_to Date.new(2026, 12, 2) do
+      RecurringTransaction::HistoryBackfiller.new(@family).run!
+
+      assert_empty series.recurring_occurrences.open_status.where("original_due_on < ?", Date.new(2026, 11, 19)).pluck(:due_on),
+        "rows the declaration found not owed must not come back in a later backfill"
+    end
+  end
+
+  test "a family backfill keeps main's prune for a bill with no declaration date" do
+    travel_to Date.new(2026, 11, 19) do
+      series = @family.recurring_transactions.create!(
+        name: "STORAGE UNIT", account: @account, amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.new(2026, 8, 9),
+        last_occurrence_date: Date.new(2026, 9, 9), next_expected_date: Date.new(2026, 9, 9),
+        end_mode: "on_date", end_on: Date.new(2026, 9, 9),
+        status: "active", manual: true
+      )
+      series.update_columns(declared_on: nil)
+
+      RecurringTransaction::HistoryBackfiller.new(@family).run!
+
+      assert_equal [ Date.new(2026, 6, 9), Date.new(2026, 7, 9), Date.new(2026, 8, 9), Date.new(2026, 9, 9) ],
+        series.recurring_occurrences.open_status.where("due_on < ?", Date.current).order(:due_on).pluck(:due_on),
+        "a series with no current cycle and no declaration date is skipped, as on main"
+    end
+  end
+
+  test "a family backfill keeps current-cycle rows before a future anchor when nothing was declared" do
+    travel_to Date.new(2026, 11, 20) do
+      series = @family.recurring_transactions.create!(
+        name: "GYM", account: @account, amount: 40, currency: "USD",
+        expected_day_of_month: 15, anchor_date: Date.new(2026, 12, 15),
+        last_occurrence_date: Date.new(2026, 10, 15), next_expected_date: Date.new(2026, 12, 15),
+        status: "active", manual: true
+      )
+      series.update_columns(declared_on: nil)
+
+      RecurringTransaction::HistoryBackfiller.new(@family).run!
+
+      assert series.recurring_occurrences.exists?(original_due_on: Date.new(2026, 11, 15)),
+        "with no declaration date the anchor does not bound the prune, as on main"
+    end
+  end
+
+  test "declaring a bill records the day; a suggestion and its activation do not" do
+    travel_to Date.new(2026, 11, 19) do
+      declared = @family.recurring_transactions.create!(
+        name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+        expected_day_of_month: 9, last_occurrence_date: Date.current,
+        next_expected_date: Date.current + 1.month, status: "active", manual: true
+      )
+      suggestion = @family.recurring_transactions.create!(
+        name: "CITY GAS", account: @account, amount: 40, currency: "USD",
+        expected_day_of_month: 9, last_occurrence_date: Date.current,
+        next_expected_date: Date.current + 1.month, status: "suggested", manual: false
+      )
+      suggestion.update!(status: "active")
+
+      assert_equal Date.new(2026, 11, 19), declared.reload.declared_on
+      assert_nil suggestion.reload.declared_on, "a confirmed detection was not declared"
+    end
+  end
+
+  test "declaring a one-payment plan keeps the date the weekend moved before the declaration" do
+    # The only payment is scheduled for Sunday 2026-11-22 and moved to Friday
+    # the 20th. The plan has no cycle on the 21st, but it was owed after the
+    # bill was declared.
+    travel_to Date.new(2026, 11, 21) do
+      series = perform_enqueued_jobs(only: BackfillRecurringHistoryJob) do
+        @family.recurring_transactions.create!(
+          name: "STORAGE UNIT", account: @account, amount: 80, currency: "USD",
+          expected_day_of_month: 22, anchor_date: Date.new(2026, 11, 22),
+          last_occurrence_date: Date.new(2026, 10, 22), next_expected_date: Date.new(2026, 11, 22),
+          weekend_adjust: "before", end_mode: "after_count", end_after_count: 1,
+          status: "active", manual: true
+        )
+      end
+
+      assert series.recurring_occurrences.exists?(original_due_on: Date.new(2026, 11, 22)),
+        "the plan's only payment was scheduled after the declaration and must be kept"
+    end
+  end
+
+  test "a family backfill keeps an ended bill's overdue final payment" do
+    series = nil
+    travel_to Date.new(2026, 12, 1) do
+      series = @family.recurring_transactions.create!(
+        name: "STORAGE UNIT", account: @account, amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.new(2026, 10, 9),
+        last_occurrence_date: Date.new(2026, 11, 9), next_expected_date: Date.new(2026, 12, 9),
+        end_mode: "after_count", end_after_count: 3, status: "active", manual: true
+      )
+    end
+
+    travel_to Date.new(2026, 12, 15) do
+      final = series.recurring_occurrences.find_or_create_by!(original_due_on: Date.new(2026, 12, 9)) do |occurrence|
+        occurrence.due_on = Date.new(2026, 12, 9)
+      end
+
+      assert_no_difference -> { series.recurring_occurrences.where(id: final.id).count } do
+        RecurringTransaction::HistoryBackfiller.new(@family).run!
+      end
+    end
+  end
+
+  test "a family backfill keeps current-cycle rows before an anchor taken from a past payment" do
+    travel_to Date.new(2026, 11, 20) do
+      # A bill marked recurring from a payment, later given an anchor from
+      # that payment's date, as FrequencyPreset and the update form do.
+      series = @family.recurring_transactions.create!(
+        name: "GYM", account: @account, amount: 40, currency: "USD",
+        expected_day_of_month: 1, last_occurrence_date: Date.new(2026, 10, 1),
+        next_expected_date: Date.new(2026, 11, 1), status: "active", manual: true
+      )
+      series.update_columns(anchor_date: Date.new(2026, 11, 10))
+      current = series.recurring_occurrences.find_or_create_by!(original_due_on: Date.new(2026, 11, 1)) do |occurrence|
+        occurrence.due_on = Date.new(2026, 11, 1)
+      end
+
+      assert_no_difference -> { series.recurring_occurrences.where(id: current.id).count } do
+        RecurringTransaction::HistoryBackfiller.new(@family).run!
+      end
+    end
+  end
+
+  test "restoring a suggestion as active does not reconstruct its history" do
+    series = @family.recurring_transactions.create!(
+      name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+      expected_day_of_month: 9, last_occurrence_date: Date.current,
+      next_expected_date: Date.current + 1.month, status: "suggested", manual: false
+    )
+    RecurringTransaction::HistoryBackfiller.any_instance.expects(:run!).never
+    BackfillRecurringHistoryJob.expects(:perform_later).never
+
+    series.restoring_from_export = true
+    series.update!(status: "active")
+  end
+
+  test "declaring a bill queues its history and generates its occurrences in the request" do
+    calls = 0
+    RecurringTransaction::OccurrenceGenerator.any_instance.stubs(:generate!).with { calls += 1 }.returns(nil)
+    RecurringTransaction::HistoryBackfiller.any_instance.expects(:run!).never
+
+    series = nil
+    assert_enqueued_jobs 1, only: BackfillRecurringHistoryJob do
+      series = @family.recurring_transactions.create!(
+        name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.current.next_month.change(day: 9),
+        last_occurrence_date: Date.current, next_expected_date: Date.current.next_month.change(day: 9),
+        status: "active", manual: true
+      )
+    end
+
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ])
+    assert_equal 1, calls, "the bill's upcoming occurrences are still generated when it is created"
+  end
+
+  test "a declared bill keeps a first due date the weekend moved before its anchor" do
+    # 2026-11-22 is a Sunday; "before" moves it to Friday 2026-11-20, which
+    # is past and unpaid by the Saturday in between. It is the bill's first
+    # real obligation, not a cycle before the bill existed.
+    travel_to Date.new(2026, 11, 21) do
+      series = perform_enqueued_jobs(only: BackfillRecurringHistoryJob) do
+        @family.recurring_transactions.create!(
+          name: "STORAGE UNIT", account: @account, amount: 80, currency: "USD",
+          expected_day_of_month: 22, anchor_date: Date.new(2026, 11, 22),
+          last_occurrence_date: Date.new(2026, 10, 22), next_expected_date: Date.new(2026, 11, 22),
+          weekend_adjust: "before", status: "active", manual: true
+        )
+      end
+
+      first = series.recurring_occurrences.find_by(original_due_on: Date.new(2026, 11, 22))
+      assert first, "the first occurrence must survive the prune"
+      assert_equal Date.new(2026, 11, 20), first.due_on
+    end
+  end
+
+  test "declaring a bill still queues its history when generating its occurrences fails" do
+    RecurringTransaction::OccurrenceGenerator.any_instance.stubs(:generate!).raises(StandardError, "boom")
+
+    assert_enqueued_jobs 1, only: BackfillRecurringHistoryJob do
+      error = assert_raises(StandardError) do
+        @family.recurring_transactions.create!(
+          name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+          expected_day_of_month: 9, anchor_date: Date.current.next_month.change(day: 9),
+          last_occurrence_date: Date.current, next_expected_date: Date.current.next_month.change(day: 9),
+          status: "active", manual: true
+        )
+      end
+      assert_equal "boom", error.message
+    end
+  end
+
+  test "a later family backfill keeps the declared anchor's bound after the anchor passes" do
+    series = nil
+    travel_to Date.new(2026, 11, 19) do
+      series = perform_enqueued_jobs(only: BackfillRecurringHistoryJob) do
+        @family.recurring_transactions.create!(
+          name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+          expected_day_of_month: 9, anchor_date: Date.new(2026, 11, 20),
+          last_occurrence_date: Date.new(2026, 10, 9), next_expected_date: Date.new(2026, 12, 9),
+          status: "active", manual: true
+        )
+      end
+      assert_not series.recurring_occurrences.open_status.exists?(original_due_on: Date.new(2026, 11, 9)),
+        "the declaration prunes the date before the bill's first due date"
+    end
+
+    travel_to Date.new(2026, 11, 21) do
+      RecurringTransaction::HistoryBackfiller.new(@family).run!
+
+      assert_not series.recurring_occurrences.open_status.exists?(original_due_on: Date.new(2026, 11, 9)),
+        "a backfill after the anchor has passed still owes nothing before it"
+    end
+  end
+
+  test "resuming a declared bill paused before its history ran rebuilds that history" do
+    past_payments("CITY WATER", 3)
+    series = declare_bill("CITY WATER", run_history: false)
+    series.update!(status: "paused")
+    perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
+    assert_equal 0, confirmed_allocations_for(series), "a paused bill gets no history"
+
+    perform_enqueued_jobs(only: BackfillRecurringHistoryJob) { series.update!(status: "active") }
+
+    assert_equal 3, confirmed_allocations_for(series), "resuming queues the history the pause skipped"
+  end
+
+  test "resuming a bill that was never declared queues no history" do
+    series = @family.recurring_transactions.create!(
+      name: "CITY GAS", account: @account, amount: 40, currency: "USD",
+      expected_day_of_month: 9, last_occurrence_date: Date.current,
+      next_expected_date: Date.current + 1.month, status: "paused", manual: false
+    )
+
+    assert_no_enqueued_jobs(only: BackfillRecurringHistoryJob) { series.update!(status: "active") }
+  end
+
+  test "declaring a bill rebuilds its history and generates when the queue is down" do
+    past_payments("CITY WATER", 3)
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+
+    series = nil
+    assert_nothing_raised do
+      series = declare_bill("CITY WATER", run_history: false)
+    end
+
+    assert_equal 3, confirmed_allocations_for(series), "the history runs in the request when it cannot be queued"
+    assert series.recurring_occurrences.where("due_on >= ?", Date.current).exists?,
+      "the upcoming occurrences are still generated"
+  end
+
+
   test "amount_on reads the price in force on a date from the price history" do
     series = @family.recurring_transactions.create!(
       name: "Rent", account: @account, amount: 1_400, currency: "USD",
@@ -2096,7 +2720,129 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_not_includes results, on_private
   end
 
+  test "a bank reference needs an account and an expense bill" do
+    series = @family.recurring_transactions.new(
+      name: "Water", amount: 80, currency: "USD", expected_day_of_month: 5, last_occurrence_date: Date.current,
+      next_expected_date: 1.month.from_now.to_date, status: "active", manual: true, bank_reference: "VN 4711"
+    )
+    assert_not series.valid?
+    assert series.errors.added?(:bank_reference, :needs_account_and_expense)
+
+    series.account = @account
+    assert series.valid?
+
+    series.bill_type = "income"
+    series.amount = -80
+    assert_not series.valid?
+  end
+
+  test "reference-only reads false where a reference cannot match" do
+    series = @family.recurring_transactions.create!(
+      name: "Water", account: @account, amount: 80, currency: "USD", expected_day_of_month: 5, last_occurrence_date: Date.current,
+      next_expected_date: 1.month.from_now.to_date, status: "active", manual: true, bank_reference: "VN 4711", reference_only: true
+    )
+    assert series.reference_only?
+
+    series.update_columns(account_id: nil)
+
+    assert_not series.reload.reference_only?
+  end
+
+  test "covering ignores a reference-only bill's name and finds it by the reference in the note" do
+    setup_covering_family
+    declared = covering_series(name: "Netflix", amount: 50)
+    declared.update!(bank_reference: "NFX 123", reference_only: true)
+    bare = create_transaction(account: @account, amount: 50, name: "Netflix")
+    referenced = create_transaction(account: @account, amount: 50, name: "something else")
+    referenced.update!(notes: "NFX 123 monthly")
+
+    assert_nil @family.recurring_transactions.covering(bare)
+    assert_equal declared, @family.recurring_transactions.covering(referenced)
+  end
+
+  test "Identifier leaves a reference-only manual bill's variance to the matcher" do
+    setup_covering_family
+    declared = covering_series(name: "Netflix", amount: 50)
+    declared.update!(bank_reference: "NFX 123", reference_only: true, occurrence_count: 9)
+    create_transaction(account: @account, amount: 50, name: "Netflix", date: Date.current)
+
+    RecurringTransaction.identify_patterns_for!(@family)
+
+    assert_equal 9, declared.reload.occurrence_count
+  end
+
+  test "covering finds a reference-only bill by its note whatever the payment's amount" do
+    setup_covering_family
+    declared = covering_series(name: "Netflix", amount: 80)
+    declared.update!(bank_reference: "NFX 123", reference_only: true)
+    entry = create_transaction(account: @account, amount: 240, name: "something else")
+    entry.update!(notes: "NFX 123 quarterly")
+
+    assert_equal declared, @family.recurring_transactions.covering(entry)
+  end
+
+  test "covering never matches a refund of the opposite sign to a reference-only bill" do
+    setup_covering_family
+    declared = covering_series(name: "Netflix", amount: 80)
+    declared.update!(bank_reference: "NFX 123", reference_only: true)
+    refund = create_transaction(account: @account, amount: -240, name: "refund")
+    refund.update!(notes: "NFX 123 refund")
+
+    assert_nil @family.recurring_transactions.covering(refund)
+  end
+
+  test "covering finds a referenced bill by the note whatever the amount, unless another merchant is bound" do
+    setup_covering_family
+    declared = covering_series(name: "Netflix", amount: 80)
+    declared.update!(bank_reference: "NFX 123")
+    entry = create_transaction(account: @account, amount: 240, name: "something else")
+    entry.update!(notes: "NFX 123 quarterly")
+
+    assert_equal declared, @family.recurring_transactions.covering(entry)
+
+    bound = covering_series(name: "Other", amount: 80, merchant: @merchant, dedup_scope: "bound")
+    bound.update!(bank_reference: "BND 555")
+    foreign = create_transaction(account: @account, amount: 240, name: "x", merchant: @family.merchants.create!(name: "Else"))
+    foreign.update!(notes: "BND 555")
+
+    assert_nil @family.recurring_transactions.covering(foreign)
+  end
+
   private
+    # Monthly charges on the 9th, the most recent one a month ago.
+    def past_payments(name, count)
+      base = Date.current.beginning_of_month + 8.days
+      (1..count).map do |months_ago|
+        @account.entries.create!(
+          date: base - months_ago.months, amount: 80, currency: "USD", name: name,
+          entryable: Transaction.new
+        )
+      end
+    end
+
+    # Declared through the add-bill path, first due next month on the 9th.
+    # run_history: false leaves the queued history job for the test to run.
+    def declare_bill(name, run_history: true)
+      series = RecurringTransaction::DeclaredBill.new(
+        family: @family,
+        user: users(:family_admin),
+        attrs: {
+          name: name, amount: 80, account_id: @account.id,
+          first_due_on: (Date.current.beginning_of_month + 8.days + 1.month).iso8601,
+          frequency_preset: "monthly"
+        }
+      ).build
+      save = -> { assert RecurringTransaction::DeclaredBill.save(series), series.errors.full_messages.to_sentence }
+      run_history ? perform_enqueued_jobs(only: BackfillRecurringHistoryJob, &save) : save.call
+      series
+    end
+
+    def confirmed_allocations_for(series)
+      RecurringAllocation.joins(:recurring_occurrence)
+                         .where(recurring_occurrences: { recurring_transaction_id: series.id }, state: "confirmed")
+                         .count
+    end
+
     # A detected bill on the outflow side of what later turns out to be a
     # monthly move between two of the family's own accounts.
     def transfer_shaped_suggestion(status: "suggested", manual: false, destination_account: nil, dedup_scope: "")
@@ -2124,6 +2870,18 @@ class RecurringTransactionTest < ActiveSupport::TestCase
         expected_day_of_month: 1, last_occurrence_date: Date.current,
         next_expected_date: 1.month.from_now.to_date, status: "active", manual: true, **attributes
       )
+    end
+
+    def build_transfer_between(source, destination, date, amount: 2000)
+      outflow = source.entries.create!(
+        date: date, amount: amount, currency: "USD", name: "raw",
+        entryable: Transaction.new(kind: "standard")
+      )
+      inflow = destination.entries.create!(
+        date: date, amount: -amount, currency: "USD", name: "raw",
+        entryable: Transaction.new(kind: "standard")
+      )
+      Transfer.create!(outflow_transaction: outflow.entryable, inflow_transaction: inflow.entryable)
     end
 
     def create_transfer_series(name, destination)

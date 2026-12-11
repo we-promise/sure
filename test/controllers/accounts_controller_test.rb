@@ -17,6 +17,91 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.ml-auto.privacy-sensitive"
   end
 
+  # Every provider but FinanceKit, which lists its accounts on its own, shows its
+  # connections here through the query its adapter declares.
+  test "index loads each provider's connections with its declared query" do
+    listed = Provider::Factory.connection_declarations.select { |declaration| declaration[:lists][:accounts_index] }
+    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit],
+                 listed.map { |declaration| declaration[:key] }
+
+    get accounts_url
+    assert_response :success
+
+    listed.each do |declaration|
+      expected = declaration[:lists][:accounts_index].call(@user.family.public_send(declaration[:association])).to_a
+      assert_equal expected.map(&:id), @controller.view_assigns["#{declaration[:key]}_items"].map(&:id), declaration[:key]
+    end
+  end
+
+  # `ordered` lists the newest connection first; /accounts shows Trading 212 and
+  # Sharesight connections oldest first.
+  test "index lists Trading 212 connections oldest first" do
+    family = @user.family
+    family.trading212_items.destroy_all
+    older = family.trading212_items.create!(name: "Older", api_key: "k1", api_secret: "s1", created_at: 2.days.ago)
+    newer = family.trading212_items.create!(name: "Newer", api_key: "k2", api_secret: "s2", created_at: 1.day.ago)
+    assert_equal [ newer.id, older.id ], family.trading212_items.ordered.ids
+
+    get accounts_url
+
+    assert_equal [ older.id, newer.id ], @controller.view_assigns["trading212_items"].map(&:id)
+  end
+
+  # The empty state shows only while there is nothing to list: no manual or Apple
+  # Wallet accounts and no provider connections the viewer may see. These are the
+  # lists the page has always checked.
+  test "the index is empty only when no account or connection is listed" do
+    controller = AccountsController.new
+    lists = %i[@manual_accounts @financekit_accounts @plaid_items @simplefin_items @lunchflow_items
+               @truelayer_items @redbark_items @akahu_items @up_items @monobank_items @fio_items
+               @enable_banking_items @coinstats_items @coinbase_items @mercury_items @brex_items
+               @ibkr_items @snaptrade_items @indexa_capital_items @sophtron_items @binance_items
+               @kraken_items @coinspot_items @questrade_items @wise_items @onchain_wallet_items
+               @trade_republic_items @trading212_items @sharesight_items]
+    assert_equal Provider::Factory.connection_declarations.size + 1, lists.size
+
+    lists.each { |list| controller.instance_variable_set(list, []) }
+    assert controller.send(:accounts_index_empty?)
+
+    lists.each do |list|
+      controller.instance_variable_set(list, [ :listed ])
+      assert_not controller.send(:accounts_index_empty?), "#{list} is not counted"
+      controller.instance_variable_set(list, [])
+    end
+  end
+
+  test "index shows the empty state for a family with nothing to list, and not once it has a connection" do
+    sign_in user = users(:empty)
+    AccountsController::INDEX_CONNECTIONS.each { |connection| user.family.public_send(connection[:association]).destroy_all }
+    assert_empty user.family.accounts
+
+    get accounts_url
+    assert_response :success
+    assert_includes response.body, I18n.t("accounts.empty.no_accounts")
+
+    user.family.brex_items.create!(name: "Brex", token: "token")
+    get accounts_url
+    assert_response :success
+    assert_not_includes response.body, I18n.t("accounts.empty.no_accounts")
+  end
+
+  test "the index sync preload covers every provider's connections" do
+    keys = Provider::Factory.connection_declarations.filter_map { |declaration| declaration[:key] if declaration[:lists][:accounts_index] }
+    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit], keys
+
+    controller = AccountsController.new
+    controller.instance_variable_set(:@manual_accounts, [])
+    controller.instance_variable_set(:@financekit_accounts, [])
+    keys.each { |key| controller.instance_variable_set(:"@#{key}_items", [ key ]) }
+    controller.instance_variable_set(:@financekit_items, [ "financekit" ])
+
+    Sync.expects(:latest_by_syncable).with { |syncables| syncables.sort == keys.sort }.returns({})
+    Sync.stubs(:latest_completed_by_syncable).returns({})
+    Sync.stubs(:syncing_by_syncable).returns({})
+
+    controller.send(:preload_latest_sync_metadata_for_index!)
+  end
+
   test "account reconciliation indicator renders only on the account page" do
     create_transaction(account: @account, name: "Unreconciled", amount: 10)
 
@@ -645,10 +730,13 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[role='menuitemradio'][aria-checked='true'][href*='start_date=']", count: 1
   end
 
-  test "show filter menu offers the same filters as transactions except the account tab" do
-    get account_url(@account)
+  test "the activity filter menu offers the same filters as transactions except the account tab" do
+    get activity_filters_account_url(@account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }
 
     assert_response :success
+    assert_select "turbo-frame#account-activity-filter-menu"
+    # The account search applies no attachment filter, so the menu leaves it out.
+    assert_select "#transaction-filters-menu button[data-id=?]", "attachment_filter", count: 0
     assert_select "#transaction-filters-menu button[data-id=?]", "account_filter", count: 0
     assert_select "#transaction-filters-menu button[data-id=?]", "category_filter", count: 1
     assert_select "#transaction-filters-menu button[data-id=?]", "tag_filter", count: 1
@@ -671,6 +759,21 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(valuation)}", count: 0
   end
 
+  test "activity filter menu carries no account_ids or active_accounts_only field, which the account page does not accept" do
+    params = { q: { account_ids: [ accounts(:credit_card).id ], active_accounts_only: "false" } }
+
+    get account_url(@account), params: params
+    assert_response :success
+    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[active_accounts_only]']", count: 0
+
+    get activity_filters_account_url(@account), params: params, headers: { "Turbo-Frame" => "account-activity-filter-menu" }
+    assert_response :success
+    assert_select "#transaction-filters-menu"
+    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[active_accounts_only]']", count: 0
+  end
+
   test "show filters activity by reconciliation status on a manual account" do
     @user.family.update!(manual_reconciliation: true)
     cleared = create_transaction(name: "Cleared", amount: 50, account: @account)
@@ -682,6 +785,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "##{dom_id(cleared)}"
     assert_select "##{dom_id(unreconciled)}", count: 0
+
+    get activity_filters_account_url(@account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }
     assert_select "#transaction-filters-menu button[data-id=?]", "reconcile_status_filter"
   end
 
@@ -693,8 +798,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get account_url(synced_account), params: { q: { reconcile_status: [ "unreconciled" ] } }
 
     assert_response :success
-    assert_select "#transaction-filters-menu button[data-id=?]", "reconcile_status_filter", count: 0
     assert_select "##{dom_id(entry)}"
+
+    get activity_filters_account_url(synced_account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }, params: { q: { reconcile_status: [ "unreconciled" ] } }
+    assert_select "#transaction-filters-menu button[data-id=?]", "reconcile_status_filter", count: 0
+    assert_select "#transaction-filters-menu button[data-id=?]", "category_filter", count: 1
   end
 
   test "reconcile_all marks every transaction on a manual account and keeps statement data" do
@@ -913,6 +1021,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "##{dom_id(transaction)}"
     assert_select "##{dom_id(balance_update)}", count: 0
+
+    get activity_filters_account_url(account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }
     assert_select "#transaction-filters-menu button[data-id=?]", "balance_updates_filter", count: 1
     assert_select "input[type=checkbox][name=?]:not([checked])", "q[balance_updates]"
   end
@@ -926,9 +1036,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "##{dom_id(balance_update)}", text: /Synced balance/
-    # Nothing left to switch in the filter: it shows as on, and points to Preferences.
-    assert_select "input[type=checkbox][name=?][checked][disabled]", "q[balance_updates]"
     assert_select "#account-activity-filters li", count: 0
+
+    # Nothing left to switch in the filter: it shows as on, and points to Preferences.
+    get activity_filters_account_url(account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }
+    assert_select "input[type=checkbox][name=?][checked][disabled]", "q[balance_updates]"
   end
 
   test "the activity filter shows balance updates for one view without saving the preference" do
@@ -963,6 +1075,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "##{dom_id(balance_update)}"
+
+    get activity_filters_account_url(@account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }
+    assert_select "#transaction-filters-menu", count: 1
     assert_select "#transaction-filters-menu button[data-id=?]", "balance_updates_filter", count: 0
   end
 
@@ -970,10 +1085,50 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:connected)
     account.entries.balance_updates.destroy_all
 
-    get account_url(account)
+    get activity_filters_account_url(account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }
 
     assert_response :success
+    assert_select "#transaction-filters-menu", count: 1
     assert_select "#transaction-filters-menu button[data-id=?]", "balance_updates_filter", count: 0
+  end
+
+  # The menu loads when its popover opens. Until then the active filters ride
+  # along as hidden inputs, so a search typed first keeps them.
+  test "show defers the activity filter menu and keeps the active filters in the search form" do
+    get account_url(@account), params: { q: { categories: [ "Food & Drink" ], amount: "12", amount_operator: "less", search: "grocery" } }
+
+    assert_response :success
+    assert_select "#transaction-filters-menu", count: 0
+    assert_select "form#entries-search turbo-frame#account-activity-filter-menu[loading=lazy]" do |frame|
+      src = frame.first["src"]
+      assert_includes src, activity_filters_account_path(@account)
+      assert_includes CGI.unescape(src), "q[categories][]=Food & Drink"
+    end
+    assert_select "form#entries-search turbo-frame#account-activity-filter-menu input[type=hidden][name=?][value=?]", "q[categories][]", "Food & Drink"
+    assert_select "form#entries-search turbo-frame#account-activity-filter-menu input[type=hidden][name=?][value=?]", "q[amount]", "12"
+    assert_select "form#entries-search turbo-frame#account-activity-filter-menu input[type=hidden][name=?][value=?]", "q[amount_operator]", "less"
+    assert_select "form#entries-search turbo-frame#account-activity-filter-menu input[name=?]", "q[search]", count: 0
+  end
+
+  test "the activity filter menu checks the active filters" do
+    get activity_filters_account_url(@account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }, params: { q: { categories: [ "Food & Drink" ] } }
+
+    assert_response :success
+    assert_select "input[type=checkbox][name=?][value=?][checked]", "q[categories][]", "Food & Drink"
+  end
+
+  test "the activity filter menu does not reach an account in another family" do
+    other_account = Account.create!(
+      family: families(:inactive_trial),
+      name: "Someone else's account",
+      balance: 0,
+      currency: "USD",
+      accountable: Depository.new
+    )
+
+    get activity_filters_account_url(other_account), headers: { "Turbo-Frame" => "account-activity-filter-menu" }
+
+    assert_response :not_found
   end
 
   test "show renders a badge for each active filter" do
@@ -1010,6 +1165,69 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_redirected_to account_url(@account, q: { search: "grocery" }, tab: "activity", page: nil, per_page: nil)
+  end
+
+  test "clear_filter keeps the chart's range and view" do
+    delete clear_filter_account_url(@account), params: {
+      q: { start_date: "2026-01-05", end_date: "2026-02-10" },
+      start_date: "2026-01-05", end_date: "2026-02-10", chart_view: "balance",
+      param_key: "start_date",
+      param_value: "2026-01-05"
+    }
+
+    assert_redirected_to account_url(@account, q: { end_date: "2026-02-10" }, tab: "activity",
+                                               start_date: "2026-01-05", end_date: "2026-02-10", chart_view: "balance")
+  end
+
+  test "show's period links keep the activity filters but not the dates of the range they replace" do
+    get account_url(@account), params: {
+      start_date: "2026-01-05", end_date: "2026-02-10",
+      q: { start_date: "2026-01-05", end_date: "2026-02-10", search: "grocery" }
+    }
+
+    assert_response :success
+    preset = css_select("a[role='menuitemradio']").find { |link| link["href"].include?("period=last_90_days") }
+    query = Rack::Utils.parse_nested_query(URI.parse(preset["href"]).query)
+    assert_equal({ "search" => "grocery" }, query["q"])
+  end
+
+  test "show's chart-view select keeps a dragged range and the activity filters" do
+    get account_url(accounts(:investment)), params: {
+      start_date: "2026-01-05", end_date: "2026-02-10",
+      q: { start_date: "2026-01-05", end_date: "2026-02-10", search: "grocery" }
+    }
+
+    assert_response :success
+    form = css_select("form").find { |f| f.at_css("select[name='chart_view']") }
+    hidden = form.css("input[type='hidden']").to_h { |input| [ input["name"], input["value"] ] }
+    assert_equal "2026-01-05", hidden["start_date"]
+    assert_equal "2026-02-10", hidden["end_date"]
+    assert_equal "2026-01-05", hidden["q[start_date]"]
+    assert_equal "2026-02-10", hidden["q[end_date]"]
+    assert_equal "grocery", hidden["q[search]"]
+  end
+
+  test "show's chart-view select carries no range for a preset period" do
+    get account_url(accounts(:investment)), params: { period: "last_90_days" }
+
+    assert_response :success
+    form = css_select("form").find { |f| f.at_css("select[name='chart_view']") }
+    names = form.css("input[type='hidden']").map { |input| input["name"] }
+    assert_not_includes names, "start_date"
+    assert_not_includes names, "end_date"
+  end
+
+  test "show's activity search keeps the chart's range and view for its badges' clear links" do
+    get account_url(accounts(:investment)), params: {
+      start_date: "2026-01-05", end_date: "2026-02-10", chart_view: "holdings_balance", tab: "activity"
+    }
+
+    assert_response :success
+    form = css_select("form").find { |f| f.at_css("input[name='q[search]']") }
+    hidden = form.css("input[type='hidden']").to_h { |input| [ input["name"], input["value"] ] }
+    assert_equal "2026-01-05", hidden["start_date"]
+    assert_equal "2026-02-10", hidden["end_date"]
+    assert_equal "holdings_balance", hidden["chart_view"]
   end
 
   test "clear_filter drops the amount_operator once amount is cleared" do
@@ -1198,6 +1416,19 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: I18n.l(Date.current.prev_month.beginning_of_month, format: "%b %Y")
   end
 
+  # Paging the activity feed is a frame request for the entries frame only;
+  # Turbo throws the chart away, so its comparison line is not built for it.
+  test "an activity feed page leaves out the net contributions comparison" do
+    account = accounts(:investment)
+
+    get account_url(account, chart_view: "balance")
+    assert_select "[data-time-series-chart-comparison-value]", count: 1
+
+    get account_url(account, chart_view: "balance", page: 2), headers: { "Turbo-Frame" => dom_id(account, :entries) }
+    assert_response :success
+    assert_select "[data-time-series-chart-comparison-value]", count: 0
+  end
+
   test "statements tab lazy frame returns matching frame content" do
     frame_id = dom_id(@account, :statements_tab)
 
@@ -1207,6 +1438,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame##{frame_id}", count: 1
     assert_select "select[name='statement_year']"
     assert_select "turbo-frame##{dom_id(@account, :container)}", count: 0
+  end
+
+  test "statements tab lists statements by period" do
+    statements = [ Date.new(2024, 2, 1), Date.new(2024, 4, 1), Date.new(2024, 3, 1) ].map do |month|
+      statement = AccountStatement.create_from_upload!(
+        family: @account.family,
+        account: @account,
+        file: uploaded_file(filename: "statement_#{month}.csv", content_type: "text/csv", content: "date,amount\n#{month},1\n")
+      )
+      statement.update!(period_start_on: month, period_end_on: month.end_of_month)
+      statement
+    end
+
+    get account_url(@account, tab: "statements")
+
+    assert_response :success
+    assert_equal statements.sort_by(&:period_end_on).reverse.map { |statement| dom_id(statement) },
+                 css_select("tr[id^='account_statement_']").map { |row| row["id"] }
   end
 
   test "statements tab filters historical coverage by year" do
@@ -1527,6 +1776,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26)
 
+    # Keep an activity date equal to the upcoming due date, regardless of
+    # when fixtures were loaded. It is valid outside the billing summary.
+    entries(:transfer_in).update!(date: Date.new(2026, 11, 26))
+
     # Read after the 26th: the due date has rolled to the statement still
     # building, and the cardholder has paid down more than that statement has
     # accrued. The credit is the fact worth stating; a due date here would
@@ -1545,8 +1798,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
-      assert_no_match I18n.l(Date.new(2026, 11, 26), format: :long), response.body
+      due_date_label = I18n.l(Date.new(2026, 11, 26), format: :long)
+      assert_match due_date_label, response.body
+      assert_select '[data-testid="credit-card-summary-grid"]', count: 1 do |summary|
+        assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), summary.text
+        assert_no_match due_date_label, summary.text
+      end
     end
   end
 
@@ -1824,6 +2081,15 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "p.font-mono", count: 0
+  end
+
+  test "sparkline does not trigger auto-sync" do
+    Sync.destroy_all
+    Family.any_instance.expects(:sync_later).never
+
+    get sparkline_account_url(@account)
+
+    assert_response :success
   end
 
   test "destroys account" do

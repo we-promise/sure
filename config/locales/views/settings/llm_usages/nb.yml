@@ -1,0 +1,44 @@
+---
+nb:
+  settings:
+    llm_usages:
+      show:
+        page_title: "LLM-bruk og kostnader"
+        subtitle: "Følg med på AI-bruken din og de estimerte kostnadene"
+        start_date: "Startdato"
+        end_date: "Sluttdato"
+        filter: "Filtrer"
+        total_calls: "Kall totalt"
+        requests_in_calls:
+          one: "%{count} forespørsel, inkludert nye forsøk"
+          other: "%{count} forespørsler, inkludert nye forsøk"
+        total_tokens: "Tokens totalt"
+        prompt: "inndata"
+        completion: "utdata"
+        total_cost: "Total kostnad"
+        avg_cost_per_call: "Snittkostnad per kall"
+        based_on_calls: "Basert på %{with_cost} av %{total} kall med kostnadsdata"
+        cost_by_operation: "Kostnad per operasjon"
+        cost_by_model: "Kostnad per modell"
+        recent_usage: "Nylig bruk"
+        recent_usage_scope: "Hvert kall viser alle forespørslene sine, også de utenfor de valgte datoene. Derfor kan summen avvike fra totalene ovenfor, som bare teller forespørsler i perioden."
+        col_date: "Dato"
+        col_operation: "Operasjon"
+        col_model: "Modell"
+        col_tokens: "Tokens"
+        col_cost: "Kostnad"
+        failed: "Mislyktes"
+        cancelled: "Avbrutt"
+        no_usage_data: "Fant ingen bruksdata for valgt periode"
+        cost_estimates_title: "Om kostnadsestimatene"
+        cost_estimates_description: "Kostnadene er estimert ut fra leverandørenes publiserte priser, sist kontrollert %{date}. De faktiske kostnadene kan avvike. Prisene gjelder per 1 million tokens og varierer etter modell. Egendefinerte eller selvhostede modeller vises som «N/A» og tas ikke med i kostnadssummene."
+      requests:
+        summary:
+          one: "%{count} forespørsel"
+          other: "%{count} forespørsler"
+        request: "Forespørsel %{number}"
+        tokens: "%{prompt}/%{completion} tokens"
+        status:
+          succeeded: "Fullført"
+          failed: "Mislyktes"
+          cancelled: "Avbrutt"

@@ -16,4 +16,23 @@ class ApplicationJob < ActiveJob::Base
   retry_on ActiveRecord::Deadlocked
   discard_on ActiveJob::DeserializationError
   queue_as :low_priority # default queue
+
+  # Seconds before a job that found its local model host busy runs again.
+  BUSY_WAIT = 5..15
+
+  # A background AI request never waits at a full local model host (Ai::Gate): the job runs again
+  # in a few seconds, at the back of its queue, as often as it takes. It's the same job, so the
+  # other errors' retry counts carry on.
+  retry_on Ai::Error::Busy, wait: ->(_executions) { rand(BUSY_WAIT) }, attempts: :unlimited
+
+  # A callback rather than Sidekiq middleware, so it also runs under the test adapter and
+  # `perform_now`.
+  around_perform :run_in_ai_capsule
+
+  private
+    # A job on an AI queue calls a model in its queue's lane; any other job in the prompt lane, so
+    # it waits for a local host without interrupting anything, and never meets Ai::Error::Busy midway.
+    def run_in_ai_capsule(&block)
+      Ai::Capsule.within(queue_name) { Ai::Sequencer.with_lane(Ai::Routes.lane_for_queue(queue_name) || :prompt, &block) }
+    end
 end
