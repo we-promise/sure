@@ -685,6 +685,18 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ later.deep_stringify_keys ], sfa.reload.raw_transactions_payload
   end
 
+  test "resync reads a string pending flag the way the processor does" do
+    tx = { id: "synthetic_string_pending", amount: "-1.00", posted: 1_700_000_000,
+           pending: "false", description: "Stored booked row" }
+    sfa = create_simplefin_account("synthetic_string_pending", "Checking", "checking", 100)
+    sfa.update!(raw_transactions_payload: [ tx ])
+
+    @importer.send(:import_account, { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                                     currency: "USD", transactions: [ tx.merge(pending: true, description: "Pending row") ] })
+
+    assert_equal [ tx.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+  end
+
   test "a protocol v2 account takes its institution from the matching connection" do
     provider = mock
     provider.expects(:get_accounts).returns(

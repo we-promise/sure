@@ -903,8 +903,9 @@ class SimplefinItem::Importer
         a_trans  = provider_epoch(ax[:transacted_at])
         b_trans  = provider_epoch(bx[:transacted_at])
 
-        a_pending = !!ax[:pending]
-        b_pending = !!bx[:pending]
+        # The processor's reading, so pending: "false" counts as booked here too.
+        a_pending = SimplefinEntry::Processor.pending?(ax)
+        b_pending = SimplefinEntry::Processor.pending?(bx)
 
         # 1) Prefer real posted date over 0/blank
         a_has_posted = a_posted > 0
