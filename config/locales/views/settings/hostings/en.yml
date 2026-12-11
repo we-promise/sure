@@ -139,6 +139,7 @@ en:
         generate_description: Creates a new key pair on this server. An existing contact URI is kept; otherwise it is set to your instance URL, or to your email address when this page is served over plain HTTP. No command line needed.
         generate_button: Generate key pair
         regenerate_button: Regenerate key pair
+        replace_button: Replace key pair
         rotation_warning: Regenerating replaces the current pair. Devices that enabled notifications with the old pair stop receiving them until they use "Enable this device" again in Preferences.
         confirm_regenerate:
           title: Replace the key pair?
@@ -372,9 +373,10 @@ en:
         invalid_categorization_rate: "%{field} must be a number between 0 and 1."
         web_push_key_mismatch: The browser push keys do not form a matching pair. Paste both keys from a single pair.
         web_push_private_key_invalid: The browser push private key is invalid. Paste a URL-safe Base64 private key from a VAPID key pair.
+        web_push_subject_invalid: "The browser push contact URI must be a mailto: email address or an https:// URL."
         scheduler_sync_failed: Settings saved, but failed to update the sync schedule. Please try again or check the server logs.
       generate_web_push_keys:
-        success: Browser notification keys generated. Open Preferences and select "Enable this device" to turn on notifications.
+        success: Browser notification keys generated. Open Preferences, enable preview features if needed, and select "Enable this device" to turn on notifications.
         env_configured: Browser notification keys are set through environment variables. Remove them to generate keys here.
       disconnect_external_assistant:
         external_assistant_disconnected: External assistant disconnected

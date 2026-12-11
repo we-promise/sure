@@ -392,7 +392,7 @@ class Settings::HostingsController < ApplicationController
       lock_web_push_settings!
       Setting.web_push_vapid_public_key = key.public_key
       Setting.web_push_vapid_private_key = key.private_key
-      if ENV["WEB_PUSH_VAPID_SUBJECT"].blank? && Setting.web_push_vapid_subject.blank?
+      if ENV["WEB_PUSH_VAPID_SUBJECT"].blank? && uncached_web_push_setting(:web_push_vapid_subject).blank?
         Setting.web_push_vapid_subject = default_web_push_subject
       end
     end
@@ -618,6 +618,11 @@ class Settings::HostingsController < ApplicationController
       new_public = web_push_pending_value(:web_push_vapid_public_key, env_var: "WEB_PUSH_VAPID_PUBLIC_KEY")
       new_private = web_push_pending_value(:web_push_vapid_private_key, env_var: "WEB_PUSH_VAPID_PRIVATE_KEY", masked: true)
       new_subject = web_push_pending_value(:web_push_vapid_subject, env_var: "WEB_PUSH_VAPID_SUBJECT")
+      return if new_public == :skip && new_private == :skip && new_subject == :skip
+
+      if new_subject != :skip && new_subject.present? && !WebPush::Client.valid_subject?(new_subject)
+        raise Setting::ValidationError, t(".web_push_subject_invalid")
+      end
 
       # Serialize key validation and writes with generation and other edits.
       # Without the shared transaction lock, a concurrent regeneration could
@@ -640,7 +645,7 @@ class Settings::HostingsController < ApplicationController
             raise Setting::ValidationError, t(".web_push_private_key_invalid")
           end
           if effective_public.present? && effective_private.present? &&
-             derived_public != effective_public.to_s.delete("=")
+             derived_public != effective_public.to_s.sub(/=?\z/, "")
             raise Setting::ValidationError, t(".web_push_key_mismatch")
           end
         end
@@ -655,7 +660,7 @@ class Settings::HostingsController < ApplicationController
     # invalidated after commit. While holding the VAPID advisory lock, use the
     # database row itself so validation cannot see a prior writer's cached pair.
     def uncached_web_push_setting(key)
-      value = Setting.unscoped.find_by(var: key.to_s)&.value
+      value = Setting.uncached { Setting.unscoped.find_by(var: key.to_s)&.value }
       key == :web_push_vapid_private_key ? Setting.send(:decrypt_setting, value) : value
     end
 
