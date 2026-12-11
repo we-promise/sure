@@ -150,12 +150,23 @@ class SureApp extends StatelessWidget {
           ),
         ),
         ChangeNotifierProvider(
-          create: (context) => AuthProvider(
-            clearSessionData: context.read<SessionCleanupService>().clear,
-            clearSessionMemory:
-                context.read<SessionCleanupService>().clearMemory,
-            invalidateSessionWork: context.read<SessionGuard>().invalidate,
-          ),
+          create: (context) {
+            final accountsProvider = context.read<AccountsProvider>();
+            final offlineStorage = OfflineStorageService();
+            return AuthProvider(
+              clearSessionData: context.read<SessionCleanupService>().clear,
+              clearSessionMemory:
+                  context.read<SessionCleanupService>().clearMemory,
+              // Drops the server-derived accounts cache (in-memory + persisted)
+              // without touching pending offline work, for a new session whose
+              // owner cannot be verified against the cache (API-key auth).
+              clearCachedAccounts: () async {
+                accountsProvider.clearAccounts();
+                await offlineStorage.clearAccounts();
+              },
+              invalidateSessionWork: context.read<SessionGuard>().invalidate,
+            );
+          },
         ),
       ],
       child: Consumer<ThemeProvider>(
