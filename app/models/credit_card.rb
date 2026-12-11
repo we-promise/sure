@@ -568,11 +568,12 @@ class CreditCard < ApplicationRecord
       gap ? forecast - gap : forecast
     end
 
-    # A balance update since the close states the whole balance, so the
-    # accrued figure already holds the gap between the printed bill and the
-    # records. nil when there is no such update.
+    # Once the records hold a balance stated since the close (a balance update
+    # in the open cycle, or a linked account's provider balance; see
+    # statement_gap_replaced_on), the accrued figure already holds the gap
+    # between the printed bill and the records. nil when they do not.
     def open_cycle_gap(ledger, last_close, as_of)
-      ledger[:statement_gap] if first_reconciliation_on(last_close + 1, as_of)
+      ledger[:statement_gap] if statement_gap_replaced_on(last_close, last_close + 1, as_of)
     end
 
     # Once the closed bill is settled, its due date is no longer the next one

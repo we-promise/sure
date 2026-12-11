@@ -2490,6 +2490,35 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(1212.23, "USD"), summary.forecast
   end
 
+  # A linked card's records are calculated back from the provider's 1,200 of
+  # 12 Oct, so the 1,000 the records lacked at the close is in the balance
+  # updates and the printed bill is counted once: 1,200 + 1,000 accrued -
+  # 1,000 gap, plus 1,200 x 31 x 12% / 365 = 12.23.
+  test "the forecast counts the printed bill once after a provider balance on a linked card" do
+    card = linked_card_with_printed_gap
+    card.account.set_current_balance(1200, date: Date.new(2026, 10, 12), schedule_sync: false)
+    reverse_materialize(card.account)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1000, "USD"), summary.accrued
+    assert_equal Money.new(1212.23, "USD"), summary.forecast
+  end
+
+  # The provider last reported before the close, so the records carry 200 and
+  # the printed 1,000 above it is not in the balance updates: the forecast
+  # still starts from the printed bill, 1,200 plus 12.23.
+  test "a provider balance from before the close leaves the forecast on the printed bill" do
+    card = linked_card_with_printed_gap(opening_on: Date.new(2026, 9, 20))
+    card.account.set_current_balance(200, date: Date.new(2026, 10, 8), schedule_sync: false)
+    reverse_materialize(card.account)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(0, "USD"), summary.accrued
+    assert_equal Money.new(1212.23, "USD"), summary.forecast
+  end
+
   # The update to 1,300 is the balance from 12 Oct: 1,300, plus
   # (1,200 + 1,300 x 30) x 12% / 365 = 13.22.
   test "the forecast after a balance update to a different figure starts from that figure" do
