@@ -415,7 +415,7 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
 
   # --- STET deferred-debit cards (OTHR) ---
 
-  test "fetch_and_store_transactions keeps a credit card's OTHR purchases as pending, dated by their purchase date" do
+  test "fetch_and_store_transactions stores a credit card's OTHR purchases as booked rows, dated by their purchase date" do
     travel_to Date.new(2026, 3, 31) # inside the cycle these purchases belong to
     @importer.stubs(:include_pending?).returns(true)
     card = link_credit_card
@@ -436,7 +436,56 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     # Same merchant and amount, twice the same day and once a week later: all
     # kept, neither collapsed on content nor on the cycle's shared value_date.
     assert_equal %w[20260302-00000000001 20260302-00000000002 20260309-00000000003], stored.map { |tx| tx[:entry_reference] }.sort
-    assert stored.all? { |tx| tx[:_pending] }
+    assert stored.none? { |tx| tx[:_pending] }
+  end
+
+  test "fetch_and_store_transactions asks for OTHR purchases with pending sync off" do
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+    purchase = othr_purchase("20260302-00000000004", 5.days.ago.to_date.iso8601)
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.expects(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).never
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [ purchase ], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    assert_equal [ "20260302-00000000004" ], card.reload.raw_transactions_payload.map { |tx| tx["entry_reference"] }
+  end
+
+  test "fetch_and_store_transactions excludes an OTHR purchase a complete OTHR response no longer has" do
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    cancelled = othr_purchase("20260302-00000000005", 5.days.ago.to_date.iso8601)
+    card.update!(raw_transactions_payload: [ cancelled ])
+    entry = create_card_entry("enable_banking_20260302-00000000005")
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    assert_empty card.reload.raw_transactions_payload
+    # Marked, so the purchase comes back if the ASPSP delivers it again.
+    assert entry.reload.auto_excluded_pending?
+  end
+
+  test "fetch_and_store_transactions keeps stored OTHR purchases when the OTHR response was cut short" do
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    purchase = othr_purchase("20260302-00000000006", 5.days.ago.to_date.iso8601)
+    card.update!(raw_transactions_payload: [ purchase ])
+    entry = create_card_entry("enable_banking_20260302-00000000006")
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [], true ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    assert_equal [ "20260302-00000000006" ], card.reload.raw_transactions_payload.map { |tx| tx["entry_reference"] }
+    assert_not entry.reload.excluded?
   end
 
   test "fetch_and_store_transactions drops an OTHR purchase once it is booked with the same entry_reference" do
@@ -445,6 +494,8 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     card = link_credit_card
     purchase = othr_purchase("20260302-00000000001", "2026-03-02")
     booked = purchase.merge(status: "BOOK", booking_date: "2026-03-31")
+    card.update!(raw_transactions_payload: [ purchase ])
+    entry = create_card_entry("enable_banking_20260302-00000000001")
 
     @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [ booked ], false ])
     @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
@@ -454,6 +505,8 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
 
     stored = card.reload.raw_transactions_payload.map(&:with_indifferent_access)
     assert_equal [ "BOOK" ], stored.map { |tx| tx[:status] }
+    # The booked row keeps the purchase's id, so its entry is updated in place.
+    assert_not entry.reload.excluded?
   end
 
   test "fetch_and_store_transactions continues when the ASPSP rejects OTHR, leaving the pending set complete" do
@@ -469,6 +522,38 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
       assert @importer.send(:fetch_and_store_transactions, card)[:success]
     end
     assert_not_includes @importer.send(:pending_set_incomplete), card.id
+  end
+
+  test "fetch_and_store_transactions fails when the ASPSP rejects the OTHR request's period" do
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).raises(
+      Provider::EnableBanking::EnableBankingError.new("period", :validation_error, response_data: { error: "WRONG_TRANSACTIONS_PERIOD" })
+    )
+
+    assert_no_difference -> { DebugLogEntry.where(category: "provider_sync_error", level: "info").count } do
+      assert_not @importer.send(:fetch_and_store_transactions, card)[:success]
+    end
+  end
+
+  test "fetch_and_store_transactions drops OTHR purchases older than a cycle on a first sync without a start date" do
+    @enable_banking_item.update!(sync_start_date: nil)
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    # The ASPSP ignored date_from.
+    stale = othr_purchase("20260302-00000000011", 60.days.ago.to_date.iso8601)
+    current = othr_purchase("20260302-00000000012", 10.days.ago.to_date.iso8601)
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [ stale, current ], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    assert_equal [ "20260302-00000000012" ], card.reload.raw_transactions_payload.map { |tx| tx["entry_reference"] }
   end
 
   test "fetch_and_store_transactions asks for a whole cycle of OTHR purchases on an incremental sync" do
@@ -532,6 +617,13 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
       )
       AccountProvider.create!(account: accounts(:credit_card), provider: card)
       card
+    end
+
+    def create_card_entry(external_id)
+      accounts(:credit_card).entries.create!(
+        name: "CB BOULANGERIE", date: 5.days.ago.to_date, amount: 4.5, currency: "EUR",
+        external_id: external_id, source: "enable_banking", entryable: Transaction.new
+      )
     end
 
     def othr_purchase(entry_reference, transaction_date)
