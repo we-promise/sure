@@ -4,6 +4,7 @@ ca:
     disabled: El restabliment de contrasenya a través de Sure està desactivat. Restableix
       la teva contrasenya a través del teu proveïdor d'identitat.
     edit:
+      submit: Restableix la contrasenya
       title: Restableix la contrasenya
     new:
       back: Enrere

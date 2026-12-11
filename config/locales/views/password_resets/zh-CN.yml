@@ -2,6 +2,7 @@
 zh-CN:
   password_resets:
     edit:
+      submit: 重置密码
       title: 重置密码
     new:
       back: 返回

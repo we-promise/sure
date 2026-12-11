@@ -4,6 +4,7 @@ pl:
     disabled: Resetowanie hasła przez Sure jest wyłączone. Zresetuj hasło przez swojego
       dostawcę tożsamości.
     edit:
+      submit: Zresetuj hasło
       title: Zresetuj hasło
     new:
       back: Wróć
