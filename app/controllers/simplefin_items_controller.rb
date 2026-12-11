@@ -219,12 +219,14 @@ class SimplefinItemsController < ApplicationController
     # Detect stale accounts: linked in DB but no longer in upstream SimpleFin API.
     # Only those the user may act on are offered, since complete_account_setup
     # refuses delete and move on the rest.
-    @stale_simplefin_accounts = detect_stale_simplefin_accounts.select { |sfa| stale_account_actionable?(sfa) }
+    stale_simplefin_accounts = detect_stale_simplefin_accounts
+    @stale_simplefin_accounts = stale_simplefin_accounts.select { |sfa| stale_account_actionable?(sfa) }
     if @stale_simplefin_accounts.any?
       # Build list of target accounts for "move transactions to" dropdown
-      # Only show accounts from this SimpleFin connection (excluding stale ones)
-      # that the user can write, since complete_account_setup refuses the rest.
-      stale_account_ids = @stale_simplefin_accounts.map { |sfa| sfa.current_account&.id }.compact
+      # Only show accounts from this SimpleFin connection that the user can
+      # write, since complete_account_setup refuses the rest, and none that is
+      # stale, including those not offered as a source above.
+      stale_account_ids = stale_simplefin_accounts.map { |sfa| sfa.current_account&.id }.compact
       @target_accounts = @simplefin_item.accounts
         .reject { |acct| stale_account_ids.include?(acct.id) }
         .select { |acct| writable_account_ids.include?(acct.id) }

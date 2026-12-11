@@ -1351,6 +1351,21 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='stale_account_actions[#{read_write_sfa.id}][action]']", count: 0
   end
 
+  # A stale account the admin may not delete is not offered as a source, but
+  # it is still disconnected, so it is no destination for another one either.
+  test "setup_accounts does not offer a stale account the admin may not delete as a move target" do
+    owned_sfa, _ = stale_owned_link(account_id: "stale_own_dest")
+    _fc_sfa, full_control_stale = stale_member_link(:full_control, account_id: "stale_fc_dest")
+    _active_sfa, active_target = stale_owned_link(account_id: "active_own_dest", stale: false)
+
+    get setup_accounts_simplefin_item_url(@simplefin_item)
+
+    assert_response :success
+    target_select = "select[name='stale_account_actions[#{owned_sfa.id}][target_account_id]']"
+    assert_select "#{target_select} option[value=?]", active_target.id, count: 1
+    assert_select "#{target_select} option[value=?]", full_control_stale.id, count: 0
+  end
+
   test "complete_account_setup's stream lists only the manual accounts the viewer can access" do
     own, shared, private_account = create_manual_accounts_for_scope_test
 
