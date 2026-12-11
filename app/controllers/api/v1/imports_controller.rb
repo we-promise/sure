@@ -9,22 +9,14 @@ class Api::V1::ImportsController < Api::V1::BaseController
   before_action :reject_guest_family_config_import!, only: [ :create ]
   before_action :set_import_with_rows, only: [ :show ]
   before_action :set_import, only: [ :rows ]
+  before_action :set_search, only: [ :index ]
+  # Read before create's catch-all rescue, so a bad flag is a 422 and no
+  # import is created.
+  before_action :set_publish, only: [ :create ]
 
   def index
-    imports_query = import_scope.ordered
-
-    # Apply filters
-    if params[:status].present?
-      imports_query = imports_query.where(status: params[:status])
-    end
-
-    if params[:type].present?
-      imports_query = imports_query.where(type: params[:type])
-    end
-
-    # Pagination
     @pagy, @imports = pagy(
-      imports_query,
+      @search.imports_scope.ordered,
       page: safe_page_param,
       limit: safe_per_page_param
     )
@@ -65,18 +57,23 @@ class Api::V1::ImportsController < Api::V1::BaseController
     family = current_resource_owner.family
 
     # 1. Determine type and validate
-    type = params[:type].to_s
-    type = "TransactionImport" unless Import::TYPES.include?(type)
-    return create_sure_import(family) if type == "SureImport"
+    type = params[:type].to_s.presence || "TransactionImport"
+    unless Import::TYPES.include?(type)
+      return render json: {
+        error: "invalid_import_type",
+        message: "type must be one of: #{Import.api_creatable_types.join(', ')}"
+      }, status: :unprocessable_entity
+    end
 
     # A Monarch import combines two exports and per-account choices, which
     # only the web import flow collects.
-    if type == "MonarchImport"
+    unless type.constantize.api_creatable?
       return render json: {
         error: "unsupported_type",
         message: "Monarch imports need per-account choices that only the web app collects. Use the import flow in the web app."
       }, status: :unprocessable_entity
     end
+    return create_sure_import(family) if type == "SureImport"
 
     # 2. Build the import object with permitted config attributes
     @import = family.imports.build(import_config_params.merge(type: type))
@@ -141,7 +138,7 @@ class Api::V1::ImportsController < Api::V1::BaseController
       # If the import is configured (has rows), we can try to auto-publish or just leave it as pending
       # For API simplicity, if enough info is provided, we might want to trigger processing
 
-      if @import.configured? && params[:publish] == "true"
+      if @import.configured? && @publish
         if current_resource_owner.guest? && @import.creates_categories_or_tags?
           return render_json({ error: "forbidden", message: "Guests cannot create categories or tags", import_id: @import.id }, status: :forbidden)
         end
@@ -158,6 +155,16 @@ class Api::V1::ImportsController < Api::V1::BaseController
       }, status: :unprocessable_entity
     end
 
+  rescue Import::EnqueueFailedError => e
+    # The import and its rows are saved; publish_later restored the claim so a retry can queue it.
+    # Return the id so the caller can resume instead of creating a duplicate.
+    Rails.logger.error "ImportsController#create enqueue error: #{e.message}"
+    render json: {
+      error: "publish_failed",
+      message: "Import was created but could not be queued for processing. The API can't publish an existing import: " \
+               "publish it from the imports page in the web app (import_id identifies it) rather than creating it again.",
+      import_id: @import&.id
+    }, status: :internal_server_error
   rescue StandardError => e
     Rails.logger.error "ImportsController#create error: #{e.message}"
     render json: { error: "internal_server_error", message: "An unexpected error occurred." }, status: :internal_server_error
@@ -213,16 +220,23 @@ class Api::V1::ImportsController < Api::V1::BaseController
       render_import_not_found
     end
 
+    def set_search
+      @search = Import::Search.new(import_scope, filters: {
+        status: enum_filter_param(:status, Import.statuses.keys),
+        type: enum_filter_param(:type, Import::TYPES)
+      })
+    end
+
+    def set_publish
+      @publish = boolean_filter_param(:publish)
+    end
+
     def import_scope
       current_resource_owner.family.imports.viewable_by(current_resource_owner)
     end
 
     def render_import_not_found
       render json: { error: "not_found", message: "Import not found" }, status: :not_found
-    end
-
-    def ensure_read_scope
-      authorize_scope!(:read)
     end
 
     def ensure_write_scope
@@ -293,7 +307,7 @@ class Api::V1::ImportsController < Api::V1::BaseController
       end
 
       begin
-        @import.publish_later if params[:publish] == "true"
+        @import.publish_later if @publish
       rescue Import::MaxRowCountExceededError
         render json: {
           error: "max_row_count_exceeded",
@@ -431,15 +445,5 @@ class Api::V1::ImportsController < Api::V1::BaseController
       end
 
       [ content, filename, content_type ]
-    end
-
-    def safe_page_param
-      page = params[:page].to_i
-      page > 0 ? page : 1
-    end
-
-    def safe_per_page_param
-      per_page = params[:per_page].to_i
-      (1..100).include?(per_page) ? per_page : 25
     end
 end

@@ -18,7 +18,7 @@ class InvitationsController < ApplicationController
     # one. The answer is the same for any email, so admins cannot probe which
     # emails have an account.
     if save_invitation
-      InvitationMailer.invite_email(@invitation).deliver_later unless self_hosted?
+      InvitationMailer.invite_email(@invitation).deliver_later if Invitation.emailable?(self_hosted: self_hosted?)
       flash[:notice] = t(".success")
     else
       flash[:alert] = @invitation.errors.of_kind?(:email, :own_email) ? t(".own_email") : t(".failure")

@@ -40,6 +40,9 @@ id:
       snooze_week: Tunda seminggu
       reopen: Buka kembali
       view_bill: Lihat tagihan
+      amount_left: "tersisa %{amount}"
+      used_up: "Sudah terpakai"
+      used_up_hint: "Tagihan lain sudah memakai seluruh jumlah transaksi ini."
     mark_paid:
       success: Tagihan ditandai lunas
     skip:

@@ -627,19 +627,117 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
   end
 
   # The confirmation screen used to hardcode :openai, so it quoted a provider
-  # that would not run — an Anthropic install saw the OpenAI model, and a family
-  # on Jev saw whichever LLM model happened to be configured.
-  test "confirm names the provider that will actually categorize" do
+  # that would not run: an Anthropic install saw the OpenAI model, and an
+  # install on Jev saw whichever LLM model happened to be configured.
+  test "confirm names the model that will actually categorize" do
     rule = rules(:one)
     rule.actions.create!(action_type: "auto_categorize")
-    @user.family.update!(categorization_provider: "jev")
-    # The family's plan starts at Jev, so the estimate names Jev's model, not the LLM after it.
-    use_ai_routes(categorize: %w[jev/jev-latest openai/gpt-4.1-mini])
+    use_ai_routes(categorize: %w[jev/jev-latest])
 
     get confirm_rule_url(rule)
 
     assert_response :success
     assert_match "jev-latest", response.body
+  end
+
+  test "confirm says an AI action will not run, and quotes no cost, when AI isn't set up" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    rule.actions.create!(action_type: "auto_detect_merchants")
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm_all says an AI action will not run when AI isn't set up" do
+    rules(:one).actions.create!(action_type: "auto_categorize")
+    use_no_ai
+
+    get confirm_all_rules_url
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_no_match I18n.t("rules.apply_all.ai_cost_title"), response.body
+  end
+
+  test "confirm warns about an AI action in an active rule above, which runs first" do
+    family = @user.family
+    family.rules.destroy_all
+    above = family.rules.create!(name: "Above", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "auto_detect_merchants") ])
+    rule = family.rules.create!(name: "Applied", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    assert_equal [ above ], rule.active_rules_above.to_a
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm and confirm_all still open when a saved action has an unknown type" do
+    rule = rules(:one)
+    rule.actions.build(action_type: "removed_action").save!(validate: false)
+    rule.actions.create!(action_type: "auto_categorize")
+    use_no_ai
+
+    get confirm_rule_url(rule)
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+
+    get confirm_all_rules_url
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+  end
+
+  test "confirm names only the AI feature that will not run" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    rule.actions.create!(action_type: "auto_detect_merchants")
+    use_ai_routes(categorize: [])
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+    assert_no_match "Merchants is unavailable", response.body
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "Categories and Merchants"), response.body
+  end
+
+  test "confirm loads the action types of the rules above in one query" do
+    family = @user.family
+    family.rules.destroy_all
+    build = ->(name) do
+      family.rules.create!(name:, resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    end
+    build.call("Above 1")
+    rule = build.call("Applied")
+    action_queries = ->(rule_to_confirm) do
+      count = 0
+      counter = ->(*, payload) { count += 1 if payload[:sql].match?(/FROM "rule_actions"/) }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { get confirm_rule_url(rule_to_confirm) }
+      count
+    end
+    few = action_queries.call(rule)
+
+    10.times { |i| build.call("More above #{i}") }
+    rule = family.rules.create!(name: "Applied last", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+
+    assert_equal few, action_queries.call(rule)
+  end
+
+  test "confirm doesn't warn about an AI action that will run" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    use_ai_routes
+
+    get confirm_rule_url(rule)
+
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
   test "confirm says the active rules above run first" do
@@ -663,20 +761,59 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "run first", response.body
   end
 
-  test "confirm does not name Jev when the family has not selected it" do
+  test "confirm does not name Jev when the categorize route doesn't list it" do
     rule = rules(:one)
     rule.actions.create!(action_type: "auto_categorize")
-    assert_equal "llm", @user.family.categorization_provider
+    use_ai_routes
 
     get confirm_rule_url(rule)
 
     assert_response :success
-    assert_no_match "~typesafe/jev-latest", response.body
+    assert_no_match "jev-latest", response.body
   end
 
   test "should get confirm_all" do
     get confirm_all_rules_url
     assert_response :success
+  end
+
+  test "update destroys a condition group marked for destruction with its sub-conditions" do
+    rule = @user.family.rules.create!(
+      name: "Grouped rule",
+      resource_type: "transaction",
+      conditions: [
+        Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Groceries"),
+        Rule::Condition.new(
+          condition_type: "compound", operator: "or",
+          sub_conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Coffee") ]
+        )
+      ],
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
+    )
+    plain = rule.conditions.find_by!(condition_type: "transaction_name")
+    group = rule.conditions.find_by!(condition_type: "compound")
+    sub = group.sub_conditions.sole
+
+    assert_difference -> { Rule::Condition.count }, -2 do
+      patch rule_url(rule), params: {
+        rule: {
+          conditions_attributes: {
+            "0" => { id: plain.id, condition_type: "transaction_name", operator: "like", value: "Groceries", _destroy: "false" },
+            "1" => {
+              id: group.id, condition_type: "compound", operator: "or", _destroy: "1",
+              sub_conditions_attributes: {
+                "0" => { id: sub.id, condition_type: "transaction_name", operator: "like", value: "Coffee", _destroy: "false" }
+              }
+            }
+          }
+        }
+      }
+    end
+
+    assert_redirected_to rules_url
+    assert_not Rule::Condition.exists?(group.id)
+    assert_not Rule::Condition.exists?(sub.id)
+    assert_equal [ plain.id ], rule.reload.conditions.pluck(:id)
   end
 
   test "update saves apply immediately" do

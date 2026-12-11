@@ -1235,6 +1235,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       ticker: "VTI#{SecureRandom.hex(4).upcase}",
       name: "Vanguard Total Stock Market ETF",
       country_code: "US",
+      country_source: "provider",
       exchange_operating_mic: "ARCX"
     )
     holding = investment_account.holdings.create!(
@@ -1258,6 +1259,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
 
       assert holding_data
       assert_equal investment_account.id, holding_data["data"]["account_id"]
+      assert_equal %w[US provider], holding_data["data"].values_at("country_code", "country_source")
       assert_equal security.id, holding_data["data"]["security_id"]
       assert_equal security.ticker, holding_data["data"]["ticker"]
       assert_equal "ARCX", holding_data["data"]["exchange_operating_mic"]
@@ -1436,8 +1438,9 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       { name: "Dividend part", amount: -6 },
       { name: "Other part", amount: -4 }
     ]).first
-    # Split children start without these; a provider or a later edit can
-    # store them, as on any other row.
+    # Split children take the parent's activity label but start without the
+    # provider fields; a provider or a later edit can store them, as on any
+    # other row.
     child.update_columns(source: "ibkr")
     child.entryable.update_columns(
       investment_activity_label: "Dividend",
@@ -1461,7 +1464,8 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal security.id, child_line["security_id"]
       assert_equal 1.08, child_line["exchange_rate"]
       assert_equal "EUR", child_line["amount_currency"]
-      %w[investment_activity_label provider_type security_id exchange_rate].each do |field|
+      assert_equal "Dividend", other_line["investment_activity_label"]
+      %w[provider_type security_id exchange_rate].each do |field|
         assert other_line.key?(field), "expected #{field} on the split line"
         assert_nil other_line[field]
       end
@@ -1755,6 +1759,37 @@ class Family::DataExporterTest < ActiveSupport::TestCase
       assert_equal name, data["name"]
       assert_equal notes, data["notes"]
     end
+  end
+
+
+  # Trades are read in bounded batches, not all at once, and still written in
+  # replay order: by date, then as entered.
+  test "exports trades in replay order across batches" do
+    account = @family.accounts.create!(name: "Batch Brokerage", balance: 0, currency: "USD", accountable: Investment.new)
+    security = Security.create!(ticker: "BTCHX", name: "Batch Security")
+    dates = [ 3.days.ago.to_date, 5.days.ago.to_date, 3.days.ago.to_date, 4.days.ago.to_date, 5.days.ago.to_date ]
+    entries = dates.each_with_index.map do |date, index|
+      account.entries.create!(
+        date: date, amount: 100, name: "Buy #{index}", currency: "USD",
+        entryable: Trade.new(security: security, qty: 1, price: 100, currency: "USD", investment_activity_label: "Buy")
+      )
+    end
+    expected = entries.sort_by { |entry| [ entry.date, entry.created_at, entry.id ] }.map(&:entryable_id)
+    @exporter.stubs(:trade_export_batch_size).returns(2)
+
+    trade_loads = 0
+    callback = ->(*, payload) { trade_loads += 1 if payload[:sql].match?(/FROM "trades" WHERE "trades"."id" IN/) }
+    zip_data = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @exporter.generate_export }
+
+    exported = nil
+    Zip::File.open_buffer(zip_data) do |zip|
+      exported = zip.read("all.ndjson").split("\n").map { |line| JSON.parse(line) }
+        .select { |line| line["type"] == "Trade" && line.dig("data", "account_id") == account.id }
+        .map { |line| line.dig("data", "id") }
+    end
+
+    assert_equal expected, exported
+    assert_operator trade_loads, :>=, 3, "the trades were read in batches of two"
   end
 
   private

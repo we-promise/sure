@@ -338,6 +338,7 @@ class TransactionsService {
           final responseData = jsonDecode(response.body);
           return {
             'success': false,
+            'statusCode': response.statusCode,
             'error': responseData['error'] ?? 'Failed to delete transaction',
           };
         } catch (e) {
