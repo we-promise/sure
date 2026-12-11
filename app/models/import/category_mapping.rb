@@ -53,50 +53,40 @@ class Import::CategoryMapping < Import::Mapping
   def create_mappable!
     return unless creatable?
 
-    parts = key.split(":", 2)
+    parts = key.split(":").map(&:strip).reject(&:blank?)
 
-    if parts.length == 2
-      parent_name = parts[0].strip
-      child_name  = parts[1].strip
-
-      # Ensure parent is a top-level category (subcategories cannot have children in Sure).
-      parent = import.family.categories.roots.find_by(name: parent_name)
-
-      if parent.nil?
-        existing = import.family.categories.find_by(name: parent_name)
-        if existing&.subcategory?
-          parent = existing.parent
-        else
-          parent = create_root_category!(parent_name)
-        end
+    if parts.length > 1
+      parent = nil
+      parts.each do |name|
+        parent = find_or_create_category!(name, parent: parent)
       end
-
-      self.mappable = import.family.categories.find_or_create_by!(name: child_name) do |cat|
-        cat.parent = parent
-        cat.color = parent.color
-        cat.lucide_icon = Category.suggested_icon(child_name)
-      end
+      self.mappable = parent
     else
-      self.mappable = import.family.categories.find_or_create_by!(name: key) do |cat|
-        cat.color = Category::COLORS.sample
-        cat.lucide_icon = Category.suggested_icon(key)
-      end
+      self.mappable = find_or_create_category!(key)
     end
 
     save!
   end
 
   private
-    def create_root_category!(name)
-      import.family.categories.roots.create!(name: name) do |cat|
+    def find_or_create_category!(name, parent: nil)
+      category = matching_category(name, parent:)
+      return category if category
+
+      import.family.categories.create!(name: name, parent: parent) do |cat|
         cat.color = Category::COLORS.sample
         cat.lucide_icon = Category.suggested_icon(name)
       end
     rescue ActiveRecord::RecordNotUnique
-      import.family.categories.roots.find_by!(name: name)
+      matching_category(name, parent:) || raise
     rescue ActiveRecord::RecordInvalid => error
       raise unless error.record.is_a?(Category) && error.record.errors.of_kind?(:name, :taken)
 
-      import.family.categories.roots.find_by!(name: name)
+      matching_category(name, parent:) || raise
+    end
+
+    def matching_category(name, parent:)
+      categories = import.family.categories
+      categories.find_by(name: name, parent_id: parent&.id) || categories.find_by(name: name)
     end
 end

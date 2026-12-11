@@ -23,7 +23,7 @@ class Import::CategoryMappingTest < ActiveSupport::TestCase
     assert_equal Import::Mapping::CREATE_NEW_KEY, options.first.last
   end
 
-  test "create_mappable! uses root parent when parent_name matches an existing subcategory" do
+  test "create_mappable! nests under an existing category even when it is a subcategory" do
     import = @mapping.import
 
     # First, create a mapping where "Insurance" becomes a subcategory under "Auto"
@@ -42,7 +42,23 @@ class Import::CategoryMappingTest < ActiveSupport::TestCase
 
     add_sub = import.family.categories.find_by!(name: "ADD")
     assert add_sub.subcategory?
-    assert_equal "Auto", add_sub.parent.name
+    assert_equal "Insurance", add_sub.parent.name
+  end
+
+  test "create_mappable! creates each part beneath the preceding part" do
+    import = @mapping.import
+    existing_root = import.family.categories.create!(name: "Shared Root", color: "#123456", lucide_icon: "folder")
+    existing_duplicate = import.family.categories.create!(name: "Shared Child", color: "#123456", lucide_icon: "folder", parent: existing_root)
+
+    mapping = import.mappings.create!(
+      key: "Shared Root:Shared Child:Shared Leaf",
+      create_when_empty: true,
+      type: "Import::CategoryMapping"
+    )
+    mapping.create_mappable!
+
+    leaf = import.family.categories.find_by!(name: "Shared Leaf")
+    assert_equal existing_duplicate.id, leaf.parent_id
   end
 
   test "create_mappable! atomically creates shared root parent during concurrent imports" do
