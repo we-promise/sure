@@ -889,6 +889,69 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("14.79"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 10, 20)).amount
   end
 
+  test "without a due day, paying the next statement keeps the residual interest from a carried one" do
+    card = interest_card(close_day: 31, due_day: nil)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -400)
+
+    # August's $1,000 was carried into September, so October accrues on
+    # September's $600: 600 x 19 (1-19 Oct) x 0.18 / 365 = 5.62
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 19), viewer: users(:family_admin))
+    assert_equal BigDecimal("5.62"), summary.estimated_interest.amount
+    assert summary.residual_interest
+
+    # Paying September's $600 on 20 October settles September, not August:
+    # 600 x 20 (1-20 Oct, the payment day included) x 0.18 / 365 = 5.92
+    charge(card.account, Date.new(2026, 10, 20), -600)
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 20), viewer: users(:family_admin))
+    assert_equal BigDecimal("5.92"), summary.estimated_interest.amount
+    assert summary.residual_interest
+  end
+
+  test "without a due day, an earlier statement paid within its own cycle leaves the next cycle in grace" do
+    card = interest_card(close_day: 31, due_day: nil)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -1000)
+    charge(card.account, Date.new(2026, 9, 22), 600)
+    charge(card.account, Date.new(2026, 10, 20), -600)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 20), viewer: users(:family_admin))
+    assert_equal 0, summary.estimated_interest.amount
+    assert_not summary.residual_interest
+  end
+
+  test "cycle interest is unknown while a backdated entry waits for its sync" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    as_of = Date.new(2026, 10, 16)
+
+    # 1,000 over 11-16 Oct and 100 over 15-16 Oct: 6,200 x 0.18 / 365 = 3.06
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: as_of).amount
+
+    # Saved as the transaction form saves it: the entry, then a sync from its date.
+    # The latest balance record is still 15 October, so the records look current.
+    entry = card.account.entries.create!(
+      name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: as_of)
+
+    # 1,000 x 1 + 1,500 x 3 + 1,600 x 2 = 8,700 x 0.18 / 365 = 4.29
+    card.account.syncs.incomplete.sole.perform
+    assert_equal BigDecimal("4.29"), card.reload.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: as_of).amount
+  end
+
+  test "cycle interest stays known while a sync covers only days after the cycle's last day" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+
+    card.account.sync_later(window_start_date: Date.new(2026, 10, 17))
+
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: Date.new(2026, 10, 16)).amount
+  end
+
   test "an actual/360 card divides the APR by 360 days" do
     card = interest_card(close_day: 10, due_day: 26)
     card.update!(day_count_convention: "actual_360")
