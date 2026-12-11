@@ -626,8 +626,9 @@ class Sync < ApplicationRecord
       # loaded its own row.
       return unless Sync.where(id: id).pick(:full_resync_requested)
 
-      # Another partial sync can already be running. Mark it instead of
-      # reusing it through sync_later, which cannot widen a running window.
+      # Another partial sync can already be running. Mark it even when its
+      # window covers the request; one being finalized is skipped (SKIP
+      # LOCKED) and a new sync is queued.
       running = syncable.syncs.visible.where(status: "syncing").first
       syncable.sync_later unless running&.request_full_resync_while_running
 
