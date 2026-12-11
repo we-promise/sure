@@ -2667,6 +2667,26 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal 4, @account.entries.where(source: "snaptrade", external_id: %w[cad usd set_a set_b]).count
   end
 
+  test "timed card twins without a settlement timestamp are both kept" do
+    rows = %w[nos_a nos_b].map do |id|
+      timed_card_activity(id: id, merchant: "Kiosk", amount: -2.50, at: "2026-11-24T12:30:00Z").merge("settlement_date" => nil)
+    end
+
+    process_activities(*rows)
+
+    assert_equal 2, @account.entries.where(source: "snaptrade", external_id: %w[nos_a nos_b]).count
+  end
+
+  test "a card row without a usable currency does not displace its valid twin" do
+    blank = timed_card_activity(id: "blank_ccy", merchant: "Store", amount: -9.99, at: "2026-11-25T14:00:00Z")
+              .merge("currency" => { "code" => nil })
+    valid = timed_card_activity(id: "valid_ccy", merchant: "Store", amount: -9.99, at: "2026-11-25T14:00:00Z")
+
+    process_activities(blank, valid)
+
+    assert_not_nil snaptrade_entry("valid_ccy")
+  end
+
   test "two identical card charges on one day are both kept" do
     process_activities(
       card_activity(id: "park_a", description: "CREDIT_CARD PURCHASE: Parking Lot 4", amount: -6.00),

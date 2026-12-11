@@ -574,15 +574,7 @@ class SnaptradeAccount::ActivitiesProcessor
         amount = normalize_cash_amount(amount, activity_type)
       end
 
-      # Extract currency - handle both nested object and string
-      currency_data = data[:currency] || data["currency"]
-      currency = if currency_data.is_a?(Hash)
-        currency_data.with_indifferent_access[:code]
-      elsif currency_data.is_a?(String)
-        currency_data
-      else
-        account.currency
-      end
+      currency = cash_activity_currency(data)
 
       Rails.logger.info "SnaptradeAccount::ActivitiesProcessor - Importing cash activity: type=#{activity_type} amount=#{amount} date=#{activity_date}"
 
@@ -734,21 +726,29 @@ class SnaptradeAccount::ActivitiesProcessor
           end
     end
 
-    # Nil unless both timestamps carry a time of day, so a feed that only sends
-    # dates never has rows merged.
+    # Nil unless both timestamps are present and carry a time of day, and the
+    # row has a usable currency, so a feed that only sends dates (or a row the
+    # cash import would reject) never has rows merged.
     def card_twin_key(row)
       trade = card_twin_time(row[:trade_date])
-      settlement = card_twin_time(row[:settlement_date].presence || row[:trade_date])
-      return nil unless trade && settlement
+      settlement = card_twin_time(row[:settlement_date])
+      currency = cash_activity_currency(row).presence
+      return nil unless trade && settlement && currency
 
-      [ row[:description].to_s.strip, cash_amount(row), card_twin_currency(row), trade, settlement ]
+      [ row[:description].to_s.strip, cash_amount(row), currency, trade, settlement ]
     end
 
-    # The currency the cash import uses for the row: its own code, else the account's.
-    def card_twin_currency(row)
-      currency = row[:currency]
-      code = currency.is_a?(Hash) ? currency.with_indifferent_access[:code] : currency
-      (code.presence || account.currency).to_s.upcase
+    # The currency the cash import stores for a row: a nested code, a plain
+    # string, or the account's currency when the row names none.
+    def cash_activity_currency(data)
+      currency_data = data[:currency] || data["currency"]
+      if currency_data.is_a?(Hash)
+        currency_data.with_indifferent_access[:code]
+      elsif currency_data.is_a?(String)
+        currency_data
+      else
+        account.currency
+      end
     end
 
     def card_twin_time(value)
