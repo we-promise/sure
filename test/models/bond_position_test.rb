@@ -800,9 +800,9 @@ class BondPositionTest < ActiveSupport::TestCase
       auto_close_on_maturity: true
     )
 
-    # The tax-exempt account wrapper forces exempt tax settings regardless of input.
-    assert_equal "exempt", position.tax_strategy
-    assert_equal 0.to_d, position.tax_rate.to_d
+    # The tax-exempt account wrapper overrides the position's own tax settings.
+    assert_equal "standard", position.tax_strategy
+    assert_equal "exempt", position.effective_tax_strategy
 
     assert position.settle_if_matured!(on: Date.new(2025, 2, 1))
 
@@ -834,10 +834,42 @@ class BondPositionTest < ActiveSupport::TestCase
       auto_close_on_maturity: true
     )
 
-    assert_equal "exempt", position.tax_strategy
+    assert_equal "standard", position.tax_strategy
+    assert_equal "exempt", position.effective_tax_strategy
 
     assert position.settle_if_matured!(on: Date.new(2025, 2, 1))
     assert_equal 0.to_d, position.reload.tax_withheld.to_d
+  end
+
+  test "a bond keeps its own tax settings for when its account becomes taxable" do
+    ira = @family.accounts.create!(
+      accountable: Investment.new(subtype: "ira"),
+      name: "Traditional IRA",
+      balance: 0,
+      currency: "USD"
+    )
+    position = ira.bond_positions.create!(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 10,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity",
+      tax_strategy: "standard",
+      tax_rate: 19,
+      auto_close_on_maturity: true
+    )
+    ira.accountable.update!(subtype: "brokerage")
+
+    assert position.reload.settle_if_matured!(on: Date.new(2025, 2, 1))
+
+    position.reload
+    assert_equal "standard", position.tax_strategy
+    assert_in_delta 19.0, position.tax_withheld.to_f, 0.01
+    settlement = ira.entries.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").sole
+    assert_equal "standard", settlement.transaction.extra["bond_settlement_tax_strategy"]
   end
 
   test "auto-buys replacement inflation-linked position and flags rate review" do
@@ -1101,10 +1133,11 @@ class BondPositionTest < ActiveSupport::TestCase
 
     position.reload
     assert_equal 0.to_d, position.tax_withheld.to_d
-    assert_equal "exempt", position.tax_strategy
+    assert_equal "standard", position.tax_strategy
     settlement = @account.entries.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
       .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").sole
     assert_equal 0.to_d, settlement.transaction.extra["bond_settlement_tax_withheld"].to_d
+    assert_equal "exempt", settlement.transaction.extra["bond_settlement_tax_strategy"]
   end
 
   test "destroy_with_purchase_entry! rejects a settled position under the lock" do
@@ -1214,8 +1247,45 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_not entry.reload.update(entryable_attributes: { id: entry.entryable_id, kind: "standard" })
     assert entry.reload.update(notes: "Bought at auction")
 
+    extra = entry.entryable.extra
+    assert_not entry.update(entryable_attributes: { id: entry.entryable_id, extra: extra.merge("bond_subtype" => "inflation_linked") })
+    assert entry.errors.of_kind?(:base, :bond_position_managed)
+    assert entry.reload.update(entryable_attributes: { id: entry.entryable_id, extra: extra.merge("provider_note" => "kept") })
+
     position.update_with_purchase_entry!(amount: 2000)
     assert_equal 2000, entry.reload.amount
+  end
+
+  test "save_with_purchase_entry! rechecks the account under its lock" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.current - 10.days,
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 5,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.account.stubs(:supports_bond_positions?).returns(false)
+
+    assert_no_difference [ "BondPosition.count", "Entry.count" ] do
+      assert_raises(ActiveRecord::RecordInvalid) { position.save_with_purchase_entry! }
+    end
+    assert_includes position.errors[:base], I18n.t("bond_positions.unsupported_account")
+  end
+
+  test "an ordinary transaction can't be retagged as a bond movement" do
+    entry = @account.entries.create!(
+      date: Date.current - 3.days,
+      name: "Deposit",
+      amount: -500,
+      currency: "USD",
+      entryable: Transaction.new(kind: "standard")
+    )
+
+    assert_not entry.update(entryable_attributes: { id: entry.entryable_id, extra: { "bond_lot_id" => SecureRandom.uuid } })
+    assert entry.errors.of_kind?(:base, :bond_position_managed)
+    assert entry.reload.update(entryable_attributes: { id: entry.entryable_id, extra: { "provider_note" => "kept" } })
   end
 
   test "an account's currency can't change while it holds bond positions" do

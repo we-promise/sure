@@ -1462,9 +1462,16 @@ class Family::DataImporter
 
         account = @family.accounts.find(new_account_id)
         purchase = imported_bond_transaction(data["purchase_transaction_id"], account, required: true)
-        next unless purchase
+        unless purchase
+          # A blank id was already reported by mapped_id.
+          missing_reference("BondPosition", :transactions, data["purchase_transaction_id"]) if data["purchase_transaction_id"].present?
+          next
+        end
 
         settlement = imported_bond_transaction(data["settlement_transaction_id"], account, required: false)
+        if data["settlement_transaction_id"].present? && settlement.nil?
+          next missing_reference("BondPosition", :transactions, data["settlement_transaction_id"])
+        end
         attributes = data.slice(*BOND_POSITION_ATTRIBUTES).merge("account_id" => account.id, "entry_id" => purchase.entry.id)
 
         position_id = BondPosition.where(entry_id: purchase.entry.id).pick(:id)
@@ -1481,6 +1488,8 @@ class Family::DataImporter
       end
     end
 
+    # Nil when the transaction was not imported or belongs to another account
+    # than the bond; the caller reports it as a missing reference.
     def imported_bond_transaction(old_id, account, required:)
       new_id = mapped_id(:transactions, old_id, record_type: "BondPosition", required: required)
       return unless new_id

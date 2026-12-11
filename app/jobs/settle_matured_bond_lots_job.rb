@@ -10,6 +10,9 @@ class SettleMaturedBondLotsJob < ApplicationJob
       .includes(:account)
       .find_each do |position|
         position.settle_if_matured!(on:)
+      rescue ActiveRecord::RecordNotFound
+        # Deleted after this batch was loaded: nothing left to settle.
+        next
       rescue StandardError => e
         Rails.logger.error(
           "SettleMaturedBondLotsJob failed for bond_position_id=#{position.id} account_id=#{position.account.id}: #{e.class}: #{e.message}"

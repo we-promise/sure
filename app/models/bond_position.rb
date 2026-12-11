@@ -258,7 +258,7 @@ class BondPosition < ApplicationRecord
     true
   end
 
-  def estimated_current_value(on: Date.current, allow_import: true)
+  def estimated_current_value(on: Date.current)
     principal = cashflow_principal
     return principal if principal.zero? || purchased_on.blank?
 
@@ -287,7 +287,7 @@ class BondPosition < ApplicationRecord
       days_in_step = [ (next_cursor - cursor).to_i, 0 ].max
       break if days_in_step.zero?
 
-      annual_rate_decimal = annual_rate_for(on: cursor, allow_import:)
+      annual_rate_decimal = annual_rate_for(on: cursor)
       break if annual_rate_decimal.blank?
 
       days_in_year = [ (next_anniversary - anniversary_start).to_i, 1 ].max
@@ -310,7 +310,7 @@ class BondPosition < ApplicationRecord
   end
 
   def current_value_money(on: Date.current)
-    Money.new(estimated_current_value(on:, allow_import: false), account.currency)
+    Money.new(estimated_current_value(on:), account.currency)
   end
 
   # Accrued return against principal, for the holdings list.
@@ -325,32 +325,32 @@ class BondPosition < ApplicationRecord
     current_value_money(on:).amount / account.balance * 100
   end
 
-  def total_return_amount(on: Date.current, allow_import: true)
-    estimated_current_value(on:, allow_import:) - amount.to_d
+  def total_return_amount(on: Date.current)
+    estimated_current_value(on:) - amount.to_d
   end
 
-  def total_return_percent(on: Date.current, allow_import: true)
+  def total_return_percent(on: Date.current)
     principal = amount.to_d
     return 0 if principal.zero?
 
-    (total_return_amount(on:, allow_import:) / principal) * 100
+    (total_return_amount(on:) / principal) * 100
   end
 
-  def projected_total_return_amount(allow_import: true)
+  def projected_total_return_amount
     maturity = maturity_date || (purchased_on + term_months.to_i.months if term_months.present?)
     return 0.to_d if maturity.blank?
 
-    estimated_current_value(on: maturity, allow_import:) - amount.to_d
+    estimated_current_value(on: maturity) - amount.to_d
   end
 
-  def projected_total_return_percent(allow_import: true)
+  def projected_total_return_percent
     principal = amount.to_d
     return 0 if principal.zero?
 
-    (projected_total_return_amount(allow_import:) / principal) * 100
+    (projected_total_return_amount / principal) * 100
   end
 
-  def coupon_amount_per_period(on: Date.current, allow_import: false)
+  def coupon_amount_per_period(on: Date.current)
     return nil if coupon_frequency.blank? || coupon_frequency == "at_maturity"
 
     periods = {
@@ -363,7 +363,7 @@ class BondPosition < ApplicationRecord
     return nil if per_year.blank?
 
     annual_rate_decimal = if inflation_linked?
-      annual_rate_for(on:, allow_import:)
+      annual_rate_for(on:)
     else
       interest_rate&.to_d&./(100)
     end
@@ -399,8 +399,17 @@ class BondPosition < ApplicationRecord
     end
   end
 
+  # Holds the account's row lock from the eligibility check until the purchase
+  # commits. Linking a provider (AccountProvider) and changing the account's
+  # currency take the same lock, so neither can slip in between.
   def save_with_purchase_entry!
     ActiveRecord::Base.transaction do
+      account.lock!
+      unless account.supports_bond_positions?
+        errors.add(:base, I18n.t("bond_positions.unsupported_account"))
+        raise ActiveRecord::RecordInvalid, self
+      end
+
       save!
       create_purchase_entry!
     end
@@ -449,39 +458,41 @@ class BondPosition < ApplicationRecord
     end
   end
 
-  def current_rate_percent(on: Date.current, allow_import: true)
-    annual_rate_for(on:, allow_import:)&.*(100)
+  def current_rate_percent(on: Date.current)
+    annual_rate_for(on:)&.*(100)
   end
 
-  def current_inflation_component_percent(on: Date.current, allow_import: true)
+  def current_inflation_component_percent(on: Date.current)
     return nil unless inflation_linked?
 
-    rate_context_for(on:, allow_import:)[:inflation_component_percent]
+    rate_context_for(on:)[:inflation_component_percent]
   end
 
-  def current_inflation_source(on: Date.current, allow_import: true)
+  def current_inflation_source(on: Date.current)
     return nil unless inflation_linked?
 
-    source = rate_context_for(on:, allow_import:)[:inflation_source]
+    source = rate_context_for(on:)[:inflation_source]
     source == "first_period" ? nil : source
   end
 
-  def gus_inflation_source?(on: Date.current, allow_import: true)
-    current_inflation_source(on:, allow_import:) == "gus_sdp"
-  end
-
-  def current_margin_percent(on: Date.current, allow_import: true)
+  def current_margin_percent(on: Date.current)
     return nil unless inflation_linked?
 
-    rate_context_for(on:, allow_import:)[:margin_component_percent]
+    rate_context_for(on:)[:margin_component_percent]
   end
 
   def current_inflation_indicator_id
     nil
   end
 
+  # The strategy settlement applies: a tax-sheltered account overrides the
+  # position's own setting, which is kept for when the account is taxable.
+  def effective_tax_strategy
+    account_tax_sheltered? ? "exempt" : tax_strategy
+  end
+
   def settlement_tax_rate_percent
-    return 0.to_d if tax_strategy == "exempt" || account_tax_sheltered?
+    return 0.to_d if effective_tax_strategy == "exempt"
 
     rate = tax_rate.presence || default_tax_rate_percent
     rate.to_d
@@ -562,7 +573,7 @@ class BondPosition < ApplicationRecord
       days_in_step = [ (next_cursor - cursor).to_i, 0 ].max
       break if days_in_step.zero?
 
-      rate_context = rate_context_for(on: cursor, allow_import: false)
+      rate_context = rate_context_for(on: cursor)
       annual_rate_decimal = rate_context[:annual_rate_decimal]
       break if annual_rate_decimal.blank?
 
@@ -611,7 +622,7 @@ class BondPosition < ApplicationRecord
   end
 
   def rate_review_complete?(on: Date.current)
-    rates_present_for_review?(on:) && rates_resolvable_through?(date: on, allow_import: false)
+    rates_present_for_review?(on:) && rates_resolvable_through?(date: on)
   end
 
   private
@@ -619,9 +630,9 @@ class BondPosition < ApplicationRecord
       coupon_frequency.to_s == "at_maturity"
     end
 
-    def rate_context_for(on:, allow_import: true)
+    def rate_context_for(on:)
       if inflation_linked?
-        inflation_linked_rate_context(on:, allow_import:)
+        inflation_linked_rate_context(on:)
       else
         annual_rate = interest_rate.presence
         {
@@ -635,8 +646,8 @@ class BondPosition < ApplicationRecord
       end
     end
 
-    def annual_rate_for(on:, allow_import: true)
-      rate_context_for(on:, allow_import:)[:annual_rate_decimal]
+    def annual_rate_for(on:)
+      rate_context_for(on:)[:annual_rate_decimal]
     end
 
     def anniversary_issue_base
@@ -693,7 +704,7 @@ class BondPosition < ApplicationRecord
       }.fetch(coupon_frequency.to_s, 12)
     end
 
-    def inflation_linked_rate_context(on:, allow_import: true)
+    def inflation_linked_rate_context(on:)
       if purchased_on.blank?
         return {
           annual_rate_decimal: nil,
@@ -718,7 +729,7 @@ class BondPosition < ApplicationRecord
           inflation_indicator_id: nil
         }
       else
-        inflation_snapshot = inflation_snapshot_for(on: rate_period_start, allow_import:)
+        inflation_snapshot = inflation_snapshot_for(on: rate_period_start)
         inflation_component = inflation_snapshot[:inflation_component_percent]
         margin_component = inflation_margin&.to_d
 
@@ -740,7 +751,7 @@ class BondPosition < ApplicationRecord
       end
     end
 
-    def inflation_snapshot_for(on:, allow_import: true)
+    def inflation_snapshot_for(on:)
       {
         inflation_component_percent: inflation_rate_assumption&.to_d,
         source: inflation_rate_assumption.present? ? "manual" : nil,
@@ -779,7 +790,7 @@ class BondPosition < ApplicationRecord
       preserve_existing = _preserve_coupon_frequency
       is_product_new = !persisted? || product_code_changed?
 
-      self.subtype = defaults[:subtype] if subtype.blank? || LEGACY_SUBTYPE_ALIASES.key?(subtype)
+      self.subtype = defaults[:subtype] if subtype.blank?
       self.term_months = defaults[:term_months] if defaults[:term_months].present? && (term_months.blank? || is_product_new)
       self.rate_type = defaults[:rate_type] if defaults[:rate_type].present? && (rate_type.blank? || is_product_new)
       self.coupon_frequency = defaults[:coupon_frequency] if defaults[:coupon_frequency].present? && (coupon_frequency.blank? || (is_product_new && !preserve_existing))
@@ -837,7 +848,7 @@ class BondPosition < ApplicationRecord
             "bond_settlement_gross" => gross_value,
             "bond_settlement_net" => net_value,
             "bond_settlement_tax_withheld" => tax_withheld_amount,
-            "bond_settlement_tax_strategy" => tax_strategy,
+            "bond_settlement_tax_strategy" => effective_tax_strategy,
             "bond_settlement_tax_rate" => settlement_tax_rate_percent
           }
         )
@@ -941,12 +952,6 @@ class BondPosition < ApplicationRecord
     end
 
     def normalize_tax_settings
-      if account_tax_sheltered?
-        self.tax_strategy = "exempt"
-        self.tax_rate = 0
-        return
-      end
-
       self.tax_strategy = "standard" if tax_strategy.blank?
       self.tax_rate = if tax_strategy == "exempt"
         0
@@ -1032,14 +1037,14 @@ class BondPosition < ApplicationRecord
 
     # Returns false if any annual rate period between purchased_on and date cannot be resolved.
     # Used by settlement and rate-review logic to identify positions with unresolvable rates.
-    def rates_resolvable_through?(date:, allow_import: true)
+    def rates_resolvable_through?(date:)
       return true unless purchased_on.present?
 
       issue_base = anniversary_issue_base
       cursor = purchased_on
 
       while cursor < date
-        return false if annual_rate_for(on: cursor, allow_import:).blank?
+        return false if annual_rate_for(on: cursor).blank?
 
         next_anniversary, _ = anniversary_boundaries(cursor:, issue_base:)
         cursor = [ next_anniversary, date ].min

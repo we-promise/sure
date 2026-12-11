@@ -1152,10 +1152,16 @@ class Entry < ApplicationRecord
 
       changed_attributes = changed & BOND_POSITION_MANAGED_ATTRIBUTES
       changed_attributes << "kind" if entryable.kind_changed?
-      changed_attributes << "extra" if entryable.extra_changed? && !entryable.bond_position_movement?
+      changed_attributes << "extra" if bond_extra_keys(entryable.extra) != bond_extra_keys(entryable.extra_in_database)
       return if changed_attributes.empty?
 
       errors.add(:base, :bond_position_managed)
+    end
+
+    # Providers merge their own keys into `extra`; only the bond keys are
+    # BondPosition's to write.
+    def bond_extra_keys(extra)
+      extra.is_a?(Hash) ? extra.select { |key, _value| key.to_s.start_with?("bond_") } : {}
     end
 
     def bond_position_movement_in_database?
@@ -1194,11 +1200,21 @@ class Entry < ApplicationRecord
     # settlement entry (a plain Transaction tagged with bond_lot_settlement
     # metadata, which has no association back to the position). A settlement
     # entry whose position is gone no longer strands anything.
+    #
+    # Reads the position under its row lock, held until the deletion commits.
+    # Settlement takes the same lock, so it cannot close the position between
+    # this check and the delete.
     def linked_to_settled_bond_position?
-      return true if bond_position&.closed_on.present?
-      return false unless entryable.is_a?(Transaction) && entryable.extra.is_a?(Hash) && entryable.extra["bond_lot_settlement"]
+      position_id = bond_position&.id || settlement_bond_position_id
+      return false if position_id.nil?
 
-      BondPosition.where(id: entryable.extra["bond_lot_id"]).where.not(closed_on: nil).exists?
+      BondPosition.lock.where(id: position_id).pick(:closed_on).present?
+    end
+
+    def settlement_bond_position_id
+      return unless entryable.is_a?(Transaction) && entryable.extra.is_a?(Hash) && entryable.extra["bond_lot_settlement"]
+
+      entryable.extra["bond_lot_id"]
     end
 
     # Deliberately does not fall back to a generic label like "Unknown

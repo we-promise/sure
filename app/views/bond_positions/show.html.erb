@@ -1,11 +1,14 @@
+<%# After a failed edit @bond_position holds the rejected values for the form;
+    the header, overview and history show the saved bond. %>
+<% saved_position = @saved_bond_position || @bond_position %>
 <% can_edit = @bond_position.open? && @account.permission_for(Current.user).in?([ :owner, :full_control ]) %>
 
 <%= render DS::Dialog.new(frame: "drawer", responsive: true) do |dialog| %>
   <% dialog.with_header(custom_header: true) do %>
     <div class="flex items-start justify-between gap-4">
       <div>
-        <%= tag.h3 t("bond_positions.subtypes.#{BondPosition::LEGACY_SUBTYPE_ALIASES.fetch(@bond_position.subtype, @bond_position.subtype)}"), id: dialog.title_id, class: "text-2xl font-medium text-primary" %>
-        <%= tag.p t(".purchased", date: l(@bond_position.purchased_on)), class: "text-sm text-secondary" %>
+        <%= tag.h3 t("bond_positions.subtypes.#{BondPosition::LEGACY_SUBTYPE_ALIASES.fetch(saved_position.subtype, saved_position.subtype)}"), id: dialog.title_id, class: "text-2xl font-medium text-primary" %>
+        <%= tag.p t(".purchased", date: l(saved_position.purchased_on)), class: "text-sm text-secondary" %>
       </div>
       <%= dialog.close_button %>
     </div>
@@ -14,19 +17,19 @@
   <% dialog.with_body do %>
     <% dialog.with_section(title: t(".overview"), open: true) do %>
       <dl class="space-y-3 px-3 py-2">
-        <%= render DS::DetailRow.new(label: t(".principal"), value: format_money(Money.new(@bond_position.amount, @account.currency)), value_class: "privacy-sensitive") %>
-        <% if @bond_position.open? %>
-          <%= render DS::DetailRow.new(label: t(".current_value"), value: format_money(Money.new(@bond_position.estimated_current_value, @account.currency)), value_class: "privacy-sensitive") %>
+        <%= render DS::DetailRow.new(label: t(".principal"), value: format_money(Money.new(saved_position.amount, @account.currency)), value_class: "privacy-sensitive") %>
+        <% if saved_position.open? %>
+          <%= render DS::DetailRow.new(label: t(".current_value"), value: format_money(Money.new(saved_position.estimated_current_value, @account.currency)), value_class: "privacy-sensitive") %>
         <% else %>
-          <%= render DS::DetailRow.new(label: t(".settlement"), value: format_money(Money.new(@bond_position.settlement_amount.to_d, @account.currency)), value_class: "privacy-sensitive") %>
-          <%= render DS::DetailRow.new(label: t(".closed_on"), value: l(@bond_position.closed_on)) %>
+          <%= render DS::DetailRow.new(label: t(".settlement"), value: format_money(Money.new(saved_position.settlement_amount.to_d, @account.currency)), value_class: "privacy-sensitive") %>
+          <%= render DS::DetailRow.new(label: t(".closed_on"), value: l(saved_position.closed_on)) %>
         <% end %>
-        <%= render DS::DetailRow.new(label: t(".maturity"), value: @bond_position.maturity_date ? l(@bond_position.maturity_date) : t(".unknown")) %>
-        <% if @bond_position.cusip.present? %>
-          <%= render DS::DetailRow.new(label: t("bond_positions.form.cusip"), value: @bond_position.cusip) %>
+        <%= render DS::DetailRow.new(label: t(".maturity"), value: saved_position.maturity_date ? l(saved_position.maturity_date) : t(".unknown")) %>
+        <% if saved_position.cusip.present? %>
+          <%= render DS::DetailRow.new(label: t("bond_positions.form.cusip"), value: saved_position.cusip) %>
         <% end %>
-        <% if @bond_position.isin.present? %>
-          <%= render DS::DetailRow.new(label: t("bond_positions.form.isin"), value: @bond_position.isin) %>
+        <% if saved_position.isin.present? %>
+          <%= render DS::DetailRow.new(label: t("bond_positions.form.isin"), value: saved_position.isin) %>
         <% end %>
       </dl>
       <p class="px-3 pb-2 text-xs text-secondary"><%= t(".book_value_hint") %></p>
@@ -42,7 +45,7 @@
 
     <% dialog.with_section(title: t(".history"), open: true) do %>
       <div class="px-3 py-2">
-        <% history = @bond_position.capitalization_history %>
+        <% history = saved_position.capitalization_history %>
 
         <% if history.any? %>
           <ul class="space-y-3">
@@ -91,11 +94,7 @@
 
     <% if can_edit %>
       <% dialog.with_section(title: t(".settings"), open: true) do %>
-        <div class="flex items-center justify-between gap-2 px-3 py-2">
-          <div class="text-sm space-y-1">
-            <h4 class="text-primary"><%= t(".delete_title") %></h4>
-            <p class="text-secondary"><%= t(".delete_subtitle") %></p>
-          </div>
+        <%= render DS::SettingRow.new(label: t(".delete_title"), hint: t(".delete_subtitle"), class: "px-3 py-2") do %>
           <%= render DS::Button.new(
                 text: t(".delete"),
                 variant: "outline_destructive",
@@ -103,7 +102,7 @@
                 method: :delete,
                 confirm: t(".delete_confirm"),
                 frame: "_top") %>
-        </div>
+        <% end %>
       <% end %>
     <% end %>
   <% end %>

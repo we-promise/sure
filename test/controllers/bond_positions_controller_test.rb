@@ -61,7 +61,7 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 24, position.term_months
   end
 
-  test "ignores tax overrides on a tax-sheltered account" do
+  test "a tax-sheltered account withholds no tax whatever the bond's own setting" do
     @account.accountable.update!(subtype: "roth_ira")
 
     post bond_positions_path, params: {
@@ -80,8 +80,8 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
     }
 
     position = BondPosition.order(:created_at).last
-    assert_equal "exempt", position.tax_strategy
-    assert_equal 0.to_d, position.tax_rate.to_d
+    assert_equal "exempt", position.effective_tax_strategy
+    assert_equal 0.to_d, position.settlement_tax_rate_percent
   end
 
   test "rejects invalid params" do
@@ -159,6 +159,17 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_select "turbo-frame#drawer"
+  end
+
+  test "drawer shows the saved purchase date when a blank one is rejected" do
+    position = create_position
+
+    patch bond_position_path(position),
+          params: { bond_position: { purchased_on: "" } },
+          headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :unprocessable_entity
+    assert_select "turbo-frame#drawer p", text: /#{Regexp.escape(I18n.l(position.purchased_on))}/
   end
 
   test "destroys an open position and its purchase entry" do

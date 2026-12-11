@@ -6,7 +6,7 @@ class ImportsHelperTest < ActionView::TestCase
     %i[
       transactions balances accounts categories tags rules merchants
       recurring_transactions transfers rejected_transfers trades holdings
-      valuations budgets budget_categories
+      valuations bond_positions budgets budget_categories
     ].each do |key|
       assert_equal I18n.t("imports.dry_run_resources.#{key}"), dry_run_resource(key).label
     end
@@ -19,7 +19,7 @@ class ImportsHelperTest < ActionView::TestCase
     resources = %i[
       transactions balances accounts categories tags rules merchants
       recurring_transactions transfers rejected_transfers trades holdings
-      valuations budgets budget_categories
+      valuations bond_positions budgets budget_categories
     ].map { |key| dry_run_resource(key) }
     resources.each do |resource|
       refute_match(/\b(?:text|bg)-[a-z]+-\d{2,3}/, [ resource.text_class, resource.bg_class ].join(" "))

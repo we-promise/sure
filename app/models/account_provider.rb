@@ -46,10 +46,12 @@ class AccountProvider < ApplicationRecord
     end
 
     # A provider reports the bonds it holds as securities, so a manual bond
-    # position on the linked account would be counted twice.
+    # position on the linked account would be counted twice. Checked under the
+    # account's row lock, which adding a bond also takes.
     def account_holds_no_open_bond_positions
       return if account.nil?
 
+      Account.where(id: account_id).lock.pick(:id)
       errors.add(:account, :holds_bond_positions) if account.bond_positions.open.exists?
     end
 

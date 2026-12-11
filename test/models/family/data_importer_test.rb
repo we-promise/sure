@@ -121,6 +121,35 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert settlement.bond_position_movement?
   end
 
+  test "skips a bond whose purchase transaction is in another account" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: { id: "brokerage", name: "Bond Brokerage", balance: "0", currency: "USD", accountable_type: "Investment" }
+      },
+      {
+        type: "Account",
+        data: { id: "checking", name: "Bond Checking", balance: "0", currency: "USD", accountable_type: "Depository" }
+      },
+      {
+        type: "Transaction",
+        data: { id: "purchase", account_id: "checking", date: "2024-01-02", amount: "1000", name: "Bond purchase", currency: "USD", kind: "funds_movement" }
+      },
+      {
+        type: "BondPosition",
+        data: {
+          id: "bond", account_id: "brokerage", purchase_transaction_id: "purchase", purchased_on: "2024-01-02",
+          amount: "1000", maturity_date: "2025-01-02", term_months: 12, subtype: "other", tax_strategy: "standard"
+        }
+      }
+    ])
+
+    result = Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal 0, @family.accounts.find_by!(name: "Bond Brokerage").bond_positions.count
+    assert_equal 1, result[:summary].dig("bond_positions", "skipped")
+  end
+
   test "round trips credit card details through full export" do
     source_family = Family.create!(name: "Source Card Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(

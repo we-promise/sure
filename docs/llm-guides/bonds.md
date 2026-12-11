@@ -105,8 +105,9 @@ Taxonomy lives on `BondPosition`: `SUBTYPES`, `RATE_TYPES`,
 `pl_eod`). A preset only pre-fills a position through `before_validation`
 callbacks; each position stores its own values afterwards. Labels come from
 `bond_positions.products` and `bond_positions.subtypes` in the locale files.
-Week-based bills also set `term_days`, which sets the maturity date while
-`term_months` keeps the preset's month count.
+Week-based bills also set `term_days` (28 or 364 days). It sets the maturity
+date only while the position's `term_months` still equals the preset's; a
+position given another term matures by months instead.
 
 `cusip` and `isin` are optional and not unique: the same bond can be held as
 several positions. `product_code` is a preset key, not an identifier.
@@ -160,7 +161,10 @@ Tax comes from the account's wrapper, not the bond
 (`account_tax_sheltered?`):
 
 - Any non-taxable wrapper (`tax_exempt`, `tax_deferred`, `tax_advantaged`,
-  e.g. Roth IRA, IRA, ISA, IKE, IKZE, HSA) forces the `exempt` strategy.
+  e.g. Roth IRA, IRA, ISA, IKE, IKZE, HSA) makes `effective_tax_strategy`
+  `exempt` at settlement. The position keeps its own `tax_strategy` and
+  `tax_rate` for if the account becomes taxable, and the settlement entry
+  records the strategy actually applied.
 - A taxable account withholds `tax_rate` percent of the gain. It defaults to
   19% (`PL_WITHHOLDING_TAX_RATE_PERCENT`) for `pl_` products and 0% for
   everything else; users can override it per position.

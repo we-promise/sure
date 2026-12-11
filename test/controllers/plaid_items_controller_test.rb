@@ -208,6 +208,36 @@ class PlaidItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account successfully linked to Plaid", flash[:notice]
   end
 
+  test "link_existing_account explains why an account holding bonds can't be linked" do
+    account = accounts(:investment)
+    account.bond_positions.create!(
+      purchased_on: Date.current - 10.days,
+      amount: 1000,
+      term_months: 12,
+      interest_rate: 4.0,
+      subtype: "other",
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    plaid_account = PlaidAccount.create!(
+      plaid_item: plaid_items(:one),
+      name: "Test Plaid Brokerage",
+      plaid_id: "test_bond_acc_123",
+      plaid_type: "investment",
+      plaid_subtype: "brokerage",
+      currency: "USD",
+      current_balance: 1000,
+      available_balance: 1000
+    )
+
+    assert_no_difference "AccountProvider.count" do
+      post link_existing_account_plaid_items_url, params: { account_id: account.id, plaid_account_id: plaid_account.id }
+    end
+
+    assert_redirected_to account_path(account)
+    assert_match I18n.t("activerecord.errors.models.account_provider.attributes.account.holds_bond_positions"), flash[:alert]
+  end
+
   # --- member-owned connections (issue #3579) ------------------------------
   #
   # Plaid declares `credential_scope :per_connection`, so a household member

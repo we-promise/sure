@@ -1145,7 +1145,11 @@ class Account < ApplicationRecord
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")
     end
 
+    # Takes the account's row lock first, held until the save commits, so a
+    # bond purchase (BondPosition#save_with_purchase_entry!) cannot commit
+    # between this check and the currency change.
     def currency_fixed_while_holding_bond_positions
+      self.class.where(id: id).lock.pick(:id)
       errors.add(:currency, :bond_positions_held) if bond_positions.exists?
     end
 

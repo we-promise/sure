@@ -123,11 +123,10 @@ class Balance::SyncCache
     end
 
     # Bond positions are always denominated in the account currency, so no FX conversion.
-    # allow_import: false keeps the sync from reaching out for inflation data.
     def bond_positions_value(date)
       @bond_positions_value_by_date ||= {}
       @bond_positions_value_by_date[date] ||= bond_positions.sum do |position|
-        position.held_on?(date) ? position.estimated_current_value(on: date, allow_import: false) : 0
+        position.held_on?(date) ? position.estimated_current_value(on: date) : 0
       end
     end
 

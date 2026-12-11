@@ -7,6 +7,33 @@ class ImportTest < ActiveSupport::TestCase
     assert_equal Import::TYPES - %w[MonarchImport], Import.api_creatable_types
   end
 
+  test "reverting a bond's purchase also removes its settlement from another import" do
+    account = accounts(:investment)
+    position = account.bond_positions.build(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other",
+      term_months: 12,
+      interest_rate: 5,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.save_with_purchase_entry!
+    assert position.reload.closed_on.present?
+
+    settlement = account.entries.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").sole
+    purchase_import = imports(:transaction)
+    settlement_import = imports(:trade)
+    position.entry.update_column(:import_id, purchase_import.id)
+    settlement.update_column(:import_id, settlement_import.id)
+
+    purchase_import.revert
+
+    assert_not BondPosition.exists?(position.id)
+    assert_not Entry.exists?(settlement.id)
+  end
+
   test "publish_later releases the claim when enqueueing raises" do
     import = imports(:transaction)
     import.stubs(:publishable?).returns(true)

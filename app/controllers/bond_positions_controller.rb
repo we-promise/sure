@@ -57,6 +57,7 @@ class BondPositionsController < ApplicationController
       redirect_back_or_to account_path(@account), alert: t("bond_positions.settled_error")
     rescue ActiveRecord::RecordInvalid => e
       @bond_position.errors.add(:base, e.record.errors.full_messages.to_sentence) if e.record != @bond_position
+      @saved_bond_position = BondPosition.find(@bond_position.id)
       template = request.headers["Turbo-Frame"] == "drawer" ? :show : :edit
       render template, status: :unprocessable_entity, formats: [ :html ]
     end
