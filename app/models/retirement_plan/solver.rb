@@ -7,10 +7,13 @@
 # lasting from every later one, so a bisection could step over the answer.
 # The plan is at most a hundred-odd years long, so the scan is cheap.
 #
+# No year after the last one with spending is tried: a retirement with
+# nothing to fund would last on no money at all.
+#
 # Pure, like RetirementPlan::Simulation, which it runs.
 class RetirementPlan::Solver
   # `retirement_year` nil when no year lasts; `depletion_age` then says when
-  # the money runs out retiring at the last possible year.
+  # the money runs out retiring at the last year tried (nil with no spending).
   Result = Data.define(:retirement_year, :retirement_age, :depletion_age)
 
   def initialize(**simulation_inputs)
@@ -20,7 +23,7 @@ class RetirementPlan::Solver
   def call
     last_try = nil
 
-    (first_year..last_year).each do |year|
+    (first_year..last_year_to_try).each do |year|
       last_try = simulation(year)
       return Result.new(retirement_year: year, retirement_age: year - birth_year, depletion_age: nil) if last_try.survives?
     end
@@ -41,7 +44,7 @@ class RetirementPlan::Solver
       @inputs.fetch(:birth_year)
     end
 
-    def last_year
-      birth_year + @inputs.fetch(:end_age)
+    def last_year_to_try
+      RetirementPlan::Simulation.last_spending_year(@inputs.fetch(:streams), birth_year + @inputs.fetch(:end_age)) || (first_year - 1)
     end
 end
