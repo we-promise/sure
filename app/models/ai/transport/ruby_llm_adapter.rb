@@ -144,9 +144,10 @@ module Ai::Transport::RubyLlmAdapter
       end
       llm.around_join(&KEEP_QUEUED_ID)
       turn = tracked_turn(llm)
-      llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
+      # Set on every route, none included: a failover reuses the chat the failed route configured.
+      llm.with_max_output_tokens(request.model.max_output_tokens)
       budget = request.history_tokens
-      if (window = request.model.context_window)
+      if (window = chat_window(request.model))
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
         budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
       end
@@ -154,6 +155,14 @@ module Ai::Transport::RubyLlmAdapter
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
+    end
+
+    # The model's window, or RubyLLM's for a model it knows when none was set, so a long chat is
+    # still trimmed on a native endpoint.
+    def chat_window(model)
+      model.context_window || RubyLLM.models.find(model.name).context_window
+    rescue RubyLLM::ModelNotFoundError
+      nil
     end
 
     # The turn's last assistant message carries the tool calls of its round and any text.

@@ -116,6 +116,36 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     assert_includes @bodies.last, "Second?"
   end
 
+  test "a model without a window of its own is trimmed to the window RubyLLM knows for it" do
+    gpt4 = ai_model(name: "gpt-4", endpoint: @gpu, capabilities: AiTestHelper::LLM_CAPABILITIES)   # 8,192 tokens in RubyLLM's registry
+    Ai::Config.override = AiTestHelper.build_ai_config([ gpt4 ], { chat: [ "gpu/gpt-4" ] })
+    stub_server("gpu.local", sse(content: "One."), sse(content: "Two."))
+
+    ask("First? #{"x" * 40_000}")
+    ask("Second?")
+
+    assert_not_includes @bodies.last, "First?"
+    assert_includes @bodies.last, "Second?"
+  end
+
+  test "a failover to a route without an output cap sends none" do
+    capped = ai_model(name: "qwen3-8b", endpoint: @gpu, capabilities: AiTestHelper::LLM_CAPABILITIES, max_output_tokens: 500)
+    uncapped = ai_model(name: "qwen3-8b", endpoint: @spare, capabilities: AiTestHelper::LLM_CAPABILITIES)
+    Ai::Config.override = AiTestHelper.build_ai_config([ capped, uncapped ], { chat: [ "gpu/qwen3-8b", "spare/qwen3-8b" ] })
+    down = stub_request(:post, "http://gpu.local:8080/v1/chat/completions").to_return do |request|
+      @bodies << request.body
+      { status: 503, body: "busy" }
+    end
+    stub_server("spare.local", sse(content: "One."))
+
+    ask("First?")
+
+    assert_requested down
+    capped_body, spare_body = @bodies.map { JSON.parse(_1) }
+    assert capped_body.any? { |key, value| key.include?("max") && value == 500 }
+    assert_empty spare_body.keys.grep(/max/)
+  end
+
   test "LLM_MAX_HISTORY_TOKENS caps the history sent, oldest turns first" do
     stub_server("gpu.local", sse(content: "One."), sse(content: "Two."), sse(content: "Three."))
 
