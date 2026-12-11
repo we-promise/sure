@@ -12,6 +12,7 @@ class Account < ApplicationRecord
   # one cannot reach the family yet, so the new account checks it.
   validate :cost_tag_in_family, if: -> { new_record? && property? && accountable&.cost_tag_id.present? }
   validates :name, :balance, :currency, presence: true
+  validates :exclude_from_reports, inclusion: { in: [ true, false ] }
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
   # A bond position's amounts carry no currency of their own: they are in the
   # account's currency, so changing it would relabel them without converting.
@@ -575,7 +576,8 @@ class Account < ApplicationRecord
       "portfolio" => [ "Investment", "brokerage", "Trade Republic Portfolio" ],
       "cash" => [ "Depository", "checking", "Trade Republic Cash" ],
       # The exchange subtype is the Crypto subtype that supports trades.
-      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ]
+      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ],
+      "pea" => [ "Investment", "pea", "Trade Republic PEA" ]
     }.freeze
 
     def create_from_trade_republic_account(trade_republic_account)
@@ -713,6 +715,11 @@ class Account < ApplicationRecord
 
         attributes
       end
+  end
+
+  # The account's post-sync transfer matching follows the sync's window.
+  def perform_post_sync(sync = nil)
+    syncer.perform_post_sync(sync)
   end
 
   def institution_name
