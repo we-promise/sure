@@ -115,6 +115,15 @@ class ChatTest < ActiveSupport::TestCase
     assert chat.reload.cancelled
   end
 
+  test "retry does nothing once a message sent since the chat was read has cleared the failure" do
+    chat = chats(:one)
+    chat.update!(reply_error: "The reply failed.")
+    stale = Chat.find(chat.id)
+    chat.ask_assistant_later("And my debts?")
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) { assert_not stale.retry! }
+  end
+
   test "retry writes again a reply that a failure broke off" do
     chat = chats(:one)
     broken = chat.messages.create!(role: "assistant", content: "Your net worth is", finish_reason: "error", created_at: 1.minute.from_now)

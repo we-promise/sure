@@ -43,13 +43,17 @@ class Chat < ApplicationRecord
   # empty) is written again in full. A cancel left over from the deadline would stop it at once.
   # Returns false, doing nothing, when no reply failed or the failed turn's run still holds the
   # chat: clearing its cancel then would let it go on.
+  # Checked under the lock a new message takes, whose turn may have started since this record
+  # was read.
   def retry!
-    return false if reply_error.blank? || running?
+    retried = with_lock do
+      next false if reply_error.blank? || running?
 
-    transaction do
       unfinished_reply&.destroy!
       update!(reply_error: nil, cancelled: false)
     end
+    return false unless retried
+
     broadcast_status
     ChatResponseJob.perform_later(self)
     true
