@@ -496,6 +496,33 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal [ "10002.61", "10002.61" ], [ read_dec31, read_jan1 ].map { _1.round(2).to_s("F") }
   end
 
+  # A one-off entered without a year is paid in the year its amount is valued
+  # in. Left blank, it fell in the first year of whichever projection read it,
+  # so 5,000 entered on 31 December 2026 moved into 2027 overnight.
+  test "a one-off entered without a year stays in that year, whichever day the plan is read" do
+    @plan.update!(inflation_rate: 0, end_age: 70, retirement_date: Date.new(2040, 1, 1))
+    spend_in_retirement(from: 2040)
+    one_off = travel_to(Date.new(2026, 12, 31)) { @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000) }
+    before_retirement = ->(sim) { sim.rows.select { _1.year < 2040 }.to_h { [ _1.year, _1.withdrawal ] } }
+
+    read_dec31 = before_retirement.call(RetirementPlan.find(@plan.id).simulation(as_of: Date.new(2026, 12, 31)))
+    read_jan1 = before_retirement.call(RetirementPlan.find(@plan.id).simulation(as_of: Date.new(2027, 1, 1)))
+
+    assert_equal BigDecimal("5000"), read_dec31[2026]
+    assert_equal BigDecimal("0"), read_dec31.except(2026).values.sum
+    assert_equal BigDecimal("0"), read_jan1.values.sum, "2026 is past, so the one-off is not charged again"
+    assert_equal 2026, one_off.reload.start_year
+  end
+
+  test "a one-off entered with a year keeps it, and an expense without one still runs from the reference year" do
+    travel_to(Date.new(2026, 12, 31)) do
+      one_off = @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: 2030)
+      expense = @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000)
+
+      assert_equal [ 2030, nil ], [ one_off.reload.start_year, expense.reload.start_year ]
+    end
+  end
+
   test "the solver's simulations take the streams already valued on the reference date" do
     @plan.update!(end_age: 70)
     spend_in_retirement

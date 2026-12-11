@@ -15,6 +15,7 @@ class RetirementPlan::Stream < ApplicationRecord
 
   before_validation :default_currency, on: :create
   before_validation :value_amount_today, if: -> { will_save_change_to_annual_amount? || will_save_change_to_indexed? }
+  before_validation :date_one_off, if: -> { kind == "one_off" && start_year.nil? }
 
   validates :name, presence: true
   validates :currency, presence: true
@@ -50,6 +51,13 @@ class RetirementPlan::Stream < ApplicationRecord
     # was a fixed nominal figure. Any other edit keeps the date.
     def value_amount_today
       self.valued_on = Date.current unless will_save_change_to_valued_on?
+    end
+
+    # A one-off left without a year is paid in the year its amount is valued
+    # in, stored so that it stays there: read as "the projection's first
+    # year", it would move into each new year as the plan is read.
+    def date_one_off
+      self.start_year = valued_on&.year
     end
 
     def ends_no_earlier_than_it_starts
