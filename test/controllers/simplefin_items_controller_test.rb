@@ -965,6 +965,29 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_empty AccountProvider.where(provider: sfa_new)
   end
 
+  # relinking runs inside the transaction that holds the SimpleFIN locks. A
+  # relink it refuses under the lock must still roll back its own work.
+  test "link_existing_account rolls back a relink refused under the lock" do
+    holder = provider_link_member_account(nil)
+    sfa = @simplefin_item.simplefin_accounts.create!(name: "SF Refused", account_id: "sf_refused_under_lock", currency: "USD",
+                                                     account_type: "depository", current_balance: 0)
+    AccountProvider.create!(account: holder, provider: sfa)
+    target_account = provider_link_admin_account
+    ApplicationController.any_instance.stubs(:require_relinkable_provider_account!).returns(true)
+    statements = []
+    collect = ->(*, payload) { statements << payload[:sql].squish }
+
+    ActiveSupport::Notifications.subscribed(collect, "sql.active_record") do
+      post link_existing_account_simplefin_items_path, params: { account_id: target_account.id, simplefin_account_id: sfa.id }
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal [ holder.id ], AccountProvider.where(provider: sfa).pluck(:account_id)
+    relink_lock_at = statements.rindex { |sql| sql.match?(/FROM "simplefin_accounts" .*FOR UPDATE/) }
+    assert statements[relink_lock_at..].any? { |sql| sql.start_with?("ROLLBACK TO SAVEPOINT") },
+           "the refused relink's transaction is not rolled back"
+  end
+
   # Two relinks that cross (A takes B's SimpleFIN account while B takes A's)
   # would deadlock if each locked its incoming account and then its outgoing
   # one. Both are locked in one statement, in id order, before any link is

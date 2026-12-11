@@ -55,7 +55,9 @@ module ProviderAccountLinking
     def relinking(provider_account, target_account)
       refused = false
 
-      Account.transaction do
+      # requires_new: a caller may already hold a transaction (SimpleFIN takes
+      # its locks first), and a refusal must still roll back this one.
+      Account.transaction(requires_new: true) do
         # lock! reloads, which clears the association cache, so the holders
         # read below come from inside the lock rather than from before it.
         provider_account.lock!
