@@ -881,7 +881,13 @@ class SimplefinItem::Importer
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
-    def merged_transaction_payload(stored, transactions, account_id, prefer_incoming: true)
+    #
+    # @param requested_at [Time] when the request that returned `transactions` was made
+    # @param stored_requested_at [Hash{String=>Time}] per stored transaction id, when
+    #   the request that served the stored version was made (see transactions_requested_at)
+    # @return [Array] the rotation, the merged rows, and the same per-id request
+    #   times for the versions kept
+    def merged_transaction_payload(stored, transactions, account_id, requested_at:, stored_requested_at: {})
       # Stored rows the bridge re-issued under a new id give way to the new row,
       # or the id-keyed merge below keeps both and each becomes an entry.
       id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
@@ -892,7 +898,7 @@ class SimplefinItem::Importer
       # Build a map of key => best_tx
       best_by_key = {}
 
-      comparator = lambda do |a, b|
+      comparator = lambda do |a, b, a_requested_at, b_requested_at|
         ax = a.with_indifferent_access
         bx = b.with_indifferent_access
 
@@ -928,9 +934,12 @@ class SimplefinItem::Importer
           return a_trans > b_trans ? a : b
         end
 
-        # 5) Equal quality: accept corrections only from a current request.
-        # Out-of-order responses may still add previously unseen history.
-        prefer_incoming ? b : a
+        # 5) Equal quality: the version from the later request wins, so a delayed
+        # response cannot undo a correction a newer one saved, yet still adds
+        # history it alone returned. A version with no known request time
+        # (stored before this was tracked) gives way to the incoming one.
+        return a if a_requested_at && (b_requested_at.nil? || a_requested_at > b_requested_at)
+        b
       end
 
       build_key = lambda do |tx|
@@ -938,36 +947,51 @@ class SimplefinItem::Importer
         t[:id] || t[:fitid] || [ t[:posted], t[:amount], t[:description] ]
       end
 
-      (existing_transactions + transactions).each do |tx|
+      versions = existing_transactions.map { |tx| [ tx, stored_requested_at[transaction_requested_at_key(tx)] ] } +
+        transactions.map { |tx| [ tx, requested_at ] }
+      versions.each do |tx, tx_requested_at|
         key = build_key.call(tx)
         if (cur = best_by_key[key])
-          best_by_key[key] = comparator.call(cur, tx)
+          winner = comparator.call(cur.first, tx, cur.last, tx_requested_at)
+          best_by_key[key] = [ tx, tx_requested_at ] if winner.equal?(tx)
         else
-          best_by_key[key] = tx
+          best_by_key[key] = [ tx, tx_requested_at ]
         end
       end
 
-      merged_transactions = best_by_key.values
+      merged_transactions = best_by_key.values.map(&:first)
+      merged_requested_at = best_by_key.values.each_with_object({}) do |(tx, tx_requested_at), times|
+        key = transaction_requested_at_key(tx)
+        times[key] = tx_requested_at if key && tx_requested_at
+      end
 
-      [ id_rotation, merged_transactions ]
+      [ id_rotation, merged_transactions, merged_requested_at ]
     end
 
-    # Application-owned transaction ordering, separate from balances and holdings.
-    # Legacy/malformed metadata is unknown: accept the incoming snapshot's ties
-    # rather than treating a balance timestamp as transaction evidence.
+    # When the request behind each stored transaction version was made, by id.
+    # Only rows a response contained are stamped, so a request for one date range
+    # says nothing about rows outside it, and a balances-only or empty response
+    # says nothing at all. Kept apart from account_requested_at, which orders
+    # balances. Missing or malformed times are unknown.
     def transactions_requested_at(extra)
       value = extra.is_a?(Hash) ? extra["transactions_requested_at"] : nil
-      Time.iso8601(value) if value.is_a?(String)
-    rescue ArgumentError
-      nil
+      return {} unless value.is_a?(Hash)
+
+      value.each_with_object({}) do |(key, time), times|
+        times[key.to_s] = Time.iso8601(time) if time.is_a?(String)
+      rescue ArgumentError
+        next
+      end
     end
 
-    def transaction_snapshot_extra(extra, requested_at)
+    def transaction_requested_at_key(tx)
+      t = tx.with_indifferent_access
+      (t[:id] || t[:fitid])&.to_s
+    end
+
+    def transaction_snapshot_extra(extra, requested_at_by_id)
       metadata = extra.is_a?(Hash) ? extra.deep_dup : {}
-      stored_at = transactions_requested_at(metadata)
-      if stored_at.nil? || requested_at >= stored_at
-        metadata["transactions_requested_at"] = requested_at.iso8601(6)
-      end
+      metadata["transactions_requested_at"] = requested_at_by_id.transform_values { |time| time.iso8601(6) }
       metadata
     end
 
@@ -1042,13 +1066,12 @@ class SimplefinItem::Importer
       id_rotation = nil
       if transactions.is_a?(Array)
         stored_snapshot = simplefin_account.raw_transactions_payload.to_a
-        stored_transactions_at = transactions_requested_at(simplefin_account.extra)
-        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id,
-                                                                      prefer_incoming: stored_transactions_at.nil? || requested_at >= stored_transactions_at)
+        id_rotation, merged_transactions, merged_requested_at = merged_transaction_payload(
+          stored_snapshot, transactions, account_id,
+          requested_at: requested_at, stored_requested_at: transactions_requested_at(simplefin_account.extra)
+        )
         attrs[:raw_transactions_payload] = merged_transactions
-        # An explicit empty full response advances ordering without evicting
-        # accumulated history. An omitted transaction field does neither.
-        attrs[:extra] = transaction_snapshot_extra(simplefin_account.extra, requested_at)
+        attrs[:extra] = transaction_snapshot_extra(simplefin_account.extra, merged_requested_at)
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
 
@@ -1108,14 +1131,13 @@ class SimplefinItem::Importer
               holdings_changed = stored_account.raw_holdings_payload != holdings.as_json
             end
 
-            stored_transactions_at = transactions_requested_at(stored_account.extra)
-            id_rotation, locked_attrs[:raw_transactions_payload] = merged_transaction_payload(
+            id_rotation, locked_attrs[:raw_transactions_payload], merged_requested_at = merged_transaction_payload(
               stored_account.raw_transactions_payload.to_a, transactions, account_id,
-              prefer_incoming: stored_transactions_at.nil? || requested_at >= stored_transactions_at
+              requested_at: requested_at, stored_requested_at: transactions_requested_at(stored_account.extra)
             )
-            # Save payload and watermark together under the same row lock, merging
+            # Save payload and request times together under the same row lock, merging
             # into current metadata so concurrent unrelated keys are not lost.
-            locked_attrs[:extra] = transaction_snapshot_extra(stored_account.extra, requested_at)
+            locked_attrs[:extra] = transaction_snapshot_extra(stored_account.extra, merged_requested_at)
             simplefin_account = stored_account
             simplefin_account.assign_attributes(locked_attrs)
 

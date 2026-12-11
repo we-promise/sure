@@ -463,8 +463,36 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     assert_equal newer_balance.deep_stringify_keys, sfa.raw_payload
   end
 
+  test "a newer request for a later date range does not suppress a delayed correction" do
+    now = Time.current.change(usec: 0)
+    account = accounts(:depository)
+    sfa = create_simplefin_account("synthetic_date_ranges", "Brokerage", "investment", 100)
+    account.update!(simplefin_account_id: sfa.id)
+    @importer.stubs(:reconcile_and_track_pending_duplicates)
+    @importer.stubs(:review_and_exclude_stale_pending)
+    january = { id: "synthetic_january", posted: Time.utc(2026, 1, 15).to_i,
+                amount: "-1", description: "DIVIDEND RECEIVED SECURITY" }
+    february = { id: "synthetic_february", posted: Time.utc(2026, 2, 15).to_i,
+                 amount: "-1", description: "DIVIDEND RECEIVED SECURITY" }
+    payload = { id: sfa.account_id, name: sfa.name, type: "investment", balance: 100,
+                currency: "USD", org: { domain: "fidelity.com" } }
+    @importer.send(:import_account, payload.merge(transactions: [ january ]), requested_at: now - 3.minutes)
+    # A February request completes before an earlier-started January one.
+    @importer.send(:import_account, payload.merge(transactions: [ february ]), requested_at: now - 1.minute)
+    corrected = january.merge(description: "DIVIDEND RECEIVED SECURITY WITHHELD")
+
+    @importer.send(:import_account, payload.merge(transactions: [ corrected ]), requested_at: now - 2.minutes)
+    SimplefinAccount::Transactions::Processor.new(sfa.reload).process
+
+    assert_equal [ corrected.deep_stringify_keys, february.deep_stringify_keys ], sfa.raw_transactions_payload
+    assert_equal BigDecimal("1"), account.entries.find_by!(external_id: "simplefin_#{january[:id]}").amount
+    assert_equal({ january[:id] => (now - 2.minutes).iso8601(6), february[:id] => (now - 1.minute).iso8601(6) },
+                 sfa.extra.fetch("transactions_requested_at"))
+    assert_equal now - 1.minute, sfa.account_requested_at
+  end
+
   [ :empty_full, :omitted_full, :balances_only ].each do |kind|
-    test "transaction ordering distinguishes #{kind} from an observed full response" do
+    test "transaction ordering ignores #{kind} responses that observed no rows" do
       now = Time.current.change(usec: 0)
       sfa = create_simplefin_account("synthetic_ordering", "Checking", "checking", 100)
       row = { id: "synthetic_ordered", posted: 1_700_000_000, amount: "-1", description: "Stored" }
@@ -474,22 +502,21 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
       path = kind == :balances_only ? :import_account_minimal_and_balance : :import_account
       @importer.send(path, response, requested_at: now)
       assert_equal [ row.deep_stringify_keys ], sfa.reload.raw_transactions_payload
-      expected_at = kind == :empty_full ? now : now - 2.minutes
-      assert_equal expected_at, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      assert_equal now - 2.minutes, Time.iso8601(sfa.extra.dig("transactions_requested_at", row[:id]))
       corrected = row.merge(description: "Delayed correction")
       history = row.merge(id: "synthetic_history", posted: 1_600_000_000)
 
       @importer.send(:import_account, payload.merge(transactions: [ corrected, history ]), requested_at: now - 1.minute)
 
-      expected_row = kind == :empty_full ? row : corrected
-      assert_equal [ expected_row.deep_stringify_keys, history.deep_stringify_keys ], sfa.reload.raw_transactions_payload
-      expected_at = kind == :empty_full ? now : now - 1.minute
-      assert_equal expected_at, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      assert_equal [ corrected.deep_stringify_keys, history.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+      assert_equal now - 1.minute, Time.iso8601(sfa.extra.dig("transactions_requested_at", row[:id]))
+      assert_equal now - 1.minute, Time.iso8601(sfa.extra.dig("transactions_requested_at", history[:id]))
       assert_equal now, sfa.account_requested_at
     end
   end
 
-  [ :absent, nil, "", "not-a-time", 17, {} ].each_with_index do |watermark, index|
+  [ :absent, nil, "", "not-a-time", 17, {}, "2999-01-01T00:00:00Z",
+    { "synthetic_legacy" => "not-a-time" }, { "synthetic_legacy" => 17 } ].each_with_index do |watermark, index|
     test "unknown transaction watermark #{index} does not borrow balance freshness" do
       now = Time.current.change(usec: 0)
       sfa = create_simplefin_account("synthetic_legacy_ordering", "Checking", "checking", 100)
@@ -504,7 +531,7 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
       assert_equal [ corrected.deep_stringify_keys ], sfa.reload.raw_transactions_payload
       assert_equal({ "keep" => true }, sfa.extra.fetch("unrelated"))
-      assert_equal now - 1.minute, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      assert_equal({ row[:id] => (now - 1.minute).iso8601(6) }, sfa.extra.fetch("transactions_requested_at"))
       assert_equal now, sfa.account_requested_at
       assert_equal 100, sfa.current_balance
     end
@@ -538,7 +565,7 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
       @importer.send(:import_account, payload.merge(transactions: [ corrected ], holdings: incoming_holdings), requested_at: now)
 
       assert_equal [ corrected.deep_stringify_keys ], sfa.reload.raw_transactions_payload
-      assert_equal now, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      assert_equal now, Time.iso8601(sfa.extra.dig("transactions_requested_at", row[:id]))
       assert_equal({ "keep" => true }, sfa.extra.fetch("concurrent"))
       assert_equal "Newer name", sfa.name
       assert_equal 200, sfa.current_balance
