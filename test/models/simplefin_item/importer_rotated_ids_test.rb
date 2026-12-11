@@ -359,4 +359,24 @@ class SimplefinItem::ImporterRotatedIdsTest < ActiveSupport::TestCase
     assert_equal [ "T1" ], payload_ids
     assert_equal [ "simplefin_T1" ], external_ids
   end
+
+  test "a delayed response does not rotate a newer id back to the one it replaced" do
+    now = Time.current.change(usec: 0)
+    payload = { id: @sfa.account_id, name: @sfa.name, currency: "USD", balance: "0" }
+    @importer.send(:import_account, payload.merge(transactions: [ row("T1", memo: "Original") ]), requested_at: now - 3.minutes)
+    process
+    corrected = row("T2", memo: "Corrected")
+    @importer.send(:import_account, payload.merge(transactions: [ corrected ]), requested_at: now - 1.minute)
+    process
+    entry = entry_for("T2")
+
+    assert_no_difference -> { Entry.count } do
+      @importer.send(:import_account, payload.merge(transactions: [ row("T1", memo: "Original") ]), requested_at: now - 2.minutes)
+      process
+    end
+
+    assert_equal [ corrected.deep_stringify_keys ], @sfa.reload.raw_transactions_payload
+    assert_equal "simplefin_T2", entry.reload.external_id
+    assert_equal [ "simplefin_T2" ], external_ids
+  end
 end

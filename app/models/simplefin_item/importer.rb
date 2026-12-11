@@ -889,11 +889,18 @@ class SimplefinItem::Importer
     #   times for the versions kept
     def merged_transaction_payload(stored, transactions, account_id, requested_at:, stored_requested_at: {})
       # Stored rows the bridge re-issued under a new id give way to the new row,
-      # or the id-keyed merge below keeps both and each becomes an entry.
-      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
+      # or the id-keyed merge below keeps both and each becomes an entry. A stored
+      # row a later request served stays: this response is older, so an old id it
+      # carries is the one that row replaced, not a newer one.
+      newer_than_request = lambda do |tx|
+        stored_at = stored_requested_at[transaction_requested_at_key(tx)]
+        stored_at.present? && stored_at > requested_at
+      end
+      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions, keep_stored: newer_than_request)
       existing_transactions = id_rotation.retained_rows
+      incoming_transactions = id_rotation.merged_incoming_rows
 
-      Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{transactions.count} new"
+      Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{incoming_transactions.count} new"
 
       # Build a map of key => best_tx
       best_by_key = {}
@@ -948,7 +955,7 @@ class SimplefinItem::Importer
       end
 
       versions = existing_transactions.map { |tx| [ tx, stored_requested_at[transaction_requested_at_key(tx)] ] } +
-        transactions.map { |tx| [ tx, requested_at ] }
+        incoming_transactions.map { |tx| [ tx, requested_at ] }
       versions.each do |tx, tx_requested_at|
         key = build_key.call(tx)
         if (cur = best_by_key[key])
