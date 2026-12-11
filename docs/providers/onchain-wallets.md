@@ -1,8 +1,9 @@
 # On-chain (self-custody) wallets
 
-Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
+Sure can track wallets you hold the keys to — Bitcoin, eight EVM networks,
 Solana, Polkadot and the Cosmos Hub — from their **public addresses only**. Nothing is signed, no key or seed
-phrase is ever entered, and no API key is required for any chain.
+phrase is ever entered, and no API key is required for any chain but BNB Smart
+Chain, which needs a free [NodeReal key](#nodereal-key-for-bnb-smart-chain).
 
 This document covers where the data comes from, what needs configuring, the
 limits you will hit, and how to diagnose a wallet that looks wrong.
@@ -77,6 +78,7 @@ listed, so the cause is visible without having to reproduce it.
 | Polygon | Blockscout (`polygon.blockscout.com`) | No | `BLOCKSCOUT_POLYGON_URL` |
 | Gnosis | Blockscout (`gnosis.blockscout.com`) | No | `BLOCKSCOUT_GNOSIS_URL` |
 | Avalanche C-Chain | Routescan (`api.routescan.io`) | No | `ROUTESCAN_AVALANCHE_URL` |
+| BNB Smart Chain | NodeReal MegaNode (`bsc-mainnet.nodereal.io`) | **Yes**, free | `NODEREAL_BSC_URL` (the key is appended as the last path segment) |
 | Solana | Public JSON-RPC (`api.mainnet-beta.solana.com`) | No | `SOLANA_RPC_URL` |
 | Solana token names | Jupiter token search (`lite-api.jup.ag`) | No | `SOLANA_TOKEN_LIST_URL` |
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
@@ -101,6 +103,30 @@ history cap. History is the paginated, rate-limited half of the work, so that is
 where a key actually helps. Leave the field empty unless you are being rate
 limited.
 
+### NodeReal key for BNB Smart Chain
+
+No keyless explorer serves BNB Smart Chain: Blockscout runs no instance for it,
+Routescan does not index it, and Etherscan's free tier refuses it. It is read
+through [NodeReal MegaNode](https://nodereal.io/meganode), the indexer BNB Chain
+recommends in place of the BscScan API. Its free plan needs an account but no
+card.
+
+Create an API key in the MegaNode dashboard and paste it under **Settings →
+Providers → On-chain wallets → Advanced**; it is stored encrypted, per family.
+The field is there before any wallet is linked, so a BNB Smart Chain address
+can be the first one.
+
+Until a key is saved, BNB Smart Chain is left out of network detection, and
+picking it by hand explains that it needs one. A key NodeReal refuses is
+reported the same way, on linking and in the sync's debug log, instead of as an
+unreachable explorer.
+
+The free plan allows 10 million compute units a month and 150 per second.
+Listing an address's tokens costs 300 units per page of 100, a page of up to
+1,000 transfers 250, and the coin balance 15: a typical wallet costs about 800
+units per sync. Sure spaces its NodeReal calls two seconds apart to stay
+inside the per-second limit.
+
 ## Rate limits and request cost
 
 All the default endpoints are free and shared, so they throttle. Each client
@@ -112,12 +138,14 @@ address, the cost is roughly:
 | Bitcoin | 1 + up to 10 history pages |
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
+| BNB Smart Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Solana | ~4 + up to 25 transaction reads |
 | Cosmos Hub | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
-Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
+Bitcoin, 10 pages per EVM collection (Avalanche's and BNB Smart Chain's token
+lists included) — and at
 25 transactions for Solana, which spends one request per transaction rather than
 per page. Wallets with more history than that keep their **current balance
 correct** — balances come from an address summary, never from history — but
@@ -150,17 +178,19 @@ The native coin is never affected, and anything already tracked keeps syncing
 regardless. On EVM networks the tokens kept are ranked by the market cap the
 indexer reports, then by holding value where it reports a price but no market
 cap (Routescan, on Avalanche), so real assets survive the cap and airdrops fall
-off the end. Avalanche's token list is itself paginated: when it stops on the
-page cap, a tracked token missing from the pages read keeps its last known
-balance rather than being zeroed. Solana RPC offers no such signal, so there
-the order is by mint address — arbitrary, but identical between syncs, which is
+off the end. Avalanche's and BNB Smart Chain's token lists are themselves
+paginated: when one stops on the page cap, or NodeReal cannot list an address's
+tokens at all, a tracked token missing from the pages read keeps its last known
+balance rather than being zeroed. NodeReal and Solana RPC offer no market
+signal, so there the order is by contract or mint address — arbitrary, but identical between syncs, which is
 what stops the cap from reshuffling a wallet every night. The cap is stated in the review screen and in
 Manage wallets whenever it applies.
 
 Detecting which network an address belongs to costs **one request per candidate
-network**, and never reads history. Avalanche is the exception: when the address
-holds no AVAX, a second request asks whether it holds tokens, because Routescan
-has no single endpoint that answers both. If an explorer is down during
+network**, and never reads history. Avalanche and BNB Smart Chain are the
+exception: when the address holds no AVAX or BNB, a second request asks whether
+it holds tokens, because neither Routescan nor NodeReal has a single endpoint
+that answers both reliably. If an explorer is down during
 detection, that network simply reports "nothing found" instead of failing the
 whole flow; you can still pick it by hand.
 

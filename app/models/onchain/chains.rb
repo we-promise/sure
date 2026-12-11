@@ -15,6 +15,9 @@ module Onchain
     # above all — never need to know one chain's error types from another's.
     UnreachableError = Class.new(Error)
     RateLimitedError = Class.new(Error)
+    # The chain's data source needs a key the family has not given, or refused
+    # the one it has.
+    CredentialsError = Class.new(Error)
 
     # Assets identified by their address alone.
     NATIVE_KIND = "native"
@@ -81,7 +84,8 @@ module Onchain
     # Every EVM network shares one adapter; what makes them different is data.
     # `etherscan_chain_id` is set only where a family-supplied Etherscan key is
     # accepted, which today is Ethereum alone. `explorer_backend` names the
-    # keyless data source when it is not Blockscout.
+    # data source when it is not Blockscout; NodeReal is the one that needs a
+    # family-supplied key.
     EVM = [
       { key: ETHEREUM, symbol: "ETH",  name: "Ethereum", explorer_url: "https://eth.blockscout.com",      etherscan_chain_id: "1" },
       { key: "base",     symbol: "ETH",  name: "Ethereum", explorer_url: "https://base.blockscout.com" },
@@ -89,7 +93,8 @@ module Onchain
       { key: "optimism", symbol: "ETH",  name: "Ethereum", explorer_url: "https://optimism.blockscout.com" },
       { key: "polygon",  symbol: "POL",  name: "Polygon",  explorer_url: "https://polygon.blockscout.com" },
       { key: "gnosis",   symbol: "XDAI", name: "xDai",     explorer_url: "https://gnosis.blockscout.com" },
-      { key: "avalanche", symbol: "AVAX", name: "Avalanche", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/43114", explorer_backend: "routescan" }
+      { key: "avalanche", symbol: "AVAX", name: "Avalanche", explorer_url: "https://api.routescan.io/v2/network/mainnet/evm/43114", explorer_backend: "routescan" },
+      { key: "bsc", symbol: "BNB", name: "BNB", explorer_url: "https://bsc-mainnet.nodereal.io/v1", explorer_backend: "nodereal" }
     ].freeze
 
     SOLANA = "solana"

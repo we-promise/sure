@@ -23,6 +23,10 @@ class Onchain::EvmAdapter
   # thousands of tokens looking credible, while holding value separates them.
   DUST_VALUE = 1.to_d
 
+  # Data sources that cannot be read at all without a family-supplied key, and
+  # the credential holding it.
+  REQUIRED_CREDENTIALS = { "nodereal" => :nodereal_api_key }.freeze
+
   attr_reader :chain, :explorer_url, :etherscan_chain_id
 
   def initialize(chain:, explorer_url:, etherscan_chain_id: nil, explorer_backend: nil, credentials: {})
@@ -37,17 +41,24 @@ class Onchain::EvmAdapter
     ADDRESS_PATTERN.match?(address.to_s.strip)
   end
 
+  # False when this network's data source needs a key the family has not given,
+  # in which case it can be neither probed nor read.
+  def readable?
+    credential = REQUIRED_CREDENTIALS[explorer_backend]
+    credential.nil? || credentials[credential].present?
+  end
+
   # Hex is hex: the mixed case of a checksummed address carries no identity, so
   # 0xABC… and 0xabc… are one wallet and must not become two.
   def canonical_address(address)
     address.to_s.strip.downcase
   end
 
-  # Deliberately asks the keyless backend: its address summary reports token
-  # holdings as well as the coin balance, so a wallet holding only ERC-20 tokens
-  # is still found, and it costs exactly one request. An explorer being down
-  # must not break the linking flow, so a failure means "not detected here"
-  # rather than an error the user has to interpret.
+  # Deliberately asks the indexer rather than Etherscan: its address summary
+  # reports token holdings as well as the coin balance, so a wallet holding only
+  # ERC-20 tokens is still found, and it costs exactly one request. An explorer
+  # being down must not break the linking flow, so a failure means "not
+  # detected here" rather than an error the user has to interpret.
   def has_activity?(address)
     return false unless valid_address?(address)
 
@@ -62,17 +73,20 @@ class Onchain::EvmAdapter
 
   def fetch_snapshot(address)
     raise Onchain::Chains::Error, "Invalid EVM address" unless valid_address?(address)
+    raise Onchain::Chains::CredentialsError, "#{chain} needs an API key" unless readable?
 
     wrap_provider_errors do
-      tokens = token_assets(address)
-      movements = best_effort_movements { movements(address) }
+      credentials_refused_as_chain_error do
+        tokens = token_assets(address)
+        movements = best_effort_movements { movements(address) }
 
-      Onchain::Snapshot.new(
-        assets: [ native_asset(address), *tokens ],
-        movements: movements || [],
-        history_truncated: movements.nil? || history_backend.truncated,
-        assets_truncated: @assets_truncated
-      )
+        Onchain::Snapshot.new(
+          assets: [ native_asset(address), *tokens ],
+          movements: movements || [],
+          history_truncated: movements.nil? || history_backend.truncated,
+          assets_truncated: @assets_truncated
+        )
+      end
     end
   end
 
@@ -80,25 +94,25 @@ class Onchain::EvmAdapter
   # have to map onto the chain-agnostic ones.
   def provider_error_classes
     [
-      [ Provider::Blockscout::RateLimitError, Provider::Etherscan::RateLimitError ],
-      [ Provider::Blockscout::Error, Provider::Etherscan::Error ]
+      [ Provider::Blockscout::RateLimitError, Provider::Etherscan::RateLimitError, Provider::Nodereal::RateLimitError ],
+      [ Provider::Blockscout::Error, Provider::Etherscan::Error, Provider::Nodereal::Error ]
     ]
   end
 
-  # What an address currently holds always comes from the keyless indexer, even
-  # when a key is configured. Etherscan has no free endpoint that enumerates an
+  # What an address currently holds always comes from the indexer, even when an
+  # Etherscan key is configured. Etherscan has no free endpoint that enumerates an
   # address's tokens, so a keyed read would have to sum transfer history — which
   # is wrong for a rebasing token and wrong outright once history is capped. The
   # summary that answers this is one request either way, so there is nothing to
   # buy here.
   def balance_backend
-    keyless_backend
+    indexer_backend
   end
 
   # History is where a key actually helps: it is the paginated, rate-limited
   # half of the work.
   def history_backend
-    etherscan_backend || keyless_backend
+    etherscan_backend || indexer_backend
   end
 
   private
@@ -108,28 +122,36 @@ class Onchain::EvmAdapter
       Onchain::Chains.find!(chain)
     end
 
-    def keyless_backend_class
-      explorer_backend == "routescan" ? Provider::Routescan : Provider::Blockscout
-    end
-
-    def keyless_backend
-      @keyless_backend ||= keyless_backend_class.new(
-        chain: chain,
-        base_url: explorer_url,
-        max_pages: Onchain::HistoryBudget.pages
-      )
+    def indexer_backend
+      @indexer_backend ||= build_indexer(max_pages: Onchain::HistoryBudget.pages)
     end
 
     # Detection asks every candidate network in turn on the request thread, so it
     # reads with the detection budget rather than the sync's: one short attempt,
     # no retry.
     def detection_backend
-      @detection_backend ||= keyless_backend_class.new(
-        chain: chain,
-        base_url: explorer_url,
+      @detection_backend ||= build_indexer(
         request_timeout: Onchain::DetectionBudget.timeout,
         max_retries: Onchain::DetectionBudget.retries
       )
+    end
+
+    def build_indexer(**options)
+      case explorer_backend
+      when "nodereal"
+        Provider::Nodereal.new(chain: chain, base_url: explorer_url, api_key: credentials[:nodereal_api_key], **options)
+      when "routescan"
+        Provider::Routescan.new(chain: chain, base_url: explorer_url, **options)
+      else
+        Provider::Blockscout.new(chain: chain, base_url: explorer_url, **options)
+      end
+    end
+
+    # A refused key is for the family to fix, not an explorer being down.
+    def credentials_refused_as_chain_error
+      yield
+    rescue Provider::Nodereal::AuthenticationError => e
+      raise Onchain::Chains::CredentialsError, e.message
     end
 
     def etherscan_backend

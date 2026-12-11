@@ -27,6 +27,15 @@ class Onchain::ChainsTest < ActiveSupport::TestCase
     assert_instance_of Provider::Routescan, definition.adapter.balance_backend
   end
 
+  test "BNB Smart Chain is an EVM network read through NodeReal" do
+    definition = Onchain::Chains.find!("bsc")
+
+    assert_equal "BNB", definition.native.symbol
+    assert_equal "BNB Smart Chain", definition.label
+    assert_equal "erc20", definition.token_kind
+    assert_instance_of Provider::Nodereal, definition.adapter(credentials: { nodereal_api_key: "key" }).balance_backend
+  end
+
   test "unregistering removes the chain" do
     unregister_fake_chain!
 

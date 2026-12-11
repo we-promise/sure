@@ -22,6 +22,7 @@ en:
       address_required: Enter a wallet address.
       already_linked: That address is already being tracked on this network. Use Review tokens to change which assets are tracked.
       chain_unreachable: The public explorer for this network could not be reached. Try again in a moment.
+      credentials_required: "%{chain} can only be read with an API key. Add one, or check the one saved, under Advanced in the self-custody wallet settings."
       rate_limited: The public explorer is rate limiting requests right now. Try again in a few minutes.
       unexpected: Something went wrong reading this wallet. The details were recorded for support.
       unrecognized_address: That does not look like an address on any supported network.

@@ -13,8 +13,8 @@ module Provider::EvmExplorer
   # this is called once per candidate network every time someone pastes a 0x
   # address, so a history walk here would turn linking into dozens of requests.
   # The one exception is an API with no endpoint reporting both the coin and the
-  # tokens (Provider::Routescan), which may ask for the tokens when the coin
-  # balance is zero.
+  # tokens (Provider::Routescan, Provider::Nodereal), which may ask for the
+  # tokens when the coin balance is zero.
   # @return [Boolean]
   def has_activity?(_address)
     raise NotImplementedError, "#{self.class} must implement #has_activity?"
