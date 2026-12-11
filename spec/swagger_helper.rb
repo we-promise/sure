@@ -776,7 +776,8 @@ RSpec.configure do |config|
             required: %w[id name],
             properties: {
               id: { type: :string, format: :uuid },
-              name: { type: :string }
+              name: { type: :string },
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Merchant logo URL, or null when absent. Uploaded logos use GET /api/v1/merchants/{id}/logo with normal API read authentication and a blob-checksum version query. Third-party URLs require no Sure credentials. Brandfetch URLs use the current instance settings.' }
             }
           },
           MerchantDetail: {
@@ -785,6 +786,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :string, format: :uuid },
               name: { type: :string },
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Merchant logo URL, or null when absent. Uploaded logos use GET /api/v1/merchants/{id}/logo with normal API read authentication and a blob-checksum version query. Third-party URLs require no Sure credentials. Brandfetch URLs use the current instance settings.' },
               type: { type: :string, enum: %w[FamilyMerchant ProviderMerchant] },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
@@ -938,6 +940,26 @@ RSpec.configure do |config|
             required: %w[data],
             properties: {
               data: { '$ref' => '#/components/schemas/RuleRun' }
+            }
+          },
+          RuleRunProgress: {
+            type: :object,
+            required: %w[data],
+            properties: {
+              data: {
+                type: :object,
+                required: %w[rule_run_id status transactions_queued transactions_awaiting_ai transactions_modified finished updated_at],
+                properties: {
+                  rule_run_id: { type: :string, format: :uuid },
+                  status: { type: :string, enum: %w[pending success failed] },
+                  transactions_queued: { type: :integer, minimum: 0 },
+                  transactions_awaiting_ai: { type: :integer, minimum: 0,
+                                              description: 'Transactions still waiting for an AI answer; counts down to 0 as batches are applied' },
+                  transactions_modified: { type: :integer, minimum: 0 },
+                  finished: { type: :boolean, description: 'True once the run is no longer pending and none of its jobs is still running; a failed run with a job still running is not finished yet' },
+                  updated_at: { type: :string, format: :'date-time' }
+                }
+              }
             }
           },
           RuleRunCollection: {
@@ -1425,7 +1447,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :string, format: :uuid },
               type: { type: :string, enum: Import::TYPES },
-              status: { type: :string, enum: %w[pending complete importing reverting revert_failed failed] },
+              status: { type: :string, enum: %w[pending complete importing cancelled reverting revert_failed failed] },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' },
               account_id: { type: :string, format: :uuid, nullable: true },
@@ -1440,7 +1462,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :string, format: :uuid },
               type: { type: :string, enum: Import::TYPES },
-              status: { type: :string, enum: %w[pending complete importing reverting revert_failed failed] },
+              status: { type: :string, enum: %w[pending complete importing cancelled reverting revert_failed failed] },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' },
               account_id: { type: :string, format: :uuid, nullable: true },
@@ -1553,11 +1575,17 @@ RSpec.configure do |config|
           },
           ProviderConnectionAccounts: {
             type: :object,
-            required: %w[total_count linked_count unlinked_count],
+            required: %w[total_count linked_count unlinked_count linked_account_ids],
             properties: {
               total_count: { type: :integer, minimum: 0 },
               linked_count: { type: :integer, minimum: 0 },
-              unlinked_count: { type: :integer, minimum: 0 }
+              unlinked_count: { type: :integer, minimum: 0 },
+              linked_account_ids: {
+                type: :array,
+                items: { type: :string, format: :uuid },
+                uniqueItems: true,
+                description: "Linked account IDs accessible to the authenticated user. Counts remain connection-wide and may exceed the number of visible IDs."
+              }
             }
           },
           ProviderConnectionSyncLatest: {

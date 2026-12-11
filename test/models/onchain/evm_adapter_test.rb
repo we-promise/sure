@@ -219,6 +219,22 @@ class Onchain::EvmAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "without a market cap, the cap keeps the tokens worth the most" do
+    stub_summary(coin_balance: "0")
+    stub_token_balances([
+      erc20(contract: "0xaaa", symbol: "SPAM", value: "1000000"),
+      erc20(contract: "0xfff", symbol: "USDC", value: "5000000", rate: "1"),
+      # Priced higher than USDC, but held in a far smaller quantity.
+      erc20(contract: "0xbbb", symbol: "TINY", value: "1000", rate: "2")
+    ])
+    stub_transactions([])
+    stub_token_transfers([])
+
+    with_asset_budget(2) do
+      assert_equal [ nil, "0xfff", "0xbbb" ], @adapter.fetch_snapshot(ADDRESS).assets.map(&:contract_key)
+    end
+  end
+
   test "the cap keeps the same tokens between two reads of an unchanged address" do
     stub_summary(coin_balance: "0")
     stub_token_balances([
@@ -244,6 +260,27 @@ class Onchain::EvmAdapterTest < ActiveSupport::TestCase
     stub_token_transfers([])
 
     assert_not @adapter.fetch_snapshot(ADDRESS).assets_truncated?
+  end
+
+  test "a token list cut short by the page budget marks the assets as capped" do
+    routescan_api = "https://api.routescan.io/v2/network/mainnet/evm/43114/etherscan/api"
+    # One holding among a full page of emptied ones: within the surface budget,
+    # yet the next page could hold a tracked token.
+    tokens = Array.new(Provider::Etherscan::PAGE_SIZE) { |index| { TokenAddress: "0x#{index.to_s.rjust(40, "0")}", TokenQuantity: "0", TokenDivisor: "6" } }
+    tokens[0][:TokenQuantity] = "1000000"
+    { "balance" => "0", "addresstokenbalance" => tokens, "txlist" => [], "tokentx" => [] }.each do |action, result|
+      stub_request(:get, routescan_api).with(query: hash_including("action" => action))
+        .to_return(status: 200, body: { status: "1", message: "OK", result: result }.to_json, headers: { "Content-Type" => "application/json" })
+    end
+    Provider::Routescan.any_instance.stubs(:throttle_request)
+
+    snapshot = with_env_overrides("ONCHAIN_HISTORY_MAX_PAGES" => "1", "ROUTESCAN_AVALANCHE_URL" => nil) do
+      Onchain::Chains.adapter_for("avalanche").fetch_snapshot(ADDRESS)
+    end
+
+    assert snapshot.assets_truncated?
+    assert_not snapshot.history_truncated?
+    assert_equal 2, snapshot.assets.size
   end
 
   test "the native asset is reported even when the wallet is empty" do

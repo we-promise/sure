@@ -46,7 +46,10 @@ class CoinstatsItem::Importer
     exchange_accounts = linked_accounts.select(&:exchange_source?)
 
     failed_defi_wallet_keys = sync_defi_for_wallets!(wallet_accounts)
-    accounts_failed += failed_defi_wallet_keys.size
+    defi_sync_failed = fetch_failed?(failed_defi_wallet_keys)
+    # When wallet discovery itself failed, the affected wallets are unknown:
+    # count the DeFi refresh as a single failure.
+    accounts_failed += defi_sync_failed ? 1 : failed_defi_wallet_keys.size
 
     bulk_balance_data = fetch_balances_for_accounts(wallet_accounts)
     bulk_transactions_data = fetch_transactions_for_accounts(wallet_accounts)
@@ -80,7 +83,7 @@ class CoinstatsItem::Importer
             # Mark as failed if the wallet sync for this account's address didn't succeed.
             raw = coinstats_account.raw_payload.to_h.with_indifferent_access
             wallet_key = "#{raw[:blockchain]}:#{raw[:address]}".downcase
-            { success: !failed_defi_wallet_keys.include?(wallet_key), transactions_count: 0 }
+            { success: !defi_sync_failed && !failed_defi_wallet_keys.include?(wallet_key), transactions_count: 0 }
           else
             update_wallet_account(
               coinstats_account,
@@ -679,7 +682,8 @@ class CoinstatsItem::Importer
     # Syncs DeFi/staking positions for all unique wallet addresses by delegating
     # to DefiAccountManager, which owns discovery, upsert, and zero-out logic.
     # Returns a Set of "blockchain:address" keys for wallets that failed to sync,
-    # so the caller can accurately mark individual DeFi accounts as failed.
+    # so the caller can accurately mark individual DeFi accounts as failed, or
+    # FETCH_FAILED when the wallets to sync could not even be determined.
     def sync_defi_for_wallets!(wallet_accounts)
       # Include existing DeFi accounts as address sources so staking positions stay
       # current even if the parent wallet account has been removed.
@@ -705,8 +709,23 @@ class CoinstatsItem::Importer
 
       failed_wallet_keys
     rescue => e
-      Rails.logger.warn "CoinstatsItem::Importer - DeFi sync failed: #{e.message}"
-      Set.new
+      wallet_keys = unique_wallets&.map { |wallet| "#{wallet[:blockchain]}:#{wallet[:address]}".downcase }
+
+      log_debug_event(
+        level: "error",
+        message: "CoinStats DeFi sync failed unexpectedly",
+        metadata: {
+          coinstats_item_id: coinstats_item.id,
+          stage: wallet_keys.nil? ? "wallet_discovery" : "wallet_sync",
+          wallets: wallet_keys,
+          error_class: e.class.name,
+          error_message: e.message
+        }
+      )
+
+      # Never report an unexpected crash as a successful DeFi refresh: every
+      # wallet in scope is failed, and an unknown scope fails the whole refresh.
+      wallet_keys.nil? ? FETCH_FAILED : (failed_wallet_keys || Set.new).merge(wallet_keys)
     end
 
     def defi_supported_blockchain?(blockchain)

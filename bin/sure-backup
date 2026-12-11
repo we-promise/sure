@@ -771,7 +771,7 @@ services:
     profiles: [sure-backup]
     image: ${image}
     user: "0"
-    entrypoint: ["/usr/local/bin/sure-backup"]
+    entrypoint: ["sh", "/usr/local/bin/sure-backup"]
     volumes:
       - ./bin/sure-backup:/usr/local/bin/sure-backup:ro
       - ./backups:/backups
@@ -1009,8 +1009,9 @@ host_run() {
   } > "${host_tmp}/env"
 
   # Build `docker run [options] IMAGE SUBCOMMAND ARGS` by prepending to "$@".
-  set -- "$image" "$@"
-  set -- --entrypoint /usr/local/bin/sure-backup "$@"
+  # Run through sh: a copy downloaded with curl (as the docs do) has no execute bit.
+  set -- "$image" /usr/local/bin/sure-backup "$@"
+  set -- --entrypoint sh "$@"
   set -- -v "${script_path}:/usr/local/bin/sure-backup:ro" "$@"
   set -- -v "${workdir}:/config:ro" -v "${backups}:/backups" "$@"
   if [ -n "$storage" ]; then

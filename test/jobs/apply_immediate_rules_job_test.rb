@@ -4,6 +4,7 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
   include EntriesTestHelper
 
   setup do
+    use_ai_routes
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Immediate test", balance: 1000, currency: "USD", accountable: Depository.new)
     @groceries = @family.categories.create!(name: "Groceries")
@@ -104,7 +105,7 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
 
     # Its AI job offers the result once it has changed something (RuleRun#complete_job!).
     Family.any_instance.expects(:broadcast_replace_to).never
-    assert_enqueued_jobs 1, only: AutoCategorizeJob do
+    assert_enqueued_jobs 1, only: Ai::GenerationJob do
       ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
     end
   end
@@ -121,10 +122,29 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
     )
 
     RuleRun.expects(:offer_immediate_result).with(@family).once
-    assert_enqueued_jobs 1, only: AutoCategorizeJob do
+    assert_enqueued_jobs 1, only: Ai::GenerationJob do
       ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
     end
     assert_equal [ tag ], @changed.reload.tags
+  end
+
+  test "offers what a rule changed while its AI job waits for delivery" do
+    tag = @family.tags.create!(name: "Food")
+    @family.rules.create!(
+      name: "Mixed", resource_type: "transaction", active: true, apply_immediately: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [
+        Rule::Action.new(action_type: "set_transaction_tags", value: tag.id),
+        Rule::Action.new(action_type: "auto_categorize")
+      ]
+    )
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)   # the queue refuses it: the outbox delivers it later
+
+    RuleRun.expects(:offer_immediate_result).with(@family).once
+    ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
+
+    assert_equal [ tag ], @changed.reload.tags
+    assert_equal "pending", RuleRun.for_family(@family).sole.status
   end
 
   test "leaves the emails of rules above to the nightly run" do
