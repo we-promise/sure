@@ -55,6 +55,7 @@ pt-BR:
         no_recent_sync: Sincronização atrasada
         reconsent_required: Novo consentimento necessário
         login_required: Login necessário
+        no_recent_bank_update: Banco sem atualização há %{count} dias
         login_expires_soon: O login expira em %{time} (%{at})
         reconsent_needed:
           one: Novo consentimento necessário em %{count} dia
@@ -96,6 +97,7 @@ pt-BR:
         sophtron: Conecte bancos e concessionárias de serviços dos EUA e do Canadá.
         plaid: Conecte milhares de instituições financeiras dos EUA via Plaid.
         plaid_eu: Conecte instituições financeiras europeias via Plaid (PSD2 / Open Banking).
+        pluggy: Conecte instituições financeiras do Brasil e da América Latina via Pluggy.
       search_filters:
         aria_label: Buscar provedores
         placeholder: Buscar provedores
