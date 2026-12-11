@@ -1,0 +1,8 @@
+---
+he:
+  admin:
+    invitations:
+      destroy:
+        success: "ההזמנה נמחקה."
+      destroy_all:
+        success: "כל ההזמנות של משק הבית הזה נמחקו."

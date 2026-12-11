@@ -1,0 +1,7 @@
+---
+he:
+  settings:
+    sso_identities:
+      destroy:
+        cannot_unlink_last: אי אפשר לנתק את הזהות האחרונה
+        success: הפעולה הצליחה

@@ -1,0 +1,24 @@
+---
+he:
+  settings:
+    payments:
+      show:
+        page_title: "תשלומים"
+        subscription_subtitle: "עדכון פרטי כרטיס האשראי"
+        subscription_title: "ניהול תרומות"
+        currently_on_plan: "התוכנית הנוכחית:"
+        trialing: "כרגע בשימוש: ההדגמה הפתוחה של %{product_name}"
+        trial_days_left:
+          one: "הנתונים יימחקו בעוד יום אחד"
+          other: "הנתונים יימחקו בעוד %{count} ימים"
+        not_contributing_prefix: "כרגע"
+        not_contributing_emphasis: "אין תרומה פעילה"
+        contributions_note: "תרומות ל%{product_name} יוצגו כאן."
+        manage: "ניהול"
+        choose_level: "בחירת רמה"
+        payment_via_stripe: "תשלום דרך Stripe"
+  views:
+    settings:
+      payments:
+        renewal: "התרומה שלך תתחדש בתאריך %{date}."
+        cancellation: "התרומה שלך תסתיים בתאריך %{date}."

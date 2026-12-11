@@ -1,0 +1,440 @@
+---
+he:
+  admin:
+    system_health:
+      hosted_usage:
+        loading: "נתוני השימוש בשירות המתארח בטעינה…"
+        title: "שימוש בשירות המתארח"
+        snapshot: "תמונת מצב של מסד הנתונים (לקריאה בלבד), נכון ל-%{time}"
+        summary:
+          trial_households_count: "משקי בית בניסיון (30 הימים האחרונים)"
+          trial_members_count: "חשבונות משתמשים שנמצאים כעת בניסיון"
+          trials_expiring_soon_count: "תקופות ניסיון שמסתיימות ב-7 הימים הקרובים"
+          cleanup_eligible_count: "משקי בית המועמדים לניקוי"
+          active_supporter_households_count: "משקי בית תומכים פעילים (נתון מקומי)"
+          supporter_subscription_count: "רשומות מנוי שמקושרות לStripe"
+        summary_help: "נתוני הניסיון מתייחסים למנויים שנרשמו ב-30 הימים האחרונים. הנתונים על תקופות ניסיון שעומדות להסתיים, על ניקוי ועל תומכים כוללים את כל הרשומות הנוכחיות המתאימות, ללא מגבלת השורות של הטבלאות."
+        limitations_title: "מה אפשר ללמוד מהמספרים האלה"
+        limitations: "הטבלאות הנוכחיות לא שומרות היסטוריה מלאה של תקופות ניסיון, תשלומים או פעילות כניסה. מועד יצירת המנוי עשוי לשקף ייבוא. אין אימות שחשבונות המשתמשים שייכים לאנשים שונים. התצוגה הזו לא משנה נתונים של משקי בית או מנויים. איפוס ההדגמה המשותפת מסיר משקי בית ישנים ורשומות כניסה ישנות, ולכן אי אפשר לשחזר את היסטוריית המבקרים."
+        trials:
+          title: "משקי בית בניסיון מהתקופה האחרונה"
+          description: "מנויים שנרשמו מאז %{date} ועדיין שמור בהם תאריך סיום ניסיון, כולל ניסיונות שהפכו למנוי. מוצגים לכל היותר %{limit} משקי בית."
+          sessions_help: "ההפעלות (sessions) הן רשומות כניסה שנשמרו עבור משתמשים פעילים, ולא משתמשים שמחוברים כרגע או ביקורים. יציאה מהמערכת מוחקת את הרשומה. מועד היצירה האחרון אינו המועד שבו המשתמש נראה לאחרונה."
+          empty: "לא נרשמו משקי בית בניסיון בתקופה הזו"
+        cleanup:
+          title: "מועמדות לניקוי"
+          description: "לפי היקף הניקוי הקיים: מנוי (מושהה או בתקופת ניסיון) שהסתיים לפני יותר מ-14 ימים, או משק בית ללא מנוי שקיים יותר מ-45 + 14 ימים. מוצגים לכל היותר %{limit} משקי בית."
+          eligibility_help: "כניסות מהזמן האחרון לא מונעות התאמה. מועמדות לניקוי לא מאשרת שתתבצע מחיקה; 90 יום הם משך שמירת הארכיון, ולא הסף לניקוי תקופות ניסיון."
+          disabled: "הניקוי המתוזמן של תקופות ניסיון מושבת מחוץ למצב מנוהל. אלה רק התאמות להיקף הניקוי."
+          empty: "אין משקי בית שתואמים להיקף הניקוי"
+          reasons:
+            expired_trial_grace_elapsed: "הניסיון הסתיים; חלפה תקופת החסד של 14 ימים"
+            no_subscription_grace_elapsed: "אין מנוי; חלפו 45 + 14 ימים"
+        supporters:
+          title: "סטטוס תומכים מקומי"
+          description: "רשומות מנוי מקומיות נוכחיות עם מזהי לקוח ומנוי במבנה של Stripe, ללא מנוי ההדגמה המלאכותי. הסטטוסים לא מאמתים שתשלומים התקבלו או את מועד התשלום הראשון. לא נשלחת בקשה לStripe."
+          empty: "אין רשומות מנוי שמקושרות לStripe"
+        columns:
+          household: "מזהה משק בית"
+          recorded_at: "רישום המנוי"
+          trial_ends_at: "סיום הניסיון"
+          status: "סטטוס נוכחי"
+          members: "חשבונות משתמשים"
+          retained_sessions: "הפעלות כניסה שנשמרו"
+          recent_sessions: "הפעלות שנשמרו ונוצרו ב-30 הימים האחרונים"
+          latest_session: "הכניסה השמורה האחרונה"
+          cleanup_eligible: "מועמד לניקוי"
+          cleanup_reason: "סיבה"
+          subscription_rows: "רשומות מנוי"
+        statuses:
+          unknown: "לא ידוע"
+          incomplete: "לא הושלם"
+          incomplete_expired: "לא הושלם, פג תוקף"
+          trialing: "בניסיון"
+          active: "פעיל"
+          past_due: "תשלום באיחור"
+          canceled: "בוטל"
+          unpaid: "לא שולם"
+          paused: "מושהה"
+          no_subscription: "אין מנוי"
+        not_recorded: "לא נרשם"
+        eligible: "מועמד"
+        not_eligible: "לא מועמד"
+        synthetic_demo: "הדגמה מלאכותית"
+      push_notifications:
+        send_test: "שליחת התראת Push לבדיקה"
+        queueing: "בהוספה לתור…"
+        title: "התראות Push"
+        requested_at: "הבדיקה האחרונה התבקשה ב-%{time}"
+        result_help: "קבלת ההתראה בAPNs לא מאשרת שהיא הגיעה למכשיר שלך. יש לרענן כדי לראות את תוצאות הworker. התוצאות נשמרות למשך 24 שעות."
+        results_label: "תוצאות הבדיקה"
+        device: "מכשיר %{number}"
+        pending: "ממתינה"
+        refresh: "רענון התוצאות"
+        columns:
+          device: "מכשיר"
+          environment: "סביבת APNs"
+          status: "תוצאה"
+          checked_at: "עדכון אחרון"
+        environments:
+          sandbox: "בדיקות (Sandbox)"
+          production: "ייצור"
+        messages:
+          enqueue_failed: "לא ניתן היה להוסיף את הבדיקה לתור. יש לבדוק את Sidekiq ולרענן את התוצאות שלמטה."
+          ready: "שליחת התראת בדיקה למכשירי הiOS שרשומים לחשבון שלך ושההתראות פעילות בהם."
+          queued: "התראת הבדיקה נוספה לתור. כדי לבדוק את הסטטוס, אפשר לרענן את התוצאות שלמטה."
+          hosted_only: "התראות Push זמינות רק במצב אירוח מנוהל."
+          ineligible: "רק מנהל על פעיל יכול לשלוח התראת בדיקה."
+          no_devices: "כדי לשלוח בדיקה, יש להפעיל התראות Push עבור החשבון הזה באפליקציית Sure לiOS."
+          disabled: "מפעיל המערכת השבית את שליחת התראות הPush."
+          not_configured: "פרטי הגישה לAPNs לא הוגדרו."
+          cooldown: "יש להמתין 30 שניות לפני שליחת בדיקה נוספת."
+          storage_unavailable: "לא ניתן היה לשמור את בקשת הבדיקה. יש לבדוק את תצורת המטמון המשותף."
+        statuses:
+          queued: "בתור"
+          accepted: "התקבלה בAPNs"
+          skipped: "דולגה: כבר לא עומדת בתנאים"
+          rejected: "נדחתה על ידי APNs; יש לבדוק את יומני ניפוי השגיאות של הPush"
+          unregistered: "רישום המכשיר כבר לא תקף"
+          retrying: "ניסיון חוזר אחרי תקלה זמנית"
+          failed: "נכשלה; יש לבדוק את יומני ניפוי השגיאות של הPush"
+          enqueue_failed: "ההוספה לתור נכשלה; יש לבדוק את Sidekiq"
+          expired: "פג תוקפה ללא תוצאה סופית"
+      push_notification:
+        title: "התראת בדיקה מSure"
+        body: "זו התראת Push לבדיקה עבור חשבון Sure שלך."
+      run_ai_checks:
+        queued: "בדיקות הAI נוספו לתור. הן ירוצו בתהליך worker, והתוצאות יופיעו למטה בסיומן, בדרך כלל תוך דקה."
+      optional_services:
+        title: שירותים אופציונליים
+        description: "אינטגרציות אופציונליות למפעיל המערכת. שירותים שלא הוגדרו מוצגים לידיעה בלבד. הבדיקות האלה בוחנות הגדרות בלבד: הן לא בודקות קישוריות, לא שולחות אירועי בדיקה ולא משנות את ההסכמה לאיסוף נתוני שימוש. הרחבת שירות מציגה את פרטי ההגדרה שלו."
+        missing_settings: "הגדרות חסרות: %{settings}"
+        statuses:
+          configured: מוגדר
+          not_configured: לא מוגדר
+          incomplete: תצורה חלקית
+          disabled: מושבת בתהליך הזה
+          not_checked: לא אומת
+        notes:
+          environment_disabled: "האינטגרציה שנטענה מושבתת בסביבת הRails הזו."
+          explicitly_disabled: "הניטור מושבת במפורש באמצעות SKYLIGHT_ENABLED."
+          self_hosted_checkout_disabled: "רכישת מנוי ופורטל החיוב והתשלומים מושבתים במצב אירוח עצמי. עדיין אפשר להגדיר webhooks של Stripe; מזהי המחירים לרכישה לא נדרשים כאן."
+          browser_analytics_disabled: "ניתוח נתוני השימוש בדפדפן מושבת בסביבה הזו. זה לא משבית את לקוח צד השרת, שמוגדר בנפרד."
+          shared_feedback_configured: "למשוב באירוח עצמי יש פרויקט נפרד שמגיע עם המערכת, והוא פעיל לפי התצורה שלו. לא נדרש POSTHOG_KEY של מפעיל המערכת. ביטול ההסכמה בדפדפן וזמינות הSDK לא נבדקים."
+          shared_feedback_disabled: "פרויקט המשוב הנפרד של אירוח עצמי מושבת לפי הגדרת המשוב או הסביבה. זה לא משבית את ניתוח נתוני השימוש שבבעלות מפעיל המערכת."
+          production_only: "לפי התצורה הנוכחית של האפליקציה, האינטגרציה הזו פועלת רק בסביבת ייצור."
+        services:
+          langfuse:
+            title: Langfuse
+            description: "מעקב (tracing) ודיווח הערכות אופציונליים לAI. הבדיקה הזו לא שולחת traces או בקשות הערכה."
+            guidance: "יש להגדיר יחד את LANGFUSE_PUBLIC_KEY ואת LANGFUSE_SECRET_KEY. אין חובה להגדיר את LANGFUSE_HOST. אחרי שינוי ההגדרות יש להפעיל מחדש את השירותים המושפעים."
+          sentry:
+            title: Sentry
+            description: "דיווח אופציונלי על שגיאות וביצועים. קוד האתחול הנוכחי מפעיל דיווח רק בסביבת ייצור."
+            guidance: "יש להגדיר את SENTRY_DSN ולהפעיל מחדש את השירותים המושפעים. הבדיקה בוחנת את תצורת הSDK שנטענה, בלי ללכוד שגיאה או לשלוח אירוע."
+          skylight:
+            title: Skylight
+            description: "ניטור אופציונלי של ביצועי האפליקציה. קיום התצורה לא מאשר שהסוכן (agent) פועל או מדווח."
+            guidance: "יש להגדיר את SKYLIGHT_AUTHENTICATION ולוודא שSkylight נטען בסביבת הRails הרצויה. הערך SKYLIGHT_ENABLED=false משבית את הניטור; הדגל לבדו לא טוען את הgem. אחרי שינויים יש להפעיל מחדש."
+          stripe:
+            title: Stripe
+            description: "חיוב מנויים וwebhooks של תשלומים (אופציונלי). הבדיקה הזו לא יוצרת לקוח Stripe, לא מאמתת פרטי גישה ולא שולחת בקשות תשלום."
+            guidance: "יש להגדיר יחד את STRIPE_SECRET_KEY ואת STRIPE_WEBHOOK_SECRET. רכישת מנוי במצב מנוהל דורשת גם את STRIPE_MONTHLY_PRICE_ID ואת STRIPE_ANNUAL_PRICE_ID."
+          posthog:
+            title: PostHog
+            description: "ניתוח נתוני שימוש אופציונלי בבעלות מפעיל המערכת, לפי התצורה שנטענה בעליית המערכת. \"מוגדר\" לא אומר שמשתמש כלשהו הסכים לאיסוף הנתונים."
+            guidance: "יש להגדיר את POSTHOG_KEY ולתת לPOSTHOG_HOST ערך לא ריק, או לא להגדיר את הhost כלל כדי להשתמש בברירת המחדל. ניתוח נתונים בדפדפן דורש סביבת ייצור, או את POSTHOG_DEVELOPMENT_ENABLED בסביבת פיתוח. POSTHOG_FEEDBACK_ENABLED שולט במשוב הנפרד של אירוח עצמי, ולא בניתוח הנתונים של מפעיל המערכת."
+          logtail:
+            title: Logtail
+            description: "העברה אופציונלית של יומני הייצור. כשהשירות לא מוגדר, האפליקציה ממשיכה לכתוב את היומנים לפלט הסטנדרטי."
+            guidance: "יש להגדיר יחד את LOGTAIL_API_KEY ואת LOGTAIL_INGESTING_HOST ולהפעיל מחדש את השירותים המושפעים. הבדיקה הזו לא כותבת רשומת יומן לבדיקה."
+      configuration:
+        description: "התצורה שגלויה לתהליך הweb הזה. הבדיקות האלה לא שולחות אימיילים, לא פונות לספקים ולא מעלות או מורידות קבצים. \"מוגדר\" פירושו שההגדרות קיימות, ולא שאומתו משלוח האימייל, הגישה לספק או הגישה לאחסון."
+        statuses:
+          configured: מוגדר
+          not_configured: לא מוגדר
+          incomplete: תצורה חלקית
+          disabled: מושבת
+          not_checked: לא אומת
+        settings_needed: הגדרות שצריך לבדוק
+        unknown_provider: נבחר ספק לא מוכר
+        provider_statuses:
+          configured: מוגדר
+          not_configured: חסר מפתח API
+          invalid: בחירה לא תקינה
+        configure_providers: פתיחת הגדרות האירוח העצמי
+        storage_backend: "האחסון שנבחר: %{backend}"
+        storage_backends:
+          local: דיסק מקומי
+          test: דיסק בדיקות
+          amazon: Amazon S3
+          cloudflare: Cloudflare R2
+          generic_s3: אחסון תואם S3
+          google: Google Cloud Storage
+          other: מערכת אחסון מותאמת אישית או לא מוכרת
+        checks:
+          smtp:
+            title: אימייל (SMTP)
+            statuses:
+              configured: "הגדרות הSMTP קיימות."
+              not_configured: "SMTP לא מוגדר. אי אפשר לשלוח דרכו איפוסי סיסמה, הזמנות ואימיילים אחרים של המערכת."
+              incomplete: "חלק מהגדרות האימייל חסרות או חלקיות. ייתכן שאימיילים של המערכת, או הקישורים שבהם, לא יעבדו."
+              disabled: "משלוח האימייל מושבת בתצורת הדואר הפעילה."
+              not_checked: "התהליך הזה משתמש בשיטת משלוח אחרת מSMTP, למשל תצוגה מקדימה בסביבת פיתוח. המשלוח בSMTP לא נבדק."
+            guidance: "אי אפשר להגדיר SMTP בממשק הניהול. יש להגדיר את משתני הסביבה של האימייל גם בשירות הweb וגם בשירות הworker, ואז להפעיל את שניהם מחדש. בשרת ממסר (relay) ללא אימות אפשר להשמיט גם את SMTP_USERNAME וגם את SMTP_PASSWORD."
+            issues:
+              address: SMTP_ADDRESS
+              port: SMTP_PORT (מספר בין 1 ל-65535)
+              sender: EMAIL_SENDER (יש להחליף את כתובת ברירת המחדל sender@sure.local)
+              app_domain: APP_DOMAIN (משמש בקישורים שבאימיילים)
+              authentication: SMTP_USERNAME וSMTP_PASSWORD (יש להגדיר את שניהם או אף אחד מהם)
+          securities:
+            title: מחירי שוק
+            statuses:
+              configured: "לכל ספקי מחירי השוק הפעילים יש תצורה."
+              not_configured: "לספקי מחירי השוק הפעילים חסרים מפתחות API. חיפוש אוטומטי של ניירות ערך ובדיקת מחירים לא זמינים דרכם."
+              incomplete: "לפחות באחד מספקי מחירי השוק הפעילים חסרה תצורה או שהבחירה בו לא תקינה. ייתכן שניירות ערך שמשויכים אליו לא יקבלו עדכוני מחיר."
+              disabled: "אין ספק מחירי שוק פעיל. חיפוש אוטומטי של ניירות ערך ובדיקת מחירים לא זמינים."
+            guidance: "יש לבחור ספקים ולהוסיף את מפתחות הAPI הנדרשים בהגדרות האירוח העצמי, או להגדיר אותם בסביבת הפריסה. ערכים ממשתני הסביבה גוברים. ספקים ציבוריים לא דורשים מפתח API."
+          exchange_rates:
+            title: שערי חליפין
+            statuses:
+              configured: "לספק שערי החליפין שנבחר יש תצורה."
+              not_configured: "לא מוגדר ספק שערי חליפין שאפשר להשתמש בו. כשחסר שער שמור, ייתכן שהמרת מטבע אוטומטית לא תהיה זמינה."
+            guidance: "יש לבחור ספק שערי חליפין ולהוסיף את מפתח הAPI שלו, אם נדרש, בהגדרות האירוח העצמי, או להגדיר אותו בסביבת הפריסה. הערך של EXCHANGE_RATE_PROVIDER ומשתני הסביבה של מפתחות הAPI של הספקים גוברים."
+            issues:
+              invalid_provider: "ספק שערי החליפין שנבחר לא מוכר. בדיקות שער אוטומטיות ייכשלו עד שייבחר ספק נתמך."
+          storage:
+            title: העלאת קבצים ואחסון
+            statuses:
+              configured: "הגדרות האחסון קיימות; דיסק מקומי לא דורש פרטי גישה לענן."
+              not_configured: "למערכת האחסון שנבחרה אין תצורה מתאימה. ייתכן שהעלאת קבצים לא תהיה זמינה."
+              incomplete: "הגדרות אחסון נדרשות חסרות או חלקיות. ייתכן שהעלאה או שליפה של קבצים לא יעבדו."
+              not_checked: "מערכת האחסון הזו מאתרת פרטי גישה ממקור חיצוני או משתמשת בתצורה מותאמת אישית. אי אפשר לקבוע לפי ההגדרות האלה בלבד אם יש אליה גישה."
+            guidance: "יש לבדוק את ACTIVE_STORAGE_SERVICE ואת הגדרות הפריסה של מערכת האחסון שנבחרה. דיסק מקומי דורש אחסון קבוע שמשותף לשירותי הweb והworker. החלפת מערכת אחסון לא מעבירה קבצים קיימים; את ההעברה צריך לתכנן בנפרד."
+            issues:
+              root: תיקיית השורש של האחסון המקומי
+              bucket: דלי האחסון (bucket)
+              region: אזור האחסון
+              credentials: הAccess Key והSecret Key של האחסון (יש להגדיר את שניהם, או להסתמך על איתור חיצוני של פרטי הגישה)
+              endpoint: נקודת הקצה של האחסון (ובR2 גם CLOUDFLARE_ACCOUNT_ID)
+      show:
+        title: תקינות המערכת
+        tabs:
+          hosted_usage: "שימוש"
+          background_jobs: "משימות"
+          ai: "AI"
+          configuration: "תצורה"
+        alert:
+          title: משימות הרקע לא רצות
+        status_section_title: סטטוס Sidekiq
+        status_section_description: המצב הנוכחי של תהליך הרקע שמבצע סנכרונים וחישובי יתרות ושווי נקי.
+        counters_section_title: מוני משימות
+        counters_section_description: מונים מצטברים של Sidekiq בכל התורים.
+        queues_section_title: תורים
+        queues_section_description: אורך כל תור וגיל המשימה הוותיקה ביותר בו. ההשהיה היא מספר השניות שהמשימה הוותיקה ביותר ממתינה.
+        labels:
+          status: סטטוס
+          processes: תהליכי worker
+          last_heartbeat: אות החיים האחרון
+          max_queue_latency: גיל המשימה הוותיקה ביותר
+          enqueued: בתור
+          retries: ניסיונות חוזרים
+          failed: נכשלו
+          processed_total: סה״כ עובדו
+          undelivered_ai_runs: הרצות AI שממתינות למסירה חוזרת
+          queue: תור
+          size: גודל
+          latency: השהיה
+        values:
+          healthy: תקין
+          unhealthy: לא תקין
+          time_ago: "לפני %{time_ago}"
+          never: מעולם לא
+          seconds: "%{seconds} שנ׳"
+          no_queues: "אין תורים רשומים. ייתכן שהworker לא פועל."
+        ai:
+          run_checks: הרצת הבדיקות מחדש
+          last_checked_in_worker: "הבדיקות רצו לאחרונה בworker לפני %{time_ago}."
+          run_checks_help: "הרצת הבדיקות מאמתת שהשירותים פעילים. הן רצות בworker, באותה דרך שבה רצות משימות הAI."
+          loading_results: "תוצאות הבדיקה האחרונות בטעינה…"
+          checked_ago: "נבדק לפני %{time_ago}"
+          worker_unhealthy_warning: "ייתכן שבדיקות הAI לא ירוצו כרגע. נראה שתהליך הרקע מושבת או עמוס. כדאי לוודא שהworker של Sidekiq פועל."
+          alerts:
+            custom_openai:
+              title: בדיקת מאגר הווקטורים המתארח נכשלה בנקודת הקצה המותאמת הזו
+              message: "נקודת הקצה שהוגדרה לא עברה את בדיקת הזמינות של \u200E/v1/vector_stores. רוב נקודות הקצה המקומיות והתואמות לOpenAI לא מממשות את הAPI הזה. ייתכן שהצ׳אט ועיבוד הPDF עדיין יעבדו; בתצורה מקומית רגילה משתמשים בpgvector עם נקודת קצה נפרדת לembeddings. הכשל נרשם ב\"הגדרות ← יומני ניפוי שגיאות\" ובRails.logger."
+            function_calling_unsupported:
+              title: המודל לא תומך בקריאה לפונקציות
+              message: נקודת הקצה טיפלה בבקשת צ׳אט רגילה, אבל דחתה את אותה בקשה כשנוסף לה הפרמטר tools. עוזר הAI קורא חשבונות, תנועות ואחזקות באמצעות קריאה לפונקציות, ולכן הצ׳אט ימשיך להיכשל (לרוב עם שגיאת 404 שלא מסבירה דבר) עד שיוגדר מודל שתומך בכלים. כדאי לבחור מודל שהספק שלו מתעד תמיכה בקריאה לפונקציות. הכשל נרשם ב"הגדרות ← יומני ניפוי שגיאות" ובRails.logger.
+            function_calling_not_used:
+              title: המודל ענה בלי לקרוא לכלי שהתבקש להפעיל
+              message: נקודת הקצה קיבלה את הפרמטר tools, אבל המודל ענה בטקסט במקום לקרוא לכלי בדיקת התקינות. בלי קריאות לכלים עוזר הAI לא יכול לקרוא נתונים פיננסיים, ולכן הצ׳אט עלול לא להחזיר דבר או להמציא מספרים. עדיף מודל שהספק שלו מתעד תמיכה בקריאה לפונקציות.
+            llm_probe_failed:
+              title: בדיקת הLLM החיה נכשלה
+              message: Sure לא הצליחה לאמת גם את נקודת הקצה וגם את המודל שהוגדרו. הכשל נרשם ב"הגדרות ← יומני ניפוי שגיאות" ובRails.logger.
+            llm_model_not_available:
+              title: מודל הAI שהוגדר לא זמין
+              message: נקודת הקצה ענתה, אבל המודל שהוגדר לא מופיע ברשימה שלה או לא זמין דרכה. יש לבחור מודל פעיל אצל הספק שנבחר ולהריץ את הבדיקות מחדש. עבור Gemini דרך שכבת תרגום תואמת OpenAI, יש להשתמש במודל שנתמך כיום, למשל gemini-3.8-flash.
+            pdf_text_extraction_failed:
+              title: בדיקת חילוץ הטקסט מPDF מלאכותי נכשלה
+              message: Sure לא הצליחה להשלים את מסלול הטקסט, שבו הטקסט המוטמע בPDF מחולץ מקומית ונשלח למודל שהוגדר. לא נשלחו נתוני לקוחות. הכשל נרשם ב"הגדרות ← יומני ניפוי שגיאות" ובRails.logger.
+            pdf_vision_processing_failed:
+              title: בדיקת עיבוד הPDF המלאכותי כתמונה/native נכשלה
+              message: Sure לא הצליחה להשלים דרך המודל שהוגדר את מסלול הPDF שמעבד את הקובץ כתמונה או כמסמך מקורי (native). לא נשלחו נתוני לקוחות. הכשל נרשם ב"הגדרות ← יומני ניפוי שגיאות" ובRails.logger.
+            vector_probe_failed:
+              title: הבדיקה החיה של חיפוש המסמכים נכשלה
+              message: Sure לא הצליחה לאמת את מאגר הווקטורים שנבחר ואת כל שירותי הembeddings הנדרשים. הכשל נרשם ב"הגדרות ← יומני ניפוי שגיאות" ובRails.logger.
+            pgvector_extension_not_enabled:
+              title: ההרחבה vector של PostgreSQL לא מופעלת
+              message: נבחר המתאם pgvector, אבל ההרחבה vector לא הופעלה בPostgreSQL עבור מסד הנתונים הזה. יש להשתמש בimage של PostgreSQL שכולל את pgvector, להפעיל את ההרחבה כבעלים של מסד הנתונים או כsuperuser, ולהריץ מחדש את הmigrations עם VECTOR_STORE_PROVIDER=pgvector.
+            pgvector_table_not_found:
+              title: הטבלה vector_store_chunks חסרה
+              message: ההרחבה pgvector מופעלת, אבל טבלת המקטעים (chunks) לא נמצאה. יש לבדוק את סטטוס הmigrations, ואז להריץ מחדש את הmigration של מאגר הווקטורים עם VECTOR_STORE_PROVIDER=pgvector כדי שSure תוכל ליצור את vector_store_chunks.
+            pgvector_probe_failed:
+              title: בדיקת האחסון של pgvector נכשלה
+              message: Sure לא הצליחה לתשאל את טבלת המקטעים של pgvector. יש לבדוק את ההרשאות בPostgreSQL, את ההרחבה vector ואת הmigration של vector_store_chunks. הכשל נרשם ב"הגדרות ← יומני ניפוי שגיאות" ובRails.logger.
+            embedding_dimensions_mismatch:
+              title: ממדי הembedding לא תואמים
+              message: נקודת הקצה של הembeddings החזירה וקטור שאורכו לא תואם לEMBEDDING_DIMENSIONS. יש להגדיר את EMBEDDING_MODEL ואת EMBEDDING_DIMENSIONS לפי גודל הווקטור המתועד של המודל, להפעיל מחדש את Sure כדי שהסביבה תישמר, ואז לשנות או ליצור מחדש את עמודת/טבלת הembedding של pgvector, ולחשב מחדש את הembeddings של המסמכים אם הנתונים הקיימים נוצרו בגודל אחר.
+            embedding_probe_timeout:
+              title: הבדיקה החיה של הembeddings חרגה מזמן ההמתנה
+              message: נקודת הקצה של הembeddings לא ענתה לפני תום AI_HEALTH_PROBE_TIMEOUT. אם הספק איטי, יש להגדיל את זמן ההמתנה של בדיקת התקינות, ואז להפעיל מחדש את Sure כדי שהסביבה תישמר בכל תהליך. אם גם קריאות רגילות של צ׳אט הAI חורגות מזמן ההמתנה, יש להגדיל בנפרד את OPENAI_REQUEST_TIMEOUT.
+            embedding_probe_failed:
+              title: הבדיקה החיה של הembeddings נכשלה
+              message: Sure לא הצליחה ליצור embedding קצר לבדיקה דרך נקודת הקצה והמודל שהוגדרו. יש לבדוק את EMBEDDING_URI_BASE, את EMBEDDING_MODEL, את EMBEDDING_ACCESS_TOKEN ואת היומנים של ספק הembeddings. הכשל נרשם ב"הגדרות ← יומני ניפוי שגיאות" ובRails.logger.
+            qdrant:
+              title: התמיכה בQdrant עדיין לא מומשה
+              message: קיים שלד למתאם Qdrant, אבל פעולות העלאה וחיפוש של מסמכים נכשלות כרגע. לחיפוש מסמכים יש לבחור בOpenAI או בpgvector.
+            missing_vector_store:
+              title: לא מוגדר מאגר וקטורים
+              message: אי אפשר לאנדקס את המסמכים שהועלו או לחפש בהם עד שיוגדרו מתאם למאגר וקטורים והדרישות שלו.
+            unavailable_vector_store:
+              title: מאגר הווקטורים שנבחר לא זמין
+              message: יש לבדוק את דרישות המתאם שלמטה. עבור pgvector, מסד הנתונים צריך לספק את ההרחבה vector או טבלת vector_store_chunks קיימת.
+          llm:
+            title: LLM ועיבוד PDF
+            description: הבדיקות החיות מאמתות את המודל שהוגדר, מבקשות ממנו קריאה פשוטה אחת לפונקציה כפי שהעוזר עושה, ואז בודקות בנפרד חילוץ טקסט ועיבוד כתמונה/native בעזרת PDF מלאכותי בן עמוד אחד ללא נתוני לקוחות. ערכי פרטי הגישה לא מוצגים לעולם.
+          vector_store:
+            title: מאגר וקטורים וחיפוש מסמכים
+            description: הבדיקה החיה מתשאלת את הAPI של מאגר הווקטורים המתארח, או בודקת את הטבלה של pgvector ויוצרת embedding קצר אחד בלי לשמור אותו.
+          labels:
+            selected_provider: הספק שנבחר
+            effective_provider: הספק בפועל
+            model: מודל
+            endpoint: נקודת קצה
+            function_calling: קריאה לפונקציות (tools)
+            pdf_text_extraction: מסלול חילוץ טקסט מPDF
+            pdf_vision_processing: מסלול PDF כתמונה/native
+            llm_request_timeout: זמן המתנה לבקשת LLM
+            probe_request_timeout: זמן המתנה לבדיקת תקינות
+            probe_cache_ttl: משך שמירת התוצאות
+            openai_credentials: פרטי גישה לOpenAI
+            openai_compatible_credentials: פרטי גישה לAPI תואם OpenAI
+            anthropic_credentials: פרטי גישה לAnthropic
+            adapter: מתאם
+            adapter_available: המתאם זמין
+            pgvector_extension: ההרחבה vector של PostgreSQL
+            pgvector_table: טבלת מקטעי הווקטורים
+            embedding_model: מודל embedding
+            embedding_endpoint: נקודת קצה לembeddings
+            embedding_dimensions: ממדי embedding
+            function_calling_failure_reason: סיבת הכשל בקריאה לפונקציות
+            pdf_text_extraction_failure_reason: סיבת הכשל בחילוץ הטקסט
+            pdf_vision_processing_failure_reason: סיבת הכשל בעיבוד כתמונה/native
+            storage_probe: בדיקת האחסון של pgvector
+            embedding_probe: בדיקת נקודת הקצה לembeddings
+            failure_reason: סיבת הכשל
+          providers:
+            openai: OpenAI
+            openai_compatible: תואם OpenAI
+            anthropic: Anthropic
+            ollama: Ollama
+            openrouter: OpenRouter
+            together: Together
+            kilo: Kilo
+            cloudflare: Cloudflare
+            custom_openai_compatible: נקודת קצה מותאמת אישית
+          adapters:
+            openai: מאגר וקטורים מתארח של OpenAI
+            pgvector: pgvector
+            qdrant: Qdrant
+          values:
+            configured: מוגדר
+            not_configured: לא מוגדר
+            fallback: "(ספק חלופי)"
+            not_set: לא נקבע
+            "yes": "כן"
+            "no": "לא"
+            enabled: מופעלת
+            available_not_enabled: זמינה, לא מופעלת
+            not_available: לא זמינה
+            available: זמינה
+            not_found: לא נמצאה
+          function_calling_statuses:
+            supported: קריאה חיה לכלי הצליחה
+            unsupported: לא נתמך על ידי הספק/המודל בפועל
+            not_used: הכלים התקבלו, אבל המודל לא קרא לאף אחד מהם
+            failing: הבדיקה החיה נכשלה
+            not_checked: לא נבדק
+            unavailable: לא זמין עד שיוגדר ספק LLM
+          pdf_statuses:
+            supported: בדיקת הPDF המלאכותי עברה
+            failing: בדיקת הPDF המלאכותי נכשלה
+            unsupported: מושבת או לא נתמך על ידי הספק/המודל בפועל
+            not_checked: לא נבדק
+            unavailable: לא זמין עד שיוגדר ספק LLM
+          probe_statuses:
+            passing: הבדיקה החיה עברה
+            failing: הבדיקה החיה נכשלה
+            not_checked: לא נבדק
+            not_configured: לא מוגדר
+          vector_statuses:
+            passing: הבדיקות החיות עברו
+            failing: הבדיקה החיה נכשלה
+            not_checked: לא נבדק
+            not_configured: לא מוגדר
+            scaffolded: שלד בלבד
+            missing: לא מוגדר
+          failure_codes:
+            model_not_available: הספק לא החזיר את המודל שהוגדר
+            no_tool_call: המודל ענה בלי לקרוא לכלי בדיקת התקינות
+            tools_refused: השירות טיפל באותה בקשה בלי כלים ודחה אותה כשנוספו
+            images_refused: המודל לא מקבל תמונות. קובצי PDF עם שכבת טקסט עדיין מיובאים.
+            invalid_response: השירות החזיר תגובה לא צפויה
+            dimensions_mismatch: ממדי וקטור הembedding לא תואמים לממדים שהוגדרו
+            extension_not_enabled: ההרחבה vector של PostgreSQL לא מופעלת
+            table_not_found: הטבלה vector_store_chunks לא נמצאה
+            missing_binary: כלי הרינדור pdftoppm (poppler-utils) לא זמין בקונטיינר הזה
+            render_failed: הכלי pdftoppm (poppler-utils) לא הצליח לרנדר את עמוד הבדיקה בקונטיינר הזה. יש לבדוק את מגבלת הזיכרון ואת היומנים של הworker.
+            timeout: השירות לא הגיב לפני תום זמן ההמתנה של הבדיקה
+            no_credit: השירות דחה את הבקשה כי היתרה של המפתח נוצלה
+            unauthorized: השירות דחה את מפתח הAPI
+            unreachable: לא ניתן היה להגיע לשירות
+            request_failed: הבקשה לשירות נכשלה
+            unsupported_provider: הספק לא תומך בבדיקה הזו
+          worker:
+            ran_by_title: הworker שהריץ את הבדיקות
+            ran_by_description: הבדיקות שלמעלה רצות בתהליך worker של Sidekiq, שבו רצות גם משימות הAI -- תשובות העוזר, עיבוד PDF, embeddings, סיווג אוטומטי וזיהוי בתי עסק. כל הרצה מתעדת איזה תהליך ביצע אותה, והאם התהליך הזה קיבל את אותה תצורה כמו תהליך הweb הזה.
+            run_coverage_notice: כל הרצה בודקת תהליך worker אחד בלבד -- זה שמושך אותה מהתור. כשיש יותר מעותק אחד של הworker, תוצאה תקינה לא מאשרת שכל התהליכים תקינים; הרצה נוספת של הבדיקות תדגום תהליך נוסף.
+            empty:
+              title: עדיין לא התקבל דיווח מאף worker
+              run_description: לחיצה על "הרצת הבדיקות מחדש" מוסיפה את הבדיקות לתור. התוצאה תופיע כאן אחרי שתהליך worker יריץ אותן.
+            labels:
+              process: תהליך worker
+              checked_at: נבדק
+              configuration: תצורה
+            configuration_statuses:
+              match: תואם לweb
+              mismatch: שונה מהweb
+            statuses:
+              passing: תקין
+              failing: נכשל
+              stale: לא עדכני
+            settings_origin:
+              title: אילו הגדרות דורשות הפעלה מחדש?
+              database_backed: "הגדרות של ספק, מודל ומפתח API שמשנים ב\"הגדרות ← אירוח עצמי\" נשמרות במסד הנתונים. בכל כתיבה rails-settings-cached מבטל את תוקף המטמון המשותף, כך שגם הweb וגם הworker מקבלים את הערך החדש בבקשה הבאה או במשימה הבאה בתור -- בלי הפעלה מחדש."
+              env_backed: "תצורת הembeddings, וכל ערך שמוגדר רק במשתנה סביבה, נקבעים כשכל קונטיינר עולה. Rails לא יכול לשנות את הסביבה של קונטיינר אחר, ולכן כדי לשנות אותם צריך להפעיל מחדש או ליצור מחדש גם את שירות הweb וגם את שירות הworker -- וכלי פריסה שמפעיל מחדש רק אחד מהם (פריסה חלקית, או עדכון Secret בלי להפעיל מחדש את הpod) לא יקלוט את השינוי."
+          local_setup:
+            title: תצורה מקומית מומלצת
+            description: מריצים את הLLM דרך נקודת קצה מקומית תואמת OpenAI, שומרים את וקטורי המסמכים בpgvector ומפנים את הגדרות הembedding לנקודת קצה של embeddings תואמת OpenAI. הimage של PostgreSQL חייב לכלול את ההרחבה vector, וממדי הembedding חייבים להתאים למודל שנבחר.

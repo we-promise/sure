@@ -1,0 +1,28 @@
+he:
+  users:
+    destroy:
+      success: "החשבון שלך נמחק."
+    update:
+      email_change_failed: "שינוי כתובת האימייל נכשל."
+      email_change_initiated: "הוראות לאישור נשלחות לכתובת האימייל החדשה. נא לבדוק את תיבת הדואר."
+      success: "הפרופיל שלך עודכן."
+    resend_confirmation_email:
+      success: "הודעת אישור חדשה נמצאת בתור לשליחה."
+      no_pending_change: "אין כרגע שינוי אימייל שממתין לאישור!"
+    reset:
+      success: "החשבון שלך אופס. הנתונים יימחקו ברקע בעוד זמן מה."
+      unauthorized: "אין לך הרשאה לבצע את הפעולה הזו"
+    reset_with_sample_data:
+      success: "החשבון שלך אופס, ונתוני הדוגמה בהכנה. נתוני ההדגמה יופיעו בקרוב."
+    roles:
+      admin: "מנהל"
+      member: "חבר"
+      super_admin: "מנהל על"
+    user_menu:
+      aria_label: "פתיחת תפריט החשבון"
+      version: "גרסה"
+      settings: "הגדרות"
+      changelog: "יומן שינויים"
+      feedback: "משוב"
+      contact: "יצירת קשר"
+      log_out: "יציאה"

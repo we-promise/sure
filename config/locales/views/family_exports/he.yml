@@ -1,0 +1,48 @@
+---
+he:
+  family_exports:
+    access_denied: "הגישה נדחתה"
+    create:
+      success: "הייצוא התחיל. אפשר יהיה להוריד אותו בקרוב."
+    delete_confirmation: "למחוק את הייצוא הזה? אי אפשר לבטל את הפעולה."
+    delete_failed_confirmation: "למחוק את הייצוא שנכשל?"
+    cancel:
+      cancelled: "הייצוא סומן כנכשל. אפשר ליצור ייצוא חדש מיד."
+      not_cancellable: "אי אפשר לסמן את הייצוא הזה כנכשל כרגע. ייתכן שהמשימה שלו עדיין רצה. אפשר לנסות שוב אחרי שעה ללא פעילות."
+    destroy:
+      success: "הייצוא נמחק"
+    export_not_ready: "הייצוא עדיין לא מוכן להורדה"
+    exporting: "מתבצע ייצוא..."
+    new:
+      dialog_title: "ייצוא הנתונים שלך"
+      dialog_subtitle: "הורדת כל הנתונים הפיננסיים שלך"
+      whats_included: "מה כלול:"
+      accounts_and_balances: "כל החשבונות והיתרות"
+      transaction_history: "היסטוריית התנועות"
+      investment_trades: "פעולות מסחר בהשקעות"
+      categories_tags_rules: "קטגוריות, תגיות וכללים"
+      note_label: "הערה"
+      note_description: "הייצוא כולל את כל הנתונים שלך, אבל רק חלק מהם אפשר לייבא בחזרה באמצעות ייבוא CSV. אנחנו תומכים בייבוא של חשבונות, תנועות (כולל קטגוריה ותגיות) ופעולות מסחר. שאר נתוני החשבונות אינם ניתנים לייבוא ונועדו לתיעוד אישי בלבד."
+      cancel: "ביטול"
+      export_data: "ייצוא הנתונים"
+    index:
+      title: "ייצוא נתונים"
+      new: "ייצוא חדש"
+    table:
+      title: "קובצי ייצוא"
+      header:
+        date: "תאריך"
+        filename: "שם הקובץ"
+        status: "סטטוס"
+        actions: "פעולות"
+      row:
+        status:
+          in_progress: "בתהליך"
+          complete: "הושלם"
+          failed: "נכשל"
+        actions:
+          delete: "מחיקה"
+          download: "הורדה"
+          mark_failed: "סימון כנכשל"
+          confirm_mark_failed: "הייצוא הזה לא פעיל כבר זמן מה, וכנראה שמשימת הרקע שלו נקטעה. לסמן אותו כנכשל? אפשר ליצור ייצוא חדש מיד."
+      empty: "עדיין אין קובצי ייצוא."

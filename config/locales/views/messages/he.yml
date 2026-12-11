@@ -1,0 +1,9 @@
+---
+he:
+  messages:
+    create:
+      chat_not_found: הצ׳אט הזה כבר לא זמין.
+    chat_form:
+      placeholder: "אפשר לשאול כל דבר..."
+      disclaimer: "תשובות הAI נועדו למידע בלבד ואינן ייעוץ פיננסי!"
+      coming_soon: בקרוב

@@ -1,0 +1,51 @@
+---
+he:
+  mfa:
+    demo_family_restricted: אי אפשר להפעיל אימות דו שלבי בחשבון ההדגמה המשותף, כדי שהגישה להדגמה תישאר זמינה לכולם.
+    local_password_required: אימות דו שלבי מחייב סיסמה מקומית. הסיסמה שלך מנוהלת דרך ספק הזהויות.
+    backup_codes:
+      backup_codes_description: אפשר להשתמש בכל קוד פעם אחת בלבד. חשוב לשמור את הקודים במקום בטוח ומאובטח.
+      backup_codes_title: קודי הגיבוי שלך
+      continue: המשך להגדרות האבטחה
+      description: יש לשמור את קודי הגיבוי במקום בטוח. יהיה בהם צורך אם תאבד הגישה לאפליקציית האימות
+      page_title: קודי גיבוי
+      title: שמירת קודי הגיבוי
+    create:
+      code_already_used: הקוד הזה כבר נוצל. נא להזין את הקוד הבא מאפליקציית האימות.
+      invalid_code: קוד האימות שגוי. נא לנסות שוב.
+      setup_failed: משהו השתבש בהפעלת האימות הדו שלבי. נא לנסות שוב.
+      invalid_password: הסיסמה שגויה. נא לנסות שוב.
+    disable:
+      failure: משהו השתבש בכיבוי האימות הדו שלבי. נא לנסות שוב.
+      invalid_password: הסיסמה שגויה. נא לנסות שוב.
+      success: האימות הדו שלבי כובה
+    new:
+      code_label: קוד אימות
+      code_placeholder: יש להזין קוד בן 6 ספרות
+      description: הגדרת אימות דו שלבי מחזקת את אבטחת החשבון
+      page_title: הגדרת אימות דו שלבי
+      password_label: אישור באמצעות הסיסמה שלך
+      password_placeholder: יש להזין סיסמה
+      scan_description: יש לסרוק את קוד הQR באמצעות אפליקציית אימות כמו Google Authenticator או 1Password
+      scan_title: 1. סריקת קוד QR
+      secret_description: אם אי אפשר לסרוק את קוד הQR, אפשר להזין ידנית באפליקציית האימות את המפתח הסודי הזה
+      secret_title: קוד להזנה ידנית
+      title: הגדרת אימות דו שלבי
+      verify_button: אימות והפעלה
+      verify_description: יש להזין את הקוד בן 6 הספרות מאפליקציית האימות
+      verify_title: 2. הזנת קוד האימות
+    verify:
+      description: כדי להמשיך, יש להזין את הקוד מאפליקציית האימות
+      or: או
+      page_title: אימות דו שלבי
+      title: אימות דו שלבי
+      verify_button: אימות
+      verifying: מתבצע אימות...
+      webauthn_button: שימוש במפתח גישה או במפתח אבטחה
+      webauthn_unsupported: הדפדפן הזה לא תומך במפתחות גישה או במפתחות אבטחה.
+    verify_code:
+      invalid_code: קוד האימות שגוי. נא לנסות שוב.
+    verify_webauthn:
+      invalid_credential: לא ניתן היה לאמת את מפתח הגישה או את מפתח האבטחה. נא לנסות שוב.
+    webauthn_options:
+      unavailable: אין בחשבון הזה מפתחות גישה או מפתחות אבטחה זמינים.

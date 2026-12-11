@@ -1,0 +1,25 @@
+---
+he:
+  impersonation_sessions:
+    approve:
+      success: הבקשה אושרה
+    complete:
+      success: הסשן הסתיים
+    create:
+      success: הבקשה נשלחה למשתמש וממתינה לאישור.
+    join:
+      success: הצטרפת לסשן
+    leave:
+      success: יצאת מהסשן
+    reject:
+      success: הבקשה נדחתה
+    super_admin_bar:
+      super_admin: מנהל על
+      jobs: משימות
+      impersonating: התחזות למשתמש
+      leave: יציאה
+      terminate: סיום
+      join_a_session: הצטרפות לסשן
+      join: הצטרפות
+      uuid_placeholder: UUID
+      request_impersonation: בקשת התחזות

@@ -1,0 +1,44 @@
+---
+he:
+  settings:
+    llm_usages:
+      show:
+        page_title: "שימוש ועלויות LLM"
+        subtitle: "מעקב אחר השימוש בAI והעלויות המשוערות"
+        start_date: "תאריך התחלה"
+        end_date: "תאריך סיום"
+        filter: "סינון"
+        total_calls: "סה״כ קריאות"
+        requests_in_calls:
+          one: "בקשה אחת, כולל ניסיונות חוזרים"
+          other: "%{count} בקשות, כולל ניסיונות חוזרים"
+        total_tokens: "סה״כ טוקנים"
+        prompt: "קלט"
+        completion: "פלט"
+        total_cost: "עלות כוללת"
+        avg_cost_per_call: "עלות ממוצעת לקריאה"
+        based_on_calls: "לפי %{with_cost} מתוך %{total} קריאות שיש להן נתוני עלות"
+        cost_by_operation: "עלות לפי פעולה"
+        cost_by_model: "עלות לפי מודל"
+        recent_usage: "פעילות אחרונה"
+        recent_usage_scope: "כל קריאה מציגה את כל הבקשות שלה, גם כאלה שמחוץ לתאריכים שנבחרו, ולכן הסכום שלה עשוי להיות שונה מהסכומים למעלה, שסופרים רק בקשות בטווח."
+        col_date: "תאריך"
+        col_operation: "פעולה"
+        col_model: "מודל"
+        col_tokens: "טוקנים"
+        col_cost: "עלות"
+        failed: "נכשלה"
+        cancelled: "בוטלה"
+        no_usage_data: "לא נמצאו נתוני שימוש בתקופה שנבחרה"
+        cost_estimates_title: "על הערכות העלות"
+        cost_estimates_description: "העלויות הן הערכה לפי המחירונים שפרסמו הספקים, שנבדקו לאחרונה בתאריך %{date}. העלויות בפועל עשויות להיות שונות. המחיר נקוב לכל מיליון טוקנים ומשתנה בין מודלים. במודלים מותאמים אישית או באירוח עצמי יוצג \"N/A\", והם לא נכללים בסך העלויות."
+      requests:
+        summary:
+          one: "בקשה אחת"
+          other: "%{count} בקשות"
+        request: "בקשה %{number}"
+        tokens: "%{prompt}/%{completion} טוקנים"
+        status:
+          succeeded: "הצליחה"
+          failed: "נכשלה"
+          cancelled: "בוטלה"

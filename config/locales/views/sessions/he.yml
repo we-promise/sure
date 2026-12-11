@@ -1,0 +1,39 @@
+---
+he:
+  sessions:
+    create:
+      invalid_credentials: האימייל או הסיסמה שגויים.
+      local_login_disabled: כניסה עם סיסמה מקומית מושבתת. יש להשתמש בכניסה יחידה (SSO).
+      account_deactivated: החשבון הזה הושבת. נא לפנות למנהל המערכת.
+    destroy:
+      logout_successful: יצאת מהחשבון בהצלחה.
+    post_logout:
+      logout_successful: יצאת מהחשבון בהצלחה.
+    openid_connect:
+      account_linked: "החשבון חובר בהצלחה ל%{provider}"
+      failed: האימות באמצעות OpenID Connect נכשל.
+      legacy_issuer_relink_required: צריך לאמת מחדש את חיבור הOIDC הישן הזה. כדי לחבר אותו שוב, יש להזין את הסיסמה שלך בSure; אם אין לך סיסמה מקומית, יש לפנות למנהל המערכת.
+    failure:
+      failed: האימות נכשל.
+      sso_provider_unavailable: "ספק הSSO אינו זמין כרגע. אפשר לנסות שוב מאוחר יותר או לפנות למנהל המערכת."
+      sso_invalid_response: "התקבלה תשובה לא תקינה מספק הSSO. נא לנסות שוב."
+      sso_failed: "האימות בכניסה יחידה (SSO) נכשל. נא לנסות שוב."
+    mobile_sso_start:
+      redirecting_html: "מעבירים אותך למסך הכניסה... אם המעבר לא קורה אוטומטית, <a href=\"%{url}\">אפשר ללחוץ כאן</a>."
+    new:
+      email: כתובת אימייל
+      email_placeholder: you@example.com
+      forgot_password: שכחת את הסיסמה?
+      password: סיסמה
+      submit: כניסה
+      title: Sure
+      password_placeholder: יש להזין סיסמה
+      openid_connect: כניסה עם OpenID Connect
+      oidc: כניסה עם OpenID Connect
+      google_auth_connect: כניסה עם Google
+      local_login_admin_only: כניסה מקומית מוגבלת למנהלים בלבד.
+      passkey_button: כניסה עם מפתח גישה
+      passkey_unsupported: הדפדפן הזה לא תומך במפתחות גישה.
+      no_auth_methods_enabled: אין כרגע שיטות אימות פעילות. נא לפנות למנהל המערכת.
+      demo_banner_title: "מצב הדגמה פעיל"
+      demo_banner_message: "זוהי סביבת הדגמה. פרטי הכניסה מולאו מראש לנוחותך. נא לא להזין מידע אמיתי או רגיש."

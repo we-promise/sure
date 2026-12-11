@@ -1,0 +1,43 @@
+---
+he:
+  oidc_accounts:
+    link:
+      no_pending_oidc: לא נמצא אימות OIDC ממתין
+      title_link: חיבור חשבון OIDC
+      title_create: יצירת חשבון
+      verify_heading: אימות זהות
+      verify_description_html: "כדי לחבר את חשבון %{provider} שלך%{email_suffix}, יש לאמת את זהותך באמצעות הזנת הסיסמה."
+      email_suffix_html: " (<strong>%{email}</strong>)"
+      email_label: אימייל
+      email_placeholder: כתובת האימייל שלך
+      password_label: סיסמה
+      password_placeholder: הסיסמה שלך
+      verify_hint: כך אפשר לוודא שרק לך יש אפשרות לחבר חשבונות חיצוניים לפרופיל שלך.
+      submit_link: חיבור החשבון
+      create_heading: יצירת חשבון חדש
+      create_description_html: "לא נמצא חשבון עם כתובת האימייל <strong>%{email}</strong>. אפשר ללחוץ למטה כדי ליצור חשבון חדש באמצעות הזהות שלך ב%{provider}."
+      info_email: "אימייל:"
+      info_name: "שם:"
+      submit_create: יצירת חשבון
+      submit_accept_invitation: קבלת ההזמנה
+      account_creation_disabled: יצירת חשבונות חדשים באמצעות כניסה יחידה (SSO) מושבתת. כדי ליצור חשבון, יש לפנות למנהל המערכת.
+      cancel: ביטול
+    create_link:
+      no_pending_oidc: לא נמצא אימות OIDC ממתין
+    new_user:
+      no_pending_oidc: לא נמצא אימות OIDC ממתין
+      title: השלמת פרטי החשבון
+      heading: יצירת החשבון שלך
+      description: כדי להשלים את יצירת החשבון באמצעות הזהות שלך ב%{provider}, יש לאשר את הפרטים.
+      email_label: אימייל (מספק הSSO)
+      first_name_label: שם פרטי
+      first_name_placeholder: השם הפרטי שלך
+      last_name_label: שם משפחה
+      last_name_placeholder: שם המשפחה שלך
+      submit: יצירת חשבון
+      cancel: ביטול
+    create_user:
+      no_pending_oidc: לא נמצא אימות OIDC ממתין
+      account_creation_disabled: יצירת חשבונות באמצעות SSO מושבתת. יש לפנות למנהל המערכת.
+      account_created: "ברוכים הבאים! החשבון שלך נוצר."
+      duplicate_account: כבר קיים חשבון או זהות כניסה עם הפרטים האלה

@@ -1,0 +1,11 @@
+---
+he:
+  passwords:
+    disabled: "אי אפשר לשנות את הסיסמה בSure. יש לנהל את הסיסמה דרך ספק הזהויות."
+    edit:
+      password: סיסמה חדשה
+      password_challenge: סיסמה נוכחית
+      submit: איפוס הסיסמה
+      title: עדכון סיסמה
+    update:
+      success: הסיסמה שלך אופסה.

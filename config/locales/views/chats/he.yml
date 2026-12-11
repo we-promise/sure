@@ -1,0 +1,52 @@
+---
+he:
+  chats:
+    demo_banner_title: "מצב הדגמה פעיל"
+    demo_banner_message: "טוקנים של LLM בחינם באדיבות Vercel AI Gateway. התוצאות עשויות להשתנות, כי אנחנו מחליפים לעיתים קרובות את משקלי המודל לצורכי בדיקה. בתיעוד של Vercel אפשר לראות לאן השיחות שלך מגיעות! 🤖"
+    thinking: "חושב ..."
+    waiting_in_line: "ממתין בתור ..."
+    reservation:
+      ready_html: "דחיתי כמה משימות רקע כדי להתפנות מיד להודעה שלך. הן יתגנבו חזרה בעוד %{countdown} שנ׳, אז אפשר להמשיך להקליד!"
+      busy: "עוד רגע מסתיימת משימת רקע, ואז כל הקשב שלי להודעה שלך. אפשר להמשיך להקליד!"
+    worker_unhealthy_warning: "ייתכן שתשובות הAI לא יגיעו כרגע. נראה שתהליך הרקע מושבת או עמוס. כדאי לוודא שהworker של Sidekiq פועל."
+    ai_greeting:
+      greeting: "היי %{name}! אני עוזר מבוסס בינה מלאכותית (מודל שפה גדול) שיכול לעזור עם הכספים שלך. יש לי גישה לאינטרנט ולנתוני החשבון שלך."
+      there: "לך"
+      commands_hint_html: "אפשר להקליד <span class=\"bg-container border border-secondary px-1.5 py-0.5 rounded font-mono text-xs\">/</span> כדי לגשת לפקודות"
+      questions_intro: "הנה כמה שאלות שאפשר לשאול:"
+      evaluate_portfolio: "הערכה של תיק ההשקעות"
+      spending_insights: "הצגת תובנות על ההוצאות"
+      unusual_patterns: "איתור דפוסים חריגים"
+    chat:
+      edit_chat_title: "עריכת כותרת הצ׳אט"
+      delete_chat: "מחיקת הצ׳אט"
+    chat_nav:
+      all_chats: "כל הצ׳אטים"
+      start_new_chat: "התחלת צ׳אט חדש"
+      edit_chat_title: "עריכת כותרת הצ׳אט"
+      delete_chat: "מחיקת הצ׳אט"
+    error:
+      retry: "ניסיון נוסף"
+    destroy:
+      notice: "הצ׳אט נמחק"
+    index:
+      chats: "צ׳אטים"
+      new_chat: "צ׳אט חדש"
+    new:
+      default_title: "צ׳אט חדש %{timestamp}"
+    update:
+      success: "הצ׳אט עודכן"
+    ai_consent:
+      title: "הפעלת צ׳אט AI"
+      available_description: "צ׳אט הAI יכול לענות על שאלות פיננסיות ולהציע תובנות על סמך הנתונים שלך. כדי להשתמש בו צריך להפעיל אותו במפורש."
+      unavailable_description_html: "כדי להשתמש בעוזר הAI, צריך להגדיר את משתנה הסביבה <code class=\"bg-surface-inset px-1 py-0.5 rounded font-mono text-xs\">OPENAI_ACCESS_TOKEN</code>, או להגדיר את הטוקן בהגדרות האירוח העצמי של ההתקנה."
+      enable_button: "הפעלת צ׳אט AI"
+      disable_note: "אפשר לכבות בכל רגע. כך מופעל AI בצ׳אט, בחיובים ובחיפוש במסמכים, וההודעות, התנועות והמסמכים שלך נשלחים כמות שהם לספק הAI של ההתקנה הזו."
+      family_note: "מכיוון שיש לך הרשאת ניהול במשק הבית, מופעלים גם סיווג לקטגוריות וזיהוי בתי עסק באמצעות AI עבור משק הבית, ואלה שולחים שמות תנועות, סכומים ושמות בתי עסק."
+  assistant_messages:
+    assistant_message:
+      assistant_reasoning: "תהליך החשיבה של העוזר"
+    tool_calls:
+      tool_calls: "קריאות לכלים"
+      function: "פונקציה:"
+      arguments: "ארגומנטים:"

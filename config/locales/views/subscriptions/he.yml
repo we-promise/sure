@@ -1,0 +1,23 @@
+he:
+  subscriptions:
+    self_hosted_alert: "%{product_name} לא זמינה במצב אירוח עצמי."
+    upgrade:
+      already_contributing: התמיכה שלך כבר פעילה. תודה!
+      page_title: "שדרוג"
+      account_settings: "הגדרות חשבון"
+      sign_out: "יציאה"
+      contribute_and_support_sure: "תרומה ותמיכה בSure"
+      cta: "ממשיכים לתמוך בפיתוח הקוד של הפרויקט!"
+      header:
+        support: "תמיכה בפרויקט"
+        sure: "Sure"
+        today: "עוד היום"
+      redirect_to_stripe: "בשלב הבא נעביר אותך לStripe, שמטפלת עבורנו בכרטיסי האשראי."
+      trialing: "מספר הימים שנותרו עד למחיקת הנתונים שלך: %{days}"
+      trial_over: "תקופת הניסיון שלך הסתיימה"
+    create:
+      welcome: "ברוכים הבאים לSure!"
+      trial_already_used: "כבר התחלת או סיימת תקופת ניסיון. כדי להמשיך, יש לשדרג."
+    success:
+      welcome_with_contribution: "ברוכים הבאים לSure! תודה רבה על התרומה."
+      contribution_failed: "משהו השתבש בעיבוד התרומה. אפשר לנסות שוב."

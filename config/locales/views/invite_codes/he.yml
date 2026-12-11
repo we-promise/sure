@@ -1,0 +1,10 @@
+---
+he:
+  invite_codes:
+    create:
+      success: "הקוד נוצר"
+    destroy:
+      success: "הקוד נמחק"
+    index:
+      invite_code_description: "קוד חדש יוצג כאן אחרי שייווצר. קודים שכבר נוצלו לא יוצגו עוד."
+      no_invite_codes: "אין קודים להצגה"

@@ -1,0 +1,78 @@
+---
+he:
+  settings:
+    api_keys_controller:
+      success: "מפתח הAPI שלך נוצר בהצלחה"
+      revoked_successfully: "תוקף מפתח הAPI בוטל בהצלחה"
+      revoke_failed: "ביטול התוקף של מפתח הAPI נכשל"
+    api_keys:
+      create:
+        success: "מפתח הAPI שלך נוצר בהצלחה"
+        creation_failed: "לא ניתן היה ליצור את מפתח הAPI. אפשר לנסות שוב."
+      destroy:
+        revoked_successfully: "תוקף מפתח הAPI בוטל בהצלחה"
+        revoke_failed: "ביטול התוקף של מפתח הAPI נכשל"
+      shared:
+        active: "פעיל"
+        created_ago: "נוצר לפני %{time}"
+        last_used_ago: "שימוש אחרון לפני %{time}"
+        never_used: "טרם נעשה בו שימוש"
+        scope_read_only: "קריאה בלבד"
+        scope_read_write: "קריאה וכתיבה"
+      index:
+        title: "מפתחות API"
+        subtitle: "ניהול מפתחות API לגישה תכנותית לנתונים שלך."
+        new_key: "מפתח API חדש"
+        empty_heading: "אין עדיין מפתחות API"
+        empty_description: "כדי לגשת לנתונים שלך באופן תכנותי, אפשר ליצור מפתח API."
+        revoke_key: "ביטול תוקף"
+        revoke_confirmation: "לבטל את התוקף של \"%{name}\"? כל יישום שמשתמש במפתח הזה יפסיק לעבוד מיד."
+      key_reveal:
+        copied: "הועתק!"
+      show:
+        title: "ניהול מפתח API"
+        newly_created:
+          page_title: "מפתח הAPI נוצר בהצלחה"
+          heading: "מפתח הAPI נוצר בהצלחה!"
+          key_ready: "מפתח הAPI החדש שלך \"%{name}\" נוצר ומוכן לשימוש."
+          your_api_key: "מפתח הAPI שלך"
+          copy_store_securely: "יש להעתיק את המפתח ולשמור אותו במקום בטוח. הוא נדרש לאימות בקשות הAPI שלך."
+          copy_api_key: "העתקת מפתח הAPI"
+          how_to_use: "איך משתמשים במפתח הAPI"
+          continue: "המשך להגדרות מפתח הAPI"
+        current_api_key:
+          title: "מפתח הAPI שלך"
+          permissions: "הרשאות"
+          copy_api_key: "העתקת מפתח הAPI"
+          copy_store_securely: "יש להעתיק את המפתח ולשמור אותו במקום בטוח. הוא נדרש לאימות בקשות הAPI שלך."
+          usage_instructions_title: "איך משתמשים במפתח הAPI"
+          usage_instructions: "בבקשות לAPI של %{product_name} יש לצרף את מפתח הAPI בכותרת X-Api-Key:"
+          back_to_keys: "חזרה למפתחות API"
+          revoke_key: "ביטול תוקף המפתח"
+          revoke_confirmation: "לבטל את התוקף של מפתח הAPI הזה? הפעולה בלתי הפיכה, וכל היישומים שמשתמשים במפתח יפסיקו לעבוד מיד."
+      new:
+        title: "יצירת מפתח API"
+        create_new_api_key: "יצירת מפתח API חדש"
+        subtitle: "יצירת מפתח API חדש לגישה תכנותית לנתוני Sure שלך."
+        description: "יש לתת למפתח החדש שם תיאורי ולהגדיר לו הרשאות מתאימות."
+        name_label: "שם מפתח הAPI"
+        name_placeholder: "לדוגמה: אפליקציית התקציב שלי, מעקב אחר תיק ההשקעות"
+        name_help_text: "כדאי לבחור שם תיאורי שיעזור לזהות את המפתח בהמשך."
+        name_help: "כדאי לבחור שם תיאורי שיעזור לזהות את ייעוד המפתח."
+        permissions_label: "הרשאות"
+        permissions_help: "יש לבחור את ההרשאות של מפתח הAPI:"
+        scope_read_only: "קריאה בלבד"
+        scope_read_only_description: "צפייה בחשבונות, בתנועות וביתרות שלך"
+        scope_read_write: "קריאה וכתיבה"
+        scope_read_write_description: "צפייה בנתונים שלך ויצירת תנועות חדשות"
+        scope_details:
+          read_accounts: "צפייה בפרטי חשבונות, ביתרות ובנתונים ברמת החשבון"
+          read_transactions: "צפייה בנתוני תנועות, בקטגוריות ובפרטי התנועות"
+          read_balances: "צפייה בהיסטוריית היתרות ובמגמות שווי החשבונות"
+          write_transactions: "יצירה ועדכון של תנועות (בקרוב)"
+        security_warning_title: "אזהרת אבטחה"
+        security_warning_body: "מפתח הAPI יוצג פעם אחת בלבד, אחרי יצירתו. חשוב להעתיק אותו ולשמור אותו במקום בטוח. כל מי שיש לו גישה למפתח יכול לגשת לנתונים שלך בהתאם להרשאות שנבחרו."
+        security_warning: "מפתח הAPI יוצג פעם אחת בלבד, אחרי יצירתו. יש לשמור אותו במקום בטוח ולעולם לא לשתף אותו בפומבי. אם הוא יאבד, יהיה צורך ליצור מפתח חדש."
+        create_key: "יצירת מפתח API"
+        cancel: "ביטול"
+        save_api_key: "שמירת מפתח הAPI"

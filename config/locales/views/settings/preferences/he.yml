@@ -1,0 +1,70 @@
+---
+he:
+  settings:
+    preferences:
+      show:
+        show_balance_updates: עדכוני יתרה מסנכרון
+        show_balance_updates_hint: להציג תמיד בפעילות של חשבונות מחוברים את היתרות היומיות שנרשמות בסנכרון הבנק
+        country: מדינה
+        currency: מטבע
+        date_format: פורמט תאריך
+        general_subtitle: הגדרת ההעדפות שלך
+        general_title: כללי
+        transactions_title: תנועות
+        transactions_subtitle: הגדרת ההתנהגות של תנועות
+        manual_reconciliation: התאמה ידנית
+        manual_reconciliation_hint: הצגת פקדי התאמה בחשבונות שמנוהלים ידנית. בחשבונות עם סנכרון בנקאי ההתאמה נעשית מול דף החשבון.
+        default_period: תקופת ברירת מחדל
+        default_account_order: סדר ברירת המחדל של החשבונות
+        default_account_order_hint: באפשרות "ידני" אפשר לגרור חשבונות בסרגל הצד כדי לקבוע את הסדר שלהם.
+        language: שפה
+        language_auto: שפת הדפדפן
+        page_title: העדפות
+        timezone: אזור זמן
+        translations_notice: לתשומת לבך, אנחנו עדיין עובדים על התרגומים לשפות שונות.
+        rule_suggestions: "הצעות לכללים"
+        rule_suggestions_hint: "להציע ליצור כלל אחרי שינוי קטגוריה של תנועה"
+        budget_title: תקציב
+        budget_subtitle: הגדרת ההתנהגות של התקציבים שלך
+        month_start_day: חודש התקציב מתחיל ביום
+        month_start_day_hint: קביעת היום שבו מתחיל חודש התקציב (למשל, יום המשכורת)
+        month_start_day_warning: התקציבים וחישובי הMTD (מתחילת החודש) יתבססו על יום ההתחלה הזה במקום על ה-1 בכל חודש.
+        investment_contributions_as_spending: ספירת השקעות כהוצאה
+        investment_contributions_as_spending_hint: כסף שעובר לחשבונות השקעה נספר כהוצאה בתקציבים, בדוחות ובתרשים תזרים המזומנים. כשהאפשרות כבויה, הוא מוצג ככסף שהושקע.
+        personal_budgets: תקציבים אישיים
+        personal_budgets_hint: הפעלת תקציב אישי לכל חבר במשק הבית.
+        household_budget_enabled: תקציב משק הבית
+        household_budget_enabled_hint: תקציב משותף למשק הבית לצד התקציבים האישיים. כשהאפשרות כבויה, יש תקציבים אישיים בלבד.
+        budget_sharing_title: שיתוף תקציב
+        budget_sharing_subtitle: אפשרות לחברים אחרים לצפות בתקציב האישי שלך או לערוך אותו
+        budget_sharing_no_members: אין עדיין חברי %{moniker} נוספים לשתף איתם
+        budget_sharing_permission_label: "הגישה של %{name}"
+        budget_sharing_permissions:
+          none: ללא גישה
+          read_only: צפייה בלבד
+          read_write: צפייה ועריכה
+        currencies_title: "מטבעות %{moniker}"
+        currencies_subtitle: בחירת המטבעות שיופיעו בשדות הסכום ברמת %{moniker}
+        base_currency_label: מטבע בסיס
+        base_currency_badge: מטבע בסיס
+        additional_currencies_label: מטבעות נוספים
+        no_additional_currencies: לא נבחרו
+        currencies_more: "ועוד %{count}"
+        manage_currencies: ניהול מטבעות
+        manage_currencies_subtitle: אפשר לבטל את הבחירה במטבעות שאינם בשימוש, או לצמצם את הרשימה לכמה מטבעות בלבד.
+        select_all_currencies: בחירת הכול
+        select_base_only: מטבע הבסיס בלבד
+        currency_search_placeholder: חיפוש מטבעות
+        no_matching_currencies: לא נמצאו מטבעות
+        selected_currencies_count:
+          one: "מטבע אחד נבחר"
+          other: "%{count} נבחרו"
+        save_currencies: שמירת המטבעות
+        sharing_title: "שיתוף ברמת %{moniker}"
+        sharing_subtitle: "ניהול אופן השיתוף של חשבונות בין חברי %{moniker}"
+        sharing_default_label: ברירת המחדל לשיתוף חשבונות חדשים
+        sharing_shared: שיתוף עם כל החברים
+        sharing_private: פרטי כברירת מחדל
+        preview:
+          title: הפעלת תכונות בתצוגה מוקדמת
+          description: הצטרפות לתכונות שעדיין בפיתוח ומסומנות כתצוגה מוקדמת או canary.

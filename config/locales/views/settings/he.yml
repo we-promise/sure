@@ -1,0 +1,55 @@
+---
+he:
+  settings:
+    encryption_migration_guide: מדריך להגדרת הצפנה ולהסבת נתונים
+    settings_nav:
+      accounts_label: חשבונות
+      advanced_section_title: מתקדם
+      ai_prompts_label: הנחיות AI
+      auto_matches_label: התאמות אוטומטיות
+      classifier_label: מסווג
+      background_jobs_label: משימות רקע
+      api_key_label: מפתחות API
+      payment_label: תשלום
+      categories_label: קטגוריות
+      feedback_label: משוב
+      general_section_title: כללי
+      imports_label: ייבוא
+      exports_label: ייצוא
+      llm_usage_label: שימוש בLLM
+      logout: יציאה
+      merchants_label: בתי עסק
+      providers_label: ספקים
+      guides_label: מדריכים
+      other_section_title: עוד
+      preferences_label: העדפות
+      profile_label: פרטי פרופיל
+      recurring_transactions_label: תנועות חוזרות
+      rules_label: כללים
+      mcp_label: MCP
+      security_label: אבטחה
+      self_hosting_label: אירוח עצמי
+      sso_providers_label: ספקי SSO
+      statement_vault_label: כספת דפי החשבון
+      system_health_label: תקינות המערכת
+      tags_label: תגיות
+      transactions_section_title: תנועות
+      users_label: משתמשים
+      whats_new_label: מה חדש
+      api_keys_label: מפתחות API
+      appearance_label: תצוגה
+      bank_sync_label: סנכרון בנקים
+      debug_label: ניפוי שגיאות
+    settings_search:
+      aria_label: חיפוש בהגדרות
+      no_results: אין הגדרות שתואמות לחיפוש.
+      placeholder: חיפוש בהגדרות
+      results_label: הגדרות תואמות
+    settings_nav_link_large:
+      next: הבא
+      previous: חזרה
+    user_avatar_field:
+      accepted_formats: JPG או PNG. עד 5MB.
+      choose: העלאת תמונה
+      choose_label: (לא חובה)
+      change: החלפת תמונה

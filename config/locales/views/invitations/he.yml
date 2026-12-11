@@ -1,0 +1,51 @@
+---
+he:
+  invitations:
+    accept_choice:
+      create_account: יצירת חשבון חדש
+      existing_account_hint: כבר יש לך חשבון? חשבונות קיימים לא יכולים להצטרף למשק בית אחר באמצעות הזמנה.
+      joined_household: הצטרפת למשק הבית.
+      message: "קיבלת הזמנה מאת %{inviter} להצטרף בתפקיד %{role}."
+      title: הצטרפות אל %{family}
+    bulk_create:
+      download: הורדת הדוח
+      errors:
+        email_not_queued: ההזמנה נשמרה, אבל לא ניתן היה להוסיף את האימייל לתור השליחה. יש להסיר אותה ולנסות שוב.
+        processing_failed: לא ניתן היה לעבד את ההזמנה. לפני ניסיון נוסף כדאי לבדוק אם כבר קיימת הזמנה ממתינה.
+      invalid_role: בהזמנה מרובה אפשר להזמין רק חברים ואורחים.
+      invite_more: הזמנת אנשים נוספים
+      no_emails: יש להזין לפחות כתובת אימייל אחת.
+      status:
+        invalid: ההזמנה נכשלה
+        link_only: מוכנה לשיתוף
+        sent: ההזמנה נשלחה
+      summary: "נשלחו: %{sent}, מוכנות לשיתוף: %{link_only}, נכשלו: %{invalid}."
+      title: תוצאות ההזמנות
+      too_many: אפשר להזמין עד %{max} אנשים בכל פעם. נא לשלוח פחות הזמנות.
+    bulk_new:
+      emails_label: כתובות אימייל
+      emails_placeholder: כתובות אימייל, מופרדות בפסיקים או בשורות נפרדות
+      role_guest: אורח
+      role_label: תפקיד
+      role_member: חבר
+      submit: שליחת ההזמנות
+      subtitle: הזמנה של כמה אנשים להצטרף לחשבון %{moniker} ב%{product_name}
+      title: הזמנת כמה אנשים
+    create:
+      failure: שליחת ההזמנה נכשלה
+      own_email: "אי אפשר להזמין את עצמך."
+      success: ההזמנה נשלחה בהצלחה
+    destroy:
+      failure: אירעה בעיה בהסרת ההזמנה.
+      not_authorized: אין לך הרשאה לנהל הזמנות.
+      success: ההזמנה הוסרה בהצלחה.
+    new:
+      email_label: כתובת אימייל
+      email_placeholder: הזנת כתובת אימייל
+      role_admin: מנהל
+      role_guest: אורח
+      role_label: תפקיד
+      role_member: חבר
+      submit: שליחת הזמנה
+      subtitle: שליחת הזמנה להצטרף לחשבון %{moniker} ב%{product_name}
+      title: הזמנת אדם נוסף

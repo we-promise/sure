@@ -1,0 +1,440 @@
+---
+he:
+  settings:
+    providers:
+      update:
+        updated_successfully: הגדרות הספק עודכנו בהצלחה
+        no_changes: לא בוצעו שינויים
+      not_authorized: אין הרשאה
+      bank_sync:
+        page_title: סנכרון בנקים
+        lede: חיבור חשבונות חיצוניים, כדי שתנועות, יתרות ואחזקות יגיעו לSure אוטומטית.
+      status:
+        ok: מחובר
+        warn: נדרשת פעולה
+        err: שגיאה
+        "off": לא מוגדר
+      maturity:
+        beta: בטא
+        alpha: אלפא
+      drawer_trust_statement: "גישה לקריאה בלבד. לSure אין אף פעם אפשרות להעביר כסף, ופרטי הגישה שלך נשמרים מוצפנים."
+      drawer_trust_statement_encryption_unconfigured: "גישה לקריאה בלבד. לSure אין אף פעם אפשרות להעביר כסף. לפני שמירת פרטי גישה לספקים בסביבת ייצור, יש להגדיר מפתחות הצפנה מפורשים."
+      provider_setup_encryption_warning:
+        title: חסרים מפתחות הצפנה
+        message: "בהתקנה הזו באירוח עצמי לא הוגדרו מפתחות הצפנה מפורשים של Active Record. לפני שמירת פרטי גישה לספקים בסביבת ייצור, יש להגדיר את primary_key, deterministic_key וkey_derivation_salt."
+      setup_steps:
+        eyebrow: הגדרה
+        need_help: "לעזרה:"
+      connect: חיבור
+      financekit:
+        app_store: App Store
+        coming_soon: בקרוב!
+        description: "את החיבורים לApple Wallet מנהלים באפליקציית Sure לiOS. נתוני Wallet מסתנכרנים כשהאפליקציה פתוחה; סנכרון אוטומטי ברקע עדיין אינו זמין."
+        summary: סנכרון Wallet
+        accounts: חשבונות מחוברים
+        linked_accounts:
+          one: חשבון מחובר אחד
+          other: "%{count} חשבונות מחוברים"
+        status:
+          active: הסנכרון פעיל
+          repair_required: "נדרש תיקון: יש לפתוח את אפליקציית Sure לiOS"
+        last_accepted_at: קליטה אחרונה בSure
+        last_imported_at: ייבוא אחרון למשק הבית
+        not_yet: עדיין לא
+      groups:
+        your_connections: החיבורים שלך
+        available: זמינים
+        empty_available: כל הספקים הזמינים כבר מחוברים.
+      health_strip:
+        connected: מחוברים
+        needs_attention: דורשים טיפול
+        accounts_syncing: חשבונות בסנכרון
+        last_synced: סנכרון אחרון לפני %{time}
+      meta:
+        sync_error: שגיאת סנכרון
+        no_recent_sync: הסנכרון באיחור
+        reconsent_required: נדרש אישור גישה מחדש
+        login_required: נדרשת כניסה
+        login_expires_soon: "תוקף הכניסה יפוג בעוד %{time} (%{at})"
+        reconsent_needed:
+          one: אישור גישה מחדש יידרש בעוד יום
+          other: אישור גישה מחדש יידרש בעוד %{count} ימים
+        last_synced: סנכרון אחרון לפני %{time}
+      sync_all: סנכרון הכול
+      sync_all_in_progress: מתבצע סנכרון של כל הספקים המחוברים…
+      sync_all_recently: סנכרון כבר מתבצע. אפשר לנסות שוב בעוד רגע.
+      sync_provider: סנכרון עכשיו
+      sync_provider_in_progress: הסנכרון התחיל.
+      recently_synced: בוצע סנכרון לאחרונה. אפשר לנסות שוב בעוד רגע.
+      taglines:
+        financekit: סנכרון של חלק מחשבונות FinanceKit דרך אפליקציית Sure לiOS.
+        akahu: סנכרון מוסדות פיננסיים בניו זילנד דרך Akahu.
+        simplefin: חיבור חשבונות בנק בארה״ב באמצעות הפרוטוקול הפתוח SimpleFIN.
+        lunchflow: חיבור ליותר מ-20 אלף בנקים ביותר מ-40 מדינות (בריטניה, האיחוד האירופי, ארה״ב ועוד!)
+        redbark: סנכרון חשבונות בנק באוסטרליה דרך הבנקאות הפתוחה של Redbark.
+        up: סנכרון חשבונות בנק של Up באוסטרליה באמצעות טוקן גישה אישי.
+        monobank: סנכרון כרטיסים וקופות של הבנק האוקראיני Monobank באמצעות טוקן API אישי.
+        fio: סנכרון חשבון Fio banka באמצעות טוקן API לקריאה בלבד.
+        enable_banking: סנכרון חשבונות בנק באירופה דרך בנקאות פתוחה לפי PSD2.
+        truelayer: סנכרון חשבונות בנק וכרטיסי אשראי בבריטניה דרך הבנקאות הפתוחה של TrueLayer.
+        coinstats: מעקב אחרי כל תיק הקריפטו שלך, בארנקים ובזירות מסחר.
+        wise: סנכרון אוטומטי של היתרות הרב מטבעיות וההעברות הבינלאומיות שלך בWise.
+        mercury: סנכרון אוטומטי של חשבונות הבנק העסקיים שלך בMercury.
+        brex: סנכרון פעילות המזומן וכרטיסי החברה בBrex בגישה לקריאה בלבד.
+        coinbase: ייבוא אחזקות הקריפטו שלך מCoinbase ומעקב אחרי הביצועים.
+        binance: סנכרון יתרות הספוט שלך בBinance באמצעות מפתח API לקריאה בלבד.
+        kraken: סנכרון יתרות ופעולות מסחר בספוט מKraken באמצעות מפתח API לקריאה בלבד.
+        coinspot: סנכרון יתרות, שווי בAUD, העברות, הפקדות, משיכות והיסטוריית הוראות מCoinSpot באמצעות מפתח API לקריאה בלבד.
+        onchain_wallet: מעקב אחרי ארנקי Bitcoin, EVM, Solana, Cosmos וPolkadot במשמורת עצמית, לפי הכתובות הציבוריות שלהם.
+        snaptrade: חיבור חשבונות מסחר אצל ברוקרים דרך רשת החיבורים של SnapTrade.
+        trading212: סנכרון תיק ההשקעות שלך בTrading 212 באמצעות מפתח API לקריאה בלבד.
+        sharesight: סנכרון תיקי ההשקעות שבמעקב שלך בSharesight באמצעות הAPI שלה.
+        trade_republic: סנכרון חשבון ההשקעות שלך בTrade Republic דרך כניסה מאובטחת באתר, לקריאה בלבד.
+        ibkr: סנכרון חשבונות השקעה של Interactive Brokers באמצעות ייבוא Flex Query.
+        questrade: סנכרון חשבונות ההשקעה שלך בQuestrade ישירות דרך הAPI של Questrade.
+        indexa_capital: מעקב אחרי תיק ההשקעות האוטומטי שלך בIndexa Capital.
+        sophtron: חיבור בנקים וחברות תשתית בארה״ב ובקנדה.
+        plaid: חיבור לאלפי מוסדות פיננסיים בארה״ב דרך Plaid.
+        plaid_eu: חיבור למוסדות פיננסיים באירופה דרך Plaid (PSD2 / בנקאות פתוחה).
+      search_filters:
+        aria_label: חיפוש ספקים
+        placeholder: חיפוש ספקים
+        chips:
+          all: הכול
+          bank: בנקים
+          crypto: קריפטו
+          investment: השקעות
+      empty_filter: אין ספקים שתואמים לסינון.
+      clear_filter: ניקוי הסינון
+      encryption_error:
+        title: חסרים מפתחות הצפנה
+        message: "סנכרון בנקים מחייב להגדיר הצפנה של Active Record. יש להגדיר את primary_key, deterministic_key וkey_derivation_salt בRails credentials או במשתני סביבה."
+      provider_form:
+        save_and_connect: "שמירה וחיבור"
+      coinbase_panel:
+        setup_instructions: "כדי לחבר את Coinbase:"
+        step1_html: יש לעבור אל <a href="https://portal.cdp.coinbase.com/projects/api-keys" target="_blank" rel="noopener noreferrer" class="text-primary underline">הגדרות הAPI של Coinbase</a>
+        step2: יש ליצור מפתח API חדש עם הרשאות לקריאה בלבד (צפייה בחשבונות, צפייה בתנועות)
+        step3: יש להעתיק את מפתח הAPI ואת המפתח הסודי ולהדביק אותם למטה
+        api_key_label: מפתח API
+        api_key_placeholder: יש להזין את מפתח הAPI של Coinbase
+        api_secret_label: מפתח סודי (API Secret)
+        api_secret_placeholder: יש להזין את המפתח הסודי של Coinbase
+        connect_button: חיבור Coinbase
+        syncing: מתבצע סנכרון...
+        sync: סנכרון
+        disconnect: ניתוק
+        disconnect_confirm: לנתק את החיבור הזה לCoinbase? החשבונות המסונכרנים יהפכו לחשבונות ידניים.
+      binance_panel:
+        setup_instructions: "כדי לחבר את Binance, צריך ליצור מפתח API לקריאה בלבד:"
+        step1_html: 'יש לעבור אל <a href="https://www.binance.com/en/my/settings/api-management" target="_blank" rel="noopener noreferrer" class="underline">ניהול הAPI של Binance</a>'
+        step2: "יש ליצור מפתח API חדש עם ההרשאה Enable Reading בלבד"
+        step3: "יש להדביק למטה את מפתח הAPI ואת המפתח הסודי"
+        no_withdraw_title: "מפתח לקריאה בלבד"
+        no_withdraw_body: "אין להפעיל הרשאות משיכה כשיוצרים את מפתח הAPI של Binance. לSure נדרשת גישת קריאה בלבד."
+        ip_hint_title: "נדרשת הוספת כתובת הIP לרשימה המאושרת"
+        ip_hint_body: "יש להוסיף את כתובת הIP היוצאת של שרת האפליקציה לרשימת הכתובות המאושרות של מפתח הAPI בBinance:"
+        ip_hint_contact_admin: "כדי לקבל את כתובת הIP היוצאת של שרת האפליקציה, יש לפנות למנהל המערכת."
+        api_key_label: מפתח API
+        api_key_placeholder: יש להדביק את מפתח הAPI של Binance
+        api_secret_label: מפתח סודי (API Secret)
+        api_secret_placeholder: יש להדביק את המפתח הסודי של Binance
+        connect_button: חיבור Binance
+        syncing: מתבצע סנכרון...
+        sync: סנכרון
+        historical_import: "הגדרות ייבוא היסטורי"
+        sync_start_date_label: "ייבוא נתונים מתאריך"
+        sync_start_date_help: "יש לבחור עד כמה אחורה לאחזר פעולות מסחר היסטוריות."
+        disconnect: ניתוק
+        disconnect_confirm: "לנתק את Binance?"
+      kraken_panel:
+        step1_html: 'יש לעבור אל <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">הגדרות הAPI של Kraken</a>'
+        step2: "יש ליצור מפתח API עם ההרשאות Query Funds וQuery Closed Orders & Trades בלבד."
+        step3: "יש להדביק למטה את מפתח הAPI ואת המפתח הפרטי."
+        read_only_title: "סנכרון זירת מסחר לקריאה בלבד"
+        read_only_body: "אין לתת הרשאות מסחר, ביטול הוראות, משיכה, ייצוא, ledger, Earn, staking או העברה. בSure מיובאות רק יתרות, אחזקות ופעולות מסחר שבוצעו בספוט."
+        default_connection_name: Kraken
+        add_connection: הוספת חיבור Kraken
+        update_connection: עדכון החיבור
+        connection_name_label: שם החיבור
+        connection_name_placeholder: Kraken ראשי
+        api_key_label: מפתח API
+        api_key_placeholder: יש להדביק את מפתח הAPI של Kraken
+        keep_api_key_placeholder: יש להשאיר ריק כדי לשמור את מפתח הAPI הקיים
+        api_secret_label: מפתח פרטי
+        api_secret_placeholder: יש להדביק את המפתח הפרטי של Kraken
+        keep_api_secret_placeholder: יש להשאיר ריק כדי לשמור את המפתח הפרטי הקיים
+        setup_accounts: הגדרת חשבון
+        syncing: מתבצע סנכרון...
+        sync: סנכרון
+        disconnect: ניתוק
+        disconnect_confirm: "לנתק את %{name}?"
+      coinspot_panel:
+        step1_html: 'יש לעבור אל <a href="https://www.coinspot.com.au/my/api" target="_blank" rel="noopener noreferrer" class="underline">הגדרות הAPI של CoinSpot</a>'
+        step2: "יש ליצור מפתח API עם גישה לקריאה בלבד ליתרות ולהיסטוריה."
+        step3: "יש להדביק למטה את מפתח הAPI ואת המפתח הסודי."
+        read_only_title: "סנכרון זירת מסחר לקריאה בלבד"
+        read_only_body: "אין לתת הרשאות שליחה, משיכה, מסחר או העברה. בSure מיובאים רק יתרות, שווי בAUD, העברות, הפקדות, משיכות והיסטוריית הוראות שהושלמו."
+        default_connection_name: CoinSpot
+        add_connection: הוספת חיבור CoinSpot
+        update_connection: עדכון החיבור
+        connection_name_label: שם החיבור
+        connection_name_placeholder: CoinSpot ראשי
+        api_key_label: מפתח API
+        api_key_placeholder: יש להדביק את מפתח הAPI של CoinSpot
+        keep_api_key_placeholder: יש להשאיר ריק כדי לשמור את מפתח הAPI הקיים
+        api_secret_label: מפתח סודי (API Secret)
+        api_secret_placeholder: יש להדביק את המפתח הסודי של CoinSpot
+        keep_api_secret_placeholder: יש להשאיר ריק כדי לשמור את המפתח הסודי הקיים
+        setup_accounts: הגדרת חשבון
+        syncing: מתבצע סנכרון...
+        sync: סנכרון
+        disconnect: ניתוק
+        disconnect_confirm: "לנתק את %{name}?"
+      onchain_wallet_panel:
+        add_wallet: הוספת ארנק
+        advanced: מתקדם
+        disconnect_all: ניתוק כל הארנקים
+        disconnect_all_confirm: כל הכתובות שבמעקב והחשבונות שלהן יוסרו. להמשיך?
+        etherscan_api_key_label: מפתח API של Etherscan (לא חובה)
+        etherscan_api_key_placeholder: יש להדביק מפתח API של Etherscan
+        etherscan_hint: קריאת נתוני Ethereum עובדת גם בלי מפתח. הוספת מפתח Etherscan רק מעלה את מגבלת הקצב עבור Ethereum.
+        keep_etherscan_api_key: יש להשאיר ריק כדי לשמור את המפתח הקיים
+        manage_wallets: ניהול ארנקים
+        keyless_body: בSure נקראים אך ורק נתוני שרשרת ציבוריים. אין שימוש במפתחות, בביטויי שחזור או בחתימות, ואי אפשר להוציא שום כסף.
+        keyless_title: קריאה בלבד, בלי צורך במפתחות
+        save: שמירה
+        sync_start_date_hint: המערכת תתעלם מהעברות שלפני התאריך הזה. כדי לייבא את כל מה שסייר הבלוקים מדווח, יש להשאיר ריק.
+        sync_start_date_label: התעלמות מהעברות שלפני
+      enable_banking_panel:
+        callback_url_instruction: "בתור כתובת הcallback יש להשתמש ב%{callback_url}."
+        connection_error: שגיאת חיבור
+        step_1_html: "יש לעבור אל %{link} ולקבל את פרטי הגישה למפתחים."
+        step_2: "יש לבחור מדינה ולהדביק למטה את הApplication ID ואת המפתח הפרטי."
+        step_3: "יש לשמור, ואז לחבר את הבנק באמצעות ״הוספת חיבור״."
+        config_locked_title: "ההגדרות נעולות"
+        config_locked_message: "לפני שינוי פרטי הגישה האלה, יש לנתק את כל הבנקים המחוברים."
+        application_id_label: "Application ID"
+        application_id_placeholder_new: "יש להזין Application ID"
+        application_id_placeholder_update: "יש להזין מזהה חדש לעדכון"
+        client_certificate_label: "מפתח פרטי (\u2066.pem\u2069)"
+        keep_client_certificate_hint: "יש להשאיר ריק כדי לשמור את המפתח הפרטי הנוכחי"
+        save_and_connect: "שמירה וחיבור"
+        update_connection: "עדכון החיבור"
+        connected_bank: "בנק מחובר"
+        session_expires: "החיבור בתוקף עד: %{date}"
+        unknown: "לא ידוע"
+        connection: "חיבור"
+        session_expired_reconnect: "תוקף החיבור פג - יש להתחבר מחדש"
+        configured: "מוגדר"
+        ready_to_link: "מוכן לחיבור חשבונות"
+        sync: "סנכרון"
+        reconnect: "חיבור מחדש"
+        connect_bank: "חיבור בנק"
+        remove: "הסרה"
+        remove_confirm: "להסיר את החיבור הזה?"
+        add_connection: "הוספת חיבור"
+        syncing: "מתבצע סנכרון"
+        select_country: "בחירת מדינה..."
+        country_label: "מדינה"
+      lunchflow_panel:
+        step_1_html: "יש לעבור אל %{link} וליצור מפתח API."
+        step_2: "יש להדביק את המפתח למטה ולחבר."
+        step_3: "לאחר מכן יש לעבור אל חשבונות כדי לחבר את החשבונות המסונכרנים."
+        api_key_label: "מפתח API"
+        api_key_placeholder_new: "יש להדביק כאן מפתח API"
+        api_key_placeholder_update: "יש להזין מפתח API חדש לעדכון"
+        sync_start_date_label: "ייבוא תנועות מתאריך"
+        sync_start_date_help: "כדי לייבא את כל מה שיש בLunch Flow, יש להשאיר ריק. הקדמת התאריך תייבא את התקופה החסרה בסנכרון הבא. דחיית התאריך לא משפיעה על תנועות שכבר יובאו."
+        save_and_connect: "שמירה וחיבור"
+        update_connection: "עדכון החיבור"
+      akahu_panel:
+        step_1_html: "יש לעבור אל %{link} וליצור אפליקציה אישית."
+        step_2: "יש להעתיק את טוקן האפליקציה ואת טוקן המשתמש."
+        step_3: "יש להדביק את הטוקנים למטה, לשמור, ואז לחבר את החשבונות המסונכרנים."
+      up_panel:
+        step_1_html: "יש לעבור אל %{link} ולהפיק טוקן גישה אישי."
+        step_2: "יש להעתיק את טוקן הגישה האישי."
+        step_3: "יש להדביק את הטוקן למטה, לשמור, ואז לחבר את החשבונות המסונכרנים."
+      monobank_panel:
+        step_1_html: "יש לעבור אל %{link}, להיכנס באמצעות אפליקציית Monobank ולהפיק טוקן אישי."
+        step_2: "יש להעתיק את הטוקן. הוא מוצג פעם אחת בלבד."
+        step_3: "יש להדביק את הטוקן למטה, לשמור, ואז לחבר את הכרטיסים והקופות שרוצים לעקוב אחריהם."
+      fio_panel:
+        step_1_html: "יש להיכנס לבנקאות באינטרנט של %{link} ולפתוח את Settings → API."
+        step_2: 'יש ליצור טוקן עם גישה לקריאה בלבד ("Sledování účtu"). נדרש עבורו אימות חזק, והוא תקף עד 180 יום.'
+        step_3: "יש להדביק את הטוקן למטה ולשמור. כל טוקן נותן גישה לחשבון אחד, ולכן צריך להוסיף חיבור לכל חשבון Fio."
+      simplefin_panel:
+        step_1_html: "יש לעבור אל %{link} כדי לקבל טוקן הגדרה חד פעמי."
+        step_2: "יש להדביק את הטוקן למטה ולחבר."
+        step_3: "לאחר מכן יש לעבור אל חשבונות כדי לחבר את החשבונות המסונכרנים."
+        setup_token_label: "טוקן הגדרה"
+        setup_token_placeholder: "יש להדביק את טוקן ההגדרה של SimpleFIN"
+        save_and_connect: "שמירה וחיבור"
+      plaid_panel:
+        step_1_html: "יש לפתוח את %{link} ולהעתיק את הClient ID ואת הSecret Key."
+        step_2: "יש לבחור סביבה: sandbox לבדיקות, production לחשבונות אמיתיים."
+        step_3: "יש להדביק למטה את פרטי הגישה ולחבר."
+      plaid_eu_panel:
+        step_1_html: "יש לפתוח את %{link} ולהעתיק את הClient ID ואת הSecret Key לאירופה."
+      not_found: הספק לא נמצא.
+      sync_provider_no_items: אין חיבורים זמינים לסנכרון.
+      ibkr_panel:
+        add_connection: הוספת חיבור Interactive Brokers
+        connection_name_label: שם החיבור
+        connection_name_placeholder: למשל IBKR Ireland, IBKR US
+        disconnect: ניתוק
+        disconnect_confirm_named: לנתק את %{name}?
+        setup_accounts: הגדרת חשבונות
+        steps:
+          step_1: 'בIBKR Client Portal יש לעבור אל "Performance & Reports" > "Flex Queries".'
+          step_2: 'כדי ליצור שאילתה חדשה, יש ללחוץ על סמל ה-"+" באזור "Activity Flex Query".'
+          step_3: 'יש לתת שם לשאילתה (למשל "Sure Sync"), לעבור על פרטי הFlex Query שבהמשך, ולהפעיל את המקטעים, השדות ואפשרויות התצורה שברשימה.'
+          step_4: 'יש לשמור את השאילתה ולרשום את ה-"Query ID", ואז להפיק טוקן גישה באמצעות סמל גלגל השיניים באזור "Flex Web Service Configuration".'
+          step_5: "יש להדביק למטה את הQuery ID ואת הטוקן, לשמור את ההגדרות, ואז לעבור אל חשבונות כדי לחבר את חשבונות IBKR שיתגלו."
+        flex_query_details:
+          eyebrow: Flex Query
+          title: מקטעים, שדות ותצורה
+          summary: הרחבה להצגת המקטעים, השדות וההגדרות המדויקים שהActivity Flex Query שלך בIBKR חייבת לכלול.
+          sections_heading: יש להפעיל את המקטעים והשדות האלה
+          configuration_heading: יש להגדיר את אפשרויות השאילתה האלה
+        sections:
+          account_information: "Account Information: Account ID, Currency"
+          cash_report: "Cash Report:"
+          cash_report_options: "אפשרויות: ללא"
+          cash_report_fields: "שדות: Currency, Ending Cash"
+          cash_transactions: "Cash Transactions:"
+          cash_transactions_options: "אפשרויות: Deposits & Withdrawals, Dividends, Payment In Lieu Of Dividends, Withholding Tax, Broker Interest Paid, Broker Interest Received, Bond Interest Paid, Bond Interest Received, Other Fees, Commission Adjustments, Detail"
+          cash_transactions_fields: "שדות: Amount, Conid, Currency, FX Rate To Base, Report Date, Transaction ID, Type"
+          change_in_position_value_summary: "Change In Position Value Summary: Currency, End Of Period Value"
+          net_asset_value: "Net Asset Value (NAV) in Base:"
+          net_asset_value_options: "אפשרויות: ללא"
+          net_asset_value_fields: "שדות: Currency, Report Date, Total"
+          open_positions: "Open Positions:"
+          open_positions_options: "אפשרויות: Summary"
+          open_positions_fields: "שדות: Asset Class, Conid, Cost Basis Price, Currency, FX Rate To Base, Mark Price, Quantity, Report Date, Security ID, Security ID Type, Side, Symbol"
+          trades: "Trades:"
+          trades_options: "אפשרויות: Execution"
+          trades_fields: "שדות: Asset Class, Buy/Sell, Conid, Currency, FX Rate To Base, IB Commission, IB Commission Currency, Quantity, Symbol, Trade Date, Trade ID, TradePrice, Transaction ID"
+        configuration:
+          models: "Models: לא חובה"
+          format: "Format: XML"
+          period: "Period: Last 365 Calendar Days"
+          date_format: "Date Format: yyyy-MM-dd"
+          time_format: "Time Format: HH:mm:ss"
+          date_time_separator: "Date/Time Separator: ; (נקודה פסיק)"
+          profit_and_loss: "Profit and Loss: Default"
+          all_other_options: 'כל שאר אפשרויות התצורה: "No"'
+        report_window_note: "דוחות Flex של IBKR מוגבלים לטווח התאריכים שהגדרת לשאילתה בIBKR. מהדוח הזה ייובאו לSure כל האחזקות הנוכחיות, ופעילות של עד 365 הימים האחרונים."
+        sync: סנכרון
+        query_id_label: Query ID
+        query_id_placeholder_new: יש להזין את הIBKR Flex Query ID שלך
+        query_id_placeholder_existing: יש להשאיר ריק כדי לשמור את הQuery ID הנוכחי
+        token_label: טוקן
+        token_placeholder_new: יש להזין את הטוקן של IBKR Flex Web Service
+        token_placeholder_existing: יש להשאיר ריק כדי לשמור את הטוקן הנוכחי
+        update_configuration: עדכון ההגדרות
+        not_configured: לא מוגדר.
+      trade_republic_panel:
+        encryption_warning:
+          title: ההצפנה לא מוגדרת
+          message: אי אפשר לאחסן בבטחה את פרטי הגישה ואת נתוני החיבור של Trade Republic עד להגדרת Active Record Encryption.
+        steps:
+          step_1: יש להזין את מספר הטלפון ואת הPIN או הסיסמה שמשמשים אותך באפליקציית Trade Republic, ולשמור.
+          step_2: אם תופיע בקשה, יש להזין את הקוד מאפליקציית האימות.
+          step_3: כשתופיע הבקשה, יש לאשר את הכניסה באפליקציית Trade Republic.
+        phone_number_label: מספר טלפון
+        phone_number_placeholder_new: "+49 170 1234567"
+        phone_number_placeholder_existing: יש להשאיר ריק כדי לשמור את מספר הטלפון הנוכחי
+        pin_label: PIN או סיסמה
+        pin_placeholder_new: הPIN או הסיסמה שלך בTrade Republic
+        pin_placeholder_existing: יש להשאיר ריק כדי לא לשנות את הPIN או את הסיסמה
+        currency_label: מטבע החשבון
+        connect: כניסה
+        confirm_login: בדיקת הכניסה
+        complete_login: המשך
+        authenticator_code_label: קוד מאפליקציית האימות (אם נדרש)
+        authenticator_code_placeholder: "קוד בן 6 ספרות"
+        push_login_notice: יש לאשר עכשיו את הכניסה באפליקציית Trade Republic. הבדיקה בSure מתבצעת אוטומטית ברקע. אפשר גם לבדוק את המצב ידנית.
+        check_login_status: בדיקת המצב עכשיו
+        authenticator_code_notice: יש להזין את הקוד מאפליקציית האימות.
+        approval_pending: תהליך הכניסה התחיל. יש לאשר אותו באפליקציית Trade Republic; הבדיקה בSure מתבצעת אוטומטית.
+        awaiting_confirmation: ממתינים לאישור באפליקציית Trade Republic.
+        awaiting_authenticator_code: נדרש קוד מאפליקציית האימות.
+        login_expired: תוקף בקשת האישור פג.
+        restart_login: התחלת הכניסה מחדש
+        connection_success:
+          title: החיבור לTrade Republic בוצע בהצלחה
+          message: החיבור שלך לTrade Republic מוכן.
+          description: נתוני Trade Republic שלך מסתנכרנים עכשיו ברקע.
+          close: סיום
+        qr_login: כניסה עם קוד QR
+        qr_cancel: ביטול הכניסה עם QR
+        qr_back_to_credentials: חזרה למספר הטלפון ולPIN או לסיסמה
+        qr_loading: קוד הQR בהכנה …
+        qr_instruction: יש לסרוק את קוד הQR במצלמת הטלפון, ואז לאשר את הכניסה באפליקציית Trade Republic.
+        qr_success: הכניסה אושרה. עמוד הספק מתרענן.
+        qr_error: לא ניתן היה להתחיל כניסה עם QR. נא לנסות שוב.
+        requires_update: כדי לחדש את הסנכרון, יש להיכנס שוב.
+        session_expires_in: "תוקף הכניסה יפוג בעוד %{time} (%{at})."
+        add_account: הוספת חיבור נוסף
+        save_configuration: שמירה והתחלת כניסה
+        update_configuration: עדכון ההגדרות
+        sync: סנכרון
+        syncing: מתבצע סנכרון...
+        disconnect: ניתוק Trade Republic
+        disconnect_confirm: לנתק את Trade Republic? החשבונות המסונכרנים יהפכו לחשבונות ידניים.
+        disconnect_confirm_with_identifier: "לנתק את החיבור לTrade Republic שמסתיים בספרות %{last4}? החשבונות המסונכרנים יהפכו לחשבונות ידניים."
+        identifier_phone: טלפון
+        identifier_account: חשבון
+        status_configured_prefix: "מחובר. יש לעבור ללשונית"
+        accounts_tab: חשבונות
+        setup_accounts: הגדרת חשבונות
+        accounts_discovered:
+          one: התגלה חשבון Trade Republic אחד.
+          other: "התגלו %{count} חשבונות Trade Republic."
+        status_configured_suffix: כדי לנהל את החשבונות שהתגלו.
+        not_configured: לא מוגדר.
+      sharesight_panel:
+        steps:
+          step_1: יש לבקש מהתמיכה של Sharesight להפעיל גישת API. היא זמינה בתוכניות בתשלום.
+          step_2: בהגדרות החשבון בSharesight, יש לפתוח את עמוד הAPI ולהעתיק את הClient ID ואת הClient secret.
+          step_3: יש להדביק את שניהם למטה ולשמור. לאחר מכן Sure תאתר את תיקי ההשקעות שלך ויהיה אפשר לחבר אותם.
+        client_id_label: Client ID
+        client_id_placeholder_new: יש להדביק את הClient ID של Sharesight
+        client_id_placeholder_existing: יש להשאיר ריק כדי לשמור את הClient ID הנוכחי
+        client_secret_label: Client secret
+        client_secret_placeholder_new: יש להדביק את הClient secret של Sharesight
+        client_secret_placeholder_existing: יש להשאיר ריק כדי לשמור את הClient secret הנוכחי
+        save_configuration: שמירת ההגדרות
+        update_configuration: עדכון ההגדרות
+        status_configured_prefix: "מוגדר. יש לעבור ללשונית"
+        accounts_tab: חשבונות
+        status_configured_suffix: כדי לחבר את תיקי ההשקעות שלך.
+      trading212_panel:
+        steps:
+          step_1: יש לעבור אל Trading 212 → Settings → API (באתר או באפליקציה לנייד).
+          step_2: יש להפיק מפתח API חדש. Trading 212 תציג API ID וSecret Key.
+          step_3: יש להדביק את שניהם למטה, לבחור את הסביבה ואת מטבע החשבון, ולשמור.
+        api_key_label: API ID
+        api_key_placeholder_new: יש להדביק את הAPI ID של Trading 212
+        api_key_placeholder_existing: יש להשאיר ריק כדי לשמור את הAPI ID הנוכחי
+        api_secret_label: Secret Key
+        api_secret_placeholder_new: יש להדביק את הSecret Key של Trading 212
+        api_secret_placeholder_existing: יש להשאיר ריק כדי לשמור את הSecret Key הנוכחי
+        environment_label: סביבה
+        environment_live: חשבון אמיתי
+        environment_demo: חשבון הדגמה
+        currency_label: מטבע החשבון
+        save_configuration: שמירת ההגדרות
+        update_configuration: עדכון ההגדרות
+        sync: סנכרון
+        syncing: מתבצע סנכרון...
+        disconnect: ניתוק חשבון Trading 212
+        disconnect_confirm: לנתק את Trading 212?
+        default_account_name: חשבון Trading 212
+        add_account: הוספת חשבון נוסף
+        status_configured_prefix: "מוגדר. יש לעבור ללשונית"
+        accounts_tab: חשבונות
+        status_configured_suffix: כדי לנהל את החשבונות שהתגלו.
+        not_configured: לא מוגדר.

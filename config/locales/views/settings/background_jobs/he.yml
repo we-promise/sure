@@ -1,0 +1,46 @@
+---
+he:
+  settings:
+    background_jobs:
+      show:
+        page_title: "משימות רקע"
+        title: "מצב תהליכי הworker"
+        subtitle: "מצב Sidekiq בזמן אמת: תהליכי worker, עומק התורים, והמשימות שממתינות לניסיון חוזר או שנכשלו סופית."
+        redis_unreachable: "מצב Sidekiq אינו זמין (אין גישה לRedis). לא ידוע אם התהליכים פעילים, ולכן הפעולות מושבתות."
+        operations_title: "פעולות בתהליך"
+        operations_subtitle: "סנכרונים, ייבוא וייצוא בכל משקי הבית שעדיין לא הגיעו לסטטוס סופי. פעולות ללא פעילות מעל 30 דקות, שלא נראית עבורן אף משימה, נחשבות אבודות ואפשר לסמן אותן כך."
+        empty: "אין פעולות בתהליך."
+        missing_value: "-"
+        stats:
+          workers: "תהליכי worker"
+          busy: "עסוקים"
+          enqueued: "בתור"
+          retries: "ניסיונות חוזרים"
+          scheduled: "מתוזמנות"
+          dead: "נכשלו סופית"
+          queue_label: "%{name}: %{size} · השהיה %{latency} שנ׳"
+        table:
+          type: "סוג פעולה"
+          family: "משק בית"
+          status: "סטטוס"
+          last_activity: "פעילות אחרונה"
+          liveness: "מצב ריצה"
+          action: "פעולה"
+      operation:
+        ago: "לפני %{time}"
+        sync_label: "סנכרון · %{type}"
+        running: "רצה"
+        queued: "בתור"
+        recent: "עודכנה לאחרונה"
+        unknown: "לא ידוע"
+        stuck: "תקועה, כנראה אבדה"
+        confirm: "לסמן את הפעולה הזו כאבודה? הרשומה תעבור לסטטוס סופי כדי שאפשר יהיה לנסות שוב. הנתונים עצמם לא ישתנו."
+        missing_value: "-"
+        actions:
+          mark_stale: "סימון כתקועה"
+          mark_failed: "סימון כנכשלה"
+          release_claim: "שחרור הנעילה"
+      cancel:
+        cancelled: "הפעולה %{type} סומנה כאבודה."
+        not_cancellable: "אי אפשר לשנות את הפעולה הזו כרגע. ייתכן שהמשימה שלה עדיין בתור או רצה. אפשר לנסות שוב אחרי 30 דקות ללא פעילות."
+        cancelled_error: "מנהל סימן את הפעולה כנכשלה, כנראה שמשימת הרקע אבדה."

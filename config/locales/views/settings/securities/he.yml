@@ -1,0 +1,65 @@
+---
+he:
+  settings:
+    securities:
+      show:
+        disable_mfa: "כיבוי אימות דו שלבי"
+        disable_mfa_confirm: "לכבות את האימות הדו שלבי? החשבון שלך יהיה פחות מאובטח."
+        enable_mfa: "הפעלת אימות דו שלבי"
+        mfa_enabled_status_html: 'אימות דו שלבי <span class="font-medium text-green-600">פעיל</span>'
+        mfa_enabled_description: "החשבון שלך מוגן בשכבת אבטחה נוספת."
+        mfa_disabled_status_html: 'אימות דו שלבי <span class="font-medium text-red-600">כבוי</span>'
+        mfa_disabled_description: "כדאי להפעיל אימות דו שלבי כדי להוסיף לחשבון שכבת אבטחה נוספת."
+        mfa_description: "שכבת אבטחה נוספת לחשבון: בכניסה יידרש קוד מאפליקציית האימות"
+        mfa_title: "אימות דו שלבי"
+        webauthn_add: "הוספת מפתח גישה או מפתח אבטחה"
+        webauthn_added: "נוסף בתאריך %{date}"
+        webauthn_code_label: "קוד מאפליקציית האימות או קוד גיבוי"
+        webauthn_code_placeholder: "הקוד הנוכחי מאפליקציית האימות, או קוד גיבוי שטרם נוצל"
+        webauthn_description: "אפשר להשתמש במפתח גישה, בTouch ID, בWindows Hello או במפתח אבטחה פיזי כאמצעי אימות שני בכניסה."
+        webauthn_empty: "עדיין לא נרשמו מפתחות גישה או מפתחות אבטחה."
+        webauthn_last_used: "שימוש אחרון לפני %{time_ago}"
+        webauthn_name_label: "שם המפתח"
+        webauthn_name_placeholder: "MacBook Touch ID, YubiKey וכו׳"
+        webauthn_remove: "הסרה"
+        webauthn_remove_confirm: "להסיר את מפתח הגישה או מפתח האבטחה הזה?"
+        webauthn_remove_confirm_body: "כדי להשתמש בו שוב לאימות בכניסה, יהיה צריך לרשום אותו מחדש."
+        webauthn_title: "מפתחות גישה ומפתחות אבטחה"
+        webauthn_unsupported: "הדפדפן הזה לא תומך במפתחות גישה או במפתחות אבטחה."
+        page_title: "אבטחה"
+        encryption_warning:
+          title: "חסרים מפתחות הצפנה"
+          intro: "מידע רגיש (מפתחות API, טוקנים של ספקים, סודות MFA ופרטים אישיים מזהים) נשמר באחסון ללא הצפנה. כדי להפעיל הצפנה, צריך להגדיר את המפתחות הבאים במשתני הסביבה או בRails credentials:"
+          keys:
+          - ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+          - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+          - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          generate: "ליצירת סט מפתחות מריצים: bin/rails db:encryption:init"
+        disable_mfa_password_label: "אישור באמצעות הסיסמה"
+        disable_mfa_password_placeholder: "יש להזין את הסיסמה"
+        mfa_sso_only: "האימות הדו שלבי מנוהל דרך ספק הזהויות שלך."
+        sso_title: "חשבונות מחוברים"
+        sso_subtitle: "ניהול החיבורים לחשבונות כניסה יחידה (SSO)"
+        sso_disconnect: "ניתוק"
+        sso_last_used: "שימוש אחרון"
+        sso_never: "אף פעם"
+        sso_no_email: "אין אימייל"
+        sso_no_identities: "אין חשבונות SSO מחוברים"
+        sso_connect_hint: "כדי לחבר חשבון, צריך לצאת ולהיכנס שוב דרך ספק SSO."
+        sso_confirm_title: "לנתק את החשבון?"
+        sso_confirm_body: "לנתק את חשבון %{provider} שלך? אפשר יהיה לחבר אותו שוב בהמשך על ידי כניסה דרך אותו ספק."
+        sso_confirm_button: "ניתוק"
+        sso_warning_message: "זו דרך הכניסה היחידה שלך. לפני הניתוק יש להגדיר סיסמה בהגדרות האבטחה, אחרת ייתכן שלא תהיה לך יותר גישה לחשבון."
+        compromised_secret_warning:
+          title: "מפתחות ההצפנה אינם סודיים בפועל"
+          intro: "מפתחות ההצפנה של ההתקנה הזו נגזרו אוטומטית מערך SECRET_KEY_BASE שידוע לציבור (ברירת מחדל או ערך לדוגמה מקובצי הדוגמה או ממדריכי האירוח של הפרויקט). כל מי שמכיר את הערך הזה יכול לחשב את אותם מפתחות הצפנה, ולכן הנתונים האלה אינם מוגנים בפועל."
+          generate: "אסור פשוט להגדיר SECRET_KEY_BASE חדש ולהריץ את משימת הbackfill: אם כבר הוצפנו נתונים במפתח שנחשף, הbackfill לא יוכל להבדיל בין הטקסט המוצפן הזה לבין טקסט גלוי, יצפין אותו שוב מעל ההצפנה הקיימת, ולא יהיה אפשר לשחזר אותו. במקום זאת, כך מחליפים מפתחות בבטחה, כשהאפליקציה כבויה: יוצרים מפתחות חדשים באמצעות bin/rails db:encryption:init ומגדירים אותם כמשתנים ACTIVE_RECORD_ENCRYPTION_*, ואז מריצים את bin/rails \"security:backfill_encryption[100,0]\" כאשר הSECRET_KEY_BASE הזה מוגדר במשתנה הסביבה ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE עבור הפקודה הזו בלבד, כך שהנתונים הקיימים עדיין יפוענחו ויעברו למפתחות החדשים. פרטים במדריך האירוח בDocker."
+          settings_secrets: "מפתחות API וטוקנים שנשמרו בהגדרות מוצפנים במפתח שנגזר ישירות מSECRET_KEY_BASE, והמנגנון שתואר למעלה לא מכסה אותם. אחרי החלפת SECRET_KEY_BASE, צריך להצפין אותם מחדש באמצעות bin/rails \"security:rotate_setting_secrets[0]\", ולהעביר את הערך הישן במשתנה הסביבה OLD_SECRET_KEY_BASE (פרטים במדריך האירוח בDocker). כל מפתח שהפקודה מדווחת שאי אפשר לפענח אותו צריך להזין מחדש."
+  webauthn_credentials:
+    code_already_used: "הקוד הזה כבר נוצל. יש להמתין לקוד הבא באפליקציית האימות."
+    default_name: "מפתח אבטחה"
+    failure: "לא ניתן היה לשמור את מפתח הגישה או מפתח האבטחה. נא לנסות שוב."
+    invalid_code: "הקוד אינו תקין. יש להזין קוד עדכני מאפליקציית האימות או קוד גיבוי שטרם נוצל."
+    mfa_required: "לפני הוספת מפתח גישה או מפתח אבטחה צריך להפעיל אימות דו שלבי."
+    rate_limited: "יותר מדי ניסיונות. נא להמתין דקה ולנסות שוב."
+    success: "מפתח הגישה או מפתח האבטחה הוסר."

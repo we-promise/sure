@@ -1,0 +1,386 @@
+---
+he:
+  settings:
+    hostings:
+      invite_code_settings:
+        description: "כאן קובעים איך אנשים חדשים נרשמים להתקנת %{product} שלך."
+        email_confirmation_description: "כשהאפשרות פעילה, משתמשים צריכים לאשר את כתובת האימייל בכל שינוי שלה."
+        email_confirmation_title: "דרישת אישור אימייל"
+        default_family_title: "משק בית ברירת מחדל למשתמשים חדשים"
+        default_family_description: "משתמשים חדשים ישויכו למשק הבית או לקבוצה שנבחרו כאן רק אם אין להם הזמנה."
+        default_family_none: "ללא (יצירת משק בית חדש)"
+        generate_tokens: "יצירת קוד חדש"
+        generated_tokens: "קודים שנוצרו"
+        title: "הצטרפות משתמשים"
+        states:
+          open: "פתוחה"
+          closed: "סגורה"
+          invite_only: "בהזמנה בלבד"
+      demo_refresh_settings:
+        description: "רענון אוטומטי של משק הבית להדגמה שנבחר, ורק שלו. כל הנתונים ופרטי הכניסה שלו יימחקו. שאר משקי הבית לא יושפעו. נדרש תהליך worker פעיל עם זיכרון RAM של 2 GiB לפחות. קודם יוצרים משק בית זמני להדגמה בעזרת מחולל נתוני ההדגמה, ואז בוחרים אותו כאן. אין לבחור משק בית של משתמש אמיתי."
+        none: "לא נבחר משק בית להדגמה"
+        family_label: "משק בית זמני להדגמה"
+        save_family: "שמירת משק הבית להדגמה"
+        enabled_label: "הפעלת רענון יומי של משק הבית להדגמה"
+      show:
+        demo_refresh: "רענון נתוני הדגמה"
+        general: "הגדרות כלליות"
+        ai_assistant: "עוזר AI"
+        financial_data_providers: "ספקי נתונים פיננסיים"
+        property_valuation_providers: "ספקי הערכות שווי לנדל״ן"
+        sync_settings: "הגדרות סנכרון"
+        invites: "קודי הזמנה"
+        title: "אירוח עצמי"
+        danger_zone: "אזור מסוכן"
+        instance_settings_restricted: "פרטי הגישה לספקים, חיבור הAI המשותף והגדרות הסנכרון חלים על כל משקי הבית בהתקנה הזו, ולכן רק מנהל על יכול לשנות אותם. העוזר שבו משק הבית שלך משתמש עדיין נקבע לכל משק בית בנפרד. מי שיש לו גישה לשרת יכול להפוך משתמש למנהל על; הפקודה מופיעה בהערות השדרוג במדריך האירוח העצמי בDocker."
+        clear_cache: "ניקוי מטמון הנתונים"
+        clear_cache_warning: "ניקוי מטמון הנתונים מחשב מחדש את יתרות החשבונות והאחזקות של משק הבית שלך, וטוען מחדש את שערי החליפין ומחירי ניירות הערך שבהם הן משתמשות. רק היתרות והאחזקות של משק הבית שלך נמחקות; שערי החליפין ומחירי ניירות הערך משותפים לשאר משקי הבית בהתקנה הזו ומתעדכנים גם אצלם. חשבונות, תנועות, קטגוריות ושאר הנתונים של המשתמשים לא יימחקו."
+        clear_cache_warning_without_provider: "ניקוי מטמון הנתונים מחשב מחדש את יתרות החשבונות והאחזקות של משק הבית שלך. לא הוגדר ספק של שערי חליפין או מחירי ניירות ערך, ולכן השערים והמחירים השמורים יישארו. חשבונות, תנועות, קטגוריות ושאר הנתונים של המשתמשים לא יימחקו."
+        confirm_clear_cache:
+          title: "לנקות את מטמון הנתונים?"
+          body: "לנקות את מטמון הנתונים? יתרות החשבונות והאחזקות של משק הבית שלך יחושבו מחדש, ושערי החליפין ומחירי ניירות הערך שבהם הן משתמשות ייטענו מחדש. רק היתרות והאחזקות של משק הבית שלך נמחקות; שערי החליפין ומחירי ניירות הערך משותפים לשאר משקי הבית בהתקנה הזו ומתעדכנים גם אצלם. אי אפשר לבטל את הפעולה."
+          body_without_provider: "לנקות את מטמון הנתונים? יתרות החשבונות והאחזקות של משק הבית שלך יחושבו מחדש. לא הוגדר ספק של שערי חליפין או מחירי ניירות ערך, ולכן השערים והמחירים השמורים יישארו. אי אפשר לבטל את הפעולה."
+        reset_market_data: "איפוס נתוני השוק לכל משקי הבית"
+        reset_market_data_warning: "שערי החליפין ומחירי ניירות הערך שאפשר לטעון שוב מהספקים שלך יימחקו וייובאו מחדש, ולאחר מכן כל החשבונות יסונכרנו. עד לסיום הייבוא, ייתכן שסיכומים במטבע זר יוצגו בלי המרה."
+        confirm_reset_market_data:
+          title: "לאפס את נתוני השוק לכל משקי הבית?"
+          body: "הפעולה מוחקת, עבור כל משקי הבית בהתקנה הזו, את שערי החליפין ומחירי ניירות הערך שאפשר לטעון שוב מהספקים שלך, ומייבאת אותם מחדש. עד לסיום הייבוא, ייתכן שסכומים במטבע זר יוצגו בלי המרה. אי אפשר לבטל את הפעולה."
+      provider_selection:
+        exchange_rate_title: "ספק שערי חליפין"
+        exchange_rate_description: "בחירת ספק אחד לקבלת שערי החליפין של מטבעות."
+        exchange_rate_provider_label: "ספק שערי חליפין"
+        securities_title: "ספקי ניירות ערך"
+        securities_description: "אפשר להפעיל ספק אחד או יותר לקבלת מחירי מניות, קרנות סל וקרנות נאמנות. בחיפוש נשלחת פנייה לכל הספקים הפעילים, והתוצאות מאוחדות."
+        env_configured_message: "בחירת הספקים מושבתת כי הוגדרו משתני סביבה. כדי לאפשר בחירה כאן, צריך להסיר את משתני הסביבה האלה מהתצורה."
+        twelve_data_hint: "נדרש מפתח API, 800 קרדיטים ביום"
+        yahoo_finance_hint: "חינם, בלי צורך במפתח API"
+        requires_api_key: "נדרש מפתח API"
+        requires_api_key_eodhd: "נדרש מפתח API, עד 20 קריאות ביום"
+        requires_api_key_alpha_vantage: "נדרש מפתח API, עד 25 קריאות ביום"
+        mfapi_hint: "חינם, בלי מפתח API -- קרנות נאמנות הודיות בלבד"
+        binance_public_hint: "חינם, בלי מפתח API -- קריפטו בלבד (BTC, ETH וכו׳)"
+        moex_public_hint: "חינם, בלי מפתח API -- מניות, קרנות ואג״ח רוסיות (MOEX), כולל שערי RUB"
+        tinkoff_invest_hint: "נדרש טוקן לקריאה בלבד -- מחירים של מניות, קרנות ואג״ח רוסיות + לוגואים של מותגים"
+        requires_api_key_mansa: "נדרש מפתח API, במסלול החינמי עד 100 קריאות ביום -- בורסות באפריקה (NGX, JSE, NSE, GSE, BRVM ועוד)"
+        providers:
+          twelve_data: Twelve Data
+          yahoo_finance: Yahoo Finance
+          tiingo: Tiingo
+          eodhd: EODHD
+          alpha_vantage: Alpha Vantage
+          mfapi: MFAPI.in
+          binance_public: Binance
+          moex_public: MOEX
+          tinkoff_invest: T-Invest (T-Bank)
+          frankfurter: Frankfurter
+          mansa: Mansa
+      assistant_settings:
+        title: "עוזר AI"
+        description: "כאן בוחרים איך עוזר הצ׳אט עונה. ״מובנה״ פונה ישירות לספק הLLM שהוגדר. ״חיצוני״ מעביר את העבודה לסוכן AI מרוחק, שיכול לפנות בחזרה לכלים הפיננסיים של Sure דרך MCP. ״ללא עוזר באפליקציה״ מסיר את הצ׳אט שבאפליקציה ומשאיר את MCP זמין לסוכנים משלך."
+        type_label: "סוג העוזר"
+        type_builtin: "מובנה (LLM ישיר)"
+        type_external: "חיצוני (סוכן מרוחק)"
+        type_mcp_only: "ללא עוזר באפליקציה (חיבור סוכן משלך דרך MCP)"
+        mcp_only_help: "העוזר שבאפליקציה כבוי לכל מי שבמשק הבית. גם קיצורי הAI בחיובים והכפתור ״העמקה עם AI״ בתובנות מפסיקים לפעול. MCP וסיווג לקטגוריות ברקע נשארים זמינים; סוכנים חיצוניים מחברים תחת הגדרות ← MCP."
+        external_status: "נקודת הקצה של העוזר החיצוני"
+        external_configured: "מוגדר"
+        external_not_configured: "לא מוגדר. יש להזין למטה כתובת URL וטוקן, או להגדיר את משתני הסביבה EXTERNAL_ASSISTANT_URL וEXTERNAL_ASSISTANT_TOKEN."
+        env_notice: "סוג העוזר נעול על '%{type}' באמצעות משתנה הסביבה ASSISTANT_TYPE."
+        env_configured_external: "ההגדרה בוצעה בהצלחה באמצעות משתני סביבה."
+        url_label: "כתובת URL של נקודת הקצה"
+        url_placeholder: "https://your-agent-host/v1/chat"
+        url_help: "כתובת הURL המלאה של נקודת הקצה בAPI של הסוכן. אפשר לקבל אותה מספק הסוכן."
+        token_label: "טוקן API"
+        token_placeholder: "הטוקן שקיבלת מספק הסוכן"
+        token_help: "טוקן האימות שמספק הסוכן החיצוני. הוא נשלח כBearer token בכל בקשה."
+        agent_id_label: "סוכן (חובה)"
+        agent_id_placeholder: "main (ברירת מחדל)"
+        agent_id_help: "הרשימה נטענת מהתגובה של \u200E/v1/models בנקודת הקצה. הסוכן שנבחר קובע את הניתוב; המודל שמאחוריו מנוהל על ידי השירות החיצוני."
+        agent_discovery_configure_first: "כדי לטעון את הסוכנים הזמינים, צריך לשמור כתובת URL תקינה של נקודת הקצה וטוקן API."
+        external_agent_required: "לפני השמירה יש לבחור סוכן חיצוני."
+        external_agent_invalid: "יש לבחור סוכן מאלה שהתקבלו מנקודת הקצה שהוגדרה."
+        external_agent_reselect: "נקודת הקצה השתנתה, והסוכן שנבחר קודם לא זמין בה. יש לבחור סוכן מנקודת הקצה החדשה."
+        agent_discovery_error: "לא ניתן היה לטעון את הסוכנים: %{error}"
+        external_info:
+          title: "הגדרת AI חיצוני"
+          items:
+            - "יש להזין את כתובת הURL המלאה של נקודת קצה תואמת OpenAI, שסיומתה \u200E/v1/chat/completions."
+            - "אחרי שמירת נקודת הקצה והטוקן, הסוכנים הזמינים מאותרים דרך \u200E/v1/models."
+            - "השירות החיצוני בוחר את המודל שמאחורי כל סוכן; מצד Sure נקבע רק נתיב הסוכן."
+            - "שגיאות אימות, נקודת קצה או סוכן מוחזרות מהשירות החיצוני. כשבקשה נכשלת, כדאי לבדוק את היומנים שלו."
+        disconnect_title: "חיבור חיצוני"
+        disconnect_description: "הסרת החיבור לעוזר החיצוני וחזרה לעוזר המובנה."
+        disconnect_button: "ניתוק"
+        confirm_disconnect:
+          title: "לנתק את העוזר החיצוני?"
+          body: "כתובת הURL, הטוקן ומזהה הסוכן השמורים יוסרו, ויופעל העוזר המובנה. אפשר להתחבר שוב בהמשך עם פרטי גישה חדשים."
+      ai_local_chat_first_settings:
+        title: "מודל מקומי, משק בית אחד"
+        description: "למשק בית אחד שמריץ מודל מקומי על חומרה משלו, עם תהליך worker אחד. קבצי PDF שהועלו נקראים ומסמכים נכנסים לאינדקס לפני סיווג תנועות או זיהוי בתי עסק, והצ׳אט ובקשות ממתינות אחרות יכולים לקטוע את הסיווג והזיהוי במודל המקומי; הקלדה בתיבת הצ׳אט משהה את העבודה הזו לדקה. כשמשקי בית או משתמשים רבים חולקים את הAI, כדאי להשאיר את האפשרות כבויה כדי שעבודת הרקע תמשיך להתקדם."
+        env_configured_message: "נקבע באמצעות משתנה הסביבה AI_LOCAL_CHAT_FIRST."
+      brand_fetch_settings:
+        description: "יש להזין את הClient ID שהתקבל מBrandfetch"
+        env_configured_message: "הClient ID של Brandfetch הוגדר בהצלחה באמצעות משתנה הסביבה BRAND_FETCH_CLIENT_ID."
+        show_details: "(הצגת פרטים)"
+        setup_step_1_html: 'יש להיכנס אל <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com</a> וליצור חשבון Brandfetch Developer בחינם.'
+        setup_step_2_html: 'יש לעבור לעמוד <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.'
+        setup_step_3: 'לחיצה על סמל העין בקטע "Your Client ID" תציג את הClient ID, ואותו יש להדביק למטה.'
+        label: "Client ID"
+        placeholder: "יש להזין כאן את הClient ID"
+        title: "הגדרות Brandfetch"
+        high_res_label: "הפעלת לוגואים ברזולוציה גבוהה"
+        high_res_description: "כשהאפשרות פעילה, הלוגואים יישלפו ברזולוציה 120x120 במקום 40x40. כך התמונות חדות יותר במסכים עם צפיפות פיקסלים גבוהה."
+      llm_provider_selector:
+        title: "ספק AI"
+        description: "בחירת הLLM שמפעיל את צ׳אט הAI, את זיהוי בתי העסק ואת עיבוד הPDF. סיווג התנועות לקטגוריות מוגדר בנפרד בהמשך."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה LLM_PROVIDER."
+        provider_label: "ספק הLLM הפעיל"
+        provider_openai: OpenAI
+        provider_anthropic: Anthropic (Claude)
+        provider_help: "החלפת ספק נכנסת לתוקף בצ׳אט הבא. את פרטי הגישה של הספק הפעיל מגדירים למטה."
+        not_configured_hint: "כדי להפעיל, יש להוסיף למטה מפתח API של %{provider}."
+        data_retention_heading: "טיפול בנתונים"
+        data_retention: "כברירת מחדל, קלט שנשלח לAPI לא משמש לאימון מודלים; ממשקי הAPI שהספקים מארחים שומרים את הנתונים כ-30 יום לצורכי אמון ובטיחות. בנקודות קצה מותאמות אישית או באירוח עצמי חלה המדיניות שלך."
+        max_items_per_call_label: "מספר פריטים מרבי לאצווה (לא חובה)"
+        max_items_per_call_help: "גבול עליון לאצוות של סיווג אוטומטי וזיהוי בתי עסק. ברירת מחדל: 25. אצל ספקים תואמי OpenAI, אצוות גדולות מפוצלות אוטומטית כדי להתאים לחלון ההקשר."
+      anthropic_settings:
+        title: Anthropic (Claude)
+        description: "יש להזין את מפתח הAPI של Anthropic. אפשר גם להפנות את כתובת הבסיס אל AWS Bedrock או GCP Vertex."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתני סביבה."
+        access_token_label: "מפתח API"
+        access_token_placeholder: "יש להזין את מפתח הAPI של Anthropic"
+        base_url_label: "כתובת בסיס (לא חובה)"
+        base_url_placeholder: "https://api.anthropic.com (ברירת מחדל)"
+        model_label: "מודל ברירת מחדל (לא חובה)"
+        model_placeholder: "claude-sonnet-4-6 (ברירת מחדל)"
+        model_help: "משמש לצ׳אט ולעיבוד PDF. בפעולות אצווה (סיווג, זיהוי בתי עסק) ברירת המחדל היא Haiku, כדי לחסוך בעלויות."
+      categorization_provider_selector:
+        title: "סיווג תנועות"
+        preview_pill: "תצוגה מוקדמת"
+        description: "בחירת הספק שמסווג תנועות לקטגוריות עבור כל משקי הבית בהתקנה הזו. הוא נפרד מספק הAI שלמעלה, שמטפל בצ׳אט ובעיבוד PDF."
+        env_notice: "הערך %{type} נקבע באמצעות משתני סביבה."
+        provider_label: "ספק הסיווג"
+        provider_llm: "ספק AI (OpenAI או Anthropic)"
+        provider_jev: Jev (TypeSafe)
+        provider_help: "ספק הAI קורא אצווה של תנועות ומחזיר שמות קטגוריות. Jev בוחר מתוך רשימת הקטגוריות שלך ומחזיר לכל תנועה רמת ביטחון מכוילת."
+        jev_configured: "מוגדר מפתח API של Jev."
+        jev_not_configured: "נבחר Jev, אבל לא הוגדר לו מפתח API. הסיווג ימשיך להתבצע בספק הAI עד שיתווסף מפתח למטה."
+        data_retention_heading: "שיתוף נתונים"
+        data_retention_direct: "תיאורי התנועות, הסכומים ושמות הקטגוריות שלך נשלחים אל TypeSafe לצורך סיווג. לפני הפעלה על נתונים אמיתיים כדאי לעיין במדיניות שמירת הנתונים שלהם."
+        data_retention_proxied: "תיאורי התנועות, הסכומים ושמות הקטגוריות שלך נשלחים אל %{host}. השאלה אם הם מועברים משם הלאה, ולמי, תלויה במי שמפעיל את השרת. לפני הפעלה על נתונים אמיתיים כדאי לעיין במדיניות שמירת הנתונים של אותו מפעיל."
+        confidence_threshold_label: "רמת ביטחון מינימלית (0-1)"
+        confidence_threshold_help: "מתחת לרמת הביטחון הזו הקטגוריה לא מוחלת והתנועה נשארת ללא קטגוריה, כך שהרצה מאוחרת יותר תוכל לנסות שוב. שום דבר לא נזרק. הערך 0 מחיל כל תשובה."
+        confidence_threshold_env_notice: "נעול על ידי משתנה הסביבה CATEGORIZATION_CONFIDENCE_THRESHOLD."
+        shadow_rate_label: "שיעור ההשוואה המקבילה (0-1)"
+        shadow_rate_help: "הספק שלא נבחר רץ לצד הספק שנבחר, וההבדלים ביניהם מתועדים בלי לשנות אף קטגוריה. בכל הרצת סיווג שנדגמת, הוצאות הAPI מוכפלות. הערך 0 מכבה את האפשרות."
+        shadow_rate_env_notice: "נעול על ידי משתנה הסביבה CATEGORIZATION_SHADOW_RATE."
+        unsupported_env_endpoint: "נקודת הקצה הזו של Jev לא נתמכת ולכן מתעלמים ממנה (הסיומת שלה חייבת להיות \u200E/v1/systemone או \u200E/alpha/decisions). הסיווג ימשיך להתבצע בספק הAI עד לתיקון."
+      categorization_shadow_results:
+        shadow_results_heading: "השוואה מקבילה"
+        shadow_results_empty: "עדיין לא תועדו השוואות. כדי לאסוף כאלה, צריך להגדיר שיעור השוואה מקבילה גדול מ-0 ולהריץ סיווג."
+        shadow_results_summary: "שיעור ההסכמה: %{agreement}%%. תנועות שנדגמו: %{count}."
+        shadow_disagreements_heading: "אי ההסכמות האחרונות"
+        shadow_disagreement_row: "הבחירה של %{applied_provider}: %{applied_category}; הבחירה של %{shadow_provider}: %{shadow_category}."
+        shadow_disagreement_confidence: "(רמת ביטחון %{confidence})"
+        shadow_no_disagreements: "שני הספקים הסכימו על כל התנועות שנדגמו."
+        shadow_no_category: "ללא קטגוריה"
+      jev_settings:
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתני סביבה."
+        api_key_label: "מפתח API"
+        api_key_placeholder: "יש להזין את מפתח הAPI של TypeSafe"
+        endpoint_label: "נקודת קצה (לא חובה)"
+        endpoint_placeholder: "https://api.typesafe.ai/v1/systemone (ברירת מחדל)"
+        model_label: "מודל (לא חובה)"
+        model_placeholder: "jev-latest (ברירת מחדל)"
+        model_help: "ברירת המחדל היא פנייה ישירה לTypeSafe. אפשר להשתמש גם בשרת באירוח עצמי, אם סיומת כתובת הURL שלו היא \u200E/v1/systemone. Jev דרך OpenRouter פועל בכתובת https://openrouter.ai/api/alpha/decisions, עם מפתח הOpenRouter שלך והמודל \u200E~typesafe/jev-latest."
+      openai_settings:
+        description: "יש להזין את טוקן הגישה, ואפשר גם להגדיר ספק מותאם אישית תואם OpenAI"
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתני סביבה."
+        access_token_label: "טוקן גישה"
+        access_token_placeholder: "יש להזין כאן את טוקן הגישה"
+        uri_base_label: "כתובת הבסיס של הAPI (לא חובה)"
+        uri_base_placeholder: "https://api.openai.com/v1 (ברירת מחדל)"
+        uri_base_local_help: "למודל שרץ על המחשב שלך יש להזין את נקודת הקצה תואמת OpenAI שלו, למשל Ollama בכתובת http://localhost:11434/v1, או http://ollama:11434/v1 כאשר Sure וOllama רצים כשירותי Docker Compose."
+        model_label: "מודל (לא חובה)"
+        model_placeholder: "gpt-4.1 (ברירת מחדל)"
+        model_function_calling_help: "עוזר הAI קורא את הנתונים שלך באמצעות קריאות לפונקציות, ולכן יש לבחור מודל שלפי התיעוד של הספק תומך בכלים (tools / function calling). עם מודלים שלא תומכים בכך, הצ׳אט נכשל עם שגיאת ספק לא ברורה."
+        model_function_calling_link: "בדיקת המודל שהוגדר"
+        model_required_help: "חובה כשמוגדרת כתובת בסיס לAPI: יש להזין את שם המודל שבו השרת שלך משתמש, למשל llama3.1 עבור Ollama."
+        json_mode_label: "מצב JSON"
+        json_mode_auto: "אוטומטי (מומלץ)"
+        json_mode_strict: "קפדני (מתאים במיוחד למודלי חשיבה)"
+        json_mode_none: "ללא (מתאים במיוחד למודלים רגילים)"
+        json_mode_json_object: "אובייקט JSON"
+        json_mode_help: "המצב ״קפדני״ מתאים במיוחד למודלי חשיבה (qwen-thinking, deepseek-reasoner). המצב ״ללא״ מתאים במיוחד למודלים רגילים (llama, mistral, gpt-oss)."
+        budget_heading: "תקציב טוקנים"
+        budget_description: "חל על קריאות תואמות OpenAI (צ׳אט, סיווג אוטומטי, זיהוי בתי עסק ועיבוד PDF). ברירות המחדל שמרניות ומתאימות למודלים מקומיים עם חלון הקשר קטן. למודלים בענן עם חלון הקשר גדול יותר כדאי להעלות אותן."
+        context_window_label: "חלון הקשר (לא חובה)"
+        context_window_help: "סך הטוקנים שהמודל מקבל. ברירת מחדל: 2048. לOpenAI בענן או למודלים מקומיים עם חלון הקשר גדול כדאי להעלות ל-8192 ומעלה."
+        max_response_tokens_label: "מספר טוקנים מרבי לתשובה (לא חובה)"
+        max_response_tokens_help: "טוקנים ששמורים לתשובה של המודל. ברירת מחדל: 512. הקטנת הערך מפנה מקום להיסטוריה ארוכה יותר."
+        timeout_heading: "מגבלות זמן"
+        timeout_description: "כמה זמן קריאות למודלים תואמי OpenAI יכולות לרוץ לפני שמוותרים עליהן. אם המודל המקומי רץ על חומרה איטית, כדאי להעלות את הערכים."
+        openai_request_timeout_label: "מגבלת זמן לבקשה בשניות (לא חובה)"
+        openai_request_timeout_help: "ברירת מחדל: 60. חל על כל בקשת HTTP תואמת OpenAI, כולל סיווג אוטומטי, זיהוי בתי עסק, צ׳אט, עיבוד PDF וקריאות למאגר וקטורים. OPENAI_REQUEST_TIMEOUT גובר על השדה הזה."
+        ai_response_timeout_label: "מגבלת זמן לתשובה בשניות (לא חובה)"
+        ai_response_timeout_help: "ברירת מחדל: 90. חל רק על מנגנון הפיקוח על משך התשובה כולה בצ׳אט, ולכן יש לחשב את הערך כסכום: \u2066(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS)\u2069 × מגבלת הזמן לבקשה, ועוד זמן הרצת הכלים. הספירה מתחילה כשהתשובה מתחילה. AI_RESPONSE_TIMEOUT גובר על השדה הזה."
+        ai_health_probe_timeout_label: "מגבלת זמן לבדיקת תקינות בשניות (לא חובה)"
+        ai_health_probe_timeout_help: "ברירת מחדל: 5. חל רק על בדיקות הAI החיות תחת הגדרות ← תקינות המערכת, ולא על קריאות AI אמיתיות. אם בדיקות הPDF מדווחות על חריגה מהזמן עם מודל בענן, כדאי להעלות את הערך. AI_HEALTH_PROBE_TIMEOUT גובר על השדה הזה."
+        title: OpenAI
+      yahoo_finance_settings:
+        title: Yahoo Finance
+        description: "Yahoo Finance מספקת גישה חינם למחירי מניות, לשערי חליפין ולנתונים פיננסיים, בלי צורך במפתח API."
+        status_healthy: "Yahoo Finance פעילה ותקינה."
+        status_rate_limited: "Yahoo Finance מגבילה כרגע את קצב הבקשות."
+        rate_limited_title: "מגבלת הקצב של Yahoo Finance הושגה."
+        rate_limited_message: "לא נדרשת פעולה. במשך 30 דקות לא יבוצעו בדיקות תקינות נוספות. פעולות המחירים ושערי החליפין ממשיכות בנפרד."
+        status_unavailable: "Yahoo Finance לא זמינה כרגע."
+        unavailable_title: "לא ניתן היה לאמת את Yahoo Finance."
+        unavailable_message: "לא הצלחנו להגיע אל Yahoo Finance, או שהתקבלה תגובה לא צפויה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב מאוחר יותר."
+        status_unknown: "מתבצעת בדיקה של מצב Yahoo Finance."
+      rentcast_settings:
+        title: RentCast
+        description: "יש להזין את מפתח הAPI של RentCast כדי לאתר פרטים והערכות שווי של נכסים בארה״ב בעת הוספת נכס. המסלול החינמי מוגבל ל-50 בקשות API בחודש, המשותפות לאיתור נכסים ולרענון היומי של הערכות השווי. במסלול בתשלום אפשר להעלות את התקרה באמצעות משתנה הסביבה RENTCAST_MAX_REQUESTS_PER_MONTH."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה RENTCAST_API_KEY."
+        label: "מפתח API"
+        placeholder: "יש להזין כאן את מפתח הAPI של RentCast"
+        usage: "בקשות חודשיות שנוצלו: %{used} מתוך %{limit}"
+      realie_settings:
+        title: Realie
+        description: "יש להזין את מפתח הAPI של Realie כדי לאתר פרטים והערכות שווי של נכסים בארה״ב בעת הוספת נכס. המסלול החינמי מוגבל ל-25 בקשות API בחודש, המשותפות לאיתור נכסים ולרענון היומי של הערכות השווי. במסלול בתשלום אפשר להעלות את התקרה באמצעות משתנה הסביבה REALIE_MAX_REQUESTS_PER_MONTH."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה REALIE_API_KEY."
+        label: "מפתח API"
+        placeholder: "יש להזין כאן את מפתח הAPI של Realie"
+        usage: "בקשות חודשיות שנוצלו: %{used} מתוך %{limit}"
+      chimnie_settings:
+        title: Chimnie
+        description: "יש להזין את מפתח הAPI של Chimnie כדי להעריך את שוויים של נכסי מגורים בבריטניה לפי הUPRN שלהם. אפשר ליצור מפתח חינם בכתובת dashboard.chimnie.com (ההרשמה דורשת כתובת אימייל עסקית או בדומיין פרטי; כתובות Gmail, Outlook ודומותיהן לא מתקבלות). הערכות שווי לפי UPRN הן בחינם ומתרעננות מדי חודש; בSure הן מוגבלות ל-1,000 בקשות בחודש, ואפשר לשנות זאת באמצעות משתנה הסביבה CHIMNIE_MAX_REQUESTS_PER_MONTH."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה CHIMNIE_API_KEY."
+        label: "מפתח API"
+        placeholder: "יש להזין כאן את מפתח הAPI של Chimnie"
+      terrascoutx_settings:
+        title: TerraScoutX
+        description: "יש להזין את מפתח הAPI של TerraScoutX כדי לאתר פרטים ושווי של נכסים בארה״ב בעת הוספת נכס. השווי הוא השומה של שמאי המס במחוז לפי רשימת המס העדכנית ביותר שיש לTerraScoutX, ולא הערכת שוק אוטומטית. לכן הוא מפגר אחרי השוק, ועשוי להיות נמוך ממנו בהרבה במדינות שמגבילות את השומה, כמו קליפורניה. הכיסוי משתנה בין מחוזות. המפתחות ניתנים בחינם ומוגבלים ל-2,000 בקשות API בחודש, המשותפות לאיתור נכסים ולרענון היומי של הערכות השווי. אם המפתח שלך מאפשר יותר, אפשר להעלות את התקרה באמצעות משתנה הסביבה TERRASCOUTX_MAX_REQUESTS_PER_MONTH."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה TERRASCOUTX_API_KEY."
+        label: "מפתח API"
+        placeholder: "יש להזין כאן את מפתח הAPI של TerraScoutX"
+        usage: "בקשות חודשיות שנוצלו: %{used} מתוך %{limit}"
+      tiingo_settings:
+        title: Tiingo
+        description: "יש להזין את טוקן הAPI שהתקבל מTiingo. המסלול החינמי תומך ב-50 סימולים שונים בשעה, עם יותר מ-30 שנות נתונים היסטוריים."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה TIINGO_API_KEY."
+        label: "טוקן API"
+        placeholder: "יש להזין כאן את טוקן הAPI של Tiingo"
+        show_details: "(הצגת פרטים)"
+        step_1_html: 'יש להיכנס אל <a href="https://www.tiingo.com" target="_blank" rel="noopener noreferrer" class="underline">tiingo.com</a> וליצור חשבון חינם.'
+        step_2_html: 'יש לעבור לעמוד <a href="https://www.tiingo.com/account/api/token" target="_blank" rel="noopener noreferrer" class="underline">API Token</a>.'
+        step_3: "יש להעתיק את טוקן הAPI ולהדביק אותו למטה."
+      tinkoff_invest_settings:
+        title: T-Invest (T-Bank)
+        description: "יש להזין טוקן API של T-Invest לקריאה בלבד. הוא משמש להבאת לוגואים של ניירות ערך (כולל קרנות ואג״ח, גם כשהמחירים שלהם מגיעים מMOEX), ואם הספק מופעל למעלה, גם מחירים של מכשירים פיננסיים רוסיים."
+        moex_only_notice: "לא מופעל למעלה לקבלת מחירים: כשמוגדר טוקן, T-Invest משמשת להבאת לוגואים לכל ניירות הערך שלך, בלי קשר לתיבת הסימון שלמעלה."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה TINKOFF_INVEST_API_KEY."
+        label: "טוקן API"
+        placeholder: "יש להזין כאן את טוקן הAPI של T-Invest"
+        show_details: "(הצגת פרטים)"
+        step_1: "יש לפתוח את שירות ההשקעות של T-Bank, ואז Settings ואז API tokens (נדרש חשבון מסחר פתוח בT-Bank)."
+        step_2: "יש ליצור טוקן עם הרשאת קריאה בלבד."
+        step_3: "יש להעתיק את הטוקן ולהדביק אותו למטה."
+      eodhd_settings:
+        title: EODHD
+        description: "יש להזין את טוקן הAPI שהתקבל מEODHD. תומכת בקרנות סל אירופיות בLSE, בXETRA ובבורסות בינלאומיות נוספות."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה EODHD_API_KEY."
+        label: "טוקן API"
+        placeholder: "יש להזין כאן את טוקן הAPI של EODHD"
+        show_details: "(הצגת פרטים)"
+        step_1_html: 'יש להיכנס אל <a href="https://eodhd.com/register" target="_blank" rel="noopener noreferrer" class="underline">eodhd.com</a> וליצור חשבון חינם.'
+        step_2_html: 'טוקן הAPI שלך נמצא בעמוד <a href="https://eodhd.com/cp/dashboard" target="_blank" rel="noopener noreferrer" class="underline">Dashboard</a>.'
+        step_3: "יש להעתיק את טוקן הAPI ולהדביק אותו למטה."
+        rate_limit_warning: "המסלול החינמי של EODHD מוגבל ל-20 קריאות API ביום ולשנה אחת של היסטוריה. למסלול בתשלום בלבד: יש להגדיר בEODHD_MAX_REQUESTS_PER_DAY את המגבלה היומית של המסלול; כך מוסרת גם מגבלת ההיסטוריה."
+      mansa_settings:
+        title: Mansa
+        description: "יש להזין את מפתח הAPI מMansa API. תומכת ב-20 בורסות מניות באפריקה, כולל NGX (הבורסה של ניגריה), JSE, NSE (קניה), GSE (גאנה) וBRVM -- חלקן לא מכוסות על ידי אף ספק אחר כאן."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה MANSA_API_KEY."
+        label: "מפתח API"
+        placeholder: "יש להזין כאן את מפתח הAPI של Mansa"
+        show_details: "(הצגת פרטים)"
+        step_1_html: 'יש להיכנס אל <a href="https://mansaapi.com" target="_blank" rel="noopener noreferrer" class="underline">mansaapi.com</a> ולקבל מפתח API חינם -- בלי צורך בכרטיס אשראי.'
+        step_2: "יש להעתיק את מפתח הAPI ולהדביק אותו למטה."
+        rate_limit_warning: "המסלול החינמי של Mansa מוגבל ל-100 קריאות API ביום, וכולל רק שערים עדכניים -- למחירים היסטוריים נדרש מסלול בתשלום."
+      alpha_vantage_settings:
+        title: Alpha Vantage
+        description: "יש להזין את מפתח הAPI מAlpha Vantage. תומכת בקרנות סל אירופיות בבורסת לונדון, בXETRA ובבורסות נוספות."
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה ALPHA_VANTAGE_API_KEY."
+        label: "מפתח API"
+        placeholder: "יש להזין כאן את מפתח הAPI של Alpha Vantage"
+        show_details: "(הצגת פרטים)"
+        step_1_html: 'יש להיכנס אל <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer" class="underline">alphavantage.co</a> ולקבל מפתח API חינם.'
+        step_2: "יש להעתיק את מפתח הAPI ולהדביק אותו למטה."
+        rate_limit_warning: "המסלול החינמי של Alpha Vantage מוגבל ל-25 קריאות API ביום. מומלץ להשתמש בו כספק משלים לקרנות סל אירופיות שלא זמינות אצל ספקים אחרים."
+        no_health_check_note: "בדיקת תקינות החיבור לא זמינה לספק הזה בגלל מגבלת הקצב הנוקשה."
+      twelve_data_settings:
+        api_calls_used: "קריאות API יומיות שנוצלו: %{used} מתוך %{limit} (%{percentage})"
+        description: "יש להזין את מפתח הAPI שהתקבל מTwelve Data"
+        env_configured_message: "ההגדרה בוצעה בהצלחה באמצעות משתנה הסביבה TWELVE_DATA_API_KEY."
+        label: "מפתח API"
+        placeholder: "יש להזין כאן את מפתח הAPI"
+        show_details: "(הצגת פרטים)"
+        step_1_html: 'יש להיכנס אל <a href="https://twelvedata.com/register" target="_blank" rel="noopener noreferrer" class="underline">twelvedata.com</a> וליצור חשבון Twelve Data Developer בחינם.'
+        step_2_html: 'יש לעבור לעמוד <a href="https://twelvedata.com/account/api-keys" target="_blank" rel="noopener noreferrer" class="underline">API Keys</a>.'
+        step_3: "יש לחשוף את הSecret Key ולהדביק אותו למטה."
+        plan: "מסלול %{plan}"
+        plan_upgrade_warning_title: "חלק מהסימולים דורשים מסלול בתשלום"
+        plan_upgrade_warning_description: "במסלול Twelve Data הנוכחי אי אפשר לסנכרן מחירים עבור הסימולים הבאים בתיק שלך."
+        requires_plan: "דורש מסלול %{plan}"
+        view_pricing: "צפייה במחירון של Twelve Data"
+        title: Twelve Data
+      update:
+        invalid_demo_family: "כתובת האימייל שהוגדרה להדגמה חייבת להשתייך למשק הבית שנבחר."
+        select_demo_family: "קודם יש לבחור משק בית זמני להדגמה."
+        failure: "ערך ההגדרה לא תקין"
+        success: "ההגדרות עודכנו"
+        invalid_onboarding_state: "מצב ההצטרפות לא תקין"
+        invalid_sync_time: "פורמט שעת הסנכרון לא תקין. יש להשתמש בפורמט HH:MM (למשל 02:30)."
+        invalid_llm_budget: "בשדה ״%{field}״ יש להזין מספר שלם, %{minimum} לפחות."
+        invalid_page_cache_days: "מספר הימים לשמירת עמודים במטמון חייב להיות מספר שלם בין %{minimum} ל-%{maximum}."
+        invalid_page_cache_max_mb: "גודל המטמון המרבי חייב להיות מספר שלם של מגה בייט, בין %{minimum} ל-%{maximum}."
+        invalid_page_cache_cooldown_minutes: "מספר הדקות בין בנייה לבנייה חייב להיות מספר שלם בין %{minimum} ל-%{maximum}."
+        invalid_anthropic_base_url: "כתובת הבסיס של Anthropic חייבת להיות כתובת URL מסוג http(s)."
+        anthropic_model_required_for_base_url: "כשמוגדרת כתובת בסיס מותאמת אישית, חובה להגדיר מודל של Anthropic."
+        invalid_jev_endpoint: "נקודת הקצה של Jev חייבת להיות כתובת URL מסוג http או https. יש להשתמש בhttp רק לשרת ברשת שלך."
+        unsupported_jev_endpoint: "נקודת הקצה של Jev חייבת להיות כתובת URL מסוג http(s) שסיומתה \u200E/v1/systemone (של TypeSafe, או של שרת שמדבר באותו פרוטוקול) או \u200E/alpha/decisions (Jev דרך OpenRouter)."
+        invalid_categorization_rate: "בשדה ״%{field}״ יש להזין מספר בין 0 ל-1."
+        scheduler_sync_failed: "ההגדרות נשמרו, אבל עדכון לוח הזמנים של הסנכרון נכשל. נא לנסות שוב או לבדוק את יומני השרת."
+      disconnect_external_assistant:
+        external_assistant_disconnected: "העוזר החיצוני נותק"
+      clear_cache:
+        cache_cleared: "מטמון הנתונים נוקה. השלמת הפעולה עשויה להימשך כמה רגעים."
+      reset_market_data:
+        market_data_reset: "איפוס נתוני השוק נכנס לתור. השערים והמחירים ייובאו מחדש, ואז כל החשבונות יסונכרנו."
+        market_data_reset_already_queued: "איפוס של נתוני השוק כבר ממתין בתור או רץ כעת."
+        market_data_reset_failed: "לא ניתן היה להכניס את איפוס נתוני השוק לתור. שום דבר לא נמחק; נא לנסות שוב."
+      not_authorized: "אין לך הרשאה לבצע את הפעולה הזו"
+      ensure_admin:
+        not_authorized: "אין לך הרשאה לבצע את הפעולה הזו"
+      ensure_super_admin_for_onboarding:
+        not_authorized: "אין לך הרשאה לבצע את הפעולה הזו"
+      sync_auto_sync_scheduler!:
+        scheduler_sync_failed: "ההגדרות נשמרו, אבל עדכון לוח הזמנים של הסנכרון נכשל. נא לנסות שוב או לבדוק את יומני השרת."
+      sync_settings:
+        auto_sync_label: "הפעלת סנכרון אוטומטי"
+        auto_sync_description: "כשהאפשרות פעילה, כל החשבונות יסונכרנו אוטומטית מדי יום בשעה שנקבעה."
+        auto_sync_time_label: "שעת הסנכרון (HH:MM)"
+        auto_sync_time_description: "השעה ביום שבה יתבצע הסנכרון האוטומטי."
+        market_data_sync_label: "הפעלת ייבוא יומי של נתוני שוק"
+        market_data_sync_description: "כשהאפשרות פעילה, מחירי ניירות ערך מיובאים אוטומטית פעם ביום (שני עד שישי) בשעה שנקבעה."
+        market_data_sync_time_label: "שעת ייבוא נתוני השוק (HH:MM)"
+        market_data_sync_time_description: "השעה ביום שבה ירוץ הייבוא היומי של מחירי ניירות הערך, למשל זמן קצר אחרי סגירת הבורסה העיקרית שלך."
+        page_cache_days_label: "שמירת עמודים במטמון (ימים)"
+        page_cache_days_description: "דוחות נבנים מראש אחרי כל סנכרון, ואם אף אחד לא פותח אותם הם נשמרים למספר הימים הזה. ברירת מחדל: %{default_days}. PAGE_CACHE_DAYS גובר על השדה הזה."
+        page_cache_cooldown_minutes_label: "מרווח מינימלי בין בניות מחדש של עמודים במטמון (דקות)"
+        page_cache_cooldown_minutes_description: "כשהנתונים שמאחורי עמוד במטמון משתנים, העמוד הקיים ממשיך להיות מוצג בזמן שעמוד חדש נבנה ברקע, לכל היותר פעם אחת בפרק הזמן הזה. לחיצה על ״רענון״ בעמוד בונה אותו מחדש מיד. הערך 0 גורם לבנייה מחדש אחרי כל שינוי. ברירת מחדל: %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES גובר על השדה הזה."
+        page_cache_max_mb_label: "גודל מטמון מרבי (MB)"
+        page_cache_max_mb_description: "הנפח המרבי שכל העמודים במטמון יכולים לתפוס יחד. כשעמוד חדש היה גורם לחריגה, קודם נמחקים העמודים שנפתחו לפני הכי הרבה זמן; עמוד שגדול מהמגבלה כולה מוצג אבל לא נשמר. בשימוש: %{used} מתוך %{limit}. ברירת מחדל: %{default_mb}. PAGE_CACHE_MAX_MB גובר על השדה הזה."
+        include_pending_label: "הכללת תנועות ממתינות"
+        include_pending_description: "כשהאפשרות פעילה, תנועות ממתינות (שטרם נסלקו) ייובאו, ויותאמו אוטומטית כשיירשמו בחשבון. כדאי לכבות אם נתוני התנועות הממתינות מהבנק שלך לא אמינים."
+        env_configured_message: "ההגדרה מושבתת כי הוגדר משתנה סביבה של ספק (SIMPLEFIN_INCLUDE_PENDING או PLAID_INCLUDE_PENDING). כדי להפעיל את ההגדרה, צריך להסיר אותו."

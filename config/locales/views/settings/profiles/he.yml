@@ -1,0 +1,55 @@
+---
+he:
+  settings:
+    profiles:
+      destroy:
+        cannot_remove_self: אי אפשר להסיר את עצמך מהחשבון.
+        member_owns_other_family_data: לחבר הזה עדיין יש חשבונות בבעלותו במשק בית אחר, ולכן אי אפשר להסיר אותו. קודם צריך להעביר או להסיר את החשבונות האלה.
+        member_removal_failed: אירעה בעיה בהסרת החבר.
+        member_removed: החבר הוסר בהצלחה.
+        not_authorized: אין לך הרשאה להסיר חברים.
+      show:
+        confirm_delete:
+          body: למחוק לצמיתות את החשבון שלך? אי אפשר לבטל את הפעולה.
+          title: למחוק את החשבון?
+        confirm_reset:
+          body: לאפס את החשבון שלך? כל החשבונות, הקטגוריות, בתי העסק, התגיות ושאר הנתונים יימחקו. אי אפשר לבטל את הפעולה.
+          title: לאפס את החשבון?
+        confirm_reset_with_sample_data:
+          body: לאפס את החשבון ולטעון נתוני דוגמה? הנתונים הקיימים יימחקו ויוחלפו בנתוני הדגמה, כדי שאפשר יהיה להכיר את Sure בבטחה.
+          title: לאפס את החשבון ולטעון נתוני דוגמה?
+        confirm_remove_invitation:
+          body: להסיר את ההזמנה שנשלחה אל %{email}?
+          title: הסרת הזמנה
+        confirm_remove_member:
+          body: להסיר את %{name} מהחשבון שלך?
+          title: הסרת חבר
+        danger_zone_title: אזור מסוכן
+        delete_account: מחיקת החשבון
+        delete_account_warning: מחיקת החשבון תסיר לצמיתות את כל הנתונים שלך, ואי אפשר לבטל אותה.
+        reset_account: איפוס החשבון
+        reset_account_warning: איפוס החשבון ימחק את כל החשבונות, הקטגוריות, בתי העסק, התגיות ושאר הנתונים שלך, אבל חשבון המשתמש עצמו יישאר.
+        reset_account_with_sample_data: איפוס וטעינת נתוני דוגמה
+        reset_account_with_sample_data_warning: מחיקת כל הנתונים הקיימים וטעינת נתוני דוגמה חדשים, כדי להתנסות בסביבה שכבר מלאה בנתונים.
+        email: אימייל
+        first_name: שם פרטי
+        group_form_input_placeholder: יש להזין שם קבוצה
+        group_form_label: שם הקבוצה
+        group_title: חברי הקבוצה
+        household_form_input_placeholder: יש להזין שם למשק הבית
+        household_form_label: שם משק הבית
+        household_subtitle: מי שקיבלו הזמנה יוכלו להיכנס לחשבון %{moniker} ולגשת למשאבים המשותפים.
+        household_title: משק בית
+        invitation_link: קישור הזמנה
+        invite_member: הוספת חבר
+        invite_multiple: הוספת כמה חברים
+        last_name: שם משפחה
+        page_title: פרטי פרופיל
+        pending: ממתינה
+        profile_subtitle: התאמה אישית של האופן שבו הפרופיל שלך מוצג ב%{product_name}
+        profile_title: פרטים אישיים
+        remove_invitation: הסרת הזמנה
+        remove_member: הסרת חבר
+        resend_confirmation_link: לבקש אימייל אישור חדש
+        save: שמירה
+        unconfirmed_email_notice_html: ביקשת לשנות את כתובת האימייל שלך ל%{email}. כדי שהשינוי ייכנס לתוקף, צריך לאשר אותו מתוך ההודעה שנשלחה באימייל. אם ההודעה לא הגיעה, אפשר לבדוק בתיקיית הספאם או %{resend_link}.

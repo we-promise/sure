@@ -1,0 +1,23 @@
+---
+he:
+  settings:
+    mcp:
+      show:
+        page_title: שרת MCP
+        connect_title: חיבור עוזר AI
+        connect_subtitle: כדי לחבר את Claude.ai (או כל אפליקציה תואמת MCP) לחשבון שלך בSure, יש להדביק בה את הכתובת הזו.
+        copy_url: העתקה
+        copied: הועתק!
+        how_to_connect_title: איך לחבר את Claude
+        step_1: "יש לפתוח את Claude.ai ולעבור אל Settings → Customize → Connectors."
+        step_2: יש ללחוץ על "Add connector" ולהדביק את כתובת שרת הMCP שמופיעה למעלה.
+        step_3: לאחר לחיצה על Connect תיפתח Sure, ושם נכנסים לחשבון ומאשרים את הגישה.
+        step_4: אחרי האישור, Claude יוכל לקרוא את נתוני החשבונות, התנועות והיתרות שלך.
+        connected_title: אפליקציות מחוברות
+        connected_subtitle: לאפליקציות האלה יש כרגע גישה לנתונים שלך בSure. אפשר לבטל את הגישה של אפליקציות שכבר אינן בשימוש.
+        unknown_client: אפליקציה לא מוכרת
+        connected_ago: "חוברה לפני %{time}"
+        revoke: ביטול גישה
+        revoke_confirm: לבטל את הגישה של האפליקציה הזו?
+      revoke:
+        revoked: החיבור בוטל.

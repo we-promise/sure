@@ -1,0 +1,197 @@
+---
+he:
+  pages:
+    feedback:
+      title: משוב
+      heading: שליחת משוב
+      description: נשמח לשמוע כל משוב. אפשר לצרף קישורים לסרטונים או לצילומי מסך.
+      feature_request: הצעה לתכונה חדשה
+      bug_report: דיווח על תקלה
+      discuss: "דיון על %{product} עם משתמשים אחרים"
+    intro:
+      not_authorized: "מסך ההיכרות זמין רק למשתמשים אורחים."
+      welcome: "ברוכים הבאים!"
+      coming_soon: חוויית ההיכרות תגיע בקרוב
+      description: "אנחנו בונים תהליך היכרות מעמיק יותר, כדי ללמוד על היעדים, אבני הדרך והצרכים היומיומיים שלך. בינתיים אפשר לעבור לסרגל הצ׳אט, להתחיל שיחה עם Sure ולספר לנו איפה הדברים עומדים במסע הפיננסי שלך."
+      start_chatting: התחלת שיחה
+    redis_configuration_error:
+      page_title: נדרשת הגדרה של Redis - Sure
+      heading: נדרשת הגדרה של Redis
+      subheading: כדי שהתקנת Sure באירוח העצמי שלך תעבוד, צריך להגדיר את Redis כראוי.
+      why_required_title: למה צריך את Redis?
+      why_required_body: Sure משתמשת בRedis כדי להפעיל את משימות הרקע של Sidekiq, כמו סנכרון נתוני חשבונות, עיבוד ייבוא ופעולות רקע נוספות ששומרות על הנתונים הפיננסיים שלך מעודכנים.
+      view_setup_guide: למדריך ההגדרה
+      setup_guide_hint: כדי להגדיר את Redis, אפשר לעקוב אחרי מדריך ההגדרה המלא של Docker
+      refresh_hint: "אחרי הגדרת Redis, יש לרענן את הדף כדי להמשיך."
+      refresh_page: רענון הדף
+    changelog:
+      title: מה חדש
+    release_notes_unavailable:
+      name: הערות הגרסה לא זמינות
+      body_html: "<p>לא ניתן לטעון כרגע את הערות הגרסה העדכניות. אפשר לנסות שוב מאוחר יותר, או להיכנס ישירות אל <a href='https://github.com/we-promise/sure/releases' target='_blank' rel='noopener noreferrer'>דף הגרסאות שלנו בGitHub</a>.</p>"
+    privacy:
+      title: מדיניות פרטיות
+      heading: מדיניות פרטיות
+      placeholder: תוכן מדיניות הפרטיות יוצג כאן.
+    terms:
+      title: תנאי שימוש
+      heading: תנאי שימוש
+      placeholder: תוכן תנאי השימוש יוצג כאן.
+    dashboard:
+      welcome: "טוב לראות אותך שוב, %{name}"
+      subtitle: "זו תמונת המצב של הכספים שלך"
+      new: "חדש"
+      sections_aria_label: "אזורי לוח הבקרה"
+      toggle_section: "הצגה או הסתרה של האזור"
+      customize:
+        start: "התאמה אישית"
+        done: "סיום"
+        hide: "הסתרת %{title}"
+        hidden_title: "ווידג׳טים מוסתרים"
+        hidden_description: "אפשר להחזיר ווידג׳ט ללוח הבקרה."
+        none_hidden: "כל הווידג׳טים מוצגים. אפשר להסתיר ווידג׳ט בעזרת כפתור העין שלו."
+        all_hidden_title: "כל הווידג׳טים מוסתרים"
+        all_hidden_description: "כדי להחזיר ווידג׳טים, אפשר להתאים אישית את לוח הבקרה."
+      widget_size:
+        label: "שינוי גודל"
+        width_label: "רוחב"
+        half: "חצי"
+        full: "מלא"
+        height_label: "גובה"
+        compact: "קומפקטי"
+        auto: "אוטומטי"
+        tall: "גבוה"
+      net_worth_chart:
+        data_not_available: אין נתונים לתקופה שנבחרה
+        title: שווי נקי
+      no_account_empty_state:
+        new_account: חשבון חדש
+        no_account_subtitle: עדיין לא נוספו חשבונות, ולכן אין נתונים להצגה. כדי לראות נתונים בלוח הבקרה, אפשר להוסיף את החשבונות הראשונים.
+        no_account_title: אין עדיין חשבונות
+      balance_sheet:
+        title: "מאזן"
+        no_items: "אין עדיין %{name}"
+        add_accounts: "כדי לראות פירוט מלא, אפשר להוסיף חשבונות מסוג %{name}"
+        no_asset: "אין עדיין נכסים"
+        no_liability: "אין עדיין התחייבויות"
+        add_asset_accounts: "כדי לראות פירוט מלא, אפשר להוסיף חשבונות נכסים"
+        add_liability_accounts: "כדי לראות פירוט מלא, אפשר להוסיף חשבונות התחייבויות"
+        name: "שם"
+        weight: "משקל"
+        value: "שווי"
+        expand_all: "הרחבת הכול"
+        collapse_all: "כיווץ הכול"
+        classifications:
+          asset: "נכסים"
+          liability: "התחייבויות"
+      insights_feed:
+        title: "תובנות"
+      cashflow_preview:
+        opt_in_title: "הצגת התרשים החדש"
+        opt_in_description: "השוואה בין תרשים Sankey ניסיוני לתרשים שלמעלה. אפשר לכבות בכל עת."
+        node_labels:
+          cash_flow: "תזרים מזומנים"
+          surplus: "עודף"
+          deficit: "גירעון"
+          invested: "הושקע"
+        title: "תרשים Sankey חדש"
+        preview: "תצוגה מוקדמת"
+        preview_tooltip: "התרשים הזה יחליף את התצוגה שלמעלה, כי הוא משתמש בAPI חדש שמשותף גם לאפליקציית Swift לנייד."
+        group_by_label: "הצגת תזרימים לפי"
+        group_by_category: "קטגוריה"
+        group_by_account: "חשבון"
+        feedback_prompt: "כדאי להשוות את התרשים הזה למקורי שלמעלה, ולעדכן אותנו אם יש ביניהם הבדל כלשהו מלבד סדר המיון."
+        positive: "נראה תקין"
+        negative: "משהו נראה לא תקין"
+        feedback_title: "משוב על תרשים תזרים המזומנים"
+        feedback_loading: "טופס המשוב בטעינה…"
+        feedback_unavailable: "אי אפשר לשלוח משוב כרגע. אפשר לנסות שוב מאוחר יותר."
+        feedback_thanks: "תודה על העזרה בשיפור התרשים!"
+        feedback_privacy: "התשובה שלך נשלחת לPostHog. יש לתאר את הבעיה בלי מספרי חשבון, יתרות או פרטים פיננסיים אישיים אחרים."
+        feedback_submit: "שליחת משוב"
+        sort_label: "מיון תזרימים"
+        sort_auto: "אוטומטי"
+        sort_ascending: "מהקטן לגדול"
+        sort_descending: "מהגדול לקטן"
+      cashflow_sankey:
+        loading: "תזרים המזומנים בטעינה…"
+        load_error: "לא ניתן היה לטעון את תזרים המזומנים. אפשר לנסות שוב."
+        retry: "ניסיון נוסף"
+        title: "תזרים מזומנים"
+        zoom_out: "חזרה לתזרים המלא"
+        no_data_title: "אין נתוני תזרים מזומנים לתקופה הזו"
+        no_data_description: "כדי להציג תזרים מזומנים, אפשר להוסיף תנועות או להרחיב את התקופה"
+        add_transaction: "הוספת תנועה"
+      no_accounts:
+        title: "אין עדיין חשבונות"
+        description: "כדי להציג נתוני שווי נקי, יש להוסיף חשבונות"
+        add_account: "הוספת חשבון"
+      outflows_donut:
+        title: "כסף יוצא"
+        total_outflows: "סה״כ כסף יוצא"
+        categories: "קטגוריות"
+        value: "סכום"
+        weight: "משקל"
+      cashflow_donut:
+        title: "טבעות תזרים מזומנים"
+        date_range: "%{start_date} עד %{end_date}"
+        month_picker_aria_label: "בחירת חודש"
+        filter_accounts: "סינון חשבונות (%{count})"
+        filter_accounts_all: "כל החשבונות"
+        period_scope_hint: "מוצג החודש שנבחר כאן, בלי קשר לתקופה שנבחרה בראש לוח הבקרה."
+        search_accounts: "חיפוש חשבונות"
+        apply: "החלה"
+        no_data: "אין תזרים מזומנים בחודש הזה"
+        spent: "הוצאות"
+        of_income: "מתוך הכנסות של %{amount}"
+        left_amount: "נותרו %{amount}"
+        over_amount: "חריגה של %{amount}"
+        left: "נותר להוצאה"
+        over: "מעבר להכנסות"
+        inflows: "כסף נכנס"
+        outflows: "כסף יוצא"
+        weight: "משקל"
+      investment_summary:
+        title: "השקעות"
+        total_return: "תשואה כוללת"
+        holding: "אחזקה"
+        weight: "משקל"
+        value: "שווי"
+        return: "תשואה"
+        top_holdings_label: "האחזקות הגדולות"
+        period_activity: "פעילות: %{period}"
+        contributions: "הפקדות"
+        withdrawals: "משיכות"
+        trades: "פעולות מסחר"
+        no_investments: "אין חשבונות השקעה"
+        add_investment: "כדי לעקוב אחרי תיק ההשקעות, אפשר להוסיף חשבון השקעה"
+      money_flow:
+        title: "כסף נכנס ויוצא"
+        date_range: "%{start_date} עד %{end_date}"
+        month_picker_aria_label: "בחירת חודש"
+        filter_accounts: "סינון חשבונות (%{count})"
+        filter_accounts_all: "כל החשבונות"
+        period_scope_hint: "מוצגים החודשים שנבחרו כאן, בלי קשר לתקופה שנבחרה בראש לוח הבקרה."
+        search_accounts: "חיפוש חשבונות"
+        apply: "החלה"
+        balance: "יתרת התנועות"
+        chart_span: "%{count} החודשים האחרונים"
+        income: "הכנסות"
+        expenses: "הוצאות"
+      spending_trend:
+        title: "הוצאות"
+        date_range: "%{start_date} עד %{end_date}"
+        date_range_short: "%{start_date} עד ה-%{end_day}, %{year}"
+        date_range_short_single: "%{date}, %{year}"
+        month_picker_aria_label: "בחירת חודש"
+        compare_picker_aria_label: "בחירת חודשים להשוואה"
+        compare_months:
+          one: "לעומת החודש הקודם"
+          other: "לעומת %{count} החודשים הקודמים"
+        filter_categories: "סינון קטגוריות (%{count})"
+        filter_categories_all: "כל הקטגוריות"
+        search_categories: "חיפוש קטגוריות"
+        apply: "החלה"
+        period_scope_hint: "מוצג החודש שנבחר כאן, בלי קשר לתקופה שנבחרה בראש לוח הבקרה."
+        no_data: "אין נתוני הוצאות לחודש הזה"
+        previous_comparison_days: "(1-%{end_day})"
