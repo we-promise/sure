@@ -9,6 +9,7 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
       # the default one: stop before any sample rather than record that.
       raise ArgumentError, "EVAL_PROMPT doesn't apply to chat evals" if ENV["EVAL_PROMPT"].present?
 
+      reference_user # a setup failure, not every sample's wrong answer
       all_samples = samples.to_a
       log_progress("Processing #{all_samples.size} chat samples")
 
@@ -211,6 +212,6 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
     end
 
     def reference_user
-      @reference_user ||= User.order(:created_at).first
+      @reference_user ||= User.order(:created_at).first || raise(ArgumentError, "a chat eval needs a user in the database, to build its tools for")
     end
 end

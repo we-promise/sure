@@ -36,7 +36,7 @@ class MoveChatHistoryToRubyLlmMigrationTest < ActiveSupport::TestCase
     calls = calls_message.ruby_llm_tool_calls.order(:created_at).to_a
     assert_equal [ "call_a", "fc_b" ], calls.map(&:tool_call_id)
     assert_equal [ { "scope" => "all" }, { "as_of" => "2026-11-01" } ], calls.map(&:arguments), "objects, and the JSON text the model sent"
-    assert_equal [ nil, "sig==" ], calls.map(&:thought_signature)
+    assert_equal [ nil, nil ], calls.map(&:thought_signature), "no endpoint is known to have written it"
     assert_equal [ { "accounts" => [ 1, 2 ] }, "Net worth: 10" ], calls.map { _1.result.tool_result }
 
     # As Ai::Conversation's next turn loads it: the route's model first.
