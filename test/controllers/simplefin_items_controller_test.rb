@@ -891,29 +891,70 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       account.account_providers.where(provider_type: "SimplefinAccount").first&.provider_id
   end
 
-  # The receiving account's outgoing SimpleFIN link is read, then removed. A
-  # relink of that SimpleFIN account can move the same AccountProvider row to
-  # another account in between; here the row is handed over as it was read
-  # before that move. Removing it by id would disconnect the other account.
-  test "link_existing_account keeps an outgoing link that moved to another account before its removal" do
-    account = Account.create!(family: @family, owner: users(:family_admin), name: "Citi", balance: 0, currency: "USD",
-                              accountable: CreditCard.create!(subtype: "credit_card"))
+  # The receiving account's SimpleFIN link is read, then the old one is
+  # removed. Here another relink changes it right after that first read: it
+  # moves the old link to a third account, or links an account that had none.
+  # The removal must act on the link as it is by then.
+  test "link_existing_account keeps an outgoing link that moved to another account after it was read" do
+    account, sfa_old, sfa_new = simplefin_replacement_link("moved")
     third_account = Account.create!(family: @family, owner: users(:family_admin), name: "Citi Joint", balance: 0,
                                     currency: "USD", accountable: CreditCard.create!(subtype: "credit_card"))
-    sfa_old = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-OLD", account_id: "sf_moved_old", currency: "USD",
-                                                         account_type: "credit", current_balance: 0)
-    sfa_new = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-NEW", account_id: "sf_moved_new", currency: "USD",
-                                                         account_type: "credit", current_balance: -100)
-    outgoing = AccountProvider.create!(account: account, provider: sfa_old)
-    read_before_move = AccountProvider.find(outgoing.id)
-    outgoing.update!(account: third_account)
-    ActiveRecord::AssociationRelation.any_instance.stubs(:find_each).yields(read_before_move)
 
-    post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+    after_first_link_read_of(account, -> { AccountProvider.where(provider: sfa_old).update_all(account_id: third_account.id) }) do
+      post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+    end
 
     assert_response :see_other
     assert_equal [ third_account.id ], AccountProvider.where(provider: sfa_old).pluck(:account_id)
     assert_equal [ account.id ], AccountProvider.where(provider: sfa_new).pluck(:account_id)
+  end
+
+  # An account holds one SimpleFIN link at most (unique on account and
+  # provider type), so a link that arrives after the first read has to go
+  # before the new one is saved, or the save is refused.
+  test "link_existing_account replaces a SimpleFIN link added to the account after its links were read" do
+    account = Account.create!(family: @family, owner: users(:family_admin), name: "Citi added", balance: 0,
+                              currency: "USD", accountable: CreditCard.create!(subtype: "credit_card"))
+    sfa_new = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-NEW", account_id: "sf_added_new", currency: "USD",
+                                                         account_type: "credit", current_balance: -100)
+    sfa_added = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-ADDED", account_id: "sf_added_late", currency: "USD",
+                                                           account_type: "credit", current_balance: 0)
+
+    after_first_link_read_of(account, -> { AccountProvider.create!(account: account, provider: sfa_added) }) do
+      post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+    end
+
+    assert_response :see_other
+    assert_equal [ sfa_new.id ], account.account_providers.where(provider_type: "SimplefinAccount").pluck(:provider_id)
+  end
+
+  # Two relinks that cross (A takes B's SimpleFIN account while B takes A's)
+  # would deadlock if each locked its incoming account and then its outgoing
+  # one. Both are locked in one statement, in id order, before any link is
+  # removed, so crossed relinks queue on the same first row.
+  test "link_existing_account locks the incoming and outgoing SimpleFIN accounts together, in id order" do
+    account, sfa_old, sfa_new = simplefin_replacement_link("ordered")
+    queries = []
+    collect = lambda do |*, payload|
+      binds = payload[:type_casted_binds]
+      binds = binds.call if binds.respond_to?(:call)
+      queries << [ payload[:sql].squish, Array(binds).map(&:to_s) ]
+    end
+
+    ActiveSupport::Notifications.subscribed(collect, "sql.active_record") do
+      post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+    end
+
+    assert_response :see_other
+    first_lock_at = queries.index { |sql, _| sql.match?(/FROM "simplefin_accounts" .*FOR UPDATE\z/) }
+    link_removed_at = queries.index { |sql, _| sql.start_with?(%(DELETE FROM "account_providers")) }
+    assert first_lock_at, "no SimpleFIN account is locked"
+    assert link_removed_at, "the old link is never removed"
+    assert_operator first_lock_at, :<, link_removed_at
+    lock_sql, lock_ids = queries[first_lock_at]
+    assert_equal [ sfa_old.id, sfa_new.id ].sort, (lock_ids & [ sfa_old.id, sfa_new.id ]).sort,
+                 "the first lock does not take both SimpleFIN accounts"
+    assert_includes lock_sql, %(ORDER BY "simplefin_accounts"."id" ASC)
   end
 
   test "link_existing_account rejects when account is linked to a foreign provider (Plaid)" do
@@ -1456,6 +1497,37 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # An account linked through AccountProvider to an old SimpleFIN account,
+    # and a new SimpleFIN account to relink it to.
+    def simplefin_replacement_link(label)
+      account = Account.create!(family: @family, owner: users(:family_admin), name: "Citi #{label}", balance: 0,
+                                currency: "USD", accountable: CreditCard.create!(subtype: "credit_card"))
+      sfa_old = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-OLD", account_id: "sf_#{label}_old", currency: "USD",
+                                                           account_type: "credit", current_balance: 0)
+      sfa_new = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-NEW", account_id: "sf_#{label}_new", currency: "USD",
+                                                           account_type: "credit", current_balance: -100)
+      AccountProvider.create!(account: account, provider: sfa_old)
+      [ account, sfa_old, sfa_new ]
+    end
+
+    # Runs `change` once, right after the request first reads the account's
+    # SimpleFIN links: another relink committing at that moment, without threads.
+    def after_first_link_read_of(account, change)
+      changed = false
+      watch = lambda do |*, payload|
+        next if changed
+        next unless payload[:sql].match?(/FROM "account_providers" WHERE "account_providers"\."account_id" = \$1 AND "account_providers"\."provider_type" = \$2/)
+        binds = payload[:type_casted_binds]
+        binds = binds.call if binds.respond_to?(:call)
+        next unless Array(binds).first.to_s == account.id
+
+        changed = true
+        change.call
+      end
+      ActiveSupport::Notifications.subscribed(watch, "sql.active_record") { yield }
+      assert changed, "the account's SimpleFIN links were never read"
+    end
+
     # A SimpleFIN account linked (legacy FK) to an account family_member owns
     # and family_admin holds exactly `permission` on. It reads as stale unless
     # `stale: false` lists it upstream (#upstream_accounts!).
