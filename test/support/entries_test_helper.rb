@@ -158,4 +158,20 @@ module EntriesTestHelper
       family: bill.family, original_due_on: due_on, due_on: due_on, currency: bill.currency, expected_amount: amount
     )
   end
+
+  # Syncs and edits lock the entryable's row (the transaction or trade) before
+  # the entry's row; a writer that takes the entry row first can deadlock with
+  # them.
+  def assert_transaction_row_first(entryable_table: "transactions", &block)
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
+
+    # The table a statement writes or locks: its first FROM, not one in a subquery.
+    row_table = ->(sql) { sql[/\A(?:UPDATE|DELETE FROM) "(\w+)"/, 1] || (sql.include?("FOR UPDATE") && sql[/\ASELECT .*? FROM "(\w+)"/m, 1]) }
+    tables = statements.map(&row_table)
+    assert tables.index(entryable_table), "no #{entryable_table} row statement"
+    assert tables.index("entries"), "no entries row statement"
+    assert_operator tables.index(entryable_table), :<, tables.index("entries")
+  end
 end

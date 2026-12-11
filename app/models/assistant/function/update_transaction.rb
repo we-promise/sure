@@ -105,6 +105,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     ineligible = nil
 
     Entry.transaction do
+      entry.reload_locked_attributes_for_update
       if params.key?("one_time")
         # Re-checked under the row lock: Transfer#confirm! sets a leg's kind,
         # and split_once!/resplit! take this same lock before adding parts, so
@@ -123,7 +124,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       entry.lock_saved_attributes!
 
       if params.key?("tag_ids")
-        transaction.tag_ids = tag_ids
+        transaction.reload.tag_ids = tag_ids
         transaction.save!
         transaction.lock_attr!(:tag_ids)
       end
