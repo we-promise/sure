@@ -25,6 +25,10 @@
 # the row it is valued from, as the balance carried it, and only then from
 # the account's currency at the previous day's rate like everything else.
 class Portfolio::DailyReturns
+  # Part of the key rows are cached under (Balance::ChartSeriesBuilder):
+  # bump it when a change here gives other rows for the same data.
+  ROWS_CACHE_VERSION = "v1".freeze
+
   # One day. `r` is nil until #returns computes it, so a caller reading rows
   # directly cannot mistake a raw component for a return.
   Row = Data.define(
