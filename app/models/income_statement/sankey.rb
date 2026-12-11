@@ -52,15 +52,19 @@ class IncomeStatement::Sankey
       root = add_node("#{side}_#{category_key(category)}", category.name, side, amount, pct, category)
       source, target = side == :income ? [ root, center ] : [ center, root ]
       add_link(source, target, amount, pct)
-      group[:children].each do |child|
-        value = side_amount(child[:net], side)
-        next if value.zero?
-        category = child[:category]
-        pct = percentage(value, amount)
-        index = add_node("#{side}_sub_#{category.id}", category.name, side, value, pct, category)
-        source, target = side == :income ? [ index, root ] : [ root, index ]
-        add_link(source, target, value, pct)
-      end
+      group[:children].each { |child| add_subcategory(child, side, root, amount) }
+    end
+
+    def add_subcategory(category_group, side, parent_index, parent_amount)
+      value = IncomeStatement::CategoryNetting.subtree_total(category_group, side)
+      return if value.zero?
+
+      category = category_group[:category]
+      pct = percentage(value, parent_amount)
+      index = add_node("#{side}_sub_#{category.id}", category.name, side, value, pct, category)
+      source, target = side == :income ? [ index, parent_index ] : [ parent_index, index ]
+      add_link(source, target, value, pct)
+      category_group[:children].each { |child| add_subcategory(child, side, index, value) }
     end
 
     def add_node(id, name, kind, value, percentage, category = nil, color: category&.color)

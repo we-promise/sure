@@ -43,6 +43,30 @@ class IncomeStatement::ExpenseCategoryFilterTest < ActiveSupport::TestCase
     assert_equal [ @groceries.id ], filter.category_ids
   end
 
+  test "nested categories are shown with their root group and inherit its checked state" do
+    produce = @family.categories.create!(name: "Produce", parent: @groceries)
+    create_transaction(account: @checking, amount: 20, date: Date.new(2026, 6, 11), category: produce)
+
+    filter = build_filter([ @food.id ])
+    group_options = filter.options.select { |option| [ @food.id, @groceries.id, @dining.id, produce.id ].include?(option.value) }
+
+    assert_equal [ @food.id, @dining.id, @groceries.id, produce.id ], group_options.map(&:value)
+    assert group_options.all?(&:checked)
+    assert group_options.all?(&:live)
+  end
+
+  test "activity on a nested category keeps its complete root group visible" do
+    produce = @family.categories.create!(name: "Produce", parent: @groceries)
+    create_transaction(account: @checking, amount: 20, date: Date.new(2026, 6, 11), category: produce)
+
+    filter = build_filter([ produce.id ])
+    group_options = filter.options.select { |option| [ @food.id, @groceries.id, @dining.id, produce.id ].include?(option.value) }
+
+    assert_equal [ @food.id, @dining.id, @groceries.id, produce.id ], group_options.map(&:value)
+    assert_equal [ produce.id ], group_options.select(&:checked).map(&:value)
+    assert group_options.all?(&:live)
+  end
+
   test "a picked category with no spending is listed, not live, and keeps the filter" do
     filter = build_filter([ @unused.id ])
 

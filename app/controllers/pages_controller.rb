@@ -464,30 +464,50 @@ class PagesController < ApplicationController
     # Returns { parent_id => [ { category:, total: net_amount }, ... ] }
     # Only includes subcategories with positive net (same direction as parent).
     def build_net_subcategories(expense_totals, income_totals)
-      expense_subs = expense_totals.category_totals
-        .select { |ct| ct.category.parent_id.present? }
-        .index_by { |ct| ct.category.id }
-
-      income_subs = income_totals.category_totals
-        .select { |ct| ct.category.parent_id.present? }
-        .index_by { |ct| ct.category.id }
-
-      all_sub_ids = (expense_subs.keys + income_subs.keys).uniq
-      result = {}
-
-      all_sub_ids.each do |sub_id|
-        exp_ct = expense_subs[sub_id]
-        inc_ct = income_subs[sub_id]
-        exp_total = exp_ct&.total || 0
-        inc_total = inc_ct&.total || 0
-        net = exp_total - inc_total
-        category = exp_ct&.category || inc_ct&.category
-
+      expense = expense_totals.category_totals.index_by { |ct| ct.category.id }
+      income = income_totals.category_totals.index_by { |ct| ct.category.id }
+      all_categories = (Current.family.categories.to_a + (expense.values + income.values).map(&:category)).uniq(&:id)
+      inclusive = all_categories.select(&:persisted?).to_h do |category|
+        [ category.id, (expense[category.id]&.total || 0).to_d -
+          (income[category.id]&.total || 0).to_d ]
+      end
+      children_by_parent = all_categories.select(&:persisted?).group_by(&:parent_id)
+      direct = inclusive.dup
+      all_categories.each do |category|
+        next unless category.persisted?
+        children = children_by_parent[category.id] || []
+        direct[category.id] -= children.sum { |child| inclusive[child.id] || 0 }
+      end
+      build_subcategory = lambda do |category|
+        children = (children_by_parent[category.id] || []).sort_by(&:name).filter_map do |child|
+          build_subcategory.call(child)
+        end
+        net = direct.fetch(category.id, 0) + children.sum { |child, child_net| child_net }
         next if net.zero?
 
-        parent_id = category.parent_id
-        result[parent_id] ||= []
-        result[parent_id] << { category: category, total: net.abs, net_direction: net > 0 ? :expense : :income }
+        [
+          {
+            category: category,
+            total: net.abs,
+            net_direction: net.positive? ? :expense : :income,
+            children: children.map(&:first)
+          },
+          net
+        ]
+      end
+
+      result = {}
+
+      all_categories.select(&:persisted?).each do |root|
+        next if root.parent_id.present?
+
+        subcategories = (children_by_parent[root.id] || []).sort_by(&:name).filter_map do |child|
+          build_subcategory.call(child)&.first
+        end
+        unless subcategories.empty?
+          result[root.id] ||= []
+          result[root.id].concat(subcategories)
+        end
       end
 
       result
@@ -512,64 +532,73 @@ class PagesController < ApplicationController
         node_key = "#{prefix}_#{ct.category.id || ct.category.name}"
 
         all_subs = ct.category.id ? (net_subcategories_by_parent[ct.category.id] || []) : []
-        same_side_subs = all_subs.select { |s| s[:net_direction] == matching_direction }
-
-        # Also check if any subcategory has opposite direction — those will be
-        # rendered by the OTHER side's call to this method, linked to cash_flow
-        # directly (they appear as independent nodes on the opposite side).
-        opposite_subs = all_subs.select { |s| s[:net_direction] != matching_direction }
-
-        if same_side_subs.any?
-          parent_idx = add_node.call(node_key, ct.category.name, val, percentage, color, ct.category.filter_value)
-
-          if flow_direction == :inbound
-            links << { source: parent_idx, target: cash_flow_idx, value: val, color: color, percentage: percentage }
-          else
-            links << { source: cash_flow_idx, target: parent_idx, value: val, color: color, percentage: percentage }
-          end
-
-          same_side_subs.each do |sub|
-            sub_val = sub[:total].to_f.round(2)
-            sub_pct = val.zero? ? 0 : (sub_val / val * 100).round(1)
-            sub_color = sub[:category].color.presence || color
-            sub_key = "#{prefix}_sub_#{sub[:category].id}"
-            sub_idx = add_node.call(sub_key, sub[:category].name, sub_val, sub_pct, sub_color, sub[:category].filter_value)
-
-            if flow_direction == :inbound
-              links << { source: sub_idx, target: parent_idx, value: sub_val, color: sub_color, percentage: sub_pct }
-            else
-              links << { source: parent_idx, target: sub_idx, value: sub_val, color: sub_color, percentage: sub_pct }
-            end
-          end
+        parent_idx = add_node.call(node_key, ct.category.name, val, percentage, color, ct.category.filter_value)
+        if flow_direction == :inbound
+          links << { source: parent_idx, target: cash_flow_idx, value: val, color: color, percentage: percentage }
         else
-          idx = add_node.call(node_key, ct.category.name, val, percentage, color, ct.category.filter_value)
-
-          if flow_direction == :inbound
-            links << { source: idx, target: cash_flow_idx, value: val, color: color, percentage: percentage }
-          else
-            links << { source: cash_flow_idx, target: idx, value: val, color: color, percentage: percentage }
-          end
+          links << { source: cash_flow_idx, target: parent_idx, value: val, color: color, percentage: percentage }
         end
 
-        # Render opposite-direction subcategories as standalone nodes on this side,
-        # linked directly to cash_flow. They represent subcategory surplus/deficit
-        # that goes against the parent's overall direction.
-        opposite_prefix = flow_direction == :inbound ? "expense" : "income"
-        opposite_subs.each do |sub|
-          sub_val = sub[:total].to_f.round(2)
-          sub_pct = total.zero? ? 0 : (sub_val / total * 100).round(1)
-          sub_color = sub[:category].color.presence || color
-          sub_key = "#{opposite_prefix}_sub_#{sub[:category].id}"
-          sub_idx = add_node.call(sub_key, sub[:category].name, sub_val, sub_pct, sub_color, sub[:category].filter_value)
-
-          # Opposite direction: if parent is outbound (expense), this sub is inbound (income)
-          if flow_direction == :inbound
-            links << { source: cash_flow_idx, target: sub_idx, value: sub_val, color: sub_color, percentage: sub_pct }
-          else
-            links << { source: sub_idx, target: cash_flow_idx, value: sub_val, color: sub_color, percentage: sub_pct }
-          end
-        end
+        add_net_category_children(
+          all_subs,
+          parent_idx: parent_idx,
+          parent_direction: matching_direction,
+          root_prefix: prefix,
+          total: total,
+          parent_value: val,
+          add_node: add_node,
+          links: links,
+          cash_flow_idx: cash_flow_idx,
+          flow_direction: flow_direction,
+          parent_color: color
+        )
       end
+    end
+
+    def add_net_category_children(children, parent_idx:, parent_direction:, root_prefix:, total:, parent_value:,
+                                  add_node:, links:, cash_flow_idx:, flow_direction:, parent_color:, depth: 1)
+      children.each do |child|
+        direction = child[:net_direction]
+        prefix = direction == parent_direction ? root_prefix : opposite_category_prefix(root_prefix)
+        value = child[:total].to_f.round(2)
+        color = child[:category].color.presence || parent_color
+        percentage = (direction == parent_direction ? parent_value : total).zero? ? 0 :
+          (value / (direction == parent_direction ? parent_value : total) * 100).round(1)
+        suffix = "sub_" * depth
+        node_idx = add_node.call("#{prefix}_#{suffix}#{child[:category].id}", child[:category].name,
+                                 value, percentage, color, child[:category].filter_value)
+
+        if direction == parent_direction
+          if flow_direction == :inbound
+            links << { source: node_idx, target: parent_idx, value: value, color: color, percentage: percentage }
+          else
+            links << { source: parent_idx, target: node_idx, value: value, color: color, percentage: percentage }
+          end
+        elsif flow_direction == :inbound
+          links << { source: cash_flow_idx, target: node_idx, value: value, color: color, percentage: percentage }
+        else
+          links << { source: node_idx, target: cash_flow_idx, value: value, color: color, percentage: percentage }
+        end
+
+        add_net_category_children(
+          child[:children] || [],
+          parent_idx: node_idx,
+          parent_direction: direction,
+          root_prefix: root_prefix,
+          total: total,
+          parent_value: value,
+          add_node: add_node,
+          links: links,
+          cash_flow_idx: cash_flow_idx,
+          flow_direction: flow_direction,
+          parent_color: color,
+          depth: depth + 1
+        )
+      end
+    end
+
+    def opposite_category_prefix(prefix)
+      prefix == "income" ? "expense" : "income"
     end
 
     def build_outflows_donut_data(net_totals)

@@ -34,6 +34,19 @@ class IncomeStatement::AccountSankeyTest < ActiveSupport::TestCase
     assert_balanced result
   end
 
+  test "nested categories with no direct transactions remain in the account Sankey" do
+    utilities = @family.categories.create!(name: "Utilities", parent: @shopping)
+    electricity = @family.categories.create!(name: "Electricity", parent: utilities)
+    transaction(@checking, 125, electricity)
+
+    result = graph
+
+    assert_link result, "expense_#{@shopping.id}", "expense_sub_#{utilities.id}", "125.0"
+    assert_link result, "expense_sub_#{utilities.id}", "expense_sub_#{electricity.id}", "125.0"
+    assert_equal "125.0", node(result, "expense_sub_#{utilities.id}")[:value]
+    assert_balanced result
+  end
+
   test "an account taking in more than it spends feeds Surplus, one spending more is fed by Deficit" do
     transaction(@checking, -1000, @salary)
     transaction(@checking, 100, @shopping)

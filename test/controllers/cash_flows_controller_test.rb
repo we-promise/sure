@@ -72,6 +72,28 @@ class CashFlowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "invalid_group_by", response.parsed_body["error"]
   end
 
+  test "category graph includes a zero-direct parent between the root and a nested category" do
+    housing = @user.family.categories.create!(name: "Sankey Housing #{SecureRandom.hex(3)}")
+    utilities = @user.family.categories.create!(name: "Sankey Utilities #{SecureRandom.hex(3)}", parent: housing)
+    electricity = @user.family.categories.create!(name: "Sankey Electricity #{SecureRandom.hex(3)}", parent: utilities)
+    account = @user.family.accounts.create!(name: "Sankey test", currency: "USD", balance: 0, accountable: Depository.new)
+    create_transaction(account: account, amount: 125, date: Date.new(2024, 2, 10), category: electricity)
+    sign_in @user
+
+    get dashboard_cash_flow_path, params: @dates
+
+    assert_response :success
+    graph = response.parsed_body.fetch("sankey")
+    nodes = graph.fetch("nodes").index_by { |node| node.fetch("id") }
+    assert_equal "125.0", nodes.fetch("expense_sub_#{utilities.id}").fetch("value")
+    assert_equal "125.0", nodes.fetch("expense_sub_#{electricity.id}").fetch("value")
+
+    ids = graph.fetch("nodes").map { |node| node.fetch("id") }
+    links = graph.fetch("links").map { |link| [ ids.fetch(link.fetch("source")), ids.fetch(link.fetch("target")), link.fetch("value") ] }
+    assert_includes links, [ "expense_#{housing.id}", "expense_sub_#{utilities.id}", "125.0" ]
+    assert_includes links, [ "expense_sub_#{utilities.id}", "expense_sub_#{electricity.id}", "125.0" ]
+  end
+
   test "rejects incomplete malformed and reversed date ranges" do
     sign_in @user
     [ {}, { start_date: "2024-01-01" }, { start_date: "2024-02-30", end_date: "2024-03-01" },

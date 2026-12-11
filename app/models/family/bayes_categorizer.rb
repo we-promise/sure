@@ -129,7 +129,12 @@ class Family::BayesCategorizer
   def excluded_category_ids
     @excluded_category_ids ||= begin
       ids = settings.excluded_category_ids
-      ids.any? ? ids | family.categories.where(parent_id: ids).pluck(:id).map(&:to_s) : ids
+      if ids.any?
+        categories = family.categories.where(id: ids).to_a
+        ids | categories.flat_map { |category| category.descendant_ids }.map(&:to_s)
+      else
+        ids
+      end
     end
   end
 

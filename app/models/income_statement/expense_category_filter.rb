@@ -43,7 +43,7 @@ class IncomeStatement::ExpenseCategoryFilter
       selected_ids = Array(category_ids)
 
       categories = @income_statement.family.categories.alphabetically_by_hierarchy.to_a
-      group_of = ->(category) { category.parent_id || category.id }
+      group_of = ->(category) { category.root.id }
       live_groups = categories.select { |c| used_ids.include?(c.id) }.map(&group_of)
       shown_groups = live_groups + categories.select { |c| selected_ids.include?(c.id) }.map(&group_of)
       categories.select! { |c| shown_groups.include?(group_of.call(c)) }
@@ -54,7 +54,8 @@ class IncomeStatement::ExpenseCategoryFilter
         Option.new(
           category: category,
           value: value,
-          checked: category_ids.nil? || category_ids.include?(value) || category_ids.include?(category.parent_id),
+          checked: category_ids.nil? || category_ids.include?(value) ||
+            category.ancestor_ids.any? { |ancestor_id| category_ids.include?(ancestor_id) },
           live: category.persisted? ? live_groups.include?(group_of.call(category)) : used_ids.include?(nil)
         )
       end

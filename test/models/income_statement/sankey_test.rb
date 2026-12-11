@@ -46,6 +46,21 @@ class IncomeStatement::SankeyTest < ActiveSupport::TestCase
     assert_balanced(result)
   end
 
+  test "a nested category with no direct transactions remains between its parent and leaf" do
+    utilities = @family.categories.create!(name: "Utilities", parent: @parent)
+    electricity = @family.categories.create!(name: "Electricity", parent: utilities)
+    transaction(125, electricity)
+
+    result = graph
+
+    assert_equal "125.0", node(result, "expense_#{@parent.id}")[:value]
+    assert_equal "125.0", node(result, "expense_sub_#{utilities.id}")[:value]
+    assert_equal "125.0", node(result, "expense_sub_#{electricity.id}")[:value]
+    assert_link(result, "expense_#{@parent.id}", "expense_sub_#{utilities.id}", "125.0")
+    assert_link(result, "expense_sub_#{utilities.id}", "expense_sub_#{electricity.id}", "125.0")
+    assert_balanced(result)
+  end
+
   test "decimal netting retains sub-cent precision beyond floating point accuracy" do
     transaction("900719925474.1234".to_d, @parent)
     transaction("-900719925474.1233".to_d, @parent)
@@ -133,6 +148,13 @@ class IncomeStatement::SankeyTest < ActiveSupport::TestCase
 
     def node(graph, id)
       graph[:nodes].find { |node| node[:id] == id }
+    end
+
+    def assert_link(graph, source_id, target_id, value)
+      ids = graph[:nodes].map { |node| node[:id] }
+      link = graph[:links].find { |candidate| ids[candidate[:source]] == source_id && ids[candidate[:target]] == target_id }
+      assert link, "expected a link #{source_id} -> #{target_id}"
+      assert_equal value, link[:value]
     end
 
     def assert_balanced(graph)

@@ -661,10 +661,15 @@ class Transaction::SearchTest < ActiveSupport::TestCase
       kind: "standard"
     )
 
+    deep_subcategory = @family.categories.create!(
+      name: "Deep Food Category",
+      color: "#123456",
+      parent: categories(:subcategory)
+    )
     deep_subcategory_entry = create_transaction(
       account: @checking_account,
       amount: 60,
-      category: categories(:level_4),
+      category: deep_subcategory,
       kind: "standard"
     )
 
@@ -681,7 +686,7 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     results = search.transactions_scope
     result_ids = results.pluck(:id)
 
-    # Should include both parent and subcategory transactions
+    # A parent filter includes direct transactions and descendants at any depth.
     assert_includes result_ids, parent_entry.entryable.id
     assert_includes result_ids, subcategory_entry.entryable.id
     assert_includes result_ids, deep_subcategory_entry.entryable.id
@@ -690,8 +695,8 @@ class Transaction::SearchTest < ActiveSupport::TestCase
 
     # Verify totals also include subcategory transactions
     totals = search.totals
-    assert_equal 2, totals.count
-    assert_equal Money.new(175, "USD"), totals.expense_money # 100 + 75
+    assert_equal 3, totals.count
+    assert_equal Money.new(235, "USD"), totals.expense_money # 100 + 75 + 60
   end
 
   test "totals respects type filters" do

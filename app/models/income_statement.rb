@@ -307,7 +307,8 @@ class IncomeStatement
         children_totals = if category.synthetic?
           0
         else
-          totals.select { |t| t.parent_category_id == category.id }&.sum(&:total) || 0
+          descendant_ids = category.descendant_ids
+          totals.select { |t| descendant_ids.include?(t.category_id) }&.sum(&:total) || 0
         end
 
         category_total = parent_category_total + children_totals
@@ -381,14 +382,20 @@ class IncomeStatement
     end
 
     # A predicate over a row's category_id for the given selection, expanding
-    # each selected parent to its current subcategories (categories nest only
-    # one level deep). Memoized per selection, since one request filters
+    # each selected parent to all of its descendants. Memoized per selection, since one request filters
     # several periods the same way.
     def expense_category_matcher(category_ids)
       key = category_ids.map(&:to_s).sort
       (@expense_category_matchers ||= {})[key] ||= begin
         selected = key.to_set
-        selected.merge(categories.filter_map { |c| c.id.to_s if selected.include?(c.parent_id.to_s) })
+        loop do
+          expanded = selected.dup
+          categories.each do |category|
+            expanded << category.id.to_s if category.ancestor_ids.any? { |ancestor_id| selected.include?(ancestor_id.to_s) }
+          end
+          break if expanded == selected
+          selected = expanded
+        end
 
         ->(category_id) { selected.include?(category_id.nil? ? Category::UNCATEGORIZED_FILTER_VALUE : category_id.to_s) }
       end

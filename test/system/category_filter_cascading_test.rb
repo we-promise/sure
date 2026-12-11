@@ -9,9 +9,11 @@ class CategoryFilterCascadingTest < ApplicationSystemTestCase
     @parent = categories(:food_and_drink)
     @child_one = categories(:subcategory) # "Restaurants"
     @child_two = @user.family.categories.create!(name: "Groceries", parent: @parent, color: "#4da568", lucide_icon: "shopping-bag")
+    @grandchild = @user.family.categories.create!(name: "Produce", parent: @child_one, color: "#4da568", lucide_icon: "carrot")
 
     @child_one_transaction = create_transaction("restaurant purchase", 2.days.ago.to_date, 50, category: @child_one)
     @child_two_transaction = create_transaction("grocery run", 1.day.ago.to_date, 30, category: @child_two)
+    @grandchild_transaction = create_transaction("produce purchase", Date.current, 20, category: @grandchild)
 
     visit transactions_url
   end
@@ -25,7 +27,26 @@ class CategoryFilterCascadingTest < ApplicationSystemTestCase
 
       assert find_field(@child_one.name).checked?
       assert find_field(@child_two.name).checked?
+      assert find_field(@grandchild.name).checked?
     end
+  end
+
+  test "unchecking a nested category clears its ancestors and excludes its transactions" do
+    find("#transaction-filters-button").click
+
+    within "#transaction-filters-menu" do
+      click_button "Category"
+      check(@parent.name)
+      uncheck(@grandchild.name)
+
+      assert_not find_field(@child_one.name).checked?
+      assert_not find_field(@parent.name).checked?
+
+      click_button "Apply"
+    end
+
+    assert_no_selector "#" + dom_id(@grandchild_transaction)
+    assert_selector "#" + dom_id(@child_two_transaction)
   end
 
   test "unchecking one subcategory unchecks the parent and excludes only that subcategory from the filter" do

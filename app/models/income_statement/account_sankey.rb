@@ -71,8 +71,7 @@ class IncomeStatement::AccountSankey
           root[:percentage] = percentage(root[:value], side_total)
           link(*(side == :income ? [ root, center ] : [ center, root ]), amount, percentage(amount, side_total))
           group[:children].each do |child|
-            value = side_amount(child[:net], side)
-            subcategory_flows[[ side, root[:id], child[:category] ]] += value unless value.zero?
+            collect_subcategory_flows(subcategory_flows, side, root[:id], child)
           end
         end
       end
@@ -160,13 +159,29 @@ class IncomeStatement::AccountSankey
     end
 
     # Subcategories are summed across accounts, then hang off their parent.
+    def collect_subcategory_flows(flows, side, root_id, category_group, parent_category = nil)
+      value = IncomeStatement::CategoryNetting.subtree_total(category_group, side)
+      return if value.zero?
+
+      category = category_group[:category]
+      flows[[ side, root_id, category, parent_category ]] += value
+      category_group[:children].each do |child|
+        collect_subcategory_flows(flows, side, root_id, child, category)
+      end
+    end
+
     def add_subcategories(subcategory_flows)
-      subcategory_flows.each do |(side, root_id, category), value|
+      subcategory_flows.each do |(side, root_id, category, parent_category), value|
         root = @node_index.fetch(root_id)
         child = node("#{side}_sub_#{category.id}", category.name, side, category: category)
         child[:value] += value
-        child[:percentage] = percentage(child[:value], root[:value])
-        link(*(side == :income ? [ child, root ] : [ root, child ]), value, percentage(value, root[:value]))
+        if parent_category
+          parent = @node_index["#{side}_sub_#{parent_category.id}"]
+        else
+          parent = root
+        end
+        child[:percentage] = percentage(child[:value], parent[:value])
+        link(*(side == :income ? [ child, parent ] : [ parent, child ]), value, percentage(value, parent[:value]))
       end
     end
 

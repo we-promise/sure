@@ -392,17 +392,57 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "dashboard renders sankey chart with subcategories" do
-    # Create parent category with subcategory
-    parent_category = @family.categories.create!(name: "Shopping", color: "#FF5733")
-    subcategory = @family.categories.create!(name: "Groceries", parent: parent_category, color: "#33FF57")
+    parent_category = @family.categories.create!(name: "Housing", color: "#FF5733")
+    subcategory = @family.categories.create!(name: "Utilities", parent: parent_category, color: "#33FF57")
+    nested_subcategory = @family.categories.create!(name: "Electricity", parent: subcategory, color: "#33FF57")
+    great_grandchild_category = @family.categories.create!(name: "Appliances", parent: nested_subcategory, color: "#33FF57")
 
-    # Create transactions using helper
-    create_transaction(account: @family.accounts.first, name: "General shopping", amount: 100, category: parent_category)
-    create_transaction(account: @family.accounts.first, name: "Grocery store", amount: 50, category: subcategory)
+    create_transaction(account: @family.accounts.first, name: "General housing", amount: 100, category: parent_category)
+    create_transaction(account: @family.accounts.first, name: "Utilities", amount: 30, category: subcategory)
+    create_transaction(account: @family.accounts.first, name: "Electricity", amount: 50, category: nested_subcategory)
+    create_transaction(account: @family.accounts.first, name: "Appliance", amount: 25, category: great_grandchild_category)
 
     get root_path
     assert_response :ok
-    assert_select "[data-controller='sankey-chart']"
+
+    chart = Nokogiri::HTML(response.body).at_css("[data-controller='sankey-chart']")
+    assert chart
+    data = JSON.parse(chart["data-sankey-chart-data-value"])
+    nodes = data.fetch("nodes").index_by { |node| node.fetch("id") }
+    links = data.fetch("links").map do |link|
+      [ data.fetch("nodes").fetch(link.fetch("source")).fetch("id"),
+        data.fetch("nodes").fetch(link.fetch("target")).fetch("id") ]
+    end
+
+    assert_includes links, [ "expense_#{parent_category.id}", "expense_sub_#{subcategory.id}" ]
+    assert_includes links, [ "expense_sub_#{subcategory.id}", "expense_sub_sub_#{nested_subcategory.id}" ]
+    assert_equal "Electricity", nodes.fetch("expense_sub_sub_#{nested_subcategory.id}").fetch("name")
+    assert_includes links, [ "expense_sub_sub_#{nested_subcategory.id}", "expense_sub_sub_sub_#{great_grandchild_category.id}" ]
+    assert_equal "Appliances", nodes.fetch("expense_sub_sub_sub_#{great_grandchild_category.id}").fetch("name")
+  end
+
+  test "dashboard sankey preserves nested intermediates with no direct transactions" do
+    parent_category = @family.categories.create!(name: "Housing", color: "#FF5733")
+    subcategory = @family.categories.create!(name: "Utilities", parent: parent_category, color: "#33FF57")
+    nested_subcategory = @family.categories.create!(name: "Electricity", parent: subcategory, color: "#33FF57")
+
+    create_transaction(account: @family.accounts.first, name: "Electric bill", amount: 125, category: nested_subcategory)
+
+    get root_path
+    assert_response :ok
+
+    chart = Nokogiri::HTML(response.body).at_css("[data-controller='sankey-chart']")
+    data = JSON.parse(chart["data-sankey-chart-data-value"])
+    nodes = data.fetch("nodes").index_by { |node| node.fetch("id") }
+    links = data.fetch("links").map do |link|
+      [ data.fetch("nodes").fetch(link.fetch("source")).fetch("id"),
+        data.fetch("nodes").fetch(link.fetch("target")).fetch("id") ]
+    end
+
+    assert_equal 125.0, nodes.fetch("expense_sub_#{subcategory.id}").fetch("value")
+    assert_equal 125.0, nodes.fetch("expense_sub_sub_#{nested_subcategory.id}").fetch("value")
+    assert_includes links, [ "expense_#{parent_category.id}", "expense_sub_#{subcategory.id}" ]
+    assert_includes links, [ "expense_sub_#{subcategory.id}", "expense_sub_sub_#{nested_subcategory.id}" ]
   end
 
   test "dashboard renders the cash flow rings with unspent income as a muted track on the outflows ring" do

@@ -8,23 +8,43 @@ class IncomeStatement::CategoryNetting
     @statement, @period = statement, period
   end
 
-  # One group per top-level category: its own net (`direct`) and its
-  # subcategories' nets (`children`), positive meaning spending.
+  # One tree per top-level category. Each node's `direct` is only the net
+  # assigned to that category; its children carry the nested categories.
   #
   # Keep this hierarchy-aware netting separate from IncomeStatement#net_category_totals
   # while the original dashboard Sankey remains available for preview comparisons.
   def groups
     expense = @statement.expense_totals(period: @period).category_totals.index_by { |ct| self.class.key(ct.category) }
     income = @statement.income_totals(period: @period).category_totals.index_by { |ct| self.class.key(ct.category) }
-    entries = (expense.keys | income.keys).sort.map do |key|
+    inclusive = (expense.keys | income.keys).to_h do |key|
       category = (expense[key] || income[key]).category
-      { category: category, net: (expense[key]&.total || 0).to_d - (income[key]&.total || 0).to_d }
+      [ key, { category: category, net: (expense[key]&.total || 0).to_d - (income[key]&.total || 0).to_d } ]
     end
-    children = entries.select { |entry| entry[:category].subcategory? }.group_by { |entry| entry[:category].parent_id }
-    entries.reject { |entry| entry[:category].subcategory? }.map do |root|
-      subs = children.fetch(root[:category].id, [])
-      { category: root[:category], direct: root[:net] - subs.sum { |sub| sub[:net] }, children: subs }
+
+    categories = @statement.family.categories.order(:name).to_a
+    children_by_parent = categories.group_by(&:parent_id)
+
+    direct = inclusive.transform_values { |entry| entry.dup }
+    inclusive.each do |key, entry|
+      next unless entry[:category].persisted?
+
+      children = children_by_parent[entry[:category].id] || []
+      direct[key][:net] -= children.sum do |child|
+        child_entry = inclusive[self.class.key(child)]
+        child_entry ? child_entry[:net] : 0
+      end
     end
+
+    roots = inclusive.values.reject { |entry| entry[:category].subcategory? }.map do |root_entry|
+      build_category_tree(root_entry[:category], direct, children_by_parent)
+    end
+
+    roots
+  end
+
+  def self.subtree_total(category_group, side)
+    side_amount(category_group[:direct], side) +
+      category_group[:children].sum { |child| subtree_total(child, side) }
   end
 
   class << self
@@ -39,7 +59,21 @@ class IncomeStatement::CategoryNetting
     end
 
     def side_total(group, side)
-      side_amount(group[:direct], side) + group[:children].sum { |child| side_amount(child[:net], side) }
+      side_amount(group[:direct], side) +
+        group[:children].sum { |child| subtree_total(child, side) }
     end
   end
+
+  private
+    def build_category_tree(category, direct, children_by_parent)
+      children = if category.synthetic?
+        []
+      else
+        (children_by_parent[category.id] || []).map do |child|
+          build_category_tree(child, direct, children_by_parent)
+        end
+      end
+
+      { category: category, direct: direct.fetch(self.class.key(category), { net: 0 })[:net], children: children }
+    end
 end
