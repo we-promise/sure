@@ -434,4 +434,50 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
         "bankDescription" => "Test", "createdAt" => "2024-06-01T00:00:00Z",
         "postedAt" => "2024-06-01T00:00:00Z" }
     end
+
+  public
+
+    %i[access_forbidden not_found].each do |error_type|
+      test "marks sync partial when /credit returns #{error_type} for a previously linked credit card" do
+        _checking_acc, _checking_ma = create_linked_account("chk_1")
+        card_acc = @family.accounts.create!(
+          name: "Mercury Credit", balance: 250.0, currency: "USD", accountable: CreditCard.new
+        )
+        card_ma = @item.mercury_accounts.create!(
+          name: "Mercury Credit", account_id: "cred_1", currency: "USD",
+          current_balance: -250.0, raw_payload: { id: "cred_1", name: "Mercury Credit", kind: "credit", type: "credit" }
+        )
+        AccountProvider.create!(provider: card_ma, account: card_acc)
+
+        @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("chk_1", "Checking", balance: 1_200.0) ] })
+        @provider.stubs(:last_credit_error).returns({ error_type: error_type, message: "Credit unavailable" })
+        @provider.stubs(:get_account_transactions).returns({ transactions: [] })
+
+        result = nil
+        assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").count }, 1 do
+          result = run_import
+        end
+        assert_equal 1, result[:accounts_failed]
+        assert_equal(-250.0, card_ma.reload.current_balance)
+
+        entry = DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").recent.first
+        assert_equal error_type.to_s, entry.metadata["error_type"]
+        assert_equal "/credit", entry.metadata["endpoint"]
+      end
+
+      test "keeps depository-only sync healthy when /credit returns #{error_type}" do
+        _checking_acc, checking_ma = create_linked_account("chk_1")
+
+        @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("chk_1", "Checking", balance: 1_200.0) ] })
+        @provider.stubs(:last_credit_error).returns({ error_type: error_type, message: "Credit unavailable" })
+        @provider.stubs(:get_account_transactions).returns({ transactions: [] })
+
+        result = nil
+        assert_no_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count } do
+          result = run_import
+        end
+        assert_equal 0, result[:accounts_failed]
+        assert_equal 1_200.0, checking_ma.reload.current_balance
+      end
+    end
 end
