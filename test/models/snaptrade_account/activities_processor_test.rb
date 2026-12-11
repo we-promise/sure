@@ -2760,6 +2760,282 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal 2, @account.entries.where(source: "snaptrade", external_id: %w[net_pending net_posted]).count
   end
 
+  test "two reports of one split fill import once, with the precise units" do
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    trades = @account.entries.where(source: "snaptrade", external_id: %w[fill_rounded fill_precise])
+    assert_equal [ "fill_precise" ], trades.pluck(:external_id)
+    assert_equal BigDecimal("55.88954056"), trades.first.entryable.qty
+    assert_equal BigDecimal("185.96"), trades.first.amount
+  end
+
+  test "a split fill report imported by an earlier sync is removed" do
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    assert_not_nil snaptrade_entry("fill_rounded")
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_nil snaptrade_entry("fill_rounded")
+    assert_equal BigDecimal("55.88954056"), snaptrade_entry("fill_precise").entryable.qty
+  end
+
+  test "a stored split fill report stays when its replacement fails to import" do
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    Account::ProviderImportAdapter.any_instance.stubs(:import_trade).raises(ActiveRecord::RecordInvalid)
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_not_nil snaptrade_entry("fill_rounded")
+  end
+
+  test "a split fill report the user edited stands for the order" do
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    snaptrade_entry("fill_rounded").update!(user_modified: true)
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_not_nil snaptrade_entry("fill_rounded")
+    assert_nil snaptrade_entry("fill_precise")
+  end
+
+  test "a truncated split fill report imports once" do
+    process_activities(
+      split_fill(id: "fill_truncated", units: 55.88),
+      split_fill(id: "fill_precise", units: 55.88654056)
+    )
+
+    assert_nil snaptrade_entry("fill_truncated")
+    assert_equal BigDecimal("55.88654056"), snaptrade_entry("fill_precise").entryable.qty
+  end
+
+  test "split fill reports are matched on the trade time, however it is written" do
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89, trade_date: "2026-11-16T09:00:02.164Z"),
+      split_fill(id: "fill_precise", units: 55.88954056, trade_date: "2026-11-16T09:00:02.164000Z")
+    )
+
+    assert_nil snaptrade_entry("fill_rounded")
+    assert_not_nil snaptrade_entry("fill_precise")
+  end
+
+  test "two identical buys both import" do
+    process_activities(
+      split_fill(id: "buy_one", units: 0.19518),
+      split_fill(id: "buy_two", units: 0.19518)
+    )
+
+    assert_not_nil snaptrade_entry("buy_one")
+    assert_not_nil snaptrade_entry("buy_two")
+  end
+
+  test "fills of one order reported with their own units and amounts both import" do
+    process_activities(
+      split_fill(id: "lot_whole", units: 55, amount: -180.05),
+      split_fill(id: "lot_fraction", units: 0.88954056, amount: -5.91)
+    )
+
+    assert_not_nil snaptrade_entry("lot_whole")
+    assert_not_nil snaptrade_entry("lot_fraction")
+  end
+
+  test "a rounded and a precise buy at different times both import" do
+    process_activities(
+      split_fill(id: "buy_morning", units: 55.89, trade_date: "2026-11-16T09:00:02.164000Z"),
+      split_fill(id: "buy_evening", units: 55.88954056, trade_date: "2026-11-16T15:30:00.000000Z")
+    )
+
+    assert_not_nil snaptrade_entry("buy_morning")
+    assert_not_nil snaptrade_entry("buy_evening")
+  end
+
+  test "a sale that named a removed split fill report keeps its lot, on the precise report" do
+    @account.update!(cost_basis_method: "fifo")
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      build_trade_activity(id: "sale", type: "SELL", symbol: "AMC", units: 10, price: 4.0, amount: 40.0,
+                           settlement_date: "2026-11-20")
+    )
+    sale = snaptrade_entry("sale").entryable
+    sale.update_columns(lot_source_entry_id: snaptrade_entry("fill_rounded").id)
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_nil snaptrade_entry("fill_rounded")
+    assert_equal snaptrade_entry("fill_precise").id, sale.reload.lot_source_entry_id
+  end
+
+  test "a removed split fill report keeps its place in the day for a sale that named it" do
+    @account.update!(cost_basis_method: "fifo")
+    sale_activity = build_trade_activity(id: "sale", type: "SELL", symbol: "AMC", units: 10, price: 4.0, amount: 40.0,
+                                         settlement_date: "2026-11-16")
+    travel_to Time.zone.local(2026, 11, 17, 9) do
+      process_activities(
+        build_trade_activity(id: "older_buy", type: "BUY", symbol: "AMC", units: 10, price: 50.0, amount: -500.0,
+                             settlement_date: "2026-10-16"),
+        split_fill(id: "fill_rounded", units: 55.89)
+      )
+    end
+    travel_to Time.zone.local(2026, 11, 17, 10) do
+      process_activities(sale_activity)
+      Trade.find(snaptrade_entry("sale").entryable_id).update!(lot_source_entry_id: snaptrade_entry("fill_rounded").id)
+    end
+    travel_to Time.zone.local(2026, 11, 17, 11) do
+      process_activities(
+        split_fill(id: "fill_rounded", units: 55.89),
+        split_fill(id: "fill_precise", units: 55.88954056)
+      )
+      Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
+    end
+
+    precise = snaptrade_entry("fill_precise")
+    assert_equal [ [ precise.id, BigDecimal("3.2736") ] ],
+      HoldingLotDisposal.where(sale_entry: snaptrade_entry("sale")).pluck(:lot_source_entry_id, :unit_cost)
+  end
+
+  test "a precise split fill report stored before the removed copy keeps its created_at" do
+    travel_to(Time.zone.local(2026, 11, 17, 9)) { process_activities(split_fill(id: "fill_precise", units: 55.88954056)) }
+    stored_at = snaptrade_entry("fill_precise").created_at
+    travel_to(Time.zone.local(2026, 11, 17, 10)) { process_activities(split_fill(id: "fill_rounded", units: 55.89)) }
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_nil snaptrade_entry("fill_rounded")
+    assert_equal stored_at, snaptrade_entry("fill_precise").created_at
+  end
+
+  test "a kept split fill sale that names a same-day lot stays after it when its copy is removed" do
+    @account.update!(cost_basis_method: "fifo")
+    sell_fill = ->(id, units) {
+      build_trade_activity(id: id, type: "SELL", symbol: "AMC", units: units, price: 3.2736, amount: 18.30,
+                           settlement_date: "2026-11-16T15:00:00.000000Z").merge("trade_date" => "2026-11-16T15:00:00.000000Z")
+    }
+    travel_to Time.zone.local(2026, 11, 17, 9) do
+      process_activities(
+        build_trade_activity(id: "older_buy", type: "BUY", symbol: "AMC", units: 10, price: 50.0, amount: -500.0,
+                             settlement_date: "2026-10-16"),
+        sell_fill.("sell_rounded", 5.59)
+      )
+    end
+    travel_to(Time.zone.local(2026, 11, 17, 10)) { process_activities(split_fill(id: "day_buy", units: 10, amount: -32.74)) }
+    # A precise sale stored beside its rounded copy, naming the later same-day buy
+    travel_to Time.zone.local(2026, 11, 17, 11) do
+      process_activities(sell_fill.("sell_precise", 5.58954056))
+      Trade.find(snaptrade_entry("sell_precise").entryable_id).update!(lot_source_entry_id: snaptrade_entry("day_buy").id)
+    end
+    travel_to Time.zone.local(2026, 11, 17, 12) do
+      process_activities(sell_fill.("sell_rounded", 5.59), sell_fill.("sell_precise", 5.58954056))
+      Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
+    end
+
+    assert_nil snaptrade_entry("sell_rounded")
+    assert_equal [ [ snaptrade_entry("day_buy").id, BigDecimal("3.2736") ] ],
+      HoldingLotDisposal.where(sale_entry: snaptrade_entry("sell_precise")).pluck(:lot_source_entry_id, :unit_cost)
+  end
+
+  test "a kept split fill sale that names no lot keeps its copy's place ahead of a later same-day sale" do
+    @account.update!(cost_basis_method: "fifo")
+    sell_fill = ->(id, units) {
+      build_trade_activity(id: id, type: "SELL", symbol: "AMC", units: units, price: 3.2736, amount: 18.30,
+                           settlement_date: "2026-11-16T15:00:00.000000Z").merge("trade_date" => "2026-11-16T15:00:00.000000Z")
+    }
+    travel_to Time.zone.local(2026, 11, 17, 9) do
+      process_activities(
+        build_trade_activity(id: "first_lot", type: "BUY", symbol: "AMC", units: 5.58954056, price: 50.0, amount: -279.48,
+                             settlement_date: "2026-10-16"),
+        build_trade_activity(id: "second_lot", type: "BUY", symbol: "AMC", units: 10, price: 40.0, amount: -400.0,
+                             settlement_date: "2026-10-20"),
+        sell_fill.("sell_rounded", 5.59)
+      )
+    end
+    # A different sale the same day, stored between the two reports of the split fill
+    travel_to Time.zone.local(2026, 11, 17, 10) do
+      process_activities(build_trade_activity(id: "other_sale", type: "SELL", symbol: "AMC", units: 4, price: 3.0, amount: 12.0,
+                                               settlement_date: "2026-11-16"))
+    end
+    travel_to Time.zone.local(2026, 11, 17, 11) do
+      process_activities(sell_fill.("sell_precise", 5.58954056))
+      Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
+    end
+    disposal_before = HoldingLotDisposal.where(sale_entry: snaptrade_entry("other_sale")).pluck(:lot_source_entry_id, :qty, :unit_cost)
+
+    travel_to Time.zone.local(2026, 11, 17, 12) do
+      process_activities(sell_fill.("sell_rounded", 5.59), sell_fill.("sell_precise", 5.58954056))
+      Holding::Materializer.new(@account.reload, strategy: :forward).materialize_holdings
+    end
+
+    assert_nil snaptrade_entry("sell_rounded")
+    assert_equal [ [ snaptrade_entry("second_lot").id, BigDecimal("4"), BigDecimal("40") ] ], disposal_before
+    assert_equal disposal_before,
+      HoldingLotDisposal.where(sale_entry: snaptrade_entry("other_sale")).pluck(:lot_source_entry_id, :qty, :unit_cost)
+  end
+
+  test "a split fill report that fails to delete is counted and the sync goes on" do
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    Entry.any_instance.stubs(:destroy!).raises(ActiveRecord::RecordNotDestroyed)
+
+    result = process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_equal 1, result[:failed]
+    assert_not_nil snaptrade_entry("fill_precise")
+    assert_not_nil snaptrade_debug_log("fill_rounded", category: "provider_sync_error", level: "error")
+  end
+
+  test "a stored split fill report stays when its stored replacement fails to import again" do
+    process_activities(split_fill(id: "fill_precise", units: 55.88954056))
+    process_activities(split_fill(id: "fill_rounded", units: 55.89))
+    Account::ProviderImportAdapter.any_instance.stubs(:import_trade).raises(ActiveRecord::RecordInvalid)
+
+    process_activities(
+      split_fill(id: "fill_rounded", units: 55.89),
+      split_fill(id: "fill_precise", units: 55.88954056)
+    )
+
+    assert_not_nil snaptrade_entry("fill_rounded")
+  end
+
+  test "split fill reports on different exchanges both import" do
+    on_exchange = ->(activity, mic) { activity.tap { |a| a["symbol"] = a["symbol"].merge("exchange" => { "code" => mic, "mic_code" => mic }) } }
+
+    process_activities(
+      on_exchange.(split_fill(id: "fill_nyse", units: 55.89), "XNYS"),
+      on_exchange.(split_fill(id: "fill_tsx", units: 55.88954056), "XTSE")
+    )
+
+    assert_not_nil snaptrade_entry("fill_nyse")
+    assert_not_nil snaptrade_entry("fill_tsx")
+  end
+
+  test "two buys with the same amount but different units both import" do
+    process_activities(
+      split_fill(id: "buy_a", units: 55.89),
+      split_fill(id: "buy_b", units: 50.5)
+    )
+
+    assert_not_nil snaptrade_entry("buy_a")
+    assert_not_nil snaptrade_entry("buy_b")
+  end
+
   private
 
     def card_activity(id:, description:, amount:, type: "CREDIT_CARD")
@@ -2786,6 +3062,12 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     def snaptrade_debug_log(activity_id, category: "provider_sync", level: "warn")
       DebugLogEntry.where(provider_key: "snaptrade", category: category, level: level)
                    .find { |log| log.metadata["activity_id"] == activity_id }
+    end
+
+    # One order filled in two lots, each reported with the whole order's units and amount
+    def split_fill(id:, units:, amount: -185.96, trade_date: "2026-11-16T09:00:02.164000Z")
+      build_trade_activity(id: id, type: "BUY", symbol: "AMC", units: units, price: 3.2736,
+                           amount: amount, settlement_date: trade_date).merge("trade_date" => trade_date)
     end
 
     def build_trade_activity(id:, type:, symbol:, units:, price:, settlement_date: Date.current.to_s, amount: nil, fee: nil)

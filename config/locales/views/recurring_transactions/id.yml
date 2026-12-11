@@ -83,6 +83,14 @@ id:
     smart_fills:
       create:
         failed: Tidak dapat menganalisis riwayat tagihan saat ini. Formulir mempertahankan nilai asli transaksi.
+        waiting: "Membaca riwayat tagihan ini untuk menyarankan detail tagihan."
+        worker_unhealthy: "Worker latar belakang yang menjalankan tugas AI mungkin sedang mati atau antreannya menumpuk."
+      result:
+        access_revoked: "Transaksi ini tidak lagi tersedia, sehingga sarannya tidak dapat ditampilkan."
+        failed: "Tidak dapat menganalisis riwayat tagihan ini saat ini. Nilai transaksi asli tetap dipertahankan."
+        no_changes: "Analisis selesai tanpa mengusulkan perubahan apa pun pada tagihan ini."
+        stopped: "Dihentikan. Model mungkin masih menyelesaikan permintaan ini; tidak ada yang berubah di sini."
+      stop: "Hentikan"
     pick_entry:
       title: Temukan transaksi untuk memulai
       income_title: Temukan setoran untuk memulai

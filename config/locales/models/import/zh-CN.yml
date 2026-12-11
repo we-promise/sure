@@ -16,3 +16,9 @@ zh-CN:
             raw_file_str:
               invalid_csv_format: 格式无效，不是合法的CSV格式
           duplicate_headers: CSV 表头规范化后出现重复列：%{columns}
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: 必须是 Buy、Sell、Dividend、Interest 或 Fee
+            amount:
+              required_for_trade_activity: Dividend、Interest 和 Fee 行必须填写金额
