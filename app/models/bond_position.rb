@@ -167,6 +167,7 @@ class BondPosition < ApplicationRecord
   before_validation :normalize_subtype_from_product
   before_validation :apply_product_defaults
   before_validation :apply_inflation_linked_defaults
+  before_validation :follow_purchase_date_with_hidden_issue_date
   before_validation :assign_maturity_date_from_term
   before_validation :derive_amount_from_units
   before_validation :normalize_tax_settings
@@ -822,7 +823,12 @@ class BondPosition < ApplicationRecord
       self.coupon_frequency = defaults[:coupon_frequency] if defaults[:coupon_frequency].present? && (coupon_frequency.blank? || (is_product_new && !preserve_existing))
       self.cpi_lag_months = defaults[:cpi_lag_months] if defaults[:cpi_lag_months].present? && (cpi_lag_months.blank? || is_product_new)
       self.nominal_per_unit ||= 100
-      self.issue_date = purchased_on if issue_date.blank? || issue_date_follows_purchase_date?
+      self.issue_date = purchased_on if issue_date.blank?
+    end
+
+    # Runs for presets and custom subtypes alike.
+    def follow_purchase_date_with_hidden_issue_date
+      self.issue_date = purchased_on if issue_date_follows_purchase_date?
     end
 
     # The form only shows the issue date for inflation-linked positions. For

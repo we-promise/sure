@@ -1361,6 +1361,24 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_equal Date.new(2027, 12, 1), position.maturity_date
   end
 
+  test "leaving a custom inflation-linked subtype resets the hidden issue date" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.new(2025, 12, 1), amount: 1000, subtype: "inflation_linked", term_months: 24,
+      first_period_rate: 5.0, inflation_margin: 1.5, inflation_rate_assumption: 3.0, cpi_lag_months: 2,
+      units: 10, nominal_per_unit: 100, issue_date: Date.new(2025, 6, 1), rate_type: "variable",
+      coupon_frequency: "annual"
+    )
+    position.save_with_purchase_entry!
+    assert_equal Date.new(2027, 6, 1), position.maturity_date
+
+    position.update_with_purchase_entry!(
+      subtype: "fixed_coupon", interest_rate: 4.0, rate_type: "fixed", coupon_frequency: "semi_annual"
+    )
+
+    assert_equal Date.new(2025, 12, 1), position.issue_date
+    assert_equal Date.new(2027, 12, 1), position.maturity_date
+  end
+
   test "a tax rate still at the product default follows a product change" do
     position = @account.bond_positions.build(
       purchased_on: Date.current - 10.days, amount: 1000, product_code: "us_tips_10y",
