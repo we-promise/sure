@@ -134,6 +134,7 @@ uk:
       deletion_in_progress: Видалення виконується
       syncing: Синхронізація
       error: Помилка
+      status: "Синхронізовано %{timestamp} тому"
       status_with_summary: "Синхронізовано %{timestamp} тому · %{summary}"
       status_never: Ніколи не синхронізувалося
       delete: Видалити

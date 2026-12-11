@@ -594,7 +594,9 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     assert suggestion.reload.allocation_confirmed?
     assert @occurrence.reload.paid?
 
-    delete recurring_allocation_url(suggestion)
+    # Removed without a rejection (Unlink would record one), so the rejection
+    # asserted below comes from rejecting the suggestion.
+    RecurringTransaction::Allocator.new(@occurrence).unallocate!(suggestion.reload)
     other = RecurringTransaction::Allocator.new(@occurrence.reload).allocate_matched!(
       entry: entry, state: "suggested", confidence: 0.7, signals: { name: 0.35 }
     )
