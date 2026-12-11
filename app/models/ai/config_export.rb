@@ -50,7 +50,9 @@ module Ai::ConfigExport
     prefix = entry["name"].upcase.gsub(/[^A-Z0-9]+/, "_")
     entry = entry.merge("api_key" => placeholder(secrets, "AI_KEY_#{prefix}", entry["api_key"])) if entry["api_key"]
     entry = entry.merge("base_url" => placeholder(secrets, "AI_URL_#{prefix}", entry["base_url"])) if credentials?(entry["base_url"])
-    headers = entry["extra_headers"].to_h { |name, value| [ name, placeholder(secrets, "AI_HEADER_#{prefix}_#{name.upcase.gsub(/[^A-Z0-9]+/, "_")}", value) ] }
+    headers = entry["extra_headers"].to_h do |name, value|
+      [ name, value == "{session_id}" ? value : placeholder(secrets, "AI_HEADER_#{prefix}_#{name.upcase.gsub(/[^A-Z0-9]+/, "_")}", value) ]
+    end
     entry = entry.merge("extra_headers" => headers)
 
     compacted = entry.reject { |key, value| (!KEPT.include?(key) || value.nil?) && defaults[key] == value }
@@ -71,11 +73,10 @@ module Ai::ConfigExport
     overrides.empty? ? entry["model"] : { "model" => entry["model"], **overrides }
   end
 
-  # A header that is only {session_id} holds no secret; one with more around it may, and its
-  # variable keeps the template. Header names that differ only in punctuation (X-A, X_A) would
-  # name one variable, so that's refused.
+  # A header that is only {session_id} holds no secret and stays in the file; one with more around
+  # it may, and its variable keeps the template. Header names that differ only in punctuation
+  # (X-A, X_A) would name one variable, so that's refused.
   def placeholder(secrets, variable, value)
-    return value if value == "{session_id}"
     raise Ai::Config::Structure::Invalid, "two secrets would both be ${#{variable}}: rename one endpoint" if secrets.key?(variable)
 
     secrets[variable] = value

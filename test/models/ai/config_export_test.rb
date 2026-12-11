@@ -52,6 +52,14 @@ class Ai::ConfigExportTest < ActiveSupport::TestCase
     assert_equal [ url, header ], [ parsed["endpoints"].sole["base_url"], parsed["endpoints"].sole["extra_headers"]["X-Auth"] ]
   end
 
+  test "an API key goes to a variable even when it reads {session_id}" do
+    endpoint = ai_endpoint(name: "gw", base_url: "https://gw.example.test/v1", api_key: "{session_id}")
+    yaml, secrets = Ai::ConfigExport.call(Ai::Config.new(endpoints: [ endpoint ]))
+
+    assert_not_includes yaml, "{session_id}"
+    assert_equal({ "AI_KEY_GW" => "{session_id}" }, secrets)
+  end
+
   test "two endpoints whose secrets would share a variable are refused" do
     endpoints = %w[team-a team_a].map { ai_endpoint(name: _1, base_url: "https://#{_1}.example.test/v1", api_key: "key-#{_1}") }
     config = Ai::Config.new(endpoints:)
