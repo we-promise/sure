@@ -85,6 +85,9 @@ id:
         total_cost_not_cleared: Tidak lunas pada jatuh tempo awal
         total_cost_saved: "%{amount} lebih hemat daripada tanpa ekstra"
         variable_rate_notice: Suku bunga pinjaman ini berubah seiring waktu. Angka-angka ini menerapkan perubahan suku bunga yang telah dicatat; perubahan yang belum dicatat akan memengaruhi angka-angka ini.
+        extra: "Ekstra"
+        revised_schedule: "Jadwal yang direvisi"
+        revised_schedule_intro: "Setiap cicilan dengan pembayaran ekstra, hingga pinjaman lunas. Pembayaran adalah cicilan terjadwal; Ekstra adalah tambahan yang Anda bayarkan pada periode tersebut."
       repayment_progress:
         instalment: "Pembayaran %{number} · %{date}"
         insurance: Asuransi
@@ -93,6 +96,10 @@ id:
         principal: Pokok
         repaid: Dilunasi
         total: Total
+        estimated_interest: "Bunga diperkirakan dari jadwal."
+        incomplete_data: "Beberapa pembayaran tidak dapat dikonversi ke mata uang pinjaman, sehingga total ini mungkin tidak lengkap."
+        paid_so_far: "Dibayar sejauh ini · %{date}"
+        principal_and_interest: "Pokok + bunga"
       schedule:
         date: Tanggal
         description: "Diproyeksikan dari saldo awal, suku bunga, dan jangka waktu, mulai pada %{start_date}. Pembayaran ekstra tidak diperhitungkan."
