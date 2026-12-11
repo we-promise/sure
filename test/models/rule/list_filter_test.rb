@@ -74,4 +74,19 @@ class Rule::ListFilterTest < ActiveSupport::TestCase
     assert_equal [ @account.id ], filter.account_ids(@rule)
     assert_equal [ [ "Checking", @account.id ] ], filter.account_options
   end
+
+  test "search text names each transfer target, whoever owns the rule" do
+    family = families(:dylan_family)
+    member_rule = family.rules.create!(name: "Member transfer", resource_type: "transaction", user: users(:family_member),
+      actions: [ Rule::Action.new(action_type: "set_as_transfer_or_payment", value: accounts(:depository).id) ])
+    admin_rule = family.rules.create!(name: "Admin transfer", resource_type: "transaction", user: users(:family_admin),
+      actions: [ Rule::Action.new(action_type: "set_as_transfer_or_payment", value: accounts(:investment).id) ])
+    Current.stubs(:user).returns(users(:family_admin))
+    rules = Rule.where(id: [ member_rule.id, admin_rule.id ]).includes(:user, :actions, conditions: :sub_conditions).order(name: :desc).to_a
+    Rule.share_option_lists(rules)
+    filter = Rule::ListFilter.new(rules)
+
+    assert_includes filter.search_text(rules.first), accounts(:depository).name
+    assert_includes filter.search_text(rules.second), accounts(:investment).name
+  end
 end

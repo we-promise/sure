@@ -21,3 +21,6 @@ es:
       partially_switched:
         one: No se ha podido cambiar 1 regla. Ábrela para ver por qué.
         other: No se han podido cambiar %{count} reglas. Ábrelas para ver por qué.
+      not_manageable:
+        one: 1 regla solo la puede cambiar su dueño o un administrador, así que se ha dejado como estaba.
+        other: "%{count} reglas solo las pueden cambiar sus dueños o un administrador, así que se han dejado como estaban."

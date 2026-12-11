@@ -39,6 +39,6 @@ class Api::V1::RulesController < Api::V1::BaseController
     end
 
     def rules_scope
-      current_resource_owner.family.rules.includes(:actions, conditions: :sub_conditions)
+      current_resource_owner.family.rules.includes(:user, :actions, conditions: :sub_conditions)
     end
 end

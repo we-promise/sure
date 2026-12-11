@@ -311,7 +311,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     newest = family.rules.create!(resource_type: "transaction",
       actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
     ordered_keys = [ "rule:#{newest.id}" ] + (family.rules.ordered.pluck(:id) - [ newest.id ]).map { |id| "rule:#{id}" }
-    Rule::Layout.new(family).reorder!(ordered_keys)
+    Rule::Layout.new(family).reorder!(ordered_keys, user: @user)
 
     get rules_url
 
@@ -436,6 +436,37 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal before, family.rules.ordered.pluck(:id, :position)
     assert_equal 1, other_rule.reload.position
+  end
+
+  test "a member can't swap two rules they don't manage" do
+    family = @user.family
+    first = family.rules.create!(resource_type: "transaction", user: @user, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    second = family.rules.create!(resource_type: "transaction", user: @user, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    keys = Rule::Layout.new(family).items.map(&:key)
+    i, j = keys.index("rule:#{first.id}"), keys.index("rule:#{second.id}")
+    keys[i], keys[j] = keys[j], keys[i]
+    before = family.rules.ordered.pluck(:id, :position)
+    sign_in users(:family_member)
+
+    patch reorder_rules_url, params: { items: keys }, as: :json
+
+    assert_response :forbidden
+    assert_equal before, family.rules.ordered.pluck(:id, :position)
+  end
+
+  test "a member can move their own rule among rules they don't manage" do
+    family = @user.family
+    others = family.rules.create!(resource_type: "transaction", user: @user, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    own = family.rules.create!(resource_type: "transaction", user: users(:family_member), actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    keys = Rule::Layout.new(family).items.map(&:key) - [ "rule:#{own.id}" ]
+    keys.unshift("rule:#{own.id}")
+    sign_in users(:family_member)
+
+    patch reorder_rules_url, params: { items: keys }, as: :json
+
+    assert_response :no_content
+    assert_equal own, family.rules.ordered.first
+    assert family.rules.ordered.ids.index(others.id).positive?
   end
 
   test "creates a rule in a new group" do
@@ -830,6 +861,69 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to rules_url
+  end
+
+  test "a rule a member creates is theirs and changes only accounts they can write" do
+    member = users(:family_member)
+    writable = create_transaction(account: accounts(:depository), name: "SecretProbe one")
+    unshared = create_transaction(account: accounts(:investment), name: "SecretProbe three")
+    sign_in member
+
+    post rules_url, params: { rule: {
+      name: "Member rule", resource_type: "transaction",
+      conditions_attributes: { "0" => { condition_type: "transaction_name", operator: "like", value: "SecretProbe" } },
+      actions_attributes: { "0" => { action_type: "set_transaction_name", value: "Renamed" } }
+    } }
+    rule = @user.family.rules.find_by!(name: "Member rule")
+    assert_equal member, rule.user
+
+    perform_enqueued_jobs(only: RuleJob) { post apply_rule_url(rule) }
+
+    assert_equal "Renamed", writable.reload.name
+    assert_equal "SecretProbe three", unshared.reload.name
+  end
+
+  test "a member can't change, run or delete a rule they don't own" do
+    rule = @user.family.rules.create!(resource_type: "transaction", name: "Admin rule", user: @user, actions_attributes: [ { action_type: "exclude_transaction" } ])
+    sign_in users(:family_member)
+
+    patch rule_url(rule), params: { rule: { active: "1", name: "Changed" } }
+    assert_no_enqueued_jobs(only: RuleJob) { post apply_rule_url(rule) }
+    delete rule_url(rule)
+
+    assert_equal I18n.t("rules.not_manageable"), flash[:alert]
+    rule.reload
+    assert_equal "Admin rule", rule.name
+    assert_not rule.active?
+  end
+
+  test "only an admin can set a rule's owner" do
+    rule = @user.family.rules.create!(resource_type: "transaction", name: "Owned", user: users(:family_member), actions_attributes: [ { action_type: "exclude_transaction" } ])
+
+    sign_in users(:family_member)
+    patch rule_url(rule), params: { rule: { user_id: @user.id, name: "Mine" } }
+    rule.reload
+    assert_equal "Mine", rule.name
+    assert_equal users(:family_member), rule.user
+
+    sign_in @user
+    patch rule_url(rule), params: { rule: { user_id: @user.id } }
+    assert_equal @user, rule.reload.user
+  end
+
+  test "only an admin can run or delete every rule" do
+    sign_in users(:family_member)
+
+    assert_no_enqueued_jobs(only: ApplyAllRulesJob) { post apply_all_rules_url }
+    assert_no_difference("Rule.count") { delete destroy_all_rules_url }
+  end
+
+  test "the rules list says whose accounts a member's rule changes" do
+    @user.family.rules.create!(resource_type: "transaction", user: users(:family_member), actions_attributes: [ { action_type: "exclude_transaction" } ])
+
+    get rules_url
+
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("rules.rule.restricted_to", name: users(:family_member).display_name))
   end
 
   test "guest cannot create rule" do
