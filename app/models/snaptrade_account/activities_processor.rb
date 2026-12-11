@@ -715,36 +715,50 @@ class SnaptradeAccount::ActivitiesProcessor
       activities.reject { |activity| activity.is_a?(Hash) && drop_ids.include?(activity.with_indifferent_access[:id].to_s) }
     end
 
-    # Some feeds (Wealthsimple through SnapTrade) send every card charge twice:
-    # two merchant-format rows with the same description, amount and day under
-    # two activity ids, and nothing else tells them apart (#6366). Identical
-    # rows are left alone in general, since two real charges at one merchant on
-    # one day look the same. They are halved only when the account's own feed
-    # shows the doubling: at least CARD_TWIN_MIN_GROUPS groups of identical
-    # rows, and at least CARD_TWIN_SHARE of them arriving in pairs. Half of each
-    # group, rounded up, is kept, so two real charges (four rows) still import
-    # as two. Already imported rows are kept first; nothing is deleted.
-    CARD_TWIN_MIN_GROUPS = 10
-    CARD_TWIN_SHARE = 0.9
-
+    # Wealthsimple (through SnapTrade) sends some card charges twice: two
+    # merchant-format rows under two activity ids that agree on description,
+    # amount, currency and on the trade and settlement timestamps to the second
+    # (#6366). Two real charges at one merchant on one day still differ in their
+    # time of day, so only rows whose timestamps carry a time and match exactly
+    # are taken as copies. Rows with date-only timestamps are left alone, as is
+    # anything that differs. One row per group is kept, an already imported one
+    # first; nothing is deleted.
     def card_twin_drop_ids(rows, imported)
-      groups = rows.select { |row| CARD_DESCRIPTION.match?(row[:description].to_s.strip) }
-                   .group_by { |row| [ row[:description].to_s.strip, cash_amount(row), card_row_date(row) ] }
-                   .values
-      return [] unless card_twin_feed?(groups)
+      rows.select { |row| CARD_DESCRIPTION.match?(row[:description].to_s.strip) }
+          .group_by { |row| card_twin_key(row) }
+          .flat_map do |key, group|
+            next [] if key.nil? || group.size < 2
 
-      groups.flat_map do |group|
-        next [] if group.size < 2
-
-        ordered = group.sort_by { |row| [ imported.include?(row[:id].to_s) ? 0 : 1, row[:id].to_s ] }
-        ordered.drop((group.size + 1) / 2).map { |row| row[:id].to_s }
-      end
+            keeper = group.min_by { |row| [ imported.include?(row[:id].to_s) ? 0 : 1, row[:id].to_s ] }
+            group.reject { |row| row.equal?(keeper) }.map { |row| row[:id].to_s }
+          end
     end
 
-    def card_twin_feed?(groups)
-      return false if groups.size < CARD_TWIN_MIN_GROUPS
+    # Nil unless both timestamps carry a time of day, so a feed that only sends
+    # dates never has rows merged.
+    def card_twin_key(row)
+      trade = card_twin_time(row[:trade_date])
+      settlement = card_twin_time(row[:settlement_date].presence || row[:trade_date])
+      return nil unless trade && settlement
 
-      groups.count { |group| group.size.even? } >= groups.size * CARD_TWIN_SHARE
+      [ row[:description].to_s.strip, cash_amount(row), card_twin_currency(row), trade, settlement ]
+    end
+
+    # The currency the cash import uses for the row: its own code, else the account's.
+    def card_twin_currency(row)
+      currency = row[:currency]
+      code = currency.is_a?(Hash) ? currency.with_indifferent_access[:code] : currency
+      (code.presence || account.currency).to_s.upcase
+    end
+
+    def card_twin_time(value)
+      text = value.to_s
+      return nil unless text.match?(/T\d{2}:\d{2}/)
+
+      time = Time.iso8601(text)
+      time.utc.strftime("%H:%M:%S") == "00:00:00" ? nil : time.utc
+    rescue ArgumentError
+      nil
     end
 
     # A partly filled order can arrive as one row per fill, each repeating the

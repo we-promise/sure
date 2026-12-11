@@ -2621,47 +2621,50 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal "Food Hall", entry.name
   end
 
-  test "a feed that sends every card charge twice imports each charge once" do
-    rows = (1..12).flat_map do |i|
-      %w[a b].map { |copy| card_activity(id: "twin_#{i}_#{copy}", description: "CREDIT_CARD PURCHASE: Shop #{i}", amount: -(10 + i)) }
+  test "card twins with the same timestamps to the second import once" do
+    process_activities(
+      timed_card_activity(id: "twin_a", merchant: "Apple Store", amount: -109.76, at: "2026-11-26T19:04:11Z"),
+      timed_card_activity(id: "twin_b", merchant: "Apple Store", amount: -109.76, at: "2026-11-26T19:04:11Z")
+    )
+
+    assert_equal 1, @account.entries.where(source: "snaptrade", external_id: %w[twin_a twin_b]).count
+  end
+
+  test "same-price charges at different times of one day are all kept" do
+    rows = (1..12).flat_map do |day|
+      date = format("2026-11-%02d", day)
+      [ "08:05:00", "17:40:00" ].each_with_index.map do |time, i|
+        timed_card_activity(id: "ride_#{day}_#{i}", merchant: "Transit", amount: -3.15, at: "#{date}T#{time}Z")
+      end
     end
 
     process_activities(*rows)
 
-    assert_equal 12, @account.entries.where(source: "snaptrade").where("external_id LIKE 'twin_%'").count
+    assert_equal 24, @account.entries.where(source: "snaptrade").where("external_id LIKE 'ride_%'").count
   end
 
-  test "two real identical charges in a doubling feed import as two" do
-    rows = (1..12).flat_map do |i|
-      %w[a b].map { |copy| card_activity(id: "feed_#{i}_#{copy}", description: "CREDIT_CARD PURCHASE: Shop #{i}", amount: -(10 + i)) }
-    end
-    rows += %w[p1 p2 p3 p4].map { |id| card_activity(id: "park_#{id}", description: "CREDIT_CARD PURCHASE: Parking Lot 4", amount: -6.00) }
+  test "an already imported card twin is kept and its copy skipped" do
+    second = timed_card_activity(id: "kept_b", merchant: "Bakery", amount: -7.25, at: "2026-11-29T16:22:09Z")
+    process_activities(second)
 
-    process_activities(*rows)
+    process_activities(
+      timed_card_activity(id: "kept_a", merchant: "Bakery", amount: -7.25, at: "2026-11-29T16:22:09Z"),
+      second
+    )
 
-    assert_equal 2, @account.entries.where(source: "snaptrade").where("external_id LIKE 'park_%'").count
+    assert_not_nil snaptrade_entry("kept_b")
+    assert_nil snaptrade_entry("kept_a")
   end
 
-  test "an already imported twin is kept and its copy skipped" do
-    rows = (1..12).flat_map do |i|
-      %w[a b].map { |copy| card_activity(id: "kept_#{i}_#{copy}", description: "CREDIT_CARD PURCHASE: Shop #{i}", amount: -(10 + i)) }
-    end
-    process_activities(rows.find { |row| row["id"] == "kept_1_b" })
+  test "card twins differing in currency or settlement time are both kept" do
+    process_activities(
+      timed_card_activity(id: "cad", merchant: "Shop", amount: -6.00, at: "2026-11-20T10:00:00Z", currency: "CAD"),
+      timed_card_activity(id: "usd", merchant: "Shop", amount: -6.00, at: "2026-11-20T10:00:00Z", currency: "USD"),
+      timed_card_activity(id: "set_a", merchant: "Cafe", amount: -4.50, at: "2026-11-21T09:00:00Z", settled: "2026-11-22T03:00:00Z"),
+      timed_card_activity(id: "set_b", merchant: "Cafe", amount: -4.50, at: "2026-11-21T09:00:00Z", settled: "2026-11-23T03:00:00Z")
+    )
 
-    process_activities(*rows)
-
-    assert_not_nil snaptrade_entry("kept_1_b")
-    assert_nil snaptrade_entry("kept_1_a")
-    assert_equal 12, @account.entries.where(source: "snaptrade").where("external_id LIKE 'kept_%'").count
-  end
-
-  test "identical charges stay separate when the feed does not double its rows" do
-    rows = (1..12).map { |i| card_activity(id: "single_#{i}", description: "CREDIT_CARD PURCHASE: Shop #{i}", amount: -(10 + i)) }
-    rows += %w[x y].map { |id| card_activity(id: "lot_#{id}", description: "CREDIT_CARD PURCHASE: Parking Lot 4", amount: -6.00) }
-
-    process_activities(*rows)
-
-    assert_equal 2, @account.entries.where(source: "snaptrade", external_id: %w[lot_x lot_y]).count
+    assert_equal 4, @account.entries.where(source: "snaptrade", external_id: %w[cad usd set_a set_b]).count
   end
 
   test "two identical card charges on one day are both kept" do
@@ -3080,6 +3083,11 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
   end
 
   private
+
+    def timed_card_activity(id:, merchant:, amount:, at:, settled: at, currency: "USD")
+      card_activity(id: id, description: "CREDIT_CARD PURCHASE: #{merchant}", amount: amount)
+        .merge("trade_date" => at, "settlement_date" => settled, "currency" => { "code" => currency })
+    end
 
     def card_activity(id:, description:, amount:, type: "CREDIT_CARD")
       {
