@@ -96,6 +96,9 @@ class Entry < ApplicationRecord
   }
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
+  # Before the entry goes, while its account can still be read
+  # (Transfer#record_named_accounts).
+  before_destroy :record_transfer_named_accounts, if: :transaction?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
@@ -1103,6 +1106,10 @@ class Entry < ApplicationRecord
   end
 
   private
+    def record_transfer_named_accounts
+      Transfer.where(inflow_transaction_id: entryable_id).or(Transfer.where(outflow_transaction_id: entryable_id)).find_each(&:record_named_accounts)
+    end
+
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_auto_excluded_pending_mark

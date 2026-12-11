@@ -1136,6 +1136,26 @@ class TransactionTest < ActiveSupport::TestCase
     assert_equal "Transfer to Hidden Savings", leg.name_for(account_ids_of(users(:family_admin)))
   end
 
+  test "the shared leg does not name the hidden account when the deleted leg was reloaded before its entry went" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    hidden_entry = Entry.find(transfer.inflow_transaction.entry.id)
+    # As a caller that reloads under the transfer lock does: the transaction
+    # no longer holds the entry that is being deleted.
+    hidden_entry.entryable.reload
+    hidden_entry.destroy!
+
+    assert_equal "Transfer to another account", leg.reload.name_for(account_ids_of(users(:family_member)))
+  end
+
+  test "an unlink records the other account even when the legs' associations were reset" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    Transfer.find(transfer.id).tap { |fresh| fresh.inflow_transaction.reload; fresh.outflow_transaction.reload }.destroy!
+
+    assert_equal "Transfer to another account", leg.reload.name_for(account_ids_of(users(:family_member)))
+  end
+
   test "the shared leg names nobody's deleted account after that account is deleted" do
     transfer = transfer_to_hidden_account
     leg = transfer.outflow_transaction

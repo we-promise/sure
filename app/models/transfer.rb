@@ -273,6 +273,31 @@ class Transfer < ApplicationRecord
     inflow_transaction&.entry&.account
   end
 
+  # Records on each leg the account on the other side, with its name, so a leg
+  # left without this transfer still reads without that account
+  # (Transaction#named_account). Read from the database by the legs' ids, as a
+  # caller may have reloaded a leg or reset its associations, and written only
+  # to a leg whose entry still exists. Entry runs it before deleting a leg's
+  # entry, as by the time the cascade releases this transfer the deleted leg's
+  # account can no longer be read; the release runs it for an unlink.
+  def record_named_accounts
+    return if pending?
+
+    legs = [ inflow_transaction_id, outflow_transaction_id ]
+    named = Entry.where(entryable_type: "Transaction", entryable_id: legs).joins(:account)
+                 .pluck(:entryable_id, "accounts.id", "accounts.name")
+                 .to_h { |leg, account_id, account_name| [ leg, Transfer::NamedAccount.new(account_id:, account_name:) ] }
+
+    legs.zip(legs.reverse).each do |leg, other|
+      next unless named.key?(leg) && named.key?(other)
+
+      Transaction.where(id: leg).where("jsonb_typeof(transactions.extra) = 'object'").update_all([
+        "extra = transactions.extra || jsonb_build_object('named_account', ?::jsonb), updated_at = ?",
+        named[other].to_h.to_json, Time.current
+      ])
+    end
+  end
+
   def from_account
     outflow_transaction&.entry&.account
   end
@@ -305,6 +330,7 @@ class Transfer < ApplicationRecord
     # transfer goes because one leg is being deleted (dependent: :destroy on
     # Transaction), that leg is skipped.
     def release_transactions
+      record_named_accounts
       deleted_leg_key = destroyed_by_association&.foreign_key&.to_s
 
       { "inflow_transaction_id" => inflow_transaction, "outflow_transaction_id" => outflow_transaction }.each do |key, transaction|
@@ -314,8 +340,6 @@ class Transfer < ApplicationRecord
           # A pending auto-match never changed the kind (see #confirm!), so a
           # transfer kind on its transactions predates the match and stays.
           if transaction.transfer? && !pending?
-            # Its name may still name the other account (Transaction#name_for).
-            transaction.record_named_account(self)
             transaction.update!(kind: "standard")
             # A kind locked by update_investment_contribution! belonged to this transfer.
             transaction.unlock_attr!(:kind) if transaction.locked?(:kind)
