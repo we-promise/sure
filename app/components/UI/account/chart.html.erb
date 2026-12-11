@@ -60,23 +60,25 @@
           projection on one axis, with the figures the projection produces beside
           it. Everything in this branch is loan-only; the else branch below is the
           chart every other account type has always had. %>
-      <div class="px-4 mb-2 grid grid-cols-2 gap-2">
-        <% if loan_projected_payoff_date %>
-          <%= render "accounts/summary_card", title: t("UI.account.chart.loan.projected_payoff"), content: capture { %>
-            <%= I18n.l(loan_projected_payoff_date, format: :long) %>
-            <span class="block text-xs text-secondary mt-1"><%= loan_schedule_comparison %></span>
-          <% } %>
-          <%= render "accounts/summary_card", title: t("UI.account.chart.loan.interest_saved"), content: capture { %>
-            <%= loan_interest_saved_money.format %>
-          <% } %>
-          <%# The basis of the comparison, beside the figures it governs: the
-              schedule's dates are anniversaries of origination, not the
-              lender's posting dates, so a payment posted before its date
-              reads as ahead until that date and one posted after as behind. %>
-          <p class="col-span-2 text-xs text-secondary"><%= t("UI.account.chart.loan.projection_basis") %></p>
-        <% elsif loan_projection_not_converged? %>
-          <p class="col-span-2 text-sm text-secondary"><%= t("UI.account.chart.loan.not_converged", balloon: loan_balloon_money.format) %></p>
-        <% end %>
+      <div class="@container px-4 mb-2">
+        <div class="grid grid-cols-1 gap-2 wrap-anywhere @lg:grid-cols-2">
+          <% if loan_projected_payoff_date %>
+            <%= render "accounts/summary_card", title: t("UI.account.chart.loan.projected_payoff"), content: capture { %>
+              <%= I18n.l(loan_projected_payoff_date, format: :long) %>
+              <span class="block text-xs text-secondary mt-1"><%= loan_schedule_comparison %></span>
+            <% } %>
+            <%= render "accounts/summary_card", title: t("UI.account.chart.loan.interest_saved"), content: capture { %>
+              <%= loan_interest_saved_money.format %>
+            <% } %>
+            <%# The basis of the comparison, beside the figures it governs: the
+                schedule's dates are anniversaries of origination, not the
+                lender's posting dates, so a payment posted before its date
+                reads as ahead until that date and one posted after as behind. %>
+            <p class="col-span-full text-xs text-secondary"><%= t("UI.account.chart.loan.projection_basis") %></p>
+          <% elsif loan_projection_not_converged? %>
+            <p class="col-span-full text-sm text-secondary"><%= t("UI.account.chart.loan.not_converged", balloon: loan_balloon_money.format) %></p>
+          <% end %>
+        </div>
       </div>
 
       <div class="h-64 px-4">
