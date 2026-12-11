@@ -1,0 +1,253 @@
+# frozen_string_literal: true
+
+class PluggyItem::Importer
+  # How far before an account's last complete import its transactions are
+  # read again. Card purchases stay pending, and can change, until their bill closes.
+  TRANSACTIONS_LOOKBACK = 60.days
+
+  # Imports the connection's accounts and transactions into PluggyAccount
+  # snapshots. Linked accounts are processed afterwards by the
+  # syncer, once per sync.
+  def initialize(pluggy_item, pluggy_provider:, sync_start_date: nil)
+    @pluggy_item = pluggy_item
+    @pluggy_provider = pluggy_provider
+    @sync_start_date = sync_start_date
+  end
+
+  def import
+    result = { accounts: 0, transactions: 0, imported: [], errors: [] }
+
+    item_id = @pluggy_item.pluggy_item_id
+    item = @pluggy_provider.get_item
+    connector = item["connector"] || {}
+    attention_reason = PluggyItem.attention_reason(item)
+
+    # Accounts + per-account banking transactions
+    accounts_data = @pluggy_provider.get_accounts
+    record_institution!(item_id, connector)
+    @pluggy_item.name_after_institution!
+    @pluggy_item.upsert_pluggy_snapshot!(accounts_data)
+    result[:accounts] = accounts_data.size
+
+    # Only an account whose transactions are read below gets a snapshot, so
+    # one Pluggy stopped listing, or whose read failed, has none to import
+    # and does not count as read in this sync (see
+    # PluggyAccount::Processor#process_banking).
+    @pluggy_item.pluggy_accounts.update_all(raw_transactions_payload: nil)
+
+    accounts_data.each do |acc|
+      begin
+        ensure_same_item!(item_id)
+        pluggy_account = PluggyAccount.upsert_from_pluggy!(acc, pluggy_item: @pluggy_item)
+
+        transactions = @pluggy_provider.get_account_transactions(account_id: acc["id"], date_from: transactions_date_from(pluggy_account))
+        pluggy_account.upsert_pluggy_transactions_snapshot!(transactions)
+        result[:transactions] += transactions.size
+        import_bills!(pluggy_account) if acc["type"].to_s.upcase == "CREDIT"
+
+        result[:imported] << pluggy_account.id
+      rescue Provider::Pluggy::AuthenticationError, ItemChanged
+        # Item-wide, not account-scoped: re-raise so the top-level rescue fires once.
+        raise
+      rescue => e
+        # Isolate per-account failures so one bad account can't abort the whole
+        # import. Mirrors EnableBanking/Lunchflow.
+        result[:errors] << { account_id: acc["id"], error_class: e.class.name, error: e.message }
+        DebugLogEntry.capture(
+          category: "provider_sync_error",
+          level: "warn",
+          message: "Pluggy import failed for account #{acc['id']}; skipping and continuing with remaining accounts",
+          source: self.class.name,
+          provider_key: "pluggy",
+          family: @pluggy_item.family,
+          account_provider: pluggy_account&.account_provider,
+          metadata: { account_id: acc["id"], pluggy_account_id: pluggy_account&.id, error_class: e.class.name, error: e.message }
+        )
+      end
+    end
+
+    ensure_same_item!(item_id)
+    prune_accounts_no_longer_reported(accounts_data) unless attention_reason
+
+    record_bank_login_status!(item, attention_reason)
+    result.merge(success: result[:errors].empty?, accounts_failed: result[:errors].size)
+  rescue Provider::Pluggy::AuthenticationError => e
+    @pluggy_item.update!(status: :requires_update)
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "error",
+      message: "Pluggy authentication failed for item #{@pluggy_item.id}; marking requires_update",
+      source: self.class.name,
+      provider_key: "pluggy",
+      family: @pluggy_item.family,
+      metadata: { pluggy_item_id: @pluggy_item.id, error_class: e.class.name, error: e.message }
+    )
+    raise
+  end
+
+  # The connection's Item ID was edited while this import was reading the
+  # item it had before.
+  class ItemChanged < StandardError; end
+
+  private
+
+    # The connector tells whether deleting the connection deletes its item at
+    # Pluggy (PluggyItem#reconnectable?), so an import that read the item the
+    # connection had before an Item ID edit stops here instead of saving it.
+    def record_institution!(item_id, connector)
+      @pluggy_item.with_lock do
+        raise ItemChanged, I18n.t("pluggy_items.errors.item_changed_during_sync") unless @pluggy_item.pluggy_item_id == item_id
+
+        @pluggy_item.update!(raw_institution_payload: connector, **institution_attributes(connector))
+      end
+    end
+
+    # Checked again before each account write, so an edit saved after the
+    # connector stops the old item's accounts from being written under the
+    # new Item ID.
+    def ensure_same_item!(item_id)
+      raise ItemChanged, I18n.t("pluggy_items.errors.item_changed_during_sync") unless @pluggy_item.reload.pluggy_item_id == item_id
+    end
+
+    # Records whether the bank login needs the user, and the consent's end and
+    # the bank's last update that PluggyItem#connection_warning reads. Each is
+    # logged when it starts, not on every sync while it lasts.
+    def record_bank_login_status!(item, attention_reason)
+      warning_before = @pluggy_item.connection_warning&.dig(:code)
+      @pluggy_item.update!(
+        status: attention_reason ? :requires_update : :good,
+        consent_expires_at: upstream_time(item["consentExpiresAt"]),
+        upstream_updated_at: upstream_time(item["lastUpdatedAt"])
+      )
+
+      if attention_reason && @pluggy_item.saved_change_to_status?
+        log_bank_login_status("Pluggy item #{@pluggy_item.id} needs the user (#{attention_reason}); marking requires_update", item, reason: attention_reason)
+      end
+
+      warning = @pluggy_item.connection_warning
+      if warning && warning[:code] != warning_before
+        log_bank_login_status("Pluggy item #{@pluggy_item.id} still updates but warns (#{warning[:code]})", item, reason: warning[:code], level: "info", category: "provider_sync_warning")
+      end
+    end
+
+    def log_bank_login_status(message, item, reason:, level: "warn", category: "provider_sync_error")
+      DebugLogEntry.capture(
+        category: category,
+        level: level,
+        message: message,
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: @pluggy_item.family,
+        metadata: {
+          pluggy_item_id: @pluggy_item.id,
+          reason: reason,
+          item_status: item["status"],
+          execution_status: item["executionStatus"],
+          error_code: item.dig("error", "code"),
+          consent_expires_at: item["consentExpiresAt"],
+          last_updated_at: item["lastUpdatedAt"]
+        }
+      )
+    end
+
+    def upstream_time(value)
+      Time.zone.parse(value.to_s) if value.present?
+    rescue ArgumentError
+      nil
+    end
+
+    # Where an account's transactions are read from: the sync's own window when
+    # it has one, else shortly before the account's transactions were last
+    # read and imported in full. That is tracked per account, not by the
+    # item's last sync: a sync can complete while one account's read or
+    # import failed. An account whose history was never imported, linked or
+    # not, is read in full, since its snapshot is all the processor will
+    # import when it is linked.
+    def transactions_date_from(pluggy_account)
+      return @sync_start_date.to_date if @sync_start_date.present?
+
+      synced_at = pluggy_account.transactions_synced_at
+      account = pluggy_account.current_account
+      return if synced_at.nil? || account.nil? || !account.entries.where(source: "pluggy").exists?
+
+      synced_at.to_date - TRANSACTIONS_LOOKBACK
+    end
+
+    # A card's bills. They complete what the transactions tell (the span of
+    # each bill, the minimum payment), so a card whose bills cannot be read
+    # still imports, keeping the bills last read.
+    def import_bills!(pluggy_account)
+      pluggy_account.update!(raw_bills_payload: @pluggy_provider.get_bills(account_id: pluggy_account.account_id))
+    rescue Provider::Pluggy::AuthenticationError
+      raise
+    rescue => e
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Pluggy could not read the bills of card #{pluggy_account.id}; keeping the last ones read",
+        source: self.class.name,
+        provider_key: "pluggy",
+        family: @pluggy_item.family,
+        account_provider: pluggy_account.account_provider,
+        metadata: { pluggy_account_id: pluggy_account.id, error_class: e.class.name, error: e.message }
+      )
+    end
+
+    # Accounts Pluggy no longer lists (closed at the bank, or the bank's data
+    # re-shared under new ids) are deleted when nothing is linked to them, so
+    # the setup wizard does not offer them, as SimpleFIN and Lunch Flow do. A
+    # linked one is kept with its history and logged. An empty list proves
+    # nothing (an expired consent returns no accounts), and neither does a
+    # login that needs the user, so neither prunes.
+    def prune_accounts_no_longer_reported(accounts_data)
+      return if accounts_data.empty?
+
+      reported_ids = accounts_data.map { |acc| acc["id"].to_s }
+      missing = @pluggy_item.pluggy_accounts.includes(:account_provider)
+        .where.not(account_id: reported_ids)
+
+      missing.each do |pluggy_account|
+        if pluggy_account.account_provider.nil?
+          pluggy_account.destroy!
+        else
+          DebugLogEntry.capture(
+            category: "provider_sync_error",
+            level: "warn",
+            message: "Pluggy no longer lists linked account #{pluggy_account.id}; keeping it",
+            source: self.class.name,
+            provider_key: "pluggy",
+            family: @pluggy_item.family,
+            account_provider: pluggy_account.account_provider,
+            metadata: { pluggy_account_id: pluggy_account.id }
+          )
+        end
+      end
+    end
+
+    # The bank behind the connection, from Pluggy's connector. A Meu Pluggy
+    # item's connector is Meu Pluggy itself, not the bank whose data the user
+    # shared, so it names no institution and the connection's own name stands
+    # for the bank. The domain is a bare hostname, as
+    # PluggyAdapter#institution_domain reads it.
+    def institution_attributes(connector)
+      return { institution_name: nil, institution_url: nil, institution_domain: nil, institution_color: nil } if connector["id"].to_i == PluggyItem::MEU_PLUGGY_CONNECTOR_ID
+
+      color = connector["primaryColor"].to_s.delete_prefix("#").presence
+      {
+        institution_name: connector["name"],
+        institution_url: connector["institutionUrl"].presence,
+        institution_domain: normalize_institution_domain(connector["institutionUrl"]),
+        institution_color: color && "##{color}"
+      }
+    end
+
+    # Bare hostname (e.g. "https://bank.example" → "bank.example"), mirroring
+    # PluggyAdapter#institution_domain. Blank/invalid → nil.
+    def normalize_institution_domain(url)
+      return nil if url.blank?
+      URI.parse(url).host&.gsub(/^www\./, "")
+    rescue URI::InvalidURIError
+      Rails.logger.warn("Invalid institution URL for PluggyItem #{@pluggy_item.id}: #{url}")
+      nil
+    end
+end

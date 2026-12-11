@@ -55,6 +55,7 @@ en:
         no_recent_sync: Sync overdue
         reconsent_required: Re-consent required
         login_required: Login required
+        no_recent_bank_update: No bank update in %{count} days
         login_expires_soon: "Login expires in %{time} (%{at})"
         reconsent_needed:
           one: Re-consent needed in 1 day
@@ -96,6 +97,7 @@ en:
         sophtron: Connect US & Canadian banks and utilities.
         plaid: Connect thousands of US financial institutions via Plaid.
         plaid_eu: Connect European financial institutions via Plaid (PSD2 / Open Banking).
+        pluggy: Connect Brazilian and Latin American financial institutions via Pluggy.
       search_filters:
         aria_label: Search providers
         placeholder: Search providers

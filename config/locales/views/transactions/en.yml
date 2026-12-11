@@ -202,6 +202,19 @@ en:
         bayes:
           current: Bayes
           history: Bayes history
+    card_payment_status:
+      awaiting_debit: Awaiting debit
+      awaiting_debit_tooltip: Pluggy brought this card payment before the paying account's debit. When the debit arrives, Sure matches the two as a card payment. Leave it uncategorized until then.
+      awaiting_debit_title: Waiting for the debit from the paying account
+      awaiting_debit_description: Pluggy updates each account on its own, so this card payment arrived before the debit in the account that paid it. When that debit arrives, Sure matches the two as a credit card payment. Until then it counts as income; leave it as it is, without a category or a manual match.
+      unmatched: Match payment
+      unmatched_tooltip: No debit matched this card payment within %{days} days. Match it with the account that paid it, or categorize it if that account isn't in Sure.
+      unmatched_title: No debit matched this card payment
+      unmatched_description: No debit from another account matched this payment within %{days} days. If it was paid from one of your accounts in Sure, match it by hand. If it was paid from an account that isn't in Sure, give it a category, and this notice goes away.
+      manual_matching_description: Automatic transfer matching is off for your family, so Sure won't match this payment with the debit from the account that paid it. If it was paid from one of your accounts in Sure, match it by hand. If it was paid from an account that isn't in Sure, give it a category, and this notice goes away.
+      manual_matching_title: Match this card payment by hand
+      manual_matching_tooltip: Automatic transfer matching is off. Match this card payment with the account that paid it, or categorize it if that account isn't in Sure.
+      match_by_hand: Match by hand
     transaction:
       pending: Pending
       pending_tooltip: Pending transaction — may change when posted

@@ -822,6 +822,13 @@ class AccountsController < ApplicationController
         @wise_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
       end
 
+      # Pluggy sync stats
+      @pluggy_sync_stats_map = {}
+      @pluggy_items.each do |item|
+        latest_sync = item.latest_sync_record
+        @pluggy_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
+      end
+
       # Fio sync stats
       @fio_sync_stats_map = {}
       @fio_items.each do |item|

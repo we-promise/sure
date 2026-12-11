@@ -48,6 +48,8 @@
         </div>
       <% end %>
     <% end %>
+    <%= render "transactions/card_payment_notice", entry: @entry, can_match: can_edit_entry? %>
+
     <%= render "entries/protection_indicator", entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) %>
     <% dialog.with_section(title: t(".overview"), open: true) do %>
       <div class="space-y-2">

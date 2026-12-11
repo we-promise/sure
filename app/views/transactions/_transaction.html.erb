@@ -257,6 +257,15 @@
               ) %>
             <% end %>
 
+            <%# A Pluggy card payment waiting for its debit, in the amount column
+                so it stacks like the pending pill when the row is narrow. The
+                "Transfer?" hint, when shown, already offers the match. %>
+            <% unless @transfer_hint_transaction_ids&.include?(transaction.id) %>
+              <% if (card_payment_status = PluggyAccount::CardPayment.status_for(entry)) %>
+                <%= render "transactions/card_payment_status", entry: entry, status: card_payment_status %>
+              <% end %>
+            <% end %>
+
             <div class="shrink-0 flex items-center justify-end gap-2">
               <%# Protection indicator - shows on hover when entry is protected from sync %>
               <% if entry.protected_from_sync? && !entry.excluded? %>

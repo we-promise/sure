@@ -55,6 +55,10 @@ Rails.application.routes.draw do
   end
   resources :mercury_items, only: %i[create update destroy], concerns: :provider_items
 
+  resources :pluggy_items, only: %i[create update destroy], concerns: :provider_items do
+    post :connect_token, on: :collection
+  end
+
   resources :wise_items, only: %i[index new create show edit update destroy] do
     collection do
       get :select_profiles

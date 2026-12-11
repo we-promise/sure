@@ -162,9 +162,43 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_equal({ setup: true, header_summary: true, counts: true, names: true }, connection_details(html))
   end
 
+  test "a connection that needs the user says so when its provider names the state" do
+    Current.stubs(:user).returns(users(:family_admin))
+    item = pluggy_items(:one)
+    item.update!(status: :requires_update)
+    item.class.any_instance.stubs(:last_synced_at).returns(3.hours.ago)
+
+    html = ApplicationController.render(ProviderItem::CardComponent.new(item: item, visible_accounts: []), layout: false)
+
+    assert_includes html, I18n.t("pluggy_items.pluggy_item.requires_update")
+    assert_includes html, ERB::Util.html_escape(I18n.t("pluggy_items.pluggy_item.requires_update_description"))
+    assert_not_includes html, "about 3 hours ago"
+  end
+
+  test "a provider that names no attention state keeps showing its last sync" do
+    @item.update!(status: :requires_update)
+
+    html = render_card(user: :family_admin, visible: :all) { |visible| ProviderItem::CardComponent.new(item: @item, visible_accounts: visible) }
+
+    assert_includes html, "Last synced about 3 hours ago"
+  end
+
   test "snapshots treat a blank CSRF token as a difference" do
     assert_equal %(<input name="authenticity_token" value="">\n), normalise_provider_item_html(%(<input name="authenticity_token" value="">))
     assert_equal %(<input name="authenticity_token" value="CSRF">\n), normalise_provider_item_html(%(<input name="authenticity_token" value="abc123">))
+  end
+
+
+  test "a connection that still updates but needs the user soon shows its warning" do
+    Current.stubs(:user).returns(users(:family_admin))
+    item = pluggy_items(:one)
+    item.update!(status: :good, upstream_updated_at: 5.days.ago)
+    item.class.any_instance.stubs(:last_synced_at).returns(3.hours.ago)
+
+    html = ApplicationController.render(ProviderItem::CardComponent.new(item: item, visible_accounts: []), layout: false)
+
+    assert_includes html, I18n.t("pluggy_items.pluggy_item.warnings.upstream_stale.title", count: 5)
+    assert_includes html, ERB::Util.html_escape(I18n.t("pluggy_items.pluggy_item.warnings.upstream_stale.description", count: 5))
   end
 
   private
