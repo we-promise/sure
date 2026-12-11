@@ -429,57 +429,69 @@ class SimplefinItemsController < ApplicationController
     outgoing_ids = outgoing_links.pluck(:provider_id)
 
     # Relink behavior: detach any legacy link and point provider link at the chosen account
-    relinked = SimplefinAccount.transaction do
-      # A relink locks the SimpleFIN account it moves and the one it detaches.
-      # Taking both in one statement, in id order, makes two relinks that cross
-      # (each taking the other's) wait in turn instead of deadlocking.
-      lock_simplefin_accounts!([ simplefin_account.id, *outgoing_ids ])
+    begin
+      relinked = SimplefinAccount.transaction do
+        # A relink locks the SimpleFIN account it moves and the one it detaches.
+        # Taking both in one statement, in id order, makes two relinks that cross
+        # (each taking the other's) wait in turn instead of deadlocking.
+        lock_simplefin_accounts!([ simplefin_account.id, *outgoing_ids ])
 
-      relinking(simplefin_account, @account) do
-        # Detach @account's EXISTING SimpleFIN link (if any) before attaching the
-        # new one. This is the fraud-replacement path: user is swapping from
-        # sfa_old (dead card) to sfa_new (replacement). An account holds one
-        # SimpleFIN link at most, and the old sfa's data must stop flowing in.
-        #
-        # Read again under the locks: since the read above, another relink may
-        # have moved the old link to a different account, which keeps it, or
-        # linked @account to another SimpleFIN account, which is locked too.
-        lock_simplefin_accounts!(outgoing_links.pluck(:provider_id) - outgoing_ids)
-        outgoing_links.find_each(&:destroy)
-        @account.update!(simplefin_account_id: nil) if @account.simplefin_account_id.present?
+        relinking(simplefin_account, @account) do
+          # Detach @account's EXISTING SimpleFIN link (if any) before attaching the
+          # new one. This is the fraud-replacement path: user is swapping from
+          # sfa_old (dead card) to sfa_new (replacement). An account holds one
+          # SimpleFIN link at most, and the old sfa's data must stop flowing in.
+          #
+          # Read again under the locks, past the query cache, which still holds
+          # the read above: since then another relink may have moved the old link
+          # to a different account, which keeps it, or linked @account to another
+          # SimpleFIN account. That one is locked too, which can take rows out of
+          # id order; a deadlock that follows is answered below.
+          late_ids = AccountProvider.uncached { outgoing_links.pluck(:provider_id) } - outgoing_ids
+          lock_simplefin_accounts!(late_ids)
+          outgoing_links.find_each(&:destroy)
+          @account.update!(simplefin_account_id: nil) if @account.simplefin_account_id.present?
 
-        # Clear legacy association if present (Account.simplefin_account_id)
-        if (legacy_account = simplefin_account.account)
-          legacy_account.update!(simplefin_account_id: nil)
-        end
+          # Clear legacy association if present (Account.simplefin_account_id)
+          if (legacy_account = simplefin_account.account)
+            legacy_account.update!(simplefin_account_id: nil)
+          end
 
-        # Upsert the AccountProvider mapping deterministically
-        ap = AccountProvider.find_or_initialize_by(provider: simplefin_account)
-        previous_account = ap.account
-        ap.account_id = @account.id
-        ap.save!
+          # Upsert the AccountProvider mapping deterministically
+          ap = AccountProvider.find_or_initialize_by(provider: simplefin_account)
+          previous_account = ap.account
+          ap.account_id = @account.id
+          ap.save!
 
-        # If the provider was previously linked to a different account in this family,
-        # and that account is now orphaned, quietly disable it so it disappears from the
-        # visible manual list. This mirrors the unified flow expectation that the provider
-        # follows the chosen account.
-        if previous_account && previous_account.id != @account.id && previous_account.family_id == @account.family_id
-          begin
-            previous_account.reload
-            # Only hide if the previous account is truly orphaned (no other provider links)
-            if previous_account.account_providers.none?
-              # Disabled accounts still appear (greyed-out) in the manual list; for relink
-              # consolidation we want the duplicate to disappear from the UI.
-              # Use the app's standard deletion path (async) so the "pending_deletion" state
-              # remains truthful in the UI.
-              orphaned_account = previous_account if previous_account.may_mark_for_deletion? && deletable_by_current_user?(previous_account)
-            else
-              Rails.logger.info("Skipped disabling account ##{previous_account.id} after relink because it still has active provider links")
+          # If the provider was previously linked to a different account in this family,
+          # and that account is now orphaned, quietly disable it so it disappears from the
+          # visible manual list. This mirrors the unified flow expectation that the provider
+          # follows the chosen account.
+          if previous_account && previous_account.id != @account.id && previous_account.family_id == @account.family_id
+            begin
+              previous_account.reload
+              # Only hide if the previous account is truly orphaned (no other provider links)
+              if previous_account.account_providers.none?
+                # Disabled accounts still appear (greyed-out) in the manual list; for relink
+                # consolidation we want the duplicate to disappear from the UI.
+                # Use the app's standard deletion path (async) so the "pending_deletion" state
+                # remains truthful in the UI.
+                orphaned_account = previous_account if previous_account.may_mark_for_deletion? && deletable_by_current_user?(previous_account)
+              else
+                Rails.logger.info("Skipped disabling account ##{previous_account.id} after relink because it still has active provider links")
+              end
+            rescue => e
+              Rails.logger.warn("Failed disabling-orphan check for account ##{previous_account&.id}: #{e.class} - #{e.message}")
             end
-          rescue => e
-            Rails.logger.warn("Failed disabling-orphan check for account ##{previous_account&.id}: #{e.class} - #{e.message}")
           end
         end
+      end
+    rescue ActiveRecord::Deadlocked
+      flash[:alert] = t("simplefin_items.link_existing_account.errors.busy")
+      if turbo_frame_request?
+        return render turbo_stream: Array(flash_notification_stream_items)
+      else
+        return redirect_to account_path(@account), alert: flash[:alert]
       end
     end
     return unless relinked

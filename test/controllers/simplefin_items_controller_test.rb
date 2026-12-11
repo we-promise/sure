@@ -920,12 +920,49 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     sfa_added = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-ADDED", account_id: "sf_added_late", currency: "USD",
                                                            account_type: "credit", current_balance: 0)
 
-    after_first_link_read_of(account, -> { AccountProvider.create!(account: account, provider: sfa_added) }) do
-      post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+    # Another connection's insert leaves this one's query cache alone, and
+    # with lock! stubbed nothing reloads a record, which would clear it.
+    add_link_elsewhere = lambda do
+      ActiveRecord::Base.lease_connection.raw_connection.exec_params(
+        "INSERT INTO account_providers (account_id, provider_type, provider_id, created_at, updated_at) " \
+        "VALUES ($1, 'SimplefinAccount', $2, now(), now())", [ account.id, sfa_added.id ]
+      )
+    end
+    SimplefinAccount.any_instance.stubs(:lock!).returns(true)
+    queries = []
+    collect = lambda do |*, payload|
+      binds = payload[:type_casted_binds]
+      binds = binds.call if binds.respond_to?(:call)
+      queries << [ payload[:sql].squish, Array(binds).map(&:to_s) ]
+    end
+
+    ActiveSupport::Notifications.subscribed(collect, "sql.active_record") do
+      after_first_link_read_of(account, add_link_elsewhere) do
+        post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+      end
     end
 
     assert_response :see_other
     assert_equal [ sfa_new.id ], account.account_providers.where(provider_type: "SimplefinAccount").pluck(:provider_id)
+    late_lock_at = queries.index { |sql, binds| sql.match?(/FROM "simplefin_accounts" .*FOR UPDATE\z/) && binds.include?(sfa_added.id) }
+    link_removed_at = queries.index { |sql, _| sql.start_with?(%(DELETE FROM "account_providers")) }
+    assert late_lock_at, "the SimpleFIN account linked late is never locked"
+    assert_operator late_lock_at, :<, link_removed_at
+  end
+
+  # Locking a link that arrived late can take rows out of id order, which
+  # another relink can meet in the opposite order. Postgres then aborts one of
+  # the two, and that one is told to try again with nothing changed.
+  test "link_existing_account answers a lock deadlock with a retry message and changes nothing" do
+    account, sfa_old, sfa_new = simplefin_replacement_link("deadlock")
+    SimplefinItemsController.any_instance.stubs(:lock_simplefin_accounts!).raises(ActiveRecord::Deadlocked)
+
+    post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+
+    assert_redirected_to account_path(account)
+    assert_equal I18n.t("simplefin_items.link_existing_account.errors.busy"), flash[:alert]
+    assert_equal [ account.id ], AccountProvider.where(provider: sfa_old).pluck(:account_id)
+    assert_empty AccountProvider.where(provider: sfa_new)
   end
 
   # Two relinks that cross (A takes B's SimpleFIN account while B takes A's)
