@@ -749,6 +749,48 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert other.reload.paid?
   end
 
+  test "a confirmed auto match on the suggestion's own cycle keeps the suggestion's id" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+
+    allocation = Allocator.new(@occurrence).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    assert_equal suggestion.id, allocation.id
+    assert_equal allocation, RecurringAllocation.where(entry_id: entry.id).sole
+    assert allocation.reload.allocation_confirmed?
+    assert allocation.from_auto_matched?
+    assert_equal 1, allocation.match_confidence.to_f
+    assert_equal 2000, allocation.allocated_amount
+    assert_equal 2000, allocation.source_amount
+    assert @occurrence.reload.paid?
+  end
+
+  test "a confirmed auto match leaves a cycle someone settled after the matcher chose it" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    stale = RecurringOccurrence.find(@occurrence.id)
+    Allocator.new(@occurrence).mark_paid!
+
+    assert_nil Allocator.new(stale).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    assert suggestion.reload.allocation_suggested?
+    assert_equal [ 2000 ], @occurrence.allocations.confirmed.pluck(:allocated_amount)
+    assert @occurrence.reload.paid?
+  end
+
+  test "Not this one on a suggestion confirmed since the form was shown removes the payment" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    Allocator.new(@occurrence).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+    assert @occurrence.reload.paid?
+
+    Allocator.new(@occurrence).reject_suggestion!(suggestion)
+
+    assert_not RecurringAllocation.exists?(entry_id: entry.id)
+    assert RecurringMatchRejection.exists?(recurring_transaction: @rent, entry: entry)
+    assert @occurrence.reload.scheduled?
+  end
+
   test "a suggested match leaves the category alone until the suggestion is confirmed" do
     category = bill_category!
     entry = entry_for(2000)

@@ -181,20 +181,34 @@ class RecurringTransaction
           # instead of being capped at what the cycle still needed.
           whole_payment = signals.to_h.with_indifferent_access[:reference].present? && entry.currency == occurrence.currency
 
+          # Only a bank-reference payment may land on a settled cycle. The
+          # matcher chose this one while it was open; a person may have marked
+          # it paid or skipped since.
+          return nil if state == "confirmed" && !whole_payment && !occurrence.scheduled?
+
           # A suggestion pins nothing, so a confirmed match replaces any the entry
           # already has rather than being blocked by the capacity it holds or by
           # the unique index. The usual leftover is a pending charge's suggestion:
           # the provider posts it by updating the same transaction, and the next
-          # run scores it at the exact tier.
-          RecurringAllocation.where(entry_id: entry.id, state: "suggested").destroy_all if state == "confirmed"
+          # run scores it at the exact tier. One on this cycle becomes the
+          # payment, keeping its id so a review form still open on it can say
+          # "Not this one".
+          if state == "confirmed"
+            suggestions = RecurringAllocation.where(entry_id: entry.id, state: "suggested")
+            superseded = suggestions.find_by(recurring_occurrence_id: occurrence.id)
+            suggestions.where.not(id: superseded&.id).destroy_all
+          end
 
-          allocated, source_amount, source_currency = resolve_amounts(nil, entry, reference: whole_payment)
+          allocated, source_amount, source_currency = ignoring_allocation(superseded) do
+            resolved = resolve_amounts(nil, entry, reference: whole_payment)
+            guard_entry_capacity!(entry, resolved[1]) if resolved[0].positive?
+            resolved
+          end
           return nil unless allocated.positive?
 
-          guard_entry_capacity!(entry, source_amount)
           freeze_expected_amount! if state == "confirmed"
 
-          allocation = occurrence.allocations.create!(
+          attributes = {
             entry: entry,
             allocated_amount: allocated,
             currency: occurrence.currency,
@@ -205,7 +219,12 @@ class RecurringTransaction
             match_confidence: confidence,
             match_signals: signals,
             paid_on: entry.date
-          )
+          }
+          allocation = if superseded
+            superseded.tap { |suggestion| suggestion.update!(attributes) }
+          else
+            occurrence.allocations.create!(attributes)
+          end
 
           if state == "confirmed"
             apply_bill_category!(entry) if matcher_may_categorize?(entry)
@@ -251,11 +270,16 @@ class RecurringTransaction
     end
 
     # Records the (series, entry) pair so the matcher never proposes it again.
+    # The matcher may have confirmed the suggestion since the form was shown
+    # (a pending charge that posted), so the state is read again under the lock
+    # and a payment's removal reopens the cycle it auto-closed.
     def reject_suggestion!(allocation)
       occurrence.with_lock do
         with_entry_lock(allocation.entry) do
           record_rejection!(allocation.entry)
+          was_payment = allocation.reload.allocation_confirmed?
           allocation.destroy!
+          refresh_close_state! if was_payment
         end
       end
     end
@@ -484,7 +508,18 @@ class RecurringTransaction
       end
 
       def active_allocations_for(entry)
-        self.class.active_allocations.where(entry: entry)
+        scope = self.class.active_allocations.where(entry: entry)
+        @ignored_allocation_id ? scope.where.not(id: @ignored_allocation_id) : scope
+      end
+
+      # Sizes a write as if the given allocation were already gone: the
+      # suggestion a confirmed match is about to overwrite holds the entry's
+      # capacity until then.
+      def ignoring_allocation(allocation)
+        @ignored_allocation_id = allocation&.id
+        yield
+      ensure
+        @ignored_allocation_id = nil
       end
 
       # True once any allocation on this entry (excluding those from ended
