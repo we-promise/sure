@@ -33,26 +33,29 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
 
       start_time = Time.current
 
+      # Only an AI error from the model call is the batch's answer. Anything else (a cassette that
+      # no longer matches, a bug, a failure while recording) fails the run with the real error
+      # (Eval::Runners::Base#run) instead of scoring the batch as wrong.
       begin
         response = provider.auto_detect_merchants(
           transactions: transactions,
           user_merchants: merchants,
           model: model
         )
-
-        latency_ms = ((Time.current - start_time) * 1000).to_i
-        per_sample_latency = latency_ms / batch_samples.size
-
-        if response.success?
-          record_batch_results(batch_samples, response.data, per_sample_latency)
-        else
-          record_batch_errors(batch_samples, response.error, per_sample_latency)
-        end
-      rescue => e
-        latency_ms = ((Time.current - start_time) * 1000).to_i
-        per_sample_latency = latency_ms / batch_samples.size
-        record_batch_errors(batch_samples, e, per_sample_latency)
+      rescue Ai::Error::Base => e
+        return record_batch_errors(batch_samples, e, latency_per_sample(start_time, batch_samples))
       end
+      per_sample_latency = latency_per_sample(start_time, batch_samples)
+
+      if response.success?
+        record_batch_results(batch_samples, response.data, per_sample_latency)
+      else
+        record_batch_errors(batch_samples, response.error, per_sample_latency)
+      end
+    end
+
+    def latency_per_sample(start_time, batch_samples)
+      ((Time.current - start_time) * 1000).to_i / batch_samples.size
     end
 
     def record_batch_results(batch_samples, merchants_detected, per_sample_latency)
