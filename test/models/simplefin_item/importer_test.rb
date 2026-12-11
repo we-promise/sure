@@ -670,6 +670,21 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ tx.deep_stringify_keys ], sfa.reload.raw_transactions_payload
   end
 
+  test "resync compares ISO posted dates within the same year by day" do
+    tx = { id: "synthetic_iso_dates", amount: "-1.00", posted: "2026-06-20",
+           pending: false, description: "Stored later row" }
+    sfa = create_simplefin_account("synthetic_iso_dates", "Checking", "checking", 100)
+    sfa.update!(raw_transactions_payload: [ tx ])
+    payload = { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100, currency: "USD" }
+
+    @importer.send(:import_account, payload.merge(transactions: [ tx.merge(posted: "2026-06-10", description: "Earlier row") ]))
+    assert_equal [ tx.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+
+    later = tx.merge(posted: "2026-06-25", description: "Later row")
+    @importer.send(:import_account, payload.merge(transactions: [ later ]))
+    assert_equal [ later.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+  end
+
   test "a protocol v2 account takes its institution from the matching connection" do
     provider = mock
     provider.expects(:get_accounts).returns(

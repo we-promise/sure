@@ -873,6 +873,11 @@ class SimplefinItem::Importer
       nil
     end
 
+    # Epoch seconds for a provider date, 0 when absent or unparseable.
+    def provider_epoch(value)
+      Simplefin::DateUtils.parse_provider_time(value)&.to_i || 0
+    end
+
     # The rotation for `stored` against `transactions`, and the payload they merge
     # into (see import_account). A method so the save can run it again against
     # the payload as stored.
@@ -891,11 +896,12 @@ class SimplefinItem::Importer
         ax = a.with_indifferent_access
         bx = b.with_indifferent_access
 
-        # Key dates
-        a_posted = ax[:posted].to_i
-        b_posted = bx[:posted].to_i
-        a_trans  = ax[:transacted_at].to_i
-        b_trans  = bx[:transacted_at].to_i
+        # Key dates. Bridges send epoch seconds or ISO strings; String#to_i would
+        # read every ISO date in a year as that year and call them equal.
+        a_posted = provider_epoch(ax[:posted])
+        b_posted = provider_epoch(bx[:posted])
+        a_trans  = provider_epoch(ax[:transacted_at])
+        b_trans  = provider_epoch(bx[:transacted_at])
 
         a_pending = !!ax[:pending]
         b_pending = !!bx[:pending]
