@@ -433,7 +433,12 @@ class SimplefinItemsController < ApplicationController
       @account.account_providers.where(provider_type: "SimplefinAccount").find_each do |existing_ap|
         # Skip the one we're about to (re)assign — avoid deleting what we then recreate.
         next if existing_ap.provider_id == simplefin_account.id
-        existing_ap.destroy
+
+        # A relink of that SimpleFIN account can move this same row to another
+        # account. Take the row lock such a relink takes, then remove the link
+        # only if it still belongs to @account.
+        existing_ap.provider.lock!
+        AccountProvider.find_by(id: existing_ap.id, account_id: @account.id)&.destroy
       end
       @account.update!(simplefin_account_id: nil) if @account.simplefin_account_id.present?
 

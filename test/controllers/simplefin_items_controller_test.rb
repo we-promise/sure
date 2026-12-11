@@ -891,6 +891,31 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       account.account_providers.where(provider_type: "SimplefinAccount").first&.provider_id
   end
 
+  # The receiving account's outgoing SimpleFIN link is read, then removed. A
+  # relink of that SimpleFIN account can move the same AccountProvider row to
+  # another account in between; here the row is handed over as it was read
+  # before that move. Removing it by id would disconnect the other account.
+  test "link_existing_account keeps an outgoing link that moved to another account before its removal" do
+    account = Account.create!(family: @family, owner: users(:family_admin), name: "Citi", balance: 0, currency: "USD",
+                              accountable: CreditCard.create!(subtype: "credit_card"))
+    third_account = Account.create!(family: @family, owner: users(:family_admin), name: "Citi Joint", balance: 0,
+                                    currency: "USD", accountable: CreditCard.create!(subtype: "credit_card"))
+    sfa_old = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-OLD", account_id: "sf_moved_old", currency: "USD",
+                                                         account_type: "credit", current_balance: 0)
+    sfa_new = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-NEW", account_id: "sf_moved_new", currency: "USD",
+                                                         account_type: "credit", current_balance: -100)
+    outgoing = AccountProvider.create!(account: account, provider: sfa_old)
+    read_before_move = AccountProvider.find(outgoing.id)
+    outgoing.update!(account: third_account)
+    ActiveRecord::AssociationRelation.any_instance.stubs(:find_each).yields(read_before_move)
+
+    post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+
+    assert_response :see_other
+    assert_equal [ third_account.id ], AccountProvider.where(provider: sfa_old).pluck(:account_id)
+    assert_equal [ account.id ], AccountProvider.where(provider: sfa_new).pluck(:account_id)
+  end
+
   test "link_existing_account rejects when account is linked to a foreign provider (Plaid)" do
     account = Account.create!(
       family: @family,
