@@ -5,20 +5,25 @@
 # - the route, with failover only before the first chunk, since nothing shown can be taken back;
 # - the turn's bounds: Ai::LegacyEnvConfig.chat_tool_rounds rounds of tools, then an answer
 #   without them, and chat_turn_seconds, after which the turn is cancelled and says so;
-# - a Stop (Chat#stop!), which cancels the turn the same way and says so too;
+# - a Stop (Chat#stop!), which cancels the turn the same way and says so too. Either also cuts the
+#   turn's connection, since RubyLLM sees a cancel only between chunks;
 # - what the person sees: streamed text at most every BROADCAST_INTERVAL, and `reply_error` when
 #   the turn fails or ends without an answer.
 #
 # An external assistant (an agent endpoint, OpenClaw) answers with its own prompt and tools, which
 # reach Sure through MCP, so its turn gets neither. Its first turn on a new session can take
-# minutes on a local model, so its deadline is at least the endpoint's timeout. While it answers,
-# no new background request starts on the local hosts, which may serve its models.
+# minutes on a local model, so its deadline is at least the endpoint's timeout. It stops its run
+# when the connection closes, but an action it had started may finish, so a Stop or timeout after
+# the request reached it says so. While it answers, no new background request starts on the local
+# hosts, which may serve its models.
 #
 # Runs in ChatResponseJob, on the chat lane.
 class Ai::Conversation
   BROADCAST_INTERVAL = 0.1
-  # Seconds between checks of the turn's deadline: each is a database query.
-  DEADLINE_CHECK = 1
+  # Seconds between checks of the turn's run: each is a database query.
+  CHECK = 1
+  # The errors of a run cut short, under chat.errors.
+  CUT_SHORT = %i[timed_out timed_out_external stopped stopped_external].freeze
   # The message for each failure, under chat.errors; any other is `default`.
   ERROR_MESSAGES = {
     Ai::Error::RateLimited => :rate_limited,
@@ -47,13 +52,13 @@ class Ai::Conversation
     plan = Ai.plan(:chat, family: user.family, user:)
     return fail_turn(:unavailable) unless plan
 
-    agent = plan.route.agent?
+    agent = @agent = plan.route.agent?
     response = holding_background_off(agent) do
       # The message has been sent, so the typing hold ends: on the model's host, or for an external
       # assistant on every local host, once its own hold keeps background work off them.
       ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
       Usage.capture("ai_assistant_served_daily")
-      within_deadline(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
+      stoppable(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
     end
     check_answer(response)
     response
@@ -138,34 +143,75 @@ class Ai::Conversation
       end
     end
 
-    # A cancel from another thread, as a Stop would be: the text so far stays, a running tool
-    # finishes, and RubyLLM raises once it sees it (within a second). The chat says why while the
-    # turn still holds it, so a message sent once it lets go isn't blocked by a late error. The
-    # deadline is per run, a claim on the chat: when it cancels a turn while messages wait in the
-    # queue, RubyLLM answers them in a new run, which gets a deadline of its own.
-    def within_deadline(seconds)
-      timed_out = I18n.t("chat.errors.timed_out")
-      run = nil
-      started_at = monotonic_now
-      timer = Concurrent::TimerTask.execute(execution_interval: DEADLINE_CHECK) do
-        Rails.application.executor.wrap do
-          row = Chat.where(id: chat.id)
-          token = row.pick(:claim_token)
-          if run && token && token != run
-            started_at = monotonic_now
-            row.where(reply_error: timed_out).update_all(reply_error: nil)
-          end
-          run = token if token
-          # One statement, so the cancel can't reach a run that claims the chat after this one.
-          if token && monotonic_now - started_at >= seconds
-            row.where(claim_token: token, cancelled: false).update_all(reply_error: timed_out, cancelled: true)
-          end
-        end
+    # The deadline cancels the turn as a Stop does: the text so far stays and a running tool of
+    # Sure's finishes. RubyLLM looks for a cancel only between chunks, and a model can be silent
+    # for a minute (an external assistant running its tools), so a cancelled run's connection is
+    # shut too.
+    def stoppable(seconds)
+      cutoff = Ai::Transport::Cutoff.new
+      locale = I18n.locale
+      timer = Concurrent::TimerTask.execute(execution_interval: CHECK) do
+        Rails.application.executor.wrap { I18n.with_locale(locale) { check_run(cutoff, seconds) } }
       end
-      yield
+      response = Ai::Transport::Cutoff.during(cutoff) { yield }
+      clear_answered_cut
+      response
     ensure
       timer&.shutdown
+      # A Stop the timer didn't see before the reply ended.
+      warn_stopped_external(Chat.where(id: chat.id)) if @agent && cutoff&.connected?
     end
+
+    # A run cut short whose queued messages a later run of the turn answered: the turn ended well.
+    # Under the lock a new message takes, and not once the person has asked again, so a Stop of
+    # that message keeps its notice.
+    def clear_answered_cut
+      Chat.transaction do
+        row = Chat.lock("FOR NO KEY UPDATE").find(chat.id)
+        next unless row.claim_token.nil? && row.reply_error.in?(CUT_SHORT.flat_map { in_every_locale(_1) })
+        next if row.messages.last&.role == "user"
+
+        row.update_columns(reply_error: nil)
+      end
+    end
+
+    # Each run (a claim on the chat) has a deadline of its own: when one cancels a run while
+    # messages wait in the queue, RubyLLM answers them in a new run. The chat says why while the
+    # run still holds it, and before the cancel, so a message sent once it lets go isn't blocked
+    # by a late error. Chat#stop! writes a Stop's error itself; an external assistant that was
+    # already sent the request is said to have maybe acted.
+    def check_run(cutoff, seconds)
+      # The connection open before the read, so a cut for this run can't shut the next run's.
+      opened = cutoff.socket
+      row = Chat.where(id: chat.id)
+      run, cancelled = row.pick(:claim_token, :cancelled)
+      return unless run
+
+      if run != @run
+        # The earlier run's cut, unless a Stop of this run has landed since the read.
+        row.where(claim_token: run, cancelled: false, reply_error: CUT_SHORT.flat_map { in_every_locale(_1) }).update_all(reply_error: nil) if @run
+        @run, @started_at, @timed_out = run, monotonic_now, false
+      end
+      external = @agent && cutoff.connected?
+      if !cancelled && !@timed_out && monotonic_now - @started_at >= seconds
+        @timed_out = true
+        # One statement, so the cancel can't reach a run that claims the chat after this one.
+        row.where(claim_token: run, cancelled: false)
+          .update_all(reply_error: I18n.t(external ? :timed_out_external : :timed_out, scope: "chat.errors"), cancelled: true)
+      elsif cancelled && external
+        warn_stopped_external(row.where(claim_token: run))
+      end
+      cutoff.cut_open(opened) if cancelled || @timed_out
+    end
+
+    # Chat#stop! wrote the Stop in its request's language, which needn't be this job's.
+    def warn_stopped_external(row)
+      I18n.available_locales.map { |locale| %i[stopped stopped_external].map { I18n.t(_1, scope: "chat.errors", locale:) } }.uniq.each do |stopped, external|
+        row.where(reply_error: stopped).update_all(reply_error: external)
+      end
+    end
+
+    def in_every_locale(key) = I18n.available_locales.map { I18n.t(key, scope: "chat.errors", locale: _1) }.uniq
 
     def monotonic_now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 

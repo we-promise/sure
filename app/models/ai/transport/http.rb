@@ -165,17 +165,20 @@ module Ai::Transport::Http
   # It also drops the Authorization header RubyLLM builds from NO_KEY, the stand-in for an endpoint
   # without a key, since RubyLLM requires one: a server that checks the header rejects a fake one.
   #
-  # A request holding a place at a local host's gate reports its connection to the gate, so an
-  # interactive request can interrupt it (Ai::Gate). The connection error a shut connection raises
-  # becomes Ai::Gate::Interrupted; an error response, a timeout or a refused connection stays itself.
+  # Each connection reports to the request's cutoffs (Ai::Transport::Cutoff): its place at a
+  # local host's gate, so an interactive request can interrupt it, and its chat turn, so a Stop or
+  # the deadline ends it while the model is silent. The connection error a shut connection raises
+  # becomes Ai::Gate::Interrupted or RubyLLM's CancelledError; an error response, a timeout or a
+  # refused connection stays itself.
   class ProxyNetHttp < Faraday::Adapter::NetHttp
     def call(env)
       env.request_headers.delete("Authorization") if env.request_headers["Authorization"] == "Bearer #{NO_KEY}"
       super
-    rescue Faraday::ConnectionFailed
-      raise unless Ai::Gate.holder&.cut?
+    rescue Faraday::ConnectionFailed, Faraday::SSLError
+      raise Ai::Gate::Interrupted, "an interactive request needed the model host" if Ai::Gate.holder&.cut?
+      raise RubyLLM::CancelledError, "the chat turn was stopped" if Ai::Transport::Cutoff.current&.cut?
 
-      raise Ai::Gate::Interrupted, "an interactive request needed the model host"
+      raise
     end
 
     def build_connection(env)
@@ -184,6 +187,6 @@ module Ai::Transport::Http
       super
     end
 
-    def net_http_connection(env) = Ai::Gate.watch(super)
+    def net_http_connection(env) = Ai::Transport::Cutoff.watch(super)
   end
 end

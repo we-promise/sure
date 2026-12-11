@@ -35,13 +35,23 @@ module Ai::Transport::RubyLlmAdapter
   KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
   CHAT_PROVIDER_LOCK = Mutex.new
 
-  # An external assistant brings its own tools, so the calls Sure's tools made in earlier turns,
-  # and their results, stay out of what it's sent (a chat can move to it from the built-in one);
-  # text written beside the calls stays.
-  def self.for_agent_session(messages)
-    messages.filter_map do |message|
+  # An external assistant keeps the chat in a session of its own and brings its own tools. Once it
+  # has answered in this chat (as the endpoint `provider`) it's sent only what came after its last
+  # answer, since its session holds the rest; until then (a chat that moved to it) it gets the chat
+  # so far. Either way without Sure's tool calls and results, so no result is sent without its
+  # call; text written beside the calls stays, but not a round after the last message, which the
+  # agent answers afresh.
+  def self.for_agent_session(messages, provider)
+    instructions, messages = messages.partition { _1.role == :system }
+    last_answer = messages.rindex do |message|
+      message.role == :assistant && !message.tool_call? && message.content.present? && message.provider.to_s == provider.to_s
+    end
+    messages = messages.drop(last_answer + 1) if last_answer
+    last_asked = messages.rindex { _1.role == :user } || -1
+    instructions + messages.each_with_index.filter_map do |message, index|
       next if message.role == :tool
       next message unless message.tool_call?
+      next if index > last_asked
 
       RubyLLM::Message.new(role: :assistant, content: message.content, model: message.model, provider: message.provider) if message.content.present?
     end
@@ -252,7 +262,7 @@ module Ai::Transport::RubyLlmAdapter
         protocols = chat_protocols
         Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }.tap do |provider_class|
           # On every request: RubyLLM re-reads the chat as it claims it, and queued messages join.
-          Ai::RubyLlmInternals.filter_sent_messages(provider_class) { |messages, _slug| Ai::Transport::RubyLlmAdapter.for_agent_session(messages) } if agent
+          Ai::RubyLlmInternals.filter_sent_messages(provider_class) { |messages, slug| Ai::Transport::RubyLlmAdapter.for_agent_session(messages, slug) } if agent
         end
       end
       CHAT_PROVIDER_LOCK.synchronize do

@@ -6,7 +6,9 @@ class ChatResponseJob < ApplicationJob
   discard_on ActiveJob::DeserializationError
 
   def perform(chat)
-    Ai::CallContext.job(chat.correlation_id) { Ai::Conversation.new(chat).respond }
+    # The reply's errors are written in the person's language.
+    locale = chat.user.locale.presence || chat.user.family.locale
+    I18n.with_locale(locale) { Ai::CallContext.job(chat.correlation_id) { Ai::Conversation.new(chat).respond } }
     retry_job wait: 1.minute if chat.running?
   end
 end

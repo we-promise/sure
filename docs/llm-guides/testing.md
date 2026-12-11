@@ -20,6 +20,10 @@ behavioral tests or factories. RSpec/rswag is the explicit exception for
 - Use VCR for external API calls and existing cassettes in `test/vcr_cassettes/`.
   Keep credentials out of recordings; filters and shared setup live in
   [`test/test_helper.rb`](../../test/test_helper.rb).
+- Don't synchronise threads, jobs or streams with a fixed `sleep`. Wait for the event the
+  test depends on: a request arriving at a stub server, a row existing, a queue entry. Allow
+  any deadline the test sets enough time for the work before it under a loaded parallel run.
+  A `sleep 0.35` that passes alone fails when the full suite runs four workers.
 - `test/e2e/ai/` holds live end-to-end AI tests, skipped unless `AI_E2E=1`; see the
   [AI pipeline guide](ai-pipeline.md). They run on release tags, not in the PR suite.
 

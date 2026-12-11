@@ -7,6 +7,8 @@ en:
       misconfigured: "The AI provider is not configured correctly. Please contact your administrator."
       timed_out: "The assistant took too long to answer. Please try again."
       stopped: "You stopped this reply."
+      timed_out_external: "The assistant took too long to answer. An action it had already started may have finished. Please try again."
+      stopped_external: "You stopped this reply. An action the assistant had already started may have finished."
       default: "Failed to generate a response. Please try again."
       no_credit: "The AI provider's account has no credit left. Please contact your administrator."
       too_long: "This chat is too long for the model. Please start a new chat."

@@ -4,7 +4,7 @@ require "test_helper"
 # from another thread while the server is still reading its prompt (silent) and while it streams,
 # directly and through a forward proxy, and the server sees the connection close, which is what
 # frees a llama.cpp slot. Faraday's adapter and Net::HTTP's private `connect`/`@socket` are the
-# seams it pins (Ai::Gate::Watched).
+# seams it pins (Ai::Transport::Cutoff::Watched).
 class Ai::GateInterruptTest < ActiveSupport::TestCase
   ai_capsule!
   # One HTTP/1.1 server connection per request. `silent` never answers; `streaming` sends
@@ -208,7 +208,7 @@ class Ai::GateInterruptTest < ActiveSupport::TestCase
   test "only a connection error after the interrupt shut the connection counts as the interrupt" do
     cut = Ai::Gate::Holder.new(lane: :prompt)
     socket, peer = UNIXSocket.pair
-    cut.connected(socket)
+    cut.cutoff.connected(socket)
     cut.interrupt
     not_connected = Ai::Gate::Holder.new(lane: :prompt).tap(&:interrupt)
     connection = Faraday.new(url: "http://127.0.0.1:1") { _1.adapter Ai::Transport::Http::ProxyNetHttp }
