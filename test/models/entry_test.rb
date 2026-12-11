@@ -700,6 +700,24 @@ class EntryTest < ActiveSupport::TestCase
     assert_not entry.reload.user_modified?
   end
 
+  test "a bulk update locks a selected trade's account before any entry" do
+    sale = accounts(:investment).entries.create!(
+      name: "Sell 1 share of AAPL", date: Date.current, amount: -200, currency: "USD",
+      entryable: Trade.new(security: securities(:aapl), qty: -1, price: 200, currency: "USD", investment_activity_label: "Sell")
+    )
+    locks = []
+    collect = ->(*, payload) { locks << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
+
+    ActiveSupport::Notifications.subscribed(collect, "sql.active_record") do
+      Entry.transaction { Entry.lock_for_bulk_update!([ sale.id ]) }
+    end
+
+    account_lock = locks.index { |sql| sql.include?('FROM "accounts"') }
+    entry_lock = locks.index { |sql| sql.include?('FROM "entries"') }
+    assert account_lock, "expected the trade's account to be locked"
+    assert_operator account_lock, :<, entry_lock
+  end
+
   private
     def create_pending(account, date:, amount:)
       create_transaction(

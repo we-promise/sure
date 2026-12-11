@@ -11044,8 +11044,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: qty or price is not a positive number, or nature is not inflow
-            or outflow
+          description: qty or price is not a positive number, nature is not inflow
+            or outflow, or a sale is larger than the holding
           content:
             application/json:
               schema:

@@ -156,9 +156,14 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty missing, "auto_matches.table.days_apart is missing for: #{missing.join(", ")}"
   end
 
-  # The account status speaks wherever the holdings tab is translated.
-  def test_account_health_status_keys_exist_wherever_the_holdings_tab_is_translated
+  # The sale picker and the sale limit speak wherever the trade form is
+  # translated, and the account status wherever the holdings tab is.
+  def test_sale_limit_and_account_status_keys_exist_wherever_their_siblings_are_translated
     {
+      "trades.form.trade_requires_security" => %w[
+        trades.form.held_security trades.form.held_security_prompt trades.form.held_security_hint
+        trades.sale_limit.exceeds_holding trades.sale_limit.exceeds_later_holding
+      ],
       "holdings.index.new_holding" => %w[
         accounts.health_status.negative_positions.detail
         accounts.health_status.negative_positions.hint
