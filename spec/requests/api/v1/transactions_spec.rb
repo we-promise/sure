@@ -252,6 +252,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
             properties: {
               account_id: { type: :string, format: :uuid, description: 'Account ID (required)' },
               date: { type: :string, format: :date, description: 'Transaction date' },
+              time: { type: :string, nullable: true, description: 'Optional time of day (HH:MM or HH:MM:SS).' },
               amount: { type: :number, description: 'Transaction amount' },
               name: { type: :string, description: 'Transaction name/description' },
               description: { type: :string, description: 'Alternative to name field' },
@@ -437,6 +438,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
             type: :object,
             properties: {
               date: { type: :string, format: :date },
+              time: { type: :string, nullable: true, description: 'Optional time of day (HH:MM or HH:MM:SS).' },
               amount: { type: :number },
               name: { type: :string },
               description: { type: :string, description: 'Alternative to name field' },

@@ -1999,6 +1999,10 @@ components:
         date:
           type: string
           format: date
+        time:
+          type: string
+          nullable: true
+          description: Optional time of day (HH:MM or HH:MM:SS).
         amount:
           type: string
           description: Formatted amount, rounded to the currency display precision
@@ -11357,6 +11361,10 @@ paths:
                       type: string
                       format: date
                       description: Transaction date
+                    time:
+                      type: string
+                      nullable: true
+                      description: Optional time of day (HH:MM or HH:MM:SS).
                     amount:
                       type: number
                       description: Transaction amount
@@ -11499,6 +11507,10 @@ paths:
                     date:
                       type: string
                       format: date
+                    time:
+                      type: string
+                      nullable: true
+                      description: Optional time of day (HH:MM or HH:MM:SS).
                     amount:
                       type: number
                     name:

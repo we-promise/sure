@@ -5,6 +5,9 @@ json.id transaction.id
 # not the transaction id, so expose it for clients that link back into the app.
 json.entry_id transaction.entry.id
 json.date transaction.entry.date
+# Best-effort wall-clock time on `date`, used to order same-day entries. Null
+# when the source did not provide one; `date` stays authoritative.
+json.time transaction.entry.time&.strftime("%H:%M:%S")
 json.amount transaction.entry.amount_money.format
 
 # Agent/automation-friendly numeric fields (avoid localized parsing and clarify sign)

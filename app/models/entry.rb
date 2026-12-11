@@ -8,7 +8,7 @@ class Entry < ApplicationRecord
   # transfer matching never read them, so an edit limited to them doesn't need
   # an account sync. Reports and budgets pick such edits up through
   # Family#entries_cache_version, which the save itself bumps.
-  DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
+  DESCRIPTIVE_ATTRIBUTES = %w[name notes time updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
@@ -97,6 +97,7 @@ class Entry < ApplicationRecord
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
+  after_update :propagate_time_to_split_children, if: -> { split_parent? && saved_change_to_time? }
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
@@ -113,9 +114,13 @@ class Entry < ApplicationRecord
     joins(:account).where(accounts: { status: [ "draft", "active" ] })
   }
 
+  # `time` is the best-effort wall-clock time captured for the entry (see
+  # AddTimeToEntries). It orders entries that share a date and is ignored when
+  # unknown: NULLS LAST keeps them at the bottom of their day in both
+  # directions instead of floating to the top of a reverse-chronological list.
   scope :chronological, -> {
     order(
-      date: :asc,
+      Arel.sql("entries.date ASC, entries.time ASC NULLS LAST"),
       Arel.sql("CASE WHEN entries.entryable_type = 'Valuation' THEN 1 ELSE 0 END") => :asc,
       created_at: :asc,
       id: :asc
@@ -124,7 +129,7 @@ class Entry < ApplicationRecord
 
   scope :reverse_chronological, -> {
     order(
-      date: :desc,
+      Arel.sql("entries.date DESC, entries.time DESC NULLS LAST"),
       Arel.sql("CASE WHEN entries.entryable_type = 'Valuation' THEN 1 ELSE 0 END") => :desc,
       created_at: :desc,
       id: :desc
@@ -797,6 +802,7 @@ class Entry < ApplicationRecord
         child_entries.create!(
           account: account,
           date: date,
+          time: time,
           name: split_attrs[:name],
           amount: split_attrs[:amount],
           currency: currency,
@@ -1129,6 +1135,13 @@ class Entry < ApplicationRecord
       return unless excluded_changed?(from: true, to: false) && split_parent?
 
       errors.add(:excluded, "cannot be toggled off for a split transaction")
+    end
+
+    # Split parts share the parent's date (see split_child_date_matches_parent).
+    # Keep their time in step too, so editing the parent does not leave the
+    # same-day rows sorting at the old hour.
+    def propagate_time_to_split_children
+      child_entries.update_all(time: time, updated_at: Time.current)
     end
 
     def split_child_date_matches_parent
