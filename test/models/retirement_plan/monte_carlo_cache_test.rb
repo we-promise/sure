@@ -6,6 +6,7 @@ class RetirementPlan::MonteCarloCacheTest < ActiveSupport::TestCase
     RetirementPlan.where(user: @user).delete_all
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     @plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+    @plan.streams.create!(kind: "expense", name: "Living", annual_amount: 30_000, source: "manual")
     @as_of = Date.new(2026, 11, 23)
   end
 
