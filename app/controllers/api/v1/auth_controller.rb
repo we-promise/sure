@@ -400,7 +400,10 @@ module Api
         # Find the access token associated with this refresh token
         access_token = Doorkeeper::AccessToken.by_refresh_token(refresh_token)
 
-        if access_token.nil? || access_token.revoked?
+        # This endpoint renews tokens with a fixed 30-day lifetime, so it only
+        # accepts tokens the mobile app got from MobileDevice#issue_token!.
+        # Tokens of other OAuth applications renew through /oauth/token.
+        if access_token.nil? || access_token.revoked? || !Oauth::AccessTokenLifetime.mobile_app_token?(access_token)
           render json: { error: "Invalid refresh token" }, status: :unauthorized
           return
         end

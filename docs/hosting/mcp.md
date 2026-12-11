@@ -25,6 +25,14 @@ This is the best option for Claude.ai and other MCP clients that support OAuth. 
 
 These endpoints let compatible MCP clients register a public OAuth client, redirect you back to Sure for sign-in, and receive a bearer token with the `read_write` scope.
 
+Access tokens issued this way expire after 2 hours. The token response also contains a refresh token, and clients renew access with the `refresh_token` grant at `/oauth/token` without asking you to sign in again. A client that does not support refresh tokens has to be re-authorized when its token expires. Refresh tokens do not expire on their own; each refresh replaces the previous one once the new access token is used. To disconnect a client, revoke all of its entries under Settings > MCP.
+
+> **Upgrade note:** Older versions issued OAuth access tokens that were valid for 1 year. The upgrade revokes every existing OAuth token that was issued with a lifetime longer than 2 hours, except the mobile app sessions described below, so each connected MCP client and third-party OAuth app must be re-authorized once (reconnect it in the client). The static `MCP_API_TOKEN` is not affected. The revocation runs as a database migration and cannot be undone by rolling back.
+>
+> Mobile app sessions stay signed in, with one exception: sessions that started on a mobile app release from before device-bound sign-in, and were kept alive by refreshing since then, are revoked too. Those users see the sign-in screen once and sign in to the app again.
+>
+> During a rolling upgrade, replicas still running the previous release can issue 1-year tokens after the migration has run. Sure accepts any OAuth access token other than a mobile app session for at most 2 hours after it was issued, so such a token stops working after 2 hours and the client renews it with its refresh token.
+
 ### 2. Static bearer token via environment variables
 
 This is the simpler fallback for custom agents, scripts, and deployments where you want to pin the MCP server to a specific Sure user.

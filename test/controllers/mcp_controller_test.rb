@@ -54,6 +54,29 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_mcp_initialize_response(result)
   end
 
+  # A replica still running a release with 1-year tokens can issue one during
+  # a rolling upgrade; it works only for the configured lifetime.
+  test "rejects a long-lived Doorkeeper token after the configured lifetime" do
+    app = Doorkeeper::Application.create!(
+      name: "Test MCP Client #{SecureRandom.hex(4)}",
+      redirect_uri: "https://claude.ai/callback",
+      confidential: false
+    )
+    token = Doorkeeper::AccessToken.create!( # pipelock:ignore
+      application: app,
+      resource_owner_id: @user.id,
+      scopes: "read_write",
+      expires_in: 1.year
+    )
+
+    travel 2.hours + 1.second do
+      post "/mcp", params: jsonrpc_request("initialize").to_json,
+           headers: mcp_headers(token.token)
+
+      assert_response :unauthorized
+    end
+  end
+
   test "authenticates a token issued to a dynamically registered MCP client" do
     app = register_mcp_client
     assert_equal "read_write", app.scopes.to_s

@@ -42,8 +42,7 @@
         variant: :primary,
         size: :lg,
         full_width: true,
-        href: oauth_authorization_path,
-        data: { disable_with: "Authorizing..." }
+        type: "submit"
       ) %>
     <% end %>
 
@@ -64,8 +63,7 @@
         variant: :outline,
         size: :lg,
         full_width: true,
-        href: oauth_authorization_path,
-        data: { disable_with: "Denying..." }
+        type: "submit"
       ) %>
     <% end %>
   </div>
