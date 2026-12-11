@@ -135,8 +135,16 @@
              # Preserve any existing action and append money-field handler
              existing_action = currency_data.delete("action")
              currency_data["action"] = ["change->money-field#handleCurrencyChange", existing_action].compact.join(" ") %>
+          <% currency_options = currency_picker_options_for_family(extra: currency.iso_code)
+             if options[:share_currency]
+               # Include currency details so dependent fields update before the form can be submitted.
+               currency_options = currency_options.map do |code|
+                 option_currency = Money::Currency.new(code)
+                 [ code, code, { data: { symbol: option_currency.symbol, separator: option_currency.separator, delimiter: option_currency.delimiter, step: option_currency.step } } ]
+               end
+             end %>
           <%= form.select currency_method,
-                        currency_picker_options_for_family(extra: currency.iso_code),
+                        currency_options,
                         { inline: true, selected: currency.iso_code },
                         {
                           class: "w-fit pr-5 disabled:text-subdued form-field__input",

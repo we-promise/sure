@@ -297,6 +297,25 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_equal "level_term", loan.insurance_rate_type
   end
 
+  # A loan carries no currency of its own: its principal and down payment are
+  # read in the account's currency. A currency picker on those two fields was
+  # submitted but never stored, so the form reverted to the family currency
+  # on the next edit.
+  test "the edit form shows the loan's amounts in the account currency with no picker of their own" do
+    @account.update!(currency: "EUR")
+    @account.loan.update!(initial_balance: 200_000, down_payment: 40_000)
+
+    get edit_loan_path(@account)
+    assert_response :success
+
+    assert_select "select[name='account[accountable_attributes][currency]']", count: 0
+    assert_select "input[name='account[accountable_attributes][initial_balance]']", count: 1
+    %w[initial_balance down_payment].each do |field|
+      assert_select "[data-controller='money-field']:has(input[name='account[accountable_attributes][#{field}]']) [data-money-field-target='symbol']",
+                    text: /€/
+    end
+  end
+
   # The select passes `label: true`, so its text comes from the Loan model's
   # attribute name. Without a translation Rails humanizes it to "Subtype" in
   # every locale.
