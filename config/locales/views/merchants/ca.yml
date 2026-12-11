@@ -20,6 +20,7 @@ ca:
       name_placeholder: Nom del comerç
       website_hint: Introdueix el lloc web del comerç per mostrar-ne automàticament
         el logotip
+      iban_hint: "Les transaccions sincronitzades amb Enable Banking des d'aquest número de compte s'assignen a aquest comerç. Si diversos comerços comparteixen el número, decideix el nom"
       website_placeholder: Lloc web (p. ex., starbucks.com)
     index:
       empty: Encara no hi ha comerços

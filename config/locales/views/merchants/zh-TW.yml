@@ -13,6 +13,7 @@ zh-TW:
       name_placeholder: 商家名稱
       website_placeholder: 網站（例如 starbucks.com）
       website_hint: 輸入商家的網站，就會自動顯示標誌
+      iban_hint: "透過 Enable Banking 同步、來自此帳號的交易會歸入此商家。若多個商家使用同一帳號，則依名稱區分"
     index:
       empty: 尚無商家
       new: 新增商家

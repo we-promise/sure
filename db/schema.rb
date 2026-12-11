@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_000624) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1726,6 +1726,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   end
 
   create_table "merchants", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "account_identifier"
+    t.string "account_identifier_issuer"
+    t.string "account_identifier_scheme"
+    t.string "bank_bic"
+    t.string "bank_clearing_member_id"
+    t.string "bank_clearing_system"
     t.string "color"
     t.datetime "created_at", null: false
     t.uuid "family_id"

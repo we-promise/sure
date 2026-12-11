@@ -1,4 +1,6 @@
 class Merchant < ApplicationRecord
+  include BankAccountIdentifiable
+
   TYPES = %w[FamilyMerchant ProviderMerchant].freeze
 
   # Merchant name key for i18n
@@ -8,6 +10,12 @@ class Merchant < ApplicationRecord
   # Using an opaque sentinel (rather than the translated display name) means a real
   # merchant can never collide with it, regardless of name or locale.
   NO_MERCHANT_FILTER_VALUE = "__no_merchant__"
+
+  # The account identification (BankAccountIdentifiable) is entered by the
+  # family on its own merchants only (see FamilyMerchantsController); a
+  # ProviderMerchant is shared by every family and never holds one.
+  # Account::ProviderImportAdapter compares the family's few merchants in
+  # Ruby.
 
   has_many :transactions, dependent: :nullify
   has_many :recurring_transactions, dependent: :destroy

@@ -619,6 +619,9 @@ class Family::DataImporter
         )
         # Older or hand-built files omit website_url; don't clear an existing one.
         merchant.website_url = data["website_url"] if data.key?("website_url")
+        # Same for the account identification; an invalid one is left out
+        # like an account's, so it never fails the whole import.
+        assign_bank_account_identification(merchant, data)
         merchant.save!
         map_source!(:merchants, old_id, merchant)
         increment_summary("Merchant", created ? :created : :updated)

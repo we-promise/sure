@@ -275,7 +275,7 @@ class Account::ProviderImportAdapter
         entry.transaction.enrich_attribute(:category_id, category_id, source: source)
       end
 
-      if merchant
+      if merchant && !keeps_identified_merchant?(entry.transaction, merchant, counterparty)
         entry.transaction.enrich_attribute(:merchant_id, merchant.id, source: source)
       end
 
@@ -440,8 +440,18 @@ class Account::ProviderImportAdapter
   # @param source [String] Provider name (e.g., "plaid", "simplefin")
   # @param website_url [String, nil] Optional merchant website
   # @param logo_url [String, nil] Optional merchant logo URL
+  # @param identification [Hash, nil] Optional counterparty account (scheme,
+  #   identifier, bank code), matched first against the importing family's
+  #   own merchants
   # @return [Merchant, nil] The merchant object or nil if data is insufficient
-  def find_or_create_merchant(provider_merchant_id:, name:, source:, website_url: nil, logo_url: nil)
+  def find_or_create_merchant(provider_merchant_id:, name:, source:, website_url: nil, logo_url: nil, identification: nil)
+    # An account number the family entered on its own merchant (see
+    # FamilyMerchantsController) is checked before any shared
+    # ProviderMerchant, so a name another family imported cannot override it,
+    # and it matches a payment that comes without a payee name. It is never
+    # written onto a ProviderMerchant: that record is shared by every family.
+    family_merchant = family_merchant_for(identification, name)
+    return family_merchant if family_merchant
     return nil unless provider_merchant_id.present? && name.present?
 
     # First try to find by provider_merchant_id (stable identifier derived from normalized name)
@@ -1263,6 +1273,44 @@ class Account::ProviderImportAdapter
         counterparty_identifier_last4: identifier.last(COUNTERPARTY_LAST_CHARACTERS),
         counterparty_own_account_id: Account.own_account_id_matching(own_accounts_with_identifier, identification, currency: currency)
       }
+    end
+
+    # One identifier can belong to several payers (e.g. a joint account);
+    # the family then enters it on each of their merchants and the provider
+    # name picks one. Without a name match none of them is taken.
+    def family_merchant_for(identification, name)
+      return nil if identification.blank?
+
+      identification = identification.to_h.symbolize_keys
+      candidates = family_merchants_with_identifier.select do |merchant|
+        merchant.same_bank_account_as?(
+          scheme: identification[:scheme], identifier: BankAccountIdentifiable.normalize(identification[:identifier]), issuer: identification[:issuer],
+          clearing_system: identification[:clearing_system], clearing_member_id: identification[:clearing_member_id]
+        )
+      end
+      return nil if candidates.empty?
+      return candidates.first if candidates.one?
+
+      normalized_name = name.to_s.strip.downcase
+      named = candidates.select { |merchant| merchant.name.to_s.strip.downcase == normalized_name }
+      named.first if named.one?
+    end
+
+    # Merchant#account_identifier is encrypted without determinism, like
+    # Account's, so the family's few identified merchants are loaded once per
+    # adapter instead.
+    def family_merchants_with_identifier
+      @family_merchants_with_identifier ||= account.family.merchants.where.not(account_identifier: nil).to_a
+    end
+
+    # A family merchant found by its account number stays when a later sync
+    # sends no counterparty account and only the payee name matches a shared
+    # provider merchant.
+    def keeps_identified_merchant?(transaction, merchant, counterparty)
+      return false unless counterparty.blank? && merchant.is_a?(ProviderMerchant)
+
+      current = transaction.merchant
+      current.is_a?(FamilyMerchant) && current.account_identifier.present?
     end
 
     def same_counterparty_or_blank?(transaction, counterparty)

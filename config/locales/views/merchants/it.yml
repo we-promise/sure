@@ -13,6 +13,7 @@ it:
       name_placeholder: Nome commerciante
       website_placeholder: Sito web (es. starbucks.com)
       website_hint: Inserisci il sito web del commerciante per visualizzarne automaticamente il logo
+      iban_hint: "Le transazioni sincronizzate tramite Enable Banking da questo numero di conto vengono assegnate a questo commerciante. Se più commercianti condividono il numero, decide il nome"
     index:
       empty: Nessun commerciante ancora
       new: Nuovo commerciante

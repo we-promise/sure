@@ -940,6 +940,35 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_not_nil merchant
   end
 
+  test "imports a merchant iban and keeps it when a later file omits the key" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    Family::DataImporter.new(@family, build_ndjson([
+      { type: "Merchant", data: { id: "merchant-1", name: "Landlord", account_identifier: "de89 3704 0044 0532 0130 00" } } # pipelock:ignore IBAN
+    ]), import_session: session).import!
+
+    merchant = @family.merchants.find_by!(name: "Landlord")
+    assert_equal "DE89370400440532013000", merchant.account_identifier # pipelock:ignore IBAN
+
+    Family::DataImporter.new(@family, build_ndjson([
+      { type: "Merchant", data: { id: "merchant-1", name: "Landlord" } }
+    ]), import_session: session).import!
+
+    assert_equal 1, @family.merchants.where(name: "Landlord").count
+    assert_equal "DE89370400440532013000", merchant.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "imports a merchant whose account identification is invalid without it" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    Family::DataImporter.new(@family, build_ndjson([
+      { type: "Merchant", data: { id: "merchant-1", name: "Landlord", account_identifier: "12345678" } }
+    ]), import_session: session).import!
+
+    merchant = @family.merchants.find_by!(name: "Landlord")
+    assert_nil merchant.account_identifier
+  end
+
   test "imports recurring transactions with remapped account and merchant references" do
     ndjson = build_ndjson([
       {
