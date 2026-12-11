@@ -41,8 +41,8 @@ module Assistant::Function::SplitSupport
     end
 
     # The split is committed by the time the sync is enqueued, so a failure to
-    # enqueue is reported as a warning rather than as a failed call. +message+
-    # gets the entry's name as this user may read it.
+    # enqueue is reported as a warning rather than as a failed call. The block
+    # builds the message from the entry's name as this user may read it.
     def split_response(entry, accessible)
       sync_warning = nil
       begin
