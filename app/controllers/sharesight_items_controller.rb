@@ -56,7 +56,7 @@ class SharesightItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     @available_sharesight_accounts = Current.family.sharesight_items
@@ -70,7 +70,7 @@ class SharesightItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find_by(id: params[:account_id])
+    account = Current.user.accessible_accounts.find_by(id: params[:account_id])
     sharesight_account = SharesightAccount
       .joins(:sharesight_item)
       .where(sharesight_items: { family_id: Current.family.id })

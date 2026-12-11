@@ -15,7 +15,8 @@
 #     relinks: false,                                 # link moves an existing link
 #     dialog_names_linked: false,                     # select lists linked accounts by name
 #     setup_url: ->(provider_record) { url },         # optional: setup form offering existing accounts
-#     refused_as_missing: "foo_items"                 # optional: see below
+#     refused_as_missing: "foo_items",                # optional: see below
+#     unshared_as_missing: false                      # optional: see below
 #   )
 #
 # A provider served by ProviderItemsController looks the account up among those
@@ -24,6 +25,12 @@
 # accounts.not_authorized, whatever the format. A missing account_id gets the
 # same answer, so each of those refusals is paired with the same request for a
 # writable account, which must go through.
+#
+# A provider that looks the account up among those the user can access answers
+# an account it was never shared at all exactly as it answers an unknown id, so
+# the response does not reveal that the account exists. unshared_as_missing
+# makes the no-share refusals compare the two responses; a visible account the
+# user cannot write still gets the explicit refusal.
 #
 # ProviderLinkAuthorizationCoverageTest fails for any link route whose
 # controller test does not call this.
@@ -41,7 +48,7 @@ module ProviderLinkAuthorizationTests
     def provider_link_authorization_tests(select_url:, link_url:, target:, provider_account:, provider_param:,
                                           params: -> { {} }, prepare: -> { }, select_renders: true,
                                           relinks: false, dialog_names_linked: false, setup_url: nil,
-                                          refused_as_missing: nil)
+                                          refused_as_missing: nil, unshared_as_missing: false)
       config = { select_url:, link_url:, target:, provider_account:, provider_param:, params:, prepare:,
                  refused_as_missing: }
       define_method(:provider_link_config) { config }
@@ -50,9 +57,15 @@ module ProviderLinkAuthorizationTests
         test "select_existing_account refuses an admin with #{label} on the account" do
           account = provider_link_member_account(permission)
 
-          get provider_link_url(:select_url), params: provider_link_params.merge(account_id: account.id)
+          if permission.nil? && unshared_as_missing
+            assert_provider_link_answered_as_missing(account) do |account_id|
+              get provider_link_url(:select_url), params: provider_link_params.merge(account_id: account_id)
+            end
+          else
+            get provider_link_url(:select_url), params: provider_link_params.merge(account_id: account.id)
 
-          assert_provider_link_refused(:select_existing_account)
+            assert_provider_link_refused(:select_existing_account)
+          end
           assert_provider_link_writable_accepted(:select_existing_account) if refused_as_missing
         end
 
@@ -61,10 +74,17 @@ module ProviderLinkAuthorizationTests
           provider_record = provider_link_new_provider_account
 
           assert_no_difference [ "AccountProvider.count", "Sync.count" ] do
-            post provider_link_url(:link_url), params: provider_link_link_params(account, provider_record)
+            if permission.nil? && unshared_as_missing
+              assert_provider_link_answered_as_missing(account) do |account_id|
+                post provider_link_url(:link_url), params: provider_link_link_params(account, provider_record).merge(account_id: account_id)
+              end
+            else
+              post provider_link_url(:link_url), params: provider_link_link_params(account, provider_record)
+
+              assert_provider_link_refused(:link_existing_account)
+            end
           end
 
-          assert_provider_link_refused(:link_existing_account)
           assert_nil provider_record.reload.account_provider
           assert_provider_link_writable_accepted(:link_existing_account) if refused_as_missing
         end
@@ -335,6 +355,22 @@ module ProviderLinkAuthorizationTests
         end
         assert_equal account, provider_record.reload.account_provider.account
       end
+    end
+
+    # The request for an account the user cannot see gets the same response as
+    # the request for an id no account has. A refusal naming permission would
+    # tell the two apart. A fresh session for the second request keeps the
+    # first one's flash out of it.
+    def assert_provider_link_answered_as_missing(account)
+      yield account.id
+      unshared_answer = [ response.status, response.location, flash[:alert] ]
+      reset!
+      sign_in users(:family_admin)
+      yield SecureRandom.uuid
+      missing_answer = [ response.status, response.location, flash[:alert] ]
+
+      assert_equal missing_answer, unshared_answer
+      refute_equal I18n.t("accounts.not_authorized"), flash[:alert]
     end
 
     def assert_provider_link_refused(action = nil)

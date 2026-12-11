@@ -107,7 +107,8 @@ class SharesightItemsControllerTest < ActionDispatch::IntegrationTest
       )
     },
     provider_param: :sharesight_account_id,
-    setup_url: ->(record) { setup_accounts_sharesight_item_url(record.sharesight_item) }
+    setup_url: ->(record) { setup_accounts_sharesight_item_url(record.sharesight_item) },
+    unshared_as_missing: true
   )
 
   test "the link dialog renders one modal frame" do
@@ -145,8 +146,8 @@ class SharesightItemsControllerTest < ActionDispatch::IntegrationTest
 
     post link_existing_account_sharesight_items_url, params: { account_id: private_account.id, sharesight_account_id: portfolio.id }
 
-    assert_redirected_to accounts_url
-    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_redirected_to settings_providers_url
+    assert_equal I18n.t("sharesight_items.link_existing_account.not_found"), flash[:alert]
     assert_nil portfolio.reload.current_account
   end
 

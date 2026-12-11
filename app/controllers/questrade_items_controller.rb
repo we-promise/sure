@@ -149,7 +149,7 @@ class QuestradeItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(@account)
 
     @questrade_item = Current.family.questrade_items.first
@@ -170,7 +170,7 @@ class QuestradeItemsController < ApplicationController
   end
 
   def link_existing_account
-    account = Current.family.accounts.find(params[:account_id])
+    account = Current.user.accessible_accounts.find(params[:account_id])
     return unless require_linkable_account!(account)
 
     questrade_item = Current.family.questrade_items.first

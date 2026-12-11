@@ -272,7 +272,8 @@ class QuestradeItemsControllerTest < ActionDispatch::IntegrationTest
         name: "RRSP", questrade_account_id: SecureRandom.hex(4), account_type: "RRSP", currency: "CAD"
       )
     },
-    provider_param: :questrade_account_id
+    provider_param: :questrade_account_id,
+    unshared_as_missing: true
   )
 
   test "non-admin cannot create a questrade item" do
