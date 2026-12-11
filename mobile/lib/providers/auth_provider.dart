@@ -6,8 +6,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/user.dart';
 import '../models/auth_tokens.dart';
 import '../models/sso_provider.dart';
+import '../models/amount_format.dart';
 import '../services/auth_service.dart';
 import '../services/device_service.dart';
+import '../services/user_service.dart';
 import '../services/api_config.dart';
 import '../services/log_service.dart';
 import '../services/telemetry_service.dart';
@@ -26,6 +28,17 @@ class AuthProvider with ChangeNotifier {
   bool _mfaRequired = false;
   bool _showMfaInput = false; // Track if we should show MFA input field
 
+  // Auth responses can arrive after the session they belong to has ended.
+  // Increment this whenever tokens or the signed-in user change, and check it
+  // before applying a late profile response or writing it to secure storage.
+  int _sessionGeneration = 0;
+  // Concurrent refreshes can finish out of order. Only the newest request for
+  // the current session may update the profile.
+  int _profileRequestSequence = 0;
+  // Serializes profile writes so a logout's delete cannot interleave with a
+  // stale write and leave a removed user behind in secure storage.
+  Future<void> _persistenceQueue = Future<void>.value();
+
   // SSO onboarding state
   bool _ssoOnboardingPending = false;
   String? _ssoLinkingCode;
@@ -36,6 +49,7 @@ class AuthProvider with ChangeNotifier {
   bool _ssoHasPendingInvitation = false;
 
   User? get user => _user;
+  AmountFormat get amountFormat => _user?.amountFormat ?? const AmountFormat();
   bool get isIntroLayout => _user?.isIntroLayout ?? false;
   bool get aiEnabled => _user?.aiEnabled ?? false;
   AuthTokens? get tokens => _tokens;
@@ -67,6 +81,64 @@ class AuthProvider with ChangeNotifier {
       'AuthProvider',
       '$operation failed with ${error.runtimeType}',
     );
+  }
+
+  /// Starts a new auth generation and waits for writes from the previous
+  /// session to settle before the caller persists new credentials.
+  Future<void> _beginSessionChange() async {
+    _sessionGeneration++;
+    await _persistenceQueue;
+  }
+
+  Future<T> _queuePersistence<T>(Future<T> Function() write) {
+    final result = _persistenceQueue.then((_) => write());
+    _persistenceQueue = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  bool _isCurrentSession(int generation, String accessToken) {
+    return generation == _sessionGeneration &&
+        !_isApiKeyAuth &&
+        _tokens?.accessToken == accessToken;
+  }
+
+  /// Refreshes the signed-in user from the API, including the resolved amount
+  /// format, and persists it for the next cold start.
+  ///
+  /// Failures are ignored on purpose: a stale cached user must never interrupt
+  /// an existing session.
+  Future<void> refreshCurrentUser() async {
+    if (_isApiKeyAuth) return;
+
+    final accessToken = await getValidAccessToken();
+    if (accessToken == null || accessToken.isEmpty || _isApiKeyAuth) return;
+
+    final generation = _sessionGeneration;
+    final requestId = ++_profileRequestSequence;
+
+    try {
+      final payload = await UserService.fetchCurrentUser(accessToken);
+      if (requestId != _profileRequestSequence ||
+          !_isCurrentSession(generation, accessToken)) {
+        return;
+      }
+
+      final refreshed = User.fromJson(payload);
+      _user = refreshed;
+      notifyListeners();
+
+      await _queuePersistence(() async {
+        // Logout, a new sign-in, or a newer user update may have happened
+        // while this write waited. Never let it replace newer state.
+        if (requestId != _profileRequestSequence ||
+            !_isCurrentSession(generation, accessToken)) {
+          return;
+        }
+        await _authService.saveUser(refreshed);
+      });
+    } catch (e) {
+      _logAuthException('refreshCurrentUser', e);
+    }
   }
 
   Future<void> _loadStoredAuth() async {
@@ -101,6 +173,10 @@ class AuthProvider with ChangeNotifier {
           } else {
             await logout();
           }
+        }
+
+        if (_tokens != null && !_tokens!.isExpired && _user != null) {
+          unawaited(refreshCurrentUser());
         }
       }
       _updateTelemetryUser(_user);
@@ -143,6 +219,7 @@ class AuthProvider with ChangeNotifier {
       _showMfaInput = false;
     }
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -225,6 +302,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.loginWithApiKey(apiKey: apiKey);
@@ -281,6 +359,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -366,6 +445,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.handleSsoCallback(uri);
@@ -439,6 +519,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.ssoLink(
@@ -493,6 +574,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.ssoCreateAccount(
@@ -553,7 +635,10 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _authService.logout();
+    _sessionGeneration++;
+    // Detach credentials before waiting for queued writes. Otherwise code
+    // running during that wait could still see the ending session's tokens
+    // and start a renewal that outlives the logout.
     _tokens = null;
     _user = null;
     _apiKey = null;
@@ -561,6 +646,9 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _mfaRequired = false;
     ApiConfig.clearApiKeyAuth();
+    // Queue the delete after any profile write that was already accepted, so
+    // a stale refresh cannot recreate user_data after logout clears it.
+    await _queuePersistence(_authService.logout);
     _safeTelemetry(() async {
       TelemetryService.instance.addBreadcrumb('auth', 'logout');
       await TelemetryService.instance.clearUser();
@@ -569,25 +657,49 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<bool> _refreshToken() async {
-    if (_tokens == null) return false;
+    final currentTokens = _tokens;
+    if (currentTokens == null) return false;
+
+    // Capture before any await so a logout or new sign-in can invalidate the
+    // renewal before its tokens are saved or installed.
+    final generation = _sessionGeneration;
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
+      if (generation != _sessionGeneration || _isApiKeyAuth) return false;
+
       final result = await _authService.refreshToken(
-        refreshToken: _tokens!.refreshToken,
+        refreshToken: currentTokens.refreshToken,
         deviceInfo: deviceInfo,
       );
 
       if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
+        final refreshed = result['tokens'] as AuthTokens?;
+        if (refreshed == null) return false;
+        if (generation != _sessionGeneration || _isApiKeyAuth) return false;
+
+        await _queuePersistence(() async {
+          // Logout may have started while this write waited for earlier
+          // persistence work, so re-check immediately before saving.
+          if (generation != _sessionGeneration || _isApiKeyAuth) return;
+          await _authService.saveTokens(refreshed);
+        });
+
+        if (generation != _sessionGeneration || _isApiKeyAuth) return false;
+        _tokens = refreshed;
         return true;
-      } else {
-        // Token refresh failed, clear auth state
-        await logout();
-        return false;
       }
+
+      // A failed renewal from an obsolete session must not sign out the
+      // session that replaced it.
+      if (generation == _sessionGeneration && !_isApiKeyAuth) {
+        await logout();
+      }
+      return false;
     } catch (e) {
-      await logout();
+      if (generation == _sessionGeneration && !_isApiKeyAuth) {
+        await logout();
+      }
       return false;
     }
   }
@@ -673,11 +785,31 @@ class AuthProvider with ChangeNotifier {
       return false;
     }
 
+    final generation = _sessionGeneration;
     final result = await _authService.enableAi(accessToken: accessToken);
     if (result['success'] == true) {
-      _user = result['user'] as User?;
+      if (generation != _sessionGeneration) return false;
+
+      final updated = result['user'] as User?;
+      if (updated == null) return false;
+
+      // Invalidate profile requests that started before this update so their
+      // stale ai_enabled value cannot replace it.
+      _profileRequestSequence++;
+      _user = updated;
       _errorMessage = null;
       notifyListeners();
+
+      try {
+        await _queuePersistence(() async {
+          // Logout or another sign-in may have happened while this write
+          // waited for earlier persistence work.
+          if (generation != _sessionGeneration) return;
+          await _authService.saveUser(updated);
+        });
+      } catch (e) {
+        _logAuthException('enableAi persistence', e);
+      }
       return true;
     }
 
