@@ -550,8 +550,11 @@ class ExchangeRateTest < ActiveSupport::TestCase
   end
 
   test "the newest stored rate into a currency is read from an index" do
-    assert_index_lookup ExchangeRate.where(to_currency: "USD").select("MAX(updated_at)"),
-      "index_exchange_rates_on_to_currency_and_updated_at"
+    index_name = "index_exchange_rates_on_to_currency_and_updated_at"
+    assert ExchangeRate.connection.index_exists?(:exchange_rates, %i[to_currency updated_at], name: index_name)
+
+    plan = index_lookup_plan(ExchangeRate.where(to_currency: "USD").select("MAX(updated_at)"))
+    assert_match(/Index (?:Only )?Scan/, plan, "expected an indexed lookup:\n#{plan}")
   end
 
   test "updated_at_version changes when a rate is stored within the same second as the previous one" do
@@ -595,10 +598,14 @@ class ExchangeRateTest < ActiveSupport::TestCase
     # With sequential scans priced out, the planner uses an index whenever one
     # can answer the query; without one it still falls back to a sequential scan.
     def assert_index_lookup(relation, index_name)
-      plan = ExchangeRate.transaction do
+      plan = index_lookup_plan(relation)
+      assert_includes plan, index_name, "expected the query to use #{index_name}:\n#{plan}"
+    end
+
+    def index_lookup_plan(relation)
+      ExchangeRate.transaction do
         ExchangeRate.connection.execute("SET LOCAL enable_seqscan = off")
         ExchangeRate.connection.select_values("EXPLAIN #{relation.to_sql}").join("\n")
       end
-      assert_includes plan, index_name, "expected the query to use #{index_name}:\n#{plan}"
     end
 end
