@@ -2,6 +2,9 @@ class Eval::Runners::Base
   # A fail-fast run (FAIL_FAST=1) stops after this many batches in a row with no usable answer.
   FAIL_FAST_BATCHES = 2
 
+  # Only a runner that goes through #each_batch can stop a fail-fast run.
+  def self.fail_fast_supported? = false
+
   attr_reader :eval_run
 
   def initialize(eval_run)

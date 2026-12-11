@@ -1,6 +1,8 @@
 class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
   FUZZY_MATCH_THRESHOLD = 0.8
 
+  def self.fail_fast_supported? = true
+
   protected
     def feature = :detect_merchants
 

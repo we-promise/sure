@@ -1,4 +1,6 @@
 class Eval::Runners::CategorizationRunner < Eval::Runners::Base
+  def self.fail_fast_supported? = true
+
   protected
     def feature = :categorize
 

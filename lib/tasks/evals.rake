@@ -88,6 +88,12 @@ namespace :evals do
     puts "  Run Name: #{run_name}"
     puts
 
+    runner_class = runner_class_for(dataset, provider)
+
+    if fail_fast_config.any? && !runner_class.fail_fast_supported?
+      abort("FAIL_FAST=1 is not supported by #{runner_class.name}; only runners that batch through #each_batch implement it.")
+    end
+
     eval_run = Eval::Run.create!(
       dataset: dataset,
       provider: provider,
@@ -97,7 +103,7 @@ namespace :evals do
       provider_config: split_config.merge(fail_fast_config)
     )
 
-    runner = runner_class_for(dataset, provider).new(eval_run)
+    runner = runner_class.new(eval_run)
 
     puts "Running evaluation..."
     start_time = Time.current

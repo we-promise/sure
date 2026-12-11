@@ -4,7 +4,7 @@ RakeTaskTestHelper.load_task("evals:ci_regression", "evals")
 
 class EvalsRakeTest < ActiveSupport::TestCase
   setup do
-    RakeTaskTestHelper.prepare("evals:ci_regression")
+    RakeTaskTestHelper.prepare("evals:ci_regression", "evals:run")
   end
 
   test "a missing dataset fails the regression gate when recordings are required, and skips otherwise" do
@@ -31,5 +31,31 @@ class EvalsRakeTest < ActiveSupport::TestCase
     assert_equal [ "<redacted>" ], headers["openai-organization"]
     assert_equal [ "<redacted>" ], headers["Openai-Project"]
     assert_equal [ "req_1" ], headers["X-Request-Id"]
+  end
+
+  test "FAIL_FAST=1 is rejected for a dataset whose runner does not batch" do
+    Eval::Dataset.create!(name: "chat_fail_fast_check", eval_type: "chat", version: "1.0")
+
+    with_env_overrides("FAIL_FAST" => "1") do
+      _, err = capture_io do
+        assert_raises(SystemExit) { Rake::Task["evals:run"].invoke("chat_fail_fast_check") }
+      end
+      assert_match "FAIL_FAST=1 is not supported by Eval::Runners::ChatRunner", err
+    end
+  ensure
+    Rake::Task["evals:run"].reenable
+  end
+
+  test "FAIL_FAST=1 is rejected for the Bayes runner, which ignores the flag" do
+    Eval::Dataset.create!(name: "bayes_fail_fast_check", eval_type: "categorization", version: "1.0")
+
+    with_env_overrides("FAIL_FAST" => "1", "PROVIDER" => "bayes") do
+      _, err = capture_io do
+        assert_raises(SystemExit) { Rake::Task["evals:run"].invoke("bayes_fail_fast_check") }
+      end
+      assert_match "FAIL_FAST=1 is not supported by Eval::Runners::BayesRunner", err
+    end
+  ensure
+    Rake::Task["evals:run"].reenable
   end
 end
