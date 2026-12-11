@@ -221,6 +221,16 @@ class Rule < ApplicationRecord
       .where("LOWER(rule_actions.value) IN (?)", from_ids)
       .update_all(value: to.to_s, updated_at: Time.current)
 
+    # A split action keeps a merchant id inside each split row of its JSON value.
+    Rule::Action.where(rule_id: rule_ids, action_type: "split_transaction").find_each do |action|
+      config = Rule::ActionExecutor::SplitTransaction.parse_config(action.value) or next
+      splits = config["splits"].select { |split| from_ids.include?(split["merchant_id"].to_s.downcase) }
+      next if splits.empty?
+
+      splits.each { |split| split["merchant_id"] = to.to_s }
+      action.update_columns(value: config.to_json, updated_at: Time.current)
+    end
+
     # update_all skips the callback that re-takes an email rule's baseline when
     # its conditions change. Without it, a merge would email the target
     # merchant's past transactions as new matches.

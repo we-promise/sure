@@ -72,6 +72,8 @@ en:
       no_merchants_selected: No merchants selected to merge
       target_not_found: Target merchant not found
       invalid_merchants: Invalid merchants selected
+      recurring_series_conflict: The target merchant already has a recurring transaction (possibly ended or inactive) that matches one being merged. Nothing was merged; remove or change one of the two recurring transactions first.
+      split_rule_conflict: A rule splits transactions to one of these merchants, and rule splits can only use your own merchants. Nothing was merged; merge into one of your own merchants, or edit the rule first.
     provider_merchant:
       edit: Edit
       remove: Remove

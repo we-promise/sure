@@ -23,6 +23,107 @@ class Merchant::MergerTest < ActiveSupport::TestCase
     assert entry.user_modified?, "merged transaction's entry must be flagged so provider sync won't revert it"
   end
 
+  test "merge! moves the source's recurring series to the target instead of deleting them" do
+    series = recurring_transactions(:inactive_subscription)
+    assert_equal @source.id, series.merchant_id
+
+    Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ]).merge!
+
+    assert_not Merchant.exists?(@source.id)
+    assert_equal @target.id, series.reload.merchant_id, "the series survives the source's deletion"
+  end
+
+  test "merge! changes nothing when a source series collides with one the target already has" do
+    source_series = recurring_transactions(:inactive_subscription)
+    @family.recurring_transactions.create!(
+      account: source_series.account, merchant: @target, amount: source_series.amount, currency: source_series.currency,
+      expected_day_of_month: 20, next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current,
+      status: "active", occurrence_count: 1
+    )
+    entry = create_transaction(merchant: @source)
+    merger = Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ])
+
+    assert_raises(Merchant::Merger::RecurringSeriesConflictError) { merger.merge! }
+
+    assert_equal 0, merger.merged_count
+    assert Merchant.exists?(@source.id)
+    assert_equal @source.id, source_series.reload.merchant_id
+    assert_equal @source.id, entry.reload.entryable.merchant_id
+  end
+
+  test "merge! points merchant ids inside split rule rows at the target" do
+    rule = @family.rules.build(resource_type: "transaction")
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "bundle")
+    rule.actions.build(action_type: "split_transaction", value: {
+      splits: [
+        { name: "A", type: "percentage", share: "70", merchant_id: @source.id },
+        { name: "B", type: "percentage", share: "30", merchant_id: merchants(:one).id }
+      ]
+    }.to_json)
+    rule.save!
+
+    Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ]).merge!
+
+    splits = JSON.parse(rule.actions.first.reload.value)["splits"]
+    assert_equal [ @target.id, merchants(:one).id ], splits.map { |split| split["merchant_id"] }
+  end
+
+  test "merge! into a provider merchant is refused while a rule splits to a source" do
+    provider_target = ProviderMerchant.create!(name: "Synced Target", source: "plaid")
+    create_transaction(merchant: provider_target)
+    rule = @family.rules.build(resource_type: "transaction")
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "bundle")
+    rule.actions.build(action_type: "split_transaction", value: {
+      splits: [
+        { name: "A", type: "percentage", share: "50", merchant_id: @source.id },
+        { name: "B", type: "percentage", share: "50" }
+      ]
+    }.to_json)
+    rule.save!
+    entry = create_transaction(merchant: @source)
+
+    merger = Merchant::Merger.new(family: @family, target_merchant: provider_target, source_merchants: [ @source ])
+    assert_raises(Merchant::Merger::SplitRuleConflictError) { merger.merge! }
+
+    assert Merchant.exists?(@source.id)
+    assert_equal @source.id, entry.reload.entryable.merchant_id
+  end
+
+  test "merge! into a provider merchant works when no rule splits to a source" do
+    provider_target = ProviderMerchant.create!(name: "Synced Target", source: "plaid")
+    create_transaction(merchant: provider_target)
+
+    assert Merchant::Merger.new(family: @family, target_merchant: provider_target, source_merchants: [ @source ]).merge!
+    assert_not Merchant.exists?(@source.id)
+  end
+
+  test "merge! re-raises unique violations that aren't recurring series collisions" do
+    Entry.stubs(:mark_user_modified_for_transactions!).raises(ActiveRecord::RecordNotUnique, "duplicate key value violates unique constraint \"other_index\"")
+    create_transaction(merchant: @source)
+
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ]).merge!
+    end
+    assert Merchant.exists?(@source.id)
+  end
+
+  test "merge! leaves split rules that don't mention a source untouched" do
+    rule = @family.rules.build(resource_type: "transaction")
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "bundle")
+    rule.actions.build(action_type: "split_transaction", value: {
+      splits: [
+        { name: "A", type: "percentage", share: "50", merchant_id: merchants(:one).id },
+        { name: "B", type: "percentage", share: "50" }
+      ]
+    }.to_json)
+    rule.save!
+    value = rule.actions.first.value
+
+    Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ]).merge!
+
+    assert_equal value, rule.actions.first.reload.value
+  end
+
   test "merge! points the family's rules at the target merchant" do
     rule = @family.rules.build(resource_type: "transaction")
     rule.conditions.build(condition_type: "transaction_merchant", operator: "=", value: @source.id)

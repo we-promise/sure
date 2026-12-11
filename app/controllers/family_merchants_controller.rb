@@ -153,6 +153,10 @@ class FamilyMerchantsController < ApplicationController
     end
   rescue Merchant::Merger::UnauthorizedMerchantError => e
     redirect_to merge_family_merchants_path, alert: e.message
+  rescue Merchant::Merger::RecurringSeriesConflictError
+    redirect_to merge_family_merchants_path, alert: t(".recurring_series_conflict")
+  rescue Merchant::Merger::SplitRuleConflictError
+    redirect_to merge_family_merchants_path, alert: t(".split_rule_conflict")
   end
 
   private
