@@ -68,6 +68,26 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-section-key=?]", "kpis", count: 1
   end
 
+  # The rendered Value header is what a user clicks: a custom range rides
+  # along, since it lives only in the request; a named period does not,
+  # since Periodable saves it as the user's default and the page shows that.
+  test "the holdings Value header keeps a custom range and leaves a named period out" do
+    @user.update!(default_period: "last_30_days")
+
+    get portfolio_path(start_date: "2026-01-01", end_date: "2026-06-30")
+    value_href = css_select("a[href*='sort=value']").first&.[]("href")
+    assert value_href, "the Value header link is missing"
+    query = Rack::Utils.parse_query(URI(value_href).query)
+    assert_equal({ "start_date" => "2026-01-01", "end_date" => "2026-06-30", "sort" => "value" }, query.except("dir"))
+
+    get portfolio_path(period: "last_90_days")
+    assert_equal "last_90_days", @user.reload.default_period, "the named period must be saved for the link to leave it out"
+    value_href = css_select("a[href*='sort=value']").first&.[]("href")
+    assert value_href, "the Value header link is missing"
+    query = Rack::Utils.parse_query(URI(value_href).query)
+    assert_equal({ "sort" => "value" }, query.except("dir"))
+  end
+
   # The fixture family holds AAPL in accounts(:investment), so both sections
   # have something to show.
   test "renders the hub, its turbo frame and every section the family has data for" do
@@ -90,7 +110,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal "last_5_years", @user.reload.default_period
   end
 
-  # The picker shares the heading's row rather than taking one of its own
+  # The pickers share the heading's row rather than taking one of their own
   # between the heading and the first section, and that row is the frame's
   # first child so the first section follows it.
   test "the period picker shares the heading's row, directly above the sections" do
@@ -99,7 +119,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#portfolio_sections > div:first-child > header h1",
       text: I18n.t("portfolios.show.title")
-    assert_select "turbo-frame#portfolio_sections > div:first-child > header + div[data-controller='DS--menu']" do
+    assert_select "turbo-frame#portfolio_sections > div:first-child > header + div [data-controller='DS--menu']" do
       assert_select "button[aria-label=?]", I18n.t("UI.period_picker.aria_label", period: "5Y")
     end
     assert_select "turbo-frame#portfolio_sections > div:first-child + div[role=list]"
@@ -941,6 +961,35 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_includes positions.map { |a| a["href"] }, holding_path(second.holdings.first)
   end
 
+  test "holdings table lists a position with no exchange rate, its value unavailable" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    security = Security.create!(ticker: "JPL", name: "Tokyo Listed")
+    Holding.create!(account: account, security: security, date: Date.current, qty: 5, price: 150_000, amount: 750_000, currency: "JPY")
+
+    get portfolio_path
+    assert_response :success
+
+    unavailable = I18n.t("shared.holding_value.unavailable")
+    no_rate = I18n.t("shared.holding_value.no_exchange_rate")
+    assert_equal "#{unavailable} #{no_rate}", css_select("#portfolio-holdings tr[data-portfolio-holding='JPL'] [data-portfolio-value]").text.squish
+    assert_select "#portfolio-holdings tr[data-portfolio-holding='JPL'] [data-portfolio-weight]", text: unavailable
+    row = css_select("#portfolio-holdings tr[data-portfolio-holding='JPL']").text
+    assert_equal 2, row.scan(no_rate).size, "the return gives the same reason"
+    assert_no_match I18n.t("portfolios.holdings.no_cost_basis"), row
+  end
+
+  test "holdings table counts the positions a row's value leaves out" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    Holding.create!(account: account, security: securities(:aapl), date: Date.current, qty: 5, price: 150_000, amount: 750_000, currency: "JPY")
+
+    get portfolio_path
+    assert_response :success
+
+    assert_select "#portfolio-holdings tr[data-portfolio-holding='AAPL'] [data-portfolio-value] [data-holding-value-note]", text: I18n.t("shared.holding_value.unvalued_positions", count: 1)
+  end
+
   test "holdings table sorts through links that flip the active column's direction" do
     zzz = Security.create!(ticker: "ZZZ", name: "Zeta")
     Holding.create!(account: accounts(:investment), security: zzz, date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD", cost_basis: 8, cost_basis_locked: true)
@@ -1062,6 +1111,23 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-portfolio-holding='AAPL'] [data-day-change-partial]", count: 0
   end
 
+  test "a partial day change counts only the positions it could cover" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    security = Security.create!(ticker: "HALF", name: "Half covered")
+    second_broker = @family.accounts.create!(name: "Second broker", balance: 900, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    yen_broker = @family.accounts.create!(name: "Brokerage JPY", balance: 150_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    Holding.create!(account: accounts(:investment), security: security, date: 1.day.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD")
+    Holding.create!(account: accounts(:investment), security: security, date: Date.current, qty: 1, price: 120, amount: 120, currency: "USD")
+    Holding.create!(account: second_broker, security: security, date: Date.current, qty: 9, price: 100, amount: 900, currency: "USD")
+    Holding.create!(account: yen_broker, security: security, date: Date.current, qty: 1, price: 150_000, amount: 150_000, currency: "JPY")
+
+    get portfolio_path
+    assert_response :success
+
+    assert_select "tr[data-portfolio-holding='HALF'] [data-day-change-partial]",
+      text: I18n.t("portfolios.holdings.day_change_partial", covered: 1, total: 2)
+  end
+
   test "the page's query count is bounded and does not grow with holdings" do
     build_portfolio(accounts: 10, securities: 6)
     baseline = capture_sql_queries { get portfolio_path }
@@ -1083,6 +1149,58 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
   end
 
   PORTFOLIO_QUERY_CEILING = 78
+
+  test "the account filter narrows the page to one account and keeps it in the period and sort links" do
+    investment = accounts(:investment)
+
+    get portfolio_path(account_id: investment.id)
+
+    assert_response :success
+    assert_select "#portfolio-accounts a[href=?]", account_path(investment, tab: "holdings")
+    assert_select "#portfolio-accounts a[href=?]", account_path(accounts(:crypto), tab: "holdings"), count: 0
+
+    period_hrefs = css_select("a[role=menuitemradio][href*='period=']").map { |a| a["href"] }
+    assert period_hrefs.any?, "the period picker links are missing"
+    period_hrefs.each { |href| assert_equal investment.id, Rack::Utils.parse_query(URI(href).query)["account_id"] }
+
+    value_href = css_select("a[href*='sort=value']").first&.[]("href")
+    assert value_href, "the Value header link is missing"
+    assert_equal investment.id, Rack::Utils.parse_query(URI(value_href).query)["account_id"]
+  end
+
+  test "the account filter lists every account and links back to all of them" do
+    get portfolio_path(account_id: accounts(:investment).id)
+
+    assert_select "a[role=menuitemradio][href=?]", portfolio_path(account_id: accounts(:crypto).id)
+    assert_select "a[role=menuitemradio][href=?]", portfolio_path
+  end
+
+  # A picked account still narrows the page once it is the only one left, so
+  # the picker stays to undo it.
+  test "the account filter stays while an account is picked, even when it is the only one left" do
+    kept = accounts(:investment)
+    @family.accounts.visible.where(accountable_type: %w[Investment Crypto]).where.not(id: kept.id).find_each(&:disable!)
+
+    get portfolio_path
+    assert_select "a[role=menuitemradio][href=?]", portfolio_path, count: 0
+
+    get portfolio_path(account_id: kept.id)
+    assert_select "a[role=menuitemradio][href=?]", portfolio_path
+  end
+
+  # The filter picks among the accounts the unfiltered page shows, so an id
+  # outside them is ignored rather than looked up.
+  test "the account filter ignores an account the page does not show" do
+    other_family_account = families(:empty).accounts.create!(name: "Elsewhere", balance: 100, currency: "USD", accountable: Investment.new)
+
+    [ accounts(:depository).id, other_family_account.id, "not-an-id" ].each do |account_id|
+      get portfolio_path(account_id: account_id)
+
+      assert_response :success
+      assert_select "#portfolio-accounts a[href=?]", account_path(accounts(:crypto), tab: "holdings")
+      assert_select "#portfolio-accounts", text: /Elsewhere/, count: 0
+    end
+  end
 
   private
     def enable_preview(user)

@@ -17,6 +17,10 @@ class RetirementPlan::MilestoneInputsTest < ActiveSupport::TestCase
     IncomeStatement.any_instance.stubs(:median_income).returns(BigDecimal("0"))
     @plan = RetirementPlan.create!(user: @member, birth_year: 1980, retirement_date: Date.new(2046, 1, 1),
                                    safe_withdrawal_rate: BigDecimal("0.04"))
+    # Spending to fund, without which the plan has no simulation. A manual
+    # expense comes out the same before and after retirement, so it leaves
+    # every path the same whatever its retirement year.
+    @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 1_000)
   end
 
   def find(list, key)
