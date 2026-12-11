@@ -2,6 +2,8 @@ require "test_helper"
 require "ostruct"
 
 class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @family = families(:dylan_family)
     @account = accounts(:depository)
@@ -431,6 +433,19 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     entry = @account.entries.find_by!(external_id: EnableBankingEntry::Processor.compute_external_id(settled))
     recorded = Array(entry.transaction.extra[EnableBankingEntry::Processor::SUPERSEDED_IDS_KEY])
     assert_includes recorded, content_id
+  end
+
+  test "claiming a predecessor locks its transaction row before its entry row" do
+    raw = identifierless_transaction(amount: "34.56")
+    content_id = EnableBankingEntry::Processor.compute_external_id(raw)
+    EnableBankingEntry::Processor.new(raw, enable_banking_account: @enable_banking_account).process
+
+    settled = raw.merge(entry_reference: "2026-01-01.3")
+    processor = EnableBankingEntry::Processor.new(settled, enable_banking_account: @enable_banking_account,
+                                                  identifierless_external_ids: Set[content_id])
+
+    assert_transaction_row_first { processor.send(:claim_identifierless_predecessor!) }
+    assert @account.entries.exists?(external_id: EnableBankingEntry::Processor.compute_external_id(settled))
   end
 
   test "claiming a predecessor does not freeze the booking date against later corrections" do

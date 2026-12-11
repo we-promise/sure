@@ -1530,7 +1530,21 @@ class EnableBankingItem::Importer
 
       entries = account.entries.where(source: "enable_banking")
       taken_ids = entries.where(external_id: renames.map(&:second)).pluck(:external_id).to_set
-      entries_by_old_id = entries.where(external_id: renames.map(&:first)).includes(:entryable).lock.index_by(&:external_id)
+      old_entries = entries.where(external_id: renames.map(&:first))
+      # Transaction rows before entry rows, each in id order: the order syncs
+      # and edits take them in, as the reference below is written to the
+      # transaction.
+      transaction_ids = Transaction.where(id: old_entries.where(entryable_type: "Transaction").select(:entryable_id)).order(:id).lock.pluck(:id).to_set
+      entries_by_old_id = old_entries.includes(:entryable).order(:id).lock.index_by(&:external_id)
+      # An entry stored under an old id between the two statements has no
+      # transaction lock yet, and taking it now would reverse the order.
+      # Skipping it is no option either: the snapshot written with this drops
+      # its old row, so no later sync could re-key it. The snapshot is left
+      # as it is instead, and the next sync re-keys with fresh locks.
+      if entries_by_old_id.each_value.any? { |entry| entry.transaction? && !transaction_ids.include?(entry.entryable_id) }
+        Rails.logger.info "EnableBankingItem::Importer - entry stored during re-key for account #{enable_banking_account.uid}, skipping snapshot write"
+        raise ActiveRecord::Rollback
+      end
 
       renames.each do |old_id, new_id, new_row|
         next if taken_ids.include?(new_id)

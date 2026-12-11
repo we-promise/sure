@@ -767,11 +767,12 @@ class SnaptradeAccount::ActivitiesProcessor
         kept_id = replaced_by[entry.external_id]
         next if entry.protected_from_sync? || !keeper_entry_ids.key?(kept_id) || @failed_activity_ids.include?(kept_id)
 
-        # Explicit transaction + lock!, not with_lock: Entry#transaction is the
+        # Explicit transaction, not with_lock: Entry#transaction is the
         # Transaction entryable accessor. The lock re-reads the row, so an edit
-        # made since it was loaded keeps it.
+        # made since it was loaded keeps it; the trade row is locked first, the
+        # order edits take them in.
         removed = Entry.transaction do
-          entry.lock!
+          entry.lock_with_entryable!
           unless entry.protected_from_sync?
             Trade.where(lot_source_entry_id: entry.id).update_all(lot_source_entry_id: keeper_entry_ids[kept_id])
             if entry.entryable.qty.positive? || Entry.find(keeper_entry_ids[kept_id]).entryable.lot_source_entry_id.nil?
