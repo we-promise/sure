@@ -4308,7 +4308,67 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal %w[Contribution Interest], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
   end
 
+  test "a split line with no label of its own takes its parent's label" do
+    Family::DataImporter.new(@family, split_contribution_ndjson).import!
+
+    parent = @family.entries.find_by!(name: "Deposit")
+    assert_equal %w[Contribution Contribution], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
+  end
+
+  test "an imported split contribution counts once in the investment flows" do
+    Family::DataImporter.new(@family, split_contribution_ndjson).import!
+
+    period = Period.custom(start_date: Date.new(2024, 1, 1), end_date: Date.new(2024, 1, 31))
+    totals = InvestmentFlowStatement.new(@family).period_totals(period: period)
+
+    assert_equal Money.new(100, "USD"), totals.contributions
+  end
+
+  test "an unknown activity label on a trade imports as none" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "USD",
+                               ticker: "UNK", qty: "2", price: "50", investment_activity_label: "Bonus" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_nil @family.accounts.find_by!(name: "Brokerage").entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
+  end
+
+  test "an unknown activity label on a split line imports as none" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: {
+          id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD",
+          split_lines: [
+            { id: "split-a", amount: "-60.00", name: "A", investment_activity_label: "Bonus" },
+            { id: "split-b", amount: "-40.00", name: "B" }
+          ] } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    parent = @family.entries.find_by!(name: "Deposit")
+    assert_equal [ nil, nil ], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
+  end
+
   private
+
+    # A -100 contribution split -60/-40, its lines without labels of their own.
+    def split_contribution_ndjson
+      build_ndjson([
+        { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+        { type: "Transaction", data: {
+            id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD",
+            investment_activity_label: "Contribution",
+            split_lines: [
+              { id: "split-a", amount: "-60.00", name: "A" },
+              { id: "split-b", amount: "-40.00", name: "B" }
+            ] } }
+      ])
+    end
+
 
     # A FIFO account's export: 60 bought at $12 with the user's cost of $600,
     # 40 at $20, and a sale of 10 that names the $20 lot.
