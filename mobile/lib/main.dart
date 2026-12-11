@@ -146,7 +146,6 @@ class SureApp extends StatelessWidget {
             tagsProvider: context.read<TagsProvider>(),
             transactionSplitsProvider:
                 context.read<TransactionSplitsProvider>(),
-            sessionGuard: context.read<SessionGuard>(),
           ),
         ),
         ChangeNotifierProvider(
