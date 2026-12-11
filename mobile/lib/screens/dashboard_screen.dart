@@ -20,6 +20,7 @@ import '../theme/sure_typography.dart';
 import 'transaction_form_screen.dart';
 import 'transactions_list_screen.dart';
 import '../l10n/app_localizations.dart';
+import '../utils/account_type_label.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -637,7 +638,8 @@ class DashboardScreenState extends State<DashboardScreen> {
       final isCollapsed = _collapsedGroups.contains(accountType);
 
       // Use first account to get display name and icon
-      final displayName = groupAccounts.first.displayAccountType;
+      final displayName = localizedAccountType(
+          AppLocalizations.of(context), groupAccounts.first.accountType);
 
       slivers.add(
         SliverToBoxAdapter(
