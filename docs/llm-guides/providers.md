@@ -30,7 +30,12 @@ the way the AI clients do (see [Outbound proxy](../hosting/ai.md#outbound-proxy)
 `include ProxiedHttparty`, never `include HTTParty`; a plain `Net::HTTP` connection passes
 `*self.class.net_http_proxy_args(url)` from `extend ProxyConfigurable`.
 `test/architecture/outbound_proxy_contract_test.rb` fails on either one missing. Faraday clients
-still use Faraday's own lookup.
+still use Faraday's own lookup. Loopback is decided without a lookup: `localhost` and literal
+loopback addresses, with or without the trailing root dot, go direct. Any other local alias (such
+as `ip6-localhost`) goes through the proxy unless `NO_PROXY` covers it: by name, or by an IPv4
+address or CIDR entry matched against the address the name resolves to (IPv6 entries never
+match). A self-hosted provider endpoint reached by such an alias needs that entry added when
+upgrading.
 
 ## Support diagnostics
 

@@ -41,6 +41,15 @@ class ProxiedHttpartyTest < ActiveSupport::TestCase
     assert_not http.proxy_from_env?
   end
 
+  test "a loopback host with a trailing root dot is never proxied" do
+    %w[http://localhost.:8080/api http://127.0.0.1.:8080/api].each do |url|
+      http = with_proxy_env(https: PROXY, http: PROXY) { connection(url) }
+
+      assert_not http.proxy?, url
+      assert_not http.proxy_from_env?, url
+    end
+  end
+
   test "no proxy variable leaves the connection direct" do
     http = with_proxy_env { connection("https://api.kraken.com/0/public/Time") }
 
