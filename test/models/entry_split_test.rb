@@ -416,4 +416,28 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not Entry.exists?(@entry.id)
     assert_not Entry.exists?(part.id)
   end
+
+  test "bulk_update! moving one split part moves the parent and every part" do
+    children = @entry.split!([
+      { name: "Groceries", amount: 70, category_id: nil },
+      { name: "Household", amount: 30, category_id: nil }
+    ])
+    new_date = @entry.date - 3.days
+
+    assert_equal 1, Entry.where(id: children.first.id).bulk_update!({ date: new_date })
+
+    assert_equal new_date, @entry.reload.date
+    children.each { |child| assert_equal new_date, child.reload.date }
+  end
+
+  test "bulk_update! keeps a split's date while another part is a confirmed transfer leg" do
+    part, other = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
+    link_split_part_to_loan(part)
+    original_date = @entry.date
+
+    assert_equal 0, Entry.where(id: other.id).bulk_update!({ date: original_date - 3.days })
+
+    assert_equal original_date, @entry.reload.date
+    [ part, other ].each { |child| assert_equal original_date, child.reload.date }
+  end
 end

@@ -692,6 +692,31 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
       "the whole selection must be locked before the first write"
   end
 
+  test "bulk update of a split part locks the whole split first, parent transaction before the parts" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Split parent")
+    part, sibling = parent.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+    new_date = parent.date - 3.days
+
+    payloads = []
+    callback = ->(_name, _started, _finished, _unique_id, payload) { payloads << payload }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      post transactions_bulk_update_url, params: { bulk_update: { entry_ids: [ part.id ], date: new_date } }
+    end
+
+    assert_equal "1 transactions updated", flash[:notice]
+    assert_equal [ new_date ] * 3, [ parent, part, sibling ].map { |entry| entry.reload.date }
+
+    lock_ids = lambda do |table|
+      payload = payloads.find { |p| p[:sql].include?("FOR UPDATE") && p[:sql].include?(%("#{table}")) }
+      payload[:binds].flat_map { |bind| Array(bind.value) }
+    end
+    assert_equal [ parent.entryable_id ], lock_ids.call("transactions"),
+      "the split parent's transaction must be locked before its parts"
+    assert_equal [ parent.id, part.id, sibling.id ].sort, lock_ids.call("entries").sort,
+      "the first entry lock must cover the whole split"
+  end
+
   test "bulk update sets reconciled_status on manual accounts" do
     @user.family.update!(manual_reconciliation: true)
     manual_entry = create_transaction(account: accounts(:depository))
