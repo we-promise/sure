@@ -935,6 +935,90 @@ class Balance::ChartSeriesBuilderTest < ActiveSupport::TestCase
     assert_equal(-2_000, amounts[3] - amounts[2])
   end
 
+  # The rows run from the first balance whatever the period, so a later
+  # period, or the same page shown again, reads them from the cache.
+  test "net contributions are read once for every period ending on the same day" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = lay_contributions_example
+    full = contributions_builder(account).net_contributions_series.values.map { |v| v.value.amount }
+
+    Portfolio::DailyReturns.any_instance.expects(:rows).never
+    later = contributions_builder(account, start_date: @day_one + 2)
+
+    assert_equal full.last(2), later.net_contributions_series.values.map { |v| v.value.amount }
+    refute later.net_contributions_incomplete?
+  end
+
+  test "cached net contributions are read again once the account's entries change" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = lay_contributions_example
+    before = contributions_builder(account).net_contributions_series.values.last.value.amount
+
+    deposit account: account, date: @day_one + 3, amount: 1_000
+
+    assert_equal before + 1_000, contributions_builder(account).net_contributions_series.values.last.value.amount
+  end
+
+  # Splits and exchange rates belong to no account, but the rows read them.
+  test "cached net contributions are read again once a split or an exchange rate is stored" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = lay_contributions_example
+    contributions_builder(account).net_contributions_series
+
+    Security::Split.create!(security: securities(:aapl), ex_date: @day_one + 1, numerator: 2, denominator: 1, source: "manual")
+    Portfolio::DailyReturns.any_instance.expects(:rows).once.returns([])
+    contributions_builder(account).net_contributions_series
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day_one, rate: 1.1)
+    Portfolio::DailyReturns.any_instance.expects(:rows).once.returns([])
+    contributions_builder(account).net_contributions_series
+  end
+
+  # A security merge moves trades with update_all, which skips the entry touch.
+  test "cached net contributions are read again once a trade is moved in bulk" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = lay_contributions_example
+    trade = buy_trade(account: account, date: @day_one + 2, qty: 10, price: 100).entryable
+    contributions_builder(account).net_contributions_series
+
+    Trade.where(id: trade.id).update_all(security_id: securities(:msft).id, updated_at: 1.minute.from_now)
+    Portfolio::DailyReturns.any_instance.expects(:rows).once.returns([])
+    contributions_builder(account).net_contributions_series
+  end
+
+  # The query reads nothing dated after today, so a period that ends later
+  # gains the day's flows at midnight without any write.
+  test "cached net contributions of a period ending after today are read again the next day" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = lay_contributions_example
+    days = (@day_one..@day_one + 3).to_a
+
+    # An hour either side of midnight, well within the cache's 24 hours.
+    travel_to((@day_one + 2).end_of_day - 1.hour) do
+      contributions_builder(account).net_contributions_series(dates: days)
+      Portfolio::DailyReturns.any_instance.expects(:rows).never
+      contributions_builder(account).net_contributions_series(dates: days)
+    end
+
+    travel_to((@day_one + 3).beginning_of_day + 1.hour) do
+      Portfolio::DailyReturns.any_instance.expects(:rows).once.returns([])
+      contributions_builder(account).net_contributions_series(dates: days)
+    end
+  end
+
+  # A sync of another account writes none of the rows the line reads.
+  test "cached net contributions outlast a change to another account" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = lay_contributions_example
+    contributions_builder(account).net_contributions_series
+    other = create_portfolio_account(family: families(:empty))
+    lay_balance account: other, date: @day_one, opening: 500, closing: 500
+    deposit account: other, date: @day_one, amount: 500
+
+    Portfolio::DailyReturns.any_instance.expects(:rows).never
+    contributions_builder(account).net_contributions_series
+  end
+
   # The delta, not the level: on the dividend's date the value line rises by
   # the dividend and the market move, and the contributions line does not move.
   # Goal#net_contributed_for's definition (balance minus net market flows)
