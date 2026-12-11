@@ -57,18 +57,23 @@ class Api::V1::ImportsController < Api::V1::BaseController
     family = current_resource_owner.family
 
     # 1. Determine type and validate
-    type = params[:type].to_s
-    type = "TransactionImport" unless Import::TYPES.include?(type)
-    return create_sure_import(family) if type == "SureImport"
+    type = params[:type].to_s.presence || "TransactionImport"
+    unless Import::TYPES.include?(type)
+      return render json: {
+        error: "invalid_import_type",
+        message: "type must be one of: #{Import.api_creatable_types.join(', ')}"
+      }, status: :unprocessable_entity
+    end
 
     # A Monarch import combines two exports and per-account choices, which
     # only the web import flow collects.
-    if type == "MonarchImport"
+    unless type.constantize.api_creatable?
       return render json: {
         error: "unsupported_type",
         message: "Monarch imports need per-account choices that only the web app collects. Use the import flow in the web app."
       }, status: :unprocessable_entity
     end
+    return create_sure_import(family) if type == "SureImport"
 
     # 2. Build the import object with permitted config attributes
     @import = family.imports.build(import_config_params.merge(type: type))
@@ -150,6 +155,16 @@ class Api::V1::ImportsController < Api::V1::BaseController
       }, status: :unprocessable_entity
     end
 
+  rescue Import::EnqueueFailedError => e
+    # The import and its rows are saved; publish_later restored the claim so a retry can queue it.
+    # Return the id so the caller can resume instead of creating a duplicate.
+    Rails.logger.error "ImportsController#create enqueue error: #{e.message}"
+    render json: {
+      error: "publish_failed",
+      message: "Import was created but could not be queued for processing. The API can't publish an existing import: " \
+               "publish it from the imports page in the web app (import_id identifies it) rather than creating it again.",
+      import_id: @import&.id
+    }, status: :internal_server_error
   rescue StandardError => e
     Rails.logger.error "ImportsController#create error: #{e.message}"
     render json: { error: "internal_server_error", message: "An unexpected error occurred." }, status: :internal_server_error

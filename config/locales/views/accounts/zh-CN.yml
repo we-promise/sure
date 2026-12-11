@@ -4,6 +4,7 @@ zh-CN:
     entries:
       destroy:
         success: 记录已成功删除。
+        part_transferred: 此拆分交易的某一部分已关联为转账。请先移除该转账，然后再删除此交易。
   accounts:
     not_authorized: 您没有权限管理此账户
     account:

@@ -39,12 +39,12 @@ Make sure you are in the directory you just created and run the following comman
 
 ```bash
 # Download the sample compose.yml file from the GitHub repository
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
+curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
 ```
 
 This command will do the following:
 
-1. Fetch the sample docker compose file from our public Github repository
+1. Fetch the sample docker compose file from the latest release, so it matches the `stable` image (the copy on `main` follows development)
 2. Creates a file in your current directory called `compose.yml` with the contents of the example file
 
 At this point, you should have `compose.yml` in your directory. It includes an optional `backup` service; see [Backups, upgrades and rollbacks](#backups-upgrades-and-rollbacks).
@@ -153,6 +153,8 @@ and change it to `true`
 RAILS_ASSUME_SSL: "true"
 ```
 
+If you only need HTTPS inside your own [Tailscale](https://tailscale.com) network, see [Reaching Sure over HTTPS with Tailscale](tailscale.md) instead; that setup keeps `RAILS_ASSUME_SSL` at `"false"`.
+
 #### Sending email (SMTP)
 
 Sure sends email through an SMTP server that you provide. Email is sent by the background worker (the `worker` service), not by `web`, so the worker must have these settings.
@@ -165,7 +167,7 @@ On a self-hosted instance, Sure sends these emails:
 - The follow-up email after a PDF import is processed.
 - A daily summary to every super admin after the demo family is refreshed, but only when **Enable daily demo family refresh** is on under Settings > Self-Hosting and a demo family has been selected for it. It is off by default.
 
-Invitations are never emailed on a self-hosted instance, even with SMTP set up. After you add a member, copy the invitation link from Settings > Profile Info and send it to them yourself.
+Invitations are emailed only when SMTP is fully set up: `SMTP_ADDRESS` and `APP_DOMAIN` are set, `EMAIL_SENDER` is not the default `sender@sure.local`, `SMTP_PORT` (if set) is a valid port, and `SMTP_USERNAME` and `SMTP_PASSWORD` are both set or both left out. **System health** (`/admin/system_health`) shows "SMTP settings are present." when they are. Otherwise no invitation email is sent: after you add a member, copy the invitation link from Settings > Profile Info and send it to them yourself.
 
 | Variable | What it does | Default when not set |
 |----------|--------------|----------------------|
@@ -388,9 +390,9 @@ Sure ships with a separate compose file for AI-related features: `compose.exampl
 
 ```bash
 # Download both compose files
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
-curl --fail --location --silent --show-error --output compose.ai.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.ai.yml
-curl --fail --location --silent --show-error --output pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
+curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
+curl --fail --location --silent --show-error --output compose.ai.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.ai.yml
+curl --fail --location --silent --show-error --output pipelock.example.yaml https://github.com/we-promise/sure/releases/latest/download/pipelock.example.yaml
 
 # Set SECRET_KEY_BASE in .env first, as in Step 3 above. Existing install: keep the key
 # it runs with (see "Upgrading an install that is already running" below)
@@ -778,13 +780,21 @@ If you download the new `bin/db-backup.sh` without updating the compose file, th
 - **Keep running PostgreSQL 16:** leave your `db` service as it is. Updating Sure (`docker compose pull`) does not touch it, and backups keep working: the Sure image's PostgreSQL tools back up and restore older servers too.
 - **Move to PostgreSQL 18:** change the `db` service as below, then run the upgrade command.
 
-The image and the volume mount of the `db` service change, and the `db-version-check` service is new. Copy them from the current [`compose.example.yml`](https://github.com/we-promise/sure/blob/main/compose.example.yml), or re-download the file. The image is set once, near the top, and used by both services:
+Before you change it:
+
+- **Update Sure first, still on PostgreSQL 16.** The upgrade needs a Sure release whose image ships the PostgreSQL 18 tools: `docker compose run --rm --no-deps --entrypoint pg_dump web --version` should print 18 or newer. Set `SURE_IMAGE_TAG` to that release (or `docker compose pull` if you follow `stable`) and run `docker compose up -d` once with your PostgreSQL 16 setup, so Sure migrates the database and records its version. Coming from 0.7.5 or older this step is required; the command stops and tells you if it was skipped.
+- **Check the free disk space.** The upgrade keeps the old data until you remove it, writes a backup, and restores a second copy, so it needs about 1.2 times the database's size free in the volume, plus room for the backup (about half the database plus your uploaded files) in `backups/` (or `BACKUP_DIR`). It checks this before it stops Sure.
+
+The image, the volume mount and the `depends_on` of the `db` service change, and the `db-version-check` service is new. Copy them from [`compose.example.yml` on `main`](https://github.com/we-promise/sure/blob/main/compose.example.yml). The copy attached to a release only has them once that release ships PostgreSQL 18. The image is set once, near the top, and used by both services:
 
 ```yaml
 x-db-image: &db_image postgres:18               # was postgres:16
 
   db:
     image: *db_image
+    depends_on:                                 # new: the guard runs first
+      db-version-check:
+        condition: service_completed_successfully
     volumes:
       - postgres-data:/var/lib/postgresql       # was /var/lib/postgresql/data
 ```
@@ -815,9 +825,9 @@ The command supports the setup from `compose.example.yml`:
 
 For anything else it stops before Sure is stopped and says why; use [Upgrading by hand](#upgrading-by-hand) then.
 
-Only Sure's database is carried over. If the server holds other databases, the command refuses and changes nothing; move those yourself (for example with `pg_dumpall` while still on the old version) or give Sure its own database server. That check is a backstop, not a guarantee: it cannot see everything someone may have added to a server. `--yes` skips the confirmation for scripts, and `--old-image` names the image that ran the old version if it can't be worked out (it handles `postgres` and `pgvector/pgvector` images).
+Only Sure's database is carried over. If the server holds other databases, the command refuses and changes nothing; move those yourself (for example with `pg_dumpall` while still on the old version) or give Sure its own database server. That check is a backstop, not a guarantee: it cannot see everything someone may have added to a server. `--yes` skips the confirmation for scripts, `--old-image` names the image that ran the old version if it can't be worked out (it handles `postgres` and `pgvector/pgvector` images), and `--skip-space-check` skips the disk space check when you know the upgrade fits.
 
-It needs a Sure version whose image ships the PostgreSQL 18 tools. If yours is older, the command says so; set `SURE_IMAGE_TAG` to a newer release first.
+If the Sure image doesn't ship the PostgreSQL 18 tools, or this release hasn't run on your database yet, the command says so before it stops anything.
 
 Once you are happy with the result, free the space:
 

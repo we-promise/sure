@@ -49,6 +49,8 @@ export default class extends Controller {
     projectedTemplate: { type: String, default: "Projected: {amount}" },
     savedTemplate: { type: String, default: "Saved: {amount}" },
     targetRelationTemplate: { type: String, default: "{percent}% of {target} target" },
+    targetTemplate: { type: String, default: "Target · {amount}" },
+    shortfallTemplate: { type: String, default: "{amount} short" },
   };
 
   connect() {
@@ -63,18 +65,6 @@ export default class extends Controller {
       this._observer.observe(this.element);
     } else {
       this._draw();
-    }
-    // Repaint when the user toggles theme so SVG attributes (which bake
-    // light/dark hex values at draw time) follow data-theme. Lives here
-    // until theme_controller broadcasts a theme:change event upstream.
-    if (typeof MutationObserver !== "undefined") {
-      this._themeObserver = new MutationObserver((mutations) => {
-        if (mutations.some((m) => m.attributeName === "data-theme")) this._draw();
-      });
-      this._themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ["data-theme"],
-      });
     }
     // After a Turbo render (eg. after saving the goal from the edit modal
     // and redirecting back to show), the chart container can be left empty
@@ -100,7 +90,6 @@ export default class extends Controller {
     this._connected = false;
     window.removeEventListener("resize", this._resize);
     this._observer?.disconnect();
-    this._themeObserver?.disconnect();
     document.fonts?.removeEventListener("loadingdone", this._onFontsLoaded);
     if (this._onTurboRender) {
       document.removeEventListener("turbo:render", this._onTurboRender);
@@ -121,10 +110,11 @@ export default class extends Controller {
     const height = root.clientHeight || 240;
     if (width <= 0 || height <= 0) return;
 
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    const textPrimary = isDark ? "#ffffff" : "#171717";
-    const textSecondary = isDark ? "#cfcfcf" : "#737373";
-    const borderSubdued = isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.10)";
+    // Design-system tokens as live CSS variables, so a theme change repaints
+    // the chart without a redraw.
+    const textPrimary = "var(--utility-text-primary)";
+    const textSecondary = "var(--utility-text-secondary)";
+    const borderSecondary = "var(--utility-border-secondary)";
     // Halos, dot rings and hollow dots blend into the card the chart sits in
     // (DS::Card, bg-container), so they take that token in either theme.
     const containerBg = "var(--color-container)";
@@ -315,7 +305,7 @@ export default class extends Controller {
           .attr("x2", margin.left + innerWidth)
           .attr("y1", y(tickValue))
           .attr("y2", y(tickValue))
-          .attr("stroke", borderSubdued)
+          .attr("stroke", borderSecondary)
           .attr("stroke-width", 1);
         // Skip the y-axis label when its row is close to the target line,
         // which carries its own amount, so the row is not labelled twice.
@@ -344,7 +334,7 @@ export default class extends Controller {
         .attr("x2", margin.left + innerWidth)
         .attr("y1", y(targetAmount))
         .attr("y2", y(targetAmount))
-        .attr("stroke", borderSubdued)
+        .attr("stroke", borderSecondary)
         .attr("stroke-width", 1)
         .attr("stroke-dasharray", "3 3");
 
@@ -363,7 +353,7 @@ export default class extends Controller {
         .attr("stroke", containerBg)
         .attr("stroke-width", 4)
         .attr("stroke-linejoin", "round")
-        .text(`Target · ${data.target_amount_label}`);
+        .text(this.targetTemplateValue.replace("{amount}", data.target_amount_label));
     }
 
     const area = d3
@@ -441,10 +431,10 @@ export default class extends Controller {
       if (innerWidth >= 320) {
         // Server-rendered labels: projection_end_label is the full-format
         // currency for the on-track endpoint, projection_shortfall_label
-        // is the "$X short" string when we fall short.
+        // the amount shortfallTemplate words when we fall short.
         const labelText = willHit
           ? data.projection_end_label
-          : (data.projection_shortfall_label ? `${data.projection_shortfall_label} short` : "");
+          : (data.projection_shortfall_label ? this.shortfallTemplateValue.replace("{amount}", data.projection_shortfall_label) : "");
         if (labelText) {
           pointLabel = svg
             .append("text")
@@ -484,7 +474,7 @@ export default class extends Controller {
       .attr("x2", x(today))
       .attr("y1", margin.top)
       .attr("y2", margin.top + innerHeight)
-      .attr("stroke", borderSubdued)
+      .attr("stroke", borderSecondary)
       .attr("stroke-width", 1)
       .attr("stroke-dasharray", "2 4");
 
