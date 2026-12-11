@@ -20,7 +20,7 @@ class Family::AutoMerchantDetector
 
   def apply_ai(result)
     detections = result.value[:merchants].index_by { _1[:transaction_id] }
-    modified_count = 0
+    modified_ids = []
 
     # One transaction with the progress update: a deadlock rolls the batch back, so its retry
     # counts every change it makes.
@@ -40,22 +40,22 @@ class Family::AutoMerchantDetector
           if merchant_id.present?
             was_modified = transaction.enrich_attribute(:merchant_id, merchant_id, source: "ai")
             transaction.lock_attr!(:merchant_id)
-            modified_count += 1 if was_modified
+            modified_ids << transaction.id if was_modified
           end
 
         elsif existing_merchant.is_a?(ProviderMerchant) && existing_merchant.source != "ai"
           # Case 2: Has provider merchant (non-AI) - enhance it with AI data
           if enhance_provider_merchant(existing_merchant, auto_detection)
             transaction.lock_attr!(:merchant_id)
-            modified_count += 1
+            modified_ids << transaction.id
           end
         end
         # Case 3: AI merchant or FamilyMerchant - skip (already good or user-set)
       end
 
-      report_batch(result, modified: modified_count)
+      report_batch(result, modified_ids:)
     end
-    modified_count
+    modified_ids.size
   end
 
   def ai_failed(error)

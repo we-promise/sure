@@ -104,7 +104,7 @@ class Rule::ActionExecutor
   # a failed transaction leaves no count and no run, so nothing is given back. When an action
   # raises, the jobs the actions before it collected are still counted and queued, and the
   # action's error is raised.
-  def self.queue_ai_jobs_after
+  def self.queue_ai_jobs_after(modified_ids: [])
     jobs = []
     previous = ActiveSupport::IsolatedExecutionState[DEFERRED_AI_JOBS]
     ActiveSupport::IsolatedExecutionState[DEFERRED_AI_JOBS] = jobs
@@ -113,26 +113,31 @@ class Rule::ActionExecutor
     rescue StandardError
       ActiveSupport::IsolatedExecutionState[DEFERRED_AI_JOBS] = previous
       begin
-        queue_all(jobs)
+        queue_all(jobs, modified_ids:)
       rescue StandardError => error
         Rails.logger.error("[Rule::ActionExecutor] couldn't queue the AI jobs before a failed action: #{error.class}: #{error.message}")
       end
       raise
     end
     ActiveSupport::IsolatedExecutionState[DEFERRED_AI_JOBS] = previous
-    queue_all(jobs)
+    queue_all(jobs, modified_ids:)
     result
   end
 
-  def self.queue_all(jobs)
-    RuleRun.transaction { jobs.each(&:queue!) } if jobs.any?
+  def self.queue_all(jobs, modified_ids: [])
+    return if jobs.empty?
+
+    RuleRun.transaction do
+      jobs.map(&:rule_run).compact.uniq.each { |rule_run| rule_run.record_modified_ids(modified_ids) }
+      jobs.each(&:queue!)
+    end
   end
 
   protected
     # Helper method to track modified count during enrichment
     # The block should return true if the resource was modified, false otherwise
     # If the block doesn't return a value, we'll check previous_changes as a fallback
-    def count_modified_resources(scope)
+    def count_modified_resources(scope, on_modified: nil)
       modified_count = 0
       scope.each do |resource|
         # Yield the resource and capture the return value if the block returns one
@@ -152,7 +157,10 @@ class Rule::ActionExecutor
           end
         end
 
-        modified_count += 1 if was_modified
+        if was_modified
+          on_modified&.call(resource.id)
+          modified_count += 1
+        end
       end
       modified_count
     end

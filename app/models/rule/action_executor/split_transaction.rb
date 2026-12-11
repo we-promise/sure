@@ -41,7 +41,7 @@ class Rule::ActionExecutor::SplitTransaction < Rule::ActionExecutor
     I18n.t("rules.actions.split.summary", count: config["splits"].size)
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     config = self.class.parse_config(value)
     return 0 unless config
 
@@ -61,7 +61,7 @@ class Rule::ActionExecutor::SplitTransaction < Rule::ActionExecutor
 
     skipped = []
 
-    modified_count = count_modified_resources(scope) do |txn|
+    modified_count = count_modified_resources(scope, on_modified:) do |txn|
       next false unless txn.splittable?
 
       entry = txn.entry

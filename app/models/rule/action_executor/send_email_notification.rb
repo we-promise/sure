@@ -5,7 +5,7 @@ class Rule::ActionExecutor::SendEmailNotification < Rule::ActionExecutor
 
   # rule_run is accepted for interface compatibility but unused: the digest email
   # is fire-and-forget and is not tracked as part of RuleRun accounting.
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     # "Apply all" runs inactive rules too, for their transaction changes. A rule
     # the user has switched off must not email, and its matches stay unrecorded
     # so they are handled when the rule is switched back on.
@@ -30,6 +30,7 @@ class Rule::ActionExecutor::SendEmailNotification < Rule::ActionExecutor
 
     # Synchronous count of newly-notified transactions. The email itself is
     # delivered out-of-band by the job and is not part of RuleRun accounting.
+    new_transaction_ids.each { |id| on_modified&.call(id) }
     new_transaction_ids.size
   end
 end

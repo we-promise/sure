@@ -249,6 +249,33 @@ class RuleRunTest < ActiveSupport::TestCase
     assert_equal 3, rule_run.transactions_modified
   end
 
+  test "overlapping AI batches count distinct changes within each rule run" do
+    ids = Array.new(3) { SecureRandom.uuid }
+    run = create_rule_run(pending_jobs_count: 2)
+    run.ai_handled!(handled: 3, modified_ids: ids.first(2))
+    run.complete_job!
+    run.ai_handled!(handled: 3, modified_ids: ids.last(2))
+    run.complete_job!
+
+    assert_equal 3, run.reload.transactions_modified
+    assert_equal 3, run.job_transactions_modified
+    assert_predicate run, :success?
+
+    other = create_rule_run
+    other.ai_handled!(handled: 3, modified_ids: ids)
+    assert_equal 3, other.reload.transactions_modified
+  end
+
+  test "duplicate transaction ids in one AI batch count once" do
+    run = create_rule_run(pending_jobs_count: 1)
+    id = SecureRandom.uuid
+
+    run.ai_handled!(handled: 2, modified_ids: [ id, id ])
+
+    assert_equal 1, run.reload.transactions_modified
+    assert_equal 1, run.job_transactions_modified
+  end
+
   test "complete_job never records more modified than the run matched" do
     rule_run = create_rule_run(transactions_modified: 19)
 

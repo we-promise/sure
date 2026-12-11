@@ -31,6 +31,14 @@ class Rule::ActionExecutor::SendEmailNotificationTest < ActiveSupport::TestCase
     assert_includes NotificationDelivery.where(rule: @rule).pluck(:transaction_id), @txn1.id
   end
 
+  test "reports the newly notified ids to the block" do
+    reported_ids = []
+    result = action.apply(@scope) { |id| reported_ids << id }
+
+    assert_equal 1, result
+    assert_equal [ @txn1.id ], reported_ids
+  end
+
   test "dedup suppresses repeat sends across runs" do
     action.apply(@scope)
 
