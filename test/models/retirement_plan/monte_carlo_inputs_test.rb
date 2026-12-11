@@ -69,6 +69,22 @@ class RetirementPlan::MonteCarloInputsTest < ActiveSupport::TestCase
     assert_equal 2065, @plan.monte_carlo(as_of: AS_OF).retirement_year, "retiring in the end-age year"
   end
 
+  # With no spending in retirement every path withdraws nothing, so every
+  # path would last and the run would report full success. On the same terms
+  # as #simulation, such a plan has no run until it has spending to fund.
+  test "a plan with no retirement spending has no run in either mode" do
+    %w[traditional fire].each do |mode|
+      @plan.update!(mode: mode)
+      @plan.streams.delete_all
+      plan = RetirementPlan.find(@plan.id)
+      assert_nil plan.monte_carlo(as_of: AS_OF), mode
+      assert_nil plan.monte_carlo_result(as_of: AS_OF), mode
+
+      @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 30_000)
+      assert_not_nil RetirementPlan.find(@plan.id).monte_carlo(as_of: AS_OF), "#{mode}, with spending"
+    end
+  end
+
   # Born 1980 with an end age of 85, the end-age year is 2065. 1,000,000 a
   # year of spending against 400,000 and no income lasts from no year, so the
   # solver finds none; the run still answers, retiring in the end-age year,
