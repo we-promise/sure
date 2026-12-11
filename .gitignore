@@ -64,9 +64,6 @@ compose-dev.yaml
 # Ignore GCP keyfile
 gcp-storage-keyfile.json
 
-# Ignore root-level Android signing keys.
-/*.jks
-
 coverage
 .cursorrules
 .cursor/rules/structure.mdc
