@@ -1652,6 +1652,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   end
 
   create_table "loans", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "balloon_payment", precision: 19, scale: 4
+    t.decimal "contracted_payment", precision: 19, scale: 4
     t.datetime "created_at", null: false
     t.string "day_count_convention", default: "thirty_360", null: false
     t.decimal "down_payment", precision: 19, scale: 4
@@ -1667,6 +1669,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "term_months"
     t.datetime "updated_at", null: false
     t.jsonb "variable_rate_schedule", default: {}, null: false
+    t.check_constraint "balloon_payment IS NULL OR balloon_payment > 0::numeric", name: "chk_loans_balloon_payment_positive"
+    t.check_constraint "contracted_payment IS NULL OR contracted_payment > 0::numeric", name: "chk_loans_contracted_payment_positive"
     t.check_constraint "day_count_convention::text = ANY (ARRAY['thirty_360'::character varying::text, 'actual_365'::character varying::text, 'actual_actual'::character varying::text])", name: "chk_loans_day_count_convention"
     t.check_constraint "down_payment IS NULL OR down_payment >= 0::numeric", name: "chk_loans_down_payment_non_negative"
     t.check_constraint "insurance_rate IS NULL OR insurance_rate >= 0::numeric", name: "chk_loans_insurance_rate_non_negative"
