@@ -22,6 +22,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     Provider::Registry.stubs(:get_provider).with(:realie).returns(nil)
     Provider::Registry.stubs(:get_provider).with(:chimnie).returns(nil)
     Provider::Registry.stubs(:get_provider).with(:terrascoutx).returns(nil)
+    Provider::Registry.stubs(:get_provider).with(:tapline).returns(nil)
     @provider.stubs(:usage).returns(provider_success_response(
       OpenStruct.new(
         used: 10,
@@ -472,6 +473,14 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       patch settings_hosting_url, params: { setting: { terrascoutx_api_key: "terrascoutx-token" } }
 
       assert_equal "terrascoutx-token", Setting.terrascoutx_api_key
+    end
+  end
+
+  test "can update tapline api key when self hosting is enabled" do
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { tapline_api_key: "tapline-token" } }
+
+      assert_equal "tapline-token", Setting.tapline_api_key
     end
   end
 

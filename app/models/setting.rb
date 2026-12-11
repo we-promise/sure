@@ -140,6 +140,7 @@ class Setting < RailsSettings::Base
   field :realie_api_key, type: :string, default: ENV["REALIE_API_KEY"]
   field :chimnie_api_key, type: :string, default: ENV["CHIMNIE_API_KEY"]
   field :terrascoutx_api_key, type: :string, default: ENV["TERRASCOUTX_API_KEY"]
+  field :tapline_api_key, type: :string, default: ENV["TAPLINE_API_KEY"]
 
   # Instance-wide Plaid credentials; provider configuration handles ENV fallback.
   field :plaid_secret, type: :string
@@ -164,6 +165,7 @@ class Setting < RailsSettings::Base
       realie_api_key
       chimnie_api_key
       terrascoutx_api_key
+      tapline_api_key
       openai_access_token
       anthropic_access_token
       jev_api_key

@@ -186,6 +186,14 @@ class Provider::Registry
 
         Provider::Terrascoutx.new(api_key)
       end
+
+      def tapline
+        api_key = ENV["TAPLINE_API_KEY"].presence || Setting.tapline_api_key # pipelock:ignore
+
+        return nil unless api_key.present?
+
+        Provider::Tapline.new(api_key)
+      end
   end
 
   def initialize(concept)
@@ -222,7 +230,7 @@ class Provider::Registry
       when :llm
         %i[openai anthropic]
       when :property_valuations
-        %i[rentcast realie chimnie terrascoutx]
+        %i[rentcast realie chimnie terrascoutx tapline]
       else
         %i[plaid_us plaid_eu github openai anthropic]
       end

@@ -6,6 +6,7 @@ Sure can look up a property's estimated market value when you add it, and refres
 | --- | --- | --- | --- | --- |
 | [RentCast](https://www.rentcast.io/api) | United States | Address | 50 requests/month | `RENTCAST_API_KEY` |
 | [Realie](https://www.realie.ai/) | United States | Address | 25 requests/month | `REALIE_API_KEY` |
+| [Tapline](https://tapline.sh/) | United States (Zillow's Zestimate) | Address | 100 free credits, paid from $49 / month; 3 requests to add a property (with ten years of value history), 2 per refresh | `TAPLINE_API_KEY` |
 | [Chimnie](https://www.chimnie.com/) | United Kingdom (residential) | UPRN | Free valuations by UPRN (1 request/second) | `CHIMNIE_API_KEY` |
 
 Each self-hosted instance needs its own API keys. Enter them under **Settings → Self-Hosting → Property valuation providers**, or set the environment variables on the web and worker services. A key set in the environment overrides the one saved in Settings.
@@ -36,7 +37,7 @@ Chimnie only covers residential properties. Commercial or mixed-use UPRNs, and p
 
 On a property's overview tab, **Refresh valuation** requests a new value straight away. It skips the minimum interval but still counts against the provider's monthly request cap.
 
-Every provider has a monthly request cap enforced by Sure. Raise it with `RENTCAST_MAX_REQUESTS_PER_MONTH`, `REALIE_MAX_REQUESTS_PER_MONTH` or `CHIMNIE_MAX_REQUESTS_PER_MONTH`. Chimnie's cap defaults to 1,000 requests a month because its UPRN valuations are free.
+Every provider has a monthly request cap enforced by Sure. Raise it with `RENTCAST_MAX_REQUESTS_PER_MONTH`, `REALIE_MAX_REQUESTS_PER_MONTH`, `TAPLINE_MAX_REQUESTS_PER_MONTH` or `CHIMNIE_MAX_REQUESTS_PER_MONTH`. Chimnie's cap defaults to 1,000 requests a month because its UPRN valuations are free.
 
 Failed and skipped refreshes are recorded in the debug log under the `provider_sync_error` category.
 

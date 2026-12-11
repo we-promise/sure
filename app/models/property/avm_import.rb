@@ -6,6 +6,15 @@
 class Property::AvmImport
   Error = Class.new(StandardError)
 
+  class HistoryImportError < Error
+    attr_reader :date
+
+    def initialize(message, date:)
+      super(message)
+      @date = date
+    end
+  end
+
   def initialize(family:, owner:, provider_key:, name:, address_attributes:, external_id: nil)
     @family = family
     @owner = owner
@@ -30,6 +39,7 @@ class Property::AvmImport
       postal_code: address_attributes[:postal_code]
     }
     lookup_params[:external_id] = external_id if provider_class.requires_external_id?
+    lookup_params[:include_history] = true if provider_class.provides_valuation_history?
 
     response = provider.fetch_property_valuation(**lookup_params)
     raise Error.new(response.error.message) unless response.success?
@@ -66,19 +76,54 @@ class Property::AvmImport
 
       result = account.set_current_balance(data.valuation)
       raise Error.new(result.error) unless result.success?
-      account.property.name_avm_valuation!
+      valued_on = account.entries.valuations.maximum(:date)
+      account.property.name_avm_valuation!(valued_on)
+      backfill_valuation_history!(account, data.history, before: valued_on)
 
       account.activate!
     end
 
     account.auto_share_with_family! if family.share_all_by_default?
     account
+  # Rescued here, after the transaction has rolled back, so the log entry is kept.
+  rescue HistoryImportError => e
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "error",
+      message: "Valuation history import failed: #{e.message}",
+      source: self.class.name,
+      provider_key: provider_key,
+      family: family,
+      user: owner,
+      metadata: { date: e.date.iso8601, history_points: data.history.to_a.size }
+    )
+    raise Error.new(e.message)
   rescue ActiveRecord::RecordInvalid => e
     raise Error.new(e.record.errors.full_messages.to_sentence.presence || e.message)
   end
 
   private
     attr_reader :family, :owner, :provider_key, :name, :address_attributes, :external_id
+
+    # Past values become dated reconciliations. The full account sync that
+    # set_current_balance schedules runs after commit, so it covers them.
+    # They are tagged as provider history so they never count as the
+    # purchase value (Property#first_valuation_entry).
+    # `before` is the current valuation's date, so a run that crosses
+    # midnight cannot overwrite it with a history point.
+    def backfill_valuation_history!(account, history, before:)
+      reconciliations = Account::ReconciliationManager.new(account)
+
+      history.to_a.each do |date, value|
+        next unless date < before
+
+        result = reconciliations.reconcile_balance(balance: value, date: date)
+        raise HistoryImportError.new(result.error_message, date: date) unless result.success?
+
+        account.property.name_avm_valuation!(date)
+        account.entries.valuations.where(date: date).update_all(source: Property::AVM_HISTORY_SOURCE)
+      end
+    end
 
     def provider_class
       @provider_class ||= Provider::PropertyValuationConcept.provider_class(provider_key) ||

@@ -18,12 +18,14 @@ module Provider::PropertyValuationConcept
 
   # `external_id` is the provider's own identifier for the property (e.g. a
   # UK UPRN). The range and confidence are optional; not every provider
-  # returns them.
+  # returns them. `history` is the property's past values as
+  # `[Date, BigDecimal]` pairs, oldest first, from providers that
+  # `provides_valuation_history?`.
   PropertyValuation = Data.define(
     :valuation, :currency, :property_type, :year_built, :area_value, :area_unit,
-    :external_id, :valuation_low, :valuation_high, :confidence
+    :external_id, :valuation_low, :valuation_high, :confidence, :history
   ) do
-    def initialize(external_id: nil, valuation_low: nil, valuation_high: nil, confidence: nil, **rest)
+    def initialize(external_id: nil, valuation_low: nil, valuation_high: nil, confidence: nil, history: nil, **rest)
       super
     end
   end
@@ -64,6 +66,13 @@ module Provider::PropertyValuationConcept
       false
     end
 
+    # Whether lookups take `include_history: true` and return the
+    # property's past values, so a new account's value chart starts before
+    # the day it was added.
+    def provides_valuation_history?
+      false
+    end
+
     def required_address_fields
       %i[line1 locality region postal_code]
     end
@@ -87,7 +96,8 @@ module Provider::PropertyValuationConcept
   end
 
   # `external_id:` is only passed to providers that `requires_external_id?`,
-  # and `square_footage:` only to providers that `accepts_square_footage?`.
+  # `square_footage:` only to providers that `accepts_square_footage?`, and
+  # `include_history:` only to providers that `provides_valuation_history?`.
   def fetch_property_valuation(line1:, locality: nil, region: nil, postal_code: nil, external_id: nil, square_footage: nil)
     raise NotImplementedError, "Subclasses must implement #fetch_property_valuation"
   end
