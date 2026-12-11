@@ -7,12 +7,32 @@ module ApplicationHelper
     Ai.available?(feature, family: Current.family, user: Current.user)
   end
 
+  # Whether the member's own AI switch is all that stands between them and the feature.
+  def ai_feature_needs_user_switch?(feature)
+    Ai.availability(feature, family: Current.family, user: Current.user).reason == :user_disabled
+  end
+
+  # A stored failure is a router reason or a fixed code, never provider text.
+  # The reason gets the same sentence the guard would have shown.
+  def ai_failure_message(suggestion)
+    reason = suggestion.error.to_s
+    return Ai::Availability.unavailable(:bill_setup, reason).message_for(Current.user) if I18n.exists?("ai.availability.#{reason}.member", :en)
+
+    t("shared.ai_suggestion_failure.generation_failed")
+  end
+
   def product_name
     Rails.configuration.x.product_name
   end
 
   def brand_name
     Rails.configuration.x.brand_name
+  end
+
+  # The instance's own privacy policy or terms URL, or nil when unset. The
+  # /privacy and /terms routes redirect to the same variables.
+  def legal_page_url(page)
+    ENV[{ privacy: "LEGAL_PRIVACY_URL", terms: "LEGAL_TERMS_URL" }.fetch(page)].presence
   end
 
   def styled_form_with(**options, &block)

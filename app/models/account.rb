@@ -8,7 +8,11 @@ class Account < ApplicationRecord
 
   after_destroy_commit :move_account_statements_to_inbox
 
+  # Property checks its cost tag once it belongs to a saved account; a new
+  # one cannot reach the family yet, so the new account checks it.
+  validate :cost_tag_in_family, if: -> { new_record? && property? && accountable&.cost_tag_id.present? }
   validates :name, :balance, :currency, presence: true
+  validates :exclude_from_reports, inclusion: { in: [ true, false ] }
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
 
   belongs_to :family
@@ -24,6 +28,7 @@ class Account < ApplicationRecord
   has_many :trades, through: :entries, source: :entryable, source_type: "Trade"
   has_many :holdings, dependent: :destroy
   has_many :holding_lots
+  has_many :holding_lot_disposals
   has_many :balances, dependent: :destroy
   has_many :recurring_transactions, dependent: :destroy
   has_many :goal_accounts, dependent: :destroy
@@ -71,6 +76,7 @@ class Account < ApplicationRecord
   def reload(*)
     @scheduled_entry_flows = nil
     @current_holdings_total = nil
+    @supported_history = nil
     super
   end
 
@@ -79,6 +85,8 @@ class Account < ApplicationRecord
   end
 
   enum :classification, { asset: "asset", liability: "liability" }, validate: { allow_nil: true }
+  # Which lots a sale consumes: pro rata (the default) or oldest first.
+  enum :cost_basis_method, { average: "average", fifo: "fifo" }, prefix: :cost_basis, validate: true
 
   VISIBLE_STATUSES = %w[draft active].freeze
   HISTORICAL_STATUSES = (VISIBLE_STATUSES + %w[disabled]).freeze
@@ -564,7 +572,8 @@ class Account < ApplicationRecord
       "portfolio" => [ "Investment", "brokerage", "Trade Republic Portfolio" ],
       "cash" => [ "Depository", "checking", "Trade Republic Cash" ],
       # The exchange subtype is the Crypto subtype that supports trades.
-      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ]
+      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ],
+      "pea" => [ "Investment", "pea", "Trade Republic PEA" ]
     }.freeze
 
     def create_from_trade_republic_account(trade_republic_account)
@@ -702,6 +711,11 @@ class Account < ApplicationRecord
 
         attributes
       end
+  end
+
+  # The account's post-sync transfer matching follows the sync's window.
+  def perform_post_sync(sync = nil)
+    syncer.perform_post_sync(sync)
   end
 
   def institution_name
@@ -843,10 +857,14 @@ class Account < ApplicationRecord
   end
 
   def current_holdings
-    if (provider_snapshot_date = latest_provider_holdings_snapshot_date)
-      holdings
-        .where.not(account_provider_id: nil)
-        .where(date: provider_snapshot_date)
+    if holdings.where.not(account_provider_id: nil).exists?
+      closed_provider_ids = account_providers.where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
+        link.id if link.provider.raw_holdings_payload == []
+      end
+
+      eligible_holdings = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ])
+      eligible_holdings
+        .where(date: eligible_holdings.maximum(:date))
         .where.not(qty: 0)
         .order(amount: :desc)
     else
@@ -921,12 +939,12 @@ class Account < ApplicationRecord
 
   # Securities whose calculated position dropped below zero on some day, for
   # example after a sale without its purchase or after deleting a purchase.
-  # The holdings tab shows them instead of hiding the gap.
+  # The account status (Account::HealthStatus) shows them instead of hiding the gap.
   # Linked accounts are left out entirely: their provider's holdings are the
   # truth, so a negative quantity there (reported, or carried back by the
   # reverse calculator) is a short position, not missing data.
   def negative_positions
-    return [] if linked?
+    return [] if linked? || balance_type != :investment
 
     rows = holdings
       .joins(:security)
@@ -969,6 +987,12 @@ class Account < ApplicationRecord
   # they keep showing them.
   def hides_balance_updates_by_default?
     linked? && balance_type != :non_cash
+  end
+
+  # The activity Filter menu offers to show synced balance updates on an
+  # account that hides them by default, once it has any.
+  def offers_balance_updates_filter?
+    hides_balance_updates_by_default? && entries.balance_updates.exists?
   end
 
   def owned_by?(user)
@@ -1103,6 +1127,12 @@ class Account < ApplicationRecord
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")
+    end
+
+    def cost_tag_in_family
+      return if family && accountable.cost_tag_in?(family)
+
+      errors.add(:base, :cost_tag_other_family)
     end
 
     # AASM transition callbacks run after the timestamp is set and before the

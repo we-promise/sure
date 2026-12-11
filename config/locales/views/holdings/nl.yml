@@ -52,9 +52,6 @@ nl:
         other: "%{count} posities"
       return: "Totaal rendement"
       weight: "Gewicht"
-      negative_position: "%{name} (%{ticker}): onder nul sinds %{date}, laagste %{qty}."
-      negative_positions_hint: "Waarschijnlijk ontbreekt een aankoop of overboeking. Voeg die toe of corrigeer de transacties die de positie onder nul brachten."
-      negative_positions_title: "Sommige posities zijn onder nul gekomen"
     missing_price_tooltip:
       description: "Deze belegging heeft ontbrekende waarden en we konden het rendement of de waarde niet berekenen."
       missing_data: "Ontbrekende gegevens"
@@ -95,7 +92,7 @@ nl:
       cost_basis_locked_description: "Uw handmatig ingestelde kostprijs wordt niet gewijzigd door synchronisaties."
       unlock_cost_basis: "Ontgrendelen"
       unlock_confirm_title: "Kostprijs ontgrendelen?"
-      unlock_confirm_body: "Dit maakt het mogelijk dat de kostprijs wordt bijgewerkt door provider syncs of transactieberekeningen."
+      unlock_confirm_body: "Dit maakt het mogelijk dat de kostprijs wordt bijgewerkt door provider syncs of transactieberekeningen. Een kostprijs die u op een eerdere datum voor deze positie heeft ingesteld, wordt ook ontgrendeld."
       shares_label: "Aandelen"
       book_value_label: "Boekwaarde"
       market_value_label: "Marktwaarde"

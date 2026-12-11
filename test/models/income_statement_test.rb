@@ -213,6 +213,47 @@ class IncomeStatementTest < ActiveSupport::TestCase
     IncomeStatement.new(@family).daily_expense_series(period: period, category_ids: [ @food_category.id ])
   end
 
+  test "upgrading skips serialized totals from before the month field was added" do
+    cache = ActiveSupport::Cache::MemoryStore.new(coder: Marshal)
+    Rails.stubs(:cache).returns(cache)
+    statement = IncomeStatement.new(@family)
+    date_range = Period.last_30_days.date_range
+    scope = @family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
+    legacy_key = [
+      "income_statement", "totals_query", "v2", ExchangeRate::CONVERSION_CACHE_VERSION,
+      @family.id, statement.user&.id, statement.send(:included_account_ids_hash),
+      Digest::MD5.hexdigest(scope.to_sql), date_range.begin, date_range.end,
+      *statement.send(:cache_freshness_key)
+    ]
+
+    # Serialize the actual pre-upgrade shape under its original constant name.
+    current_row = IncomeStatement::Totals.const_get(:TotalsRow)
+    begin
+      IncomeStatement::Totals.send(:remove_const, :TotalsRow)
+      legacy_row = IncomeStatement::Totals.const_set(:TotalsRow, Data.define(
+        :parent_category_id, :category_id, :classification, :total,
+        :transactions_count, :is_uncategorized_investment
+      ))
+      cache.write(legacy_key, [ legacy_row.new(
+        parent_category_id: nil, category_id: nil, classification: "expense",
+        total: 999, transactions_count: 1, is_uncategorized_investment: false
+      ) ])
+    ensure
+      IncomeStatement::Totals.send(:remove_const, :TotalsRow)
+      IncomeStatement::Totals.const_set(:TotalsRow, current_row)
+      IncomeStatement::Totals.private_constant :TotalsRow
+    end
+
+    assert_raises(TypeError) { cache.read(legacy_key) }
+
+    2.times do
+      totals = IncomeStatement.new(@family).totals(date_range: date_range)
+      assert_equal Money.new(1000, @family.currency), totals.income_money
+      assert_equal Money.new(900, @family.currency), totals.expense_money
+      assert_equal 4, totals.transactions_count
+    end
+  end
+
   test "calculates totals for transactions" do
     income_statement = IncomeStatement.new(@family)
     totals = income_statement.totals(date_range: Period.last_30_days.date_range)
@@ -230,6 +271,73 @@ class IncomeStatementTest < ActiveSupport::TestCase
     assert_equal expected_total_expense, expense_totals.total
     assert_equal expected_total_expense, expense_totals.category_totals.find { |ct| ct.category.id == @groceries_category.id }.total
     assert_equal expected_total_expense, expense_totals.category_totals.find { |ct| ct.category.id == @food_category.id }.total
+  end
+
+  test "monthly totals exclude scheduled entries until their date arrives" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+
+    travel_to Date.current.beginning_of_month + 14.days do
+      create_transaction(account: @checking_account, amount: 100, date: Date.current)
+      create_transaction(account: @checking_account, amount: 250, date: Date.tomorrow)
+      period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+      month = Date.current.beginning_of_month
+      statement = IncomeStatement.new(@family)
+
+      assert_equal 100, statement.monthly_income_expense_totals(period: period).fetch(month)[:expense]
+      assert_equal statement.expense_totals(period: period).total,
+                   statement.monthly_income_expense_totals(period: period).fetch(month)[:expense]
+    end
+  end
+
+  test "monthly totals refresh when the family currency changes" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+    period = Period.current_month
+    month = Date.current.beginning_of_month
+
+    assert_equal 900, IncomeStatement.new(@family).monthly_income_expense_totals(period: period).fetch(month)[:expense]
+    @family.update!(currency: "EUR")
+    assert_equal 810, IncomeStatement.new(@family).monthly_income_expense_totals(period: period).fetch(month)[:expense]
+  end
+
+  test "monthly totals refresh when an exchange rate changes" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    @family.update!(currency: "EUR")
+    rate = ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+    period = Period.current_month
+    month = Date.current.beginning_of_month
+
+    assert_equal 810, IncomeStatement.new(@family).monthly_income_expense_totals(period: period).fetch(month)[:expense]
+    travel 1.second do
+      rate.update!(rate: 0.8)
+      assert_equal 720, IncomeStatement.new(@family).monthly_income_expense_totals(period: period).fetch(month)[:expense]
+    end
+  end
+
+  test "monthly income/expense totals match per-month period totals" do
+    # Spread entries over two months
+    create_transaction(account: @checking_account, amount: -500, category: @income_category, date: 40.days.ago.to_date)
+    create_transaction(account: @checking_account, amount: 250, category: @groceries_category, date: 40.days.ago.to_date)
+
+    income_statement = IncomeStatement.new(@family)
+    start_date = 60.days.ago.to_date.beginning_of_month
+    period = Period.custom(start_date: start_date, end_date: Date.current)
+
+    monthly = income_statement.monthly_income_expense_totals(period: period)
+
+    month = start_date
+    while month <= Date.current
+      month_end = [ month.end_of_month, Date.current ].min
+      expected_income = income_statement.income_totals(period: Period.custom(start_date: month, end_date: month_end)).total
+      expected_expense = income_statement.expense_totals(period: Period.custom(start_date: month, end_date: month_end)).total
+
+      actual = monthly[month] || { income: 0.to_d, expense: 0.to_d }
+      assert_equal expected_income.to_d, actual[:income].to_d, "income mismatch for #{month}"
+      assert_equal expected_expense.to_d, actual[:expense].to_d, "expense mismatch for #{month}"
+
+      month = month.next_month
+    end
   end
 
   test "orphaned categories still count as root category totals" do
@@ -250,8 +358,8 @@ class IncomeStatementTest < ActiveSupport::TestCase
     expense_period_total = IncomeStatement::PeriodTotal.new("expense", 900, @family.currency, [])
     income_period_total = IncomeStatement::PeriodTotal.new("income", 1000, @family.currency, [])
 
-    income_statement.expects(:build_period_total).with(classification: "expense", period: period).once.returns(expense_period_total)
-    income_statement.expects(:build_period_total).with(classification: "income", period: period).once.returns(income_period_total)
+    income_statement.expects(:build_period_total).with(classification: "expense", period: period, tag_ids: nil).once.returns(expense_period_total)
+    income_statement.expects(:build_period_total).with(classification: "income", period: period, tag_ids: nil).once.returns(income_period_total)
 
     income_statement.net_category_totals(period: period)
     income_statement.expense_totals(period: period)
@@ -267,6 +375,18 @@ class IncomeStatementTest < ActiveSupport::TestCase
 
     assert_equal expected_total_income, income_totals.total
     assert_equal expected_total_income, income_totals.category_totals.find { |ct| ct.category.id == @income_category.id }.total
+  end
+
+  test "a split Sweep In transaction stays out of income" do
+    sweep = create_transaction(account: @checking_account, amount: -500, category: @income_category)
+    sweep.transaction.update!(investment_activity_label: "Sweep In")
+
+    before = IncomeStatement.new(@family).income_totals(period: Period.last_30_days).total
+    sweep.split!([ { name: "Part 1", amount: -300, category_id: @income_category.id }, { name: "Part 2", amount: -200, category_id: @income_category.id } ])
+    after = IncomeStatement.new(@family).income_totals(period: Period.last_30_days).total
+
+    assert_equal 1000, before
+    assert_equal before, after
   end
 
   test "totals_for scopes totals to a period and optional account ids" do
@@ -375,6 +495,96 @@ class IncomeStatementTest < ActiveSupport::TestCase
     income_statement_with_scheduled = IncomeStatement.new(@family)
     assert_equal baseline_median, income_statement_with_scheduled.median_expense(interval: "month")
     assert_equal baseline_avg, income_statement_with_scheduled.avg_expense(interval: "month")
+  end
+
+  test "a kind left out of the median expense is not counted, and the default still counts it" do
+    # The default counts contributions as expense only while the family does.
+    @family.update!(investment_contributions_as_spending: true)
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    create_transaction(account: @checking_account, amount: 1000, category: @groceries_category)
+    create_transaction(account: @checking_account, amount: 2000, kind: "investment_contribution")
+    income_statement = IncomeStatement.new(@family)
+
+    excluded = income_statement.median_expense(interval: "month", excluding_kinds: %w[investment_contribution])
+    default = income_statement.median_expense(interval: "month")
+
+    assert_equal 1000.0, excluded
+    assert_equal 3000.0, default, "the same instance must not reuse the excluded figure"
+  end
+
+  # The test environment's cache is a null store, so without a real one the
+  # cache key is never exercised: two fresh instances would pass even if the
+  # excluded and default figures shared a key.
+  test "the excluded and default medians are cached under different keys" do
+    # The default counts contributions as expense only while the family does.
+    @family.update!(investment_contributions_as_spending: true)
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    create_transaction(account: @checking_account, amount: 1000, category: @groceries_category)
+    create_transaction(account: @checking_account, amount: 2000, kind: "investment_contribution")
+
+    excluded = IncomeStatement.new(@family).median_expense(interval: "month", excluding_kinds: %w[investment_contribution])
+    default = IncomeStatement.new(@family).median_expense(interval: "month")
+
+    assert_equal [ 1000.0, 3000.0 ], [ excluded, default ]
+  end
+
+  # The kind-excluding segment sits beside upstream's freshness segments, not
+  # in place of them: toggling the family setting still reaches the median.
+  test "a cached median follows the family's investing-as-spending setting" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    create_transaction(account: @checking_account, amount: 1000, category: @groceries_category)
+    create_transaction(account: @checking_account, amount: 2000, kind: "investment_contribution")
+    @family.update!(investment_contributions_as_spending: true)
+
+    counted = IncomeStatement.new(@family).median_expense(interval: "month")
+    @family.update!(investment_contributions_as_spending: false)
+    not_counted = IncomeStatement.new(@family.reload).median_expense(interval: "month")
+
+    assert_equal [ 3000.0, 1000.0 ], [ counted, not_counted ]
+  end
+
+  # The category median comes from category_stats, which has no kind filter,
+  # so a request to leave kinds out must fail rather than be ignored.
+  test "a category median refuses to leave kinds out, and still works without them" do
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    create_transaction(account: @checking_account, amount: 1000, category: @groceries_category)
+    income_statement = IncomeStatement.new(@family)
+
+    assert_raises(ArgumentError) do
+      income_statement.median_expense(category: @groceries_category, excluding_kinds: %w[investment_contribution])
+    end
+    assert_equal 1000.0, income_statement.median_expense(category: @groceries_category)
+  end
+
+  test "a period bounds the months the median expense is taken over, and the default still takes them all" do
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    create_transaction(account: @checking_account, amount: 1000, date: Date.new(2026, 2, 10))
+    create_transaction(account: @checking_account, amount: 9000, date: Date.new(2025, 1, 10))
+    create_transaction(account: @checking_account, amount: 9000, date: Date.new(2025, 2, 10))
+    period = Period.custom(start_date: Date.new(2025, 3, 1), end_date: Date.new(2026, 2, 28))
+    income_statement = IncomeStatement.new(@family)
+
+    bounded = income_statement.median_expense(interval: "month", period: period)
+    default = income_statement.median_expense(interval: "month")
+
+    assert_equal 1000.0, bounded
+    assert_equal 9000.0, default, "the same instance must not reuse the bounded figure"
+  end
+
+  test "the bounded and default medians are cached under different keys" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    create_transaction(account: @checking_account, amount: 1000, date: Date.new(2026, 2, 10))
+    create_transaction(account: @checking_account, amount: 9000, date: Date.new(2025, 1, 10))
+    create_transaction(account: @checking_account, amount: 9000, date: Date.new(2025, 2, 10))
+    period = Period.custom(start_date: Date.new(2025, 3, 1), end_date: Date.new(2026, 2, 28))
+
+    bounded = IncomeStatement.new(@family).median_expense(interval: "month", period: period)
+    default = IncomeStatement.new(@family).median_expense(interval: "month")
+
+    assert_equal [ 1000.0, 9000.0 ], [ bounded, default ]
   end
 
   test "calculates median income correctly with known dataset" do

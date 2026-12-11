@@ -92,6 +92,10 @@ cnpg:
     enabled: true  # create a CNPG Cluster custom resource for an in-cluster Postgres
     name: "sure-db"
     instances: 1   # set to 3+ for HA
+    # PostgreSQL image for the Cluster. Empty: the CNPG operator's default (PostgreSQL 18 with the
+    # operator this chart installs). Set it to pin a version, e.g. ghcr.io/cloudnative-pg/postgresql:18.1-system-trixie.
+    # Changing the major version of an existing cluster is a major upgrade: read CNPG's upgrade docs and take a backup first.
+    imageName: ""
     storage:
       size: 10Gi
       storageClassName: ""

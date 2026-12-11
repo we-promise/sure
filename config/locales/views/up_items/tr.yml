@@ -112,6 +112,7 @@ tr:
       setup_description: "%{total} hesaptan %{linked} tanesi bağlandı."
       setup_needed: Hesap kurulumu gerekiyor
       status_never: Hiç eşitlenmedi
+      status: "%{timestamp} önce eşitlendi"
       status_with_summary: "%{timestamp} önce eşitlendi · %{summary}"
       syncing: Eşitleniyor
     update:

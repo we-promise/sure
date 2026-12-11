@@ -5,6 +5,19 @@
     <% has_accounts = accessible_accounts.any? %>
     <% requires_account_message = t(".requires_account") %>
 
+    <% if @failed_documents.any? %>
+      <div class="mb-4">
+        <%= render DS::Alert.new(title: t(".failed_documents_title"), variant: :warning) do %>
+          <p><%= t(".failed_documents_description") %></p>
+          <ul class="list-disc pl-4">
+            <% @failed_documents.each do |document| %>
+              <li><%= document.filename %></li>
+            <% end %>
+          </ul>
+        <% end %>
+      </div>
+    <% end %>
+
     <% if @pending_import.present? && params[:type].nil? %>
       <div class="rounded-xl bg-container-inset p-1 mb-4">
         <ul class="bg-container shadow-border-xs rounded-lg">
@@ -65,7 +78,7 @@
 
             <% if (params[:type].nil? || params[:type] == "SureImport") && !Current.user&.guest? %>
               <li>
-                <%= styled_form_with url: imports_path, scope: :import, multipart: true, class: "w-full", data: { turbo_frame: "_top" } do |form| %>
+                <%= styled_form_with url: imports_path, scope: :import, multipart: true, class: "w-full", data: { turbo_frame: "_top", controller: "auto-submit-form" } do |form| %>
                   <%= form.hidden_field :type, value: "SureImport" %>
                   <label class="flex items-center justify-between p-4 group cursor-pointer w-full">
                     <div class="flex items-center gap-2">
@@ -84,7 +97,7 @@
                       </div>
                     </div>
                     <%= icon("chevron-right") %>
-                    <%= form.file_field :import_file, accept: ".ndjson,.json", class: "hidden", onchange: "this.form.requestSubmit()" %>
+                    <%= form.file_field :import_file, accept: ".ndjson,.json", class: "hidden", data: { auto_submit_form_target: "auto", autosubmit_trigger_event: "change" } %>
                   </label>
                 <% end %>
 
@@ -138,7 +151,7 @@
 
             <% if (params[:type].nil? || params[:type].in?(%w[DocumentImport PdfImport])) && @document_upload_extensions.any? %>
               <li>
-                <%= styled_form_with url: imports_path, scope: :import, multipart: true, class: "w-full", data: { turbo_frame: "_top" } do |form| %>
+                <%= styled_form_with url: imports_path, scope: :import, multipart: true, class: "w-full", data: { turbo_frame: "_top", controller: "auto-submit-form" } do |form| %>
                   <%= form.hidden_field :type, value: "DocumentImport" %>
                   <label class="flex items-center justify-between p-4 group cursor-pointer w-full">
                     <div class="flex items-center gap-2">
@@ -157,8 +170,14 @@
                       </div>
                     </div>
                     <%= icon("chevron-right") %>
-                    <%= form.file_field :import_file, accept: @document_upload_extensions.join(","), class: "hidden", onchange: "this.form.requestSubmit()" %>
+                    <%= form.file_field :import_file, accept: @document_upload_extensions.join(","), class: "hidden", data: { auto_submit_form_target: "auto", autosubmit_trigger_event: "change" } %>
                   </label>
+                  <% if @document_upload_extensions.include?(".pdf") && ai_feature_available?(:extract_pdf) %>
+                    <%# Read as, per upload: chosen before the file, which submits the form. %>
+                    <div class="px-4 pb-3">
+                      <%= form.select :read_as, pdf_read_as_options, { label: t("imports.pdf_import.read_as.label") } %>
+                    </div>
+                  <% end %>
                 <% end %>
 
                 <%= render "shared/ruler" %>

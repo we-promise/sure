@@ -39,12 +39,12 @@ Make sure you are in the directory you just created and run the following comman
 
 ```bash
 # Download the sample compose.yml file from the GitHub repository
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
+curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
 ```
 
 This command will do the following:
 
-1. Fetch the sample docker compose file from our public Github repository
+1. Fetch the sample docker compose file from the latest release, so it matches the `stable` image (the copy on `main` follows development)
 2. Creates a file in your current directory called `compose.yml` with the contents of the example file
 
 At this point, you should have `compose.yml` in your directory. It includes an optional `backup` service; see [Backups, upgrades and rollbacks](#backups-upgrades-and-rollbacks).
@@ -62,8 +62,10 @@ In order to configure the app, you will need to create a file called `.env`, whi
 To do this, you should get our .env.example as a starting point:
 
 ```bash
-curl --fail --location --silent --show-error --output .env https://raw.githubusercontent.com/we-promise/sure/main/.env.example
+[ -e .env ] || (umask 077 && curl --fail --location --silent --show-error --output .env https://raw.githubusercontent.com/we-promise/sure/main/.env.example)
 ```
+
+The command does nothing if `.env` already exists, and creates it readable only by you. An existing `.env` keeps its permissions; run `chmod 600 .env` to restrict it. Upgrading an install that is already running? Don't download `.env.example`; see [Upgrading an install that is already running](#upgrading-an-install-that-is-already-running-keep-your-secret_key_base).
 
 Optional linked-account balance anchoring is documented separately; see [Linked-account balance anchoring](balance-anchors.md) before enabling `BALANCE_REUSE_EXPLAINED_ANCHOR`.
 
@@ -98,6 +100,43 @@ POSTGRES_PASSWORD="replacemewithyourdesireddatabasepassword"
 
 To encrypt sensitive data such as bank credentials with your own keys, set them now, before the first start; see [Encrypting sensitive data](#encrypting-sensitive-data).
 
+#### Restricting who can reach your instance
+
+These optional variables tighten things once your instance is reachable from
+the internet. All are unset by default, and leaving them unset keeps the app
+answering to any `Host`. Cross-origin browser requests are refused unless an
+origin is listed.
+
+| Variable | Purpose |
+|---|---|
+| `ALLOWED_ORIGINS` | Comma-separated list of browser origins allowed to call the app cross-origin, including the scheme, for example `https://app.example.com,https://staging.example.com`. Without it the app answers cross-origin requests the way any site does by default: it does not. Native mobile clients are unaffected, since they send no `Origin` header. |
+| `APP_DOMAIN` | The single host your instance is served on. Used as the fallback for `ALLOWED_ORIGINS`, and added to the `Host` allow-list once `ALLOWED_HOSTS` is set. On its own it does not turn the `Host` check on. |
+| `ALLOWED_HOSTS` | Comma-separated hostnames the app answers to. Setting it turns the `Host` check on, with `APP_DOMAIN` added to the list. One host per entry: a leading dot is refused rather than read as a wildcard, and IPv6 goes in brackets, `[::1]`. |
+
+Prefer `ALLOWED_ORIGINS` when a reverse proxy terminates TLS for you. The
+`APP_DOMAIN` fallback has to guess the scheme from `RAILS_FORCE_SSL` and
+`RAILS_ASSUME_SSL`, so with both off, a common setting behind Traefik, NGINX or
+a Cloudflare Tunnel, it builds an `http://` origin while the browser sends
+`https://` and the request is refused.
+
+Setting `ALLOWED_HOSTS` turns on DNS-rebinding protection: any request whose
+`Host` header is neither in `ALLOWED_HOSTS` nor `APP_DOMAIN` is refused with a
+403. List every name you reach the app by, such as a LAN address, a Tailscale
+name or `localhost`, or those requests stop working. The `/up` health endpoint
+is always exempt, so container probes keep passing. With
+`compose.example.ai.yml`, Pipelock forwards MCP requests to the app with the
+`Host` header `web:3000`, so add `web` to `ALLOWED_HOSTS` or every MCP call
+through it is refused.
+
+Without `ALLOWED_HOSTS`, the app answers to any `Host`, whether or not
+`APP_DOMAIN` is set, and logs a `[SECURITY]` warning when the web server
+starts.
+
+Like the SMTP settings below, these reach the app only when `compose.yml` lists
+them in the `x-rails-env` anchor, for example `ALLOWED_HOSTS: ${ALLOWED_HOSTS}`.
+Setting them in `.env` alone does nothing; see **Passing the settings to the
+containers** under [Sending email (SMTP)](#sending-email-smtp).
+
 #### Using HTTPS
 
 Assuming you want to access your instance from the internet, you should have secured your URL address with an SSL certificate.  
@@ -114,6 +153,8 @@ and change it to `true`
 RAILS_ASSUME_SSL: "true"
 ```
 
+If you only need HTTPS inside your own [Tailscale](https://tailscale.com) network, see [Reaching Sure over HTTPS with Tailscale](tailscale.md) instead; that setup keeps `RAILS_ASSUME_SSL` at `"false"`.
+
 #### Sending email (SMTP)
 
 Sure sends email through an SMTP server that you provide. Email is sent by the background worker (the `worker` service), not by `web`, so the worker must have these settings.
@@ -126,7 +167,7 @@ On a self-hosted instance, Sure sends these emails:
 - The follow-up email after a PDF import is processed.
 - A daily summary to every super admin after the demo family is refreshed, but only when **Enable daily demo family refresh** is on under Settings > Self-Hosting and a demo family has been selected for it. It is off by default.
 
-Invitations are never emailed on a self-hosted instance, even with SMTP set up. After you add a member, copy the invitation link from Settings > Profile Info and send it to them yourself.
+Invitations are emailed only when SMTP is fully set up: `SMTP_ADDRESS` and `APP_DOMAIN` are set, `EMAIL_SENDER` is not the default `sender@sure.local`, `SMTP_PORT` (if set) is a valid port, and `SMTP_USERNAME` and `SMTP_PASSWORD` are both set or both left out. **System health** (`/admin/system_health`) shows "SMTP settings are present." when they are. Otherwise no invitation email is sent: after you add a member, copy the invitation link from Settings > Profile Info and send it to them yourself.
 
 | Variable | What it does | Default when not set |
 |----------|--------------|----------------------|
@@ -138,7 +179,7 @@ Invitations are never emailed on a self-hosted instance, even with SMTP set up. 
 | `SMTP_TLS_SKIP_VERIFY` | `true` turns off verification of the SMTP server's certificate. | Off (the certificate is verified) |
 | `SSL_CA_FILE` | Path inside the container to a CA certificate (PEM) for verifying a server with a self-signed or internal certificate. The file must be mounted into the containers; see **Using a custom CA certificate** below. | None |
 | `EMAIL_SENDER` | Address that emails are sent from, for example `sure@example.com`. | `sender@sure.local` |
-| `APP_DOMAIN` | Host name your instance is reached at, for example `sure.example.com`. Used to build links in emails. | None |
+| `APP_DOMAIN` | Host name your instance is reached at, for example `sure.example.com`. Used to build links in emails. It does not restrict which `Host` the app answers to unless `ALLOWED_HOSTS` is also set; see [Restricting who can reach your instance](#restricting-who-can-reach-your-instance). | None |
 
 A few things to watch:
 
@@ -229,6 +270,26 @@ WEBAUTHN_ALLOWED_ORIGINS="https://sure.example.com"
 ```
 
 `WEBAUTHN_RP_ID` should usually be your registrable domain, not a full URL. See [WebAuthn MFA Configuration](webauthn.md) before changing hostnames or reverse proxy settings for an instance with registered passkeys.
+
+#### Privacy policy and terms links (optional)
+
+To link your own privacy policy and terms of service from the login, signup and onboarding pages, set their full URLs in your `.env` file:
+
+```txt
+LEGAL_PRIVACY_URL="https://example.com/privacy"
+LEGAL_TERMS_URL="https://example.com/terms"
+```
+
+`compose.example.yml` passes both to the app through its `x-rails-env` anchor. If your `compose.yml` was copied before they were added, add them there yourself:
+
+```yaml
+x-rails-env: &rails_env
+  # ...existing keys...
+  LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
+  LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
+```
+
+`/privacy` and `/terms` then redirect to these URLs. Each footer link appears only when its URL is set, so an instance without them shows neither link. Restart the app after changing them; the redirects are read at boot.
 
 #### Binding to IPv6 (optional)
 
@@ -329,9 +390,12 @@ Sure ships with a separate compose file for AI-related features: `compose.exampl
 
 ```bash
 # Download both compose files
-curl --fail --location --silent --show-error --output compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
-curl --fail --location --silent --show-error --output compose.ai.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.ai.yml
-curl --fail --location --silent --show-error --output pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
+curl --fail --location --silent --show-error --output compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
+curl --fail --location --silent --show-error --output compose.ai.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.ai.yml
+curl --fail --location --silent --show-error --output pipelock.example.yaml https://github.com/we-promise/sure/releases/latest/download/pipelock.example.yaml
+
+# Set SECRET_KEY_BASE in .env first, as in Step 3 above. Existing install: keep the key
+# it runs with (see "Upgrading an install that is already running" below)
 
 # Run with Pipelock (no local LLM)
 docker compose -f compose.ai.yml up -d
@@ -460,6 +524,9 @@ We recommend using one of the following images, but you can pin your app to what
 - `ghcr.io/we-promise/sure:latest` (latest `alpha`)
 - `ghcr.io/we-promise/sure:stable` (latest release)
 
+Release candidates require an explicit version tag such as `2026.11.30-rc.1`;
+they do not update either `latest` or `stable`.
+
 By default, your app _will NOT_ automatically update. Take a backup first (see below), then run:
 
 ```bash
@@ -471,11 +538,29 @@ docker compose up -d # Restart on the new version; database migrations run autom
 
 ### Upgrading an install that is already running: keep your `SECRET_KEY_BASE`
 
-Older example compose files shipped a built-in `SECRET_KEY_BASE` default. Current ones don't, so after refreshing `compose.yml` from the example, `docker compose up` stops with "Set SECRET_KEY_BASE in your .env file". **Do not generate a new value for an existing install.** Put the value your install already runs with into `.env` first (if you never set one, it is the `SECRET_KEY_BASE` default in your previous `compose.yml`).
+Older example compose files shipped a built-in `SECRET_KEY_BASE` default. Current ones don't, so after refreshing `compose.yml` from the example, `docker compose up` stops with "Set SECRET_KEY_BASE in your .env file". **Do not generate a new value for an existing install.** Put the value your install already runs with into `.env` first (if you never set one, it is the old built-in default shown below).
+
+To check which value that is, see [Find the values in use](encryption.md#before-you-start-find-the-values-in-use). It also works after you have downloaded the new `compose.yml`, as long as the old `web` container still exists, so don't run `docker compose down` before you have the value.
+
+These values are public, so treat an install that runs on one of them as compromised:
+
+- the old built-in default of the example compose files:
+
+  ```txt
+  SECRET_KEY_BASE="a7523c3d0ae56415046ad8abae168d71074a79534a7062258f8d1d51ac2f76d3c3bc86d86b6b0b307df30d9a6a90a2066a3fa9e67c5e6f374dbd7dd4e0778e13"
+  ```
+
+- `secret-value`, set by earlier copies of `.env.example`
+- the literal text `$(openssl rand -hex 64)`, if you pasted that line from an earlier version of the [Hetzner guide](hetzner.md) into `.env` (Compose does not run it)
+- a placeholder left unchanged from a hosting guide, such as `replacemewiththegeneratedstringfromthepriorstep`
+
+If yours is one of them, still put exactly that value into `.env` for now, because your data may be encrypted with keys derived from it. Then move off it as described below. The compose files accept any non-empty value, so a successful start does not mean your key is private.
+
+Don't download `.env.example` onto an existing install: its `POSTGRES_USER` and `POSTGRES_PASSWORD` (`postgres`) differ from the compose defaults (`sure_user` and `sure_password`) your database was created with. If the install has no `.env` yet, create an empty one with `(umask 077 && touch .env)`.
 
 Why: unless `ACTIVE_RECORD_ENCRYPTION_*` are set explicitly, your encryption keys are derived from `SECRET_KEY_BASE`. Changing it makes everything already encrypted under the old keys (provider tokens, API keys in settings, user emails and other encrypted fields) impossible to decrypt, which breaks logins and syncs. It also signs everyone out.
 
-If the value you have been running with is that old public default, the app logs a `[SECURITY]` warning at boot.
+Releases that recognize your public value log a `[SECURITY]` warning at boot. Older releases miss some or all of these values, so don't read a missing warning as proof that your key is private.
 
 If your `.env` already sets `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY` and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT`, your data is encrypted with those keys, not with keys derived from `SECRET_KEY_BASE`. Keep them unchanged and skip steps 1 and 2: change `SECRET_KEY_BASE` and re-encrypt the settings as described below. To rotate explicit keys as well, follow [Encryption key rotation](encryption.md), which keeps the replaced keys readable as a `previous` scheme.
 
@@ -586,7 +671,16 @@ Each backup is a folder under `backups/<version>/<date>-<manual|scheduled>/` wit
 | `restore.sh` | Restores the backup into a new folder (see below) |
 | `SHA256SUMS` | Checksums, verified before every restore |
 
-`db.dump` is written with the PostgreSQL tools in the Sure image (version 17), which older tools can't read. Restore it with `sure-backup` (`restore`, `recover` or `restore.sh`), not with `pg_restore` from the `db` container.
+`db.dump` is written with the PostgreSQL tools in the Sure image (version 18), which older tools can't read. Restore it with `sure-backup` (`restore`, `recover` or `restore.sh`), not with `pg_restore` from the `db` container.
+
+Backups carry across PostgreSQL versions:
+
+| Backup taken on | Restores into |
+|---|---|
+| PostgreSQL 16 (any Sure version) | PostgreSQL 16 and 18 |
+| PostgreSQL 18 | PostgreSQL 18. Into 16 it usually works, but PostgreSQL does not guarantee moving data to an older version |
+
+A restore loads into a scratch database first and replaces the live one only when the load succeeds, so if the database fails to load, your database is left as it was. Uploaded files are restored after the database has been replaced; if that step fails (for example, the disk is full), run the restore again once the problem is fixed.
 
 Uploaded files are backed up from the `app-storage` volume. If you store them in S3, Cloudflare R2, Google Cloud Storage or another bucket (`ACTIVE_STORAGE_SERVICE`), they are not in the backup; use your provider's versioning or replication for those.
 
@@ -622,7 +716,7 @@ docker compose run --rm backup restore 0.7.4/2026-10-01_080524-manual   # or "la
 docker compose up -d
 ```
 
-`restore` replaces the database and all uploaded files. It refuses while other clients are connected to the database, and asks you to type `restore` to confirm (pass `--yes` to skip in scripts).
+`restore` replaces the database and all uploaded files (`--database-only` leaves the files alone). It refuses while other clients are connected to the database, and asks you to type `restore` to confirm (pass `--yes` to skip in scripts).
 
 ### Restore into a new folder or onto a new machine
 
@@ -679,6 +773,108 @@ Off-site backups now go to `<BACKUP_DESTINATION>/<INSTANCE_ID>/<version>/<date>-
 
 If you download the new `bin/db-backup.sh` without updating the compose file, the backup service stops with an error that points here.
 
+## PostgreSQL major version upgrades
+
+`compose.example.yml` runs PostgreSQL 18. Earlier versions of it ran PostgreSQL 16, and PostgreSQL 18 cannot read a PostgreSQL 16 data directory. Nothing changes for you until you change the `db` service in your own `compose.yml`:
+
+- **Keep running PostgreSQL 16:** leave your `db` service as it is. Updating Sure (`docker compose pull`) does not touch it, and backups keep working: the Sure image's PostgreSQL tools back up and restore older servers too.
+- **Move to PostgreSQL 18:** change the `db` service as below, then run the upgrade command.
+
+Before you change it:
+
+- **Update Sure first, still on PostgreSQL 16.** The upgrade needs a Sure release whose image ships the PostgreSQL 18 tools: `docker compose run --rm --no-deps --entrypoint pg_dump web --version` should print 18 or newer. Set `SURE_IMAGE_TAG` to that release (or `docker compose pull` if you follow `stable`) and run `docker compose up -d` once with your PostgreSQL 16 setup, so Sure migrates the database and records its version. Coming from 0.7.5 or older this step is required; the command stops and tells you if it was skipped.
+- **Check the free disk space.** The upgrade keeps the old data until you remove it, writes a backup, and restores a second copy, so it needs about 1.2 times the database's size free in the volume, plus room for the backup (about half the database plus your uploaded files) in `backups/` (or `BACKUP_DIR`). It checks this before it stops Sure.
+
+The image, the volume mount and the `depends_on` of the `db` service change, and the `db-version-check` service is new. Copy them from [`compose.example.yml` on `main`](https://github.com/we-promise/sure/blob/main/compose.example.yml). The copy attached to a release only has them once that release ships PostgreSQL 18. The image is set once, near the top, and used by both services:
+
+```yaml
+x-db-image: &db_image postgres:18               # was postgres:16
+
+  db:
+    image: *db_image
+    depends_on:                                 # new: the guard runs first
+      db-version-check:
+        condition: service_completed_successfully
+    volumes:
+      - postgres-data:/var/lib/postgresql       # was /var/lib/postgresql/data
+```
+
+`db-version-check` runs before the database, from the same image, and checks that the data in the volume belongs to that PostgreSQL version. If you start Sure at this point, it stops with a message rather than letting PostgreSQL 18 start on (or beside) the old data. Your data is untouched. Run the upgrade from the folder with your `compose.yml`:
+
+```bash
+curl --fail --location --silent --show-error --output sure-backup https://raw.githubusercontent.com/we-promise/sure/main/bin/sure-backup
+sh sure-backup upgrade-postgres
+```
+
+It asks you to confirm that this PostgreSQL server is used only for Sure, then:
+
+1. stops Sure and takes a full backup (kept under `backups/`, marked `pre-upgrade`, never pruned);
+2. sets the PostgreSQL 16 data aside inside the same volume, in a `pg16-old` folder; nothing is deleted;
+3. starts PostgreSQL 18, restores the backup into it and starts Sure.
+
+If it fails or is interrupted before step 2, your data is unchanged but Sure stays stopped: fix the problem and run the command again, or set the image and mount back to PostgreSQL 16 and run `docker compose up -d`. If it fails during step 2 or 3, it prints the commands that put the old data back. Until then `db-version-check` keeps the database from starting, and running `upgrade-postgres` again prints those commands instead of upgrading.
+
+If the restore succeeds but Sure itself does not start, the upgrade is complete: the database is on PostgreSQL 18 and running the command again does nothing. It prints the startup error; fix that and run `docker compose up -d`, or go back as described [below](#going-back-to-postgresql-16).
+
+The command supports the setup from `compose.example.yml`:
+
+- services named `db` and `web`, with the app connecting to `db` (`DB_HOST=db`);
+- a `postgres` or `pgvector/pgvector` image;
+- a database server used only for Sure;
+- data where those images keep it: at the root of the volume, in `data/` under it, or in `<version>/docker`.
+
+For anything else it stops before Sure is stopped and says why; use [Upgrading by hand](#upgrading-by-hand) then.
+
+Only Sure's database is carried over. If the server holds other databases, the command refuses and changes nothing; move those yourself (for example with `pg_dumpall` while still on the old version) or give Sure its own database server. That check is a backstop, not a guarantee: it cannot see everything someone may have added to a server. `--yes` skips the confirmation for scripts, `--old-image` names the image that ran the old version if it can't be worked out (it handles `postgres` and `pgvector/pgvector` images), and `--skip-space-check` skips the disk space check when you know the upgrade fits.
+
+If the Sure image doesn't ship the PostgreSQL 18 tools, or this release hasn't run on your database yet, the command says so before it stops anything.
+
+Once you are happy with the result, free the space:
+
+```bash
+docker run --rm -v <volume>:/v alpine rm -rf /v/pg16-old   # the command prints the volume name; or see: docker volume ls
+```
+
+### Going back to PostgreSQL 16
+
+While `pg16-old` is still there, you can put the old database back. Anything written since the upgrade is not in it; for that, restore a backup afterwards (see the table under [What a backup contains](#what-a-backup-contains)).
+
+```bash
+docker compose stop
+docker run --rm -v <volume>:/v alpine sh -c 'rm -rf /v/18 && mv /v/pg16-old/* /v/pg16-old/.[!.]* /v/ 2>/dev/null; rmdir /v/pg16-old'
+# In compose.yml set x-db-image back to postgres:16 AND the db mount back to /var/lib/postgresql/data
+docker compose up -d
+```
+
+This is for the usual case, where the old data was at the root of the volume. If yours was in `data/` or `16/docker`, move `pg16-old` back to that path instead.
+
+> [!WARNING]
+> Change the image and the mount together. PostgreSQL 16 with the new mount, or PostgreSQL 18 with the old one, finds no database where it looks and starts an empty one.
+
+### Upgrading by hand
+
+`upgrade-postgres` is a backup and restore. To do the same by hand, or to carry other databases and roles as well, dump everything while still on the old image and mount, switch the `db` service, start with a fresh volume and load the dump:
+
+```bash
+# Still on PostgreSQL 16. The file holds your data, so only you can read it, and it only
+# appears once the dump has succeeded.
+(umask 077 && rm -f all-databases.sql all-databases.sql.partial && docker compose exec -T db pg_dumpall -U <POSTGRES_USER> > all-databases.sql.partial && mv all-databases.sql.partial all-databases.sql)
+```
+
+Continue only if that succeeded and `all-databases.sql` exists:
+
+```bash
+docker compose down
+# Change the db image and mount in compose.yml, and move the old data aside as upgrade-postgres does, or use a new volume.
+docker compose up -d db
+docker compose exec -T db psql -U <POSTGRES_USER> -d postgres < all-databases.sql
+docker compose up -d
+```
+
+The restore reports that your role and database already exist; that is expected. Keep the old volume until you have checked the result.
+
+The Helm chart is not affected: there the PostgreSQL version comes from the CloudNativePG operator.
+
 ## Encrypting sensitive data
 
 Sure encrypts sensitive fields in the database, such as bank and provider credentials, MFA secrets, email addresses and names. A self-hosted instance takes the keys from one of two places:
@@ -689,7 +885,7 @@ Sure encrypts sensitive fields in the database, such as bank and provider creden
 > [!WARNING]
 > Encrypted data can only be read with the keys it was encrypted with. On an instance with data, don't change the three keys or `SECRET_KEY_BASE` except as described below, and keep `config/.env` (which backups include) private.
 
-Your own keys are recommended, because they don't depend on `SECRET_KEY_BASE`. If the boot log warns that `SECRET_KEY_BASE` is a value from an example compose file, the derived keys are public; see [Encryption key rotation](encryption.md).
+Your own keys are recommended, because they don't depend on `SECRET_KEY_BASE`. If the boot log warns that `SECRET_KEY_BASE` is a publicly known value, the derived keys are public; see [Encryption key rotation](encryption.md).
 
 ### Generate the keys
 

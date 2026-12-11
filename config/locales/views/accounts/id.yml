@@ -4,6 +4,7 @@ id:
     entries:
       destroy:
         success: "Entri berhasil dihapus."
+        part_transferred: "Sebagian dari transaksi yang dibagi ini tertaut sebagai transfer. Hapus transfer tersebut sebelum Anda menghapus transaksi."
   accounts:
     not_authorized: "Anda tidak memiliki izin untuk mengelola rekening ini"
     account:
@@ -53,6 +54,16 @@ id:
       exclude_from_reports: Kecualikan dari semua laporan
       enable_category_matcher_label: Aktifkan pencocok kategori
       enable_category_matcher_hint: Saat diaktifkan, kategori yang disarankan penyedia akan diterapkan pada transaksi yang diimpor. Nonaktifkan untuk membiarkan transaksi baru tanpa kategori.
+      institution_domain_hint: "Digunakan untuk menemukan ikon institusi."
+      institution_domain_missing_logo_key_hint: "Digunakan untuk menemukan ikon institusi. Logo Brandfetch tidak tersedia karena tidak ada ID klien Brandfetch yang dikonfigurasi."
+      institution_domain_settings_link: "Tambahkan di pengaturan Self-Hosting"
+      logo_label: "Ikon"
+      logo_hint: "Atau unggah gambar PNG, JPEG, GIF, WebP, atau ICO Anda sendiri hingga 1 MB. Ini menggantikan logo Brandfetch."
+      cost_basis_method_label: "Metode dasar biaya"
+      cost_basis_method_hint: "Cara penjualan dicocokkan dengan saham asalnya. Mengubahnya akan menghitung ulang keuntungan terealisasi sebelumnya dan biaya rata-rata kepemilikan Anda. Penjualan saham yang biayanya tidak diketahui menampilkan keuntungannya sebagai tidak diketahui."
+      cost_basis_methods:
+        average: "Biaya rata-rata"
+        fifo: "Masuk pertama, keluar pertama (FIFO)"
     index:
       accounts: Rekening
       financekit_accounts:
@@ -81,6 +92,17 @@ id:
         manual_entry: Masukkan saldo rekening
         title: Bagaimana Anda ingin menambahkannya?
       title: Apa yang ingin Anda tambahkan?
+    health_status:
+      negative_positions:
+        detail: "%{name} (%{ticker}): di bawah nol sejak %{date}, terendah %{qty}"
+        hint: Kemungkinan ada pembelian atau transfer yang belum dicatat. Tambahkan, atau perbaiki transaksi yang membuat posisi di bawah nol.
+        link: "Tinjau kepemilikan"
+        message: Beberapa posisi berada di bawah nol
+      sync_failed:
+        message: "Sinkronisasi terakhir gagal"
+      sync_hint: "Angka di sini mungkin sudah usang. Sinkronkan lagi untuk memperbaruinya."
+      sync_stale:
+        message: "Sinkronisasi terakhir tidak selesai"
     show:
       limited_fx_history_warning: "Riwayat kurs valas hanya tersedia mulai %{date} dan seterusnya. Transaksi sebelum tanggal ini menggunakan konversi mata uang perkiraan — hal ini dapat terjadi ketika penyedia valas hanya menyediakan rentang data historis yang terbatas."
       tabs:
@@ -89,6 +111,7 @@ id:
         overview: Ringkasan
         schedule: Jadwal
         statements: Rekening koran
+        extra_repayments: "Pembayaran ekstra"
       activity:
         amount: Jumlah
         balance: Saldo
@@ -126,8 +149,16 @@ id:
         statements: Rekening koran
         exclude_from_reports: Kecualikan dari semua laporan
         include_in_reports: Sertakan dalam laporan
+        reconcile_all:
+          cleared: "Tandai semua sebagai terkonfirmasi"
+          confirm_accept: "Tandai semua sebagai %{status}"
+          confirm_body: "Ini mengubah status rekonsiliasi setiap transaksi di rekening ini. Laporan yang diunggah tetap sama."
+          confirm_title: "Tandai setiap transaksi sebagai %{status}?"
+          reconciled: "Tandai semua sebagai terekonsiliasi"
+          unreconciled: "Tandai semua sebagai belum direkonsiliasi"
     update:
       success: "Rekening %{type} berhasil diperbarui"
+      logo_not_applied: "Rekening telah disimpan, tetapi ikon yang dipilih tidak dapat diunduh. Coba lagi atau unggah milik Anda sendiri."
     sidebar:
       missing_data: Data historis belum lengkap
       missing_data_description: "%{product} menggunakan penyedia pihak ketiga untuk mengambil kurs valas historis, harga sekuritas, dan lainnya. Data ini diperlukan untuk menghitung saldo rekening historis secara akurat."
@@ -206,6 +237,50 @@ id:
       description: "Pilih penyedia yang ingin Anda gunakan untuk menghubungkan %{account_name}"
       already_linked: "Rekening sudah terhubung ke penyedia"
       no_providers: "Belum ada penyedia yang dikonfigurasi saat ini"
+    reconciliation_indicator:
+      matched: "Semua transaksi terekonsiliasi"
+      needs_attention: "Transaksi perlu rekonsiliasi"
+    reconcile_all:
+      success:
+        one: "%{count} transaksi ditandai sebagai %{status}."
+        other: "%{count} transaksi ditandai sebagai %{status}."
+      invalid_status: "Pilih status rekonsiliasi yang valid."
+      not_manual_account: "Rekonsiliasi massal hanya tersedia untuk rekening yang dimasukkan secara manual."
+    scheduled_balance_tooltip:
+      description: "Saldo Anda setelah semua transaksi terjadwal dibukukan"
+      current: "Saldo saat ini"
+      scheduled: "Terjadwal"
+      projected: "Proyeksi saldo"
+    logo_caption:
+      appstore: "Dari App Store"
+      brandfetch: "Dari Brandfetch"
+      duckduckgo: "Dari DuckDuckGo"
+      google: "Dari Google"
+      googleplay: "Dari Google Play"
+      none: "Belum ada ikon"
+      rustore: "Dari RuStore"
+      uploaded: "Diunggah oleh Anda"
+      yandex: "Dari Yandex"
+    logo_field:
+      current: "saat ini"
+      domain_needed: "Masukkan domain institusi, seperti tbank.ru, untuk memilih ikon."
+      empty: "Tidak ada ikon ditemukan untuk domain ini. Unggah ikon Anda sendiri di bawah ini."
+      pick: "Pilih ikon"
+      pending: "Diterapkan saat Anda menyimpan"
+      remove: "Hapus"
+      removal: "Dihapus saat Anda menyimpan; ikon otomatis akan kembali"
+      searching: "Mencari…"
+    logo_options:
+      size: "%{size} px"
+      sources:
+        appstore: "App Store"
+        brandfetch: "Brandfetch"
+        duckduckgo: "DuckDuckGo"
+        google: "Google"
+        googleplay: "Google Play"
+        rustore: "RuStore"
+        yandex: "Yandex"
+      stored: "Ikon tersimpan"
 
   email_confirmations:
     new:

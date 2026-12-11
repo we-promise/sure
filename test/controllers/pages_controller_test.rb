@@ -2,6 +2,7 @@ require "test_helper"
 
 class PagesControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
+  include SqlQueryCapture
 
   setup do
     sign_in @user = users(:family_admin)
@@ -12,6 +13,33 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   test "dashboard" do
     get root_path
     assert_response :ok
+  end
+
+  test "dashboard lists a top holding with no exchange rate without a value" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    Holding.create!(account: account, security: Security.create!(ticker: "JPL", name: "Tokyo Listed"), date: Date.current, qty: 5, price: 150_000, amount: 750_000, currency: "JPY")
+
+    get root_path
+    assert_response :ok
+
+    row = css_select("tr").find { |tr| tr.text.include?("JPL") }
+    assert row, "the holding is listed"
+    weight_cell, value_cell = css_select(row, "td.text-right").first(2)
+    assert_equal I18n.t("shared.holding_value.unavailable"), weight_cell.text.squish
+    # The value cell also carries the return as a phone-only line.
+    value = value_cell.dup.tap { |td| td.css("p").each(&:remove) }.text.squish
+    assert_equal "#{I18n.t("shared.holding_value.unavailable")} #{I18n.t("shared.holding_value.no_exchange_rate")}", value
+  end
+
+  test "dashboard notes the positions a top holding's value leaves out" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)
+    Holding.create!(account: account, security: securities(:aapl), date: Date.current, qty: 5, price: 150_000, amount: 750_000, currency: "JPY")
+
+    get root_path
+
+    assert_select "tr [data-holding-value-note]", text: I18n.t("shared.holding_value.unvalued_positions", count: 1)
   end
 
   test "dashboard renders the net worth chart as drag-selectable, opting it out of card drag-and-drop" do
@@ -81,6 +109,40 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
         assert_empty link.text.strip
       end
     end
+  end
+
+  test "dashboard investment summary shows the top holdings region only when there are holdings" do
+    get root_path
+    assert_select "#investment-summary [role='region'][aria-label='Top holdings']", count: 1
+    assert_select "#investment-summary [aria-label='Top holdings'] tbody tr" do |rows|
+      rows.each { |row| assert_select row, "th[scope='row']", count: 1 }
+    end
+
+    Holding.where(account: accounts(:investment)).delete_all
+    get root_path
+
+    assert_response :ok
+    assert_select "#investment-summary"
+    assert_select "#investment-summary [aria-label='Top holdings']", count: 0
+  end
+
+  test "the phone-only weight and return lines are labelled, with a dash when there is no return" do
+    Holding.create!(
+      account: accounts(:investment), security: Security.create!(ticker: "NOCB", name: "No cost basis"),
+      date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD"
+    )
+
+    get root_path
+
+    assert_select "#investment-summary [aria-label='Top holdings'] tbody tr" do |rows|
+      rows.each do |row|
+        assert_select row, "th span.sr-only", text: I18n.t("pages.dashboard.investment_summary.weight"), count: 1
+        assert_select row, "td p span.sr-only", text: I18n.t("pages.dashboard.investment_summary.return"), count: 1
+      end
+    end
+    no_trend = css_select("#investment-summary [aria-label='Top holdings'] tbody tr").find { |row| row.text.include?("NOCB") }
+    assert no_trend, "the holding without a cost basis is not among the top holdings"
+    assert_equal "-", no_trend.css("td p span:not(.sr-only)").text.strip
   end
 
   test "dashboard leaves hidden sections out" do
@@ -300,12 +362,12 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     )
 
     income_statement.expects(:build_period_total)
-      .with(classification: "expense", period: kind_of(Period))
+      .with(classification: "expense", period: kind_of(Period), tag_ids: nil)
       .once
       .returns(fake_expense_period_total)
 
     income_statement.expects(:build_period_total)
-      .with(classification: "income", period: kind_of(Period))
+      .with(classification: "income", period: kind_of(Period), tag_ids: nil)
       .once
       .returns(fake_income_period_total)
 
@@ -470,6 +532,18 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_includes sankey_data.fetch("nodes").map { |node| node.fetch("id") }, "cash_flow_node"
     assert sankey_data.fetch("nodes").any? { |node| node.fetch("id").start_with?("expense_") }
+  end
+
+  test "dashboard donut separates a letter currency symbol from the amount" do
+    @family.update!(currency: "RON")
+    account = @family.accounts.create!(name: "RON account", balance: 0, currency: "RON", accountable: Depository.new)
+    category = @family.categories.create!(name: "Shopping", color: "#FF5733")
+    create_transaction(account: account, name: "Shopping trip", amount: 1234.56, currency: "RON", category: category)
+
+    get root_path
+
+    assert_response :ok
+    assert_select "#segment_#{category.id} [data-donut-chart-target='amount']", text: "Lei\u00A01,234.56"
   end
 
   test "dashboard sankey shows investment contributions as invested when they are not spending" do
@@ -802,7 +876,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     chart = spending_trend_chart_data
 
     current = chart.fetch("current")
-    previous = chart.fetch("previous")
+    previous = chart.fetch("comparisons").first.fetch("series")
 
     # Both months are past, so the selected month's curve runs its full
     # length; the previous curve runs its own length unless folded to the
@@ -876,7 +950,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     chart = spending_trend_chart_data
-    previous = chart.fetch("previous")
+    previous = chart.fetch("comparisons").first.fetch("series")
 
     # The January curve is clipped to February's 28-day axis, with day 31's
     # spend folded into the final visible point so it still lands on the
@@ -910,7 +984,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     chart = spending_trend_chart_data
-    previous = chart.fetch("previous")
+    previous = chart.fetch("comparisons").first.fetch("series")
 
     assert_equal 30, chart.fetch("days")
     assert_equal 30, previous.size
@@ -934,8 +1008,75 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     # truncated on mobile ("Previous mon…").
     expected_label = I18n.l(previous_month, format: :month_year).capitalize
     assert_select "#spending-trend-section p", text: expected_label
-    chart_element = css_select("[data-controller='spending-chart']").first
-    assert_equal expected_label, chart_element["data-spending-chart-previous-label-value"]
+    assert_equal expected_label, spending_trend_chart_data.fetch("comparisons").first.fetch("label")
+  end
+
+  test "dashboard spending trend compares against the previous month by default" do
+    account, selected_month, _previous_month = spending_trend_filter_setup
+    create_transaction(account: account, name: "Spend", amount: 10, date: selected_month)
+
+    get root_path, params: { spending_month: selected_month.iso8601 }
+
+    assert_response :ok
+    assert_equal 1, spending_trend_chart_data.fetch("comparisons").size
+    assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.compare_months", count: 1)
+  end
+
+  test "dashboard spending trend overlays the last N months on the chart, keeping the header on the previous month" do
+    account, selected_month, previous_month = spending_trend_filter_setup
+    create_transaction(account: account, name: "Selected", amount: 10, date: selected_month)
+    create_transaction(account: account, name: "Previous", amount: 20, date: previous_month)
+    create_transaction(account: account, name: "Two back", amount: 30, date: selected_month - 2.months)
+    create_transaction(account: account, name: "Three back", amount: 40, date: selected_month - 3.months)
+
+    get root_path, params: { spending_month: selected_month.iso8601, spending_compare_months: 3 }
+
+    assert_response :ok
+    comparisons = spending_trend_chart_data.fetch("comparisons")
+    # Newest first, each folded onto the selected month's axis.
+    assert_equal (1..3).map { |i| I18n.l(selected_month - i.months, format: :month_year).capitalize }, comparisons.map { |c| c.fetch("label") }
+    assert_equal [ 20.0, 30.0, 40.0 ], comparisons.map { |c| c.fetch("series").last.fetch("value") }
+    comparisons.each { |c| assert_operator c.fetch("series").size, :<=, selected_month.end_of_month.day }
+    assert_equal [ money_text(10), money_text(20) ], spending_trend_header_totals
+    assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.compare_months", count: 3)
+  end
+
+  test "dashboard spending trend falls back to the previous month for invalid compare values" do
+    account, selected_month, _previous_month = spending_trend_filter_setup
+    create_transaction(account: account, name: "Spend", amount: 10, date: selected_month)
+
+    [ "0", "6", "-1", "abc", "2.5" ].each do |value|
+      get root_path, params: { spending_month: selected_month.iso8601, spending_compare_months: value }
+
+      assert_response :ok
+      assert_equal 1, spending_trend_chart_data.fetch("comparisons").size, "for #{value.inspect}"
+    end
+  end
+
+  test "dashboard spending trend keeps the compared months across its month links and category filter" do
+    account, selected_month, _previous_month = spending_trend_filter_setup
+    create_transaction(account: account, name: "Spend", amount: 10, date: selected_month)
+
+    get root_path, params: { spending_month: selected_month.iso8601, spending_compare_months: 3 }
+
+    other_month = selected_month - 1.month
+    assert_select "#spending-trend-section a[href='#{root_path(spending_month: other_month.iso8601, spending_compare_months: 3)}']"
+    assert_select "#spending-trend-section form input[type='hidden'][name='spending_compare_months'][value='3']"
+    # Back to one month drops the param rather than pinning the default.
+    assert_select "#spending-trend-section a[href='#{root_path(spending_month: selected_month.iso8601)}']"
+    assert_select "#spending-trend-section a[href='#{root_path(spending_month: selected_month.iso8601, spending_compare_months: 5)}']"
+  end
+
+  test "dashboard spending trend category filter offers categories from every compared month" do
+    account, selected_month, _previous_month = spending_trend_filter_setup
+    older = @family.categories.create!(name: "Spending Filter Older Month")
+    create_transaction(account: account, name: "Older", amount: 10, date: selected_month - 3.months, category: older)
+
+    get root_path, params: { spending_month: selected_month.iso8601 }
+    assert_not_includes spending_trend_category_values, older.id
+
+    get root_path, params: { spending_month: selected_month.iso8601, spending_compare_months: 3 }
+    assert_includes spending_trend_category_values, older.id
   end
 
   test "dashboard spending trend renders a compact date range for mobile" do
@@ -984,7 +1125,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       assert_response :ok
 
       chart = spending_trend_chart_data
-      previous_series = chart.fetch("previous")
+      previous_series = chart.fetch("comparisons").first.fetch("series")
       aligned = previous_series.fetch(Date.current.day - 1).fetch("value")
       full_month = previous_series.last.fetch("value")
       current_value = chart.fetch("current").last.fetch("value")
@@ -1034,7 +1175,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       get root_path, params: { spending_month: selected_month.iso8601 }
       assert_response :ok
 
-      previous_series = spending_trend_chart_data.fetch("previous")
+      previous_series = spending_trend_chart_data.fetch("comparisons").first.fetch("series")
       _current_total, previous_total = spending_trend_header_totals
 
       assert_equal previous_month.end_of_month.iso8601, previous_series.last.fetch("date")
@@ -1057,7 +1198,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path, params: { spending_month: selected_month.iso8601 }
     assert_response :ok
 
-    previous_series = spending_trend_chart_data.fetch("previous")
+    previous_series = spending_trend_chart_data.fetch("comparisons").first.fetch("series")
     _current_total, previous_total = spending_trend_header_totals
 
     # A month that has fully elapsed is still compared whole-to-whole.
@@ -1083,7 +1224,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path, params: { spending_month: selected_month.iso8601 }
     assert_response :ok
 
-    previous_series = spending_trend_chart_data.fetch("previous")
+    previous_series = spending_trend_chart_data.fetch("comparisons").first.fetch("series")
     _current_total, previous_total = spending_trend_header_totals
 
     # Both months are over, so both are compared whole - the selected month
@@ -1116,7 +1257,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       get root_path, params: { spending_month: selected_month.iso8601 }
       assert_response :ok
 
-      previous_series = spending_trend_chart_data.fetch("previous")
+      previous_series = spending_trend_chart_data.fetch("comparisons").first.fetch("series")
       _current_total, previous_total = spending_trend_header_totals
 
       # There is no day 30 in February: the previous month has fully elapsed, so
@@ -1169,6 +1310,23 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='missing-exchange-rates']", count: 0
   end
 
+  test "a repeat dashboard load reads the exchange rate note currencies from the cache" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    @family.accounts.create!(name: "KRW Savings", balance: 1_000_000, currency: "KRW", accountable: Depository.new)
+    currency_lists = /SELECT DISTINCT "(accounts|entries|trades|holdings)"."currency"/
+
+    first, second = 2.times.map do
+      ActiveRecord::Base.connection.clear_query_cache
+      queries = capture_sql_queries { get root_path }
+      assert_select "[data-testid='missing-exchange-rates']", text: /KRW/
+      queries
+    end
+
+    assert_operator first.grep(currency_lists).size, :>, 0
+    assert_empty second.grep(currency_lists)
+    assert_operator second.size, :<, first.size
+  end
+
   test "dashboard spending trend category filter narrows both months and the header totals" do
     account, selected_month, previous_month = spending_trend_filter_setup
     food = @family.categories.create!(name: "Spending Filter Food")
@@ -1184,7 +1342,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     chart = spending_trend_chart_data
     assert_equal 30.0, chart.fetch("current").last.fetch("value")
-    assert_equal 20.0, chart.fetch("previous").last.fetch("value")
+    assert_equal 20.0, chart.fetch("comparisons").first.fetch("series").last.fetch("value")
     assert_equal [ money_text(30), money_text(20) ], spending_trend_header_totals
     assert_equal money_text(10), spending_trend_header_delta
     assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories", count: 1)

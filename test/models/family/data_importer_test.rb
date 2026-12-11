@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Family::DataImporterTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @family = families(:empty)
   end
@@ -100,6 +102,44 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Date.new(2029, 8, 31), card.expiration_date
   end
 
+  test "round trips vehicle details through full export" do
+    source_family = Family.create!(name: "Source Vehicle Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
+    source_family.accounts.create!(
+      name: "Round Trip Car",
+      balance: 18_500,
+      currency: "EUR",
+      accountable: Vehicle.new(subtype: "car", make: "Toyota", model: "Camry", year: 2024, mileage_value: 15_000, mileage_unit: "km")
+    )
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    vehicle = @family.accounts.find_by!(name: "Round Trip Car").accountable
+    assert_equal "car", vehicle.subtype
+    assert_equal "Toyota", vehicle.make
+    assert_equal "Camry", vehicle.model
+    assert_equal 2024, vehicle.year
+    assert_equal 15_000, vehicle.mileage_value
+    assert_equal "km", vehicle.mileage_unit
+  end
+
+  test "imports vehicles from an export without their details or with null details" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-car", name: "Old Car", balance: "5000", currency: "USD", accountable_type: "Vehicle", accountable: { subtype: "car" } } },
+      { type: "Account", data: { id: "null-car", name: "Null Car", balance: "5000", currency: "USD", accountable_type: "Vehicle",
+                                 accountable: { subtype: "car", make: nil, model: nil, year: nil, mileage_value: nil, mileage_unit: nil } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    [ "Old Car", "Null Car" ].each do |name|
+      vehicle = @family.accounts.find_by!(name: name).accountable
+      assert_nil vehicle.make
+      assert_nil vehicle.year
+      assert_nil vehicle.mileage_value
+      assert_equal "mi", vehicle.mileage_unit
+    end
+  end
+
   test "imports loans and credit cards from an export without their details" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "old-loan", name: "Old Loan", balance: "1000", currency: "USD", subtype: "auto", accountable_type: "Loan", accountable: { subtype: "auto" } } },
@@ -118,6 +158,30 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     card = @family.accounts.find_by!(name: "Old Card").accountable
     assert_nil card.apr
     assert_nil card.due_day
+  end
+
+  test "keeps the nested accountable subtype when the account has no top-level subtype" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "a1", name: "Nested", balance: "0", currency: "USD", accountable_type: "Depository", accountable: { subtype: "savings" } } },
+      { type: "Account", data: { id: "a2", name: "Both", balance: "0", currency: "USD", accountable_type: "Depository", subtype: "savings", accountable: { subtype: "checking" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal "savings", @family.accounts.find_by!(name: "Nested").accountable.subtype
+    assert_equal "checking", @family.accounts.find_by!(name: "Both").accountable.subtype
+  end
+
+  test "does not store a blank nested accountable subtype" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "a1", name: "Blank Nested", balance: "0", currency: "USD", accountable_type: "Depository", accountable: { subtype: "" } } },
+      { type: "Account", data: { id: "a2", name: "Blank Nested With Top Level", balance: "0", currency: "USD", subtype: "savings", accountable_type: "Depository", accountable: { subtype: "" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_nil @family.accounts.find_by!(name: "Blank Nested").accountable.subtype
+    assert_equal "savings", @family.accounts.find_by!(name: "Blank Nested With Top Level").accountable.subtype
   end
 
   test "imports a loan whose detail columns are null in the export" do
@@ -226,6 +290,44 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     account = Account.find(account_id)
 
     assert account.reload.logo_automatic?
+  end
+
+  test "restores an account's cost basis method" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-account-1",
+          name: "Brokerage",
+          balance: "1500.00",
+          currency: "USD",
+          cost_basis_method: "fifo",
+          accountable_type: "Investment",
+          accountable: {}
+        }
+      }
+    ])
+
+    account_id = Family::DataImporter.new(@family, ndjson).import![:account_ids].first
+
+    assert Account.find(account_id).cost_basis_fifo?
+  end
+
+  test "an export without a known cost basis method imports as average" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: { id: "old-account-1", name: "Older", balance: "100", currency: "USD", accountable_type: "Investment", accountable: {} }
+      },
+      {
+        type: "Account",
+        data: { id: "old-account-2", name: "Newer", balance: "100", currency: "USD", cost_basis_method: "some-future-method", accountable_type: "Investment", accountable: {} }
+      }
+    ])
+
+    account_ids = Family::DataImporter.new(@family, ndjson).import![:account_ids]
+
+    assert_equal %w[average average], Account.where(id: account_ids).pluck(:cost_basis_method)
   end
 
   test "imports non-destructive account status from ndjson" do
@@ -676,6 +778,88 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Tag::COLORS.first, tag.color
   end
 
+  test "round trips a property's cost tag through full export" do
+    source_family = Family.create!(name: "Source Cost Tag Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    tag = source_family.tags.create!(name: "Round Trip Land Costs")
+    source_family.accounts.create!(name: "Round Trip Plot", balance: 30_000, currency: "USD", accountable: Property.new(cost_tag: tag))
+
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source_family).generate_export) do |zip|
+      ndjson = zip.read("all.ndjson")
+    end
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    imported_tag = @family.tags.find_by!(name: "Round Trip Land Costs")
+    assert_not_equal tag.id, imported_tag.id
+    assert_equal imported_tag.id, @family.accounts.find_by!(name: "Round Trip Plot").property.cost_tag_id
+  end
+
+  test "a property whose cost tag is not in the import is left unlinked" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-plot", name: "Orphan Plot", balance: "100", currency: "USD",
+                                 accountable_type: "Property", accountable: { cost_tag_id: "missing-tag" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_nil @family.accounts.find_by!(name: "Orphan Plot").property.cost_tag_id
+  end
+
+  test "a session mapping to a since-deleted cost tag leaves the property unlinked" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    tag = @family.tags.create!(name: "Gone Land Costs")
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-gone", target: tag)
+    tag.delete
+
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-plot", name: "Replayed Plot", balance: "100", currency: "USD",
+                                 accountable_type: "Property", accountable: { cost_tag_id: "tag-gone" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+
+    assert_nil @family.accounts.find_by!(name: "Replayed Plot").property.cost_tag_id
+  end
+
+  test "a replayed import clears a cost tag link the file no longer has" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    tag = @family.tags.create!(name: "Replayed Land Costs")
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    plot = { type: "Account", data: { id: "old-plot", name: "Relinked Plot", balance: "100", currency: "USD",
+                                      accountable_type: "Property", accountable: { cost_tag_id: "tag-1" } } }
+
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    property = @family.accounts.find_by!(name: "Relinked Plot").property
+    assert_equal tag.id, property.cost_tag_id
+
+    plot[:data][:accountable] = { cost_tag_id: "tag-unknown" }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    assert_nil property.reload.cost_tag_id
+
+    plot[:data][:accountable] = { cost_tag_id: "tag-1" }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    assert_equal tag.id, property.reload.cost_tag_id
+
+    plot[:data][:accountable] = { cost_tag_id: nil }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+    assert_nil property.reload.cost_tag_id
+  end
+
+  test "an import without the cost tag key keeps the property's link" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    tag = @family.tags.create!(name: "Kept Land Costs")
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    plot = { type: "Account", data: { id: "old-plot", name: "Kept Plot", balance: "100", currency: "USD",
+                                      accountable_type: "Property", accountable: { cost_tag_id: "tag-1" } } }
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+
+    plot[:data][:accountable] = {}
+    Family::DataImporter.new(@family, build_ndjson([ plot ]), import_session: session).import!
+
+    assert_equal tag.id, @family.accounts.find_by!(name: "Kept Plot").property.cost_tag_id
+  end
+
   test "imports merchants" do
     ndjson = build_ndjson([
       {
@@ -755,6 +939,47 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal(-89.99, recurring_transaction.expected_amount_avg.to_f)
   end
 
+  test "restoring an active bill does not reconstruct its history" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Main Checking", balance: "5000", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "RecurringTransaction",
+        data: {
+          id: "recurring-1", account_id: "acct-1", name: "CITY WATER", amount: "80", currency: "USD",
+          expected_day_of_month: 9, last_occurrence_date: Date.current.to_s,
+          next_expected_date: (Date.current + 1.month).to_s, status: "active", manual: true
+        }
+      }
+    ])
+    RecurringTransaction::HistoryBackfiller.any_instance.expects(:run!).never
+    BackfillRecurringHistoryJob.expects(:perform_later).never
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    restored = @family.recurring_transactions.find_by!(name: "CITY WATER")
+    assert_equal "active", restored.status
+    assert_nil restored.declared_on, "an export without a declaration date restores without one"
+  end
+
+  test "restoring a bill keeps the declaration date its export carries" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Main Checking", balance: "5000", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "RecurringTransaction",
+        data: {
+          id: "recurring-1", account_id: "acct-1", name: "CITY WATER", amount: "80", currency: "USD",
+          expected_day_of_month: 9, last_occurrence_date: Date.current.to_s,
+          next_expected_date: (Date.current + 1.month).to_s, status: "active", manual: true,
+          declared_on: "2026-08-01"
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal Date.new(2026, 8, 1), @family.recurring_transactions.find_by!(name: "CITY WATER").declared_on
+  end
+
   test "round trips recurring transaction export semantics" do
     source_family = Family.create!(name: "Recurring Source", currency: "USD")
     source_account = source_family.accounts.create!(
@@ -816,6 +1041,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Date.parse("2024-01-14"), restored_provider.last_occurrence_date
     assert_equal Date.parse("2024-02-14"), restored_provider.next_expected_date
     assert_equal "active", restored_provider.status
+    assert_equal source_family.recurring_transactions.find_by!(merchant: source_merchant).declared_on, restored_provider.declared_on
+    assert_not_nil restored_provider.declared_on
     assert_equal 6, restored_provider.occurrence_count
     assert_equal true, restored_provider.manual
     assert_equal(-95.0, restored_provider.expected_amount_min.to_f)
@@ -1181,6 +1408,41 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_empty explicit_empty_child.transaction.tags
   end
 
+  # An export taken while a transaction carried a tag twice lists the tag id
+  # twice, and the import must not fail on the unique index because of it.
+  test "imports a repeated tag id once" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "checking", name: "Checking", balance: "1000", currency: "USD", accountable_type: "Depository" } },
+      { type: "Tag", data: { id: "tag-1", name: "Repeated" } },
+      {
+        type: "Transaction",
+        data: {
+          id: "plain", account_id: "checking", date: "2024-01-15", amount: "10.00",
+          name: "Plain", currency: "USD", tag_ids: [ "tag-1", "tag-1" ]
+        }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "split-parent", account_id: "checking", date: "2024-01-15", amount: "30.00",
+          name: "Split parent", currency: "USD", tag_ids: [ "tag-1", "tag-1" ],
+          split_lines: [
+            { id: "inherits", amount: "10.00", name: "Inherits" },
+            { id: "explicit", amount: "20.00", name: "Explicit", tag_ids: [ "tag-1", "tag-1" ] }
+          ]
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    tag = @family.tags.find_by!(name: "Repeated")
+    [ "Plain", "Inherits", "Explicit" ].each do |name|
+      transaction = @family.entries.find_by!(name: name).transaction
+      assert_equal [ tag.id ], transaction.taggings.pluck(:tag_id), "#{name} should carry the tag once"
+    end
+  end
+
   test "session transaction reimport only replaces current family taggings" do
     session = @family.import_sessions.create!(expected_chunks: 1)
     account = @family.accounts.create!(
@@ -1484,6 +1746,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       cost_basis: 200,
       cost_basis_source: "manual",
       cost_basis_locked: true,
+      cost_basis_carried: true,
+      cost_basis_locked_qty: 80,
+      cost_basis_locked_unit_cost: 190,
+      cost_basis_locked_at: Time.zone.parse("2024-01-16 09:30:00.123456"),
       security_locked: true
     )
 
@@ -1506,7 +1772,165 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 200.0, imported_holding.cost_basis.to_f
     assert_equal "manual", imported_holding.cost_basis_source
     assert imported_holding.cost_basis_locked
+    assert imported_holding.cost_basis_carried, "a carried lock came back as the user's own"
+    assert_equal 80, imported_holding.cost_basis_locked_qty, "the lock came back covering every unit held"
+    assert_equal 190, imported_holding.cost_basis_locked_unit_cost, "the lock came back seeded from the shown figure"
+    assert_equal Time.zone.parse("2024-01-16 09:30:00.123456"), imported_holding.cost_basis_locked_at, "the lock came back knowing when it was set"
     assert imported_holding.security_locked
+  end
+
+  # Derived lots are rebuilt on every sync, so the file carries only what the
+  # user chose: a lot's cost, the lot a sale names, and the account's method.
+  test "export then import round-trips a user-set lot basis and a named lot" do
+    Family::DataImporter.new(@family, lot_export).import!
+
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    Holding::Materializer.new(account, strategy: :forward).materialize_holdings
+    trades = lot_trades(account)
+
+    assert_equal "fifo", account.cost_basis_method
+    assert_equal trades.fetch(40), trades.fetch(-10).trade.lot_source_entry, "the sale's named lot"
+    lot = HoldingLot.find_by!(source_entry: trades.fetch(60))
+    assert_equal 600, lot.manual_total_cost
+    assert_equal 10, lot.unit_cost, "the user's 600 over 60 units, after re-materialization"
+    assert_equal [ 60, 30 ], HoldingLot.where(account: account).order(:acquired_on).pluck(:qty).map(&:to_i), "the sale took the named lot, not the oldest"
+  end
+
+  # An account that sells by average keeps a stored choice and ignores it, so
+  # an export taken after a switch still carries it.
+  test "a named lot kept through a switch to average imports without failing the import" do
+    Family::DataImporter.new(@family, lot_export(switch_to: "average")).import!
+
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    trades = lot_trades(account)
+    assert_equal "average", account.cost_basis_method
+    assert_equal trades.fetch(40), trades.fetch(-10).trade.reload.lot_source_entry
+  end
+
+  test "a sale and the lot it names restore their link when each arrives in its own chunk" do
+    lines = lot_export.split("\n")
+    session = @family.import_sessions.create!(expected_chunks: lines.size)
+
+    lines.each { |line| Family::DataImporter.new(@family, line, import_session: session).import! }
+
+    trades = lot_trades(@family.accounts.find_by!(name: "Lot Round Trip"))
+    assert_equal trades.fetch(40), trades.fetch(-10).trade.reload.lot_source_entry
+    assert_equal 600, HoldingLot.find_by!(source_entry: trades.fetch(60)).manual_total_cost
+  end
+
+  # An import stamps entries in file order, so the file's order of a day's
+  # trades becomes the order they replay in.
+  test "a fifo round trip replays a day's trades in the order they were entered" do
+    assert_equal 180, round_trip_cost_basis("fifo", [ [ 10, 100 ], [ 20, 200 ], [ -5, 100 ] ]),
+      "the sale took the 10 at $100 entered first, leaving 5 at $100 and 20 at $200"
+  end
+
+  test "an average round trip replays a sell-off before a same-day repurchase entered after it" do
+    assert_equal 20, round_trip_cost_basis("average", [ [ 1, 10 ], [ -1, 10 ], [ 1, 20 ] ]),
+      "the sale closed the position, so the repurchase starts a fresh basis"
+  end
+
+  # Replay puts a same-day trade entered later after the sale, so the sale
+  # cannot have sold from it.
+  test "a same-day lot listed after the sale that names it is dropped and counted" do
+    lines = lot_export.split("\n")
+    trade_lines = lines.select { |line| JSON.parse(line)["type"] == "Trade" }
+    sale_line = trade_lines.find { |line| JSON.parse(line).dig("data", "lot_source_trade_id") }
+    lot_line = trade_lines.find { |line| JSON.parse(line).dig("data", "id") == JSON.parse(sale_line).dig("data", "lot_source_trade_id") }
+    assert_operator lines.index(lot_line), :<, lines.index(sale_line), "precondition: the export lists the lot first"
+
+    { "lot listed first" => lines, "sale listed first" => lines.map { |line| { lot_line => sale_line, sale_line => lot_line }.fetch(line, line) } }
+      .each do |label, ordered|
+        family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+        result = Family::DataImporter.new(family, ordered.join("\n")).import!
+        sale = lot_trades(family.accounts.find_by!(name: "Lot Round Trip")).fetch(-10).trade
+
+        if label == "lot listed first"
+          assert_equal JSON.parse(lot_line).dig("data", "date"), JSON.parse(sale_line).dig("data", "date"), "precondition: bought the sale's day"
+          assert_not_nil sale.lot_source_entry_id, label
+          assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
+        else
+          assert_nil sale.lot_source_entry_id, label
+          assert_equal 1, result[:summary].dig("trades", "skipped"), label
+        end
+      end
+  end
+
+  test "an unusable lot cost or lot name is dropped and counted, and the trade still imports" do
+    # Each edit names the check that tells its drop from a clean import, where
+    # the first buy's lot carries the user's 600 and the sale names the $20 lot.
+    cases = {
+      "a non-numeric cost" => [ ->(data) { data["lot_total_cost"] = "abc" if data["lot_total_cost"] }, :no_lot_cost ],
+      "a negative cost" => [ ->(data) { data["lot_total_cost"] = "-5" if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost on a sale" => [ ->(data) { data["lot_total_cost"] = "50" if data["qty"].to_d.negative? }, :only_the_buys_lot ],
+      "an unknown named lot" => [ ->(data) { data["lot_source_trade_id"] = SecureRandom.uuid if data["lot_source_trade_id"] }, :no_choice ],
+      "a sale naming itself" => [ ->(data) { data["lot_source_trade_id"] = data["id"] if data["lot_source_trade_id"] }, :no_choice ],
+      "a sale dated before its lot" => [ ->(data) { data["date"] = 5.days.ago.to_date.iso8601 if data["lot_source_trade_id"] }, :no_choice ],
+      "a sale of another security" => [ ->(data) { data.merge!("security_id" => SecureRandom.uuid, "ticker" => "OTHER#{SecureRandom.hex(2).upcase}") if data["lot_source_trade_id"] }, :no_choice ]
+    }
+
+    cases.each do |label, (edit, check)|
+      family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+
+      result = Family::DataImporter.new(family, edit_trades(lot_export) { |data| edit.call(data) }).import!
+
+      account = family.accounts.find_by!(name: "Lot Round Trip")
+      trades = lot_trades(account)
+      assert_equal 3, trades.size, "#{label}: a trade was lost"
+      assert_equal 1, result[:summary].dig("trades", "skipped"), label
+      case check
+      when :no_lot_cost
+        assert_equal 0, HoldingLot.where(account: account).count, "#{label}: the cost was seeded"
+      when :only_the_buys_lot
+        assert_equal [ trades.fetch(60).id ], HoldingLot.where(account: account).pluck(:source_entry_id), "#{label}: a sale got a lot"
+      when :no_choice
+        assert_nil trades.fetch(-10).trade.reload.lot_source_entry_id, "#{label}: the choice was stored"
+        assert_equal 600, HoldingLot.find_by!(source_entry: trades.fetch(60)).manual_total_cost, "#{label}: the lot's cost went with it"
+      end
+    end
+  end
+
+  # A sale the user has since marked a transfer out names no lot, as the
+  # drawer would not let it.
+  # Labels are not in the export, so only a sale the user marked a transfer
+  # out after a session's first import can meet this; the session refuses it.
+  test "a session re-import refuses a named lot on a sale marked a transfer out" do
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    export = lot_export
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    trades = lot_trades(@family.accounts.find_by!(name: "Lot Round Trip"))
+    sale = trades.fetch(-10).trade
+    assert_equal trades.fetch(40).id, sale.lot_source_entry_id, "precondition: the first import named the lot"
+    sale.update_columns(investment_activity_label: Trade::TRANSFER_LABEL)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, export, import_session: session).import!
+    end
+  end
+
+  test "a session import raises on an unusable lot cost" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, edit_trades(lot_export) { |data| data["lot_total_cost"] = "abc" if data["lot_total_cost"] }, import_session: session).import!
+    end
+  end
+
+  test "re-importing without the cost method keeps the account's own, and without a lot's cost or name clears them" do
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    export = lot_export
+    Family::DataImporter.new(@family, export, import_session: session).import!
+
+    cleared = edit_trades(export) { |data| data["lot_total_cost"] = nil; data["lot_source_trade_id"] = nil }
+    cleared = cleared.split("\n").map { |line| JSON.parse(line) }.each { |record| record["data"].delete("cost_basis_method") if record["type"] == "Account" }.map(&:to_json).join("\n")
+    Family::DataImporter.new(@family, cleared, import_session: session).import!
+
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    trades = lot_trades(account)
+    assert_equal 1, @family.accounts.where(name: "Lot Round Trip").count, "precondition: the re-import updated the account"
+    assert_equal "fifo", account.cost_basis_method
+    assert_nil HoldingLot.find_by!(source_entry: trades.fetch(60)).manual_total_cost
+    assert_nil trades.fetch(-10).trade.reload.lot_source_entry_id
   end
 
   test "round trips property details and address through full export" do
@@ -1738,6 +2162,40 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "ARCX", security.exchange_operating_mic
     assert_equal "US", security.country_code
     assert_equal "https://investor.vanguard.com", security.website_url
+  end
+
+  # A country with no recorded source (an older export) is trusted, as it is
+  # in the database; one the file says a provider gave replaces a hint.
+  test "an imported country keeps the source the file records" do
+    %w[HINTC HINTD].each do |ticker|
+      Security.create!(ticker: ticker, exchange_operating_mic: "ARCX", country_code: "GB", country_source: "user_hint")
+    end
+    holdings = [ [ "HINTA", "GB", nil ], [ "HINTB", "GB", "provider" ], [ "HINTC", "US", "provider" ], [ "HINTD", "US", nil ] ].map do |ticker, country, source|
+      {
+        type: "Holding",
+        data: {
+          id: "holding-#{ticker}", account_id: "inv-acct-1", security_id: "security-#{ticker}", ticker: ticker,
+          exchange_operating_mic: "ARCX", country_code: country, country_source: source,
+          date: "2024-01-15", qty: "1", price: "1", amount: "1", currency: "USD"
+        }.compact
+      }
+    end
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "inv-acct-1", name: "Investment Account", balance: "10", currency: "USD", accountable_type: "Investment" } },
+      *holdings
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    stored = %w[HINTA HINTB HINTC HINTD].index_with do |ticker|
+      Security.find_by!(ticker: ticker).slice(:country_code, :country_source, :region).values
+    end
+    assert_equal({
+      "HINTA" => [ "GB", nil, "europe" ],
+      "HINTB" => [ "GB", "provider", "europe" ],
+      "HINTC" => [ "US", "provider", "north_america" ],
+      "HINTD" => [ "GB", "user_hint", nil ]
+    }, stored)
   end
 
   test "imports valuations" do
@@ -2133,6 +2591,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
           budget_id: "budget-1",
           category_id: "cat-groceries",
           budgeted_spending: "500.00",
+          rollover_enabled: true,
           currency: "USD"
         }
       }
@@ -2146,6 +2605,79 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_not_nil budget_category
     assert_equal "Groceries", budget_category.category.name
     assert_equal 500.0, budget_category.budgeted_spending.to_f
+    assert budget_category.rollover_enabled?
+  end
+
+  test "imports a budget_category with only its required fields" do
+    ndjson = build_ndjson([
+      { type: "Category", data: { id: "cat-groceries", name: "Groceries", color: "#00FF00", classification: "expense" } },
+      { type: "Budget", data: { id: "budget-1", start_date: "2024-01-01", end_date: "2024-01-31", currency: "USD" } },
+      { type: "BudgetCategory", data: { id: "bc-1", budget_id: "budget-1", category_id: "cat-groceries" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    budget_category = @family.budgets.first.budget_categories.first
+    assert_equal 0, budget_category.budgeted_spending
+    assert_not budget_category.rollover_enabled?
+  end
+
+  test "keeps the stored amount and rollover of a budget category when a later line omits them" do
+    ndjson = build_ndjson([
+      { type: "Category", data: { id: "cat-groceries", name: "Groceries", color: "#00FF00", classification: "expense" } },
+      { type: "Budget", data: { id: "budget-1", start_date: "2024-01-01", end_date: "2024-01-31", currency: "USD" } },
+      { type: "BudgetCategory", data: { id: "bc-1", budget_id: "budget-1", category_id: "cat-groceries", budgeted_spending: "500.00", rollover_enabled: true } },
+      { type: "BudgetCategory", data: { id: "bc-2", budget_id: "budget-1", category_id: "cat-groceries" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    budget_category = @family.budgets.first.budget_categories.first
+    assert_equal 500, budget_category.budgeted_spending
+    assert budget_category.rollover_enabled?
+  end
+
+  test "treats a blank rollover_enabled as absent" do
+    ndjson = build_ndjson([
+      { type: "Category", data: { id: "cat-groceries", name: "Groceries", color: "#00FF00", classification: "expense" } },
+      { type: "Budget", data: { id: "budget-1", start_date: "2024-01-01", end_date: "2024-01-31", currency: "USD" } },
+      { type: "BudgetCategory", data: { id: "bc-1", budget_id: "budget-1", category_id: "cat-groceries", budgeted_spending: "500.00", rollover_enabled: true } },
+      { type: "BudgetCategory", data: { id: "bc-2", budget_id: "budget-1", category_id: "cat-groceries", rollover_enabled: "" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert @family.budgets.first.budget_categories.first.rollover_enabled?
+  end
+
+  test "recomputes the carried-over amount of restored rollover budgets" do
+    ndjson = build_ndjson([
+      { type: "Category", data: { id: "cat-groceries", name: "Groceries", color: "#00FF00", classification: "expense" } },
+      { type: "Budget", data: { id: "budget-1", start_date: "2024-01-01", end_date: "2024-01-31", budgeted_spending: "500.00", expected_income: "1000.00", currency: "USD" } },
+      { type: "Budget", data: { id: "budget-2", start_date: "2024-02-01", end_date: "2024-02-29", budgeted_spending: "500.00", expected_income: "1000.00", currency: "USD" } },
+      { type: "BudgetCategory", data: { id: "bc-1", budget_id: "budget-1", category_id: "cat-groceries", budgeted_spending: "500.00", rollover_enabled: true } },
+      { type: "BudgetCategory", data: { id: "bc-2", budget_id: "budget-2", category_id: "cat-groceries", budgeted_spending: "500.00", rollover_enabled: true } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    february = @family.budgets.find_by!(start_date: Date.new(2024, 2, 1))
+    assert_equal 500, february.budget_categories.first.rolled_over_amount
+  end
+
+  test "keeps the import when recomputing rollover amounts fails, and logs it" do
+    ndjson = build_ndjson([
+      { type: "Category", data: { id: "cat-groceries", name: "Groceries", color: "#00FF00", classification: "expense" } },
+      { type: "Budget", data: { id: "budget-1", start_date: "2024-01-01", end_date: "2024-01-31", budgeted_spending: "500.00", expected_income: "1000.00", currency: "USD" } },
+      { type: "BudgetCategory", data: { id: "bc-1", budget_id: "budget-1", category_id: "cat-groceries", budgeted_spending: "500.00", rollover_enabled: true } }
+    ])
+    Budget::RolloverCalculator.any_instance.stubs(:recompute!).raises(StandardError, "boom")
+
+    assert_difference -> { DebugLogEntry.where(family: @family, category: "import").count }, 1 do
+      Family::DataImporter.new(@family, ndjson).import!
+    end
+
+    assert @family.budgets.first.budget_categories.first.rollover_enabled?
   end
 
   test "reuses an untouched default budget for the same period" do
@@ -2242,7 +2774,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   test "imports rules in their exported run order after existing rules" do
     existing = @family.rules.create!(resource_type: "transaction",
       actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
-    rule_record = ->(name, position, stop_processing) do
+    rule_record = ->(name, position, stop_processing, apply_immediately) do
       {
         type: "Rule",
         version: 1,
@@ -2252,12 +2784,13 @@ class Family::DataImporterTest < ActiveSupport::TestCase
           active: true,
           position: position,
           stop_processing: stop_processing,
+          apply_immediately: apply_immediately,
           conditions: [ { condition_type: "transaction_name", operator: "like", value: name } ],
           actions: [ { action_type: "exclude_transaction" } ]
         }
       }
     end
-    ndjson = build_ndjson([ rule_record.call("Second", 2, false), rule_record.call("First", 1, true) ])
+    ndjson = build_ndjson([ rule_record.call("Second", 2, false, true), rule_record.call("First", 1, true, false) ])
 
     Family::DataImporter.new(@family, ndjson).import!
 
@@ -2265,6 +2798,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       @family.rules.ordered.pluck(:id).last(3)
     assert @family.rules.find_by(name: "First").stop_processing
     assert_not @family.rules.find_by(name: "Second").stop_processing
+    assert_not @family.rules.find_by(name: "First").apply_immediately
+    assert @family.rules.find_by(name: "Second").apply_immediately
   end
 
   test "imports rule groups by name and keeps each group in one block" do
@@ -2759,6 +3294,31 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ "set_transaction_name" ], rule.actions.map(&:action_type)
     assert_equal [ "other-old" ], other_rule.reload.conditions.map(&:value)
     assert_equal [ "auto_categorize" ], other_rule.actions.map(&:action_type)
+  end
+
+  test "session rule reimport keeps apply immediately when the export predates it" do
+    rule = @family.rules.create!(name: "Immediate Rule", resource_type: "transaction", active: true, apply_immediately: true,
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    session.source_mappings.create!(family: @family, source_type: "Rule", source_id: "rule-1", target: rule)
+
+    ndjson = build_ndjson([
+      {
+        type: "Rule",
+        version: 1,
+        data: {
+          id: "rule-1",
+          name: "Immediate Rule",
+          resource_type: "transaction",
+          active: true,
+          actions: [ { action_type: "exclude_transaction" } ]
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+
+    assert rule.reload.apply_immediately
   end
 
   test "imports rules from normalized operand value refs" do
@@ -3528,6 +4088,65 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   end
 
   private
+
+    # A FIFO account's export: 60 bought at $12 with the user's cost of $600,
+    # 40 at $20, and a sale of 10 that names the $20 lot.
+    def lot_export(switch_to: nil)
+      source = Family.create!(name: "Lot Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      account = source.accounts.create!(name: "Lot Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+      account.update!(cost_basis_method: "fifo")
+      security = Security.create!(ticker: "LRT#{SecureRandom.hex(3).upcase}", name: "Lot Round Trip")
+      Security::Price.insert_all((3.days.ago.to_date..Date.current).map { |date| { security_id: security.id, date: date, price: 30, currency: "USD" } })
+      first_buy = create_trade(security, account: account, qty: 60, price: 12, date: 3.days.ago.to_date)
+      second_buy = create_trade(security, account: account, qty: 40, price: 20, date: 2.days.ago.to_date)
+      # Sold on the day the named lot was bought, which a sale may do.
+      sale = create_trade(security, account: account, qty: -10, price: 25, date: 2.days.ago.to_date)
+      sale.trade.update!(lot_source_entry: second_buy)
+      # The sale gets the lowest trade id, so an export ordered by date and id
+      # alone would write it ahead of the lot it names, bought the same day.
+      low_id = "00000000-0000-4000-8000-#{SecureRandom.hex(6)}"
+      Trade.where(id: sale.entryable_id).update_all(id: low_id)
+      sale.update_columns(entryable_id: low_id)
+      Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
+      HoldingLot.find_by!(source_entry: first_buy).set_manual_total_cost!(600)
+      account.update!(cost_basis_method: switch_to) if switch_to
+
+      ndjson = nil
+      Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+      ndjson
+    end
+
+    # Exports a one-day run of trades entered in the given order, imports it
+    # into a fresh family, and returns the imported position's cost basis.
+    def round_trip_cost_basis(method, trades)
+      source = Family.create!(name: "Order Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      account = source.accounts.create!(name: "Order Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+      account.update!(cost_basis_method: method)
+      security = Security.create!(ticker: "ORT#{SecureRandom.hex(3).upcase}", name: "Order Round Trip")
+      day = 2.days.ago.to_date
+      Security::Price.insert_all((day..Date.current).map { |date| { security_id: security.id, date: date, price: 30, currency: "USD" } })
+      trades.each_with_index do |(qty, price), index|
+        create_trade(security, account: account, qty: qty, price: price, date: day)
+          .update_columns(created_at: 1.hour.ago + index.minutes)
+      end
+
+      ndjson = nil
+      Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+      target = Family.create!(name: "Order Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      Family::DataImporter.new(target, ndjson).import!
+
+      imported = target.accounts.find_by!(name: "Order Round Trip")
+      Holding::Materializer.new(imported, strategy: :forward).materialize_holdings
+      imported.holdings.where(date: day).sole.cost_basis
+    end
+
+    def edit_trades(ndjson)
+      ndjson.split("\n").map { |line| JSON.parse(line) }.each { |record| yield record["data"] if record["type"] == "Trade" }.map(&:to_json).join("\n")
+    end
+
+    def lot_trades(account)
+      account.entries.where(entryable_type: "Trade").includes(:entryable).index_by { |entry| entry.trade.qty.to_i }
+    end
 
     def build_ndjson(records)
       records.map(&:to_json).join("\n")

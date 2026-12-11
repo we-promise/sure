@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Provider::TwelveDataTest < ActiveSupport::TestCase
+  include ProviderTestHelper
+
   setup do
     @provider = Provider::TwelveData.new("test_api_key")
   end
@@ -129,6 +131,36 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
 
     assert_not result.success?
     assert_instance_of Provider::TwelveData::RateLimitError, result.error
+  end
+
+  { 400 => Faraday::BadRequestError, 404 => Faraday::ResourceNotFound }.each do |status, error_class|
+    test "falls back to the cross API when time_series rejects the pair with HTTP #{status}" do
+      error_body = {
+        "code" => status,
+        "message" => "**symbol** or **figi** parameter is missing or invalid.",
+        "status" => "error"
+      }.to_json
+      cross_response = mock
+      cross_response.stubs(:body).returns({
+        "values" => [ { "datetime" => "2026-10-28", "close" => "0.0102" } ],
+        "status" => "ok"
+      }.to_json)
+
+      @provider.stubs(:throttle_request)
+      mock_client = mock
+      mock_client.expects(:get).with("https://api.twelvedata.com/time_series")
+        .raises(error_class.new("the server responded with status #{status}", { status: status, body: error_body }))
+      mock_client.expects(:get).with("https://api.twelvedata.com/time_series/cross").returns(cross_response)
+      @provider.stubs(:client).returns(mock_client)
+
+      result = @provider.fetch_exchange_rates(from: "KGS", to: "EUR", start_date: Date.new(2026, 10, 28), end_date: Date.new(2026, 10, 28))
+
+      assert result.success?
+      assert_equal 1, result.data.size
+      assert_equal "KGS", result.data.first.from
+      assert_equal "EUR", result.data.first.to
+      assert_equal "0.0102", result.data.first.rate
+    end
   end
 
   # ================================
@@ -337,6 +369,109 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
       end
     ensure
       store.delete(minute_key)
+    end
+  end
+
+  test "client sets explicit open and read timeouts" do
+    options = @provider.send(:client).options
+
+    assert_equal 5, options.open_timeout
+    assert_equal 20, options.timeout
+  end
+
+  test "a timed-out request returns a failed response with the provider's Error" do
+    @provider.stubs(:throttle_request)
+    Faraday::Retry::Middleware.any_instance.stubs(:sleep)
+    search = stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/symbol_search}).to_timeout
+    errors = capture_transformed_errors(@provider)
+
+    response = @provider.search_securities("TEST")
+
+    assert_not response.success?
+    assert_instance_of Provider::TwelveData::Error, response.error
+    assert_requested search, times: 4
+    assert_kind_of Faraday::ConnectionFailed, errors.last
+    assert_kind_of Net::OpenTimeout, errors.last.wrapped_exception
+  end
+
+  test "a read timeout is retried and returns a failed response with the provider's Error" do
+    @provider.stubs(:throttle_request)
+    Faraday::Retry::Middleware.any_instance.stubs(:sleep)
+    search = stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/symbol_search}).to_raise(Net::ReadTimeout)
+    errors = capture_transformed_errors(@provider)
+
+    response = @provider.search_securities("TEST")
+
+    assert_not response.success?
+    assert_instance_of Provider::TwelveData::Error, response.error
+    assert_requested search, times: 4
+    assert_kind_of Faraday::TimeoutError, errors.last
+  end
+
+  test "time_series history requests get a longer read timeout than the client default" do
+    @provider.stubs(:throttle_request)
+    values = { "values" => [ { "datetime" => "2026-01-02", "close" => "1.5" } ], "meta" => { "currency" => "USD" } }.to_json
+    stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/time_series\?}).to_return(status: 200, body: values)
+    # A pair time_series can't serve falls through to time_series/cross
+    stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/time_series\?})
+      .with(query: hash_including("symbol" => "USD/ZZZ")).to_return(status: 200, body: {}.to_json)
+    stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/time_series/cross}).to_return(status: 200, body: values)
+    stub_request(:get, %r{\Ahttps://api\.twelvedata\.com/symbol_search}).to_return(status: 200, body: { "data" => [] }.to_json)
+    timeouts = capture_request_timeouts(@provider)
+
+    @provider.fetch_security_prices(symbol: "AAPL", exchange_operating_mic: "XNAS", start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 1, 2))
+    @provider.fetch_exchange_rates(from: "USD", to: "EUR", start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 1, 2))
+    @provider.fetch_exchange_rates(from: "USD", to: "ZZZ", start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 1, 2))
+    @provider.search_securities("AAPL")
+
+    assert_requested :get, %r{\Ahttps://api\.twelvedata\.com/time_series/cross}, times: 1
+    # prices, the EUR pair, the ZZZ pair and its cross fallback, then search
+    assert_equal [ 60, 60, 60, 60, 20 ], timeouts
+  end
+
+  test "an invalid TWELVE_DATA_MAX_REQUESTS_PER_MINUTE falls back to the default and logs the variable" do
+    Provider::EnvTuning::WARNED.clear
+    Rails.logger.expects(:warn).with(regexp_matches(/\ATWELVE_DATA_MAX_REQUESTS_PER_MINUTE must be a positive whole number, got "abc"/))
+
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "abc") do
+      assert_equal 7, @provider.send(:max_requests_per_minute)
+    end
+  end
+
+  test "a valid TWELVE_DATA_MAX_REQUESTS_PER_MINUTE is honoured and a blank one is treated as unset" do
+    Rails.logger.expects(:warn).never
+
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "30") do
+      assert_equal 30, @provider.send(:max_requests_per_minute)
+    end
+
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "") do
+      assert_equal 7, @provider.send(:max_requests_per_minute)
+    end
+  end
+
+  test "an invalid TWELVE_DATA_MIN_REQUEST_INTERVAL falls back to 1.0 and logs the variable" do
+    Provider::EnvTuning::WARNED.clear
+    Rails.logger.expects(:warn).with(regexp_matches(/\ATWELVE_DATA_MIN_REQUEST_INTERVAL must be a number of seconds, 0 or more, got "abc"/))
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "abc") do
+      assert_equal Provider::TwelveData::MIN_REQUEST_INTERVAL, @provider.send(:min_request_interval)
+    end
+  end
+
+  test "a valid TWELVE_DATA_MIN_REQUEST_INTERVAL is honoured, 0 turns pacing off, and a blank one is treated as unset" do
+    Rails.logger.expects(:warn).never
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "2.5") do
+      assert_equal 2.5, @provider.send(:min_request_interval)
+    end
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "0") do
+      assert_equal 0.0, @provider.send(:min_request_interval)
+    end
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "") do
+      assert_equal Provider::TwelveData::MIN_REQUEST_INTERVAL, @provider.send(:min_request_interval)
     end
   end
 end

@@ -20,6 +20,7 @@ RSpec.describe "Api::V1::ProviderConnections", type: :request do
       user: user,
       name: "API Docs Write Key",
       key: key,
+      display_key: key,
       scopes: %w[write],
       source: "web"
     ).tap { |api_key| api_key.save!(validate: false) }
@@ -28,7 +29,7 @@ RSpec.describe "Api::V1::ProviderConnections", type: :request do
 
   path "/api/v1/provider_connections" do
     get "Lists provider connection status summaries" do
-      description "List safe provider connection status metadata for the authenticated user's family without exposing credentials, raw provider payloads, or raw sync errors."
+      description "List safe provider connection status metadata for the authenticated user's family without exposing credentials, raw provider payloads, or raw sync errors. Each connection includes accounts.linked_account_ids for accounts accessible to the caller, including legacy Plaid and SimpleFIN links. An account may appear under multiple connections; unlinked connections return an empty array."
       tags "Provider Connections"
       security [ { apiKeyAuth: [] } ]
       produces "application/json"

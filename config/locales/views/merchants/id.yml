@@ -80,6 +80,7 @@ id:
     enhance:
       success: Peningkatan merchant penyedia dimulai. Merchant akan segera ditingkatkan dan duplikat akan digabungkan.
       already_running: Peningkatan sedang berlangsung. Harap tunggu hingga selesai.
+      enqueue_failed: "Penyempurnaan tidak dapat dimulai. Silakan coba lagi sebentar lagi."
     update:
       success: Merchant berhasil diperbarui
       converted_success: Merchant berhasil dikonversi dan diperbarui

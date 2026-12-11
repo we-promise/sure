@@ -95,8 +95,7 @@ RSpec.describe 'API V1 Security Prices', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
       parameter name: :security_id, in: :query, required: false,
                 description: 'Filter by security ID',
                 schema: { type: :string, format: :uuid }
@@ -111,6 +110,9 @@ RSpec.describe 'API V1 Security Prices', type: :request do
                 schema: { type: :string, format: :date }
       parameter name: :provisional, in: :query, required: false,
                 description: 'Filter by provisional price status. When supplied, must be true or false.',
+                schema: { type: :boolean }
+      parameter name: :carried_forward, in: :query, required: false,
+                description: 'Filter by whether the price repeats an earlier one rather than being a quote for its date. When supplied, must be true or false.',
                 schema: { type: :boolean }
 
       response '200', 'security prices listed' do
