@@ -22,6 +22,7 @@ class RetirementPlansController < ApplicationController
       streams: @retirement_plan.unconverted_stream_count(as_of: @as_of),
       accounts: @retirement_plan.unconverted_account_count(as_of: @as_of)
     }.select { |_, count| count.positive? }
+    @spending = planner_spending
     # The run is its own lazy frame (#monte_carlo), so only whether there is
     # one to show is decided here: a saved plan (the seed is its id) with a
     # retirement year to run to.
@@ -58,6 +59,17 @@ class RetirementPlansController < ApplicationController
   end
 
   private
+    # Whether the retirement the page shows has spending to fund. Spending
+    # left out for want of a rate is not missing: the page says it waits on
+    # the rate instead of asking for spending the user already has.
+    def planner_spending
+      retirement_year = @retirement_plan.mode == "fire" ? @as_of.year : @retirement_plan.retirement_date&.year
+      return :present if retirement_year.nil? || @retirement_plan.birth_year.nil?
+      return :present if @retirement_plan.retirement_spending?(as_of: @as_of, retirement_year: retirement_year)
+
+      @unconverted.key?(:streams) ? :unconverted : :missing
+    end
+
     # Always the signed-in user's own plan: there is no id to tamper with, and
     # `user_id` is not a permitted parameter.
     def set_retirement_plan

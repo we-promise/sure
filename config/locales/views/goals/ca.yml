@@ -199,6 +199,8 @@ ca:
         tooltip_projected: 'Projectat: %{amount}'
         tooltip_saved: 'Estalviat: %{amount}'
         tooltip_target_relation: '%{percent}% de l''objectiu de %{target}'
+        target_label: "Objectiu · %{amount}"
+        shortfall_label: "Falten %{amount}"
       catch_up:
         title: Estalvia %{amount}/mes més per posar-te al dia
         body: 'Ritme actual: %{avg}/mes · necessari: %{required}/mes per arribar a l''objectiu.'

@@ -81,10 +81,13 @@ en:
       delete: Delete
       confirm_delete: Delete %{name}?
     planner:
+      add_spending: Add spending
       settings: Settings
       needs:
         birth_year: Add your year of birth in settings to see your plan year by year.
         retirement_date: Add a retirement date in settings, or switch to retiring as early as the money allows.
+        retirement_spending: Add the spending your retirement has to fund to see when the money lasts. With nothing to spend, any year would.
+        spending_unconverted: Your retirement spending is waiting for an exchange rate into your currency, so there is nothing to plan yet.
         years: Your settings leave no years to plan. Check your year of birth, the age you plan to and your retirement date.
       outcome:
         fire: "On expected returns, you could retire in %{year}, at %{age}, and the money lasts to the end of the plan."

@@ -16,6 +16,7 @@ class RetirementPlans::MilestonesTest < ActionDispatch::IntegrationTest
     RetirementPlan.any_instance.stubs(:funding_total).returns(BigDecimal("100000"))
     @plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2046, 1, 1),
                                    safe_withdrawal_rate: BigDecimal("0.04"), savings_rate: BigDecimal("0.5"))
+    @plan.streams.create!(kind: "expense", name: "Living", annual_amount: 12_000, start_year: 2046, source: "manual")
   end
 
   def expected
