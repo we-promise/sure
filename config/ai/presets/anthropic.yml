@@ -1,0 +1,24 @@
+name: Anthropic
+protocol: anthropic
+base_url: https://api.anthropic.com
+location: cloud
+timeout_seconds: 600
+# The whole request may be 32 MB and the PDF goes base64-encoded (a third larger), so its raw
+# bytes leave room for the encoding and the JSON.
+pdf_limits: { bytes: 24379392, pages: 100 }
+model_defaults:
+  max_output_tokens: 4096
+models:
+  - name: claude-sonnet-4-6
+    capabilities: [tools, vision, documents, thinking, streaming, structured_output]
+    context_window: 200000
+  - name: claude-haiku-4-5
+    capabilities: [tools, vision, documents, streaming, structured_output]
+    context_window: 200000
+default_routes:
+  chat: claude-sonnet-4-6
+  bill_setup: claude-sonnet-4-6
+  extract_pdf: claude-sonnet-4-6
+  categorize: claude-haiku-4-5
+  detect_merchants: claude-haiku-4-5
+  enhance_merchants: claude-haiku-4-5

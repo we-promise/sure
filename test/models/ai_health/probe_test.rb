@@ -27,6 +27,32 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert_requested request
   end
 
+  test "the probe sends the headers of the endpoint on the server it checks, never another endpoint's" do
+    openai = Ai::Config::Endpoint.new(name: "openai", protocol: :compatible, base_url: "https://a.example.test/v1",
+                                      extra_headers: { "X-Gateway-Key" => "for-a-only" })
+    gateway = Ai::Config::Endpoint.new(name: "gateway", protocol: :compatible, base_url: "https://b.example.test/v1",
+                                       extra_headers: { "X-Team" => "b" })
+    Ai::Config.override = Ai::Config.new(endpoints: [ openai, gateway ])
+    request = stub_request(:get, "https://b.example.test/v1/models").with(headers: { "X-Team" => "b" })
+                .to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: { data: [ { id: "m" } ] }.to_json)
+
+    assert @probe.llm(provider: :openai, endpoint: gateway.base_url, access_token: "b-key", model: "m").passing?
+    assert_requested request
+    assert_not_requested(:get, "https://b.example.test/v1/models") { _1.headers.key?("X-Gateway-Key") }
+  end
+
+  test "given the route's endpoint, the probe sends its headers even when another endpoint shares its URL" do
+    url = "https://gw.example.test/v1"
+    first = Ai::Config::Endpoint.new(name: "team-a", protocol: :compatible, base_url: url, extra_headers: { "X-Team" => "a" })
+    chosen = Ai::Config::Endpoint.new(name: "team-b", protocol: :compatible, base_url: url, extra_headers: { "X-Team" => "b" })
+    Ai::Config.override = Ai::Config.new(endpoints: [ first, chosen ])
+    request = stub_request(:get, "#{url}/models").with(headers: { "X-Team" => "b" })
+                .to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: { data: [ { id: "m" } ] }.to_json)
+
+    assert @probe.llm(provider: :openai, endpoint: url, access_token: "key", model: "m", configured: chosen).passing?
+    assert_requested request
+  end
+
   test "Ollama's `:latest` listing counts as the model it aliases; another tag doesn't" do
     stub_request(:get, "https://ollama.example.test/v1/models")
       .to_return(status: 200, headers: { "Content-Type" => "application/json" },
@@ -64,49 +90,12 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
     assert_not_requested :any, /mistral/
   end
 
-  test "timeout honors AI_HEALTH_PROBE_TIMEOUT and falls back for missing or non-positive values" do
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: "42") do
-      assert_equal 42, AiHealth::Probe.timeout
+  test "timeout comes from the self-hosting setting, and a missing or non-positive one means the default" do
+    { 30 => 30, nil => AiHealth::Probe::DEFAULT_TIMEOUT, 0 => AiHealth::Probe::DEFAULT_TIMEOUT, -3 => AiHealth::Probe::DEFAULT_TIMEOUT }.each do |setting, expected|
+      Setting.stubs(:ai_health_probe_timeout).returns(setting)
+      assert_equal expected, AiHealth::Probe.timeout, setting.inspect
     end
-
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: nil) do
-      assert_equal AiHealth::Probe::DEFAULT_TIMEOUT, AiHealth::Probe.timeout
-    end
-
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: "0") do
-      assert_equal AiHealth::Probe::DEFAULT_TIMEOUT, AiHealth::Probe.timeout
-    end
-
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: "-3") do
-      assert_equal AiHealth::Probe::DEFAULT_TIMEOUT, AiHealth::Probe.timeout
-    end
-
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: "not-a-number") do
-      assert_equal AiHealth::Probe::DEFAULT_TIMEOUT, AiHealth::Probe.timeout
-    end
-
     assert_equal AiHealth::Probe.timeout, @probe.send(:timeout)
-  end
-
-  test "timeout falls back to the self-hosting setting when AI_HEALTH_PROBE_TIMEOUT is unset" do
-    Setting.stubs(:ai_health_probe_timeout).returns(30)
-
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: nil) do
-      assert_equal 30, AiHealth::Probe.timeout
-    end
-
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: "0") do
-      assert_equal 30, AiHealth::Probe.timeout
-    end
-
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: "42") do
-      assert_equal 42, AiHealth::Probe.timeout
-    end
-
-    Setting.stubs(:ai_health_probe_timeout).returns(0)
-    ClimateControl.modify(AI_HEALTH_PROBE_TIMEOUT: nil) do
-      assert_equal AiHealth::Probe::DEFAULT_TIMEOUT, AiHealth::Probe.timeout
-    end
   end
 
   test "LLM probe reports a spent balance and a wrong key by name" do

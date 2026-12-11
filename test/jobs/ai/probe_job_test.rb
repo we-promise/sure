@@ -185,6 +185,6 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     end
 
     def with_openai_token(&block)
-      ClimateControl.modify(AI_ENVIRONMENT.merge("OPENAI_ACCESS_TOKEN" => "sk-secret"), &block)
+      with_legacy_ai_env(AI_ENVIRONMENT.merge("OPENAI_ACCESS_TOKEN" => "sk-secret"), &block)
     end
 end

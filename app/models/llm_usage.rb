@@ -21,125 +21,6 @@ class LlmUsage < ApplicationRecord
   scope :recent, -> { order(created_at: :desc) }
   scope :for_date_range, ->(start_date, end_date) { where(created_at: start_date..end_date) }
 
-  # Standard USD pricing per 1M tokens by provider and model, refreshed by
-  # bin/update_llm_pricing. Sources and estimation limits: docs/hosting/ai.md#cost-considerations
-  pricing_config = YAML.load_file(Rails.root.join("config/llm_pricing.yml"), permitted_classes: [ Date ], aliases: true)
-
-  # Last complete review of every listed model, not a provider price-change date.
-  PRICING_VERIFIED_ON = pricing_config.fetch("verified_on").freeze
-
-  PRICING = pricing_config.fetch("providers").transform_values do |models|
-    models.transform_values { |pricing| pricing.deep_symbolize_keys.freeze }.freeze
-  end.freeze
-
-  # Calculate cost for a model and token usage
-  # Provider is inferred from the model using the pricing map.
-  # Returns nil if pricing is not available for the model (e.g., custom/self-hosted providers).
-  # Removal rides with PR 7, which deletes it when presets carry model prices. A stored
-  # cost is never recalculated; the usage page sums what the request-time write recorded.
-  # @param apply_long_context_pricing [Boolean] use per-request tiers; disable for aggregate batch estimates
-  # @return [Float, nil] estimated USD cost
-  def self.calculate_cost(model:, prompt_tokens:, completion_tokens:, cache_creation_tokens: 0, cache_read_tokens: 0,
-                          apply_long_context_pricing: true)
-    provider = infer_provider(model)
-    pricing = find_pricing(provider, model)
-
-    unless pricing
-      Rails.logger.info("No pricing found for model: #{model} (inferred provider: #{provider})")
-      return nil
-    end
-
-    # Anthropic reports cached input apart from input_tokens, but its
-    # long-context tier counts cache reads and writes in the prompt length.
-    cached_input_tokens = provider == "anthropic" ? cache_creation_tokens.to_i + cache_read_tokens.to_i : 0
-    long_context = pricing[:long_context]
-    if apply_long_context_pricing && long_context && prompt_tokens + cached_input_tokens > long_context[:threshold]
-      pricing = long_context
-    end
-
-    # Pricing is per 1M tokens, so divide by 1_000_000
-    prompt_cost = (prompt_tokens * pricing[:prompt]) / 1_000_000.0
-    completion_cost = (completion_tokens * pricing[:completion]) / 1_000_000.0
-
-    # Anthropic prompt-cache tokens bill relative to the input rate: cache
-    # writes at 1.25x, cache reads at 0.1x unless the model lists its own
-    # cache_read rate. These multipliers are Anthropic's;
-    # gate on the provider so a non-Anthropic caller that happens to pass cache
-    # counts can't be priced with the wrong rates (OpenAI cache rates vary by
-    # model). Without cache pricing at all, estimated_cost
-    # under-reports every cached Anthropic call vs the real bill (see #1984 review).
-    cache_creation_cost = 0.0
-    cache_read_cost = 0.0
-    if provider == "anthropic"
-      cache_creation_cost = (cache_creation_tokens.to_i * pricing[:prompt] * 1.25) / 1_000_000.0
-      cache_read_cost = (cache_read_tokens.to_i * (pricing[:cache_read] || pricing[:prompt] * 0.10)) / 1_000_000.0
-    end
-
-    cost = (prompt_cost + completion_cost + cache_creation_cost + cache_read_cost).round(6)
-    Rails.logger.info("Calculated cost for #{provider}/#{model}: $#{cost} (#{prompt_tokens} prompt + #{cache_creation_tokens.to_i} cache-write + #{cache_read_tokens.to_i} cache-read input, #{completion_tokens} completion)")
-    cost
-  end
-
-  # Find pricing for a model, with prefix matching support
-  def self.find_pricing(provider, model)
-    return nil unless PRICING.key?(provider)
-
-    model = model.delete_prefix("#{provider}/")
-
-    provider_pricing = PRICING[provider]
-
-    # Claude: the exact version row (ignoring snapshot dates and suffixes), else
-    # the family row, so "claude-opus-5-6" doesn't take the "claude-opus-5" rate.
-    # OpenRouter writes versions with dots ("claude-opus-4.6").
-    if provider == "anthropic"
-      family, version = model.tr(".", "-").match(/\A(claude-[a-z]+)((?:-\d{1,2}(?!\d))*)/)&.captures
-      # "-4-0" aliases ("claude-opus-4-0") name the "-4" rows.
-      return family && (provider_pricing["#{family}#{version.delete_suffix("-0")}"] || provider_pricing[family])
-    end
-
-    # Try exact match first
-    return provider_pricing[model] if provider_pricing.key?(model)
-
-    # Try prefix matching longest-first so snapshot IDs for variants (e.g.,
-    # "gpt-5.4-mini-2026-03-17") do not match a broader family row
-    # ("gpt-5.4") before their specific pricing row. A row covers its snapshots
-    # but not later versions: "gpt-5" must not price "gpt-5.7-sol".
-    provider_pricing.sort_by { |model_prefix, _pricing| -model_prefix.length }.each do |model_prefix, pricing|
-      return pricing if model.start_with?(model_prefix) && !model.delete_prefix(model_prefix).match?(/\A\.?\d/)
-    end
-
-    tier = model[/\Agpt-[\d.]+-(astra|sol|terra|luna)\b/, 1]
-    tier && provider_pricing["gpt-#{tier}"]
-  end
-
-  # Infer provider from model name by checking which provider has pricing for it
-  # Returns the provider name if found, or "openai" as default (for backward compatibility)
-  def self.infer_provider(model)
-    return "openai" if model.blank?
-
-    # Bedrock + Vertex prefix model IDs with "anthropic." regardless of
-    # whether the Claude family is in the local PRICING map. Attribute them
-    # to the Anthropic provider so cost-ledger filtering by provider is
-    # correct even when we can't compute a per-token rate (custom endpoints
-    # bill via their own provider, not Anthropic directly).
-    return "anthropic" if model.start_with?("anthropic.", "anthropic/")
-    return "google" if model.start_with?("gemini-", "google/")
-
-    # Check each provider to see if they have pricing for this model
-    PRICING.each do |provider_name, provider_pricing|
-      # Try exact match first
-      return provider_name if provider_pricing.key?(model)
-
-      # Try prefix matching longest-first to mirror find_pricing.
-      provider_pricing.keys.sort_by { |model_prefix| -model_prefix.length }.each do |model_prefix|
-        return provider_name if model.start_with?(model_prefix)
-      end
-    end
-
-    # Default to "openai" if no pricing found (for custom/self-hosted models)
-    "openai"
-  end
-
   # Aggregate statistics for a family, counting calls rather than requests: a call RubyLLM or
   # the transport retried is still one call.
   def self.statistics_for_family(family, start_date: nil, end_date: nil)
@@ -199,28 +80,31 @@ class LlmUsage < ApplicationRecord
   # - ~100 tokens per transaction in the prompt
   # - ~50 tokens per category
   # - ~50 tokens for completion per transaction
-  # Returns nil if pricing is not available for the model
-  # Aggregate estimates assume short requests produced by the batch slicer.
+  # Priced at the model's input and output rates: its own (AiModel's) where set, otherwise RubyLLM's
+  # registry. Returns nil when either rate is unknown.
+  # @param model [Ai::Config::Model] the model the categorize route uses
   # @return [Float, nil] approximate total USD cost across categorization requests
-  def self.estimate_auto_categorize_cost(transaction_count:, category_count:, model: "gpt-4.1")
+  def self.estimate_auto_categorize_cost(transaction_count:, category_count:, model:)
     return 0.0 if transaction_count.zero?
 
     # Estimate tokens
     base_prompt_tokens = 150 # System message and instructions
-    transaction_tokens = transaction_count * 100
-    category_tokens = category_count * 50
-    estimated_prompt_tokens = base_prompt_tokens + transaction_tokens + category_tokens
-
+    estimated_prompt_tokens = base_prompt_tokens + transaction_count * 100 + category_count * 50
     # Completion tokens: roughly one category name per transaction
     estimated_completion_tokens = transaction_count * 50
 
-    # calculate_cost will automatically infer the provider from the model
-    # Returns nil if pricing is not available
-    calculate_cost(
-      model: model,
-      prompt_tokens: estimated_prompt_tokens,
-      completion_tokens: estimated_completion_tokens,
-      apply_long_context_pricing: false
-    )
+    input, output = rates(model)
+    return unless input && output
+
+    ((estimated_prompt_tokens * input + estimated_completion_tokens * output) / 1_000_000.0).round(6)
+  end
+
+  # [input, output] USD per million tokens for `model`, nil where unknown.
+  def self.rates(model)
+    provider = model.endpoint.ruby_llm_provider
+    listed = RubyLLM.models.find(model.name, provider:) if provider && !Ai::PriceOverrides.unknown?(provider, model.name)
+    %i[input output].map { model.prices[_1] || listed&.price(_1) }
+  rescue RubyLLM::ModelNotFoundError
+    %i[input output].map { model.prices[_1] }
   end
 end

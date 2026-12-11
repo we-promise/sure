@@ -23,7 +23,10 @@ en:
         family_label: Disposable demo family
         save_family: Save demo family
         enabled_label: Enable daily demo family refresh
+      ai_config_file_owned: AI is set by the AI config file (AI_CONFIG), so its settings can't be changed here.
       show:
+        ai_config_file: "AI is set by the AI config file (AI_CONFIG). Changes to the AI settings below are refused: change the file and restart the AI workers."
+        ai_legacy_env: "AI is set by deprecated environment variables. Run `bin/rails ai:export_config > ai.yml` and mount the file as AI_CONFIG, or remove the variables and set AI up here."
         demo_refresh: Demo data refresh
         general: General Settings
         ai_assistant: AI Assistant
@@ -86,7 +89,6 @@ en:
         external_status: External assistant endpoint
         external_configured: Configured
         external_not_configured: Not configured. Enter the URL and token below, or set EXTERNAL_ASSISTANT_URL and EXTERNAL_ASSISTANT_TOKEN environment variables.
-        env_notice: "Assistant type is locked to '%{type}' via ASSISTANT_TYPE environment variable."
         env_configured_external: Successfully configured through environment variables.
         url_label: Endpoint URL
         url_placeholder: "https://your-agent-host/v1/chat"
@@ -174,10 +176,8 @@ en:
         data_retention_proxied: Transaction descriptions, amounts and your category names are sent to %{host}. Whether it forwards them onward, and to whom, depends on whoever runs it — review that operator's retention policy before enabling this on real data.
         confidence_threshold_label: Minimum confidence (0–1)
         confidence_threshold_help: Below this confidence the category is not applied and the transaction is left uncategorized, so a later run can try again. Nothing is discarded. Set to 0 to apply every answer.
-        confidence_threshold_env_notice: Locked by the CATEGORIZATION_CONFIDENCE_THRESHOLD environment variable.
         shadow_rate_label: Shadow comparison rate (0–1)
         shadow_rate_help: Runs the provider you did NOT select alongside the one you did, recording where they disagree without changing any category. This doubles the API spend on every categorization run it samples. Set to 0 to turn it off.
-        shadow_rate_env_notice: Locked by the CATEGORIZATION_SHADOW_RATE environment variable.
         unsupported_env_endpoint: This Jev endpoint is not supported and is ignored (it must end in /v1/systemone or /alpha/decisions). Categorization keeps using the AI provider until you fix it.
       categorization_shadow_results:
         shadow_results_heading: Shadow comparison
@@ -229,7 +229,7 @@ en:
         ai_response_timeout_label: Response Timeout in Seconds (Optional)
         ai_response_timeout_help: "Default: 90. Applies only to chat's whole-turn watchdog, so size it as a sum: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × request timeout, plus tool execution. It counts from when the reply starts. AI_RESPONSE_TIMEOUT overrides this field."
         ai_health_probe_timeout_label: Health Check Timeout in Seconds (Optional)
-        ai_health_probe_timeout_help: "Default: 5. Applies only to the live AI checks under Settings → System health, never to real AI calls. Raise it if the PDF checks report a timeout with a cloud model. AI_HEALTH_PROBE_TIMEOUT overrides this field."
+        ai_health_probe_timeout_help: "Default: 5. Applies only to the live AI checks under Settings → System health, never to real AI calls. Raise it if the PDF checks report a timeout with a cloud model."
         title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance

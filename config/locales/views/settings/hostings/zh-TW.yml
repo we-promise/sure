@@ -71,7 +71,6 @@ zh-TW:
         external_status: 外部助手端點
         external_configured: 已設定
         external_not_configured: 尚未設定。請在下方輸入網址與 Token，或設定 EXTERNAL_ASSISTANT_URL 與 EXTERNAL_ASSISTANT_TOKEN 環境變數。
-        env_notice: 助手類型已透過 ASSISTANT_TYPE 環境變數鎖定為「%{type}」。
         env_configured_external: 已透過環境變數成功設定。
         url_label: 端點網址
         url_placeholder: https://your-agent-host/v1/chat

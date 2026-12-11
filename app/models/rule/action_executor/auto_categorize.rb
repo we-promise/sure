@@ -3,9 +3,9 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
     base_label = "Auto-categorize transactions with AI"
 
     if rule.family.self_hoster?
-      selected_model = Ai.plan(:categorize, family: rule.family)&.model&.name
+      selected_model = Ai.plan(:categorize, family: rule.family)&.model
 
-      if selected_model.present?
+      if selected_model
         # Estimate cost for typical batch of 20 transactions
         estimated_cost = LlmUsage.estimate_auto_categorize_cost(
           transaction_count: 20,

@@ -27,6 +27,7 @@ class AiLaneTest < ActiveSupport::TestCase
       assert_equal Ai::Routes::QUEUES.fetch(Ai::Routes.fetch(feature)[:lane]), job.queue_name, "#{job.class.name} (#{feature})"
     end
     assert_equal Ai::Routes::QUEUES.fetch(:background), Ai::ProbeJob.new.queue_name
+    assert_equal Ai::Routes::QUEUES.fetch(:interactive), Ai::ConfigReloadJob.new.queue_name
   end
 
   test "no job names an AI queue itself" do

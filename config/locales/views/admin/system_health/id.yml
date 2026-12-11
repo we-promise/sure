@@ -293,7 +293,6 @@ id:
               message: Endpoint embedding mengembalikan vektor yang panjangnya tidak cocok dengan EMBEDDING_DIMENSIONS. Atur EMBEDDING_MODEL dan EMBEDDING_DIMENSIONS ke ukuran vektor yang didokumentasikan model, mulai ulang Sure agar lingkungan bertahan, lalu ubah atau buat ulang kolom/tabel embedding pgvector dan embed ulang dokumen jika data yang ada menggunakan ukuran berbeda.
             embedding_probe_timeout:
               title: Pemeriksaan langsung embedding habis waktu
-              message: Endpoint embedding tidak merespons sebelum AI_HEALTH_PROBE_TIMEOUT. Naikkan batas waktu pemeriksaan kesehatan tersebut jika penyedia lambat, lalu mulai ulang Sure agar lingkungan bertahan di setiap proses. Jika panggilan obrolan AI normal juga habis waktu, naikkan OPENAI_REQUEST_TIMEOUT secara terpisah.
             embedding_probe_failed:
               title: Pemeriksaan langsung embedding gagal
               message: Sure tidak dapat membuat embedding uji singkat melalui endpoint dan model yang dikonfigurasi. Periksa EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN, dan log penyedia embedding. Kegagalan dicatat di Pengaturan → Log debug dan Rails.logger.

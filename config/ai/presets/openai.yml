@@ -1,0 +1,26 @@
+# OpenAI's own API. Every key in a preset is an endpoint field (Ai::Config::Endpoint), except
+# name (shown when an admin picks a preset), models, model_defaults, default_routes (the UI's
+# starting routes), schema_dialect and pdf_limits.
+name: OpenAI
+protocol: compatible
+location: cloud
+responses_api: true
+vector_store: true
+pdf_limits: { bytes: 33554432, pages: 100 }
+models:
+  - name: gpt-4.1
+    capabilities: [tools, vision, documents, streaming, structured_output]
+    context_window: 1047576
+  - name: gpt-4.1-mini
+    capabilities: [tools, vision, documents, streaming, structured_output]
+    context_window: 1047576
+  - name: text-embedding-3-small
+    capabilities: [embedding]
+    embedding_dimensions: 1536
+default_routes:
+  chat: gpt-4.1
+  bill_setup: gpt-4.1
+  extract_pdf: gpt-4.1
+  categorize: gpt-4.1-mini
+  detect_merchants: gpt-4.1-mini
+  enhance_merchants: gpt-4.1-mini

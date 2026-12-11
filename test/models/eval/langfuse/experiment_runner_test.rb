@@ -61,6 +61,7 @@ class Eval::Langfuse::ExperimentRunnerTest < ActiveSupport::TestCase
   end
 
   test "still reads provider config written with symbol keys" do
+    use_no_ai   # an installed OpenAI endpoint would take the blank URL
     Ai::LegacyEnvConfig.stubs(:openai_uri_base).returns(nil)   # the host's OPENAI_URI_BASE would fill in the blank one
     Provider::Openai.expects(:new).with(
       "symbol-key-token",

@@ -103,7 +103,7 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
   test "a turn that runs out of tool rounds answers without tools, on the history trimmed for its window" do
     small = ai_model(name: "qwen3-8b", endpoint: @gpu, capabilities: AiTestHelper::LLM_CAPABILITIES, context_window: 1_000, max_output_tokens: 500)
     Ai::Config.override = AiTestHelper.build_ai_config([ small ], { chat: [ "gpu/qwen3-8b" ] })
-    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    Ai::Config.any_instance.stubs(:max_tool_rounds).returns(1)
     call = { tool_calls: [ { index: 0, id: "call_1", type: "function", function: { name: "get_accounts", arguments: "{}" } } ] }
     stub_server("gpu.local", sse(content: "One."), sse(**call), sse(content: "Two."))
 
@@ -144,18 +144,6 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     capped_body, spare_body = @bodies.map { JSON.parse(_1) }
     assert capped_body.any? { |key, value| key.include?("max") && value == 500 }
     assert_empty spare_body.keys.grep(/max/)
-  end
-
-  test "LLM_MAX_HISTORY_TOKENS caps the history sent, oldest turns first" do
-    stub_server("gpu.local", sse(content: "One."), sse(content: "Two."), sse(content: "Three."))
-
-    ask("First? #{"x" * 400}")
-    ask("Second?")
-    with_env_overrides("LLM_MAX_HISTORY_TOKENS" => "100") { ask("Third?") }
-
-    assert_includes @bodies.second, "First?"
-    assert_not_includes @bodies.last, "First?"
-    assert_includes @bodies.last, "Third?"
   end
 
   private

@@ -204,7 +204,6 @@ class ChatTest < ActiveSupport::TestCase
 
   test "the session context keeps its order when an account or category is updated between turns" do
     chat = chats(:one)
-    Setting.stubs(:llm_context_window).returns(128_000)
     before = chat.instructions_for(nil)
 
     # An update writes the row's new version at the end of the table, where an unordered read

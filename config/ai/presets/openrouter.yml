@@ -1,0 +1,6 @@
+name: OpenRouter
+protocol: compatible
+base_url: https://openrouter.ai/api/v1
+location: cloud
+model_defaults:
+  capabilities: [tools, streaming, structured_output]

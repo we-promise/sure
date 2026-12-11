@@ -2,7 +2,7 @@
     belong to _categorization_provider_selector, which renders this once Jev is
     the selected provider. %>
 <div class="space-y-4">
-  <% if ENV["JEV_API_KEY"].present? %>
+  <% if Ai::LegacyEnvConfig.set?("JEV_API_KEY") %>
     <p class="text-sm text-secondary"><%= t(".env_configured_message") %></p>
   <% end %>
 
@@ -22,7 +22,7 @@
                             autocapitalize: "none",
                             spellcheck: "false",
                             inputmode: "text",
-                            disabled: ENV["JEV_API_KEY"].present?,
+                            disabled: Ai::LegacyEnvConfig.set?("JEV_API_KEY"),
                             data: { "auto-submit-form-target": "auto" } %>
 
     <%= form.text_field :jev_endpoint,
@@ -33,7 +33,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "url",
-                        disabled: ENV["JEV_ENDPOINT"].present?,
+                        disabled: Ai::LegacyEnvConfig.set?("JEV_ENDPOINT"),
                         data: { "auto-submit-form-target": "auto" } %>
 
     <%= form.text_field :jev_model,
@@ -44,7 +44,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "text",
-                        disabled: ENV["JEV_MODEL"].present?,
+                        disabled: Ai::LegacyEnvConfig.set?("JEV_MODEL"),
                         data: { "auto-submit-form-target": "auto" } %>
     <p class="text-xs text-secondary mt-1"><%= t(".model_help") %></p>
   <% end %>

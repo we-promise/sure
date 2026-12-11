@@ -129,7 +129,7 @@ de:
         ai_response_timeout_label: Antwortzeitlimit in Sekunden (optional)
         ai_response_timeout_help: 'Standard: 90. Gilt nur für das Zeitlimit der gesamten Chat-Runde. Setz den Wert daher als Summe an: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × Anfragezeitlimit, plus Ausführungszeit der Tools. Es zählt ab dem Beginn der Antwort. AI_RESPONSE_TIMEOUT überschreibt dieses Feld.'
         ai_health_probe_timeout_label: Zeitlimit für Systemstatus-Prüfungen in Sekunden (optional)
-        ai_health_probe_timeout_help: 'Standard: 5. Gilt nur für die KI-Live-Prüfungen unter Einstellungen → Systemstatus, nie für echte KI-Aufrufe. Erhöhe den Wert, wenn die PDF-Prüfungen mit einem Cloud-Modell ein Zeitlimit melden. AI_HEALTH_PROBE_TIMEOUT überschreibt dieses Feld.'
+        ai_health_probe_timeout_help: 'Standard: 5. Gilt nur für die KI-Live-Prüfungen unter Einstellungen → Systemstatus, nie für echte KI-Aufrufe. Erhöhe den Wert, wenn die PDF-Prüfungen mit einem Cloud-Modell ein Zeitlimit melden.'
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance bietet kostenlosen Zugriff auf Aktienkurse, Wechselkurse und Finanzdaten – ganz ohne API-Schlüssel.
@@ -241,10 +241,8 @@ de:
         data_retention_proxied: "Beschreibungen und Beträge der Transaktionen sowie deine Kategorienamen werden an %{host} gesendet, das sie an TypeSafe weiterleitet. Prüf die Richtlinien beider Anbieter zur Datenaufbewahrung, bevor du das für echte Daten einschaltest."
         confidence_threshold_label: Mindestverlässlichkeit (0–1)
         confidence_threshold_help: Liegt die Verlässlichkeit darunter, wird die Kategorie nicht gesetzt und die Transaktion bleibt unkategorisiert, sodass ein späterer Lauf es erneut versuchen kann. Es geht nichts verloren. Mit 0 wird jede Antwort übernommen.
-        confidence_threshold_env_notice: Durch die Umgebungsvariable CATEGORIZATION_CONFIDENCE_THRESHOLD festgelegt.
         shadow_rate_label: Anteil für Schattenvergleich (0–1)
         shadow_rate_help: Lässt den NICHT ausgewählten Anbieter parallel zum ausgewählten laufen und hält fest, wo sie sich unterscheiden, ohne eine Kategorie zu ändern. Das verdoppelt die API-Kosten jedes Kategorisierungslaufs, der in die Stichprobe fällt. Mit 0 schaltest du es aus.
-        shadow_rate_env_notice: Durch die Umgebungsvariable CATEGORIZATION_SHADOW_RATE festgelegt.
       categorization_shadow_results:
         shadow_results_heading: Schattenvergleich
         shadow_results_empty: Noch keine Vergleiche erfasst. Setz den Anteil für den Schattenvergleich über 0 und starte eine Kategorisierung, um welche zu sammeln.
@@ -287,7 +285,6 @@ de:
         disconnect_description: Entfernt die Verbindung zum externen Assistenten und schaltet zurück auf den integrierten.
         disconnect_title: Externe Verbindung
         env_configured_external: Über Umgebungsvariablen eingerichtet.
-        env_notice: Die Art des Assistenten ist über die Umgebungsvariable ASSISTANT_TYPE auf „%{type}“ festgelegt.
         external_configured: Eingerichtet
         external_not_configured: Nicht eingerichtet. Trag URL und Token unten ein oder setz EXTERNAL_ASSISTANT_URL und EXTERNAL_ASSISTANT_TOKEN.
         external_status: Endpunkt des externen Assistenten

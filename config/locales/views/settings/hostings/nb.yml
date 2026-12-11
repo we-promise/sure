@@ -111,7 +111,6 @@ nb:
         external_status: Endepunkt for ekstern assistent
         external_configured: Konfigurert
         external_not_configured: Ikke konfigurert. Skriv inn URL og token nedenfor, eller sett miljøvariablene EXTERNAL_ASSISTANT_URL og EXTERNAL_ASSISTANT_TOKEN.
-        env_notice: Assistenttypen er låst til '%{type}' via miljøvariabelen ASSISTANT_TYPE.
         env_configured_external: Konfigurert via miljøvariabler.
         url_label: Endepunkt-URL
         url_placeholder: https://your-agent-host/v1/chat
@@ -211,7 +210,7 @@ nb:
         uri_base_local_help: "For en modell på din egen maskin skriver du inn det OpenAI-kompatible endepunktet, for eksempel http://localhost:11434/v1 for Ollama, eller http://ollama:11434/v1 når Sure og Ollama kjører som Docker Compose-tjenester."
         model_required_help: "Påkrevd når du angir en API-basis-URL: skriv inn modellnavnet serveren din bruker, for eksempel llama3.1 for Ollama."
         ai_health_probe_timeout_label: "Tidsavbrudd for statussjekk i sekunder (valgfritt)"
-        ai_health_probe_timeout_help: "Standard: 5. Gjelder bare de direkte AI-sjekkene under Innstillinger → Systemstatus, aldri ekte AI-kall. Øk verdien hvis PDF-sjekkene melder tidsavbrudd med en skymodell. AI_HEALTH_PROBE_TIMEOUT overstyrer dette feltet."
+        ai_health_probe_timeout_help: "Standard: 5. Gjelder bare de direkte AI-sjekkene under Innstillinger → Systemstatus, aldri ekte AI-kall. Øk verdien hvis PDF-sjekkene melder tidsavbrudd med en skymodell."
       rentcast_settings:
         title: RentCast
         description: Skriv inn RentCast-API-nøkkelen din for å slå opp detaljer og verdianslag for amerikanske eiendommer når du legger til en eiendom. Gratisnivået er begrenset til 50 API-forespørsler per måned, delt mellom eiendomsoppslag og daglige verdioppdateringer. Med et betalt abonnement kan du øke grensen med miljøvariabelen RENTCAST_MAX_REQUESTS_PER_MONTH.
@@ -343,10 +342,8 @@ nb:
         data_retention_proxied: "Transaksjonsbeskrivelser, beløp og kategorinavnene dine sendes til %{host}, som videresender dem til TypeSafe. Les retningslinjene for datalagring hos begge leverandørene før du slår dette på for ekte data."
         confidence_threshold_label: "Minste konfidens (0–1)"
         confidence_threshold_help: "Under denne konfidensen brukes ikke kategorien, og transaksjonen blir stående ukategorisert, så en senere kjøring kan prøve igjen. Ingenting forkastes. Sett til 0 for å bruke alle svar."
-        confidence_threshold_env_notice: "Låst av miljøvariabelen CATEGORIZATION_CONFIDENCE_THRESHOLD."
         shadow_rate_label: "Andel skyggesammenligning (0–1)"
         shadow_rate_help: "Kjører leverandøren du IKKE valgte, side om side med den du valgte, og registrerer hvor de er uenige uten å endre noen kategori. Dette dobler API-kostnaden for hver kategoriseringskjøring som tas med i utvalget. Sett til 0 for å slå det av."
-        shadow_rate_env_notice: "Låst av miljøvariabelen CATEGORIZATION_SHADOW_RATE."
       categorization_shadow_results:
         shadow_results_heading: "Skyggesammenligning"
         shadow_results_empty: "Ingen sammenligninger er registrert ennå. Sett andelen for skyggesammenligning over 0 og kjør kategorisering for å samle inn noen."

@@ -43,22 +43,35 @@ class Setting < RailsSettings::Base
 
   # How long one chat turn may take before it stops and says so. Self-hosted
   # users running local models on slow hardware need this well above the 90s
-  # default. Read via `Ai::LegacyEnvConfig.chat_turn_seconds` (ENV, then this, then the default).
+  # default. Ai::Config#response_timeout reads the saved value; the deprecated ENV path loads
+  # AI_RESPONSE_TIMEOUT into it (Ai::LegacyEnvConfig.chat_turn_seconds).
   field :ai_response_timeout, type: :integer, default: integer_from_env("AI_RESPONSE_TIMEOUT")
   # Per-request bound for the admin "Run checks" AI probes on System Health.
   # The PDF probes do a full extraction round trip, which cloud models often
   # can't finish inside the 5s default. Read via `AiHealth::Probe.timeout`,
   # which applies ENV > Setting > default precedence.
-  field :ai_health_probe_timeout, type: :integer, default: integer_from_env("AI_HEALTH_PROBE_TIMEOUT")
+  field :ai_health_probe_timeout, type: :integer
   # On, for one household on a local model with one worker process: the AI queues are taken in
   # lane order (Ai::LaneFetch), and each local model host has a gate where waiting requests go
   # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
   # background work take turns, and a local server queues requests itself.
-  field :ai_local_chat_first, type: :boolean, default: ENV["AI_LOCAL_CHAT_FIRST"] == "true"
+  field :ai_local_chat_first, type: :boolean, default: false
   # Chats nobody has written in for this many days are deleted each night (ChatCleanerJob).
   # 0, the default, keeps every chat.
   CHAT_RETENTION_DAYS_RANGE = 0..36_500
   field :chat_retention_days, type: :integer, default: 0
+  # The instance's AI configuration beyond the ai_* tables (docs/llm-guides/ai-pipeline.md), written
+  # by Ai::ConfigLoader: where it came from (ui, config_file or legacy_env), the digest of what it
+  # loaded, the store documents go to (openai, pgvector or qdrant; nil without an `embed` route),
+  # and the bound on a chat turn's rounds of tool calls.
+  field :ai_config_source, type: :string, default: "ui"
+  field :ai_config_digest, type: :string
+  # The deprecated AI variables the AI worker loaded, by name, so the web knows them.
+  field :ai_legacy_env_variables, type: :array, default: []
+  field :vector_store_backend, type: :string
+  field :ai_max_tool_rounds, type: :integer, default: 8
+  # The RubyLLM version whose model registry is in ruby_llm_models (Ai::ModelRegistry).
+  field :ruby_llm_registry_version, type: :string
   field :external_assistant_url, type: :string
   field :external_assistant_token, type: :string
   field :external_assistant_model, type: :string
@@ -183,6 +196,26 @@ class Setting < RailsSettings::Base
       define_method(:"#{field_name}=") do |value|
         super(encrypt_setting(value))
       end
+    end
+
+    # The value saved for `field_name`, or nil when none is saved: never the field's default, which
+    # for several fields is this process's ENV (the AI config data migration reads only what was
+    # set in the UI).
+    def stored(field_name)
+      row = find_by(var: field_name.to_s)
+      return unless row
+
+      ENCRYPTED_FIELDS.include?(field_name.to_sym) ? decrypt_setting(row.value) : row.value
+    end
+
+    # What the accessor returns, read from the database now rather than through the settings
+    # cache, which on an install without REDIS_URL is per process and can hold a replaced value.
+    def saved_or_default(field_name)
+      value = stored(field_name)
+      return value unless value.nil?
+
+      field = defined_fields.find { _1.key == field_name.to_s }
+      field.deserialize(field.default_value)
     end
 
     # The settings key is derived from SECRET_KEY_BASE alone, so it is not

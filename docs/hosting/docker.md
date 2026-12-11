@@ -420,9 +420,7 @@ The external assistant delegates chat to a remote AI agent instead of calling LL
    EXTERNAL_ASSISTANT_TOKEN=your-agent-api-token
    ```
 
-3. Choose how to activate:
-   - **Per-family (UI):** Go to Settings > Self-Hosting > AI Assistant, select "External"
-   - **Global (env):** Set `ASSISTANT_TYPE=external` to force all families to use external
+3. Activate it for each family: go to Settings > Self-Hosting > AI Assistant and select "External".
 
 To use the bundled OpenClaw service instead of a separately hosted agent, start the `external-assistant` profile. This profile starts OpenClaw without the local Ollama or Open WebUI services:
 

@@ -197,8 +197,8 @@ class RulesController < ApplicationController
     def auto_categorize_estimate(scope, transaction_count: nil)
       family = scope.is_a?(Rule) ? scope.family : scope
       count = transaction_count || scope.affected_resource_count
-      model = Ai.plan(:categorize, family:)&.model&.name
-      return [ nil, nil ] if model.blank?
+      model = Ai.plan(:categorize, family:)&.model
+      return [ nil, nil ] unless model
 
       cost = LlmUsage.estimate_auto_categorize_cost(
         transaction_count: count,
@@ -206,7 +206,7 @@ class RulesController < ApplicationController
         model: model
       )
 
-      [ model, cost ]
+      [ model.name, cost ]
     end
 
     # The reset itself happens in a background job, so an enqueue that never

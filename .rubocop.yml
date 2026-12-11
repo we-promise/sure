@@ -25,8 +25,8 @@ Sure/AiOutsideCapsule:
   AllowedWithinPaths:
     - "app/jobs/application_job.rb"
 
-# AI configuration isn't read from ENV. Ai::LegacyEnvConfig reads the deprecated variables, and
-# migrations are history. The allowlist is code that still reads them, with the feature it serves.
+# AI configuration isn't read from ENV. Ai::ConfigFile reads AI_CONFIG and its ${VAR} secrets,
+# Ai::LegacyEnvConfig the deprecated variables, and migrations are history. The allowlist is code that still reads them, with the feature it serves.
 # This list only shrinks: test/lib/rubocop/cop/sure/no_ai_env_test.rb fails on an entry with
 # nothing left to flag.
 Sure/NoAiEnv:
@@ -36,16 +36,11 @@ Sure/NoAiEnv:
     - "config/**/*.rb"
     - "lib/**/*.rb"
   Exclude:
+    - "app/models/ai/config_file.rb"
     - "app/models/ai/legacy_env_config.rb"
-    - "app/models/ai/legacy_env_config/jev.rb"
     - "db/migrate/**/*"
     # allowlist
     - "app/controllers/settings/hostings_controller.rb"        # settings pages
-    - "app/models/ai_health.rb"                                 # health page
-    - "app/models/ai_health/probe.rb"                           # health probes
-    - "app/models/assistant/external.rb"                        # chat
-    - "app/models/assistant/token_budget.rb"                    # chat
-    - "app/models/family/ai_settings.rb"                        # family settings
     - "app/models/provider/anthropic.rb"                        # chat
     - "app/models/provider/openai.rb"                           # chat
     - "app/models/provider/registry.rb"                         # chat

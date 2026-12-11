@@ -242,11 +242,13 @@ class AiTransportContractTest < ActiveSupport::TestCase
     assert Ai::Transport.for(endpoint).ocr?, "the compatible transport transcribes"
   end
 
-  test "an embedding endpoint with static headers is refused, since RubyLLM can't send them" do
+  test "the embedding probe sends the endpoint's static headers, as embedding requests do" do
     model_endpoint = ai_endpoint(name: "embed", base_url: "https://llm.example.test/v1", extra_headers: { "X-Gateway-Key" => "k" })
+    stub_request(:post, "https://llm.example.test/v1/embeddings").with(headers: { "X-Gateway-Key" => "k" })
+      .to_return(status: 200, headers: JSON_HEADERS, body: { data: [ { index: 0, embedding: [ 0.1 ] * 8 } ] }.to_json)
 
-    assert_raises(Ai::Error::Refused) { Ai::Transport.for(model_endpoint).probe(ai_model(endpoint: model_endpoint), :embedding) }
-    assert_not_requested :post, "https://llm.example.test/v1/embeddings"
+    Ai::Transport.for(model_endpoint).probe(ai_model(endpoint: model_endpoint, capabilities: %i[embedding], embedding_dimensions: 8), :embedding)
+    assert_requested :post, "https://llm.example.test/v1/embeddings", headers: { "X-Gateway-Key" => "k" }
   end
 
   test "an embedding response that isn't the expected shape is InvalidOutput" do

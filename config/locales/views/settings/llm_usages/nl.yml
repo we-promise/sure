@@ -26,4 +26,3 @@ nl:
         failed: "Mislukt"
         no_usage_data: "Geen gebruiksgegevens gevonden voor de geselecteerde periode"
         cost_estimates_title: "Over kostenschattingen"
-        cost_estimates_description: "Kosten worden geschat op basis van gepubliceerde prijzen van providers, laatst gecontroleerd op %{date}. Werkelijke kosten kunnen afwijken. Prijzen gelden per 1 miljoen tokens en verschillen per model. Aangepaste of zelfgehoste modellen tonen \"N.v.t.\" en worden niet meegenomen in de totale kosten."

@@ -292,7 +292,6 @@ nl:
               message: "Het embedding-endpoint gaf een vector terug waarvan de lengte niet overeenkomt met EMBEDDING_DIMENSIONS. Stel EMBEDDING_MODEL en EMBEDDING_DIMENSIONS in op de gedocumenteerde vectorgrootte van het model, herstart Sure zodat de omgeving behouden blijft, en wijzig of maak vervolgens de pgvector-embeddingkolom/-tabel opnieuw aan en maak opnieuw embeddings van documenten als bestaande gegevens een andere grootte gebruikten."
             embedding_probe_timeout:
               title: "Er is een time-out opgetreden bij de live controle van embeddings"
-              message: "Het embedding-endpoint antwoordde niet binnen AI_HEALTH_PROBE_TIMEOUT. Verhoog die time-out voor de health-check als de provider traag is en herstart Sure zodat de omgeving in elk proces behouden blijft. Als gewone AI-chataanroepen ook een time-out krijgen, verhoog dan apart OPENAI_REQUEST_TIMEOUT."
             embedding_probe_failed:
               title: "De live controle van embeddings is mislukt"
               message: "Sure kon geen korte testembedding maken via het geconfigureerde endpoint en model. Controleer EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN en de logs van de embeddingprovider. De fout is vastgelegd in Instellingen → Debuglogs en Rails.logger."

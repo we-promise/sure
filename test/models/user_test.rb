@@ -643,9 +643,11 @@ class UserTest < ActiveSupport::TestCase
     previous = Setting.openai_access_token
     with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: nil, EXTERNAL_ASSISTANT_TOKEN: nil, EXTERNAL_ASSISTANT_MODEL: nil do
       Setting.openai_access_token = nil
+      load_legacy_ai_config!
       assert_not @user.ai_available?
 
       Setting.openai_access_token = "token"
+      load_legacy_ai_config!
       assert @user.ai_available?
     end
   ensure
@@ -658,6 +660,7 @@ class UserTest < ActiveSupport::TestCase
     @user.family.update!(assistant_type: "external")
     with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: "http://localhost:18789/v1/chat", EXTERNAL_ASSISTANT_TOKEN: "test-token", EXTERNAL_ASSISTANT_MODEL: "openclaw/main" do
       Setting.openai_access_token = nil
+      load_legacy_ai_config!
       assert @user.ai_available?
     end
   ensure
@@ -670,6 +673,7 @@ class UserTest < ActiveSupport::TestCase
     previous = Setting.openai_access_token
     with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: "http://localhost:18789/v1/chat", EXTERNAL_ASSISTANT_TOKEN: "test-token", EXTERNAL_ASSISTANT_MODEL: "openclaw/main" do
       Setting.openai_access_token = nil
+      load_legacy_ai_config!
       assert_not @user.ai_available?
     end
   ensure
@@ -682,6 +686,7 @@ class UserTest < ActiveSupport::TestCase
     @user.family.update!(assistant_type: "external")
     with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: "http://localhost:18789/v1/chat", EXTERNAL_ASSISTANT_TOKEN: "test-token", EXTERNAL_ASSISTANT_MODEL: "openclaw/main", EXTERNAL_ASSISTANT_ALLOWED_EMAILS: "other@example.com" do
       Setting.openai_access_token = nil
+      load_legacy_ai_config!
       assert_not @user.ai_available?
     end
   ensure
@@ -694,6 +699,7 @@ class UserTest < ActiveSupport::TestCase
     @user.family.update!(assistant_type: "mcp_only")
     with_env_overrides OPENAI_ACCESS_TOKEN: nil do
       Setting.openai_access_token = "token"
+      load_legacy_ai_config!
 
       Rails.application.config.app_mode.stubs(:self_hosted?).returns(true)
       assert_not @user.ai_available?
@@ -706,10 +712,10 @@ class UserTest < ActiveSupport::TestCase
     Setting.openai_access_token = previous
   end
 
-  test "ASSISTANT_TYPE=mcp_only overrides the family assistant type" do
+  test "a family with the in-app assistant off has no AI, even with an external agent configured" do
     Rails.application.config.app_mode.stubs(:self_hosted?).returns(true)
-    @user.family.update!(assistant_type: "external")
-    with_env_overrides ASSISTANT_TYPE: "mcp_only", EXTERNAL_ASSISTANT_URL: "http://localhost:18789/v1/chat", EXTERNAL_ASSISTANT_TOKEN: "test-token", EXTERNAL_ASSISTANT_MODEL: "openclaw/main" do
+    @user.family.update!(assistant_type: "mcp_only")
+    with_env_overrides EXTERNAL_ASSISTANT_URL: "http://localhost:18789/v1/chat", EXTERNAL_ASSISTANT_TOKEN: "test-token", EXTERNAL_ASSISTANT_MODEL: "openclaw/main" do
       assert_not @user.ai_available?
       assert_not @user.family.assistant_enabled?
     end
@@ -762,6 +768,7 @@ class UserTest < ActiveSupport::TestCase
     previous = Setting.openai_access_token
     with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: nil, EXTERNAL_ASSISTANT_TOKEN: nil, EXTERNAL_ASSISTANT_MODEL: nil do
       Setting.openai_access_token = nil
+      load_legacy_ai_config!
       user = User.new(
         family: families(:empty),
         email: "member-no-ai@example.com",
@@ -781,6 +788,7 @@ class UserTest < ActiveSupport::TestCase
     previous = Setting.openai_access_token
     with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: nil, EXTERNAL_ASSISTANT_TOKEN: nil, EXTERNAL_ASSISTANT_MODEL: nil do
       Setting.openai_access_token = nil
+      load_legacy_ai_config!
       user = User.new(
         family: families(:empty),
         email: "admin-no-ai@example.com",
@@ -813,6 +821,7 @@ class UserTest < ActiveSupport::TestCase
     previous = Setting.openai_access_token
     with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: nil, EXTERNAL_ASSISTANT_TOKEN: nil, EXTERNAL_ASSISTANT_MODEL: nil do
       Setting.openai_access_token = nil
+      load_legacy_ai_config!
       user = User.new(
         family: families(:empty),
         email: "guest-no-ai@example.com",

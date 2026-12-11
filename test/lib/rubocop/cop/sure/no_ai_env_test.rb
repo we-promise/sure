@@ -3,7 +3,7 @@ require "rubocop"
 require Rails.root.join("lib/rubocop/cop/sure/no_ai_env")
 
 class RuboCop::Cop::Sure::NoAiEnvTest < ActiveSupport::TestCase
-  PERMANENT = %w[app/models/ai/legacy_env_config.rb db/migrate/**/*].freeze
+  PERMANENT = %w[app/models/ai/config_file.rb app/models/ai/legacy_env_config.rb db/migrate/**/*].freeze
 
   test "flags ENV reads of AI configuration" do
     [
@@ -19,7 +19,6 @@ class RuboCop::Cop::Sure::NoAiEnvTest < ActiveSupport::TestCase
   test "leaves other variables alone" do
     [
       'ENV["LANGFUSE_PUBLIC_KEY"]',
-      'ENV["AI_DEBUG_MODE"]',
       'ENV["HTTPS_PROXY"]',
       'ENV["RAILS_AI_MAX_THREADS"]',
       "ENV[name]",

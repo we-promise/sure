@@ -64,7 +64,6 @@ vi:
         external_status: Endpoint trợ lý bên ngoài
         external_configured: Đã cấu hình
         external_not_configured: Chưa được cấu hình. Nhập URL và token bên dưới, hoặc đặt biến môi trường EXTERNAL_ASSISTANT_URL và EXTERNAL_ASSISTANT_TOKEN.
-        env_notice: "Loại trợ lý bị khóa ở '%{type}' qua biến môi trường ASSISTANT_TYPE."
         env_configured_external: Đã cấu hình thành công qua biến môi trường.
         url_label: URL endpoint
         url_placeholder: "https://your-agent-host/v1/chat"

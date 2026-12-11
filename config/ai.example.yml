@@ -1,0 +1,57 @@
+# An AI config file: Sure's whole AI configuration, for a home lab or a multi-tenant instance.
+# Mount it on each worker that runs the AI capsules and point AI_CONFIG at it:
+#
+#   AI_CONFIG=/config/ai.yml
+#
+# The worker loads it into the database at boot, and every process reads it from there. While it's
+# set, the AI settings in the UI can't be changed. `bin/rails ai:export_config > ai.yml` writes the
+# configuration an install has now in this format.
+#
+# Keys come from the environment as ${VAR}, so they can stay in your secret store.
+
+endpoints:
+  # A preset (config/ai/presets) fills in the provider's fields and models; set any field to
+  # replace the preset's. Listing models: replaces the preset's, each taking its model_defaults.
+  - name: gpu
+    preset: llama_cpp
+    base_url: http://llm:8080/v1
+    models:
+      - name: qwen3-8b
+        capabilities: [tools, streaming, structured_output]
+        context_window: 32768
+
+  - name: embed                            # same host as gpu, so they share one gate
+    preset: llama_cpp
+    base_url: http://llm:8081/v1
+    models:
+      - name: nomic-embed-text
+        capabilities: [embedding]
+        embedding_dimensions: 768
+
+  - name: anthropic
+    preset: anthropic
+    api_key: ${ANTHROPIC_API_KEY}
+    # A model's prices replace RubyLLM's published ones (USD per million tokens). A model the
+    # preset lists keeps the preset's other fields:
+    # models:
+    #   - name: claude-haiku-4-5
+    #     prices: { input: 0.8, output: 4 }
+
+routes:
+  # Each feature's models in order: the first is used, the rest take over when it fails.
+  chat:              [anthropic/claude-sonnet-4-6]
+  bill_setup:        [anthropic/claude-sonnet-4-6]
+  extract_pdf:       [anthropic/claude-sonnet-4-6]
+  categorize:        [gpu/qwen3-8b, anthropic/claude-haiku-4-5]
+  detect_merchants:  [gpu/qwen3-8b]
+  enhance_merchants: [gpu/qwen3-8b]
+  embed:             [embed/nomic-embed-text]
+  # An entry can override its JSON mode, prompt folder, reasoning effort or context window, for
+  # that entry only:
+  # categorize:        [{ model: gpu/qwen3-8b, prompt: categorize_transactions_simple }, anthropic/claude-haiku-4-5]
+
+settings:
+  vector_store_backend: pgvector           # or qdrant; documents go to OpenAI's store when the embed route's endpoint is one
+  ai_max_tool_rounds: 8                    # rounds of tool calls in one chat turn
+  ai_response_timeout: 90                  # seconds one chat turn may take
+  ai_local_chat_first: false               # true: one household on a local model, one worker; chat goes first there

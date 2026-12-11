@@ -63,19 +63,14 @@ class AiHealth
     # Seconds each probe request is allowed to run. Single source of truth:
     # both the probes (instance methods below) and AiHealth's System Health
     # reporting resolve the effective timeout through here so the two can
-    # never drift. Precedence: AI_HEALTH_PROBE_TIMEOUT > the Self-Hosting
-    # setting > DEFAULT_TIMEOUT, with non-positive values treated as unset.
+    # never drift. The Self-Hosting setting, else DEFAULT_TIMEOUT.
     def self.timeout
-      seconds = ENV["AI_HEALTH_PROBE_TIMEOUT"].to_s.strip.to_i
-      seconds = Setting.ai_health_probe_timeout.to_i unless seconds.positive?
+      seconds = Setting.ai_health_probe_timeout.to_i
       seconds.positive? ? seconds : DEFAULT_TIMEOUT
     end
 
-    # How long a result is kept (AI_HEALTH_PROBE_CACHE_TTL): the page shows "not checked" after.
-    def self.cache_ttl
-      seconds = ENV.fetch("AI_HEALTH_PROBE_CACHE_TTL", DEFAULT_CACHE_TTL.to_i).to_i
-      seconds.positive? ? seconds.seconds : DEFAULT_CACHE_TTL
-    end
+    # How long a result is kept: the page shows "not checked" after.
+    def self.cache_ttl = DEFAULT_CACHE_TTL
 
     # run: probe now, and keep the results for #store!. Otherwise each check answers with its
     # stored result, or not_checked, and no AI request is made.
@@ -93,8 +88,11 @@ class AiHealth
 
     # Whether the model is up, by the endpoint's `probe_check`
     # (Ai::Config::Endpoint::PROBE_CHECKS).
-    def llm(provider:, endpoint:, access_token:, model:)
-      probe_endpoint = config_endpoint(provider:, base_url: endpoint, api_key: access_token)
+    #
+    # `configured:` is the configured endpoint the check stands for (the route's), whose headers
+    # and settings the probe sends; without one, the configured endpoint on the same server.
+    def llm(provider:, endpoint:, access_token:, model:, configured: nil)
+      probe_endpoint = config_endpoint(provider:, base_url: endpoint, api_key: access_token, configured:)
 
       run(
         component: "llm",
@@ -102,7 +100,8 @@ class AiHealth
         endpoint: endpoint,
         model: model,
         credential: access_token,
-        verification: probe_endpoint.probe_check
+        verification: probe_endpoint.probe_check,
+        configured:
       ) do
         raise_unsupported_provider!(provider)
         probe_model = Ai::Config::Model.new(endpoint: probe_endpoint, name: model)
@@ -117,17 +116,18 @@ class AiHealth
     # model for one trivial tool call and report what came back. The caller
     # picks the OpenAI API, because `Provider::Openai#supports_responses_endpoint?`
     # can be overridden: probing the route chat does not take proves nothing.
-    def function_calling(provider:, endpoint:, access_token:, model:, use_responses_endpoint: false)
+    def function_calling(provider:, endpoint:, access_token:, model:, use_responses_endpoint: false, configured: nil)
       run(
         component: "function_calling",
         provider_key: provider,
         endpoint: endpoint,
         model: model,
         credential: access_token,
-        verification: use_responses_endpoint ? :responses_tool_call : :chat_tool_call
+        verification: use_responses_endpoint ? :responses_tool_call : :chat_tool_call,
+        configured:
       ) do
         raise_unsupported_provider!(provider)
-        probe_endpoint = config_endpoint(provider:, base_url: endpoint, api_key: access_token, responses_api: use_responses_endpoint)
+        probe_endpoint = config_endpoint(provider:, base_url: endpoint, api_key: access_token, responses_api: use_responses_endpoint, configured:)
         transport = Ai::Transport.for(probe_endpoint)
         probe_model = Ai::Config::Model.new(endpoint: probe_endpoint, name: model)
 
@@ -148,14 +148,15 @@ class AiHealth
       pdf_processing(**connection, component: "pdf_vision_processing", verification: :synthetic_pdf_vision, processing_mode: :vision)
     end
 
-    def openai_vector_store(endpoint:, access_token:)
+    def openai_vector_store(endpoint:, access_token:, configured: nil)
       run(
         component: "vector_store",
         provider_key: :openai,
         endpoint: endpoint,
-        credential: access_token
+        credential: access_token,
+        configured:
       ) do
-        client = Ai::Transport::Http.openai_client(config_endpoint(provider: :openai, base_url: endpoint, api_key: access_token), timeout:)
+        client = Ai::Transport::Http.openai_client(config_endpoint(provider: :openai, base_url: endpoint, api_key: access_token, configured:), timeout:)
         response = client.vector_stores.list(parameters: { limit: 1 })
         raise Failure, :invalid_response unless response.is_a?(Hash) && response["data"].is_a?(Array)
       end
@@ -192,19 +193,20 @@ class AiHealth
       # The synthetic statement through ReadPdf on a one-entry plan, the production path:
       # its text layer, or for the vision check the page as an image (the PDF itself on Anthropic,
       # which reads PDFs natively).
-      def pdf_processing(provider:, endpoint:, access_token:, model:, component:, verification:, processing_mode:)
+      def pdf_processing(provider:, endpoint:, access_token:, model:, component:, verification:, processing_mode:, configured: nil)
         run(
           component: component,
           provider_key: provider,
           endpoint: endpoint,
           model: model,
           credential: access_token,
-          verification: verification
+          verification: verification,
+          configured:
         ) do
           raise_unsupported_provider!(provider)
-          config = config_endpoint(provider:, base_url: endpoint, api_key: access_token)
+          config = config_endpoint(provider:, base_url: endpoint, api_key: access_token, configured:)
           route_model = Ai::Config::Model.new(endpoint: config, name: model, capabilities: %i[structured_output vision documents],
-                                              max_output_tokens: production_pdf_output_tokens(provider:, endpoint:, model:))
+                                              max_output_tokens: production_pdf_output_tokens(provider:, endpoint:, model:, configured:))
           plan = Ai::Plan.new(feature: :extract_pdf, lane: :prompt, routes: [ Ai::Route.new(feature: :extract_pdf, model: route_model) ])
           units =
             if processing_mode == :text then [ Ai::PdfReading::Unit.text(DocumentFile::TextLayer.pages(SyntheticPdf.bytes).join("\n"), page: 1) ]
@@ -227,20 +229,20 @@ class AiHealth
       # The probe must fit what the production `extract_pdf` route asks of the same model, not
       # an arbitrary smaller answer: a route's own output limit is part of the request it makes.
       # An ad-hoc probe of a server Sure hasn't configured keeps the conservative fallback.
-      def production_pdf_output_tokens(provider:, endpoint:, model:)
+      def production_pdf_output_tokens(provider:, endpoint:, model:, configured: nil)
         plan = Ai::Router.new(family: nil).resolve(:extract_pdf)
         return PDF_MAX_RESPONSE_TOKENS unless plan.is_a?(Ai::Plan)
 
-        configured = configured_endpoint(provider.to_sym)
-        return PDF_MAX_RESPONSE_TOKENS if configured.nil? || (endpoint.present? && !Ai::Transport::Http.same_url?(endpoint, configured.base_url))
+        configured ||= configured_endpoint(provider.to_sym, endpoint)
+        return PDF_MAX_RESPONSE_TOKENS if configured.nil?
 
         route = plan.routes.find { _1.model.endpoint.name == configured.name && _1.model.name == model }
         limit = route&.model&.max_output_tokens.to_i
         limit.positive? ? limit : PDF_MAX_RESPONSE_TOKENS
       end
 
-      def run(component:, provider_key:, endpoint: nil, model: nil, credential: nil, dimensions: nil, verification: nil)
-        key = cache_key(component:, provider_key:, endpoint:, model:, credential:, dimensions:, verification:)
+      def run(component:, provider_key:, endpoint: nil, model: nil, credential: nil, dimensions: nil, verification: nil, configured: nil)
+        key = cache_key(component:, provider_key:, endpoint:, model:, credential:, dimensions:, verification:, configured:)
         return stored(key) unless @run
 
         @results[key] = perform(component:, provider_key:, endpoint:, model:) { yield }
@@ -274,8 +276,8 @@ class AiHealth
       # resolved and the probe's timeout. Only a probe of a server Ai::Config doesn't know (an
       # admin's ad-hoc check, or a test) builds one from those values alone.
       # The endpoint's own API choice stands unless the caller picks one (the tool-call probe).
-      def config_endpoint(provider:, base_url:, api_key:, responses_api: nil, exact_base_url: nil)
-        configured = configured_endpoint(provider.to_sym)
+      def config_endpoint(provider:, base_url:, api_key:, responses_api: nil, exact_base_url: nil, configured: nil)
+        configured ||= configured_endpoint(provider.to_sym, base_url)
         overrides = { base_url:, api_key:, timeout_seconds: timeout, max_retries: 0 }
         overrides[:responses_api] = responses_api unless responses_api.nil?
         overrides[:exact_base_url] = exact_base_url unless exact_base_url.nil?
@@ -285,13 +287,23 @@ class AiHealth
         Ai::Config::Endpoint.new(name: provider.to_s, protocol:, extra_headers: {}, **overrides)
       end
 
-      def configured_endpoint(provider)
+      # For a probe given no endpoint: the configured one on the server at `base_url`, whatever
+      # it's named, so the probe sends that server's headers and never another's.
+      def configured_endpoint(provider, base_url)
         config = Ai::Config.current
-        case provider
-        when :anthropic then config.endpoint(:anthropic)
-        when :openai then config.endpoint(:openai) || config.endpoint(:openai_compatible)
-        when :openai_compatible then config.embedding_model&.endpoint
+        return config.embedding_model&.endpoint if provider == :openai_compatible
+
+        protocol = provider == :anthropic ? :anthropic : :compatible
+        config.endpoints.find do |candidate|
+          candidate.protocol == protocol && !candidate.agent? && same_server?(protocol, candidate.base_url, base_url)
         end
+      end
+
+      def same_server?(protocol, url, other)
+        http = Ai::Transport::Http
+        return http.same_url?(http.compatible_base(url), http.compatible_base(other)) if protocol == :compatible
+
+        http.same_url?(url.presence || AiHealth::ANTHROPIC_DEFAULT_ENDPOINT, other.presence || AiHealth::ANTHROPIC_DEFAULT_ENDPOINT)
       end
 
       def raise_unsupported_provider!(provider)
@@ -327,8 +339,8 @@ class AiHealth
 
       # The configured endpoint's static headers count too, so a changed gateway credential
       # header isn't answered from the cache.
-      def cache_key(component:, provider_key:, endpoint:, model:, credential:, dimensions:, verification:)
-        headers = configured_endpoint(provider_key.to_s.to_sym)&.extra_headers.to_h.sort.to_json
+      def cache_key(component:, provider_key:, endpoint:, model:, credential:, dimensions:, verification:, configured: nil)
+        headers = (configured || configured_endpoint(provider_key.to_s.to_sym, endpoint))&.extra_headers.to_h.sort.to_json
         fingerprint = Digest::SHA256.hexdigest(
           [ component, provider_key, endpoint, model, credential, dimensions, verification, headers ].join("\0")
         )

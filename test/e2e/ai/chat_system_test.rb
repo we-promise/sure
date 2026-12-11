@@ -15,7 +15,7 @@ class AiE2eChatSystemTest < ApplicationSystemTestCase
   end
 
   test "Kilo answers a chat question, looking up the family's data" do
-    with_live_ai(ASSISTANT_TYPE: "builtin") do
+    with_live_ai do
       visit root_url
       within "#chat-form" do
         fill_in "chat[content]", with: "How many accounts do I have? Look it up with your tools."

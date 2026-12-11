@@ -41,7 +41,7 @@ class AiHealth
   end
 
   def llm_configured?
-    @llm_provider.present?
+    @llm_route.present?
   end
 
   def llm_status
@@ -135,33 +135,35 @@ class AiHealth
   end
 
   private
+    # What chat's first model uses, from the configuration every process reads (Ai::Config).
     def load_llm_status
-      @selected_llm_protocol = normalized_llm_provider(Setting.llm_provider)
-      @openai_custom_endpoint = openai_uri_base.present? && !hosted_openai_endpoint?(openai_uri_base)
+      config = Ai::Config.current
+      @llm_route = config.routes_for(:chat).find { !_1.endpoint.agent }
+      llm_endpoint = @llm_route&.endpoint
+      @effective_llm_protocol = @selected_llm_protocol = llm_protocol(llm_endpoint)
+      @openai_custom_endpoint = llm_endpoint&.protocol == :compatible && llm_endpoint.base_url.present? &&
+        !hosted_openai_endpoint?(llm_endpoint.base_url)
       @selected_llm_provider = selected_provider_name(@selected_llm_protocol)
-      @openai_credentials_configured = safely(false) { Provider::Openai.configured? }
-      @anthropic_credentials_configured = safely(false) { Provider::Anthropic.configured? }
-      @llm_provider = safely(nil) { Assistant.builtin_provider }
-      @effective_llm_protocol = protocol_name(@llm_provider)
-      @effective_llm_provider = effective_provider_name(@effective_llm_protocol)
+      @openai_credentials_configured = config.endpoints.any? { _1.protocol == :compatible && !_1.agent && _1.api_key.present? }
+      @anthropic_credentials_configured = config.endpoints.any? { _1.protocol == :anthropic && _1.api_key.present? }
+      @effective_llm_provider = llm_endpoint && effective_provider_name(@effective_llm_protocol, llm_endpoint.base_url)
 
-      provider_for_details = @effective_llm_protocol || @selected_llm_protocol
-      @llm_model = effective_model(provider_for_details)
-      @llm_endpoint = endpoint(provider_for_details)
-      @llm_request_timeout = request_timeout(provider_for_details)
+      @llm_model = @llm_route&.model&.name
+      @llm_raw_endpoint = llm_endpoint&.base_url.presence || default_endpoint(@effective_llm_protocol)
+      @llm_endpoint = redact_endpoint(@llm_raw_endpoint)
+      @llm_request_timeout = llm_endpoint&.timeout_seconds
+      @llm_access_token = llm_endpoint&.api_key
       @probe_request_timeout = probe_request_timeout_value
-      @openai_uses_responses_endpoint = @effective_llm_protocol == :openai &&
-        safely(false) { @llm_provider.supports_responses_endpoint? }
+      @openai_uses_responses_endpoint = @effective_llm_protocol == :openai && llm_endpoint.responses_api
       # What extract_pdf's first model can read: every model reads a text layer; images need
       # vision, and Anthropic's check sends the PDF itself.
-      pdf_model = safely(nil) { Ai::Config.current.routes_for(:extract_pdf).map(&:model).find { _1.capable?(:structured_output) } }
+      pdf_model = config.routes_for(:extract_pdf).map(&:model).find { _1.capable?(:structured_output) }
       @pdf_processing_capable = pdf_model.present?
       @pdf_text_extraction_capable = @pdf_processing_capable
       @pdf_vision_processing_capable = pdf_model.present? && pdf_model.capable?(:vision)
 
-      @openai_endpoint = redact_endpoint(openai_uri_base.presence || OPENAI_DEFAULT_ENDPOINT)
-      @llm_access_token = access_token(@effective_llm_protocol)
-      @llm_raw_endpoint = raw_endpoint(@effective_llm_protocol).presence || default_endpoint(@effective_llm_protocol)
+      @openai_vector_endpoint = config.routes_for(:embed).map(&:endpoint).find(&:vector_store?) if config.vector_store_backend == :openai
+      @openai_endpoint = redact_endpoint(@openai_vector_endpoint&.base_url.presence || OPENAI_DEFAULT_ENDPOINT)
     end
 
     def load_vector_store_status
@@ -195,21 +197,24 @@ class AiHealth
           provider: @effective_llm_protocol,
           endpoint: @llm_raw_endpoint,
           access_token: @llm_access_token,
-          model: llm_model
+          model: llm_model,
+          configured: @llm_route.endpoint
         )
         @function_calling_probe = probe.function_calling(
           provider: @effective_llm_protocol,
           endpoint: @llm_raw_endpoint,
           access_token: @llm_access_token,
           model: llm_model,
-          use_responses_endpoint: @openai_uses_responses_endpoint
+          use_responses_endpoint: @openai_uses_responses_endpoint,
+          configured: @llm_route.endpoint
         )
         if @pdf_text_extraction_capable
           @pdf_text_extraction_probe = probe.pdf_text_extraction(
             provider: @effective_llm_protocol,
             endpoint: @llm_raw_endpoint,
             access_token: @llm_access_token,
-            model: llm_model
+            model: llm_model,
+            configured: @llm_route.endpoint
           )
         end
         if @pdf_vision_processing_capable
@@ -217,7 +222,8 @@ class AiHealth
             provider: @effective_llm_protocol,
             endpoint: @llm_raw_endpoint,
             access_token: @llm_access_token,
-            model: llm_model
+            model: llm_model,
+            configured: @llm_route.endpoint
           )
         end
       end
@@ -226,8 +232,9 @@ class AiHealth
       when :openai
         if vector_store_configured?
           @vector_store_probe = probe.openai_vector_store(
-            endpoint: openai_uri_base.presence || OPENAI_DEFAULT_ENDPOINT,
-            access_token: openai_access_token
+            endpoint: @openai_vector_endpoint&.base_url.presence || OPENAI_DEFAULT_ENDPOINT,
+            access_token: @openai_vector_endpoint&.api_key,
+            configured: @openai_vector_endpoint
           )
         end
       when :pgvector
@@ -265,14 +272,10 @@ class AiHealth
       @pgvector_extension_available = false
     end
 
-    def normalized_llm_provider(value)
-      value.to_s == "anthropic" ? :anthropic : :openai
-    end
-
-    def protocol_name(provider)
-      case provider
-      when Provider::Openai then :openai
-      when Provider::Anthropic then :anthropic
+    def llm_protocol(endpoint)
+      case endpoint&.protocol
+      when :anthropic then :anthropic
+      when :compatible then :openai
       end
     end
 
@@ -280,11 +283,11 @@ class AiHealth
       protocol == :openai && @openai_custom_endpoint ? :openai_compatible : protocol
     end
 
-    def effective_provider_name(protocol)
+    def effective_provider_name(protocol, base_url)
       return protocol unless protocol == :openai
       return :openai unless @openai_custom_endpoint
 
-      openai_compatible_provider_name(openai_uri_base)
+      openai_compatible_provider_name(base_url)
     end
 
     def openai_compatible_provider_name(value)
@@ -306,47 +309,8 @@ class AiHealth
       uri.port == 11_434 || host == "ollama" || host.end_with?(".ollama")
     end
 
-    def effective_model(provider)
-      case provider
-      when :anthropic then Provider::Anthropic.effective_model
-      else Provider::Openai.effective_model
-      end
-    end
-
-    def endpoint(provider)
-      value = raw_endpoint(provider)
-      redact_endpoint(value.presence || default_endpoint(provider))
-    end
-
     def default_endpoint(provider)
       provider == :anthropic ? ANTHROPIC_DEFAULT_ENDPOINT : OPENAI_DEFAULT_ENDPOINT
-    end
-
-    def raw_endpoint(provider)
-      provider == :anthropic ? anthropic_base_url : openai_uri_base
-    end
-
-    def access_token(provider)
-      if provider == :anthropic
-        ENV["ANTHROPIC_ACCESS_TOKEN"].presence ||
-          ENV["ANTHROPIC_API_KEY"].presence ||
-          Setting.anthropic_access_token
-      else
-        openai_access_token
-      end
-    end
-
-    def openai_access_token
-      ENV["OPENAI_ACCESS_TOKEN"].presence || Setting.openai_access_token
-    end
-
-    # Reports the timeout used by normal LLM requests for the selected provider.
-    def request_timeout(provider)
-      if provider == :anthropic
-        ENV.fetch("ANTHROPIC_REQUEST_TIMEOUT", 600).to_i
-      else
-        Provider::Openai.request_timeout
-      end
     end
 
     # Timeout applied to the admin "live checks" probes. Delegates to
@@ -356,14 +320,6 @@ class AiHealth
     # normal use (chat, PDF import).
     def probe_request_timeout_value
       Probe.timeout
-    end
-
-    def openai_uri_base
-      ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base
-    end
-
-    def anthropic_base_url
-      ENV["ANTHROPIC_BASE_URL"].presence || Setting.anthropic_base_url
     end
 
     def hosted_openai_endpoint?(value)

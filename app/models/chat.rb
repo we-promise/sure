@@ -163,7 +163,7 @@ class Chat < ApplicationRecord
   # route's folder has none.
   def instructions_for(route)
     locale = user.locale.presence || user.family.locale.presence
-    locals = prompt_locals
+    locals = prompt_locals(route)
     if user.ui_layout_intro?
       Ai::Prompt.for(:chat_intro, default: "chat_intro", route: nil, family: user.family, locale:, locals:).instructions
     else
@@ -176,12 +176,13 @@ class Chat < ApplicationRecord
 
   # What the prompt is filled with. The accounts and categories are in a fixed order, so each
   # turn's prompt has the same bytes as the last (a server's prompt cache keys on them), and
-  # collapse to counts for a large family or a small context window, so the prompt's tail stays cheap.
-  def prompt_locals
+  # collapse to counts for a large family or a small context window (the route's model's, as the
+  # transport budgets it), so the prompt's tail stays cheap.
+  def prompt_locals(route = nil)
     family = user.family
     accounts = user.accessible_accounts.visible.order(:created_at, :id).to_a
     categories = family.categories.order(:created_at, :id).pluck(:name)
-    small = Assistant::TokenBudget.small_context?
+    small = route&.model&.context_window.to_i.between?(1, Assistant::TokenBudget::SMALL_CONTEXT_THRESHOLD - 1)
     {
       today: Date.current, date_format: family.date_format, currency: Money::Currency.new(family.currency),
       accounts:, list_accounts: !small && accounts.size <= ACCOUNTS_ROSTER_LIMIT,

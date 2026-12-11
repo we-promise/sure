@@ -186,6 +186,17 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "with AI set by the config file, the setup warning points there, not at Self-Hosting" do
+    with_self_hosting do
+      Ai::Config.override = Ai::Config.new(source: :config_file)
+      get tools_onboarding_url
+
+      panel = css_select("[data-ai-panel=builtin]").text
+      assert_includes panel, I18n.t("onboardings.tools.ai.panels.builtin.not_configured_config_file")
+      assert_not_includes panel, I18n.t("onboardings.tools.ai.panels.builtin.not_configured")
+    end
+  end
+
   test "built-in AI on a self-hosted instance with no AI provider shows the setup warning" do
     with_self_hosting do
       with_ai_configuration do
@@ -225,9 +236,10 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "ASSISTANT_TYPE in the environment decides the warning over the household setting" do
+  test "a household with the in-app assistant off sees it as unavailable" do
+    @family.update!(assistant_type: "mcp_only")
     with_self_hosting do
-      with_ai_configuration(settings: { openai_access_token: "sk-test" }, env: { ASSISTANT_TYPE: "mcp_only" }) do
+      with_ai_configuration(settings: { openai_access_token: "sk-test" }) do
         assert_builtin_warnings not_configured: false, unavailable: true
       end
     end
@@ -446,7 +458,10 @@ end
       def with_ai_configuration(settings: {}, env: {})
         previous = AI_SETTINGS.index_with { |name| Setting.public_send(name) }
         AI_SETTINGS.each { |name| Setting.public_send("#{name}=", settings.fetch(name, "")) }
-        with_env_overrides(**AI_ENV.merge(env)) { yield }
+        with_env_overrides(**AI_ENV.merge(env)) do
+          load_legacy_ai_config!
+          yield
+        end
       ensure
         previous&.each { |name, value| Setting.public_send("#{name}=", value) }
       end

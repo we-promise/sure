@@ -1,0 +1,269 @@
+require "test_helper"
+
+class Ai::ConfigFileTest < ActiveSupport::TestCase
+  include AiTestHelper
+
+  def write(text)
+    file = Tempfile.new([ "ai", ".yml" ])
+    file.write(text)
+    file.close
+    @files = [ *@files, file ]
+    file.path
+  end
+
+  teardown { @files&.each(&:unlink) }
+
+  test "config/ai.example.yml loads, with its key from the environment" do
+    with_env_overrides("ANTHROPIC_API_KEY" => "sk-ant-example") do
+      structure = Ai::ConfigFile.parse(Rails.root.join("config/ai.example.yml").to_s)
+      config = Ai::Config::Structure.to_config(structure, source: :config_file)
+
+      assert_equal "sk-ant-example", config.endpoints.find { _1.name == "anthropic" }.api_key
+      assert_equal %w[gpu/qwen3-8b], config.routes_for(:categorize).map { "#{_1.endpoint.name}/#{_1.model.name}" }.first(1)
+      assert_equal :pgvector, config.vector_store_backend
+    end
+  end
+
+  test "a preset fills what the entry leaves out, and the entry's fields win" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: jev
+          preset: jev
+          api_key: k
+          timeout_seconds: 45
+      routes:
+        categorize: [jev/jev-latest]
+    YAML
+
+    endpoint = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)).endpoints.first
+    preset = Ai::Preset.fetch(:jev)
+    assert_equal [ preset.fields["base_url"], 45, preset.fields["parallel_requests"] ],
+                 [ endpoint.base_url, endpoint.timeout_seconds, endpoint.parallel_requests ]
+  end
+
+  test "an entry's models replace the preset's, and one the preset doesn't list takes its model defaults" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: anthropic
+          preset: anthropic
+          api_key: k
+          models:
+            - name: claude-opus-5-5
+              prices: { input: 0.8 }
+      routes:
+        categorize: [anthropic/claude-opus-5-5]
+    YAML
+
+    config = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path))
+    model = config.models.sole
+    assert_equal "claude-opus-5-5", model.name
+    assert_equal [ Ai::Preset.fetch(:anthropic).model_defaults["max_output_tokens"], [] ], [ model.max_output_tokens, model.capabilities ]
+    assert_equal({ input: 0.8 }, model.prices)
+  end
+
+  test "a listed model named like one of the preset's takes the preset's entry for what it leaves out" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: anthropic
+          preset: anthropic
+          api_key: k
+          models:
+            - name: claude-haiku-4-5
+              context_window: 100000
+      routes:
+        categorize: [anthropic/claude-haiku-4-5]
+    YAML
+
+    model = Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)).models.sole
+    preset = Ai::Preset.fetch(:anthropic).model_entries.find { _1["name"] == "claude-haiku-4-5" }
+    assert_equal preset["capabilities"].map(&:to_sym), model.capabilities.map(&:to_sym)
+    assert_equal [ 100_000, preset["max_output_tokens"] ], [ model.context_window, model.max_output_tokens ]
+  end
+
+  test "an unset ${VAR} names its line" do
+    path = write("endpoints:\n  - name: a\n    api_key: ${AI_CONFIG_TEST_UNSET}\n")
+
+    with_env_overrides("AI_CONFIG_TEST_UNSET" => nil) do
+      error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(path) }
+      assert_equal "line 3: ${AI_CONFIG_TEST_UNSET} is not set", error.message
+    end
+  end
+
+  test "a ${VAR} in a comment is ignored" do
+    path = write("routes: {} # e.g. ${AI_CONFIG_TEST_UNSET}\n")
+
+    with_env_overrides("AI_CONFIG_TEST_UNSET" => nil) { assert_equal({}, Ai::ConfigFile.parse(path)["routes"]) }
+  end
+
+  test "a repeated key names its lines rather than dropping the first, while a merge key may override" do
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(write("routes: {}\nendpoints: []\nroutes: {}\n")) }
+    assert_equal "line 3: routes is already set on line 1", error.message
+
+    path = write(<<~YAML)
+      base: &base { protocol: compatible, base_url: "https://a.example.test/v1" }
+      endpoints:
+        - { <<: *base, name: a, base_url: "https://b.example.test/v1" }
+    YAML
+    assert_equal "https://b.example.test/v1", Ai::ConfigFile.parse(path)["endpoints"].sole["base_url"]
+  end
+
+  test "a ${VAR} key arrives as written: quotes, backslashes and YAML words stay a string" do
+    path = write(<<~YAML)
+      endpoints:
+        - name: quoted
+          api_key: "${AI_CONFIG_TEST_QUOTED}"
+        - name: bare
+          api_key: ${AI_CONFIG_TEST_BARE}
+    YAML
+
+    with_env_overrides("AI_CONFIG_TEST_QUOTED" => %q(a"b\\c\n), "AI_CONFIG_TEST_BARE" => "true") do
+      keys = Ai::ConfigFile.parse(path)["endpoints"].to_h { [ _1["name"], _1["api_key"] ] }
+      assert_equal({ "quoted" => %q(a"b\\c\n), "bare" => "true" }, keys)
+    end
+  end
+
+  test "a field of the wrong type names its endpoint" do
+    path = write("endpoints:\n  - name: a\n    protocol: compatible\n    location: 5\n")
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoint a: unknown location 5", error.message
+  end
+
+  test "endpoint names that differ only in case or punctuation are refused: they'd share a RubyLLM provider" do
+    path = write("endpoints:\n  - { name: team.a, protocol: compatible }\n  - { name: Team_A, protocol: compatible }\n")
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoints team.a and Team_A differ only in case or punctuation: rename one", error.message
+  end
+
+  test "endpoint names that differ only by trailing punctuation are refused too" do
+    path = write("endpoints:\n  - { name: team, protocol: compatible }\n  - { name: team., protocol: compatible }\n")
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoints team and team. differ only in case or punctuation: rename one", error.message
+  end
+
+  test "one model priced two ways on endpoints of one provider is refused: RubyLLM keeps one price for it" do
+    path = write(<<~YAML)
+      endpoints:
+        - { name: a, protocol: compatible, base_url: "https://a.example.test/v1", models: [ { name: m, prices: { input: 1 } } ] }
+        - { name: b, protocol: compatible, base_url: "https://b.example.test/v1", models: [ { name: m } ] }
+    YAML
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_match "a/m and b/m are priced differently", error.message
+  end
+
+  test "a YAML error names its line, and an unknown key its entry" do
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.parse(write("endpoints:\n  - name: [a\n")) }
+    assert_match(/line \d+/, error.message)
+
+    path = write("endpoints:\n  - name: a\n    protocol: compatible\n    colour: red\n")
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoint a: unknown key colour", error.message
+  end
+
+  test "boot loads the file as the config file's, and a file that doesn't load leaves the tables alone" do
+    path = write("endpoints:\n  - name: gpu\n    protocol: compatible\n    base_url: http://llm:8080/v1\n    location: local\n" \
+                 "    models: [{ name: qwen3-8b, capabilities: [structured_output] }]\nroutes:\n  categorize: [gpu/qwen3-8b]\n")
+    Ai::ModelRegistry.stubs(:refresh!)
+
+    with_env_overrides("AI_CONFIG" => path, "OPENAI_ACCESS_TOKEN" => "sk-ignored") do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+    end
+    assert_equal [ :config_file, %w[gpu] ], [ Ai::Config.current.source, Ai::Config.current.endpoints.map(&:name) ]
+
+    with_env_overrides("AI_CONFIG" => write("routes:\n  categorize: [gpu/missing]\n")) do
+      assert_raises(Ai::Config::Structure::Invalid) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+    end
+    assert_equal %w[gpu], Ai::Config.current.endpoints.map(&:name)
+  end
+
+  # Without REDIS_URL the settings cache is per process: a worker's own can still hold a value
+  # another process has replaced.
+  test "a worker loads the saved settings from the database, not its settings cache" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "https://gateway.example.test/v1"
+    Setting.ai_response_timeout = 180
+    Setting.stubs(:ai_response_timeout).returns(120)   # this process's stale cache
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
+      Ai::ConfigReloadJob.perform_now
+    end
+
+    assert_equal 180, Ai::Config.from_tables.response_timeout
+  ensure
+    Setting.openai_access_token = Setting.openai_uri_base = nil
+  end
+
+  test "boot loads the saved settings with this worker's tuning ENV over them, as a hostings save does" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "https://gateway.example.test/v1"
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_MODEL" => "gpt-env")) do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      booted = Ai::Config::Structure.from_config(Ai::Config.from_tables)
+      Ai::ConfigReloadJob.perform_now
+
+      assert_equal :ui, Ai::Config.current.source
+      assert_equal "gpt-env", Ai::Config.current.routes_for(:categorize).first.model.name
+      assert_equal booted, Ai::Config::Structure.from_config(Ai::Config.from_tables)
+      assert_equal [ "OPENAI_MODEL" ], Setting.ai_legacy_env_variables, "so the web locks the field the worker's ENV fills"
+    end
+  ensure
+    Setting.openai_access_token = Setting.openai_uri_base = nil
+  end
+
+  test "a saved setting the tables refuse doesn't stop the worker, and leaves the tables as they were" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    Setting.openai_access_token = "sk-stored"
+    Setting.openai_uri_base = "gateway.example.test/v1"
+    before = Ai::Config::Structure.from_config(Ai::Config.from_tables)
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
+      assert_difference -> { DebugLogEntry.where(category: "ai").count } do
+        Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      end
+    end
+    assert_equal before, Ai::Config::Structure.from_config(Ai::Config.from_tables)
+  ensure
+    Setting.openai_access_token = Setting.openai_uri_base = nil
+  end
+
+  test "chat-first is a config file setting, the deprecated variable still sets it, and a reload keeps the page's choice" do
+    Ai::ModelRegistry.stubs(:refresh!)
+    clear = AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "AI_LOCAL_CHAT_FIRST" => nil)
+
+    with_env_overrides(clear.merge("AI_CONFIG" => write("settings:\n  ai_local_chat_first: true\n"))) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+    assert Setting.ai_local_chat_first
+    assert Ai::Config.current.local_chat_first
+
+    with_env_overrides(clear.merge("AI_LOCAL_CHAT_FIRST" => "false")) { Ai::ConfigFile.boot!(logger: Logger.new(nil)) }
+    assert_not Setting.ai_local_chat_first
+
+    with_env_overrides(clear) do
+      Setting.ai_local_chat_first = true   # the Self-Hosting switch
+      Ai::ConfigReloadJob.perform_now
+      assert Setting.ai_local_chat_first
+    end
+  ensure
+    Setting.ai_local_chat_first = false
+  end
+
+  test "boot without a file loads the deprecated ENV, and without either hands the tables to the UI" do
+    Ai::ModelRegistry.stubs(:refresh!)
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil, "OPENAI_ACCESS_TOKEN" => "sk-env")) do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      assert_equal :legacy_env, Ai::Config.current.source
+      assert_equal "sk-env", Ai::Config.current.endpoints.find { _1.name == "openai" }.api_key
+    end
+
+    with_env_overrides(AiLegacySetups::CONTROLLED.index_with { nil }.merge("AI_CONFIG" => nil)) do
+      Ai::ConfigFile.boot!(logger: Logger.new(nil))
+      assert_equal :ui, Ai::Config.current.source
+    end
+  end
+end

@@ -23,6 +23,13 @@ class Ai::RubyLlmInternalsTest < ActiveSupport::TestCase
     assert_equal [ [ queued.id, "And my debts?", true ] ], chat.ruby_llm_queued_messages.pluck(:id, :content, :steer)
   end
 
+  test "a model's registry price is readable, and nil for a model RubyLLM doesn't list" do
+    listed = RubyLLM.models.find("gpt-4.1", provider: :openai).price(:output)
+
+    assert_equal listed, Ai::RubyLlmInternals.registry_price("gpt-4.1", provider: :openai, kind: :output)
+    assert_nil Ai::RubyLlmInternals.registry_price("sure-no-such-model", provider: :openai, kind: :output)
+  end
+
   test "a chat provider's message filter changes what each request sends" do
     sent = []
     provider_class = Class.new(RubyLLM::Provider.providers.fetch(:openai)) do

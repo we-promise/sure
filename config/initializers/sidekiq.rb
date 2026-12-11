@@ -74,6 +74,11 @@ Sidekiq.configure_server do |config|
   # queues when Setting.ai_local_chat_first is on.
   config.on(:startup) { config[:fetch_class] = Ai::LaneFetch }
 
+  # A worker that runs the AI capsules owns the AI configuration it was given: the AI config file
+  # or the deprecated AI ENV, loaded into the ai_* tables every process reads. A file that doesn't
+  # load stops the worker.
+  config.on(:startup) { Ai::ConfigFile.boot! if config.capsules.keys.intersect?(%w[ai ai_chat]) }
+
   # Initialize auto-sync scheduler when Sidekiq server starts
   config.on(:startup) do
     AutoSyncScheduler.sync!

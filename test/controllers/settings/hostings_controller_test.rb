@@ -11,7 +11,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     users(:family_admin).update!(role: :super_admin)
     sign_in users(:family_admin)
     # The host's categorization variables would lock the settings these tests save.
-    @categorization_env = %w[CATEGORIZATION_CONFIDENCE_THRESHOLD CATEGORIZATION_SHADOW_RATE].to_h { [ _1, ENV.delete(_1) ] }
 
     @provider = mock
     Provider::Registry.stubs(:get_provider).with(:twelve_data).returns(@provider)
@@ -33,7 +32,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
-    @categorization_env&.each { |name, value| ENV[name] = value if value }
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
     %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
@@ -1009,6 +1007,99 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "saving an AI setting has an AI worker load it into the AI tables" do
+    with_self_hosting do
+      assert_enqueued_with(job: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { openai_uri_base: "https://api.example.com/v1", openai_model: "gpt-4" } }
+      end
+    end
+  end
+
+  test "saving another setting doesn't reload AI" do
+    with_self_hosting do
+      assert_no_enqueued_jobs(only: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { brand_fetch_client_id: "brand" } }
+      end
+    end
+  end
+
+  test "under the AI config file, AI settings can't be saved and the page says why" do
+    Ai::Config.override = ai_config_from(:config_file)
+
+    with_self_hosting do
+      assert_no_enqueued_jobs(only: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { openai_model: "gpt-4", brand_fetch_client_id: "brand" } }
+      end
+      assert_redirected_to settings_hosting_url
+      assert_equal I18n.t("settings.hostings.ai_config_file_owned"), flash[:alert]
+      assert_not_equal "gpt-4", Setting.openai_model
+
+      get settings_hosting_url
+      assert_includes response.body, I18n.t("settings.hostings.show.ai_config_file")
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
+  test "under the AI config file, a value this process's settings cache still holds counts as a change" do
+    Ai::Config.override = ai_config_from(:config_file)
+    Setting.ai_response_timeout = 90
+    Setting.stubs(:ai_response_timeout).returns(180)
+
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { ai_response_timeout: "180" } }
+      assert_equal I18n.t("settings.hostings.ai_config_file_owned"), flash[:alert]
+      assert_equal 90, Setting.saved_or_default(:ai_response_timeout)
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
+  test "under the AI config file, the probe timeout saves with the form's unchanged AI fields" do
+    Ai::Config.override = ai_config_from(:config_file)
+
+    with_self_hosting do
+      assert_no_enqueued_jobs(only: Ai::ConfigReloadJob) do
+        patch settings_hosting_url, params: { setting: { openai_model: Setting.openai_model.to_s, openai_access_token: "********",
+                                                         ai_local_chat_first: Setting.ai_local_chat_first ? "1" : "0",
+                                                         ai_health_probe_timeout: "12" } }
+      end
+      assert_nil flash[:alert]
+      assert_equal 12, Setting.ai_health_probe_timeout
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
+  # A reload writes ai_response_timeout back, so a save outside the lock could land between a
+  # reload's read and its write and be undone.
+  test "an AI settings save holds the config loader's lock while it writes" do
+    held = nil
+    Setting.stubs(:ai_response_timeout=).with do |value|
+      held = ActiveRecord::Base.connection.select_value(<<~SQL.squish).positive? if value == 180
+        SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid()
+          AND classid = 0 AND objid = #{Ai::ConfigLoader::LOCK_KEY}
+      SQL
+      true
+    end
+
+    with_self_hosting do
+      assert_enqueued_with(job: Ai::ConfigReloadJob) { patch settings_hosting_url, params: { setting: { ai_response_timeout: "180" } } }
+    end
+    assert held, "the save wrote the timeout without the loader's lock"
+  end
+
+  test "under the deprecated AI ENV, the page names the export" do
+    Ai::Config.override = ai_config_from(:legacy_env)
+
+    with_self_hosting do
+      get settings_hosting_url
+      assert_includes response.body, "bin/rails ai:export_config"
+    end
+  ensure
+    Ai::Config.override = nil
+  end
+
   test "cannot update openai uri base without model when self hosting is enabled" do
     with_self_hosting do
       Setting.openai_model = ""
@@ -1201,18 +1292,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
 
       assert_redirected_to settings_hosting_url
       assert_equal "builtin", users(:family_admin).family.reload.assistant_type
-    end
-  end
-
-  test "ignores assistant type update when ASSISTANT_TYPE env is set" do
-    with_self_hosting do
-      with_env_overrides("ASSISTANT_TYPE" => "external") do
-        patch settings_hosting_url, params: { family: { assistant_type: "external" } }
-
-        assert_redirected_to settings_hosting_url
-        # DB value should NOT change when env override is active
-        assert_equal "builtin", users(:family_admin).family.reload.assistant_type
-      end
     end
   end
 
@@ -1650,29 +1729,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     Setting.openai_request_timeout = nil
   end
 
-  test "shows environment backed health check timeout when field is disabled" do
-    with_self_hosting do
-      Setting.ai_health_probe_timeout = 30
-
-      with_env_overrides("AI_HEALTH_PROBE_TIMEOUT" => "45") do
-        get settings_hosting_url
-
-        assert_response :success
-        assert_select "input[name='setting[ai_health_probe_timeout]'][value='45'][disabled='disabled']"
-      end
-
-      # A non-positive env value is ignored by the probes, so it must not lock the field either.
-      with_env_overrides("AI_HEALTH_PROBE_TIMEOUT" => "0") do
-        get settings_hosting_url
-
-        assert_response :success
-        assert_select "input[name='setting[ai_health_probe_timeout]'][value='30']:not([disabled])"
-      end
-    end
-  ensure
-    Setting.ai_health_probe_timeout = nil
-  end
-
   ENV_LOCKED_AI_FIELDS = {
     "input[name='setting[openai_uri_base]']" => [ "OPENAI_URI_BASE", :openai_uri_base, "http://stored.example", "http://env.example/v1" ],
     "input[name='setting[openai_model]']" => [ "OPENAI_MODEL", :openai_model, "stored-model", "env-model" ],
@@ -1724,7 +1780,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "input[name='setting[llm_max_response_tokens]'][disabled='disabled'][value='256']"
       assert_select "input[name='setting[llm_context_window]'][disabled='disabled'][value='4096']"
       # A positive env value below the minimum turn is raised to that minimum.
-      assert_select "input[name='setting[ai_response_timeout]'][disabled='disabled'][value='#{Ai::LegacyEnvConfig::CHAT_MIN_TURN_SECONDS}']"
+      assert_select "input[name='setting[ai_response_timeout]'][disabled='disabled'][value='#{Ai::Config::MIN_TURN_SECONDS}']"
       assert_select "select[name='setting[openai_json_mode]'][disabled='disabled'] option[selected][value='none']"
     end
   ensure
@@ -1990,6 +2046,12 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def ai_config_from(source)
+      config = AiTestHelper.test_config
+      Ai::Config.new(endpoints: config.endpoints, models: config.models, routes: config.routes,
+                     vector_store_backend: config.vector_store_backend, source:)
+    end
+
     def enable_preview_features!
       @user = users(:family_admin)
       @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))

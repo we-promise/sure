@@ -197,6 +197,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["subject_type", "subject_id"], name: "index_ai_comparisons_on_subject_type_and_subject_id"
   end
 
+  create_table "ai_endpoints", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.boolean "agent", default: false, null: false
+    t.jsonb "agent_settings"
+    t.text "api_key"
+    t.string "base_url"
+    t.datetime "created_at", null: false
+    t.boolean "exact_base_url", default: false, null: false
+    t.jsonb "extra_headers"
+    t.string "json_mode", default: "auto", null: false
+    t.string "location", default: "cloud", null: false
+    t.integer "max_retries", default: 0, null: false
+    t.string "name", null: false
+    t.integer "parallel_requests"
+    t.string "preset"
+    t.string "probe_check", default: "models", null: false
+    t.string "protocol", null: false
+    t.boolean "responses_api", default: false, null: false
+    t.boolean "streaming", default: true, null: false
+    t.integer "timeout_seconds", default: 60, null: false
+    t.datetime "updated_at", null: false
+    t.boolean "vector_store", default: false, null: false
+    t.index ["name"], name: "index_ai_endpoints_on_name", unique: true
+  end
+
   create_table "ai_generation_run_items", primary_key: ["run_id", "position"], force: :cascade do |t|
     t.uuid "run_id", null: false
     t.integer "position", null: false
@@ -213,6 +237,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.jsonb "next_job"
     t.index ["family_id"], name: "index_ai_generation_runs_on_family_id"
     t.index ["updated_at"], name: "index_ai_generation_runs_on_updated_at"
+  end
+
+  create_table "ai_models", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "ai_endpoint_id", null: false
+    t.integer "batch_size", default: 25, null: false
+    t.decimal "cache_read_cost_per_mtok", precision: 12, scale: 6
+    t.decimal "cache_write_cost_per_mtok", precision: 12, scale: 6
+    t.string "capabilities", default: [], null: false, array: true
+    t.integer "context_window"
+    t.datetime "created_at", null: false
+    t.integer "embedding_dimensions"
+    t.decimal "input_cost_per_mtok", precision: 12, scale: 6
+    t.integer "max_output_tokens"
+    t.string "name", null: false
+    t.string "ocr_prompt"
+    t.decimal "output_cost_per_mtok", precision: 12, scale: 6
+    t.datetime "updated_at", null: false
+    t.index ["ai_endpoint_id", "name"], name: "index_ai_models_on_ai_endpoint_id_and_name", unique: true
+    t.index ["ai_endpoint_id"], name: "index_ai_models_on_ai_endpoint_id"
+  end
+
+  create_table "ai_routes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "ai_model_id", null: false
+    t.integer "context_window"
+    t.datetime "created_at", null: false
+    t.string "feature", null: false
+    t.string "json_mode"
+    t.integer "position", null: false
+    t.string "prompt"
+    t.string "reasoning_effort"
+    t.datetime "updated_at", null: false
+    t.index ["ai_model_id"], name: "index_ai_routes_on_ai_model_id"
+    t.index ["feature", "position"], name: "index_ai_routes_on_feature_and_position", unique: true
   end
 
   create_table "akahu_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3429,6 +3486,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "ai_comparisons", "families"
   add_foreign_key "ai_generation_run_items", "ai_generation_runs", column: "run_id", on_delete: :cascade
   add_foreign_key "ai_generation_runs", "families", on_delete: :cascade
+  add_foreign_key "ai_models", "ai_endpoints", on_delete: :cascade
+  add_foreign_key "ai_routes", "ai_models", on_delete: :cascade
   add_foreign_key "akahu_accounts", "akahu_items"
   add_foreign_key "akahu_items", "families"
   add_foreign_key "api_keys", "users"

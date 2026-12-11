@@ -56,7 +56,7 @@ namespace :evals do
   end
 
   desc "Run evaluation against a model"
-  task :run, [ :dataset_name, :model ] => :environment do |_t, args|
+  task :run, [ :dataset_name, :model ] => %i[environment ai:installed_config] do |_t, args|
     dataset_name = args[:dataset_name] || ENV["DATASET"]
     model = args[:model] || ENV["MODEL"] || "gpt-4.1"
     provider = ENV["PROVIDER"] || "openai"
@@ -137,7 +137,7 @@ namespace :evals do
   end
 
   desc "Compare multiple models on a dataset"
-  task :compare, [ :dataset_name ] => :environment do |_t, args|
+  task :compare, [ :dataset_name ] => %i[environment ai:installed_config] do |_t, args|
     dataset_name = args[:dataset_name] || ENV["DATASET"]
     models = (ENV["MODELS"] || "gpt-4.1,gpt-4o-mini").split(",").map(&:strip)
     provider = ENV["PROVIDER"] || "openai"
@@ -306,7 +306,7 @@ namespace :evals do
   end
 
   desc "Quick smoke test to verify the categorize route works"
-  task smoke_test: :environment do
+  task smoke_test: %i[environment ai:installed_config] do
     puts "Running smoke test..."
 
     route = Ai::Config.current.routes_for(:categorize).first   # Jev too: the generation answers through its judgement
@@ -397,7 +397,7 @@ namespace :evals do
   end
 
   desc "Run CI regression test"
-  task ci_regression: :environment do
+  task ci_regression: %i[environment ai:installed_config] do
     dataset_name = ENV["EVAL_DATASET"] || "categorization_golden_v1"
     model = ENV["EVAL_MODEL"] || "gpt-4.1-mini"
     threshold = (ENV["EVAL_THRESHOLD"] || "80").to_f
@@ -652,7 +652,7 @@ namespace :evals do
     end
 
     desc "Run experiment in Langfuse"
-    task :run_experiment, [ :dataset_name, :model ] => :environment do |_t, args|
+    task :run_experiment, [ :dataset_name, :model ] => %i[environment ai:installed_config] do |_t, args|
       dataset_name = args[:dataset_name] || ENV["DATASET"]
       model = args[:model] || ENV["MODEL"] || "gpt-4.1"
       provider = ENV["PROVIDER"] || "openai"

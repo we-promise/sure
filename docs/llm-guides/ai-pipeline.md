@@ -101,7 +101,7 @@ flowchart LR
 flowchart LR
   Caller["a view, controller, job or tool"] -->|"Ai.available?(feature, family:, user:)"| R["Ai::Router"]
   R --> C["Ai::Config.current<br/>endpoints, models, routes"]
-  C --> L["Ai::LegacyEnvConfig<br/>deprecated ENV + Setting"]
+  C --> T[("ai_endpoints, ai_models, ai_routes")]
   R --> M["Ai::Routes::MATRIX<br/>lane, needs, consent, sends"]
   R --> K["Ai::Consent<br/>the user's or the family's"]
   R -->|"Ai::Plan or Ai::Availability(reason)"| Caller
@@ -115,7 +115,10 @@ flowchart LR
 | What may run for a feature, family and user, or why not | `app/models/ai/router.rb`, `ai.rb` (`Ai.available?`, `Ai.availability`, `Ai.plan`) |
 | Consent | `app/models/ai/consent.rb` |
 | The configuration snapshot and its routes | `app/models/ai/config.rb`, `route.rb` |
-| The deprecated AI ENV and `Setting` fields, read as configuration | `app/models/ai/legacy_env_config.rb` |
+| The configuration's tables and their validations | `app/models/ai_endpoint.rb`, `ai_model.rb`, `ai_route.rb` |
+| Loading a configuration into the tables, its structure and digest | `app/models/ai/config_loader.rb`, `config/structure.rb` |
+| The AI config file, presets and `ai:export_config` | `app/models/ai/config_file.rb`, `preset.rb` (`config/ai/presets/`), `config_export.rb` |
+| The deprecated AI ENV and `Setting` fields, built into a configuration | `app/models/ai/legacy_env_config.rb` |
 | The controller guard | `app/controllers/concerns/ai_feature_guard.rb` (`requires_ai`) |
 | The family's AI settings | `app/models/family/ai_settings.rb` |
 
@@ -126,8 +129,32 @@ flowchart LR
   check `Ai.available?(:feature, family:, user:)` in a model or job. Don't test
   `Provider::Registry`, `Setting` or `VectorStore` for availability.
 - **No AI ENV.** The cop `Sure/NoAiEnv` flags `ENV` reads of AI-looking names outside
-  `Ai::LegacyEnvConfig`; read AI configuration through `Ai::Config` instead. The files on its
-  allowlist in `.rubocop.yml` still read ENV; the list only shrinks.
+  `Ai::ConfigFile` and `Ai::LegacyEnvConfig`; read AI configuration through `Ai::Config` instead,
+  and give a new setting a column, a preset field or a config file key. The files on its
+  allowlist in `.rubocop.yml` still read ENV; the list only shrinks. `ai_env_names_test` freezes
+  the AI variable names read anywhere, views and allowlisted files included: it fails on a new one.
+
+**Adding a configuration field.** One instance setting is one field, never a variable:
+
+1. **Choose where it lives.**
+   - Something about a connection goes on `Ai::Config::Endpoint`.
+   - Something about one model goes on `Ai::Config::Model`.
+   - Something about one feature's entry goes in a route (`Ai::Config::Structure::ROUTE_FIELDS`).
+   - An instance-wide value goes in `Ai::Config::Structure::SETTINGS`, with an `Ai::Config`
+     attribute and a `Setting` field the loader writes.
+2. **Add it to the table.** Add the column in a migration and hand-edit `db/schema.rb`. Read it
+   in `AiEndpoint#to_config`, `AiModel#to_config` or `AiRoute#to_config`, or in
+   `Ai::Config.from_tables` for a setting.
+3. **Give it a default** in the value object. If a provider has its own default, set it in that
+   provider's preset in `config/ai/presets/*.yml`.
+4. **Write the export.** `Ai::ConfigExport` leaves out a field equal to its default or to the
+   preset's value. A secret becomes a `${VAR}` placeholder.
+5. **Map the deprecated input, if one exists.** If an old variable or `Setting` already holds the
+   value, map it in `Ai::LegacyEnvConfig`. Don't add new inputs there.
+6. **Test it.** Give the field a non-default value in `test/architecture/ai_config_fields_test.rb`,
+   which fails until it survives the tables and `ai:export_config`.
+7. **Document it.** Add it to `config/ai.example.yml` if an operator would set it, and to the AI
+   config file section of `docs/hosting/ai.md`.
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in
   `config/locales/models/ai/en.yml`, and its key is permanent once released. Regenerate the table
   below with `bin/rails ai:routes_doc`; `ai_routing_matrix_test` fails when it's stale.
@@ -139,8 +166,28 @@ flowchart LR
   generation raises `Ai::Error::Unavailable`), so a rule run says why it changed nothing.
 - **An AI tool declares its feature** (`ai_feature :extract_pdf` on an `Assistant::Function`), so
   chat and MCP list it only while the feature is available.
-- **`Ai::Config` is built in each process from its own ENV**, so give the web and the worker
-  containers the same AI variables.
+- **Every process reads one configuration from the tables.** Only an AI worker writes them:
+  at boot (`Ai::ConfigFile.boot!`, from `AI_CONFIG` or the deprecated ENV) and after the hostings
+  page saves (`Ai::ConfigReloadJob`); the web never loads AI configuration. Each write bumps a
+  stamp in `Ai::SharedState`, and a process rebuilds its snapshot when the stamp it reads at the
+  start of a request or job has changed. `Ai::ConfigLoader.load!` skips a structure whose digest
+  matches the loaded one, so restarting workers writes nothing.
+
+```mermaid
+flowchart LR
+  F["AI_CONFIG file"] -->|"Ai::ConfigFile, worker boot"| L("Ai::ConfigLoader.load!")
+  E["deprecated ENV + Setting"] -->|"Ai::LegacyEnvConfig, worker boot or ConfigReloadJob"| L
+  M["saved settings rows"] -->|"data migration"| L
+  L -->|"advisory lock, upsert, source, digest"| T[("ai_* tables")]
+  L --> S["Ai::SharedState stamp"]
+  T --> C["Ai::Config.current, per process"]
+  S --> C
+  C -->|"ai_models prices"| P["RubyLLM.config.price"]
+```
+
+- **Tests read the fixtures.** `test/fixtures/ai_endpoints.yml`, `ai_models.yml` and
+  `ai_routes.yml` are every test's configuration (`AiTestHelper.test_config`); `use_ai_routes`,
+  `use_ai_model_settings` and `use_no_ai` override it in memory for one test.
 
 <!-- ai:routes_doc -->
 | Feature | Lane | Needs | Consent row | Sends |
@@ -465,7 +512,7 @@ flowchart LR
   the `ocr` capability alone and takes page images: OCR-only models have no `vision`.
 - **Files go inline for extraction.** `auto_upload_large_files` stays off, so reading a statement
   never leaves it in a provider's Files API; the preset's inline limit
-  (`Ai::Config::Endpoint::PDF_LIMITS`) sends a bigger PDF another way. Indexing is separate: with
+  (`pdf_limits` in `config/ai/presets/`) sends a bigger PDF another way. Indexing is separate: with
   OpenAI's vector store, a statement's search copy is uploaded to the Files API (purpose
   `assistants`), and Sure tries to delete it when the document is removed.
 - **Files never enter a `.ai` event.** Events record each file's name and size.
@@ -536,9 +583,12 @@ change to review like Sure's own, Dependabot's included. Before merging a bump:
   counting change `llm_usages` from one release to the next.
 - **Tables.** Run `bin/rails g ruby_llm:upgrade` and compare its migration with
   `CreateRubyLlmRecords`, the `ruby_llm_usages` operation and status lists included.
-- **The model registry.** Once a chat has run, RubyLLM reads its model list (prices,
-  capabilities) from `ruby_llm_models`, not from the gem, so a bump doesn't bring new models
-  or prices on its own.
+- **The model registry.** RubyLLM reads its model list (prices, capabilities) from
+  `ruby_llm_models`. An AI worker booting on a new `RubyLLM::VERSION` upserts the gem's list
+  into it (`Ai::ModelRegistry.refresh!`) and never unlists or deletes a row, so a local model a
+  chat uses survives. Prices set on an `ai_models` row replace the registry's
+  (`RubyLLM.config.price`). RubyLLM can't unset one, so `Ai::PriceOverrides` sets a cleared rate back to
+  the registry's, or records N/A for a model the registry doesn't list (`Ai::RubyLlmInternals.registry_price`).
 - **Tests:** `bin/rails test:prepare && bin/rails test test/models/ai test/architecture test/system/chats_test.rb`, then
   the PR's `ai-live` run, which calls the providers live (`AI_LIVE=1`). Recording the cassettes
   again is a separate run, with `RECORD_CASSETTES=1`, `AI_LIVE` unset and the providers' keys.

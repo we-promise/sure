@@ -3,8 +3,8 @@
 # round); this decides what it runs on and when it stops:
 #
 # - the route, with failover only before the first chunk, since nothing shown can be taken back;
-# - the turn's bounds: Ai::LegacyEnvConfig.chat_tool_rounds rounds of tools, then an answer
-#   without them, and chat_turn_seconds, after which the turn is cancelled and says so;
+# - the turn's bounds (Ai::Config#max_tool_rounds rounds of tools, then an answer without them,
+#   and #response_timeout seconds, after which the turn is cancelled and says so);
 # - a Stop (Chat#stop!), which cancels the turn the same way and says so too. Either also cuts the
 #   turn's connection, since RubyLLM sees a cancel only between chunks;
 # - what the person sees: streamed text at most every BROADCAST_INTERVAL, and `reply_error` when
@@ -84,7 +84,7 @@ class Ai::Conversation
     end
 
     def turn_seconds(plan)
-      seconds = Ai::LegacyEnvConfig.chat_turn_seconds
+      seconds = Ai::Config.current.response_timeout
       plan.route.agent? ? [ seconds, plan.route.endpoint.timeout_seconds ].max : seconds
     end
 
@@ -120,8 +120,7 @@ class Ai::Conversation
     def request(route, tools:)
       Ai::Transport::Base::ConverseRequest.new(
         feature: :chat, family: user.family, model: route.model, chat:, instructions: (chat.instructions_for(route) unless @agent), tools:,
-        rounds: Ai::LegacyEnvConfig.chat_tool_rounds, history_tokens: Ai::LegacyEnvConfig.chat_history_tokens,
-        headers: Ai::LegacyEnvConfig.chat_session_headers(route.endpoint, chat.id.to_s)
+        rounds: Ai::Config.current.max_tool_rounds, headers: Ai::Transport::Http.session_headers(route.endpoint, chat.id.to_s)
       )
     end
 

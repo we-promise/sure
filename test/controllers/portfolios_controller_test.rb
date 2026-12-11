@@ -1130,7 +1130,9 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
   test "the page's query count is bounded and does not grow with holdings" do
     build_portfolio(accounts: 10, securities: 6)
-    baseline = capture_sql_queries { get portfolio_path }
+    # The AI configuration's snapshot is built once per change, not per request.
+    Ai::Config.current
+    baseline = page_queries
     assert_response :success
 
     # Measured: 42 queries for this page (layout included) with the holdings
@@ -1142,7 +1144,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_operator baseline.size, :<=, PORTFOLIO_QUERY_CEILING, "GET /portfolio issued #{baseline.size} queries"
 
     build_portfolio(accounts: 10, securities: 2, existing_accounts: @family.accounts.where("name LIKE 'Bulk %'").to_a)
-    grown = capture_sql_queries { get portfolio_path }
+    grown = page_queries
     assert_response :success
 
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
@@ -1203,6 +1205,12 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # The page's queries, less the settings load: one per request at most, made by whichever
+    # setting the page reads first (a security's logo reads Brandfetch's).
+    def page_queries
+      capture_sql_queries { get portfolio_path }.reject { _1.include?('SELECT var, value FROM "settings"') }
+    end
+
     def enable_preview(user)
       user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
     end

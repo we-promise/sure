@@ -1,6 +1,6 @@
 # One connection a transport talks to: protocol, URL, key and tuning. Transports take these
 # values and never read ENV, Setting or ActiveRecord themselves. Ai::Config holds them, built by
-# Ai::LegacyEnvConfig from the current settings.
+# Ai::Config.from_tables from the ai_endpoints rows (AiEndpoint#to_config).
 #
 # - vector_store: the endpoint offers OpenAI-style vector stores, which the `embed` route uses.
 # - agent: the endpoint is an external assistant, which serves only `chat`, for families whose
@@ -30,18 +30,14 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
                  timeout_seconds: 60, max_retries: 0, responses_api: false, probe_check: :models, vector_store: false,
                  agent: false, agent_settings: {}, json_mode: :auto, parallel_requests: nil,
                  exact_base_url: false, streaming: true)
-    protocol = protocol.to_sym
-    location = location.to_sym
-    probe_check = probe_check.to_sym
-    json_mode = json_mode.to_sym
-    raise ArgumentError, "unknown protocol #{protocol.inspect}" unless PROTOCOLS.include?(protocol)
-    raise ArgumentError, "unknown location #{location.inspect}" unless LOCATIONS.include?(location)
-    raise ArgumentError, "unknown probe check #{probe_check.inspect}" unless PROBE_CHECKS.include?(probe_check)
-    raise ArgumentError, "unknown JSON mode #{json_mode.inspect}" unless JSON_MODES.include?(json_mode)
+    protocol = one_of(PROTOCOLS, protocol, "protocol")
+    location = one_of(LOCATIONS, location, "location")
+    probe_check = one_of(PROBE_CHECKS, probe_check, "probe check")
+    json_mode = one_of(JSON_MODES, json_mode, "JSON mode")
     parallel_requests = parallel_requests && Integer(parallel_requests)
     raise ArgumentError, "parallel_requests must be at least 1, got #{parallel_requests}" if parallel_requests&.< 1
 
-    super(name: name.to_s, protocol:, preset: preset&.to_sym, base_url: base_url.presence, api_key: api_key.presence,
+    super(name: name.to_s, protocol:, preset: preset.presence&.to_s&.to_sym, base_url: base_url.presence, api_key: api_key.presence,
           extra_headers: extra_headers.to_h.transform_keys(&:to_s).freeze, location:, timeout_seconds: Integer(timeout_seconds),
           max_retries: Integer(max_retries), responses_api: responses_api ? true : false, probe_check:,
           vector_store: vector_store ? true : false, agent: agent ? true : false,
@@ -49,21 +45,46 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
           parallel_requests:, exact_base_url: exact_base_url ? true : false, streaming: streaming ? true : false)
   end
 
-  # What a provider takes inline as a PDF, by preset. A bigger file is read through its text
-  # layer or page images instead. Anthropic's 32 MB is the whole request, and the PDF goes
-  # base64-encoded (a third larger), so its raw bytes leave room for the encoding and the JSON.
-  PDF_LIMITS = {
-    anthropic: { bytes: 24_379_392, pages: 100 },
-    openai: { bytes: 32.megabytes, pages: 100 }
-  }.freeze
+  # What the provider takes inline as a PDF ({ bytes:, pages: }), from its preset. A bigger file is
+  # read through its text layer or page images instead.
+  def pdf_limits = Ai::Preset.find(preset)&.pdf_limits
 
-  def pdf_limits = PDF_LIMITS[preset]
+  # How the provider's strict mode reads a JSON schema (Ai::Schema::Dialect), from its preset.
+  def schema_dialect = Ai::Preset.find(preset)&.schema_dialect
 
   # http is a server on a private network; https, or no URL (the provider's own), is cloud.
   def self.location_for(url)
     url.present? && URI.parse(url.to_s).scheme == "http" ? :local : :cloud
   rescue URI::InvalidURIError
     :cloud
+  end
+
+  # The RubyLLM provider a call to this endpoint goes through, which is also what prices its
+  # models (Ai::Config#apply_prices). OpenRouter keeps its own provider: only it round-trips
+  # reasoning_details (Gemini's thought signatures). Every other compatible server is :openai. Jev
+  # isn't priced.
+  def ruby_llm_provider
+    case protocol
+    when :anthropic then :anthropic
+    when :compatible then preset == :openrouter ? :openrouter : :openai
+    end
+  end
+
+  # The name with case and punctuation folded, which no other endpoint may share
+  # (Ai::Config::Structure): the providers below and the export's variables are named from it.
+  def key = name.downcase.gsub(/[^a-z0-9]+/, "_")
+
+  # The RubyLLM provider chat registers for this endpoint alone (Ai::Transport::RubyLlmAdapter),
+  # under which RubyLLM also looks up a chat's prices.
+  def chat_provider = :"sure_#{name.parameterize(separator: "_")}"
+
+  # The RubyLLM provider embeddings go through when the endpoint has static headers, which
+  # RubyLLM's embed can't send per request (Ai::Transport::Compatible#embed_provider); nil without
+  # them. Its name carries the headers' digest, so a call that began before a reload changed them
+  # never resolves the new class.
+  def embed_provider
+    static = Ai::Transport::Http.headers(self)
+    :"sure_embed_#{name.parameterize(separator: "_")}_#{Digest::SHA256.hexdigest(static.sort.to_json).first(12)}" if static.any?
   end
 
   def local? = location == :local
@@ -82,4 +103,12 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
 
   # What instrumentation may record about the endpoint.
   def to_event = { name:, protocol:, preset:, location: }.compact
+
+  private
+    def one_of(allowed, value, what)
+      symbol = value.to_sym if value.is_a?(String) || value.is_a?(Symbol)
+      raise ArgumentError, "unknown #{what} #{value.inspect}" unless allowed.include?(symbol)
+
+      symbol
+    end
 end

@@ -113,7 +113,7 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
   test "the deadline ends a turn whose model is still silent, and says it took too long" do
     route_chat_to(:gpu, "qwen3-8b")
     # Time to send the request under a loaded parallel run; the read timeout is 30 s.
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(3)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(3)
 
     Timeout.timeout(15) { Ai::Conversation.new(@chat).respond }
 
@@ -126,7 +126,7 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
     @agent.close
     @agent = SilentAgent.new(answer: "You have no debts.")
     route_chat_to(:gpu, "qwen3-8b")
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(3)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(3)
     turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
     assert_equal :request, @agent.events.pop(timeout: 5)
     Chat.find(@chat.id).ask_assistant_later("And my debts?")
