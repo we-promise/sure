@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 json.id trade.id
+# The trade's entry, as on a transaction; a vest's income and tax name it in
+# their vest_entry_id.
+json.entry_id trade.entry.id
 json.date trade.entry.date
 json.amount trade.entry.amount_money.format
 json.currency trade.currency

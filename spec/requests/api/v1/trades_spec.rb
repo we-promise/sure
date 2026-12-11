@@ -702,7 +702,7 @@ RSpec.describe 'API V1 Trades', type: :request do
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
 
-      response '200', 'trade deleted' do
+      response '200', "trade deleted. Deleting a vest (investment_activity_label Vest) also deletes its income and tax transactions, the ones whose vest_entry_id is the trade's entry_id" do
         schema '$ref' => '#/components/schemas/DeleteResponse'
 
         let(:id) { trade.id }
