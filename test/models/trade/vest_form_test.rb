@@ -569,6 +569,29 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal 80, expenses.find { |ct| ct.category.id == @state.id }.total
   end
 
+  # The gross pay enters the account and the taxes leave it, so the investment
+  # flows show the pay as contributed and the taxes as withdrawn, netting to
+  # the value of the shares received.
+  test "the investment totals count the gross pay as contributed and the taxes as withdrawn" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    statement = -> { InvestmentStatement.new(@family, user: users(:family_admin)).totals(period: period) }
+    flows = -> { InvestmentFlowStatement.new(@family).period_totals(period: period) }
+    statement_before = statement.call
+    flows_before = flows.call
+
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 300 } ])
+    assert form.save, form.errors.full_messages.to_sentence
+
+    statement_after = statement.call
+    assert_equal 1000, (statement_after.contributions - statement_before.contributions).amount
+    assert_equal 300, (statement_after.withdrawals - statement_before.withdrawals).amount
+
+    flows_after = flows.call
+    assert_equal 1000, (flows_after.contributions - flows_before.contributions).amount
+    assert_equal 300, (flows_after.withdrawals - flows_before.withdrawals).amount
+    assert_equal 700, (flows_after.net_flow - flows_before.net_flow).amount
+  end
+
   test "saving schedules the fallback sync for just after midnight on the vest's date, in the family's zone" do
     @family.update!(timezone: "America/Los_Angeles")
     date = 1.week.from_now.to_date
