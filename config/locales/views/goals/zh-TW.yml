@@ -165,6 +165,8 @@ zh-TW:
         tooltip_projected: 預測：%{amount}
         tooltip_saved: 已存：%{amount}
         tooltip_target_relation: 佔 %{target} 目標的 %{percent}%
+        target_label: "目標 · %{amount}"
+        shortfall_label: "還差 %{amount}"
       catch_up:
         title: 每月多存 %{amount} 就能追上
         body: 目前速度每月 %{avg} · 要達標每月需要 %{required}。

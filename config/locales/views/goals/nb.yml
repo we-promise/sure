@@ -207,6 +207,8 @@ nb:
         tooltip_projected: 'Beregnet: %{amount}'
         tooltip_saved: 'Spart: %{amount}'
         tooltip_target_relation: '%{percent}% av målet på %{target}'
+        target_label: "Mål · %{amount}"
+        shortfall_label: "Mangler %{amount}"
         pace_unknown: "Det er ikke nok historikk på disse kontoene til å måle tempo ennå, så det finnes ingen prognose."
       catch_up:
         title: Spar %{amount}/md. mer for å ta igjen
