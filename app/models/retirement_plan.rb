@@ -108,7 +108,8 @@ class RetirementPlan < ApplicationRecord
   # the plan's date (or `retirement_year`, when given). Nil until the plan has
   # a birth year and a retirement date: without them there is no end age and
   # no retirement to plan to. Nil too when retirement falls after the end age,
-  # since there is then no retirement inside the plan to fund.
+  # since there is then no retirement inside the plan to fund, and while the
+  # plan has no retirement spending (see #retirement_spending?).
   def simulation(as_of:, retirement_year: retirement_date&.year)
     return nil if retirement_year.nil? || !plannable?(as_of)
     return nil if retirement_year > birth_year + end_age
@@ -116,7 +117,8 @@ class RetirementPlan < ApplicationRecord
     RetirementPlan::Simulation.new(**simulation_inputs(as_of:), retirement_year: retirement_year)
   end
 
-  # FIRE mode: the earliest year the money lasts to the end age.
+  # FIRE mode: the earliest year the money lasts to the end age. Nil, like
+  # #simulation, while there is nothing to plan or no spending to fund.
   def solve(as_of:)
     return nil unless plannable?(as_of)
 
@@ -155,6 +157,21 @@ class RetirementPlan < ApplicationRecord
     funding_assets(as_of).unconverted_count
   end
 
+  # Whether the plan has spending to fund in retirement: an expense the
+  # simulation counts in a year from the reference year to the end-age year.
+  # Without one every withdrawal is zero, so any retirement year would last and
+  # the page should ask for spending instead of showing an answer.
+  def retirement_spending?(as_of:)
+    return false if birth_year.nil?
+
+    last_year = birth_year + end_age
+    streams_as_of(as_of).streams.any? do |stream|
+      stream.kind == "expense" &&
+        (stream.start_year.nil? || stream.start_year <= last_year) &&
+        (stream.end_year.nil? || stream.end_year >= as_of.year)
+    end
+  end
+
   # Streams left out of the simulation for want of an exchange rate into the
   # family's currency. An expense left out makes the plan look better than it
   # is, so the page should warn when this is above zero.
@@ -176,9 +193,11 @@ class RetirementPlan < ApplicationRecord
 
     # A plan runs from the reference year to the end-age year. With the owner
     # born after the reference year, or the end age already past, there are
-    # no years to plan: an empty table would read as a plan that lasts.
+    # no years to plan: an empty table would read as a plan that lasts. So
+    # would a plan with no retirement spending, which withdraws nothing.
     def plannable?(as_of)
-      birth_year.present? && birth_year <= as_of.year && birth_year + end_age >= as_of.year
+      birth_year.present? && birth_year <= as_of.year && birth_year + end_age >= as_of.year &&
+        retirement_spending?(as_of: as_of)
     end
 
     # Two spending figures, on purpose. The contribution before retirement is
