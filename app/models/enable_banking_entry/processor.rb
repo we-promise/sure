@@ -140,7 +140,7 @@ class EnableBankingEntry::Processor
     currency = parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
     return 0 unless entry.amount == signed && (!match_currency || entry.currency == currency)
 
-    entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
+    entry.date == ledger_date(data, account.family&.timezone) ? 2 : 1
   rescue ArgumentError, TypeError
     0
   end
@@ -207,8 +207,21 @@ class EnableBankingEntry::Processor
 
   # Dated by raw_date_value. Timestamps are read in the family's timezone.
   def self.transaction_date(raw_transaction_data, timezone)
-    date_value = raw_date_value(raw_transaction_data)
+    parse_date_value(raw_date_value(raw_transaction_data), timezone)
+  end
 
+  # The date an entry is recorded on. A deferred-debit card's rows (tagged
+  # _deferred_debit by EnableBankingItem::Importer) are dated by
+  # transaction_date, booked or not: a purchase keeps its date when its
+  # statement books it, whether or not Sure saw it before. Sync windows, dedup
+  # keys and ids keep raw_date_value.
+  def self.ledger_date(raw_transaction_data, timezone)
+    data = raw_transaction_data.with_indifferent_access
+    date_value = data[:_deferred_debit] && data[:transaction_date].present? ? data[:transaction_date] : raw_date_value(data)
+    parse_date_value(date_value, timezone)
+  end
+
+  def self.parse_date_value(date_value, timezone)
     case date_value
     when String
       if date_value.include?("T") || date_value.include?(":")
@@ -227,6 +240,7 @@ class EnableBankingEntry::Processor
       raise ArgumentError, "Invalid date format: #{date_value.inspect}"
     end
   end
+  private_class_method :parse_date_value
 
   # True when the transaction represents an unfinalized card authorization hold
   # (missing provider identifiers, no legitimate counterparty name, and a masked
@@ -890,7 +904,7 @@ class EnableBankingEntry::Processor
     end
 
     def date
-      self.class.transaction_date(data, account&.family&.timezone)
+      self.class.ledger_date(data, account&.family&.timezone)
     rescue ArgumentError, TypeError => e
       date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
       Rails.logger.error("Failed to parse Enable Banking transaction date '#{date_value}': #{e.message}")

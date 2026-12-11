@@ -1647,16 +1647,26 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
-  test "a deferred-debit purchase is posted on its purchase date and settles in place when its statement books it" do
+  test "ledger_date dates a deferred-debit card's booked row by its purchase date" do
+    row = { status: "BOOK", booking_date: "2026-03-31", value_date: "2026-03-31", transaction_date: "2026-03-02" }
+
+    assert_equal Date.new(2026, 3, 31), EnableBankingEntry::Processor.ledger_date(row, "Europe/Paris")
+    assert_equal Date.new(2026, 3, 2), EnableBankingEntry::Processor.ledger_date(row.merge(_deferred_debit: true), "Europe/Paris")
+    # Sync windows and dedup keys keep the booking date.
+    assert_equal Date.new(2026, 3, 31), EnableBankingEntry::Processor.transaction_date(row.merge(_deferred_debit: true), "Europe/Paris")
+  end
+
+  test "a deferred-debit purchase is posted on its purchase date and keeps it when its statement books it" do
     purchase = {
       entry_reference: "20261130-00000000001",
       transaction_id: nil,
       transaction_date: 3.days.ago.to_date.to_s,
-      value_date: Date.current.end_of_month.to_s,
+      value_date: Date.current.to_s,
       transaction_amount: { amount: "4.50", currency: "EUR" },
       credit_debit_indicator: "DBIT",
       remittance_information: [ "CB BOULANGERIE" ],
-      status: "OTHR"
+      status: "OTHR",
+      _deferred_debit: true
     }
     EnableBankingEntry::Processor.new(purchase, enable_banking_account: @enable_banking_account).process
 
@@ -1668,6 +1678,8 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
       booked = purchase.merge(status: "BOOK", booking_date: Date.current.to_s)
       EnableBankingEntry::Processor.new(booked, enable_banking_account: @enable_banking_account).process
     end
-    assert_not entry.reload.excluded?
+    entry.reload
+    assert_equal 3.days.ago.to_date, entry.date
+    assert_not entry.excluded?
   end
 end

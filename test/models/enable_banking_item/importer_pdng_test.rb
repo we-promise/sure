@@ -453,6 +453,40 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     assert_equal [ "20260302-00000000004" ], card.reload.raw_transactions_payload.map { |tx| tx["entry_reference"] }
   end
 
+  test "fetch_and_store_transactions tags a card that delivers OTHR purchases as deferred debit, stored rows included" do
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+    old_booking = othr_purchase("20260302-00000000007", 40.days.ago.to_date.iso8601)
+      .merge(status: "BOOK", booking_date: 35.days.ago.to_date.iso8601)
+    card.update!(raw_transactions_payload: [ old_booking ])
+    booking = othr_purchase("20260302-00000000008", 10.days.ago.to_date.iso8601)
+      .merge(status: "BOOK", booking_date: 5.days.ago.to_date.iso8601)
+    purchase = othr_purchase("20260302-00000000009", 3.days.ago.to_date.iso8601)
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [ booking ], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [ purchase ], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    stored = card.reload.raw_transactions_payload
+    assert_equal 3, stored.size
+    assert stored.all? { |tx| tx["_deferred_debit"] }
+  end
+
+  test "fetch_and_store_transactions does not tag a card without OTHR purchases" do
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+    booking = othr_purchase("20260302-00000000010", 10.days.ago.to_date.iso8601)
+      .merge(status: "BOOK", booking_date: 8.days.ago.to_date.iso8601)
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [ booking ], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    assert card.reload.raw_transactions_payload.none? { |tx| tx["_deferred_debit"] }
+  end
+
   test "fetch_and_store_transactions excludes an OTHR purchase a complete OTHR response no longer has" do
     @importer.stubs(:include_pending?).returns(true)
     card = link_credit_card

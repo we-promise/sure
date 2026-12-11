@@ -1191,10 +1191,17 @@ class EnableBankingItem::Importer
           (entry_ref.present? && book_entry_refs.include?(entry_ref))
       end
 
+      # A card that delivers OTHR purchases is a deferred-debit card. Its rows
+      # are tagged, and stay tagged once stored, so each of its entries is dated
+      # by purchase date (see EnableBankingEntry::Processor.ledger_date).
+      deferred_debit_card = othr_transactions.any? ||
+        enable_banking_account.raw_transactions_payload.to_a.any? { |tx| tx.with_indifferent_access[:_deferred_debit] }
+
       pending_transactions.reject!(&booked_in_response)
       othr_transactions = othr_transactions.reject(&booked_in_response)
 
       all_transactions = all_transactions + othr_transactions + tag_as_pending(pending_transactions)
+      all_transactions = tag_as_deferred_debit(all_transactions) if deferred_debit_card
 
       # Deduplicate API response: Enable Banking sometimes returns the same logical
       # transaction with different entry_reference IDs in the same response.
@@ -1225,6 +1232,9 @@ class EnableBankingItem::Importer
       # A copy: pruning the stored array in place would leave the record dirty,
       # and the guarded write below cannot lock a record with unsaved changes.
       existing_transactions = enable_banking_account.raw_transactions_payload.to_a.dup
+
+      retagged = deferred_debit_card && existing_transactions.any? { |tx| !tx.with_indifferent_access[:_deferred_debit] }
+      existing_transactions = tag_as_deferred_debit(existing_transactions) if retagged
 
       removed_pending = false
 
@@ -1303,7 +1313,7 @@ class EnableBankingItem::Importer
           existing_transactions, retained_transactions, all_transactions, ids_by_row
         )
 
-        if removed_pending || next_snapshot.as_json != existing_transactions.as_json
+        if removed_pending || retagged || next_snapshot.as_json != existing_transactions.as_json
           # The re-keys and the snapshot they describe commit or roll back together.
           write_snapshot_unless_changed(enable_banking_account, stored_payload) do
             rekey_rotated_identifiers!(
@@ -1314,7 +1324,7 @@ class EnableBankingItem::Importer
             exclude_dropped_othr_entries!(enable_banking_account, dropped_othr_ids, next_snapshot)
           end
         end
-      elsif removed_pending
+      elsif removed_pending || retagged
         write_snapshot_unless_changed(enable_banking_account, stored_payload) do
           enable_banking_account.upsert_enable_banking_transactions_snapshot!(existing_transactions)
           exclude_dropped_othr_entries!(enable_banking_account, dropped_othr_ids, existing_transactions)
@@ -1686,6 +1696,10 @@ class EnableBankingItem::Importer
       tx = transaction.with_indifferent_access
       pending = tx.dig(:extra, :enable_banking, :pending) || tx[:_pending] || EnableBankingEntry::Processor.unidentified_hold?(tx)
       pending ? true : false
+    end
+
+    def tag_as_deferred_debit(transactions)
+      transactions.map { |tx| tx.with_indifferent_access.merge(_deferred_debit: true) }
     end
 
     def tag_as_pending(transactions)
