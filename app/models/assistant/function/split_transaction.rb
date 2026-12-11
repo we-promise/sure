@@ -92,7 +92,8 @@ class Assistant::Function::SplitTransaction < Assistant::Function
       return error("not_splittable", transaction.not_splittable_reason)
     end
 
-    splits = build_splits(params["splits"], entry)
+    accessible = accessible_account_ids
+    splits = build_splits(params["splits"], entry, accessible)
     return splits if splits.is_a?(Hash)
 
     done = replacing ? entry.resplit!(splits) : entry.split_once!(splits)
@@ -102,10 +103,9 @@ class Assistant::Function::SplitTransaction < Assistant::Function
       return error("not_splittable", transaction.not_splittable_reason)
     end
 
-    split_response(
-      entry,
-      "Transaction '#{entry.name}' #{replacing ? "re-split" : "split"} into #{splits.size} parts."
-    )
+    split_response(entry, accessible) do |name|
+      "Transaction '#{name}' #{replacing ? "re-split" : "split"} into #{splits.size} parts."
+    end
   rescue Entry::SplitPartTransferredError => e
     error("split_part_transferred", e.message)
   rescue ActiveRecord::RecordInvalid => e
@@ -113,7 +113,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
   end
 
   private
-    def build_splits(raw, entry)
+    def build_splits(raw, entry, accessible)
       unless raw.is_a?(Array) && raw.size.between?(MIN_SPLITS, MAX_SPLITS)
         return error("invalid_splits", "splits must be an array of #{MIN_SPLITS} to #{MAX_SPLITS} parts.")
       end
@@ -122,6 +122,9 @@ class Assistant::Function::SplitTransaction < Assistant::Function
         raw, entry: entry, references: split_references,
         magnitudes: true, exact: true, strict_booleans: true
       )
+      # get_transactions and this tool's response show names that can stand in
+      # for a hidden account; the model may send them back as part names.
+      splits = entry.unredact_split_names(splits, accessible)
 
       splits.each_with_index do |split, index|
         if split[:name].length > NAME_LIMIT
