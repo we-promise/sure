@@ -1388,12 +1388,30 @@ components:
           enum:
           - FamilyMerchant
           - ProviderMerchant
+        color:
+          type: string
+          nullable: true
+          description: Hex color; set on family merchants
+        website_url:
+          type: string
+          nullable: true
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+    MerchantMergeResult:
+      type: object
+      required:
+      - merged_count
+      - merchant
+      properties:
+        merged_count:
+          type: integer
+          description: Number of source merchants merged into the target
+        merchant:
+          "$ref": "#/components/schemas/MerchantDetail"
     MerchantImportResult:
       type: object
       required:
@@ -9230,39 +9248,38 @@ paths:
                 items:
                   "$ref": "#/components/schemas/MerchantDetail"
     post:
-      summary: Import merchants from CSV
+      summary: Create a merchant or import merchants from CSV
       tags:
       - Merchants
+      description: Send a JSON `merchant` object to create one family merchant (201
+        with MerchantDetail; 422 if the name is taken or the color is not a hex color;
+        400 if the object is empty or malformed). Or upload a CSV `file` as multipart/form-data
+        to import several (201 with MerchantImportResult). If both are sent, the file
+        is imported; if neither is, 422 missing_file.
       security:
       - apiKeyAuth: []
-      parameters: []
-      responses:
-        '201':
-          description: merchants imported
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/MerchantImportResult"
-        '401':
-          description: unauthorized
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-        '403':
-          description: guest users cannot import merchants
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-        '422':
-          description: missing file or invalid CSV
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
       requestBody:
+        required: true
         content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - merchant
+              properties:
+                merchant:
+                  type: object
+                  required:
+                  - name
+                  properties:
+                    name:
+                      type: string
+                    color:
+                      type: string
+                      description: 'Hex color such as #4da568; assigned if omitted
+                        or blank'
+                    website_url:
+                      type: string
           multipart/form-data:
             schema:
               type: object
@@ -9272,8 +9289,41 @@ paths:
                 file:
                   type: string
                   format: binary
-        required: true
-        description: 'CSV file with columns: name* (required), color, website_url'
+                  description: 'CSV file with columns: name* (required), color, website_url'
+      parameters: []
+      responses:
+        '201':
+          description: merchant created (JSON) or merchants imported (CSV)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - "$ref": "#/components/schemas/MerchantDetail"
+                - "$ref": "#/components/schemas/MerchantImportResult"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '400':
+          description: merchant object empty or malformed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: guest users cannot create or import merchants
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: name taken, invalid color, or missing/invalid CSV
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
   "/api/v1/merchants/{id}":
     parameters:
     - name: id
@@ -9301,6 +9351,185 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Update a merchant
+      tags:
+      - Merchants
+      description: Updates a family merchant in place. Renaming a provider (synced)
+        merchant, or changing its website, moves your transactions to a family merchant
+        of that name (reusing one you already have, with any color or website sent
+        applied to it) and the response describes it. That needs permission to change
+        merchants in every account whose transactions use it (403 otherwise). Other
+        changes, such as color, leave a provider merchant as is, as in the web UI.
+      security:
+      - apiKeyAuth: []
+      parameters: []
+      responses:
+        '200':
+          description: merchant updated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MerchantDetail"
+        '404':
+          description: merchant not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '400':
+          description: merchant object missing or malformed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: guest user, or the merchant is used in accounts the caller
+            can't change
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: validation failed (blank or taken name, invalid color)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                merchant:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    color:
+                      type: string
+                      description: 'Hex color such as #4da568; blank is ignored'
+                    website_url:
+                      type: string
+                      description: Blank clears it
+              required:
+              - merchant
+        required: true
+    delete:
+      summary: Delete a merchant
+      tags:
+      - Merchants
+      description: Deletes a family merchant, clears it from transactions and deletes
+        its recurring transaction series. A provider (synced) merchant is shared across
+        families, so it is only unlinked from your family's transactions. Either way,
+        the caller needs permission to change merchants in every account whose transactions
+        use it, and write access to accounts with its recurring series (403 otherwise).
+      security:
+      - apiKeyAuth: []
+      responses:
+        '204':
+          description: merchant deleted or unlinked
+        '404':
+          description: merchant not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: guest user, or the merchant is used in accounts the caller
+            can't change
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/merchants/merge":
+    post:
+      summary: Merge merchants
+      tags:
+      - Merchants
+      description: Moves the sources' transactions, recurring series and rule references
+        (including split rules) to the target. Source family merchants are deleted;
+        source provider merchants are kept for other families. The target is ignored
+        if listed as a source. Needs permission to change merchants in every account
+        the sources are used in (403 otherwise). If the target already has a recurring
+        series matching one being moved, nothing changes (422 recurring_series_conflict).
+        Rule splits can only name your own merchants, so a merge into a provider merchant
+        is refused while a rule splits to a source (422 split_rule_conflict). Changing
+        recurring series needs write access to their accounts.
+      security:
+      - apiKeyAuth: []
+      parameters: []
+      responses:
+        '200':
+          description: merchants merged
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MerchantMergeResult"
+        '404':
+          description: target merchant not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '400':
+          description: target_id is not a single id, or source_ids is not a list of
+            ids
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: no usable source merchants, or a recurring series or split
+            rule conflict
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: guest user, or the merchant is used in accounts the caller
+            can't change
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target_id:
+                  type: string
+                  format: uuid
+                source_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+              required:
+              - target_id
+              - source_ids
+        required: true
   "/api/v1/merchants/{id}/logo":
     parameters:
     - name: id

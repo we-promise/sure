@@ -175,8 +175,9 @@ RSpec.describe 'API V1 Merchants', type: :request do
       description 'Updates a family merchant in place. Renaming a provider (synced) merchant, ' \
                   'or changing its website, moves your transactions to a family merchant of ' \
                   'that name (reusing one you already have, with any color or website sent ' \
-                  'applied to it) and the response describes it. Other changes, such as color, ' \
-                  'leave a provider merchant as is, as in the web UI.'
+                  'applied to it) and the response describes it. That needs permission to change ' \
+                  'merchants in every account whose transactions use it (403 otherwise). Other ' \
+                  'changes, such as color, leave a provider merchant as is, as in the web UI.'
       security [ { apiKeyAuth: [] } ]
       consumes 'application/json'
       produces 'application/json'
@@ -222,7 +223,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '403', 'guest users cannot change merchants' do
+      response '403', "guest user, or the merchant is used in accounts the caller can't change" do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:user) do
           family.users.create!(
@@ -246,7 +247,10 @@ RSpec.describe 'API V1 Merchants', type: :request do
       tags 'Merchants'
       description 'Deletes a family merchant, clears it from transactions and deletes its ' \
                   'recurring transaction series. A provider (synced) merchant is shared across ' \
-                  "families, so it is only unlinked from your family's transactions."
+                  "families, so it is only unlinked from your family's transactions. Either way, " \
+                  'the caller needs permission to change merchants in every account whose ' \
+                  'transactions use it, and write access to accounts with its recurring series ' \
+                  '(403 otherwise).'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
 
@@ -268,7 +272,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '403', 'guest users cannot change merchants' do
+      response '403', "guest user, or the merchant is used in accounts the caller can't change" do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:user) do
           family.users.create!(
@@ -286,9 +290,15 @@ RSpec.describe 'API V1 Merchants', type: :request do
   path '/api/v1/merchants/merge' do
     post 'Merge merchants' do
       tags 'Merchants'
-      description "Moves the sources' transactions and rule references to the target. " \
-                  'Source family merchants are deleted; source provider merchants are kept ' \
-                  'for other families. The target is ignored if listed as a source.'
+      description "Moves the sources' transactions, recurring series and rule references " \
+                  '(including split rules) to the target. Source family merchants are deleted; ' \
+                  'source provider merchants are kept for other families. The target is ignored ' \
+                  'if listed as a source. Needs permission to change merchants in every account ' \
+                  "the sources are used in (403 otherwise). If the target already has a recurring " \
+                  'series matching one being moved, nothing changes (422 recurring_series_conflict). ' \
+                  'Rule splits can only name your own merchants, so a merge into a provider merchant ' \
+                  'is refused while a rule splits to a source (422 split_rule_conflict). Changing ' \
+                  'recurring series needs write access to their accounts.'
       security [ { apiKeyAuth: [] } ]
       consumes 'application/json'
       produces 'application/json'
@@ -316,7 +326,13 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '422', 'no usable source merchants' do
+      response '400', 'target_id is not a single id, or source_ids is not a list of ids' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+        let(:body) { { target_id: [ family_merchant.id, duplicate_merchant.id ], source_ids: [ duplicate_merchant.id ] } }
+        run_test!
+      end
+
+      response '422', 'no usable source merchants, or a recurring series or split rule conflict' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:body) { { target_id: family_merchant.id, source_ids: [] } }
         run_test!
@@ -328,7 +344,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '403', 'guest users cannot change merchants' do
+      response '403', "guest user, or the merchant is used in accounts the caller can't change" do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:user) do
           family.users.create!(

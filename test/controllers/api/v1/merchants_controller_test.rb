@@ -725,6 +725,210 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_response :internal_server_error
   end
 
+  # Account permissions: converting, unlinking, deleting and merging rewrite the
+  # family's transactions and recurring series in every account that uses the merchant.
+  test "writes refuse a merchant also used in an account the caller can only read" do
+    shared = ProviderMerchant.create!(name: "Both Accounts", source: "plaid")
+    create_transaction(account: accounts(:depository), merchant: shared)
+    read_only_entry = create_transaction(account: accounts(:credit_card), merchant: shared)
+
+    patch api_v1_merchant_url(shared), params: { merchant: { name: "Ours" } }, headers: api_headers(member_api_key), as: :json
+    assert_response :forbidden
+    assert_equal "forbidden", JSON.parse(response.body)["error"]
+
+    delete api_v1_merchant_url(shared), headers: api_headers(member_api_key)
+    assert_response :forbidden
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ shared.id ] },
+      headers: api_headers(member_api_key),
+      as: :json
+    assert_response :forbidden
+
+    assert_equal shared.id, read_only_entry.reload.entryable.merchant_id
+    assert_not @user.family.merchants.exists?(name: "Ours")
+  end
+
+  test "writes refuse a merchant also used in an account the caller can't see" do
+    shared = ProviderMerchant.create!(name: "Partly Hidden", source: "plaid")
+    create_transaction(account: accounts(:depository), merchant: shared)
+    hidden_entry = create_transaction(account: accounts(:investment), merchant: shared)
+
+    delete api_v1_merchant_url(shared), headers: api_headers(member_api_key)
+
+    assert_response :forbidden
+    assert_equal shared.id, hidden_entry.reload.entryable.merchant_id
+  end
+
+  test "deleting a family merchant also needs access to the accounts of its recurring series" do
+    transactions(:one).update!(merchant: nil) # leave only amazon's series, on the member's read-only card
+
+    delete api_v1_merchant_url(merchants(:amazon)), headers: api_headers(member_api_key)
+
+    assert_response :forbidden
+    assert Merchant.exists?(merchants(:amazon).id)
+    assert RecurringTransaction.exists?(recurring_transactions(:inactive_subscription).id)
+  end
+
+  test "any member can delete a merchant nothing uses" do
+    unused = @user.family.merchants.create!(name: "Never Used")
+
+    delete api_v1_merchant_url(unused), headers: api_headers(member_api_key)
+
+    assert_response :no_content
+    assert_not Merchant.exists?(unused.id)
+  end
+
+  test "deleting or merging needs write access to accounts with recurring series, not just annotate" do
+    account_shares(:credit_card_shared_with_member).update!(permission: "read_write") # annotate, but not write
+    transactions(:one).update!(merchant: nil) # leave only amazon's series, on the card
+
+    delete api_v1_merchant_url(merchants(:amazon)), headers: api_headers(member_api_key)
+    assert_response :forbidden
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] },
+      headers: api_headers(member_api_key),
+      as: :json
+    assert_response :forbidden
+
+    assert_equal merchants(:amazon).id, recurring_transactions(:inactive_subscription).reload.merchant_id
+  end
+
+  test "annotate access is enough to unlink a provider merchant from transactions" do
+    account_shares(:credit_card_shared_with_member).update!(permission: "read_write")
+    shared = ProviderMerchant.create!(name: "Card Only", source: "plaid")
+    entry = create_transaction(account: accounts(:credit_card), merchant: shared)
+
+    delete api_v1_merchant_url(shared), headers: api_headers(member_api_key)
+
+    assert_response :no_content
+    assert_nil entry.reload.entryable.merchant_id
+  end
+
+  test "a member who can change every affected account can convert a provider merchant" do
+    provider_merchant = ProviderMerchant.create!(name: "Mine Only", source: "plaid")
+    entry = create_transaction(account: accounts(:depository), merchant: provider_merchant)
+
+    patch api_v1_merchant_url(provider_merchant), params: { merchant: { name: "Mine (ours)" } }, headers: api_headers(member_api_key), as: :json
+
+    assert_response :success
+    assert_equal JSON.parse(response.body)["id"], entry.reload.entryable.merchant_id
+  end
+
+  test "renaming a family merchant rewrites no transactions, so it needs no account access" do
+    patch api_v1_merchant_url(merchants(:amazon)), params: { merchant: { name: "Amazon Store" } }, headers: api_headers(member_api_key), as: :json
+
+    assert_response :success
+    assert_equal "Amazon Store", merchants(:amazon).reload.name
+  end
+
+  test "merge keeps the source's recurring series under the target" do
+    series = recurring_transactions(:inactive_subscription)
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :success
+    assert_equal merchants(:netflix).id, series.reload.merchant_id
+  end
+
+  test "merge returns 422 and changes nothing when a recurring series would collide" do
+    source_series = recurring_transactions(:inactive_subscription)
+    @user.family.recurring_transactions.create!(
+      account: source_series.account, merchant: merchants(:netflix), amount: source_series.amount, currency: source_series.currency,
+      expected_day_of_month: 20, next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current,
+      status: "active", occurrence_count: 1
+    )
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "recurring_series_conflict", JSON.parse(response.body)["error"]
+    assert Merchant.exists?(merchants(:amazon).id)
+    assert_equal merchants(:amazon).id, transactions(:one).reload.merchant_id
+    assert_equal merchants(:amazon).id, source_series.reload.merchant_id
+  end
+
+  test "merge rejects a target_id or source_ids of the wrong shape" do
+    [
+      { target_id: [ merchants(:netflix).id, merchants(:one).id ], source_ids: [ merchants(:amazon).id ] },
+      { target_id: merchants(:netflix).id, source_ids: { id: merchants(:amazon).id } },
+      { target_id: merchants(:netflix).id }
+    ].each do |params|
+      post merge_api_v1_merchants_url, params: params, headers: api_headers(read_write_api_key), as: :json
+
+      assert_response :bad_request
+    end
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
+  test "merge requires source_ids to be a list, not a single id" do
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: merchants(:amazon).id },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :bad_request
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
+  test "merge into a provider merchant is refused while a rule splits to a source" do
+    provider_target = provider_merchant_on_family_transaction
+    rule = @user.family.rules.build(resource_type: "transaction")
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "bundle")
+    rule.actions.build(action_type: "split_transaction", value: {
+      splits: [
+        { name: "A", type: "percentage", share: "50", merchant_id: merchants(:amazon).id },
+        { name: "B", type: "percentage", share: "50" }
+      ]
+    }.to_json)
+    rule.save!
+
+    post merge_api_v1_merchants_url,
+      params: { target_id: provider_target.id, source_ids: [ merchants(:amazon).id ] },
+      headers: api_headers(read_write_api_key),
+      as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "split_rule_conflict", JSON.parse(response.body)["error"]
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
+  # Skipping validation stands in for a concurrent write that passed it first,
+  # so the family/name unique index is what rejects the duplicate.
+  test "a name taken by a concurrent create returns 422, not 500" do
+    FamilyMerchant.any_instance.stubs(:valid?).returns(true)
+
+    post api_v1_merchants_url, params: { merchant: { name: merchants(:netflix).name, color: "#4da568" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "a name taken by a concurrent rename returns 422, not 500" do
+    FamilyMerchant.any_instance.stubs(:valid?).returns(true)
+
+    patch api_v1_merchant_url(merchants(:netflix)), params: { merchant: { name: merchants(:amazon).name } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal "Netflix", merchants(:netflix).reload.name
+  end
+
+  test "other unique violations are still unexpected errors" do
+    FamilyMerchant.any_instance.stubs(:update!).raises(ActiveRecord::RecordNotUnique, "duplicate key value violates unique constraint \"some_other_index\"")
+
+    patch api_v1_merchant_url(merchants(:netflix)), params: { merchant: { name: "Racing" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :internal_server_error
+  end
+
   private
 
     def auth_headers
@@ -766,6 +970,12 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
       ProviderMerchant.create!(name: "Acme Synced", source: "plaid").tap do |provider_merchant|
         transactions(:one).update!(merchant: provider_merchant)
       end
+    end
+
+    def member_api_key
+      @member_api_key ||= ApiKey.create!(
+        user: users(:family_member), name: "Member Key", key: ApiKey.generate_secure_key, scopes: %w[read_write], source: "web"
+      )
     end
 
     def api_headers(api_key)

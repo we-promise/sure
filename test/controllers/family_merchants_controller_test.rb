@@ -58,6 +58,43 @@ class FamilyMerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_equal shared, transaction.reload.merchant
   end
 
+  test "merge reports a recurring series conflict and changes nothing" do
+    source_series = recurring_transactions(:inactive_subscription)
+    @user.family.recurring_transactions.create!(
+      account: source_series.account, merchant: merchants(:netflix), amount: source_series.amount, currency: source_series.currency,
+      expected_day_of_month: 20, next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current,
+      status: "active", occurrence_count: 1
+    )
+
+    post perform_merge_family_merchants_path, params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] }
+
+    assert_redirected_to merge_family_merchants_path
+    assert_equal I18n.t("family_merchants.perform_merge.recurring_series_conflict"), flash[:alert]
+    assert Merchant.exists?(merchants(:amazon).id)
+    assert_equal merchants(:amazon).id, transactions(:one).reload.merchant_id
+    assert_equal merchants(:amazon).id, source_series.reload.merchant_id
+  end
+
+  test "merge into a provider merchant reports a split rule conflict" do
+    provider_target = ProviderMerchant.create!(name: "Synced Target", source: "plaid")
+    transactions(:one).update!(merchant: provider_target)
+    rule = @user.family.rules.build(resource_type: "transaction")
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "bundle")
+    rule.actions.build(action_type: "split_transaction", value: {
+      splits: [
+        { name: "A", type: "percentage", share: "50", merchant_id: merchants(:amazon).id },
+        { name: "B", type: "percentage", share: "50" }
+      ]
+    }.to_json)
+    rule.save!
+
+    post perform_merge_family_merchants_path, params: { target_id: provider_target.id, source_ids: [ merchants(:amazon).id ] }
+
+    assert_redirected_to merge_family_merchants_path
+    assert_equal I18n.t("family_merchants.perform_merge.split_rule_conflict"), flash[:alert]
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
   test "new" do
     get new_family_merchant_path
     assert_response :success

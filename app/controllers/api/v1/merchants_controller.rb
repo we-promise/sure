@@ -139,7 +139,13 @@ module Api
 
         merchant =
           if @merchant.is_a?(ProviderMerchant)
-            @merchant.customized_by?(attributes) ? @merchant.convert_to_family_merchant_for(family, attributes) : @merchant
+            if @merchant.customized_by?(attributes)
+              return unless require_access_to_merchant_records!([ @merchant ])
+
+              @merchant.convert_to_family_merchant_for(family, attributes)
+            else
+              @merchant
+            end
           else
             @merchant.update!(attributes)
             @merchant
@@ -148,6 +154,8 @@ module Api
         render json: merchant_json(merchant)
       rescue ActiveRecord::RecordInvalid => e
         render_record_errors(e.record)
+      rescue ActiveRecord::RecordNotUnique => e
+        render_unique_violation(e, "Update")
       rescue ActionController::ParameterMissing => e
         handle_bad_request(e)
       rescue StandardError => e
@@ -159,6 +167,9 @@ module Api
       # Deletes a family merchant. A provider merchant is shared across
       # families, so it is only unlinked from this family's transactions.
       def destroy
+        # Deleting a family merchant also destroys its recurring series.
+        return unless require_access_to_merchant_records!([ @merchant ], series: @merchant.is_a?(FamilyMerchant))
+
         if @merchant.is_a?(ProviderMerchant)
           @merchant.unlink_from_family(current_resource_owner.family)
         else
@@ -179,19 +190,30 @@ module Api
         family = current_resource_owner.family
         merchants = family.assignable_merchants_for(current_resource_owner)
 
-        target = merchants.find_by(id: params[:target_id])
+        target_id, source_ids = merge_ids
+        unless target_id
+          return render_json({ error: "bad_request", message: "target_id must be one merchant id and source_ids a list of merchant ids" },
+                             status: :bad_request)
+        end
+
+        target = merchants.find_by(id: target_id)
         return render_not_found("Target merchant not found") unless target
 
-        sources = merchants.where(id: Array(params[:source_ids])).where.not(id: target.id)
+        sources = merchants.where(id: source_ids).where.not(id: target.id).to_a
         if sources.empty?
           return render json: { error: "invalid_merchants", message: "Provide source_ids for at least one other merchant." },
                         status: :unprocessable_entity
         end
+        return unless require_access_to_merchant_records!(sources, series: true)
 
         merger = Merchant::Merger.new(family: family, target_merchant: target, source_merchants: sources)
         merger.merge!
 
         render json: { merged_count: merger.merged_count, merchant: merchant_json(target.reload) }
+      rescue Merchant::Merger::RecurringSeriesConflictError => e
+        render json: { error: "recurring_series_conflict", message: e.message }, status: :unprocessable_entity
+      rescue Merchant::Merger::SplitRuleConflictError => e
+        render json: { error: "split_rule_conflict", message: e.message }, status: :unprocessable_entity
       rescue StandardError => e
         Rails.logger.error("API Merchant Merge Error: #{e.message}")
         render json: { error: "internal_server_error", message: "An unexpected error occurred" },
@@ -221,6 +243,8 @@ module Api
           end
         rescue ActionController::ParameterMissing => e
           handle_bad_request(e)
+        rescue ActiveRecord::RecordNotUnique => e
+          render_unique_violation(e, "Create")
         rescue StandardError => e
           Rails.logger.error("API Merchant Create Error: #{e.message}")
           render json: { error: "internal_server_error", message: "An unexpected error occurred" },
@@ -251,6 +275,51 @@ module Api
 
         def render_invalid_color
           render_validation_error("Color must be a hex color such as #4da568")
+        end
+
+        # target_id must be one id and source_ids a list of ids. Anything else
+        # (an array target, nested objects) returns [nil, nil].
+        def merge_ids
+          target_id = params[:target_id]
+          source_ids = params[:source_ids]
+          return [ nil, nil ] unless target_id.is_a?(String) && source_ids.is_a?(Array) && source_ids.all?(String)
+
+          [ target_id, source_ids ]
+        end
+
+        # Converting, unlinking, deleting and merging rewrite the family's
+        # transactions for these merchants in every account that uses them, not
+        # just the ones the caller can see. A merchant change on a transaction
+        # needs the annotate tier, as in the transactions API. With series: true
+        # (deleting a family merchant, merging) the merchants' recurring series
+        # change too, which needs the write tier, as editing a bill does.
+        def require_access_to_merchant_records!(merchants, series: false)
+          family = current_resource_owner.family
+          user = current_resource_owner
+          ids = merchants.map(&:id)
+
+          transaction_account_ids = Entry.where(entryable_type: "Transaction", entryable_id: family.transactions.where(merchant_id: ids).select(:id))
+            .distinct.pluck(:account_id)
+          blocked = transaction_account_ids - family.accounts.annotatable_by(user).where(id: transaction_account_ids).pluck(:id)
+
+          if series
+            series_account_ids = family.recurring_transactions.where(merchant_id: ids)
+              .pluck(:account_id, :destination_account_id).flatten.compact.uniq
+            blocked |= series_account_ids - family.accounts.writable_by(user).where(id: series_account_ids).pluck(:id)
+          end
+          return true if blocked.empty?
+
+          render_json({ error: "forbidden", message: "This merchant is used in accounts you can't change" }, status: :forbidden)
+          false
+        end
+
+        # Only the family/name index means a duplicate name (a concurrent create
+        # or rename won the race); anything else is unexpected.
+        def render_unique_violation(error, context)
+          return render_validation_error("Name has already been taken") if error.message.include?("index_merchants_on_family_id_and_name")
+
+          Rails.logger.error("API Merchant #{context} Error: #{error.message}")
+          render json: { error: "internal_server_error", message: "An unexpected error occurred" }, status: :internal_server_error
         end
 
         def render_not_found(message)
