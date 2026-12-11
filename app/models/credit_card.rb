@@ -203,7 +203,9 @@ class CreditCard < ApplicationRecord
   # each day of the cycle is charged on its recorded balance plus the
   # statement gap (see statement_ledger), up to the first balance update in
   # the cycle: that states the whole balance, so from its date the records
-  # already hold the printed bill.
+  # already hold the printed bill. A linked account's records already hold it
+  # on every day of the cycle once its provider reports a balance after the
+  # close (see statement_gap_replaced_on).
   #
   # nil without an APR, when an entry is in another currency, when the
   # balance records have not been built yet, end before an entry up to the
@@ -230,7 +232,7 @@ class CreditCard < ApplicationRecord
     balance_days = cycle_balance_days(
       scoped, first_day, last_day,
       offset: statement_gap_amount(last_close, scoped),
-      offset_until: first_reconciliation_on(first_day, last_day)
+      offset_until: statement_gap_replaced_on(last_close, first_day, last_day)
     )
     return nil if balance_days.nil?
 
@@ -602,6 +604,19 @@ class CreditCard < ApplicationRecord
           [ carried + moved_by, 0 ].max
         end
       end
+    end
+
+    # The first day of the cycle whose balance record already holds what a
+    # later balance states, so the statement gap is not added to it. A linked
+    # account's records are calculated back from the provider's balance, so
+    # when that was reported after the close every day of the cycle holds it.
+    # A manual account's records run forward from the close, so they hold a
+    # balance only from the first balance update in the cycle. nil when no day
+    # does.
+    def statement_gap_replaced_on(last_close, first_day, last_day)
+      return first_day if account.linked? && account.current_anchor_date > last_close
+
+      first_reconciliation_on(first_day, last_day)
     end
 
     def first_reconciliation_on(from, to)

@@ -1116,6 +1116,48 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
   end
 
+  # A linked card's records are calculated back from the provider's balance,
+  # so every day after the close already holds the printed bill: 1,200 x 6
+  # days (11-16 Oct) x 12% / 365 = 2.37, not 4.34 with the gap added on top.
+  test "a provider balance after the close replaces the printed gap on a linked card" do
+    card = linked_card_with_printed_gap
+    card.account.set_current_balance(1200, date: Date.new(2026, 10, 12), schedule_sync: false)
+    reverse_materialize(card.account)
+
+    assert_equal [ 200, 1200, 1200 ], end_balances(card.account, Date.new(2026, 10, 10)..Date.new(2026, 10, 12))
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal Money.new(1000, "USD"), summary.statement_gap
+    assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+  end
+
+  # A reconciliation on 12 Oct is calculated back to 11 Oct too, so the gap
+  # is not added on that day either: 2.37, not 2.70.
+  test "a reconciliation after the close replaces the printed gap from the cycle's first day on a linked card" do
+    card = linked_card_with_printed_gap
+    card.account.entries.create!(
+      name: "Balance update", date: Date.new(2026, 10, 12), amount: 1200, currency: "USD",
+      entryable: Valuation.new(kind: "reconciliation")
+    )
+    card.account.set_current_balance(1200, date: Date.new(2026, 10, 14), schedule_sync: false)
+    reverse_materialize(card.account)
+
+    assert_equal [ 200, 1200 ], end_balances(card.account, Date.new(2026, 10, 10)..Date.new(2026, 10, 11))
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+  end
+
+  # The provider last reported before the close, so the records carry its 200
+  # through the cycle and the printed 1,000 above it still has to be added.
+  test "a provider balance from before the close leaves the printed gap on a linked card" do
+    card = linked_card_with_printed_gap(opening_on: Date.new(2026, 9, 20))
+    card.account.set_current_balance(200, date: Date.new(2026, 10, 8), schedule_sync: false)
+    reverse_materialize(card.account)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal Money.new(1000, "USD"), summary.statement_gap
+    assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+  end
+
   # (1,200 + 1,300 x 5) x 12% / 365 = 2.53
   test "a balance update to a different figure is charged as it stands" do
     card = statement_card(close_day: 10, due_day: 26)
@@ -1813,6 +1855,29 @@ class CreditCardTest < ActiveSupport::TestCase
       )
 
       series.reload
+    end
+
+    # A linked card at 12% that owed 200 at its opening, with an uploaded
+    # 10 Oct statement that printed 1,200.
+    def linked_card_with_printed_gap(opening_on: Date.new(2026, 10, 10))
+      card = statement_card(close_day: 10, due_day: 26)
+      card.update!(apr: 12)
+      card.account.update!(plaid_account: plaid_accounts(:one))
+      card.account.entries.create!(
+        name: "Opening balance", date: opening_on, amount: 200, currency: "USD",
+        entryable: Valuation.new(kind: "opening_anchor")
+      )
+      stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1200)
+      card
+    end
+
+    # A linked account's sync calculates its balances back from the provider's.
+    def reverse_materialize(account)
+      Balance::Materializer.new(account.reload, strategy: :reverse).materialize_balances
+    end
+
+    def end_balances(account, dates)
+      account.balances.where(date: dates).order(:date).pluck(:end_balance).map(&:to_i)
     end
 
     # A balance update states what is owed on that date, as a reconciliation
