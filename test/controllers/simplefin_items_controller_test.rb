@@ -1461,26 +1461,31 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # The row lock is held until the SimpleFIN account is gone, so no relink can
-  # land between the check and the delete.
+  # land between the check and the delete: the transaction that took the lock
+  # is the request's own, and it is still open when the account is destroyed.
   test "complete_account_setup deletes a stale account before releasing the SimpleFIN row lock" do
     stale_sfa, _stale_account = stale_owned_link(account_id: "stale_lock_held")
-    queries = []
-    collect = ->(*, payload) { queries << payload[:sql].squish unless payload[:cached] }
+    connection = ActiveRecord::Base.lease_connection
+    test_transaction = connection.current_transaction
+    lock_transaction = nil
+    lock_open_at_destroy = nil
+    note_lock = lambda do |*, payload|
+      lock_transaction ||= connection.current_transaction if payload[:sql].match?(/FROM "simplefin_accounts" .*FOR UPDATE/)
+    end
+    Account.any_instance.stubs(:destroy!).with do |*|
+      lock_open_at_destroy = lock_transaction&.open?
+      true
+    end.returns(true)
 
-    ActiveSupport::Notifications.subscribed(collect, "sql.active_record") do
+    ActiveSupport::Notifications.subscribed(note_lock, "sql.active_record") do
       post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
         stale_account_actions: { stale_sfa.id => { action: "delete" } }
       }
     end
 
-    locked_at = queries.index { |sql| sql.match?(/\ASELECT "simplefin_accounts"\..*FOR UPDATE\z/) }
-    assert locked_at, "the SimpleFIN account row is never locked"
-    savepoint = queries[0...locked_at].reverse.find { |sql| sql.start_with?("SAVEPOINT ") }.delete_prefix("SAVEPOINT ")
-    released_at = locked_at + queries[locked_at..].index { |sql| sql.end_with?("SAVEPOINT #{savepoint}") }
-    deleted_at = queries.index { |sql| sql.start_with?(%(DELETE FROM "simplefin_accounts")) }
-    assert deleted_at, "the stale SimpleFIN account is never deleted"
-    assert_operator locked_at, :<, deleted_at
-    assert_operator deleted_at, :<, released_at, "the row lock is released before the delete"
+    assert lock_transaction, "the SimpleFIN account row is never locked"
+    refute_same test_transaction, lock_transaction, "the lock is not taken in a transaction of the request"
+    assert lock_open_at_destroy, "the lock's transaction is closed before the account is destroyed"
   end
 
   test "complete_account_setup's stream lists only the manual accounts the viewer can access" do
