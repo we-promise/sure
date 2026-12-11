@@ -791,6 +791,31 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert @occurrence.reload.scheduled?
   end
 
+  test "Not this one on a suggestion rehomed to another cycle while in flight removes the payment there" do
+    entry = entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    Allocator.new(@occurrence).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    # Reference reconciliation rehomes the superseded payment to another open
+    # cycle while the reject request was in flight: the row now belongs to
+    # `other`, which took the payment and closed, and the captured cycle lost
+    # it and reopened.
+    other = free_occurrence
+    suggestion.update!(recurring_occurrence_id: other.id)
+    Allocator.new(@occurrence).refresh_close_state!
+    Allocator.new(other).refresh_close_state!
+    assert other.reload.paid?
+    assert @occurrence.reload.scheduled?
+
+    # The request had captured the old cycle before the move committed.
+    Allocator.new(@occurrence).reject_suggestion!(suggestion)
+
+    assert_not RecurringAllocation.exists?(entry_id: entry.id)
+    assert RecurringMatchRejection.exists?(recurring_transaction: @rent, entry: entry)
+    assert other.reload.scheduled?, "the destination cycle must not stay paid without its payment"
+    assert @occurrence.reload.scheduled?
+  end
+
   test "rejecting a suggestion another cycle already removed records the rejection without raising" do
     entry = entry_for(2000)
     suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})

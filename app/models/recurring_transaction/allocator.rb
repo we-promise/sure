@@ -275,18 +275,41 @@ class RecurringTransaction
     # and a payment's removal reopens the cycle it auto-closed. A reference
     # confirmation on another cycle can supersede the suggestion while the
     # request is in flight; the rejection is recorded either way, and only a
-    # row that still exists is removed.
+    # row that still exists is removed. A superseded suggestion can also be
+    # rehomed to another cycle (Matcher#rehome_reference_allocation!) while the
+    # request is in flight, so the removal retries under the occurrence the row
+    # belongs to now and refreshes that cycle's close state — refreshing the
+    # captured one would leave the destination cycle paid without its payment.
     def reject_suggestion!(allocation)
-      occurrence.with_lock do
-        with_entry_lock(allocation.entry) do
-          record_rejection!(allocation.entry)
-          current = RecurringAllocation.find_by(id: allocation.id)
-          next unless current
+      loop do
+        # Hint read before the locks: the cycle the row belongs to now. A move
+        # can still land before the locks are held; the re-read under them
+        # decides, and a further move restarts the loop.
+        hinted_id = RecurringAllocation.where(id: allocation.id).pick(:recurring_occurrence_id)
+        target = hinted_id.present? && hinted_id != occurrence.id ?
+          RecurringOccurrence.find_by(id: hinted_id) || occurrence : occurrence
 
-          was_payment = current.allocation_confirmed?
-          current.destroy!
-          refresh_close_state! if was_payment
+        settled = false
+        target.with_lock do
+          with_entry_lock(allocation.entry) do
+            record_rejection!(allocation.entry)
+            current = RecurringAllocation.find_by(id: allocation.id)
+
+            if current.nil?
+              settled = true
+            elsif current.recurring_occurrence_id != target.id
+              # Moved again under the locks; retry under its new cycle.
+              settled = false
+            else
+              was_payment = current.allocation_confirmed?
+              current.destroy!
+              self.class.new(target).refresh_close_state! if was_payment
+              settled = true
+            end
+          end
         end
+
+        return if settled
       end
     end
 
