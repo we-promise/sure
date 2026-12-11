@@ -352,11 +352,12 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a message sent after Stop, while the stopped turn is still ending, is answered in that turn" do
+    streaming = stream_started
     long_reply = "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end"
     stub_replies long_reply, "You have no debts.", interval: 0.1
     stopper = Thread.new do
       Rails.application.executor.wrap do
-        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
+        Timeout.timeout(10) { streaming.pop }
         chat = Chat.find(@chat.id)
         chat.stop!
         chat.ask_assistant_later("And my debts?")
@@ -375,10 +376,11 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a message sent as a stopped turn lets go of the chat isn't blocked by that Stop" do
+    streaming = stream_started
     stub_replies "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end", interval: 0.1
     sender = Thread.new do
       Rails.application.executor.wrap do
-        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
+        Timeout.timeout(10) { streaming.pop }
         Chat.find(@chat.id).stop!
         Timeout.timeout(10) { sleep 0.01 while Chat.find(@chat.id).running? }
         Chat.find(@chat.id).ask_assistant_later("And my debts?")
@@ -706,6 +708,15 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal "-$300.00.", @chat.messages.where(role: "assistant").sole.content
   end
   private
+    # Filled once the reply's first text is broadcast: a Stop before that would cut off a reply
+    # with no text, which isn't kept.
+    def stream_started
+      Message.any_instance.stubs(:broadcast_replace_to)
+      Queue.new.tap do |queue|
+        Message.any_instance.stubs(:broadcast_replace_to).with { |*args| args.last.is_a?(Hash) && args.last[:partial] == "messages/assistant" && queue << true }
+      end
+    end
+
     # The request shows the question once, then the tool's call and result, then `prompt`.
     def assert_sees_tool_result_before(request, prompt)
       roles = request.map(&:first)
