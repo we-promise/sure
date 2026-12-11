@@ -134,15 +134,11 @@ class Security::Resolver
     # from one sync to the next leaves the holding on the same security. The
     # same ticker in another country can be a different company.
     def listed_row_on_another_exchange
-      market = exchange_country(exchange_operating_mic) or return nil
+      market = Security.exchange_country_for(exchange_operating_mic) or return nil
 
       security = Security.where("UPPER(ticker) = ?", symbol).where(offline: false).order(:created_at, :id)
-        .detect { |row| exchange_country(row.exchange_operating_mic) == market }
+        .detect { |row| Security.exchange_country_for(row.exchange_operating_mic) == market }
       use_db_match(security) if security
-    end
-
-    def exchange_country(mic)
-      Security::EXCHANGES.dig(Security.canonical_exchange_operating_mic(mic).to_s, "country")
     end
 
     def use_db_match(security)
