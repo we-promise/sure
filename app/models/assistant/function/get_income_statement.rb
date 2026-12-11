@@ -238,32 +238,19 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
     end
 
     def to_ai_category_totals(category_totals)
-      hierarchical_groups = category_totals.group_by { |ct| ct.category.parent_id }.then do |grouped|
-        root_category_totals = grouped[nil] || []
-
-        root_category_totals.each_with_object({}) do |ct, hash|
-          subcategory_totals = ct.category.name == "Uncategorized" ? [] : (grouped[ct.category.id] || [])
-          hash[ct.category.name] = {
-            category_total: ct,
-            subcategory_totals: subcategory_totals
-          }
-        end
-      end
-
-      hierarchical_groups.sort_by { |name, data| -data.dig(:category_total).total }.map do |name, data|
+      children_by_parent = category_totals.group_by { |category_total| category_total.category.parent_id }
+      serialize_category_total = lambda do |category_total|
+        children = category_total.category.synthetic? ? [] : children_by_parent[category_total.category.id] || []
         {
-          name: name,
-          total: format_money(data.dig(:category_total).total),
-          percentage_of_total: number_to_percentage(data.dig(:category_total).weight, precision: 1),
-          subcategory_totals: data.dig(:subcategory_totals).map do |st|
-            {
-              name: st.category.name,
-              total: format_money(st.total),
-              percentage_of_total: number_to_percentage(st.weight, precision: 1)
-            }
-          end
+          name: category_total.category.name,
+          total: format_money(category_total.total),
+          percentage_of_total: number_to_percentage(category_total.weight, precision: 1),
+          subcategory_totals: children.sort_by { |child| -child.total }.map { |child| serialize_category_total.call(child) }
         }
       end
+
+      (children_by_parent[nil] || []).sort_by { |category_total| -category_total.total }
+        .map { |category_total| serialize_category_total.call(category_total) }
     end
 
     def get_insights(period, income_data, expense_data)

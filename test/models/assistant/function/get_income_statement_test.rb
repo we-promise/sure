@@ -32,6 +32,20 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
     assert_not result.key?(:previous_period)
   end
 
+  test "category breakdown includes nested descendants" do
+    housing = @family.categories.create!(name: "AI Housing")
+    utilities = @family.categories.create!(name: "AI Utilities", parent: housing)
+    electricity = @family.categories.create!(name: "AI Electricity", parent: utilities)
+    create_transaction(account: accounts(:depository), amount: 125, date: Date.current, category: electricity)
+
+    result = @fn.call("start_date" => Date.current.to_s, "end_date" => Date.current.to_s)
+    housing_data = result[:expense][:by_category].find { |category| category[:name] == housing.name }
+    utilities_data = housing_data[:subcategory_totals].find { |category| category[:name] == utilities.name }
+
+    assert_equal "AI Electricity", utilities_data[:subcategory_totals].sole[:name]
+    assert_equal format_money(125), utilities_data[:subcategory_totals].sole[:total]
+  end
+
   # #5828: the monthly insights used to be family-wide, whatever the dates.
   test "insights cover only the requested period" do
     account = accounts(:depository)
