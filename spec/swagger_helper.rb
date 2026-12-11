@@ -1575,11 +1575,17 @@ RSpec.configure do |config|
           },
           ProviderConnectionAccounts: {
             type: :object,
-            required: %w[total_count linked_count unlinked_count],
+            required: %w[total_count linked_count unlinked_count linked_account_ids],
             properties: {
               total_count: { type: :integer, minimum: 0 },
               linked_count: { type: :integer, minimum: 0 },
-              unlinked_count: { type: :integer, minimum: 0 }
+              unlinked_count: { type: :integer, minimum: 0 },
+              linked_account_ids: {
+                type: :array,
+                items: { type: :string, format: :uuid },
+                uniqueItems: true,
+                description: "Linked account IDs accessible to the authenticated user. Counts remain connection-wide and may exceed the number of visible IDs."
+              }
             }
           },
           ProviderConnectionSyncLatest: {
