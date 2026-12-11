@@ -38,6 +38,8 @@ class Assistant::Function::GetTransactions < Assistant::Function
         - `transfer_account` names the account on the other side of a transfer.
         - `pending` and `excluded` appear only when true; an absent key means
           false. A pending row may still change amount or disappear.
+        - `investment_activity_label` ("Dividend", "Interest", "Contribution",
+          ...) appears only when the row has one.
         - `clean_name` is the raw bank label with its prefixes, embedded dates
           and card numbers removed ("CB 02/09 CARREFOUR MARKET" becomes
           "CARREFOUR MARKET"). It appears only when it differs from `name`.
@@ -179,6 +181,11 @@ class Assistant::Function::GetTransactions < Assistant::Function
   end
 
   def call(params = {})
+    # A provider outside strict mode may send keys the schema does not
+    # declare; Transaction::Search must only see the declared filters.
+    unknown = params.keys - params_schema[:properties].keys.map(&:to_s)
+    raise ArgumentError, "Unknown arguments: #{unknown.join(", ")}" if unknown.any?
+
     search_params = params.except("order", "page", "page_size", "sort_by")
     search_params["status"] = search_params.delete("statuses") if search_params.key?("statuses")
 
@@ -244,6 +251,8 @@ class Assistant::Function::GetTransactions < Assistant::Function
       # The tool description tells the caller that an absent key means false.
       row[:pending] = true if txn.pending?
       row[:excluded] = true if entry.excluded?
+
+      row[:investment_activity_label] = txn.investment_activity_label if txn.investment_activity_label.present?
 
       # A transfer's two legs can sit on either side of a sharing boundary: the
       # visible leg is legitimately in this result, but naming the account on

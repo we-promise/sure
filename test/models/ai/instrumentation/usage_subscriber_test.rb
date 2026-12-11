@@ -1,6 +1,7 @@
 require "test_helper"
 
 class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
+  ai_capsule!
   URL = "https://llm.example.test/v1/chat/completions".freeze
   OK = { id: "c1", model: "gpt-4.1-2025-04-14", choices: [ { index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" } ],
          usage: { prompt_tokens: 1_200, completion_tokens: 30, total_tokens: 1_230, prompt_tokens_details: { cached_tokens: 1_000 } } }.freeze
@@ -40,6 +41,58 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
                     subscriber.send(:cost, tokens, "gpt-4.1"), 1e-9
     assert_in_delta LlmUsage.calculate_cost(model: "claude-opus-5-5", prompt_tokens: 200, completion_tokens: 30, cache_read_tokens: 1_000),
                     subscriber.send(:cost, tokens, "claude-opus-5-5"), 1e-9
+  end
+
+  test "a request the provider refused before running records zero — proof it wasn't billed" do
+    stub_request(:post, URL).to_return(status: 401, body: { error: { message: "Invalid key" } }.to_json, headers: json)
+
+    assert_raises(Ai::Error::Unauthorized) { run_call(feature: :categorize) }
+
+    row = @family.llm_usages.where(family: @family).order(:created_at).last
+    assert row.failed?
+    assert_equal 0, row.prompt_tokens
+    assert_equal 0, row.estimated_cost
+    assert_nil row.metadata["tokens_unknown"]
+  end
+
+  test "a 5xx before any answer records zero too: RubyLLM 2.2 counts it as refused" do
+    stub_request(:post, URL).to_return(status: 503, body: { error: { message: "busy" } }.to_json, headers: json)
+
+    assert_raises(Ai::Error::Upstream) { run_call(feature: :bill_setup) }
+
+    row = @family.llm_usages.where(family: @family, status: "failed").order(:created_at).last
+    assert_equal 0, row.estimated_cost
+    assert_nil row.metadata["tokens_unknown"]
+  end
+
+  test "a request lost after it was sent keeps its cost and tokens unknown: it may have been billed" do
+    stub_request(:post, URL).to_raise(Net::ReadTimeout)
+
+    assert_raises(Ai::Error::Timeout) { run_call(feature: :bill_setup) }
+
+    row = @family.llm_usages.where(family: @family, status: "failed").order(:created_at).last
+    assert_nil row.estimated_cost
+    assert_equal true, row.metadata["tokens_unknown"]
+  end
+
+  test "the answering request's row records the answer's finish reason; the failed retry does not" do
+    body = [ 200, { id: "c1", model: "gpt-4.1",
+                    choices: [ { index: 0, message: { role: "assistant", content: '{"items":[]}' }, finish_reason: "stop" } ],
+                    usage: { prompt_tokens: 100, completion_tokens: 5, total_tokens: 105 } } ]
+    stub_request(:post, URL).to_return({ status: 503, body: { error: { message: "busy" } }.to_json, headers: json },
+                                       { status: body[0], body: body[1].to_json, headers: json })
+
+    request = Ai::Transport::Base::Request.new(feature: :bill_setup, model: @model, family: @family,
+                                               instructions: "List the items.", input: "a, b",
+                                               schema: { type: "object", properties: { items: { type: "array", items: { type: "string" } } },
+                                                        required: %w[items], additionalProperties: false },
+                                               schema_name: "items_schema")
+    Ai::Transport.for(@endpoint).generate(request)
+
+    rows = @family.llm_usages.where(operation: "bill_setup").order(:created_at)
+    assert_equal %w[failed succeeded], rows.map(&:status)
+    assert_nil rows.first.finish_reason
+    assert_equal "stop", rows.second.finish_reason
   end
 
   test "a failed call's rows get the error class and scrubbed message from its .ai event" do

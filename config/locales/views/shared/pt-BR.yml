@@ -31,6 +31,10 @@ pt-BR:
       operator_subtract: Subtrair
       operator_multiply: Multiplicar
       operator_divide: Dividir
+      operator_equals: Calcular
+      calculator_show: Mostrar calculadora
+      calculator_hide: Ocultar calculadora
+      expression_placeholder: "ex.: %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: Calcular taxa de câmbio
       convert_tab: Converter com taxa de câmbio
