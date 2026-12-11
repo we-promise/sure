@@ -322,6 +322,12 @@ class Family::DataImporter
 
     # A missing or null value keeps the column's default, so older exports,
     # which carry none of these, still import.
+    # An export from before auto-buy existed has no value; keep the default.
+    def assign_investment_details(accountable, accountable_data)
+      auto_buy = ActiveModel::Type::Boolean.new.cast(accountable_data["auto_buy_new_bond_issues"])
+      accountable.auto_buy_new_bond_issues = auto_buy unless auto_buy.nil?
+    end
+
     def assign_liability_details(accountable, accountable_data)
       attributes = case accountable
       when Loan then LOAN_DETAIL_ATTRIBUTES
@@ -374,6 +380,7 @@ class Family::DataImporter
             end
           end
 
+          assign_investment_details(accountable, accountable_data) if accountable.is_a?(Investment)
           assign_property_details(accountable, accountable_data) if accountable.is_a?(Property)
           assign_vehicle_details(accountable, accountable_data) if accountable.is_a?(Vehicle)
 
@@ -1460,7 +1467,10 @@ class Family::DataImporter
         new_account_id = mapped_id(:accounts, data["account_id"], record_type: "BondPosition")
         next unless new_account_id
 
-        account = @family.accounts.find(new_account_id)
+        # Under the account's row lock, held until the import commits: linking
+        # a provider or changing the currency takes the same lock, and a later
+        # chunk may reuse an account an earlier chunk created.
+        account = @family.accounts.lock.find(new_account_id)
         next invalid_record!("BondPosition", "account_id", data["account_id"]) unless account.supports_bond_positions?
 
         purchase = imported_bond_transaction(data["purchase_transaction_id"], account, required: true)
@@ -1470,17 +1480,26 @@ class Family::DataImporter
           next
         end
 
+        # A bond's amounts are in its account's currency.
+        next invalid_record!("BondPosition", "currency", purchase.entry.currency) unless purchase.entry.currency == account.currency
+
         settlement = imported_bond_transaction(data["settlement_transaction_id"], account, required: false)
         if data["settlement_transaction_id"].present? && settlement.nil?
           next missing_reference("BondPosition", :transactions, data["settlement_transaction_id"])
         end
         attributes = data.slice(*BOND_POSITION_ATTRIBUTES).merge("account_id" => account.id, "entry_id" => purchase.entry.id)
 
-        position_id = BondPosition.where(entry_id: purchase.entry.id).pick(:id)
-        created = position_id.nil?
+        existing = BondPosition.lock.find_by(entry_id: purchase.entry.id)
+        # A retried chunk finds the position it restored before. One that has
+        # settled since keeps its settlement: restoring the exported fields
+        # would reopen it and let it settle a second time.
+        next increment_summary("BondPosition", :skipped) if existing&.closed_on.present?
+
+        created = existing.nil?
         if created
           position_id = BondPosition.insert!(attributes, returning: :id).rows.first.first
         else
+          position_id = existing.id
           BondPosition.where(id: position_id).update_all(attributes.merge("updated_at" => Time.current))
         end
 

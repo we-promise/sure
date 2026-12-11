@@ -517,7 +517,7 @@ class BondPositionTest < ActiveSupport::TestCase
 
     assert position.valid?
     assert_equal 950.to_d, position.amount.to_d
-    assert_equal 1000.to_d, position.send(:cashflow_principal), "cashflow_principal uses face value (units * nominal_per_unit), not purchase price"
+    assert_equal 950.to_d, position.send(:cashflow_principal), "a non-inflation-linked bond is valued from the amount paid"
   end
 
   test "product presets override conflicting rate and coupon settings" do
@@ -600,7 +600,7 @@ class BondPositionTest < ActiveSupport::TestCase
       expected = dates.index_with { |date| BondPosition.new(position.attributes).estimated_current_value(on: date) }
 
       dates.each { |date| assert_equal expected[date], position.estimated_current_value(on: date), "ascending, #{date}" }
-      dates.shuffle(random: Random.new(1)).first(60).each do |date|
+      dates.shuffle(random: Random.new(1)).each do |date|
         assert_equal expected[date], position.estimated_current_value(on: date), "shuffled, #{date}"
       end
 
@@ -698,6 +698,9 @@ class BondPositionTest < ActiveSupport::TestCase
   end
 
   test "needs_rate_review uses maturity date when a matured position has manual rates" do
+    # The first-period rate covers the whole one-year term, and no inflation
+    # assumption covers the years after it: the rates resolve through
+    # maturity but not through today.
     position = @account.bond_positions.create!(
       purchased_on: Date.new(2024, 1, 1),
       amount: 1000,
@@ -711,12 +714,17 @@ class BondPositionTest < ActiveSupport::TestCase
       units: 10,
       nominal_per_unit: 100,
       issue_date: Date.new(2024, 1, 1),
-      requires_rate_review: true,
       rate_type: "variable",
-      coupon_frequency: "at_maturity"
+      coupon_frequency: "at_maturity",
+      auto_close_on_maturity: false
     )
+    position.update_columns(inflation_rate_assumption: nil, requires_rate_review: true)
 
-    assert_not_includes BondPosition.needs_rate_review, position
+    travel_to Date.new(2026, 6, 1) do
+      assert position.rate_review_complete?(on: position.maturity_date)
+      assert_not position.rate_review_complete?(on: Date.current)
+      assert_not_includes BondPosition.needs_rate_review, position
+    end
   end
 
   test "needs_rate_review ignores missing first period rate after intro period" do
@@ -1303,6 +1311,83 @@ class BondPositionTest < ActiveSupport::TestCase
       assert_raises(ActiveRecord::RecordInvalid) { position.save_with_purchase_entry! }
     end
     assert_includes position.errors[:base], I18n.t("bond_positions.unsupported_account")
+  end
+
+  test "an I bond held ten years is still open" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.new(2014, 1, 1),
+      amount: 1000,
+      product_code: "us_i_bond",
+      first_period_rate: 2.0,
+      inflation_margin: 0.1,
+      inflation_rate_assumption: 3.0,
+      units: 10,
+      nominal_per_unit: 100,
+      issue_date: Date.new(2014, 1, 1)
+    )
+    position.save_with_purchase_entry!
+
+    assert_equal 360, position.term_months
+    assert_equal Date.new(2044, 1, 1), position.maturity_date
+    assert position.reload.open?
+  end
+
+  test "editing a bond keeps a name the user gave its purchase" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.current - 10.days, amount: 1000, subtype: "fixed_coupon", term_months: 24,
+      interest_rate: 4, rate_type: "fixed", coupon_frequency: "semi_annual"
+    )
+    position.save_with_purchase_entry!
+
+    position.update_with_purchase_entry!(subtype: "zero_coupon")
+    assert_equal I18n.t("bond_positions.activity.purchase_name", subtype: BondPosition.long_subtype_label_for("zero_coupon")), position.entry.reload.name
+
+    position.entry.update!(name: "Bill from auction")
+    position.update_with_purchase_entry!(interest_rate: 4.5)
+    assert_equal "Bill from auction", position.entry.reload.name
+  end
+
+  test "leaving an inflation-linked product resets the hidden issue date" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.new(2025, 12, 1), amount: 1000, product_code: "pl_eod",
+      first_period_rate: 5.6, inflation_margin: 2.0, inflation_rate_assumption: 3.0,
+      units: 10, nominal_per_unit: 100, issue_date: Date.new(2025, 6, 1)
+    )
+    position.save_with_purchase_entry!
+
+    position.update_with_purchase_entry!(product_code: "us_t_note_2y", interest_rate: 4.0)
+
+    assert_equal Date.new(2025, 12, 1), position.issue_date
+    assert_equal Date.new(2027, 12, 1), position.maturity_date
+  end
+
+  test "a tax rate still at the product default follows a product change" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.current - 10.days, amount: 1000, product_code: "us_tips_10y",
+      first_period_rate: 2.0, inflation_margin: 1.0, inflation_rate_assumption: 3.0, units: 10, nominal_per_unit: 100
+    )
+    position.save_with_purchase_entry!
+    assert_equal 0, position.tax_rate.to_d
+
+    position.update_with_purchase_entry!(product_code: "pl_eod", tax_rate: position.tax_rate)
+    assert_equal BondPosition::PL_WITHHOLDING_TAX_RATE_PERCENT.to_d, position.reload.tax_rate.to_d
+
+    position.update_with_purchase_entry!(tax_rate: 5)
+    position.update_with_purchase_entry!(product_code: "pl_rod", tax_rate: 5)
+    assert_equal 5, position.reload.tax_rate.to_d
+  end
+
+  test "units left from an inflation-linked product don't change a bill's value" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.current - 10.days, amount: 1000, product_code: "us_tips_10y",
+      first_period_rate: 2.0, inflation_margin: 1.0, inflation_rate_assumption: 3.0, units: 10, nominal_per_unit: 100
+    )
+    position.save_with_purchase_entry!
+
+    position.update_with_purchase_entry!(product_code: "us_t_bill_52w", amount: 950, interest_rate: 5)
+
+    assert_equal 10, position.units
+    assert_equal 950, position.estimated_current_value(on: position.purchased_on)
   end
 
   test "an ordinary transaction can't be retagged as a bond movement" do

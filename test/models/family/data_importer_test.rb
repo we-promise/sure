@@ -78,7 +78,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       name: "Round Trip Brokerage",
       balance: 0,
       currency: "USD",
-      accountable: Investment.new(subtype: "brokerage")
+      accountable: Investment.new(subtype: "brokerage", auto_buy_new_bond_issues: true)
     )
     open_position = source_account.bond_positions.build(
       purchased_on: Date.current - 30.days,
@@ -103,6 +103,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
 
     account = @family.accounts.find_by!(name: "Round Trip Brokerage")
+    assert account.accountable.auto_buy_new_bond_issues?
     assert_equal 2, account.bond_positions.count
     assert_equal 3, account.entries.where(entryable_type: "Transaction").count, "two purchases and one settlement, with no second settlement"
 
@@ -172,6 +173,28 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     result = Family::DataImporter.new(@family, ndjson).import!
 
     assert_equal 0, @family.accounts.find_by!(name: "Bond Checking Only").bond_positions.count
+    assert_equal 1, result[:summary].dig("bond_positions", "skipped")
+  end
+
+  test "a retried chunk leaves a bond that settled in the meantime settled" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, bond_import_ndjson, import_session: session).import!
+    account = @family.accounts.find_by!(name: "Retry Brokerage")
+    position = account.bond_positions.sole
+    assert position.settle_if_matured!(on: Date.new(2025, 2, 1))
+
+    result = Family::DataImporter.new(@family, bond_import_ndjson, import_session: session).import!
+
+    assert position.reload.closed_on.present?
+    assert_equal 1, result[:summary].dig("bond_positions", "skipped")
+    assert_equal 1, Transaction.joins(:entry).where(entries: { account_id: account.id })
+      .where("transactions.extra ->> 'bond_lot_settlement' = 'true'").count
+  end
+
+  test "skips a bond whose purchase is in another currency than its account" do
+    result = Family::DataImporter.new(@family, bond_import_ndjson(purchase_currency: "EUR")).import!
+
+    assert_equal 0, @family.accounts.find_by!(name: "Retry Brokerage").bond_positions.count
     assert_equal 1, result[:summary].dig("bond_positions", "skipped")
   end
 
@@ -4249,6 +4272,28 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     def lot_trades(account)
       account.entries.where(entryable_type: "Trade").includes(:entryable).index_by { |entry| entry.trade.qty.to_i }
+    end
+
+    def bond_import_ndjson(purchase_currency: "USD", maturity_date: "2025-01-02")
+      build_ndjson([
+        {
+          type: "Account",
+          data: { id: "brokerage", name: "Retry Brokerage", balance: "0", currency: "USD", accountable_type: "Investment" }
+        },
+        {
+          type: "Transaction",
+          data: { id: "purchase", account_id: "brokerage", date: "2024-01-02", amount: "1000", name: "Bond purchase", currency: purchase_currency, kind: "funds_movement" }
+        },
+        {
+          type: "BondPosition",
+          data: {
+            id: "bond", account_id: "brokerage", purchase_transaction_id: "purchase", purchased_on: "2024-01-02",
+            amount: "1000", maturity_date: maturity_date, term_months: 12, subtype: "other", rate_type: "fixed",
+            interest_rate: "5", coupon_frequency: "at_maturity", tax_strategy: "standard", tax_rate: "0",
+            auto_close_on_maturity: true
+          }
+        }
+      ])
     end
 
     def build_ndjson(records)

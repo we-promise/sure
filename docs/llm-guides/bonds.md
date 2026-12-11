@@ -119,6 +119,10 @@ at the position's own rate, day-counted to the valuation date. It only rises
 towards redemption and never reflects a market markdown. The UI labels it as
 book value, not a quote.
 
+- Principal is the amount paid. Only inflation-linked positions use
+  `units * nominal_per_unit` instead; the form shows units only for them.
+  A bill's discount to face value is not modelled: its rate accrues on the
+  price paid.
 - `at_maturity` coupons compound (reinvested). Periodic coupons accrue as
   simple interest and stay in the position's value until settlement; no
   coupon cash entry is booked on the coupon date.
@@ -167,7 +171,9 @@ Tax comes from the account's wrapper, not the bond
   records the strategy actually applied.
 - A taxable account withholds `tax_rate` percent of the gain. It defaults to
   19% (`PL_WITHHOLDING_TAX_RATE_PERCENT`) for `pl_` products and 0% for
-  everything else; users can override it per position.
+  everything else; users can override it per position. When the product
+  changes, a rate still at the old product's default moves to the new one's;
+  an override that differs is kept.
 
 When the account has `auto_buy_new_bond_issues` on, a matured
 inflation-linked position rolls into a new issue if the proceeds cover at
@@ -208,7 +214,10 @@ Family export writes `BondPosition` rows with their purchase and settlement
 transaction ids and the bond keys of those transactions' `extra`, which the
 transaction rows leave out. `Family::DataImporter#import_bond_positions` writes
 them back as exported (no model callbacks) and re-points `bond_lot_id` at the
-new ids. Reverting an import removes its bond positions before its entries.
+new ids. A retried session chunk leaves a position that has settled since
+untouched, and a position whose purchase is in another currency than its
+account is skipped. The account's `auto_buy_new_bond_issues` is restored
+with it. Reverting an import removes its bond positions before its entries.
 
 Purchase and settlement entries can't be categorized
 (`Transaction#category_editable?` returns false for bond movements), so they

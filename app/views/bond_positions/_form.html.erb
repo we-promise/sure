@@ -91,7 +91,7 @@
                               label: t("bond_positions.form.interest_rate"),
                               placeholder: t("bond_positions.form.interest_rate_placeholder"),
                               min: 0,
-                              step: 0.005,
+                              step: 0.001,
                               required: true,
                               data: { bond_position_inflation_target: "otherRequiredInput" } %>
       </div>
@@ -131,13 +131,13 @@
         <%= form.number_field :first_period_rate,
                               label: t("bond_positions.form.first_period_rate"),
                               min: 0,
-                              step: 0.005,
+                              step: 0.001,
                               data: { bond_position_inflation_target: "inflationInput", optional: true, requires_first_period_check: true } %>
 
         <%= form.number_field :inflation_margin,
                               label: t("bond_positions.form.inflation_margin"),
                               min: 0,
-                              step: 0.005,
+                              step: 0.001,
                               data: { bond_position_inflation_target: "inflationInput" } %>
       </div>
 
@@ -153,7 +153,7 @@
         <%= form.number_field :inflation_rate_assumption,
                               label: t("bond_positions.form.inflation_rate_assumption"),
                               min: 0,
-                              step: 0.005,
+                              step: 0.001,
                               data: { bond_position_inflation_target: "manualInflationInput" } %>
       </div>
 

@@ -61,7 +61,8 @@ class BondPosition < ApplicationRecord
     },
     "us_i_bond" => {
       subtype: "inflation_linked",
-      term_months: 120,
+      # I bonds earn interest for 30 years; they can be cashed in after one.
+      term_months: 360,
       rate_type: "variable",
       coupon_frequency: "at_maturity",
       cpi_lag_months: 6
@@ -425,10 +426,13 @@ class BondPosition < ApplicationRecord
     return unless entry
 
     existing_extra = (entry.entryable&.extra || {}).except("bond_requires_rate_review")
+    # Keep a name the user gave the purchase; refresh only the generated one.
+    previous_subtype = subtype_before_last_save || subtype
+    generated_name = I18n.t("bond_positions.activity.purchase_name", subtype: self.class.long_subtype_label_for(previous_subtype) || "Bond")
     entry.bond_position_write = true
     entry.update!(
       date: purchased_on,
-      name: I18n.t("bond_positions.activity.purchase_name", subtype: subtype_label),
+      name: entry.name == generated_name ? I18n.t("bond_positions.activity.purchase_name", subtype: subtype_label) : entry.name,
       amount: amount,
       entryable_attributes: {
         id: entry.entryable_id,
@@ -822,9 +826,13 @@ class BondPosition < ApplicationRecord
     end
 
     # The form only shows the issue date for inflation-linked positions. For
-    # the others it was copied from the purchase date, so it moves with it.
+    # the others it was copied from the purchase date, so it moves with it,
+    # and one entered for a previous inflation-linked product is dropped.
     def issue_date_follows_purchase_date?
-      !inflation_linked? && will_save_change_to_purchased_on? && issue_date == purchased_on_in_database
+      return false if inflation_linked?
+      return true if persisted? && LEGACY_SUBTYPE_ALIASES.fetch(subtype_in_database.to_s, subtype_in_database.to_s).in?(INFLATION_LINKED_SUBTYPES)
+
+      will_save_change_to_purchased_on? && issue_date == purchased_on_in_database
     end
 
     def apply_inflation_linked_defaults
@@ -842,8 +850,8 @@ class BondPosition < ApplicationRecord
       product_code.to_s.start_with?("pl_")
     end
 
-    def default_tax_rate_percent
-      polish_product? ? PL_WITHHOLDING_TAX_RATE_PERCENT : 0
+    def default_tax_rate_percent(code = product_code)
+      code.to_s.start_with?("pl_") ? PL_WITHHOLDING_TAX_RATE_PERCENT : 0
     end
 
 
@@ -958,8 +966,10 @@ class BondPosition < ApplicationRecord
       end
     end
 
+    # Units are only entered for inflation-linked bonds; others are valued
+    # from the amount paid, even if units remain from a previous product.
     def cashflow_principal
-      if units.present? && nominal_per_unit.present?
+      if inflation_linked? && units.present? && nominal_per_unit.present?
         units.to_d * nominal_per_unit.to_d
       else
         amount.to_d
@@ -975,6 +985,13 @@ class BondPosition < ApplicationRecord
 
     def normalize_tax_settings
       self.tax_strategy = "standard" if tax_strategy.blank?
+      # The form resubmits the stored rate, so a rate still at the old
+      # product's default follows the product; one the user set differently
+      # is kept.
+      if persisted? && will_save_change_to_product_code? && tax_rate.present? &&
+          tax_rate.to_d == default_tax_rate_percent(product_code_in_database).to_d
+        self.tax_rate = default_tax_rate_percent
+      end
       self.tax_rate = if tax_strategy == "exempt"
         0
       else
