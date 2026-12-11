@@ -708,9 +708,43 @@ class SnaptradeAccount::ActivitiesProcessor
         group.each { |row| drop_ids << row[:id].to_s unless row.equal?(keeper) }
       end
 
+      drop_ids.merge(card_twin_drop_ids(rows.reject { |row| drop_ids.include?(row[:id].to_s) }, imported))
+
       return activities if drop_ids.empty?
 
       activities.reject { |activity| activity.is_a?(Hash) && drop_ids.include?(activity.with_indifferent_access[:id].to_s) }
+    end
+
+    # Some feeds (Wealthsimple through SnapTrade) send every card charge twice:
+    # two merchant-format rows with the same description, amount and day under
+    # two activity ids, and nothing else tells them apart (#6366). Identical
+    # rows are left alone in general, since two real charges at one merchant on
+    # one day look the same. They are halved only when the account's own feed
+    # shows the doubling: at least CARD_TWIN_MIN_GROUPS groups of identical
+    # rows, and at least CARD_TWIN_SHARE of them arriving in pairs. Half of each
+    # group, rounded up, is kept, so two real charges (four rows) still import
+    # as two. Already imported rows are kept first; nothing is deleted.
+    CARD_TWIN_MIN_GROUPS = 10
+    CARD_TWIN_SHARE = 0.9
+
+    def card_twin_drop_ids(rows, imported)
+      groups = rows.select { |row| CARD_DESCRIPTION.match?(row[:description].to_s.strip) }
+                   .group_by { |row| [ row[:description].to_s.strip, cash_amount(row), card_row_date(row) ] }
+                   .values
+      return [] unless card_twin_feed?(groups)
+
+      groups.flat_map do |group|
+        next [] if group.size < 2
+
+        ordered = group.sort_by { |row| [ imported.include?(row[:id].to_s) ? 0 : 1, row[:id].to_s ] }
+        ordered.drop((group.size + 1) / 2).map { |row| row[:id].to_s }
+      end
+    end
+
+    def card_twin_feed?(groups)
+      return false if groups.size < CARD_TWIN_MIN_GROUPS
+
+      groups.count { |group| group.size.even? } >= groups.size * CARD_TWIN_SHARE
     end
 
     # A partly filled order can arrive as one row per fill, each repeating the
