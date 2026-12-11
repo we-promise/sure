@@ -25,14 +25,22 @@ class Import::SecurityMapping < Import::Mapping
       rows_by_key = import.rows.filter_map { |row| row.ticker.to_s.strip.present? && row }
         .group_by { |row| key_for(ticker: row.ticker, exchange_operating_mic: row.exchange_operating_mic) }
 
-      # One query for every candidate ticker, then match in memory, rather than
-      # a DB round trip per distinct label (imports can carry thousands of rows).
+      # One query for every candidate ticker, grouped once by ticker, rather
+      # than a DB round trip or a scan of every candidate per distinct label
+      # (imports can carry thousands of rows).
+      #
+      # Never auto-match an offline security: an earlier import may have
+      # created one whose ticker is the full descriptive label, and matching
+      # it would preserve the unpriced holding this step exists to fix.
       tickers = rows_by_key.values.map { |rows| rows.first.ticker.to_s.strip.upcase }.uniq
-      candidates = Security.where("UPPER(ticker) IN (?)", tickers)
+      listings_by_ticker = Security.where("UPPER(ticker) IN (?)", tickers)
+        .reject(&:offline?)
+        .group_by { |security| security.ticker.to_s.upcase }
 
       rows_by_key.transform_values do |rows|
         row = rows.first
-        match_security(candidates, ticker: row.ticker, exchange_operating_mic: row.exchange_operating_mic)
+        listings = listings_by_ticker.fetch(row.ticker.to_s.strip.upcase, [])
+        match_security(listings, exchange_operating_mic: row.exchange_operating_mic)
       end
     end
 
@@ -43,20 +51,15 @@ class Import::SecurityMapping < Import::Mapping
     end
 
     private
-      def match_security(candidates, ticker:, exchange_operating_mic:)
-        # Never auto-match an offline security: an earlier import may have
-        # created one whose ticker is the full descriptive label, and matching
-        # it would preserve the unpriced holding this step exists to fix.
-        matching = candidates.reject(&:offline?)
-          .select { |security| security.ticker.to_s.upcase == ticker.to_s.strip.upcase }
-
+      # listings: the online local securities sharing the row's ticker.
+      def match_security(listings, exchange_operating_mic:)
         if exchange_operating_mic.present?
           mics = Security.exchange_operating_mic_lookup_values(exchange_operating_mic).map(&:upcase)
-          matching.find { |security| mics.include?(security.exchange_operating_mic.to_s.upcase) }
-        elsif matching.size == 1
+          listings.find { |security| mics.include?(security.exchange_operating_mic.to_s.upcase) }
+        elsif listings.size == 1
           # No MIC on the row: auto-match only when there is a single local
           # listing. Multiple listings are ambiguous, so defer to the user.
-          matching.first
+          listings.first
         end
       end
   end

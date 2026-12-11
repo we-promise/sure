@@ -61,6 +61,18 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     mapping.create_mappable!
   end
 
+  test "mappables_by_key matches each known ticker to its own listing" do
+    create_row(ticker: "aapl ")
+    create_row(ticker: "MSFT")
+    create_row(ticker: "UNKNOWN LABEL")
+
+    result = Import::SecurityMapping.mappables_by_key(@import)
+
+    assert_equal securities(:aapl), result["AAPL"]
+    assert_equal securities(:msft), result["MSFT"]
+    assert_nil result["UNKNOWN LABEL"]
+  end
+
   test "mappables_by_key auto-matches a seeded security by ticker and leaves unknown labels unmatched" do
     aapl = securities(:aapl)
 
