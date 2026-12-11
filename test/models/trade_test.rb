@@ -458,6 +458,135 @@ class TradeTest < ActiveSupport::TestCase
     assert_equal BigDecimal(40), gain.value.amount
   end
 
+  # Synced holdings have a row every day, so a sale's basis row is usually its
+  # own day's, and the figure stored on it is the close of that day: it
+  # includes what was bought after the sale. 5 sold at 150 against the 100
+  # they cost is +250; the row's (500 + 1000) / 10 = 150 made it zero.
+  test "a sale is measured against the cost before a later buy that day" do
+    account, security = cross_currency_account
+    create_trade(security, account: account, qty: 10, date: Date.new(2026, 3, 9), price: 100)
+    sale = create_trade(security, account: account, qty: -5, date: Date.new(2026, 3, 10), price: 150).entryable
+    create_trade(security, account: account, qty: 5, date: Date.new(2026, 3, 10), price: 200)
+    Holding::Materializer.new(account, strategy: :forward).materialize_holdings
+
+    assert_equal BigDecimal(150), account.holdings.find_by(security: security, date: Date.new(2026, 3, 10)).avg_cost.amount,
+                 "the row has to store the close-of-day figure, or this proves nothing"
+    assert_equal BigDecimal(250), Trade.find(sale.id).realized_gain_loss.value.amount
+  end
+
+  test "a sale closed and rebought the same day is measured against the first cost" do
+    account, security = cross_currency_account
+    day = Date.new(2026, 3, 10)
+    create_trade(security, account: account, qty: 10, date: day, price: 100)
+    sale = create_trade(security, account: account, qty: -10, date: day, price: 130).entryable
+    create_trade(security, account: account, qty: 10, date: day, price: 200)
+    account.holdings.create!(security: security, date: day, qty: 10, price: 200,
+                             amount: BigDecimal(2000), currency: "USD", cost_basis: 200)
+
+    assert_equal BigDecimal(300), sale.realized_gain_loss.value.amount
+  end
+
+  # The day before's row, then a buy, the sale and another buy: the sale's
+  # basis is 10 at 100 and 10 at 200, not the close's 250.
+  test "a sale between same-day buys counts only the buys before it" do
+    account, security = cross_currency_account
+    day = Date.new(2026, 3, 10)
+    create_trade(security, account: account, qty: 10, date: day - 1, price: 100)
+    account.holdings.create!(security: security, date: day - 1, qty: 10, price: 100,
+                             amount: BigDecimal(1000), currency: "USD", cost_basis: 100)
+    create_trade(security, account: account, qty: 10, date: day, price: 200)
+    sale = create_trade(security, account: account, qty: -5, date: day, price: 180).entryable
+    create_trade(security, account: account, qty: 10, date: day, price: 400)
+    account.holdings.create!(security: security, date: day, qty: 25, price: 400,
+                             amount: BigDecimal(10_000), currency: "USD", cost_basis: 250)
+
+    # 5 * 180 - 5 * 150
+    assert_equal BigDecimal(150), sale.realized_gain_loss.value.amount
+  end
+
+  # A row older than the sale with a buy in between stores a figure that
+  # misses the buy.
+  test "a sale after an older row counts the buys since it" do
+    account, security = cross_currency_account
+    create_trade(security, account: account, qty: 10, date: Date.new(2026, 3, 2), price: 100)
+    account.holdings.create!(security: security, date: Date.new(2026, 3, 2), qty: 10, price: 100,
+                             amount: BigDecimal(1000), currency: "USD", cost_basis: 100)
+    create_trade(security, account: account, qty: 10, date: Date.new(2026, 3, 4), price: 200)
+    sale = create_trade(security, account: account, qty: -5, date: Date.new(2026, 3, 6), price: 180).entryable
+
+    # 5 * 180 - 5 * 150
+    assert_equal BigDecimal(150), sale.realized_gain_loss.value.amount
+  end
+
+  # A split after the row's day changes the cost per unit before the sale.
+  test "a sale after a split since its row uses the split-adjusted cost" do
+    account, security = cross_currency_account
+    create_trade(security, account: account, qty: 10, date: Date.new(2026, 3, 2), price: 100)
+    account.holdings.create!(security: security, date: Date.new(2026, 3, 2), qty: 10, price: 100,
+                             amount: BigDecimal(1000), currency: "USD", cost_basis: 100)
+    Security::Split.create!(security: security, ex_date: Date.new(2026, 3, 5), numerator: 2, denominator: 1, source: "manual")
+    sale = create_trade(security, account: account, qty: -5, date: Date.new(2026, 3, 6), price: 60).entryable
+
+    # 5 * 60 - 5 * 50
+    assert_equal BigDecimal(50), sale.realized_gain_loss.value.amount
+  end
+
+  # A sale or a transfer out later that day leaves the average where it was,
+  # so the stored figure stands -- including where the trades alone could not
+  # give one: here the provider's basis is the only cost there is.
+  test "a sale followed only by disposals that day keeps the stored figure" do
+    account, security = cross_currency_account
+    day = Date.new(2026, 3, 10)
+    sale = create_trade(security, account: account, qty: -2, date: day, price: 150).entryable
+    create_trade(security, account: account, qty: -1, date: day, price: 150)
+    moved = create_trade(security, account: account, qty: -3, date: day, price: 150)
+    moved.entryable.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    account.holdings.create!(security: security, date: day, qty: 4, price: 150,
+                             amount: BigDecimal(600), currency: "USD", cost_basis: 100)
+
+    assert_equal BigDecimal(100), sale.realized_gain_loss.value.amount
+  end
+
+  # The provider's row covers 10 units from before the imported trades. The
+  # replay knows no cost for them and would average the one buy it has, 200,
+  # so the sale is unknown rather than a loss of 100.
+  test "a sale whose stale row covers units the trades do not explain is unknown" do
+    account, security = cross_currency_account
+    day = Date.new(2026, 3, 10)
+    create_trade(security, account: account, qty: 10, date: Date.new(2026, 3, 9), price: 200)
+    sale = create_trade(security, account: account, qty: -5, date: day, price: 180).entryable
+    create_trade(security, account: account, qty: 5, date: day, price: 150)
+    account.holdings.create!(security: security, date: day, qty: 20, price: 180,
+                             amount: BigDecimal(3600), currency: "USD", cost_basis: 150)
+
+    assert_nil sale.realized_gain_loss
+  end
+
+  # Whether each sale's stored figure can be trusted is one query for the set,
+  # not one per sale.
+  test "preloading checks every sale's stored figure in one query" do
+    account, security = cross_currency_account
+    create_trade(security, account: account, qty: 10, date: Date.new(2026, 3, 9), price: 100)
+    sales = (10..12).map do |day|
+      date = Date.new(2026, 3, day)
+      sale = create_trade(security, account: account, qty: -1, date: date, price: 150).entryable
+      create_trade(security, account: account, qty: 2, date: date, price: 200) if day == 11
+      sale
+    end
+    Holding::Materializer.new(account, strategy: :forward).materialize_holdings
+    trades = Trade.where(id: sales.map(&:id)).includes(:entry).to_a
+
+    queries = capture_sql_queries do
+      Trade.preload_basis_holdings(trades)
+      trades.each { |trade| trade.preloaded_lot_disposals = nil }
+      trades.each(&:realized_gain_loss)
+    end
+
+    assert_equal 1, queries.grep(/security_splits\.ex_date > /).size, "three sales, one check"
+    # The rebuy on the 11th moves the 12th's average: (8 * 100 + 2 * 200) / 10.
+    assert_equal [ 50, 50, 30 ].map { |n| BigDecimal(n) }, sales.map { |s| trades.find { |t| t.id == s.id }.realized_gain_loss.value.amount }
+  end
+
   # A sale is measured against its security's latest position on or before the
   # sale: one row. Preloading used to read every holding of the sale's account
   # instead, a row per security per day of its history.
