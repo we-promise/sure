@@ -453,9 +453,16 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
         @provider.stubs(:last_credit_error).returns({ error_type: error_type, message: "Credit unavailable" })
         @provider.stubs(:get_account_transactions).returns({ transactions: [] })
 
-        result = run_import
+        result = nil
+        assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").count }, 1 do
+          result = run_import
+        end
         assert_equal 1, result[:accounts_failed]
         assert_equal(-250.0, card_ma.reload.current_balance)
+
+        entry = DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").recent.first
+        assert_equal error_type.to_s, entry.metadata["error_type"]
+        assert_equal "/credit", entry.metadata["endpoint"]
       end
 
       test "keeps depository-only sync healthy when /credit returns #{error_type}" do
@@ -465,7 +472,10 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
         @provider.stubs(:last_credit_error).returns({ error_type: error_type, message: "Credit unavailable" })
         @provider.stubs(:get_account_transactions).returns({ transactions: [] })
 
-        result = run_import
+        result = nil
+        assert_no_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count } do
+          result = run_import
+        end
         assert_equal 0, result[:accounts_failed]
         assert_equal 1_200.0, checking_ma.reload.current_balance
       end
