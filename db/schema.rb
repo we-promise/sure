@@ -2881,6 +2881,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.jsonb "data"
     t.string "error"
     t.datetime "failed_at"
+    t.datetime "last_attempted_at"
     t.boolean "full_resync_requested", default: false, null: false
     t.uuid "parent_id"
     t.datetime "pending_at"
@@ -2941,8 +2942,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "kind", default: "portfolio", null: false
     t.datetime "last_positions_sync"
     t.string "name"
+    t.string "provider_cash_account_id"
     t.jsonb "raw_positions_payload", default: [], null: false
     t.jsonb "raw_timeline_payload", default: [], null: false
+    t.datetime "timeline_backfill_started_at"
+    t.datetime "timeline_backfilled_at"
     t.string "trade_republic_account_id"
     t.uuid "trade_republic_item_id", null: false
     t.datetime "updated_at", null: false
