@@ -892,7 +892,7 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
   WRONG_SHAPES = {
     string: [ [ "x" ], true, 12345 ],
     integer: [ [ 1 ], false, "12abc", 1.5, "1e1000000000" ],
-    decimal: [ [ 1 ], false, "12abc", "NaN", 12345678901234.1234, "1e-1000000000", "1e1000000000", "1e-99999999999999999999" ],
+    decimal: [ [ 1 ], false, "12abc", "NaN", "1e-1000000000", "1e1000000000", "1e-99999999999999999999" ],
     date: [ "2026-13-45", "2026-6-3", 20260603, [ "2026-01-01" ] ],
     boolean: [ "banana", 2, [ true ] ],
     uuid: [ [ "x" ], 5, "not-a-uuid" ]
@@ -1063,6 +1063,102 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :created
     assert DebugLogEntry.exists?(category: "api", level: "error"), "the failure should leave a trace"
+  end
+
+  # Jobs are enqueued after commit, so the logo fetch a new institution_domain
+  # queues used to fail outside the rescue that keeps a saved account a 201.
+  test "create answers 201 for a committed account when its jobs cannot be queued" do
+    adapter = AccountLogoFetchJob.queue_adapter
+    adapter.stubs(:enqueue).raises(StandardError, "queue is down")
+    adapter.stubs(:enqueue_at).raises(StandardError, "queue is down")
+
+    assert_difference "Account.count", 1 do
+      post_account({ name: "Queue down", accountable_type: "Depository", balance: 10, institution_domain: "zkb.ch" })
+    end
+
+    assert_response :created
+    assert_equal 2, DebugLogEntry.where(category: "api", level: "error").count, "the sync and the logo fetch each leave a trace"
+  end
+
+  test "create still queues the logo fetch for an institution_domain" do
+    AccountLogoFetchJob.expects(:perform_paced).once
+
+    post_account({ name: "With logo", accountable_type: "Depository", balance: 10, institution_domain: "zkb.ch" })
+
+    assert_response :created
+  end
+
+  # Ruby's JSON parser would read these as Floats, which keep about 15
+  # significant digits, so the body is written out by hand.
+  test "create stores a JSON number exactly as it was written" do
+    body = %({"account": {"name": "Exact", "accountable_type": "depository", "balance": 10000000000000.0001}})
+
+    post "/api/v1/accounts", params: body, headers: api_headers(write_api_key).merge("Content-Type" => "application/json")
+
+    assert_response :created
+    assert_equal BigDecimal("10000000000000.0001"), @user.family.accounts.find(JSON.parse(response.body)["id"]).balance
+  end
+
+  test "create reads a JSON body without the account object, every field included" do
+    body = %({"name": "Unwrapped", "accountable_type": "loan", "balance": 40000.0001, "opening_balance_date": "2024-03-01",
+              "accountable_attributes": {"term_months": 36, "interest_rate": 5, "rate_type": "fixed"}})
+
+    post "/api/v1/accounts", params: body, headers: api_headers(write_api_key).merge("Content-Type" => "application/json")
+
+    assert_response :created
+    account = @user.family.accounts.find(JSON.parse(response.body)["id"])
+    assert_equal BigDecimal("40000.0001"), account.balance
+    assert_equal 36, account.accountable.term_months
+    assert_equal Date.new(2024, 3, 1), account.entries.valuations.order(:date).first.date
+  end
+
+  test "create refuses a subtype inside accountable_attributes that differs from the account's" do
+    assert_account_rejected({ name: "Two subtypes", accountable_type: "Depository", balance: 1, subtype: "checking",
+                              accountable_attributes: { subtype: "savings" } }, field: :subtype)
+  end
+
+  test "create uses a subtype sent only inside accountable_attributes" do
+    post_account({ name: "Nested subtype", accountable_type: "Depository", balance: 1, accountable_attributes: { subtype: "savings" } })
+
+    assert_response :created
+    assert_equal "savings", @user.family.accounts.find(JSON.parse(response.body)["id"]).subtype
+  end
+
+  test "create refuses accountable_attributes the account type does not take" do
+    assert_account_rejected(plain_account("Depository").merge(accountable_attributes: { interest_rate: 5 }), field: :interest_rate)
+  end
+
+  test "create applies the web form's bounds" do
+    {
+      loan_params(term_months: 1201) => :term_months,
+      loan_params(term_months: 0) => :term_months,
+      loan_params(interest_rate: -1) => :interest_rate,
+      loan_params(interest_rate: 101) => :interest_rate,
+      { name: "Card", accountable_type: "CreditCard", balance: 1, accountable_attributes: { apr: -1 } } => :apr,
+      { name: "Old house", accountable_type: "Property", balance: 1, accountable_attributes: { year_built: 1400 } } => :year_built,
+      { name: "New car", accountable_type: "Vehicle", balance: 1, accountable_attributes: { year: Time.current.year + 2 } } => :year
+    }.each do |account, field|
+      assert_account_rejected(account, field.to_s, field: field)
+    end
+
+    post_account(loan_params(term_months: 1200))
+    assert_response :created
+  end
+
+  test "create refuses a rate change before the opening date of a loan with no start_date" do
+    assert_account_rejected(
+      loan_params(rate_type: "variable", rate_changes: [ { effective_date: "2024-01-01", rate: "4.5" } ]).merge(opening_balance_date: "2024-01-15"),
+      field: :rate_changes
+    )
+  end
+
+  test "create keeps a loan whose rate changes start on its opening date valid on its next save" do
+    post_account(loan_params(rate_type: "variable", rate_changes: [ { effective_date: "2024-01-15", rate: "4.5" } ]).merge(opening_balance_date: "2024-01-15"))
+
+    assert_response :created
+    account = @user.family.accounts.find(JSON.parse(response.body)["id"])
+    assert account.reload.accountable.valid?, account.accountable.errors.full_messages.to_sentence
+    account.update!(name: "Renamed")
   end
 
   test "create accepts the numbers the format allows, exponents and leading dots included" do

@@ -2,6 +2,7 @@
 
 class Api::V1::AccountsController < Api::V1::BaseController
   include Pagy::Backend
+  include Api::V1::ExactJsonParams
 
   UPDATABLE_FIELDS = %i[name institution_name institution_domain exclude_from_reports logo].freeze
 
@@ -61,6 +62,24 @@ class Api::V1::AccountsController < Api::V1::BaseController
 
   MAX_LIST_ROWS = 1_000 # a variable rate loan has one rate_changes row per reset
   private_constant :MAX_LIST_ROWS
+
+  # The bounds the web forms put on their number fields, which the models do
+  # not check. A loan's term past Loan::Simulator::MAX_PERIODS turns its
+  # repayment schedule off. Procs are read per request (the current year).
+  FIELD_LIMITS = {
+    interest_rate: 0..Loan::MAX_INTEREST_RATE,
+    term_months: 1..Loan::Simulator::MAX_PERIODS,
+    available_credit: 0.., apr: 0.., annual_fee: 0..,
+    area_value: 0.., mileage_value: 0..,
+    year_built: -> { 1500..Time.current.year },
+    year: -> { 1900..Time.current.year + 1 }
+  }.freeze
+  private_constant :FIELD_LIMITS
+
+  # A JSON body without the `account` object is wrapped into one; by default
+  # only Account's own columns would be, dropping opening_balance_date and
+  # accountable_attributes without a word.
+  wrap_parameters :account, include: [ *ACCOUNT_FIELDS, :accountable_type, :accountable_attributes, *UPDATABLE_FIELDS ], format: :json
 
   before_action :ensure_read_scope, only: [ :index, :show ]
   before_action :ensure_write_scope, only: [ :create, :update ]
@@ -164,7 +183,7 @@ class Api::V1::AccountsController < Api::V1::BaseController
   def create
     # Missing is null, "" or {} (Rails wraps an empty JSON body as {}); anything
     # else that is not an object, an empty array included, is the wrong type.
-    account = params[:account]
+    account = exact_json_param(:account)
     raise ActionController::ParameterMissing, :account if omitted?(account) || (account.is_a?(ActionController::Parameters) && account.empty?)
     raise InvalidParam, "account must be an object" unless account.is_a?(ActionController::Parameters)
 
@@ -181,13 +200,19 @@ class Api::V1::AccountsController < Api::V1::BaseController
     reject_unknown_subtype!(accountable_class, attributes)
     reject_overwritten_loan_balance!(attributes, opening_balance_date)
     reject_unused_rate_changes!(attributes)
+    reject_rate_changes_before_opening!(attributes, opening_balance_date)
 
+    # logo_chosen holds back the logo fetch a new institution_domain queues on
+    # commit, so it is queued below with the sync instead.
     @account = family.accounts.create_and_sync(
-      attributes.merge(accountable_type: accountable_class.name, owner: current_resource_owner),
+      attributes.merge(accountable_type: accountable_class.name, owner: current_resource_owner, logo_chosen: true),
       opening_balance_date: opening_balance_date,
       skip_initial_sync: true
     )
-    schedule_initial_sync(@account)
+    after_create(@account, "schedule the first sync") { @account.sync_later }
+    if @account.institution_domain.present?
+      after_create(@account, "queue the logo fetch") { AccountLogoFetchJob.perform_paced(@account) }
+    end
 
     render :show, status: :created
   rescue ActionController::ParameterMissing, ActiveRecord::RecordNotFound
@@ -262,8 +287,25 @@ class Api::V1::AccountsController < Api::V1::BaseController
 
       permitted = "#{accountable_class.name.pluralize}Controller".constantize.permitted_accountable_attributes
       fields, lists = permitted.reject { |field| UPDATE_ONLY_FIELDS.include?(field) }.partition { |field| field.is_a?(Symbol) }
+      # Refused rather than dropped, so a field the type does not take is not
+      # accepted and then lost.
+      unknown = details.keys.map(&:to_sym) - fields - lists.flat_map(&:keys) - UPDATE_ONLY_FIELDS - [ :subtype ]
+      raise InvalidParam, "accountable_attributes cannot set #{unknown.join(', ')} on #{accountable_class.name.underscore} accounts" if unknown.any?
+
       attributes[:accountable_attributes] = typed_attributes(accountable_class, details, fields).merge(object_lists(details, lists))
+      merge_nested_subtype!(attributes, details)
       attributes
+    end
+
+    # Account#subtype= stores the subtype on the accountable, so one sent inside
+    # accountable_attributes means the same, whether or not the type's form
+    # lists it there. Read from the request before the field lists can drop it.
+    def merge_nested_subtype!(attributes, details)
+      nested = typed_value(:subtype, details[:subtype], ActiveModel::Type::String.new)
+      return unless nested
+      raise InvalidParam, "subtype was sent twice with different values" if attributes[:subtype] && attributes[:subtype] != nested
+
+      attributes[:subtype] = nested
     end
 
     # null and "" both mean the field was not sent.
@@ -306,8 +348,6 @@ class Api::V1::AccountsController < Api::V1::BaseController
     def parse_number(name, raw, type)
       raise InvalidParam, "#{name} must be a number" unless raw.is_a?(String) || raw.is_a?(Numeric)
 
-      raise InvalidParam, "#{name} has more digits than a JSON number can carry; send it as a string" if rounded_float?(raw)
-
       integer = type.type == :integer
       precision, scale = type.precision ? [ type.precision, type.scale.to_i ] : AMOUNT_PRECISION
       limit = integer ? MAX_INTEGER : 10**(precision - scale)
@@ -318,13 +358,17 @@ class Api::V1::AccountsController < Api::V1::BaseController
       raise InvalidParam, "#{name} must be a #{'whole ' if integer}number below #{limit}" unless in_range && (!integer || value.frac.zero?)
       raise InvalidParam, "#{name} can have at most #{scale} decimal places" if !integer && value != value.round(scale)
 
+      limits = FIELD_LIMITS[name.to_sym]
+      limits = limits.call if limits.respond_to?(:call)
+      raise InvalidParam, "#{name} must be #{describe_range(limits)}" if limits && !limits.cover?(value)
+
       integer ? value.to_i : value
     end
 
-    # A JSON number is read as a Float, which holds about 15 digits exactly.
-    # A longer one has already been rounded by the time it gets here.
-    def rounded_float?(raw)
-      raw.is_a?(Float) && raw.to_s.sub(/e.*/i, "").delete("-.").sub(/\A0+/, "").length > 15
+    def describe_range(range)
+      return "at least #{range.begin}" if range.end.nil?
+
+      "between #{range.begin} and #{range.end}"
     end
 
     # Lists of objects such as a loan's rate_changes. Every row needs all of
@@ -376,16 +420,16 @@ class Api::V1::AccountsController < Api::V1::BaseController
 
     # The account is already committed, so a queue that is down must not turn
     # this into a failed create (a retry would make a second account). The
-    # regular syncs pick the account up.
-    def schedule_initial_sync(account)
-      account.sync_later
+    # regular syncs and the logo backfill pick the account up.
+    def after_create(account, what)
+      yield
     rescue StandardError => e
-      Rails.logger.error "AccountsController#create could not schedule the first sync of account #{account.id}: #{e.class}: #{e.message}\n#{e.backtrace&.first(5)&.join("\n")}"
+      Rails.logger.error "AccountsController#create could not #{what} of account #{account.id}: #{e.class}: #{e.message}\n#{e.backtrace&.first(5)&.join("\n")}"
       Sentry.capture_exception(e) if defined?(Sentry)
       DebugLogEntry.capture(
         category: "api",
         level: "error",
-        message: "Could not schedule the first sync of an account created through the API: #{e.class}",
+        message: "Could not #{what} of an account created through the API: #{e.class}",
         source: self.class.name,
         account: account,
         family: account.family,
@@ -399,6 +443,18 @@ class Api::V1::AccountsController < Api::V1::BaseController
       return if details[:rate_changes].blank? || Loan::VARIABLE_RATE_TYPES.include?(details[:rate_type])
 
       raise InvalidParam, "rate_changes only apply when rate_type is #{Loan::VARIABLE_RATE_TYPES.join(' or ')}"
+    end
+
+    # Without a start_date, Loan checks rate changes against the opening
+    # valuation, which does not exist yet while the loan is validated on
+    # create: an earlier rate change would be saved and then fail validation
+    # on the next save of the account.
+    def reject_rate_changes_before_opening!(attributes, opening_balance_date)
+      details = attributes[:accountable_attributes] || {}
+      return if details[:start_date] || details[:rate_changes].blank?
+      return if details[:rate_changes].all? { |row| row[:effective_date] >= opening_balance_date }
+
+      raise InvalidParam, "rate_changes cannot be dated before opening_balance_date (#{opening_balance_date.iso8601}) when the loan has no start_date"
     end
 
     # create_and_sync saves the records again after creating them, so there

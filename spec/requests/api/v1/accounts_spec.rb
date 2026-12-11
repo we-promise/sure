@@ -129,7 +129,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
                   'numbers as numbers or numeric strings, dates as `YYYY-MM-DD` and flags as true or false. ' \
                   'A value of the wrong type, or a number with more decimal places than the field keeps, is rejected with a ' \
                   '422 instead of being converted or rounded; null or an empty string means the field was not sent. ' \
-                  'A number with more than 15 digits has to be sent as a string, because a JSON number cannot carry it exactly.'
+                  'JSON numbers are read exactly as written. A field the account type does not take is rejected, as are numbers outside the bounds the web form allows (for example a loan term over 1,200 months).'
       parameter name: :body, in: :body, required: true, schema: {
         type: :object,
         properties: {
