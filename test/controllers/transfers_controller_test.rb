@@ -803,6 +803,30 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert outflow.locked?(:category_id), "a cleanup or sync would treat an unlocked choice as its own"
   end
 
+  test "the transfer editor rejects a category from another family" do
+    transfer = transfers(:one)
+    transfer.outflow_transaction.update!(category: categories(:food_and_drink))
+    foreign_category = families(:empty).categories.create!(name: "Foreign", color: "#000000", lucide_icon: "folder")
+
+    Transfer.any_instance.expects(:with_edit_lock).never
+
+    patch transfer_url(transfer), params: { transfer: { category_id: foreign_category.id, notes: "Rent" } }
+
+    assert_response :not_found
+    assert_equal categories(:food_and_drink).id, transfer.outflow_transaction.reload.category_id
+    assert_nil transfer.reload.notes
+  end
+
+  test "the transfer editor clears the category when it is left blank" do
+    transfer = transfers(:one)
+    transfer.outflow_transaction.update!(category: categories(:food_and_drink))
+
+    patch transfer_url(transfer), params: { transfer: { category_id: "" } }
+
+    assert_redirected_to transactions_url
+    assert_nil transfer.outflow_transaction.reload.category_id
+  end
+
   test "a category re-chosen in the transfer editor stays the user's where the AI had set it" do
     transfer = transfers(:one)
     category = families(:dylan_family).investment_contributions_category
