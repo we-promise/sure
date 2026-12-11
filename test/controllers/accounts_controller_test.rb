@@ -2189,6 +2189,29 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview keeps an overdue earlier statement overdue across the following close" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    account.entries.create!(
+      name: "Cycle charge", date: Date.new(2026, 9, 1), amount: 100, currency: "USD",
+      entryable: Transaction.new
+    )
+    materialize_balances(account)
+
+    # The 10 Sep bill was due 25 Oct and nothing has been paid; the 10 Nov
+    # close does not clear it.
+    { Date.new(2026, 11, 9) => 15, Date.new(2026, 11, 10) => 16 }.each do |as_of, days|
+      travel_to as_of do
+        get account_url(account, tab: "overview")
+
+        assert_response :success
+        assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
+          text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: days)
+      end
+    end
+  end
+
   test "credit card overview reads a negative since-statement balance as a credit" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
