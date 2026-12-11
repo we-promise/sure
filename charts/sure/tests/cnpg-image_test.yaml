@@ -1,0 +1,30 @@
+suite: CNPG Cluster PostgreSQL image
+templates:
+  - templates/cnpg-cluster.yaml
+
+tests:
+  - it: leaves spec.imageName out by default, so the operator's default image is used
+    set:
+      cnpg:
+        cluster:
+          enabled: true
+    documentSelector:
+      path: kind
+      value: Cluster
+    asserts:
+      - notExists:
+          path: spec.imageName
+
+  - it: renders spec.imageName when cnpg.cluster.imageName is set
+    set:
+      cnpg:
+        cluster:
+          enabled: true
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.1-system-trixie
+    documentSelector:
+      path: kind
+      value: Cluster
+    asserts:
+      - equal:
+          path: spec.imageName
+          value: ghcr.io/cloudnative-pg/postgresql:18.1-system-trixie
