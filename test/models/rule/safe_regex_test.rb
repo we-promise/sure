@@ -1,6 +1,12 @@
 require "test_helper"
 
 class Rule::SafeRegexTest < ActiveSupport::TestCase
+  test "recognises Postgres' invalid-pattern verdict without masking other errors" do
+    assert Rule::SafeRegex.invalid_pattern_error?(invalid_regex_error)
+    assert_not Rule::SafeRegex.invalid_pattern_error?(ActiveRecord::StatementInvalid.new("connection lost"))
+    assert_not Rule::SafeRegex.invalid_pattern_error?(Rule::SafeRegex::TimeoutError.new)
+  end
+
   test "an ordinary pattern is accepted" do
     assert_nil Rule::SafeRegex.error_for('^amzn\s+mktp')
     assert_nil Rule::SafeRegex.error_for("(coffee|tea) shop$")

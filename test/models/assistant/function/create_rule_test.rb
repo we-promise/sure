@@ -172,4 +172,22 @@ class Assistant::Function::CreateRuleTest < ActiveSupport::TestCase
     assert_equal Rule.order(:created_at).last.id, result[:rule][:id]
     assert_not result[:rule][:active]
   end
+
+  test "a pattern Postgres rejects in the preview still reports the saved rule" do
+    Rule.any_instance.stubs(:matching_scope).raises(invalid_regex_error)
+
+    result = nil
+    assert_difference "Rule.count", 1 do
+      result = @fn.call(
+        "conditions" => [ { "condition_type" => "transaction_name", "operator" => "matches_regex", "value" => "zxq" } ],
+        "actions" => [ { "action_type" => "set_transaction_category", "value" => @category.id } ]
+      )
+    end
+
+    assert_not result[:success]
+    assert_equal "regex_invalid", result[:error]
+    assert_match "saved", result[:message]
+    assert_equal Rule.order(:created_at).last.id, result[:rule][:id]
+    assert_not result[:rule][:active]
+  end
 end

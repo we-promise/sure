@@ -115,5 +115,9 @@ class Assistant::Function::ApplyRule < Assistant::Function
     }
   rescue Rule::SafeRegex::TimeoutError
     regex_timeout_error(rule, "Nothing was applied.")
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+    regex_invalid_error(rule, "Nothing was applied.")
   end
 end

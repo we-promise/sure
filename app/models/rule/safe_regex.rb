@@ -36,6 +36,14 @@ class Rule::SafeRegex
     new(pattern).error
   end
 
+  # Postgres' verdict on a pattern (SQLSTATE 2201B), as opposed to a lost
+  # connection or an aborted transaction. Readers that run a saved pattern
+  # later use this to treat an uncompilable pattern as matching nothing
+  # without masking other database errors.
+  def self.invalid_pattern_error?(error)
+    error.is_a?(ActiveRecord::StatementInvalid) && error.cause.is_a?(PG::InvalidRegularExpression)
+  end
+
   # Runs the block with Postgres' statement_timeout set for its duration only.
   #
   # SET LOCAL lasts until the end of the outermost transaction, and a rule's

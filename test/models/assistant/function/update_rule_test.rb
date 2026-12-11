@@ -157,6 +157,20 @@ class Assistant::Function::UpdateRuleTest < ActiveSupport::TestCase
     assert_not result[:rule][:active]
   end
 
+  test "a pattern Postgres rejects in the preview still reports the updated rule" do
+    Rule.any_instance.stubs(:matching_scope).raises(invalid_regex_error)
+
+    result = @fn.call("rule_id" => @rule.id, "conditions" => [
+      { "condition_type" => "transaction_name", "operator" => "matches_regex", "value" => "zxq" }
+    ])
+
+    assert_not result[:success]
+    assert_equal "regex_invalid", result[:error]
+    assert_match "updated", result[:message]
+    assert_equal [ "zxq" ], @rule.reload.conditions.map(&:value)
+    assert_not result[:rule][:active]
+  end
+
   private
     def email_rule
       @family.rules.create!(

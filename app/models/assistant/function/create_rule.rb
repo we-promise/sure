@@ -63,5 +63,9 @@ class Assistant::Function::CreateRule < Assistant::Function
     }
   rescue Rule::SafeRegex::TimeoutError
     regex_timeout_error(rule, "The rule was saved inactive.")
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+    regex_invalid_error(rule, "The rule was saved inactive.")
   end
 end

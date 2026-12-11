@@ -97,5 +97,9 @@ class Assistant::Function::UpdateRule < Assistant::Function
     }
   rescue Rule::SafeRegex::TimeoutError
     regex_timeout_error(rule, was_active && !rule.active ? "The rule was updated and deactivated." : "The rule was updated.")
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+    regex_invalid_error(rule, was_active && !rule.active ? "The rule was updated and deactivated." : "The rule was updated.")
   end
 end

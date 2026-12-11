@@ -205,6 +205,22 @@ class Assistant::Function::ApplyRuleTest < ActiveSupport::TestCase
     assert_not @rule.reload.active
   end
 
+  test "a pattern Postgres rejects at apply time applies nothing and reports a regex_invalid error" do
+    create_transaction(name: "ZXQ Coffee Shop")
+    token = preview_token
+    Rule.any_instance.stubs(:matching_scope).raises(invalid_regex_error)
+
+    result = nil
+    assert_no_enqueued_jobs only: RuleJob do
+      result = @fn.call("rule_id" => @rule.id, "preview_token" => token)
+    end
+
+    assert_not result[:success]
+    assert_equal "regex_invalid", result[:error]
+    assert_match "Nothing was applied", result[:message]
+    assert_not @rule.reload.active
+  end
+
   private
     def preview_token
       token = Assistant::Function::PreviewRule.new(@user).call("rule_id" => @rule.id)[:preview][:preview_token]

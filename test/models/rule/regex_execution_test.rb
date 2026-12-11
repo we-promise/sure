@@ -191,6 +191,17 @@ class Rule::RegexExecutionTest < ActiveSupport::TestCase
     assert_includes Array(regex_query[:type_casted_binds]) + [ regex_query[:sql] ], target.id
   end
 
+  test "a pattern Postgres rejects matches nothing in the category prompt and does not mask other errors" do
+    rule = regex_rule("amzn")
+    rule.stubs(:matching_scope).raises(invalid_regex_error)
+
+    assert_not rule.matches_transaction?(@hit.transaction)
+
+    rule.unstub(:matching_scope)
+    rule.stubs(:matching_scope).raises(ActiveRecord::StatementInvalid.new("connection lost"))
+    assert_raises(ActiveRecord::StatementInvalid) { rule.matches_transaction?(@hit.transaction) }
+  end
+
   test "the confirmation counts are 0 rather than an error when the pattern times out" do
     rule = regex_rule("amzn")
     Rule::SafeRegex.stubs(:with_timeout).raises(Rule::SafeRegex::TimeoutError)
