@@ -55,6 +55,10 @@ class Setting < RailsSettings::Base
   # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
   # background work take turns, and a local server queues requests itself.
   field :ai_local_chat_first, type: :boolean, default: ENV["AI_LOCAL_CHAT_FIRST"] == "true"
+  # Chats nobody has written in for this many days are deleted each night (ChatCleanerJob).
+  # 0, the default, keeps every chat.
+  CHAT_RETENTION_DAYS_RANGE = 0..36_500
+  field :chat_retention_days, type: :integer, default: 0
   field :external_assistant_url, type: :string
   field :external_assistant_token, type: :string
   field :external_assistant_model, type: :string

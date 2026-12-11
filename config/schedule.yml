@@ -95,6 +95,13 @@ clean_sessions:
   queue: "scheduled"
   description: "Deletes sessions inactive for over 30 days"
 
+clean_chats:
+  cron: "30 4 * * *" # daily at 4:30 AM
+  class: "ChatCleanerJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Deletes chats unused for longer than the Self-Hosting page's chat retention (off by default)"
+
 refresh_demo_family:
   cron: "0 5 * * *" # daily at 5:00 AM UTC
   class: "DemoFamilyRefreshJob"
