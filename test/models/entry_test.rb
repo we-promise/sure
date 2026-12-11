@@ -581,6 +581,30 @@ class EntryTest < ActiveSupport::TestCase
     assert pending.reload.excluded?
   end
 
+  test "reconcile_pending_duplicates drops an excluded lock left by an un-exclude" do
+    account = accounts(:depository)
+    pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)
+    pending.lock_attr!(:excluded) # the user excluded it, then included it again
+    create_transaction(account: account, date: 1.day.ago.to_date, amount: 25)
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert pending.reload.excluded?
+    assert_not pending.user_excluded?
+  end
+
+  test "auto_exclude_stale_pending drops an excluded lock left by an un-exclude" do
+    [ false, true ].each do |mark|
+      pending = create_pending(accounts(:depository), date: 10.days.ago.to_date, amount: 25)
+      pending.lock_attr!(:excluded)
+
+      Entry.auto_exclude_stale_pending(account: pending.account, mark: mark)
+
+      assert pending.reload.excluded?, "mark: #{mark}"
+      assert_not pending.locked?(:excluded), "mark: #{mark}"
+    end
+  end
+
   test "reconcile_pending_duplicates keeps both same-amount pendings when only one booked" do
     account = accounts(:depository)
     first = create_pending(account, date: 3.days.ago.to_date, amount: 20)
@@ -591,6 +615,19 @@ class EntryTest < ActiveSupport::TestCase
 
     assert_not first.reload.excluded?
     assert_not second.reload.excluded?
+  end
+
+  test "reconcile_pending_duplicates keeps a live pending when the booking may be a user-excluded one's" do
+    account = accounts(:depository)
+    user_excluded = create_pending(account, date: 3.days.ago.to_date, amount: 20)
+    user_excluded.update!(excluded: true)
+    user_excluded.lock_saved_attributes!
+    live = create_pending(account, date: 2.days.ago.to_date, amount: 20)
+    create_transaction(account: account, date: 1.day.ago.to_date, amount: 20)
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert_not live.reload.excluded?
   end
 
   test "reconcile_pending_duplicates suggests no fuzzy match when the exact match is ambiguous" do

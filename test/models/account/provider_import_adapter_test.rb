@@ -2314,7 +2314,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "enable_banking_atm_2", second.reload.external_id
   end
 
-  test "does not claim an excluded pending" do
+  test "does not claim a pending Sure excluded itself" do
     excluded_pending = @adapter.import_transaction(
       external_id: "simplefin_excluded_pending",
       amount: 35.00,
@@ -2348,6 +2348,77 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
     assert_equal live_pending.id, posted_entry.id
     assert_equal "simplefin_excluded_pending", excluded_pending.reload.external_id
+  end
+
+  test "claims a pending the user excluded and keeps it excluded" do
+    pending = @adapter.import_transaction(
+      external_id: "enable_banking_refunded_pending",
+      amount: 42.00,
+      currency: "USD",
+      date: Date.today - 2.days,
+      name: "Refunded Purchase",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => true } }
+    )
+    # As TransactionsController#update leaves it.
+    pending.update!(excluded: true)
+    pending.lock_saved_attributes!
+    pending.mark_user_modified!
+
+    posted_entry = @adapter.import_transaction(
+      external_id: "enable_banking_refunded_booked",
+      amount: 42.00,
+      currency: "USD",
+      date: Date.today,
+      name: "Refunded Purchase",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => false } }
+    )
+
+    assert_equal pending.id, posted_entry.id
+    assert_equal 1, @account.entries.where(amount: 42.00).count
+    posted_entry.reload
+    assert posted_entry.excluded?
+    assert_not posted_entry.transaction.pending?
+    assert_equal [ "enable_banking_refunded_pending" ], posted_entry.transaction.extra["auto_claimed_pending_ids"]
+  end
+
+  test "does not claim when a user-excluded pending and a live one share the amount" do
+    excluded_pending = @adapter.import_transaction(
+      external_id: "enable_banking_excluded_twin",
+      amount: 18.00,
+      currency: "USD",
+      date: Date.today - 2.days,
+      name: "Coffee",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => true } }
+    )
+    excluded_pending.update!(excluded: true)
+    excluded_pending.lock_saved_attributes!
+
+    live_pending = @adapter.import_transaction(
+      external_id: "enable_banking_live_twin",
+      amount: 18.00,
+      currency: "USD",
+      date: Date.today - 1.day,
+      name: "Coffee",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => true } }
+    )
+
+    posted_entry = @adapter.import_transaction(
+      external_id: "enable_banking_twin_booked",
+      amount: 18.00,
+      currency: "USD",
+      date: Date.today,
+      name: "Coffee",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => false } }
+    )
+
+    assert_not_includes [ excluded_pending.id, live_pending.id ], posted_entry.id
+    assert_equal "enable_banking_excluded_twin", excluded_pending.reload.external_id
+    assert_equal "enable_banking_live_twin", live_pending.reload.external_id
   end
 
   # Every provider in Transaction::PENDING_PROVIDERS must be reconcilable, not just the

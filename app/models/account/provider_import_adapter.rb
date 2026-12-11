@@ -930,9 +930,7 @@ class Account::ProviderImportAdapter
       .where(currency: currency)
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
       .where(Transaction.pending_sql("transactions"))
-      .where(excluded: false)
-      .limit(2)
-      .to_a
+      .select(&:claimable_by_booking?)
 
     # Amount, currency and date alone cannot tell two same-amount pendings apart,
     # so only claim when the match is unambiguous (#2013). Otherwise the posted

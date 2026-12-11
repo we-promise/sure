@@ -429,4 +429,44 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_includes posted_tx.tags, reimbursable
     assert_equal "Lunch with client", @posted_entry.reload.notes
   end
+
+  test "carries the user's exclusion over to the posted entry" do
+    # As TransactionsController#update leaves it.
+    @pending_entry.update!(excluded: true)
+    @pending_entry.lock_saved_attributes!
+    @pending_entry.mark_user_modified!
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+
+    @posted_entry.reload
+    assert @posted_entry.excluded?
+    assert @posted_entry.locked?(:excluded)
+  end
+
+  test "carries the user's exclusion over even when the posted entry is protected from sync" do
+    @pending_entry.update!(excluded: true)
+    @pending_entry.lock_saved_attributes!
+    @posted_entry.mark_user_modified!
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+    assert @posted_entry.reload.excluded?
+  end
+
+  test "does not carry over a marked stale-pending exclusion" do
+    @pending_entry.update!(excluded: true)
+    @pending_entry.transaction.update!(extra: @pending_entry.transaction.extra.merge(Entry::AUTO_EXCLUDED_PENDING_KEY => true))
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+    assert_not @posted_entry.reload.excluded?
+  end
+
+  test "does not carry over an automatic exclusion of a pending the user edited" do
+    # The user categorized the pending; then a cleanup that leaves no mark (the
+    # SimpleFIN stale-pending pass, or reconcile_pending_duplicates) excluded it.
+    @pending_entry.mark_user_modified!
+    @pending_entry.update!(excluded: true)
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+    assert_not @posted_entry.reload.excluded?
+  end
 end

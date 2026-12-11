@@ -782,6 +782,13 @@ class Transaction < ApplicationRecord
       notes = merged_notes(posted_entry.notes, pending_entry.notes)
       entry_attrs[:notes] = notes if notes != posted_entry.notes
 
+      # So is an exclusion (a refunded charge, say): the booking is the same
+      # transaction, so it stays out of reports and budgets too.
+      if pending_entry.user_excluded? && !posted_entry.excluded?
+        entry_attrs[:excluded] = true
+        entry_attrs[:locked_attributes] = posted_entry.locked_attributes.merge("excluded" => Time.current)
+      end
+
       posted_entry.update!(entry_attrs) if entry_attrs.any?
 
       # Lock the posted entry so future syncs cannot overwrite the merged state
