@@ -1148,7 +1148,9 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
-  PORTFOLIO_QUERY_CEILING = 78
+  # One more than before for the sidebar's grouped unread count per account
+  # (AccountsHelper#sidebar_unread_counts), which does not depend on holdings.
+  PORTFOLIO_QUERY_CEILING = 79
 
   test "the account filter narrows the page to one account and keeps it in the period and sort links" do
     investment = accounts(:investment)
