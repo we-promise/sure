@@ -404,6 +404,272 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  test "description only corrections survive importer resync and downstream processing" do
+    account = accounts(:depository)
+    sfa = create_simplefin_account("synthetic_resync", "Checking", "checking", 100)
+    account.update!(simplefin_account_id: sfa.id)
+    @importer.stubs(:reconcile_and_track_pending_duplicates)
+    @importer.stubs(:review_and_exclude_stale_pending)
+    tx = { id: "synthetic_corrected_action", amount: "-1.00", posted: Time.utc(2026, 1, 2).to_i,
+           transacted_at: Time.utc(2026, 1, 1).to_i, pending: false, description: "DIVIDEND RECEIVED SECURITY" }
+    payload = { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                currency: "USD", org: { domain: "fidelity.com" }, transactions: [ tx ] }
+    @importer.send(:import_account, payload)
+    SimplefinAccount::Transactions::Processor.new(sfa.reload).process
+    entry = account.entries.find_by!(source: "simplefin", external_id: "simplefin_#{tx[:id]}")
+    assert_equal BigDecimal("-1"), entry.amount
+
+    corrected = tx.merge(description: "DIVIDEND RECEIVED SECURITY WITHHELD")
+    3.times do
+      @importer.send(:import_account, payload.merge(transactions: [ corrected ]))
+      raw = sfa.reload.raw_transactions_payload
+      assert_equal 1, raw.size
+      assert_equal corrected[:description], raw.first.fetch("description")
+      SimplefinAccount::Transactions::Processor.new(sfa).process
+      assert_equal BigDecimal("1"), entry.reload.amount
+      assert_nil entry.transaction.extra.dig("simplefin", "amount_normalization")
+      assert_equal 1, account.entries.where(source: "simplefin", external_id: entry.external_id).count
+    end
+  end
+
+  test "a newer balance response does not suppress a delayed full transaction correction" do
+    now = Time.current.change(usec: 0)
+    account = accounts(:depository)
+    sfa = create_simplefin_account("synthetic_balance_then_full", "Checking", "checking", 100)
+    account.update!(simplefin_account_id: sfa.id)
+    @importer.stubs(:reconcile_and_track_pending_duplicates)
+    @importer.stubs(:review_and_exclude_stale_pending)
+    original = { id: "synthetic_balance_correction", posted: 1_700_000_000,
+                 amount: "-1", description: "DIVIDEND RECEIVED SECURITY" }
+    payload = { id: sfa.account_id, name: "Original name", type: "checking", balance: 100,
+                currency: "USD", org: { domain: "fidelity.com" }, transactions: [ original ] }
+    @importer.send(:import_account, payload, requested_at: now - 2.minutes)
+    SimplefinAccount::Transactions::Processor.new(sfa.reload).process
+    entry = account.entries.find_by!(external_id: "simplefin_#{original[:id]}")
+    assert_equal BigDecimal("-1"), entry.amount
+    newer_balance = payload.except(:transactions).merge(name: "New balance name", balance: 200)
+    @importer.send(:import_account_minimal_and_balance, newer_balance, requested_at: now)
+    corrected = original.merge(description: "DIVIDEND RECEIVED SECURITY WITHHELD")
+
+    @importer.send(:import_account, payload.merge(transactions: [ corrected ]), requested_at: now - 1.minute)
+    SimplefinAccount::Transactions::Processor.new(sfa.reload).process
+
+    assert_equal [ corrected.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+    assert_equal BigDecimal("1"), entry.reload.amount
+    assert_nil entry.transaction.extra.dig("simplefin", "amount_normalization")
+    assert_equal "New balance name", sfa.name
+    assert_equal 200, sfa.current_balance
+    assert_equal now, sfa.account_requested_at
+    assert_equal newer_balance.deep_stringify_keys, sfa.raw_payload
+  end
+
+  [ :empty_full, :omitted_full, :balances_only ].each do |kind|
+    test "transaction ordering distinguishes #{kind} from an observed full response" do
+      now = Time.current.change(usec: 0)
+      sfa = create_simplefin_account("synthetic_ordering", "Checking", "checking", 100)
+      row = { id: "synthetic_ordered", posted: 1_700_000_000, amount: "-1", description: "Stored" }
+      payload = { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100, currency: "USD" }
+      @importer.send(:import_account, payload.merge(transactions: [ row ]), requested_at: now - 2.minutes)
+      response = kind == :omitted_full ? payload : payload.merge(transactions: [])
+      path = kind == :balances_only ? :import_account_minimal_and_balance : :import_account
+      @importer.send(path, response, requested_at: now)
+      assert_equal [ row.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+      expected_at = kind == :empty_full ? now : now - 2.minutes
+      assert_equal expected_at, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      corrected = row.merge(description: "Delayed correction")
+      history = row.merge(id: "synthetic_history", posted: 1_600_000_000)
+
+      @importer.send(:import_account, payload.merge(transactions: [ corrected, history ]), requested_at: now - 1.minute)
+
+      expected_row = kind == :empty_full ? row : corrected
+      assert_equal [ expected_row.deep_stringify_keys, history.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+      expected_at = kind == :empty_full ? now : now - 1.minute
+      assert_equal expected_at, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      assert_equal now, sfa.account_requested_at
+    end
+  end
+
+  [ :absent, nil, "", "not-a-time", 17, {} ].each_with_index do |watermark, index|
+    test "unknown transaction watermark #{index} does not borrow balance freshness" do
+      now = Time.current.change(usec: 0)
+      sfa = create_simplefin_account("synthetic_legacy_ordering", "Checking", "checking", 100)
+      row = { id: "synthetic_legacy", posted: 1_700_000_000, amount: "-1", description: "Stored" }
+      metadata = { "unrelated" => { "keep" => true } }
+      metadata["transactions_requested_at"] = watermark unless watermark == :absent
+      sfa.update!(raw_transactions_payload: [ row ], extra: metadata, account_requested_at: now)
+      corrected = row.merge(description: "Legacy correction")
+
+      @importer.send(:import_account, { id: sfa.account_id, name: "Older name", balance: 10,
+        currency: "USD", transactions: [ corrected ] }, requested_at: now - 1.minute)
+
+      assert_equal [ corrected.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+      assert_equal({ "keep" => true }, sfa.extra.fetch("unrelated"))
+      assert_equal now - 1.minute, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      assert_equal now, sfa.account_requested_at
+      assert_equal 100, sfa.current_balance
+    end
+  end
+
+  [ :balances_only, :holdings_only ].each do |kind|
+    test "locked transaction correction remains independent of newer #{kind} metadata" do
+      now = Time.current.change(usec: 0)
+      sfa = create_simplefin_account("synthetic_lock_ordering", "Checking", "checking", 100)
+      row = { id: "synthetic_locked", posted: 1_700_000_000, amount: "-1", description: "Stored" }
+      payload = { id: sfa.account_id, name: "Original", type: "checking", balance: 100, currency: "USD" }
+      @importer.send(:import_account, payload.merge(transactions: [ row ], holdings: []), requested_at: now - 2.minutes)
+      original_merge = @importer.method(:merged_transaction_payload)
+      item = @item
+      injected = false
+      @importer.define_singleton_method(:merged_transaction_payload) do |*args, **kwargs|
+        result = original_merge.call(*args, **kwargs)
+        unless injected
+          newer = payload.merge(name: "Newer name", balance: 200, holdings: [ { "id" => "newer-position" } ])
+          path = kind == :balances_only ? :import_account_minimal_and_balance : :import_account
+          newer[:transactions] = [] if kind == :balances_only
+          SimplefinItem::Importer.new(item, simplefin_provider: nil).send(path, newer, requested_at: now + 1.minute)
+          sfa.reload.update!(extra: (sfa.extra || {}).merge("concurrent" => { "keep" => true }))
+          injected = true
+        end
+        result
+      end
+      corrected = row.merge(description: "Current correction")
+      incoming_holdings = [ { "id" => "incoming-position" } ]
+
+      @importer.send(:import_account, payload.merge(transactions: [ corrected ], holdings: incoming_holdings), requested_at: now)
+
+      assert_equal [ corrected.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+      assert_equal now, Time.iso8601(sfa.extra.fetch("transactions_requested_at"))
+      assert_equal({ "keep" => true }, sfa.extra.fetch("concurrent"))
+      assert_equal "Newer name", sfa.name
+      assert_equal 200, sfa.current_balance
+      assert_equal now + 1.minute, sfa.account_requested_at
+      expected_holdings = kind == :balances_only ? incoming_holdings : [ { "id" => "newer-position" } ]
+      assert_equal expected_holdings, sfa.raw_holdings_payload
+      assert_equal(kind == :balances_only ? now : now + 1.minute, sfa.holdings_requested_at)
+    end
+  end
+
+  test "transaction payload and request metadata roll back together on a failed save" do
+    now = Time.current.change(usec: 0)
+    sfa = create_simplefin_account("synthetic_failed_snapshot", "Checking", "checking", 100)
+    payload = { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100, currency: "USD" }
+    row = { id: "synthetic_rollback", posted: 1_700_000_000, amount: "-1", description: "Stored" }
+    @importer.send(:import_account, payload.merge(transactions: [ row ]), requested_at: now)
+    metadata = sfa.reload.extra.deep_dup
+    SimplefinAccount.any_instance.stubs(:save!).raises(ActiveRecord::RecordInvalid)
+
+    @importer.send(:import_account, payload.merge(transactions: [ row.merge(description: "Must roll back") ]), requested_at: now + 1.minute)
+
+    assert_equal [ row.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+    assert_equal metadata, sfa.extra
+  end
+
+  test "an older request preserves equal ranked corrections while adding unseen history" do
+    sfa = create_simplefin_account("synthetic_stale_correction", "Checking", "checking", 100)
+    now = Time.current.change(usec: 0)
+    current = { id: "synthetic_same_id", posted: 1_700_000_000, transacted_at: 1_699_999_000,
+                pending: false, amount: "-2.00", description: "DIVIDEND RECEIVED SECURITY WITHHELD", memo: "Corrected" }
+    payload = { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                currency: "USD", org: { domain: "fidelity.com" }, transactions: [ current ] }
+    @importer.send(:import_account, payload, requested_at: now)
+    older = current.merge(amount: "-1.00", description: "DIVIDEND RECEIVED SECURITY", memo: "Outdated")
+    history = older.merge(id: "synthetic_unseen_history", posted: 1_600_000_000)
+
+    @importer.send(:import_account, payload.merge(transactions: [ older, history ]), requested_at: now - 1.minute)
+
+    assert_equal [ current.deep_stringify_keys, history.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+    assert_equal now, sfa.account_requested_at
+  end
+
+  [ true, false ].each do |payload_changed|
+    test "locked remerge preserves newer equal ranked rows with payload change #{payload_changed}" do
+      sfa = create_simplefin_account("synthetic_locked_freshness", "Checking", "checking", 100)
+      now = Time.current.change(usec: 0)
+      current = { id: "synthetic_same_id", posted: 1_700_000_000, transacted_at: 1_699_999_000,
+                  pending: false, amount: "-2.00", description: "Current correction", memo: "Current memo" }
+      older = current.merge(amount: "-1.00", description: "Outdated description", memo: "Outdated memo")
+      sfa.update!(account_requested_at: now - 1.minute,
+                  raw_transactions_payload: [ payload_changed ? older : current ])
+      original_merge = @importer.method(:merged_transaction_payload)
+      item = @item
+      injected = false
+      @importer.define_singleton_method(:merged_transaction_payload) do |*args, **kwargs|
+        result = original_merge.call(*args, **kwargs)
+        unless injected
+          # A newer full response, not merely a newer balance watermark.
+          SimplefinItem::Importer.new(item, simplefin_provider: nil).send(:import_account,
+            { id: sfa.account_id, name: "Newer account name", type: "checking", balance: 200,
+              currency: "EUR", transactions: [ current ] }, requested_at: now + 1.minute)
+          injected = true
+        end
+        result
+      end
+      history = older.merge(id: "synthetic_unseen_history", posted: 1_600_000_000)
+
+      @importer.send(:import_account, { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                                       currency: "USD", transactions: [ older, history ] }, requested_at: now)
+
+      assert_equal [ current.deep_stringify_keys, history.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+      assert_equal now + 1.minute, sfa.account_requested_at
+      assert_equal "Newer account name", sfa.name
+      assert_equal 200, sfa.current_balance
+      assert_equal "EUR", sfa.currency
+    end
+  end
+
+  test "protocol v2 Fidelity fund corrections retain dividend direction on resync" do
+    account = accounts(:depository)
+    sfa = create_simplefin_account("synthetic_real_return", "Brokerage", "investment", 100)
+    account.update!(simplefin_account_id: sfa.id)
+    @importer.stubs(:reconcile_and_track_pending_duplicates)
+    @importer.stubs(:review_and_exclude_stale_pending)
+    tx = { id: "synthetic_real_return_dividend", amount: "-10", currency: "USD",
+           posted: Time.utc(2026, 1, 2).to_i, pending: false, description: "DIVIDEND RECEIVED SECURITY" }
+    # Contributor-reported v2 organization shape; amounts and rows are synthetic.
+    payload = { id: sfa.account_id, name: sfa.name, type: "investment", balance: 100, currency: "USD",
+                org: { name: "Fidelity Investments", url: "https://www.fidelity.com" }, transactions: [ tx ] }
+    @importer.send(:import_account, payload)
+    corrected = tx.merge(description: "DIVIDEND RECEIVED FIDELITY STRATEGIC REAL RETURN FUND")
+    2.times do
+      @importer.send(:import_account, payload.merge(transactions: [ corrected ]))
+      SimplefinAccount::Transactions::Processor.new(sfa.reload).process
+      entry = account.entries.find_by!(source: "simplefin", external_id: "simplefin_#{tx[:id]}")
+      assert_equal BigDecimal("-10"), entry.amount
+      assert_equal "dividend", entry.transaction.extra.dig("simplefin", "amount_normalization")
+      assert_equal [ corrected.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+    end
+  end
+
+  test "equal rank non Fidelity rows take the current complete provider snapshot" do
+    sfa = create_simplefin_account("synthetic_other_bank", "Checking", "checking", 100)
+    tx = { id: "synthetic_other_transaction", amount: "-1.00", posted: 1_700_000_000,
+           transacted_at: 1_699_999_000, pending: false, description: "Old description", memo: "Removed memo" }
+    payload = { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                currency: "USD", org: { domain: "example.com" }, transactions: [ tx ] }
+    @importer.send(:import_account, payload)
+    incoming = tx.except(:memo).merge(description: "Corrected description")
+    @importer.send(:import_account, payload.merge(transactions: [ incoming ]))
+    assert_equal [ incoming.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+  end
+
+  test "resync keeps posted date pending and transaction date precedence before latest payload" do
+    tx = { id: "synthetic_ranked", amount: "-1.00", posted: 1_700_000_000,
+           transacted_at: 1_699_999_000, pending: false, description: "Preferred saved row" }
+    [ { posted: 0, transacted_at: 1_800_000_000 }, { posted: 1_600_000_000 },
+      { pending: true }, { transacted_at: 1_600_000_000 } ].each_with_index do |change, index|
+      sfa = create_simplefin_account("synthetic_rank_#{index}", "Checking", "checking", 100)
+      sfa.update!(raw_transactions_payload: [ tx ])
+      @importer.send(:import_account, { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                                       currency: "USD", transactions: [ tx.merge(change).merge(description: "Lower ranked incoming row") ] })
+      assert_equal [ tx.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+    end
+    sfa = create_simplefin_account("synthetic_pending_upgrade", "Checking", "checking", 100)
+    sfa.update!(raw_transactions_payload: [ tx.merge(posted: 0, pending: true) ])
+    @importer.send(:import_account, { id: sfa.account_id, name: sfa.name, type: "checking", balance: 100,
+                                     currency: "USD", transactions: [ tx ] })
+    assert_equal [ tx.deep_stringify_keys ], sfa.reload.raw_transactions_payload
+  end
+
   test "a protocol v2 account takes its institution from the matching connection" do
     provider = mock
     provider.expects(:get_accounts).returns(
