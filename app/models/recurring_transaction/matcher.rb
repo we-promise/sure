@@ -124,6 +124,8 @@ class RecurringTransaction
           .where(date: allocation.paid_on)
           .where(amount: amounts)
           .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
+          # A transaction the person rejected for this bill stays off it here too.
+          .where.not(id: RecurringMatchRejection.where(recurring_transaction_id: series.id).select(:entry_id))
           .then { |scope| series.account_id.present? ? scope.where(account_id: series.account_id) : scope }
           .includes(:entryable)
           .find { |entry| repair_identity?(series, entry) }
@@ -422,6 +424,9 @@ class RecurringTransaction
       rescue Allocator::SplitCounterpartAllocatedError
         # The other side of this split already pays a bill, so this entry is
         # not money the occurrence can have. Another charge still can.
+        false
+      rescue Allocator::RejectedPairError
+        # Rejected (Unlink or "Not this one") while this run was underway.
         false
       rescue ActiveRecord::RecordNotUnique
         # Already allocated (a previous run wrote it); nothing to do.
