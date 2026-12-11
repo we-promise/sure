@@ -16,11 +16,12 @@ namespace :ai do
     Ai::ConfigFile.boot!
   end
 
-  # The eval tasks run it first. They use the configuration the AI workers installed: this
-  # container may lack their AI_CONFIG, and loading without it would replace theirs. Only a
-  # database with none yet (a fresh eval database) gets one loaded, as ai:load_config does.
+  # The eval tasks run it first. They use the configuration the AI workers installed, even one
+  # with no endpoints: this container may lack their AI_CONFIG, and loading without it would
+  # replace theirs. Only a database that never had one loaded (a fresh eval database) gets one,
+  # as ai:load_config does.
   task installed_config: :environment do
-    AiEndpoint.exists? ? Ai::ModelRegistry.refresh! : Ai::ConfigFile.boot!
+    Setting.stored(:ai_config_digest) ? Ai::ModelRegistry.refresh! : Ai::ConfigFile.boot!
   end
 
   desc "Print the AI configuration as an AI config file (AI_CONFIG), keys as ${AI_KEY_<ENDPOINT>} placeholders. " \
