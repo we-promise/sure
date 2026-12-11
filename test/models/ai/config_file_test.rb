@@ -136,6 +136,13 @@ class Ai::ConfigFileTest < ActiveSupport::TestCase
     assert_equal "endpoints team.a and Team_A differ only in case or punctuation: rename one", error.message
   end
 
+  test "endpoint names that differ only by trailing punctuation are refused too" do
+    path = write("endpoints:\n  - { name: team, protocol: compatible }\n  - { name: team., protocol: compatible }\n")
+
+    error = assert_raises(Ai::Config::Structure::Invalid) { Ai::Config::Structure.to_config(Ai::ConfigFile.parse(path)) }
+    assert_equal "endpoints team and team. differ only in case or punctuation: rename one", error.message
+  end
+
   test "one model priced two ways on endpoints of one provider is refused: RubyLLM keeps one price for it" do
     path = write(<<~YAML)
       endpoints:

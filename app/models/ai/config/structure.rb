@@ -55,7 +55,7 @@ module Ai::Config::Structure
       endpoint, endpoint_models = build_endpoint(entry, index)
       raise Invalid, "endpoint #{endpoint.name} is listed twice" if endpoints.any? { _1.name == endpoint.name }
       # One RubyLLM provider (and price) per endpoint, and one export variable: see Endpoint#key.
-      if (twin = endpoints.find { _1.key == endpoint.key })
+      if (twin = endpoints.find { _1.key == endpoint.key || _1.chat_provider == endpoint.chat_provider })
         raise Invalid, "endpoints #{twin.name} and #{endpoint.name} differ only in case or punctuation: rename one"
       end
 
