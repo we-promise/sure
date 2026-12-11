@@ -62,6 +62,7 @@ class AutoMatchesController < ApplicationController
       .includes(inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account })
 
     updated_count = 0
+    blocked_count = 0
     transfers.each do |transfer|
       next unless writable_account_ids.include?(transfer.from_account&.id) &&
                   writable_account_ids.include?(transfer.to_account&.id)
@@ -71,6 +72,11 @@ class AutoMatchesController < ApplicationController
         # confirmed or rejected is skipped instead of being resolved twice.
         transfer.with_lock do
           next unless transfer.pending?
+
+          if status == "rejected" && !transfer.removal_permitted_for?(Current.user)
+            blocked_count += 1
+            next
+          end
 
           status == "confirmed" ? transfer.confirm! : transfer.reject!
           updated_count += 1
@@ -83,6 +89,7 @@ class AutoMatchesController < ApplicationController
     end
 
     notice = status == "confirmed" ? t(".bulk_confirmed", count: updated_count) : t(".bulk_rejected", count: updated_count)
+    flash[:alert] = t(".other_account_not_writable", count: blocked_count) if blocked_count.positive?
     redirect_to auto_matches_path, notice: notice
   end
 

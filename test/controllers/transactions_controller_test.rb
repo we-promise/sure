@@ -2718,6 +2718,21 @@ end
     assert_select "##{dom_id(outflow, "category_menu_desktop")} [data-ds--popover-frame-id-value='category_dropdown']"
   end
 
+  test "deleting a transfer leg checks the other account again under the row lock" do
+    liability = accounts(:other_liability).tap { |account| account.update!(owner: users(:family_member)) }
+    outflow = create_transaction(account: accounts(:depository), amount: 250, kind: "funds_movement")
+    inflow = create_transaction(account: liability, amount: -250, kind: "funds_movement")
+    Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction, status: "confirmed")
+    # The first check still sees the transfer as it was before a confirm landed.
+    Transfer.any_instance.stubs(:accounts_changed_by_removal).returns([]).then.returns([ liability ])
+
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      delete transaction_url(outflow)
+    end
+
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
+
   test "deleting a split is refused while a part is linked as a transfer" do
     parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
     part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first

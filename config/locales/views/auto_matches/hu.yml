@@ -16,6 +16,9 @@ hu:
       bulk_rejected:
         one: 1 átutalás elutasítva
         other: "%{count} átutalás elutasítva"
+      other_account_not_writable:
+        one: "1 átutalás nem lett elutasítva: az elutasítás egy olyan számlát módosítana, amelyet nem szerkeszthetsz."
+        other: "%{count} átutalás nem lett elutasítva: az elutasítás egy olyan számlát módosítana, amelyet nem szerkeszthetsz."
     empty:
       title: Nincs függőben lévő automatikus egyeztetési javaslat
       description: Ha egy szinkronizálás valószínű átutalást észlel két számlád között, itt jelenik meg ellenőrzésre.

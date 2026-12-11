@@ -18,6 +18,10 @@ ro:
         one: 1 transfer respins
         few: "%{count} transferuri respinse"
         other: "%{count} de transferuri respinse"
+      other_account_not_writable:
+        one: "1 transfer nu a fost respins: respingerea modifică un cont pe care nu îl poți edita."
+        few: "%{count} transferuri nu au fost respinse: respingerea modifică un cont pe care nu îl poți edita."
+        other: "%{count} de transferuri nu au fost respinse: respingerea modifică un cont pe care nu îl poți edita."
     empty:
       title: Nicio sugestie de potrivire automată în așteptare
       description: Când o sincronizare detectează un transfer probabil între două dintre conturile tale, acesta va apărea aici pentru revizuire.

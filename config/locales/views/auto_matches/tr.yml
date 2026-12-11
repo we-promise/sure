@@ -16,6 +16,9 @@ tr:
       bulk_rejected:
         one: 1 transfer reddedildi
         other: "%{count} transfer reddedildi"
+      other_account_not_writable:
+        one: "1 transfer reddedilmedi: reddetmek, düzenleyemediğiniz bir hesabı değiştirir."
+        other: "%{count} transfer reddedilmedi: reddetmek, düzenleyemediğiniz bir hesabı değiştirir."
     empty:
       title: Bekleyen otomatik eşleştirme önerisi yok
       description: Bir senkronizasyon, hesaplarınızdan ikisi arasında olası bir transfer algıladığında, incelemeniz için burada görünecektir.

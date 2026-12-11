@@ -16,6 +16,9 @@ it:
       bulk_rejected:
         one: 1 trasferimento rifiutato
         other: "%{count} trasferimenti rifiutati"
+      other_account_not_writable:
+        one: "1 trasferimento non è stato rifiutato: rifiutarlo modifica un conto che non puoi modificare."
+        other: "%{count} trasferimenti non sono stati rifiutati: rifiutarli modifica un conto che non puoi modificare."
     empty:
       title: Nessun suggerimento di corrispondenza automatica in sospeso
       description: Quando una sincronizzazione rileva un probabile trasferimento tra due dei tuoi conti, apparirà qui per la revisione.

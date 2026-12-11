@@ -19,6 +19,7 @@ class Entry < ApplicationRecord
   # and leaves the other leg behind as a standalone entry, so the transfer has
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
+  class TransferRemovalNotPermittedError < StandardError; end
 
   attr_accessor :unsplitting
 
@@ -757,8 +758,31 @@ class Entry < ApplicationRecord
     end
   end
 
+  # Deletes this entry like #destroy_unless_split_part_transferred! once the
+  # block accepts the accounts that removing its transfer changes. The block
+  # runs under the transfer's row lock, which Transfer#confirm! takes too: a
+  # confirm landing after an earlier check makes the removal move a
+  # counterpart's balance. Raises TransferRemovalNotPermittedError when the
+  # block refuses; returns the accounts otherwise.
+  def destroy_checking_transfer_removal!
+    self.class.transaction do
+      changed_accounts = locked_transfer&.accounts_changed_by_removal || []
+      raise TransferRemovalNotPermittedError unless yield(changed_accounts)
+
+      destroy_unless_split_part_transferred!
+      changed_accounts
+    end
+  end
+
   def split_child?
     parent_entry_id.present?
+  end
+
+  # Other accounts that change when this entry is deleted: removing a transfer
+  # leg removes the transfer with its fees. A split whose part is a confirmed
+  # leg is refused before anything is deleted (#destroy_unless_split_part_transferred!).
+  def accounts_changed_by_transfer_removal
+    entryable.try(:transfer)&.accounts_changed_by_removal || []
   end
 
   # The other side of a split: a child's parent, or a parent's children. Both
@@ -823,6 +847,13 @@ class Entry < ApplicationRecord
     current_index = RECONCILED_STATUS_CYCLE.index(reconciled_status) || 0
     next_status = RECONCILED_STATUS_CYCLE[(current_index + 1) % RECONCILED_STATUS_CYCLE.length]
     update!(reconciled_status: next_status)
+  end
+
+  # Takes the locks an unsplit takes, in its order, without changing the
+  # split: removing a transfer deletes its split fees with their parts, and a
+  # transfer on a part goes with them.
+  def lock_split!
+    with_split_lock { lock_split_part_transfers! if split_parent? }
   end
 
   # True when a part of this split is a leg of a confirmed transfer.
@@ -1088,6 +1119,32 @@ class Entry < ApplicationRecord
       end
     end
 
+    # Read fresh under the row lock, with its split fees locked, and reloads
+    # the transaction so deleting it removes the transfer as it is now.
+    def locked_transfer
+      return unless entryable_type == "Transaction"
+
+      Transfer.where(inflow_transaction_id: entryable_id)
+              .or(Transfer.where(outflow_transaction_id: entryable_id))
+              .lock
+              .first
+              .tap do |transfer|
+                next unless transfer
+
+                transfer.lock_split_fees!
+                entryable.reload
+              end
+    end
+
+    # Locks the parts' transfers and then the parts, the order Transfer#confirm!
+    # and Transfer#destroy! take them in, so a transfer created, confirmed or
+    # removed on a part at the same time waits and the check sees it.
+    def lock_split_part_transfers!
+      part_ids = split_part_transaction_ids.pluck(:entryable_id)
+      Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
+      Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
+    end
+
     # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
     # in that order so the split methods can't deadlock each other. Yields the transaction, or nil
     # for other entryables.
@@ -1103,13 +1160,8 @@ class Entry < ApplicationRecord
       end
     end
 
-    # Locks the parts' transfers and then the parts, the order Transfer#confirm!
-    # and Transfer#destroy! take them in, so a transfer created, confirmed or
-    # removed on a part at the same time waits and the check sees it.
     def refuse_while_split_part_transferred!
-      part_ids = split_part_transaction_ids.pluck(:entryable_id)
-      Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
-      Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
+      lock_split_part_transfers!
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
     end
 

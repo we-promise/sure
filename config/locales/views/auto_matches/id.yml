@@ -16,6 +16,9 @@ id:
       bulk_rejected:
         one: "1 transfer ditolak"
         other: "%{count} transfer ditolak"
+      other_account_not_writable:
+        one: "1 transfer tidak ditolak: menolaknya mengubah akun yang tidak dapat Anda edit."
+        other: "%{count} transfer tidak ditolak: menolaknya mengubah akun yang tidak dapat Anda edit."
     empty:
       title: Tidak ada saran pencocokan otomatis yang tertunda
       description: Saat sinkronisasi mendeteksi kemungkinan transfer antara dua rekening Anda, saran akan muncul di sini untuk ditinjau.

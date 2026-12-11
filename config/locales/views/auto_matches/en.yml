@@ -16,6 +16,9 @@ en:
       bulk_rejected:
         one: Rejected 1 transfer
         other: Rejected %{count} transfers
+      other_account_not_writable:
+        one: "1 transfer was not rejected: rejecting it changes an account you can't edit."
+        other: "%{count} transfers were not rejected: rejecting them changes an account you can't edit."
     empty:
       title: No pending auto-match suggestions
       description: When a sync detects a likely transfer between two of your accounts, it will show up here for review.
