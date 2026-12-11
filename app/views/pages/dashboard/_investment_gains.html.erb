@@ -1,0 +1,96 @@
+<%# locals: (widget:, period_key:, **args) %>
+<div id="investment-gains">
+  <div class="flex flex-wrap justify-between gap-4 px-4">
+    <div class="space-y-2">
+      <% if widget.headline %>
+        <p class="text-primary -space-x-0.5 text-3xl font-medium whitespace-nowrap privacy-sensitive"><%= widget.headline.format %></p>
+        <p class="text-sm text-secondary">
+          <span class="privacy-sensitive <%= widget.change.negative? ? "text-destructive" : (widget.change.zero? ? "text-secondary" : "text-success") %>"><%= "+" if widget.change.positive? %><%= widget.change.format %></span>
+          <%= t(".in_this_period") %>
+        </p>
+      <% else %>
+        <p class="text-sm text-secondary"><%= t(widget.options.any? ? ".data_not_available" : ".no_positions") %></p>
+      <% end %>
+    </div>
+    <div class="flex flex-wrap items-start justify-end gap-2">
+      <%# Its own period, saved like the selection below: the dashboard's picker
+          moves every chart, and this one is often read over another range. %>
+      <%= render DS::Menu.new(variant: :button, placement: "bottom-end", max_height: "18rem") do |menu| %>
+        <% period_options = Period.key_options %>
+        <% period_label = period_options.to_h.fetch(period_key.to_s, t(".dashboard_period")) %>
+        <% menu.with_button(
+             type: "button",
+             variant: "outline",
+             icon: "calendar",
+             text: period_label,
+             aria: { label: t(".period_picker_aria_label", period: period_label) }
+           ) %>
+        <% [ [ "", t(".dashboard_period") ], *period_options ].each do |key, label| %>
+          <% menu.with_item(
+               variant: :button,
+               text: label,
+               href: dashboard_preferences_path,
+               method: :patch,
+               params: { preferences: { investment_gains_period: key } },
+               selected: key == period_key.to_s,
+               frame: "_top"
+             ) %>
+        <% end %>
+      <% end %>
+
+      <% if widget.options.any? %>
+        <% button_text = if widget.follows_open
+             t(".active_positions")
+           elsif widget.selected_ids.any?
+             t(".selected_investments", count: widget.selected_ids.size)
+           else
+             t(".all_investments")
+           end %>
+        <%# Labelled here: inside the popover's block, t(".key") looks under the
+            popover partial's own scope. %>
+        <% groups = [
+             [ t(".active_positions"), widget.active_options ],
+             [ t(".closed_positions"), widget.closed_options ]
+           ].reject { |_label, securities| securities.empty? } %>
+        <%= render layout: "pages/dashboard/filter_popover", locals: {
+              button_text: button_text,
+              search_label: t(".search_investments"),
+              apply_text: t(".apply"),
+              hidden_fields: { "preferences[investment_gains_security_ids]" => [ "" ] },
+              url: dashboard_preferences_path,
+              method: :patch,
+              form_data: { turbo_frame: "_top" },
+              width_class: "w-full md:w-96"
+            } do %>
+          <% groups.each_with_index do |(group_label, securities), index| %>
+            <%= render "shared/ruler", classes: "my-2" if index.positive? %>
+            <p class="px-1.5 text-xs font-medium text-secondary"><%= group_label %></p>
+            <% securities.each do |security| %>
+              <% label = security.name.presence || security.ticker %>
+              <%= render layout: "pages/dashboard/filter_popover_option", locals: {
+                    name: "preferences[investment_gains_security_ids][]",
+                    value: security.id,
+                    checked: widget.selected_ids.include?(security.id.to_s),
+                    filter_name: "#{label} #{security.ticker}"
+                  } do %>
+                <span class="text-sm text-primary truncate" title="<%= [ label, security.ticker ].uniq.join(" · ") %>"><%= label %></span>
+              <% end %>
+            <% end %>
+          <% end %>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+
+  <% if widget.chart_data %>
+    <div id="investmentGainsChart-<%= widget.chart_key %>" class="w-full min-h-52 privacy-sensitive"
+         style="height: var(--dash-widget-h, 13rem);"
+         data-controller="multi-series-chart"
+         data-multi-series-chart-data-value="<%= widget.chart_data.to_json %>"
+         data-multi-series-chart-currency-value="<%= Current.family.currency %>"
+         data-multi-series-chart-precision-value="<%= Money::Currency.new(Current.family.currency).default_precision %>"></div>
+    <%= render "shared/chart_legend",
+          items: widget.series.map { |line| { name: line.name, color: line.color, value: line.series.values.last&.value&.format } },
+          wrapper_class: "mt-2 px-4" %>
+  <% end %>
+</div>

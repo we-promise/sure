@@ -164,6 +164,22 @@ es:
         trades: Operaciones
         no_investments: No hay cuentas de inversión
         add_investment: Añade una cuenta de inversión para realizar el seguimiento de tu cartera
+      investment_gains:
+        title: Ganancias de inversión
+        data_not_available: Datos no disponibles para el período seleccionado
+        no_positions: Aún no hay posiciones ni operaciones que mostrar
+        all_investments: Todas las inversiones
+        active_positions: Posiciones activas
+        closed_positions: Posiciones cerradas
+        dashboard_period: Periodo del panel
+        period_picker_aria_label: 'Periodo del gráfico: %{period}'
+        in_this_period: en este periodo
+        total: Total
+        selected_investments:
+          one: "%{count} inversión"
+          other: "%{count} inversiones"
+        search_investments: Buscar inversiones
+        apply: Aplicar
       money_flow:
         title: Entradas / salidas
         date_range: Del %{start_date} al %{end_date}

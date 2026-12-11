@@ -100,6 +100,67 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "single", @user.reload.dashboard_section_width("cashflow_sankey")
   end
 
+  test "update_preferences saves the investment gains selection and drops blank and unknown ids" do
+    hold_another_investment
+
+    patch dashboard_preferences_path, params: {
+      preferences: { investment_gains_security_ids: [ "", securities(:aapl).id ] }
+    }
+
+    assert_response :see_other
+    assert_equal [ securities(:aapl).id ], @user.reload.dashboard_investment_gains_security_ids
+  end
+
+  test "update_preferences clears the investment gains selection back to all investments" do
+    @user.update_dashboard_preferences({ "investment_gains_security_ids" => [ securities(:aapl).id ] })
+
+    patch dashboard_preferences_path, params: { preferences: { investment_gains_security_ids: [ "" ] } }
+
+    assert_response :see_other
+    assert_equal [], @user.reload.dashboard_investment_gains_security_ids
+  end
+
+  test "update_preferences ignores investment gains ids that are not investments of the family" do
+    hold_another_investment
+
+    patch dashboard_preferences_path, params: {
+      preferences: { investment_gains_security_ids: [ securities(:msft).id, SecureRandom.uuid, securities(:aapl).id ] }
+    }
+
+    assert_response :see_other
+    assert_equal [ securities(:aapl).id ], @user.reload.dashboard_investment_gains_security_ids
+  end
+
+  test "update_preferences saves exactly the open positions as the default, so it follows them" do
+    @user.update_dashboard_preferences({ "investment_gains_security_ids" => [] })
+
+    patch dashboard_preferences_path, params: {
+      preferences: { investment_gains_security_ids: [ "", securities(:aapl).id ] }
+    }
+
+    assert_response :see_other
+    assert_nil @user.reload.dashboard_investment_gains_security_ids
+  end
+
+  test "dashboard leaves the investment gains widget out while it is hidden, and customize mode offers it back" do
+    @user.update_dashboard_section_hidden("investment_gains", true)
+
+    get root_path
+    assert_select "section[data-section-key='investment_gains']", count: 0
+
+    get root_path(customize: true)
+    assert_select "form[action='#{dashboard_section_hidden_path("investment_gains")}']"
+  end
+
+  test "dashboard omits the investment gains widget without investment accounts" do
+    InvestmentStatement.any_instance.stubs(:investment_accounts).returns(Account.none)
+
+    get root_path
+
+    assert_response :ok
+    assert_select "section[data-section-key='investment_gains']", count: 0
+  end
+
   test "the Customize button is an icon named for screen readers" do
     get root_path
 
@@ -1605,6 +1666,14 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # A second open position, so that picking only one is not the default.
+    def hold_another_investment
+      accounts(:investment).holdings.create!(
+        security: Security.create!(ticker: "GAINS-OTHER", name: "Other"),
+        date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD"
+      )
+    end
+
     def assert_cashflow_preview_opt_in(checked:)
       assert_select "form[action='#{dashboard_preferences_path}'][data-controller='auto-submit-form']" do
         assert_select "label[for='cashflow_preview_enabled']", text: /#{Regexp.escape(I18n.t("pages.dashboard.cashflow_preview.opt_in_title"))}/

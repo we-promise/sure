@@ -490,6 +490,31 @@ class InvestmentStatement
     )
   end
 
+  # Securities the investment accounts have held or traded, for the gains widget's picker.
+  def gains_security_options
+    gains_options_builder.security_options
+  end
+
+  # The ids in `ids` that are gains_security_options, as strings.
+  def gains_selected_security_ids(ids)
+    valid = gains_security_options.map { |security| security.id.to_s }
+    Array(ids).map(&:to_s) & valid
+  end
+
+  # What to save for a picked selection: nil when it is exactly the open
+  # positions, the default, so it keeps following them as they change.
+  def gains_selection_to_save(ids)
+    selected = gains_selected_security_ids(ids)
+    active = gains_options_builder.active_options.map { |security| security.id.to_s }
+    selected.sort == active.sort ? nil : selected
+  end
+
+  # The gains widget for the saved selection `security_ids`: see
+  # InvestmentStatement::GainsSeries#widget. Ids that are not options are ignored there.
+  def gains_widget(period:, security_ids:)
+    gains_series_builder(period).widget(security_ids)
+  end
+
   # Portfolio value (cash + holdings) over the period, in family currency.
   #
   # Charted from the *historical* account scope, so a disabled broker keeps its
@@ -1333,6 +1358,15 @@ class InvestmentStatement
 
     def investment_account_ids
       @investment_account_ids ||= investment_accounts.pluck(:id)
+    end
+
+    def gains_series_builder(period)
+      GainsSeries.new(family: family, account_ids: investment_account_ids, period: period)
+    end
+
+    # The options are the same in every period.
+    def gains_options_builder
+      @gains_options_builder ||= gains_series_builder(Period.current_month)
     end
 
     # Accounts with a balance #period_return_trend reads -- one in the period,

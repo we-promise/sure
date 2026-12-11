@@ -165,6 +165,22 @@ en:
         trades: "Trades"
         no_investments: "No investment accounts"
         add_investment: "Add an investment account to track your portfolio"
+      investment_gains:
+        title: "Investment gains"
+        data_not_available: "Data not available for the selected period"
+        no_positions: "No holdings or trades to chart yet"
+        all_investments: "All investments"
+        active_positions: "Open positions"
+        closed_positions: "Closed positions"
+        dashboard_period: "Dashboard period"
+        period_picker_aria_label: "Chart period: %{period}"
+        in_this_period: "in this period"
+        total: "Total"
+        selected_investments:
+          one: "%{count} investment"
+          other: "%{count} investments"
+        search_investments: "Search investments"
+        apply: "Apply"
       money_flow:
         title: "Money In / Out"
         date_range: "%{start_date} to %{end_date}"
