@@ -144,6 +144,9 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
   test "a seeded stream whose type is changed counts before retirement" do
     plan = RetirementPlan.create!(user: @user, birth_year: 1980, retirement_date: Date.new(2045, 1, 1))
     stream = plan.streams.create!(kind: "expense", source: "seeded_living_costs", name: "Living costs", annual_amount: 30_000)
+    # Spending from retirement, so the plan still has some to fund once the
+    # seeded stream becomes income, without touching the years before.
+    plan.streams.create!(kind: "expense", name: "Retired", annual_amount: 1_000, start_year: 2045)
     RetirementPlan.any_instance.stubs(:projection).returns(stub(annual_contribution: 0))
     next_year = Date.current.year + 1
 
