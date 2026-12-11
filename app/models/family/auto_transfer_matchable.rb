@@ -29,6 +29,10 @@ module Family::AutoTransferMatchable
   AUTO_MATCH_RETRY_WAIT = 1.minute
   AUTO_MATCH_RETRY_GUARD_TTL = 50.seconds
 
+  # A match from a date follows chains of shared legs this many steps out
+  # (two queries each) before it matches the whole history instead.
+  AUTO_MATCH_WINDOW_MAX_STEPS = 5
+
   # Read at call time rather than frozen into a constant at boot, so a bad value falls back
   # instead of raising inside every sync: Family::Syncer and Account::Syncer both call
   # auto_match_transfers! without a tolerance of their own.
@@ -55,11 +59,13 @@ module Family::AutoTransferMatchable
     require_common_writer: false,
     exclude_same_connection_pairs: false,
     require_compatible_categories: false,
-    displace_pending_cross_currency: false
+    displace_pending_cross_currency: false,
+    on_or_after: nil
   )
     date_window = coerce_transfer_match_date_window!(date_window)
     exchange_rate_tolerance = coerce_transfer_match_exchange_rate_tolerance!(exchange_rate_tolerance)
     window_start, window_end = transfer_match_window(transaction_ids, date_window) if transaction_ids.present?
+    window_start = transfer_match_window_start(window_start, on_or_after, date_window) if on_or_after
 
     Entry.find_by_sql([
       transfer_match_candidates_sql,
@@ -75,6 +81,7 @@ module Family::AutoTransferMatchable
         transaction_ids: transaction_ids.presence || [ nil ],
         window_start:,
         window_end:,
+        on_or_after: on_or_after&.to_date,
         include_rejected:,
         restrict_cross_currency_to_linked_accounts:,
         require_common_writer:,
@@ -125,7 +132,10 @@ module Family::AutoTransferMatchable
     end
   end
 
-  def auto_match_transfers!(account: nil, exchange_rate_tolerance: Family::AutoTransferMatchable.exchange_rate_tolerance)
+  # With `on_or_after`, only pairs with a leg on or after that date are
+  # matched (both legs then lie within the date window before it), for a sync
+  # that changed nothing earlier. Without it, the whole history is matched.
+  def auto_match_transfers!(account: nil, on_or_after: nil, exchange_rate_tolerance: Family::AutoTransferMatchable.exchange_rate_tolerance)
     return if auto_match_transfers_disabled?
 
     # Track which transactions we've already matched to avoid duplicates
@@ -152,7 +162,7 @@ module Family::AutoTransferMatchable
       # Transaction#transfer_match_candidates, which calls transfer_match_candidates
       # directly without this restriction, so a user can still find and confirm a
       # real cross-currency transfer that happens to involve a manual account.
-      candidates_scope = transfer_match_candidates(
+      match_options = {
         account_id: account&.id,
         include_rejected: false,
         exchange_rate_tolerance:,
@@ -172,11 +182,28 @@ module Family::AutoTransferMatchable
         # A pending cross-currency guess is not final: an exact same-currency
         # counterpart that turns up later replaces it (find_or_create_transfer!).
         displace_pending_cross_currency: true
-      )
+      }
+      candidates = transfer_match_candidates(**match_options, on_or_after:).to_a
+      if on_or_after
+        window_pairs = candidates.map { |candidate| transfer_match_legs(candidate) }.to_set
+        candidates = transfer_match_candidates_around(candidates, match_options)
+        # A chain too long to follow is matched in full instead.
+        unless candidates
+          window_pairs = nil
+          candidates = transfer_match_candidates(**match_options).to_a
+        end
+      end
 
-      candidates_scope.each do |match|
+      candidates.each do |match|
         next if used_transaction_ids.include?(match.inflow_transaction_id) ||
                used_transaction_ids.include?(match.outflow_transaction_id)
+        # A pair outside the window is not matched here, but a full match
+        # would take it ahead of the window's lower-ranked pairs, so it
+        # holds its legs.
+        if window_pairs && !window_pairs.include?(transfer_match_legs(match))
+          used_transaction_ids.merge(transfer_match_legs(match))
+          next
+        end
 
         # Skip this candidate when the transfer for this exact pair was not created
         # (a concurrent sync claimed one of the transactions for a different pairing).
@@ -218,6 +245,32 @@ module Family::AutoTransferMatchable
         [ ActiveRecord::Relation::QueryAttribute.new("key", key, ActiveRecord::Type::BigInteger.new) ]
       ).rows.first&.first
       ActiveModel::Type::Boolean.new.cast(locked)
+    end
+
+    # A match from a date leaves out pairs with both legs before that date.
+    # One of them can rank ahead of a pair in the window that shares a leg
+    # with it (an exact pair ahead of a cross-currency one, or a closer exact
+    # pair), and a full match would take it first. Whether it does depends in
+    # turn on the pairs sharing its other leg, so this follows shared legs
+    # until no new leg turns up and returns every pair reached, the window's
+    # own included, in the order a full match takes them. Each step costs two
+    # queries, so after AUTO_MATCH_WINDOW_MAX_STEPS it gives up and returns nil.
+    def transfer_match_candidates_around(candidates, match_options)
+      leg_ids = candidates.flat_map { |candidate| transfer_match_legs(candidate) }.to_set
+      return candidates if leg_ids.empty?
+
+      AUTO_MATCH_WINDOW_MAX_STEPS.times do
+        candidates = transfer_match_candidates(**match_options, transaction_ids: leg_ids.to_a).to_a
+        reached = leg_ids | candidates.flat_map { |candidate| transfer_match_legs(candidate) }
+        return candidates if reached.size == leg_ids.size
+
+        leg_ids = reached
+      end
+      nil
+    end
+
+    def transfer_match_legs(candidate)
+      [ candidate.inflow_transaction_id, candidate.outflow_transaction_id ]
     end
 
     # A principal-only loan replays a linked transfer as principal. The balance
@@ -438,6 +491,13 @@ module Family::AutoTransferMatchable
       [ first - date_window, last + date_window ] if first
     end
 
+    # A pair with a leg on or after `on_or_after` has its other leg at most
+    # `date_window` days earlier, so both legs start there at the latest.
+    def transfer_match_window_start(window_start, on_or_after, date_window)
+      earliest = on_or_after.to_date - date_window
+      window_start ? [ window_start, earliest ].max : earliest
+    end
+
     def coerce_transfer_match_date_window!(value)
       Integer(value)
     rescue ArgumentError, TypeError
@@ -617,10 +677,9 @@ module Family::AutoTransferMatchable
             (:inflow_transaction_id IS NULL OR inflow_candidates.entryable_id = :inflow_transaction_id) AND
             (:outflow_transaction_id IS NULL OR outflow_candidates.entryable_id = :outflow_transaction_id) AND
             (:filter_transaction_ids = FALSE OR inflow_candidates.entryable_id IN (:transaction_ids) OR outflow_candidates.entryable_id IN (:transaction_ids)) AND
-            (:window_start IS NULL OR (
-              inflow_candidates.date BETWEEN :window_start AND :window_end AND
-              outflow_candidates.date BETWEEN :window_start AND :window_end
-            )) AND
+            (:window_start IS NULL OR (inflow_candidates.date >= :window_start AND outflow_candidates.date >= :window_start)) AND
+            (:window_end IS NULL OR (inflow_candidates.date <= :window_end AND outflow_candidates.date <= :window_end)) AND
+            (:on_or_after IS NULL OR inflow_candidates.date >= :on_or_after OR outflow_candidates.date >= :on_or_after) AND
             (:include_rejected = TRUE OR rejected_transfers.id IS NULL) AND
             #{provider_exclusion_condition} AND
             #{common_writer_condition_sql}
@@ -708,10 +767,9 @@ module Family::AutoTransferMatchable
             (:inflow_transaction_id IS NULL OR inflow_candidates.entryable_id = :inflow_transaction_id) AND
             (:outflow_transaction_id IS NULL OR outflow_candidates.entryable_id = :outflow_transaction_id) AND
             (:filter_transaction_ids = FALSE OR inflow_candidates.entryable_id IN (:transaction_ids) OR outflow_candidates.entryable_id IN (:transaction_ids)) AND
-            (:window_start IS NULL OR (
-              inflow_candidates.date BETWEEN :window_start AND :window_end AND
-              outflow_candidates.date BETWEEN :window_start AND :window_end
-            )) AND
+            (:window_start IS NULL OR (inflow_candidates.date >= :window_start AND outflow_candidates.date >= :window_start)) AND
+            (:window_end IS NULL OR (inflow_candidates.date <= :window_end AND outflow_candidates.date <= :window_end)) AND
+            (:on_or_after IS NULL OR inflow_candidates.date >= :on_or_after OR outflow_candidates.date >= :on_or_after) AND
             (:include_rejected = TRUE OR rejected_transfers.id IS NULL) AND
             (
               :restrict_cross_currency_to_linked_accounts = FALSE OR
@@ -727,7 +785,11 @@ module Family::AutoTransferMatchable
             #{provider_exclusion_condition} AND
             #{common_writer_condition_sql}
         ) transfer_match_candidates
-        ORDER BY transfer_match_candidates.match_rank ASC, transfer_match_candidates.date_diff ASC
+        ORDER BY
+          transfer_match_candidates.match_rank ASC,
+          transfer_match_candidates.date_diff ASC,
+          transfer_match_candidates.inflow_transaction_id ASC,
+          transfer_match_candidates.outflow_transaction_id ASC
       SQL
     end
 

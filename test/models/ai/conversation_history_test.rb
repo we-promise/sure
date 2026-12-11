@@ -25,6 +25,66 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
                  JSON.generate(second.first(first.size + 1))
   end
 
+  test "each request in a multi-round turn extends the previous one, byte for byte, into the next turn" do
+    call_1 = { tool_calls: [ { index: 0, id: "call_1", type: "function", function: { name: "get_accounts", arguments: "{}" } } ] }
+    call_2 = { tool_calls: [ { index: 0, id: "call_2", type: "function", function: { name: "get_accounts", arguments: "{}" } } ] }
+    stub_server("gpu.local", sse(**call_1), sse(**call_2), sse(content: "Final."), sse(content: "Next."))
+
+    ask("First?")
+    first, second, third = @bodies.map { JSON.parse(_1)["messages"] }
+    ask("Second?")
+    fourth = JSON.parse(@bodies.last)["messages"]
+
+    assert_extends second, first
+    assert_extends third, second
+    assert_equal %w[assistant tool], second.last(2).map { _1["role"] }
+    assert_equal %w[assistant tool], third.last(2).map { _1["role"] }
+    assert_equal "call_1", second[-2].dig("tool_calls", 0, "id")
+    assert_equal "call_2", third[-2].dig("tool_calls", 0, "id")
+
+    assert_equal JSON.generate(third + [
+      { "role" => "assistant", "content" => "Final." },
+      { "role" => "user", "content" => "Second?" }
+    ]), JSON.generate(fourth)
+  end
+
+  test "a multi-round turn replays to Anthropic as one pair per round, then the final answer" do
+    endpoint = ai_endpoint(name: "claude", protocol: :anthropic, streaming: false,
+                           base_url: "https://anthropic.example.test", api_key: "test")
+    model = ai_model(name: "claude-test", endpoint:, capabilities: AiTestHelper::LLM_CAPABILITIES)
+    Ai::Config.override = AiTestHelper.build_ai_config([ model ], { chat: [ "claude/claude-test" ] })
+
+    replies = [
+      anthropic_tool_use("toolu_1", "get_accounts"),
+      anthropic_tool_use("toolu_2", "get_accounts"),
+      anthropic_text("Final."),
+      anthropic_text("Next.")
+    ]
+    bodies = []
+    stub_request(:post, "https://anthropic.example.test/v1/messages").to_return do |request|
+      bodies << JSON.parse(request.body)
+      { status: 200, headers: { "Content-Type" => "application/json" }, body: (replies.shift || replies.last).to_json }
+    end
+
+    ask("First?")
+    ask("Second?")
+
+    first, second, third, fourth = bodies.map { _1["messages"] }
+
+    assert_extends second, first
+    assert_extends third, second
+    assert_equal "tool_use", second[-2]["content"].first["type"]
+    assert_equal "tool_result", second[-1]["content"].first["type"]
+    assert_equal "tool_use", third[-2]["content"].first["type"]
+    assert_equal "tool_result", third[-1]["content"].first["type"]
+
+    assert_equal JSON.generate(third), JSON.generate(fourth.first(third.size))
+    assert_equal [
+      { "role" => "assistant", "content" => [ { "type" => "text", "text" => "Final." } ] },
+      { "role" => "user", "content" => [ { "type" => "text", "text" => "Second?" } ] }
+    ], fourth.last(2)
+  end
+
   test "a turn on another endpoint gets none of the first endpoint's reasoning" do
     stub_server("gpu.local", sse(reasoning_content: "Thinking about it.", content: "One."), sse(content: "Two."))
     stub_server("spare.local", sse(content: "Three."))
@@ -56,6 +116,36 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     assert_includes @bodies.last, "Second?"
   end
 
+  test "a model without a window of its own is trimmed to the window RubyLLM knows for it" do
+    gpt4 = ai_model(name: "gpt-4", endpoint: @gpu, capabilities: AiTestHelper::LLM_CAPABILITIES)   # 8,192 tokens in RubyLLM's registry
+    Ai::Config.override = AiTestHelper.build_ai_config([ gpt4 ], { chat: [ "gpu/gpt-4" ] })
+    stub_server("gpu.local", sse(content: "One."), sse(content: "Two."))
+
+    ask("First? #{"x" * 40_000}")
+    ask("Second?")
+
+    assert_not_includes @bodies.last, "First?"
+    assert_includes @bodies.last, "Second?"
+  end
+
+  test "a failover to a route without an output cap sends none" do
+    capped = ai_model(name: "qwen3-8b", endpoint: @gpu, capabilities: AiTestHelper::LLM_CAPABILITIES, max_output_tokens: 500)
+    uncapped = ai_model(name: "qwen3-8b", endpoint: @spare, capabilities: AiTestHelper::LLM_CAPABILITIES)
+    Ai::Config.override = AiTestHelper.build_ai_config([ capped, uncapped ], { chat: [ "gpu/qwen3-8b", "spare/qwen3-8b" ] })
+    down = stub_request(:post, "http://gpu.local:8080/v1/chat/completions").to_return do |request|
+      @bodies << request.body
+      { status: 503, body: "busy" }
+    end
+    stub_server("spare.local", sse(content: "One."))
+
+    ask("First?")
+
+    assert_requested down
+    capped_body, spare_body = @bodies.map { JSON.parse(_1) }
+    assert capped_body.any? { |key, value| key.include?("max") && value == 500 }
+    assert_empty spare_body.keys.grep(/max/)
+  end
+
   test "LLM_MAX_HISTORY_TOKENS caps the history sent, oldest turns first" do
     stub_server("gpu.local", sse(content: "One."), sse(content: "Two."), sse(content: "Three."))
 
@@ -69,6 +159,27 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
   end
 
   private
+    def assert_extends(current, previous)
+      assert_operator current.size, :>, previous.size
+      assert_equal JSON.generate(previous), JSON.generate(current.first(previous.size))
+    end
+
+    def anthropic_tool_use(id, name)
+      {
+        id: "msg_#{id}", type: "message", role: "assistant", model: "claude-test",
+        content: [ { type: "tool_use", id:, name:, input: {} } ],
+        stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 }
+      }
+    end
+
+    def anthropic_text(text)
+      {
+        id: "msg_#{text}", type: "message", role: "assistant", model: "claude-test",
+        content: [ { type: "text", text: } ],
+        stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }
+      }
+    end
+
     # A fresh record each turn, as each job loads one.
     def ask(text)
       chat = Chat.find(@chat.id)
