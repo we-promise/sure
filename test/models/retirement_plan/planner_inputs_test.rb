@@ -23,6 +23,7 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
 
   test "reading a plan's simulation seeds nothing" do
     own_account(amount: 1_000)
+    spend_in_retirement
 
     assert_no_difference [ "RetirementPlan.count", "RetirementPlan::Stream.count" ] do
       sim = RetirementPlan.for(@member).simulation(as_of: AS_OF, retirement_year: 2050)
@@ -170,6 +171,7 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
 
     @plan.seed_streams!(as_of: AS_OF)
+    spend_in_retirement
 
     stream = @plan.streams.find_by!(source: "seeded_loan")
     assert_equal AS_OF, @plan.reload.streams_seeded_on
@@ -217,6 +219,7 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
 
   test "linked accounts replace the default set of accounts" do
     own_account(amount: 1_000)
+    spend_in_retirement
     picked = own_account(amount: 5_000)
 
     default_start = @plan.simulation(as_of: AS_OF, retirement_year: 2050).rows.first.start_value
@@ -238,6 +241,7 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     share = AccountShare.create!(account: shared, user: @member, permission: "read_write", include_in_finances: true)
     @plan.funding_links.create!(account: picked)
     @plan.funding_links.create!(account: shared)
+    spend_in_retirement
 
     start = -> { RetirementPlan.find(@plan.id).simulation(as_of: AS_OF, retirement_year: 2050).rows.first.start_value }
     assert_equal BigDecimal("12000"), start.call, "both links in scope"
@@ -258,6 +262,7 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     own_account(amount: 100_000)
     picked = own_account(amount: 60_000)
     @plan.funding_links.create!(account: picked)
+    spend_in_retirement
     plan = RetirementPlan.find(@plan.id)
 
     assert_equal BigDecimal("60000"), plan.projection(as_of: AS_OF).current_assets
@@ -325,6 +330,7 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
   # Born 1980 with an end age of 90: the plan runs 2026..2070.
   test "a plan is simulated only when its end age is still ahead and its owner is born" do
     own_account(amount: 1_000)
+    spend_in_retirement
 
     assert_not_nil @plan.simulation(as_of: AS_OF, retirement_year: 2070), "retiring in the end-age year"
     assert_nil @plan.simulation(as_of: AS_OF, retirement_year: 2071), "retiring after the end age"
@@ -340,6 +346,61 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     @plan.update!(birth_year: 2027)
     assert_nil @plan.simulation(as_of: AS_OF, retirement_year: 2050), "born after the reference year"
     assert_nil @plan.solve(as_of: AS_OF)
+  end
+
+  # With no spending in retirement every withdrawal is zero and any year
+  # would last, so a plan has no simulation and no solution until it has
+  # spending to fund.
+  test "a plan with no retirement spending has no simulation and no retirement year" do
+    @plan.update!(end_age: 90, retirement_date: Date.new(2040, 1, 1))
+
+    assert_nil @plan.solve(as_of: AS_OF)
+    assert_nil @plan.simulation(as_of: AS_OF)
+    assert_not @plan.retirement_spending?(as_of: AS_OF)
+
+    spend_in_retirement
+    plan = RetirementPlan.find(@plan.id)
+
+    assert plan.retirement_spending?(as_of: AS_OF)
+    assert_not_nil plan.simulation(as_of: AS_OF)
+    assert_nil plan.solve(as_of: AS_OF).retirement_year, "nothing saved and nothing to draw on never lasts"
+  end
+
+  # Born 1980 with an end age of 90: the plan runs 2026..2070. Retiring in
+  # 2040, only an expense the simulation counts in a year from 2040 to 2070
+  # is spending to fund.
+  test "retirement spending is an expense the simulation counts from the retirement year to the end age" do
+    spends = lambda do |**attributes|
+      @plan.streams.delete_all
+      @plan.streams.create!({ kind: "expense", name: "Spending", annual_amount: 1_000 }.merge(attributes))
+      RetirementPlan.find(@plan.id).retirement_spending?(as_of: AS_OF, retirement_year: 2040)
+    end
+
+    assert spends.call(end_year: 2040), "ends in the retirement year"
+    assert_not spends.call(end_year: 2039), "ends the year before retirement"
+    assert spends.call(start_year: 2070), "starts in the end-age year"
+    assert_not spends.call(start_year: 2071), "starts after the end-age year"
+    assert_not spends.call(kind: "income"), "income"
+    assert_not spends.call(kind: "one_off", start_year: 2030), "a one-off"
+
+    ExchangeRate.stubs(:provider).returns(nil)
+    assert_not spends.call(currency: "EUR"), "no rate into the family's currency, so left out of the simulation"
+  end
+
+  # Born 1980 with an end age of 90, and nothing saved or held: spending that
+  # stops after 2030 leaves a retirement from 2031 nothing to fund, which
+  # would last on no money at all. So 2031 has no simulation, and the solver
+  # tries no year after 2030.
+  test "spending that ends before retirement leaves that retirement nothing to plan" do
+    @plan.update!(end_age: 90)
+    @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 10_000, end_year: 2030)
+    plan = RetirementPlan.find(@plan.id)
+
+    assert plan.retirement_spending?(as_of: AS_OF, retirement_year: 2030)
+    assert_not plan.retirement_spending?(as_of: AS_OF, retirement_year: 2031)
+    assert_not_nil plan.simulation(as_of: AS_OF, retirement_year: 2030)
+    assert_nil plan.simulation(as_of: AS_OF, retirement_year: 2031)
+    assert_nil plan.solve(as_of: AS_OF).retirement_year
   end
 
   test "the simulation runs on the plan's own settings, streams and contribution" do
@@ -452,8 +513,71 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal [ "10002.61", "10002.61" ], [ read_dec31, read_jan1 ].map { _1.round(2).to_s("F") }
   end
 
+  # A one-off entered without a year is stored in the year it is entered,
+  # so 5,000 entered on 31 December 2026 is charged in 2026 read that day,
+  # and not at all read the next morning, when 2026 is past.
+  test "a one-off entered without a year stays in that year, whichever day the plan is read" do
+    @plan.update!(inflation_rate: 0, end_age: 70, retirement_date: Date.new(2040, 1, 1))
+    spend_in_retirement(from: 2040)
+    one_off = travel_to(Date.new(2026, 12, 31)) { @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000) }
+    before_retirement = ->(sim) { sim.rows.select { _1.year < 2040 }.to_h { [ _1.year, _1.withdrawal ] } }
+
+    read_dec31 = before_retirement.call(RetirementPlan.find(@plan.id).simulation(as_of: Date.new(2026, 12, 31)))
+    read_jan1 = before_retirement.call(RetirementPlan.find(@plan.id).simulation(as_of: Date.new(2027, 1, 1)))
+
+    assert_equal BigDecimal("5000"), read_dec31[2026]
+    assert_equal BigDecimal("0"), read_dec31.except(2026).values.sum
+    assert_equal BigDecimal("0"), read_jan1.values.sum, "2026 is past, so the one-off is not charged again"
+    assert_equal 2026, one_off.reload.start_year
+  end
+
+  test "a one-off entered with a year keeps it, and an expense without one still runs from the reference year" do
+    travel_to(Date.new(2026, 12, 31)) do
+      one_off = @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: 2030)
+      expense = @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000)
+
+      assert_equal [ 2030, nil ], [ one_off.reload.start_year, expense.reload.start_year ]
+    end
+  end
+
+  # Clearing a one-off's year, or turning a stream into a one-off without
+  # one, says it is paid now: the year of the edit, valued that day.
+  test "a one-off left without a year on a later edit is paid in the year of the edit" do
+    one_off = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: 2030) }
+    expense = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "expense", name: "Car", annual_amount: 3_000) }
+
+    travel_to(Date.new(2028, 6, 1)) do
+      one_off.update!(start_year: nil)
+      expense.update!(kind: "one_off")
+    end
+
+    assert_equal [ 2028, Date.new(2028, 6, 1) ], [ one_off.reload.start_year, one_off.valued_on ]
+    assert_equal [ 2028, Date.new(2028, 6, 1) ], [ expense.reload.start_year, expense.valued_on ]
+  end
+
+  test "an edit that leaves a one-off's year alone keeps the year and its valuation date" do
+    one_off = travel_to(Date.new(2026, 12, 31)) { @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000) }
+
+    travel_to(Date.new(2028, 6, 1)) { one_off.update!(name: "New roof") }
+
+    assert_equal [ 2026, Date.new(2026, 12, 31) ], [ one_off.reload.start_year, one_off.valued_on ]
+  end
+
+  # A one-off is paid once, in its start year, so a To year means nothing for
+  # it. It is not kept, so it can never be refused as ending before a start
+  # year the user did not enter.
+  test "a one-off keeps no To year" do
+    dated = @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: 2030, end_year: 2028)
+    undated = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "one_off", name: "Car", annual_amount: 3_000, end_year: 2020) }
+
+    assert_equal [ 2030, nil ], [ dated.reload.start_year, dated.end_year ]
+    assert_equal [ 2026, nil ], [ undated.reload.start_year, undated.end_year ]
+    assert_not @plan.streams.new(kind: "expense", name: "Rent", annual_amount: 1, start_year: 2030, end_year: 2028).valid?
+  end
+
   test "the solver's simulations take the streams already valued on the reference date" do
     @plan.update!(end_age: 70)
+    spend_in_retirement
     RetirementPlan::Simulation.expects(:value_streams_on).once.returns([])
 
     @plan.solve(as_of: AS_OF)
@@ -468,6 +592,7 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
 
   test "the traditional plan needs a retirement date; the solver does not" do
     own_account(amount: 1_000_000)
+    spend_in_retirement
     @plan.update!(retirement_date: nil)
 
     assert_nil @plan.simulation(as_of: AS_OF)
@@ -475,6 +600,10 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
   end
 
   private
+    def spend_in_retirement(from: nil)
+      @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 1_000, start_year: from)
+    end
+
     def own_account(amount:, currency: "USD")
       account = Account.create!(family: @family, owner: @member, accountable: Depository.new,
                                 name: "Checking #{SecureRandom.hex(3)}", currency: currency, balance: amount)
