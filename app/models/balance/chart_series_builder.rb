@@ -183,6 +183,12 @@ class Balance::ChartSeriesBuilder
     # the first balance row, when the anchor is not later than it) to
     # `through`. Memoized, so the series and the incomplete check share one
     # query and read the same days.
+    #
+    # The rows run from the first balance (or the anchor, when later)
+    # whatever period is shown, so on an account with years of daily history
+    # the query takes seconds and every period reads the same rows. They are
+    # cached until something the query reads changes
+    # (#net_contribution_inputs_version).
     def net_contribution_rows(anchor_date:, through:)
       @net_contribution_rows ||= {}
       @net_contribution_rows[[ anchor_date, through ]] ||= begin
@@ -193,14 +199,93 @@ class Balance::ChartSeriesBuilder
         if start_date.nil? || through.nil? || start_date > through
           []
         else
-          Portfolio::DailyReturns.new(
-            account_ids: account_ids,
-            currency: currency,
-            period: Period.custom(start_date: start_date, end_date: through),
-            active_until_dates: account_active_until_dates
-          ).rows
+          cached_net_contribution_rows(start_date, through)
         end
       end
+    end
+
+    # Rows cached before Portfolio::DailyReturns::Row changed shape, should
+    # ROWS_CACHE_VERSION not have been bumped, are read again rather than
+    # failing the chart.
+    def cached_net_contribution_rows(start_date, through)
+      key = net_contribution_rows_cache_key(start_date, through)
+      read = -> {
+        Portfolio::DailyReturns.new(
+          account_ids: account_ids,
+          currency: currency,
+          period: Period.custom(start_date: start_date, end_date: through),
+          active_until_dates: account_active_until_dates
+        ).rows.map(&:to_h)
+      }
+
+      cached = Rails.cache.fetch(key, expires_in: 24.hours) { read.call }
+      begin
+        cached.map { |fields| Portfolio::DailyReturns::Row.new(**fields) }
+      rescue ArgumentError
+        fresh = read.call
+        Rails.cache.write(key, fresh, expires_in: 24.hours)
+        fresh.map { |fields| Portfolio::DailyReturns::Row.new(**fields) }
+      end
+    end
+
+    # The query reads nothing dated after today, so a period ending later
+    # keys on today as well: its rows change at midnight with no write.
+    # Row's members are in the key too, so a member added with a default
+    # cannot be read from rows cached without it.
+    def net_contribution_rows_cache_key(start_date, through)
+      scope = [
+        Portfolio::DailyReturns::Row.members.join(","),
+        account_ids.map(&:to_s).sort.join(","),
+        account_active_until_dates.sort.map { |id, date| "#{id}:#{date}" }.join(",")
+      ].join("|")
+
+      [
+        "net_contribution_rows", Portfolio::DailyReturns::ROWS_CACHE_VERSION, currency,
+        Digest::SHA256.hexdigest(scope), start_date, through, [ through, Date.current ].min,
+        net_contribution_inputs_version
+      ].join("_")
+    end
+
+    # Count and latest write of every row Portfolio::DailyReturns reads, so a
+    # sync of another account moves none of them and an edit here moves the
+    # entries before its sync completes:
+    # - the accounts' balances, entries, trades and own rows. Trades count
+    #   apart from their entries because a security merge moves them with
+    #   update_all, which does not touch the entries.
+    # - the transfers linking their transactions, which decide whether a leg
+    #   is internal: confirming a transfer need not write either entry.
+    # - their holdings, with a sum over their securities: the same merge moves
+    #   holdings without a write time (it decides which row wins a collision),
+    #   and the query matches holdings to trades by security.
+    # - the splits of the securities they trade, the only splits it reads.
+    # - the exchange rates into the chart's or the accounts' currencies, the
+    #   only rates it reads, by their latest write only, as in the app's
+    #   other cached figures: deleting a rate leaves the rows cached until
+    #   the next sync of the accounts or their expiry.
+    #
+    # Known limit, shared by every "latest write" version in the app: rows
+    # committed out of order (a correction whose updated_at is older than the
+    # newest write already counted) do not move the version, so the stale rows
+    # are served until the next sync of the accounts (Balance::Materializer
+    # rewrites every balance's updated_at) or, for an account that does not
+    # sync, until they expire after 24 hours.
+    def net_contribution_inputs_version
+      trades = Trade.where(id: Entry.where(account_id: account_ids, entryable_type: "Trade").select(:entryable_id))
+      transaction_ids = Entry.where(account_id: account_ids, entryable_type: "Transaction").select(:entryable_id)
+      relations = [ Balance, Entry ].map { |model| model.where(account_id: account_ids) }
+      relations += [
+        trades,
+        Transfer.where(inflow_transaction_id: transaction_ids).or(Transfer.where(outflow_transaction_id: transaction_ids)),
+        Account.where(id: account_ids),
+        Security::Split.where(security_id: trades.select(:security_id))
+      ]
+
+      versions = relations.map { |relation| Account.rows_version(relation.pick(*Account.rows_version_columns(relation.model))) }
+      versions << Account.rows_version(Holding.where(account_id: account_ids).pick(
+        *Account.rows_version_columns(Holding), Arel.sql("sum(hashtext(holdings.security_id::text))")
+      ))
+      versions << ExchangeRate.where(to_currency: [ currency, *Account.where(id: account_ids).distinct.pluck(:currency) ]).updated_at_version
+      versions.join("_")
     end
 
     def first_balance_date
