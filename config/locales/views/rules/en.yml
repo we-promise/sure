@@ -123,7 +123,7 @@ en:
       view_usage_history: View usage history
       confirm_changes: Confirm changes
     ai_unavailable:
-      title: AI actions will not run
+      title: "AI will not run for: %{features}"
     action_executors:
       append_transaction_notes: Add line to transaction notes
       set_transaction_notes: Set transaction notes

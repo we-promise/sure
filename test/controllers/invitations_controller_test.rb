@@ -35,6 +35,34 @@ class InvitationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("invitations.create.success"), flash[:notice]
   end
 
+  test "self-hosted with SMTP configured emails the invitation" do
+    ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: :configured))
+
+    with_self_hosting do
+      assert_difference("Invitation.count") do
+        assert_enqueued_with(job: ActionMailer::MailDeliveryJob) do
+          post invitations_url, params: { invitation: { email: "new@example.com", role: "member" } }
+        end
+      end
+    end
+
+    assert_redirected_to settings_profile_path
+  end
+
+  test "self-hosted without SMTP configured creates the invitation but emails nothing" do
+    ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: :not_configured))
+
+    with_self_hosting do
+      assert_difference("Invitation.count") do
+        assert_no_enqueued_jobs only: ActionMailer::MailDeliveryJob do
+          post invitations_url, params: { invitation: { email: "new@example.com", role: "member" } }
+        end
+      end
+    end
+
+    assert_redirected_to settings_profile_path
+  end
+
   test "inviting an email that already belongs to an account answers like any invitation and moves no one" do
     existing_user = users(:empty)
     original_family_id = existing_user.family_id
