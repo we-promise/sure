@@ -5,6 +5,7 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
   protected
 
     def process_samples
+      reference_user # a setup failure, not every sample's wrong answer
       all_samples = samples.to_a
       log_progress("Processing #{all_samples.size} chat samples")
 
@@ -207,6 +208,6 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
     end
 
     def reference_user
-      @reference_user ||= User.order(:created_at).first
+      @reference_user ||= User.order(:created_at).first || raise(ArgumentError, "a chat eval needs a user in the database, to build its tools for")
     end
 end
