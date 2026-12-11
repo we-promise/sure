@@ -24,13 +24,28 @@ class SyncService with ChangeNotifier {
   final SessionGuard _sessionGuard;
   final LogService _log = LogService.instance;
 
-  bool _isSyncing = false;
+  // The session that currently holds the sync lock, or null when idle. Scoping
+  // the lock to a session (rather than a bare bool) lets a completing sync
+  // release it only if it still owns it: a sync that spans logout/invalidation
+  // must not clear a newer session's lock, and a new session must not be
+  // blocked by a stale lock the superseded session never got to release.
+  int? _syncingSession;
   String? _syncError;
   DateTime? _lastSyncTime;
 
-  bool get isSyncing => _isSyncing;
+  bool get isSyncing =>
+      _syncingSession != null && _sessionGuard.isCurrent(_syncingSession!);
   String? get syncError => _syncError;
   DateTime? get lastSyncTime => _lastSyncTime;
+
+  /// Releases the sync lock only if [session] still owns it. A stale sync whose
+  /// lock was already reclaimed by a newer session is a no-op, so it can never
+  /// clear the newer session's in-flight flag.
+  void _releaseSyncLock(int session) {
+    if (_syncingSession == session) {
+      _syncingSession = null;
+    }
+  }
 
   /// Sync pending deletes to server (internal method without sync lock check)
   SyncResult _cancelledResult() =>
@@ -265,12 +280,12 @@ class SyncService with ChangeNotifier {
   /// Sync pending transactions to server
   Future<SyncResult> syncPendingTransactions(String accessToken) async {
     final session = _sessionGuard.current;
-    if (_isSyncing) {
+    if (isSyncing) {
       return SyncResult(success: false, error: 'Sync already in progress');
     }
 
     _log.info('SyncService', 'syncPendingTransactions started');
-    _isSyncing = true;
+    _syncingSession = session;
     _syncError = null;
     notifyListeners();
 
@@ -279,7 +294,7 @@ class SyncService with ChangeNotifier {
           await _syncPendingTransactionsInternal(accessToken, session);
       if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
 
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _lastSyncTime = DateTime.now();
       _syncError = result.success ? null : result.error;
       notifyListeners();
@@ -291,7 +306,7 @@ class SyncService with ChangeNotifier {
         'SyncService',
         'syncPendingTransactions failed with ${e.runtimeType}',
       );
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _syncError = e.toString();
       notifyListeners();
 
@@ -300,9 +315,9 @@ class SyncService with ChangeNotifier {
         error: _syncError,
       );
     } finally {
-      if (!_sessionGuard.isCurrent(session)) {
-        _isSyncing = false;
-      }
+      // Release unconditionally; the helper no-ops unless this session still
+      // owns the lock, covering the stale-session early returns above.
+      _releaseSyncLock(session);
     }
   }
 
@@ -563,13 +578,13 @@ class SyncService with ChangeNotifier {
   /// Full sync - upload pending transactions, process pending deletes, and download from server
   Future<SyncResult> performFullSync(String accessToken) async {
     final session = _sessionGuard.current;
-    if (_isSyncing) {
+    if (isSyncing) {
       return SyncResult(success: false, error: 'Sync already in progress');
     }
 
     _log.info('SyncService', '==== Full Sync Started ====');
     TelemetryService.instance.addBreadcrumb('sync', 'full_sync_started');
-    _isSyncing = true;
+    _syncingSession = session;
     _syncError = null;
     notifyListeners();
 
@@ -603,7 +618,7 @@ class SyncService with ChangeNotifier {
       if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService', 'Step 4 complete');
 
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _lastSyncTime = DateTime.now();
 
       final allSuccess = deleteResult.success &&
@@ -649,7 +664,7 @@ class SyncService with ChangeNotifier {
         stackTrace,
         operation: 'sync.full',
       );
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _syncError = e.toString();
       notifyListeners();
 
@@ -658,16 +673,16 @@ class SyncService with ChangeNotifier {
         error: _syncError,
       );
     } finally {
-      if (!_sessionGuard.isCurrent(session)) {
-        _isSyncing = false;
-      }
+      // Release unconditionally; the helper no-ops unless this session still
+      // owns the lock, covering the stale-session early returns above.
+      _releaseSyncLock(session);
     }
   }
 
   /// Auto sync if online - to be called when app regains connectivity
   Future<void> autoSync(
       String accessToken, ConnectivityService connectivityService) async {
-    if (connectivityService.isOnline && !_isSyncing) {
+    if (connectivityService.isOnline && !isSyncing) {
       await performFullSync(accessToken);
     }
   }
@@ -678,7 +693,7 @@ class SyncService with ChangeNotifier {
   }
 
   void clearSessionData() {
-    _isSyncing = false;
+    _syncingSession = null;
     _syncError = null;
     _lastSyncTime = null;
     notifyListeners();
