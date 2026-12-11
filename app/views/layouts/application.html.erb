@@ -230,11 +230,16 @@ end %>
     <% end %>
 
     <%# MOBILE - Bottom Nav %>
-    <%= tag.nav class: "lg:hidden fixed bottom-0 left-0 right-0 bg-surface z-10 border-t border-tertiary flex justify-around pb-[env(safe-area-inset-bottom)]",
+    <%# The row is never narrower than its entries, so justify-around never
+        meets negative free space (which some engines center, clipping the
+        first entry out of scroll reach); the nav scrolls it instead. %>
+    <%= tag.nav class: "lg:hidden fixed bottom-0 left-0 right-0 bg-surface z-10 border-t border-tertiary overflow-x-auto pb-[env(safe-area-inset-bottom)]",
       data: { viewport_target: "bottomNav" } do %>
-      <% mobile_nav_items.reject { |item| item[:desktop_only] }.each do |nav_item| %>
-        <%= render "layouts/shared/nav_item", **nav_item %>
-      <% end %>
+      <div class="flex justify-around min-w-full w-max p-0.5">
+        <% mobile_nav_items.each do |nav_item| %>
+          <%= render "layouts/shared/nav_item", **nav_item %>
+        <% end %>
+      </div>
     <% end %>
     <%# "What's new" release highlight: one dialog per deployed release,
         shown on first interaction and tracked per account. %>
