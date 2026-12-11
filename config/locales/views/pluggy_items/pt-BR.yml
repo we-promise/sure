@@ -1,0 +1,336 @@
+pt-BR:
+  pluggy_items:
+    account_types:
+      bank: Banco
+      credit: Cartão de crédito
+      investment: Investimentos
+    api_error:
+      common_issues: 'Problemas comuns:'
+      expired_credentials: Autorize o MeuPluggy de novo na Demo da sua aplicação no Dashboard da Pluggy (ou renove o consentimento do banco no Meu Pluggy) e cole o Item ID do banco se ele mudou.
+      expired_credentials_label: 'Consentimento expirado:'
+      heading: Não é possível conectar à Pluggy
+      invalid_token: Verifique o client ID e o secret nas Configurações do provedor.
+      invalid_token_label: 'Credenciais inválidas:'
+      network: Verifique sua conexão com a internet.
+      network_label: 'Problema de rede:'
+      permissions: Verifique se a sua aplicação Pluggy lista o conector MeuPluggy.
+      permissions_label: 'Conector não habilitado:'
+      service: A API da Pluggy pode estar temporariamente indisponível.
+      service_label: 'Serviço indisponível:'
+      settings_link: Verificar Configurações do provedor
+      title: Erro de conexão com a Pluggy
+    api_errors:
+      access_forbidden: "A Pluggy recusou o acesso a esta conexão."
+      bad_request: "A Pluggy não entendeu o pedido."
+      client_secret_expired: "O secret da Pluggy venceu. Gere um novo no painel da Pluggy e informe-o aqui."
+      fetch_failed: "A Pluggy não respondeu (erro %{status}). Tente de novo mais tarde."
+      not_found: "A Pluggy não encontrou esta conexão ou conta."
+      rate_limited: "A Pluggy está recebendo pedidos demais. Tente de novo em um minuto."
+      unauthorized: "A Pluggy não aceitou o client ID e o secret."
+    complete_account_setup:
+      all_skipped: Todas as contas foram ignoradas. Nenhuma conta foi criada.
+      creation_failed: 'Não foi possível criar as contas: %{error}'
+      creation_failed_count: Não foi possível criar %{count} conta(s).
+      no_accounts: Nenhuma conta para configurar.
+      partial_skipped: "%{created_count} conta(s) criada(s) com sucesso; %{skipped_count} conta(s) foram ignoradas."
+      partial_success: "%{created_count} conta(s) criada(s) com sucesso, mas %{failed_count} conta(s) falharam."
+      success: "%{count} conta(s) criada(s) com sucesso."
+      transactions_incomplete: "%{failed} de %{total} transações não puderam ser importadas; a próxima sincronização tenta de novo."
+      unexpected_error: Ocorreu um erro inesperado.
+    connect_in_settings:
+      description: Cada banco é uma conexão da Pluggy. Conecte bancos novos, e configure as contas dos bancos já conectados, em Sincronização bancária.
+      heading: Bancos da Pluggy são conectados em Sincronização bancária
+      link: Abrir a Pluggy em Sincronização bancária
+      steps:
+        connect_bank: Adicione o Item ID do banco como uma nova conexão, ou abra o Pluggy Connect
+        open_panel_html: Abra o painel da <strong>Pluggy</strong> em <strong>Configurações > Sincronização bancária</strong>
+        set_up_accounts_html: Use <strong>Configurar contas</strong> no banco para escolher quais contas adicionar
+      steps_title: 'No painel da Pluggy:'
+      title: Vincular com Pluggy
+    connect_token:
+      credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
+      failed: A Pluggy não aceitou essas credenciais. Verifique o client ID e o secret.
+    create:
+      success: Conexão da Pluggy criada com sucesso
+    default_connection_name: Conexão Pluggy
+    destroy:
+      pluggy_unreachable: "Não foi possível falar com a Pluggy para remover o login do banco desta conexão. Nada foi alterado: tente de novo em alguns minutos."
+      success: Conexão da Pluggy removida
+    errors:
+      client_secret_expired: O secret da Pluggy venceu. Gere um novo no painel da Pluggy e informe-o aqui.
+      credentials_required: Informe o client ID e o secret, ou escolha uma conexão para copiá-los.
+      invalid_credentials: A Pluggy não aceitou o client ID e o secret.
+      investments_incomplete:
+        one: "%{count} posição de investimento não pôde ser importada; a próxima sincronização tenta de novo."
+        other: "%{count} posições de investimento não puderam ser importadas; a próxima sincronização tenta de novo."
+      investments_unconvertible: "Uma posição de investimento não pôde ser convertida para %{currency}, então o saldo não foi atualizado; a próxima sincronização tenta de novo."
+      item_already_connected: Este Item ID já está conectado.
+      item_changed_during_sync: O Item ID mudou enquanto esta conexão sincronizava. Sincronize de novo para ler o novo item.
+      item_id_required: Informe o Item ID ou abra o Pluggy Connect.
+      item_not_found: A Pluggy não tem um item com este ID para estas credenciais. Verifique o Item ID, e se ele está na Demo da mesma aplicação deste client ID.
+      item_not_owned: Este Item ID pertence a outra aplicação Pluggy.
+      item_syncing: "Esta conexão está sincronizando. Espere terminar e então troque o Item ID."
+      pluggy_unreachable: Não foi possível falar com a Pluggy. Tente novamente.
+      provider_not_configured: Esta conexão Pluggy não tem client ID e secret.
+      unexpected_error: Ocorreu um erro inesperado. Tente novamente mais tarde.
+    index:
+      title: Conexões da Pluggy
+    institution_summary:
+      count:
+        one: "%{count} instituição"
+        other: "%{count} instituições"
+      none: Nenhuma instituição conectada
+    link_accounts:
+      all_already_linked:
+        one: A conta selecionada (%{names}) já está vinculada
+        other: 'Todas as %{count} contas selecionadas já estão vinculadas: %{names}'
+      api_error: 'Erro da API: %{message}'
+      invalid_account_names:
+        one: Não é possível vincular uma conta com o nome em branco
+        other: Não é possível vincular %{count} contas com os nomes em branco
+      invalid_account_type: Tipo de conta da Pluggy não suportado
+      link_failed: Não foi possível vincular as contas
+      no_accounts_selected: Selecione pelo menos uma conta
+      no_api_token: Nenhuma conexão Pluggy com client ID, secret e Item ID. Adicione uma nas Configurações do provedor.
+      partial_invalid: "%{created_count} conta(s) vinculada(s) com sucesso, %{already_linked_count} conta(s) já estavam vinculadas, %{invalid_count} conta(s) tinham nomes inválidos"
+      partial_success: "%{created_count} conta(s) vinculada(s) com sucesso. %{already_linked_count} conta(s) já estavam vinculadas: %{already_linked_names}"
+      select_connection: Escolha uma conexão da Pluggy antes de vincular contas.
+      success:
+        one: "%{count} conta vinculada com sucesso"
+        other: "%{count} contas vinculadas com sucesso"
+    link_existing_account:
+      account_already_linked: Esta conta já está vinculada a um provedor
+      api_error: 'Erro da API: %{message}'
+      invalid_account_name: Não é possível vincular uma conta com o nome em branco
+      missing_parameters: Parâmetros obrigatórios ausentes
+      no_account_specified: Nenhuma conta especificada
+      no_api_token: Nenhuma conexão Pluggy com client ID, secret e Item ID. Adicione uma nas Configurações do provedor.
+      provider_account_already_linked: Esta conta da Pluggy já está vinculada a outra conta
+      provider_account_not_found: Conta da Pluggy não encontrada
+      select_connection: Escolha uma conexão da Pluggy antes de vincular contas.
+      success: "%{account_name} vinculada com sucesso à Pluggy"
+    loading:
+      loading_message: Carregando contas da Pluggy...
+      loading_title: Carregando
+    pluggy_item:
+      accounts_need_setup: As contas precisam de configuração
+      delete: Excluir conexão
+      deletion_in_progress: exclusão em andamento...
+      error: Erro
+      no_accounts_description: Esta conexão ainda não tem contas vinculadas.
+      no_accounts_title: Sem contas
+      requires_update: Precisa de atenção
+      requires_update_description: "A Pluggy não consegue mais atualizar este banco: o login falhou, o consentimento expirou ou a Pluggy não aceita mais o client ID e o secret da conexão. Reconecte em Configurações → Sincronização bancária → Pluggy ou, com o Meu Pluggy, autorize o MeuPluggy de novo na Demo da aplicação no Dashboard da Pluggy, ou renove o consentimento do banco em meu.pluggy.ai, e cole o Item ID se ele mudou; se as credenciais mudaram, informe as novas nas configurações da conexão. Depois sincronize de novo."
+      setup_action: Configurar novas contas
+      setup_description: "%{linked} de %{total} contas vinculadas. Escolha os tipos de conta para suas contas da Pluggy recém-importadas."
+      setup_needed: Novas contas prontas para configurar
+      status: Sincronizado há %{timestamp}
+      status_never: Nunca sincronizado
+      status_with_summary: Sincronizado há %{timestamp} - %{summary}
+      syncing: Sincronizando...
+      total: Total
+      unlinked: Não vinculada
+      warnings:
+        consent_expiring:
+          description: "A Pluggy consegue ler este banco até %{date}; depois disso, não devolve mais dados. Antes, renove o consentimento do banco em meu.pluggy.ai (Meu Pluggy) ou reconecte em Configurações → Sincronização bancária → Pluggy."
+          title: O consentimento do banco vence em %{date}
+        upstream_stale:
+          description: "A Pluggy não lê dados novos deste banco há %{count} dias, então o Sure continua mostrando o que leu por último, e o Sure não consegue forçar a atualização. Atualize o banco em meu.pluggy.ai (Meu Pluggy) ou reconecte em Configurações → Sincronização bancária → Pluggy."
+          title:
+            one: O banco não atualiza há %{count} dia
+            other: O banco não atualiza há %{count} dias
+    provider_connection:
+      default_description: Conectar à sua conta da Pluggy
+      default_name: Pluggy
+      description: Conectar via %{name}
+      name: Pluggy - %{name}
+    provider_panel:
+      add_connection: Adicionar conexão Pluggy
+      client_id_label: Client ID
+      client_id_placeholder: O client ID da sua aplicação Pluggy
+      client_secret_label: Client secret
+      client_secret_placeholder: O client secret da sua aplicação Pluggy
+      connection_name_label: Nome da conexão
+      connection_name_placeholder: Nubank
+      credentials_from_help: Cada banco é uma conexão. Os bancos de uma pessoa vêm da mesma aplicação Pluggy e usam o mesmo client ID e secret. Para os bancos de outra pessoa, informe o client ID e o secret da aplicação dela.
+      credentials_from_label: Credenciais
+      credentials_from_new: Informar client ID e secret
+      credentials_from_option: As mesmas de %{name}
+      default_connection_name: Conexão Pluggy
+      disconnect: Desconectar
+      disconnect_confirm: Desconectar %{name}?
+      disconnect_label: Desconectar %{name}
+      encryption_warning:
+        message: Configure as chaves de criptografia do Active Record antes de adicionar credenciais da Pluggy em produção. Sem elas, o Sure guarda o client ID e o secret em texto puro.
+        title: A criptografia do banco de dados não está configurada
+      instructions:
+        add_connection: Abaixo, adicione uma conexão por banco, com o Client ID, o Client Secret e o Item ID dele.
+        authorize_meu_pluggy_html: Clique em ▷ na linha da aplicação para abrir a <strong>Demo</strong> e depois em <strong>Conectar Conta</strong>. Escolha <strong>MeuPluggy</strong>, não o seu banco nem o Sandbox, e entre com a conta do Meu Pluggy. Se a Pluggy pedir CPF e aprovação no app do banco, você escolheu o banco direto; volte e escolha MeuPluggy. Se o MeuPluggy não estiver na lista, ative-o em <strong>Customização → Conectores</strong> (aba Conectores Diretos, grupo Pessoal).
+        connect_banks_html: No %{link}, crie sua conta e conecte cada banco. A autorização é feita no app do banco, pelo Open Finance.
+        copy_credentials_html: Em <strong>Aplicações</strong>, use a aplicação que já vem criada (Pluggy Demo App) ou crie uma em <strong>Novo</strong>. Copie o <strong>Client ID</strong> da linha dela. O <strong>Client Secret</strong> só é mostrado quando é gerado; se você não o guardou, abra a aplicação pela engrenagem e clique em <strong>Gerar novo secret</strong>.
+        copy_item_id_html: Em <strong>Itens Conectados</strong>, cada banco é um item chamado MeuPluggy. Clique em um item; a aba <strong>Contas</strong> mostra de qual banco ele é, e o <strong>Item ID</strong> fica acima do nome, com um botão de copiar.
+        dashboard: Dashboard da Pluggy
+        eyebrow: Grátis para uso pessoal, com o Meu Pluggy
+        help_text: Guia de configuração da Pluggy
+        intro_html: A Pluggy tem dois sites. No %{meu_pluggy} você conecta os seus bancos; no %{dashboard} você pega as credenciais que o Sure usa para ler esses bancos. Use a mesma conta (o mesmo e-mail) nos dois. Cada pessoa da família faz isso com a própria conta.
+        limits: O uso pessoal é gratuito, para até 5 bancos da mesma pessoa. A Pluggy atualiza os dados do Meu Pluggy uma vez por dia. A autorização do MeuPluggy na aplicação vale um ano, e o Client Secret também vence (a data aparece na aplicação). Ignore os avisos de trial, de upgrade e de acesso à produção no Dashboard; o uso pessoal não precisa deles.
+        sign_in_dashboard_html: Entre no %{link} com a mesma conta do Meu Pluggy.
+      item_id_help: Um Item ID por banco, em Aplicações → Demo → Itens Conectados, no Dashboard da Pluggy.
+      item_id_label: Item ID
+      item_id_placeholder: Cole o Item ID da Demo da aplicação
+      item_id_renewal_help: Ao autorizar o MeuPluggy de novo na Demo da aplicação (a autorização vale um ano), o banco pode voltar com outro Item ID. Cole-o aqui.
+      keep_credential_placeholder: Deixe em branco para manter o valor atual
+      reconnect_button: Reconectar
+      reconnect_help: Entre de novo neste banco pelo Pluggy Connect quando o login falhar ou o consentimento expirar.
+      setup_accounts: Configurar contas
+      sync: Sincronizar
+      update_connection: Atualizar conexão
+      widget_button: Abrir Pluggy Connect
+      widget_error: Não foi possível abrir o Pluggy Connect
+      widget_help: Com um plano comercial da Pluggy, você pode conectar um banco pelo Pluggy Connect.
+    reserved_balance_name: "%{account} · reservado"
+    select_accounts:
+      accounts_selected: contas selecionadas
+      api_error: 'Erro da API: %{message}'
+      cancel: Cancelar
+      configure_name_in_pluggy: Não é possível importar - configure o nome da conta na Pluggy
+      description: Selecione as contas que você quer vincular à sua conta do %{product_name}.
+      link_accounts: Vincular contas selecionadas
+      no_accounts_found: Nenhuma conta encontrada. Verifique o Item ID da conexão nas Configurações do provedor.
+      no_api_token: Nenhuma conexão Pluggy com client ID, secret e Item ID. Adicione uma nas Configurações do provedor.
+      no_credentials_configured: Adicione primeiro uma conexão Pluggy nas Configurações do provedor.
+      no_name_placeholder: "(Sem nome)"
+      select_connection: Escolha uma conexão da Pluggy nas Configurações do provedor.
+      title: Selecionar contas da Pluggy
+      unexpected_error: Ocorreu um erro inesperado. Tente novamente mais tarde.
+    select_existing_account:
+      account_already_linked: Esta conta já está vinculada a um provedor
+      all_accounts_already_linked: Todas as contas da Pluggy já estão vinculadas
+      api_error: 'Erro da API: %{message}'
+      cancel: Cancelar
+      configure_name_in_pluggy: Não é possível importar - configure o nome da conta na Pluggy
+      description: Selecione uma conta da Pluggy para vincular a esta conta. As transações serão sincronizadas e desduplicadas automaticamente.
+      link_account: Vincular conta
+      no_account_specified: Nenhuma conta especificada
+      no_accounts_found: Nenhuma conta da Pluggy encontrada. Verifique o Item ID da conexão nas Configurações do provedor.
+      no_api_token: Nenhuma conexão Pluggy com client ID, secret e Item ID. Adicione uma nas Configurações do provedor.
+      no_credentials_configured: Adicione primeiro uma conexão Pluggy nas Configurações do provedor.
+      no_name_placeholder: "(Sem nome)"
+      select_connection: Escolha uma conexão da Pluggy nas Configurações do provedor.
+      title: Vincular %{account_name} à Pluggy
+      unexpected_error: Ocorreu um erro inesperado. Tente novamente mais tarde.
+    setup_accounts:
+      account_type_label: 'Tipo de conta:'
+      account_types:
+        credit_card: Cartão de crédito
+        depository: Conta corrente ou poupança
+        investment: Conta de investimento
+        loan: Empréstimo ou financiamento
+        other_asset: Outro ativo
+        skip: Ignorar esta conta
+      all_accounts_linked: Todas as suas contas da Pluggy já foram configuradas.
+      api_error: 'Erro da API: %{message}'
+      balance: Saldo
+      cancel: Cancelar
+      choose_account_type: 'Escolha o tipo de conta correto para cada conta da Pluggy:'
+      create_accounts: Criar contas
+      creating_accounts: Criando contas...
+      fetch_failed: Não foi possível buscar as contas
+      historical_data_range: 'Intervalo de dados históricos:'
+      no_accounts_to_setup: Nenhuma conta para configurar
+      no_api_token: Nenhuma conexão Pluggy com client ID, secret e Item ID. Adicione uma nas Configurações do provedor.
+      subtitle: Escolha os tipos de conta corretos para suas contas importadas
+      subtype_labels:
+        credit_card: ''
+        depository: 'Subtipo de conta:'
+        investment: 'Tipo de investimento:'
+        loan: 'Tipo de empréstimo:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Os cartões de crédito serão configurados automaticamente como contas de cartão de crédito.
+        other_asset: Não são necessárias opções adicionais para Outros ativos.
+      subtypes:
+        depository:
+          cd: Certificado de depósito
+          checking: Conta corrente
+          hsa: Conta poupança de saúde
+          money_market: Conta do mercado monetário
+          savings: Conta poupança
+        investment:
+          401k: 401(k)
+          403b: 403(b)
+          529_plan: Plano 529
+          angel: Investimento-anjo
+          brokerage: Conta de corretagem
+          hsa: Conta poupança de saúde
+          ira: IRA tradicional
+          mutual_fund: Fundo de investimento
+          pension: Pensão
+          retirement: Aposentadoria
+          roth_401k: Roth 401(k)
+          roth_ira: Roth IRA
+          tsp: Thrift Savings Plan
+        loan:
+          auto: Financiamento de veículo
+          mortgage: Financiamento imobiliário
+          other: Outro empréstimo
+          student: Empréstimo estudantil
+      sync_start_date_help: Selecione até que ponto no passado você quer sincronizar o histórico de transações. Há no máximo 3 anos de histórico disponíveis.
+      sync_start_date_label: 'Começar a sincronizar transações a partir de:'
+      title: Configure suas contas da Pluggy
+    setup_required:
+      description: Antes de vincular contas da Pluggy, adicione uma conexão Pluggy com client ID, secret e Item ID.
+      heading: Nenhuma conexão Pluggy
+      settings_link: Ir para Configurações do provedor
+      setup_steps: 'Etapas de configuração:'
+      steps:
+        enter_token: Adicione uma conexão com client ID, secret e Item ID
+        find_section_html: Encontre a seção <strong>Pluggy</strong>
+        open_settings_html: Acesse <strong>Configurações > Provedores</strong>
+        return_to_link: Volte aqui para vincular suas contas
+      title: Configuração da Pluggy necessária
+    subtype_select:
+      placeholder:
+        subtype: Selecione o subtipo
+        type: Selecione o tipo
+    sync:
+      success: Sincronização iniciada
+    sync_status:
+      all_synced:
+        one: "%{count} conta sincronizada"
+        other: "%{count} contas sincronizadas"
+      no_accounts: Nenhuma conta encontrada
+      partial_setup: "%{synced} sincronizadas, %{pending} precisam de configuração"
+      synced:
+        one: "%{count} conta sincronizada"
+        other: "%{count} contas sincronizadas"
+      synced_with_setup: "%{linked} sincronizadas, %{unlinked} precisam de configuração"
+    syncer:
+      account_processing_failed:
+        one: "%{count} conta da Pluggy falhou durante o processamento."
+        other: "%{count} contas da Pluggy falharam durante o processamento."
+      account_sync_failed:
+        one: Não foi possível agendar a sincronização de %{count} conta da Pluggy.
+        other: Não foi possível agendar a sincronização de %{count} contas da Pluggy.
+      accounts_failed:
+        one: Não foi possível importar %{count} conta da Pluggy.
+        other: Não foi possível importar %{count} contas da Pluggy.
+      accounts_need_setup:
+        one: "%{count} conta precisa de configuração..."
+        other: "%{count} contas precisam de configuração..."
+      calculating_balances: Calculando saldos...
+      checking_account_configuration: Verificando a configuração da conta...
+      client_secret_expired: "O secret da Pluggy venceu: gere um novo no painel da Pluggy"
+      credentials_invalid: A Pluggy não aceitou o client ID e o secret
+      failed: A sincronização falhou. Tente novamente ou entre em contato com o suporte.
+      import_failed: A importação da Pluggy falhou.
+      import_failed_with_error: "A importação da Pluggy falhou: %{error}"
+      importing_accounts: Importando contas da Pluggy...
+      processing_transactions: Processando transações...
+      transactions_failed:
+        one: "%{count} conta da Pluggy teve falhas na importação de transações."
+        other: "%{count} contas da Pluggy tiveram falhas na importação de transações."
+    transaction_default_name: Transação
+    update:
+      failed: Não foi possível atualizar a conexão Pluggy.
+      success: Conexão da Pluggy atualizada

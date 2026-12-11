@@ -73,6 +73,29 @@ class ProviderItem::CardComponent < ApplicationComponent
     end
   end
 
+  # The title and help text for a connection only the user can fix, such as a
+  # bank login that failed or a consent that expired. A provider opts in by
+  # naming the state in its `requires_update` key (and, optionally,
+  # `requires_update_description`); without it the card shows the last sync as
+  # before. Otherwise, an item's `connection_warning` ({ code:, date:, count: })
+  # shows its `warnings.<code>.title` and `.description`. Nil when the
+  # connection needs nothing.
+  def attention
+    if item.try(:requires_update?)
+      title = card_t("requires_update", default: nil)
+      return { title: title, description: card_t("requires_update_description", default: nil) } if title
+    end
+
+    warning = item.try(:connection_warning)
+    return unless warning
+
+    options = warning.except(:code).transform_values { |value| value.is_a?(Date) ? helpers.l(value, format: :long) : value }
+    {
+      title: card_t("warnings.#{warning[:code]}.title", **options),
+      description: card_t("warnings.#{warning[:code]}.description", **options, default: nil)
+    }
+  end
+
   def item_path
     helpers.polymorphic_path(item)
   end

@@ -1,0 +1,336 @@
+en:
+  pluggy_items:
+    account_types:
+      bank: Bank
+      credit: Credit card
+      investment: Investments
+    api_error:
+      common_issues: 'Common issues:'
+      expired_credentials: Authorize MeuPluggy again in your application's Demo in the Pluggy Dashboard (or renew the bank's consent in Meu Pluggy), then paste the bank's Item ID if it changed.
+      expired_credentials_label: 'Expired consent:'
+      heading: Unable to connect to Pluggy
+      invalid_token: Check the client ID and secret in Provider Settings.
+      invalid_token_label: 'Invalid credentials:'
+      network: Check your internet connection.
+      network_label: 'Network issue:'
+      permissions: Make sure your Pluggy application lists the MeuPluggy connector.
+      permissions_label: 'Connector not enabled:'
+      service: Pluggy API may be temporarily unavailable.
+      service_label: 'Service down:'
+      settings_link: Check Provider Settings
+      title: Pluggy Connection Error
+    api_errors:
+      access_forbidden: "Pluggy refused access to this connection."
+      bad_request: "Pluggy could not understand the request."
+      client_secret_expired: "Pluggy's client secret has expired. Generate a new one in the Pluggy dashboard and enter it here."
+      fetch_failed: "Pluggy could not answer (error %{status}). Try again later."
+      not_found: "Pluggy could not find this connection or account."
+      rate_limited: "Pluggy is receiving too many requests. Try again in a minute."
+      unauthorized: "Pluggy did not accept the client ID and secret."
+    complete_account_setup:
+      all_skipped: All accounts were skipped. No accounts were created.
+      creation_failed: 'Failed to create accounts: %{error}'
+      creation_failed_count: Failed to create %{count} account(s).
+      no_accounts: No accounts to set up.
+      partial_skipped: Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped.
+      partial_success: Successfully created %{created_count} account(s), but %{failed_count} account(s) failed.
+      success: Successfully created %{count} account(s).
+      transactions_incomplete: "%{failed} of %{total} transactions could not be imported; the next sync tries them again."
+      unexpected_error: An unexpected error occurred.
+    connect_in_settings:
+      description: Each bank is its own Pluggy connection. Connect new banks, and set up the accounts of banks you already connected, in Bank sync.
+      heading: Pluggy banks are connected in Bank sync
+      link: Open Pluggy in Bank sync
+      steps:
+        connect_bank: Add the bank's Item ID as a new connection, or open Pluggy Connect
+        open_panel_html: Open the <strong>Pluggy</strong> panel in <strong>Settings > Bank sync</strong>
+        set_up_accounts_html: Use <strong>Set up accounts</strong> on the bank to choose which of its accounts to add
+      steps_title: 'In the Pluggy panel:'
+      title: Link with Pluggy
+    connect_token:
+      credentials_required: Enter the client ID and secret, or choose a connection to copy them from.
+      failed: Pluggy did not accept these credentials. Check the client ID and secret.
+    create:
+      success: Pluggy connection created successfully
+    default_connection_name: Pluggy connection
+    destroy:
+      pluggy_unreachable: "Pluggy could not be reached to remove this connection's bank login. Nothing was changed: try again in a few minutes."
+      success: Pluggy connection removed
+    errors:
+      client_secret_expired: Pluggy's client secret has expired. Generate a new one in the Pluggy dashboard and enter it here.
+      credentials_required: Enter the client ID and secret, or choose a connection to copy them from.
+      invalid_credentials: Pluggy did not accept the client ID and secret.
+      investments_incomplete:
+        one: "%{count} investment position could not be imported; the next sync tries it again."
+        other: "%{count} investment positions could not be imported; the next sync tries them again."
+      investments_unconvertible: "An investment position could not be converted to %{currency}, so the balance was not updated; the next sync tries again."
+      item_already_connected: This Item ID is already connected.
+      item_changed_during_sync: The Item ID changed while this connection was syncing. Sync it again to read the new item.
+      item_id_required: Enter the Item ID, or open Pluggy Connect.
+      item_not_found: Pluggy has no item with this ID for these credentials. Check the Item ID, and that it is in the Demo of the application this client ID belongs to.
+      item_not_owned: This Item ID belongs to another Pluggy application.
+      item_syncing: "This connection is syncing. Wait for it to finish, then change the Item ID."
+      pluggy_unreachable: Could not reach Pluggy. Please try again.
+      provider_not_configured: This Pluggy connection has no client ID and secret.
+      unexpected_error: An unexpected error occurred. Please try again later.
+    index:
+      title: Pluggy Connections
+    institution_summary:
+      count:
+        one: "%{count} institution"
+        other: "%{count} institutions"
+      none: No institutions connected
+    link_accounts:
+      all_already_linked:
+        one: The selected account (%{names}) is already linked
+        other: 'All %{count} selected accounts are already linked: %{names}'
+      api_error: 'API error: %{message}'
+      invalid_account_names:
+        one: Cannot link account with blank name
+        other: Cannot link %{count} accounts with blank names
+      invalid_account_type: Unsupported Pluggy account type
+      link_failed: Failed to link accounts
+      no_accounts_selected: Please select at least one account
+      no_api_token: No Pluggy connection with a client ID, secret and Item ID. Add one in Provider Settings.
+      partial_invalid: Successfully linked %{created_count} account(s), %{already_linked_count} account(s) were already linked, %{invalid_count} account(s) had invalid names
+      partial_success: 'Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}'
+      select_connection: Choose a Pluggy connection before linking accounts.
+      success:
+        one: Successfully linked %{count} account
+        other: Successfully linked %{count} accounts
+    link_existing_account:
+      account_already_linked: This account is already linked to a provider
+      api_error: 'API error: %{message}'
+      invalid_account_name: Cannot link account with blank name
+      missing_parameters: Missing required parameters
+      no_account_specified: No account specified
+      no_api_token: No Pluggy connection with a client ID, secret and Item ID. Add one in Provider Settings.
+      provider_account_already_linked: This Pluggy account is already linked to another account
+      provider_account_not_found: Pluggy account not found
+      select_connection: Choose a Pluggy connection before linking accounts.
+      success: Successfully linked %{account_name} with Pluggy
+    loading:
+      loading_message: Loading Pluggy accounts...
+      loading_title: Loading
+    pluggy_item:
+      accounts_need_setup: Accounts need setup
+      delete: Delete connection
+      deletion_in_progress: deletion in progress...
+      error: Error
+      no_accounts_description: This connection has no linked accounts yet.
+      no_accounts_title: No accounts
+      requires_update: Needs attention
+      requires_update_description: "Pluggy can no longer update this bank: its login failed, its consent expired, or Pluggy no longer accepts the connection's client ID and secret. Reconnect it in Settings → Bank sync → Pluggy, or for Meu Pluggy authorize MeuPluggy again in the application's Demo in the Pluggy Dashboard, or renew the bank's consent at meu.pluggy.ai, and paste the Item ID if it changed; if the credentials changed, enter the new ones in the connection's settings. Then sync again."
+      setup_action: Set Up New Accounts
+      setup_description: "%{linked} of %{total} accounts linked. Choose account types for your newly imported Pluggy accounts."
+      setup_needed: New accounts ready to set up
+      status: Synced %{timestamp} ago
+      status_never: Never synced
+      status_with_summary: Last synced %{timestamp} ago - %{summary}
+      syncing: Syncing...
+      total: Total
+      unlinked: Unlinked
+      warnings:
+        consent_expiring:
+          description: "Pluggy can read this bank until %{date}; after that it returns no data. Before then, renew the bank's consent at meu.pluggy.ai (Meu Pluggy) or reconnect it in Settings → Bank sync → Pluggy."
+          title: Bank consent ends on %{date}
+        upstream_stale:
+          description: "Pluggy has not read new data from this bank for %{count} days, so Sure keeps showing what it read last, and Sure cannot make it update. Update the bank at meu.pluggy.ai (Meu Pluggy) or reconnect it in Settings → Bank sync → Pluggy."
+          title:
+            one: Bank not updated for %{count} day
+            other: Bank not updated for %{count} days
+    provider_connection:
+      default_description: Connect to your Pluggy account
+      default_name: Pluggy
+      description: Connect using %{name}
+      name: Pluggy - %{name}
+    provider_panel:
+      add_connection: Add Pluggy connection
+      client_id_label: Client ID
+      client_id_placeholder: Your Pluggy application's client ID
+      client_secret_label: Client secret
+      client_secret_placeholder: Your Pluggy application's client secret
+      connection_name_label: Connection name
+      connection_name_placeholder: Nubank
+      credentials_from_help: Each bank is its own connection. One person's banks come from the same Pluggy application and share its client ID and secret. For another person's banks, enter the client ID and secret of their application.
+      credentials_from_label: Credentials
+      credentials_from_new: Enter a client ID and secret
+      credentials_from_option: Same as %{name}
+      default_connection_name: Pluggy connection
+      disconnect: Disconnect
+      disconnect_confirm: Disconnect %{name}?
+      disconnect_label: Disconnect %{name}
+      encryption_warning:
+        message: Configure Active Record encryption keys before adding Pluggy credentials in production. Without them, Sure stores the client ID and secret in plaintext.
+        title: Database encryption is not configured
+      instructions:
+        add_connection: Below, add one connection per bank, with its Client ID, Client Secret and Item ID.
+        authorize_meu_pluggy_html: Click ▷ on the application's row to open its <strong>Demo</strong>, then <strong>Conectar Conta</strong> (Connect account). Choose <strong>MeuPluggy</strong>, not your bank and not the Sandbox, and sign in with your Meu Pluggy account. If Pluggy asks for your CPF and an approval in the bank's app, you picked the bank itself; go back and choose MeuPluggy. If MeuPluggy is not listed, turn it on in <strong>Customização → Conectores</strong> (Conectores Diretos tab, Pessoal group).
+        connect_banks_html: In %{link}, create your account and connect each bank. You authorize it in the bank's app, through Open Finance.
+        copy_credentials_html: In <strong>Aplicações</strong> (Applications), use the application that comes ready (Pluggy Demo App) or create one with <strong>Novo</strong>. Copy the <strong>Client ID</strong> from its row. The <strong>Client Secret</strong> is shown only when it is generated; if you didn't keep it, open the application with its gear icon and click <strong>Gerar novo secret</strong>.
+        copy_item_id_html: Under <strong>Itens Conectados</strong> (Connected items), each bank is an item named MeuPluggy. Click one; its <strong>Contas</strong> (Accounts) tab shows which bank it is, and the <strong>Item ID</strong> is above its name, with a copy button.
+        dashboard: Pluggy Dashboard
+        eyebrow: Free for personal use, with Meu Pluggy
+        help_text: Pluggy setup guide
+        intro_html: Pluggy has two sites. In %{meu_pluggy} you connect your banks; in the %{dashboard} you get the credentials Sure uses to read them. Use the same account (the same email) on both. Each person in the household does this with their own account.
+        limits: Personal use is free, for up to 5 banks of the same person. Pluggy updates Meu Pluggy data once a day. MeuPluggy's authorization in the application lasts a year, and the Client Secret expires too (the application shows when). Ignore the Dashboard's trial, upgrade and production access notices; personal use needs none of them.
+        sign_in_dashboard_html: Sign in to the %{link} with your Meu Pluggy account.
+      item_id_help: One Item ID per bank, under Aplicações → Demo → Itens Conectados in the Pluggy Dashboard.
+      item_id_label: Item ID
+      item_id_placeholder: Paste the Item ID from the application's Demo
+      item_id_renewal_help: When you authorize MeuPluggy again in the application's Demo (the authorization lasts a year), the bank may come back under a new Item ID. Paste it here.
+      keep_credential_placeholder: Leave blank to keep the current value
+      reconnect_button: Reconnect
+      reconnect_help: Log in to this bank again through Pluggy Connect when its login fails or its consent expires.
+      setup_accounts: Set up accounts
+      sync: Sync
+      update_connection: Update connection
+      widget_button: Open Pluggy Connect
+      widget_error: Pluggy Connect could not be opened
+      widget_help: With a commercial Pluggy plan, you can connect a bank through Pluggy Connect instead.
+    reserved_balance_name: "%{account} · reserved"
+    select_accounts:
+      accounts_selected: accounts selected
+      api_error: 'API error: %{message}'
+      cancel: Cancel
+      configure_name_in_pluggy: Cannot import - please configure account name in Pluggy
+      description: Select the accounts you want to link to your %{product_name} account.
+      link_accounts: Link selected accounts
+      no_accounts_found: No accounts found. Check the connection's Item ID in Provider Settings.
+      no_api_token: No Pluggy connection with a client ID, secret and Item ID. Add one in Provider Settings.
+      no_credentials_configured: Add a Pluggy connection in Provider Settings first.
+      no_name_placeholder: "(No name)"
+      select_connection: Choose a Pluggy connection in Provider Settings.
+      title: Select Pluggy Accounts
+      unexpected_error: An unexpected error occurred. Please try again later.
+    select_existing_account:
+      account_already_linked: This account is already linked to a provider
+      all_accounts_already_linked: All Pluggy accounts are already linked
+      api_error: 'API error: %{message}'
+      cancel: Cancel
+      configure_name_in_pluggy: Cannot import - please configure account name in Pluggy
+      description: Select a Pluggy account to link with this account. Transactions will be synced and deduplicated automatically.
+      link_account: Link account
+      no_account_specified: No account specified
+      no_accounts_found: No Pluggy accounts found. Check the connection's Item ID in Provider Settings.
+      no_api_token: No Pluggy connection with a client ID, secret and Item ID. Add one in Provider Settings.
+      no_credentials_configured: Add a Pluggy connection in Provider Settings first.
+      no_name_placeholder: "(No name)"
+      select_connection: Choose a Pluggy connection in Provider Settings.
+      title: Link %{account_name} with Pluggy
+      unexpected_error: An unexpected error occurred. Please try again later.
+    setup_accounts:
+      account_type_label: 'Account Type:'
+      account_types:
+        credit_card: Credit Card
+        depository: Checking or Savings Account
+        investment: Investment Account
+        loan: Loan or Mortgage
+        other_asset: Other Asset
+        skip: Skip this account
+      all_accounts_linked: All your Pluggy accounts have already been set up.
+      api_error: 'API error: %{message}'
+      balance: Balance
+      cancel: Cancel
+      choose_account_type: 'Choose the correct account type for each Pluggy account:'
+      create_accounts: Create Accounts
+      creating_accounts: Creating Accounts...
+      fetch_failed: Failed to Fetch Accounts
+      historical_data_range: 'Historical Data Range:'
+      no_accounts_to_setup: No Accounts to Set Up
+      no_api_token: No Pluggy connection with a client ID, secret and Item ID. Add one in Provider Settings.
+      subtitle: Choose the correct account types for your imported accounts
+      subtype_labels:
+        credit_card: ''
+        depository: 'Account Subtype:'
+        investment: 'Investment Type:'
+        loan: 'Loan Type:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Credit cards will be automatically set up as credit card accounts.
+        other_asset: No additional options needed for Other Assets.
+      subtypes:
+        depository:
+          cd: Certificate of Deposit
+          checking: Checking
+          hsa: Health Savings Account
+          money_market: Money Market
+          savings: Savings
+        investment:
+          401k: 401(k)
+          403b: 403(b)
+          529_plan: 529 Plan
+          angel: Angel
+          brokerage: Brokerage
+          hsa: Health Savings Account
+          ira: Traditional IRA
+          mutual_fund: Mutual Fund
+          pension: Pension
+          retirement: Retirement
+          roth_401k: Roth 401(k)
+          roth_ira: Roth IRA
+          tsp: Thrift Savings Plan
+        loan:
+          auto: Auto Loan
+          mortgage: Mortgage
+          other: Other Loan
+          student: Student Loan
+      sync_start_date_help: Select how far back you want to sync transaction history. Maximum 3 years of history available.
+      sync_start_date_label: 'Start syncing transactions from:'
+      title: Set Up Your Pluggy Accounts
+    setup_required:
+      description: Before you can link Pluggy accounts, add a Pluggy connection with its client ID, secret and Item ID.
+      heading: No Pluggy connection
+      settings_link: Go to Provider Settings
+      setup_steps: 'Setup steps:'
+      steps:
+        enter_token: Add a connection with your client ID, secret and Item ID
+        find_section_html: Find the <strong>Pluggy</strong> section
+        open_settings_html: Go to <strong>Settings > Providers</strong>
+        return_to_link: Return here to link your accounts
+      title: Pluggy Setup Required
+    subtype_select:
+      placeholder:
+        subtype: Select subtype
+        type: Select type
+    sync:
+      success: Sync started
+    sync_status:
+      all_synced:
+        one: "%{count} account synced"
+        other: "%{count} accounts synced"
+      no_accounts: No accounts found
+      partial_setup: "%{synced} synced, %{pending} need setup"
+      synced:
+        one: "%{count} account synced"
+        other: "%{count} accounts synced"
+      synced_with_setup: "%{linked} synced, %{unlinked} need setup"
+    syncer:
+      account_processing_failed:
+        one: "%{count} Pluggy account failed while processing."
+        other: "%{count} Pluggy accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Pluggy account sync could not be scheduled."
+        other: "%{count} Pluggy account syncs could not be scheduled."
+      accounts_failed:
+        one: "%{count} Pluggy account failed to import."
+        other: "%{count} Pluggy accounts failed to import."
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      calculating_balances: Calculating balances...
+      checking_account_configuration: Checking account configuration...
+      client_secret_expired: "Pluggy's client secret has expired: generate a new one in the Pluggy dashboard"
+      credentials_invalid: Pluggy did not accept the client ID and secret
+      failed: Sync failed. Please try again or contact support.
+      import_failed: Pluggy import failed.
+      import_failed_with_error: 'Pluggy import failed: %{error}'
+      importing_accounts: Importing accounts from Pluggy...
+      processing_transactions: Processing transactions...
+      transactions_failed:
+        one: "%{count} Pluggy account had transaction import failures."
+        other: "%{count} Pluggy accounts had transaction import failures."
+    transaction_default_name: Transaction
+    update:
+      failed: The Pluggy connection could not be updated.
+      success: Pluggy connection updated
