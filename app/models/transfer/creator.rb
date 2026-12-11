@@ -1,15 +1,19 @@
 class Transfer::Creator
   # Raised when the submitted idempotency key already belongs to an entry,
   # but that entry's transfer doesn't match the current request (different
-  # destination/amount/date) — i.e. a stale key from a cached form rather
-  # than a genuine double-submit. See #find_existing_transfer.
+  # destination/amount/date/tags) — i.e. a stale key from a cached form, or a
+  # key reused for a different API request, rather than a genuine
+  # double-submit. See #find_existing_transfer.
   StaleIdempotencyKeyError = Class.new(StandardError)
 
+  # date may be nil: a new transfer is then made today, and a retry of a keyed
+  # request matches the transfer made on whichever day the first one was.
   def initialize(family:, source_account_id:, destination_account_id:, date:, amount:, exchange_rate: nil, source_fee_amount: nil, destination_fee_amount: nil, tag_ids: nil, idempotency_key: nil)
     @family = family
     @source_account = family.accounts.find(source_account_id) # early throw if not found
     @destination_account = family.accounts.find(destination_account_id) # early throw if not found
-    @date = date
+    @requested_date = date
+    @date = date || Date.current
     @amount = amount.to_d
     @source_fee_amount = source_fee_amount.to_d
     @destination_fee_amount = destination_fee_amount.to_d
@@ -34,9 +38,17 @@ class Transfer::Creator
     # dialog after a slow response) and the first request already committed
     # by the time this one runs. Return the existing transfer instead of
     # creating a second, identical one.
-    if idempotency_key && (existing_transfer = find_existing_transfer)
-      return existing_transfer
+    # A key already taken by a different request is refused here, before the
+    # inflow is built: converting its amount can fail on a missing rate and
+    # would hide the conflict behind that error.
+    if idempotency_key && (keyed_entry = keyed_source_entry)
+      existing_transfer = matching_transfer(keyed_entry)
+      raise StaleIdempotencyKeyError unless existing_transfer
+
+      return replayed(existing_transfer)
     end
+
+    fees_category if source_fee_amount > 0 || destination_fee_amount > 0
 
     transfer = Transfer.new(
       inflow_transaction: inflow_transaction,
@@ -63,12 +75,13 @@ class Transfer::Creator
       apply_tags!(transfer) if tag_ids.any?
     end
 
-    transfer.sync_account_later
-
     # After commit, including a caller's own transaction, so a reconcile
     # error can never roll back the transfer. Only the inflow can resolve a
-    # transfer pledge.
+    # transfer pledge. Queued before the sync is scheduled, so an error
+    # scheduling the sync cannot skip it once the transfer is saved.
     GoalPledge::Reconciler.run_after_commit(transfer.inflow_transaction.entry)
+
+    transfer.sync_account_later
 
     transfer
   rescue ActiveRecord::RecordNotUnique
@@ -89,11 +102,11 @@ class Transfer::Creator
     existing_transfer = idempotency_key && find_existing_transfer
     raise StaleIdempotencyKeyError unless existing_transfer
 
-    existing_transfer
+    replayed(existing_transfer)
   end
 
   private
-    attr_reader :family, :source_account, :destination_account, :date, :amount, :exchange_rate, :source_fee_amount, :destination_fee_amount, :tag_ids, :idempotency_key
+    attr_reader :family, :source_account, :destination_account, :date, :requested_date, :amount, :exchange_rate, :source_fee_amount, :destination_fee_amount, :tag_ids, :idempotency_key
 
     # Scoped to source_account + idempotency_key so it only ever finds a
     # transfer this same key could plausibly refer to, but the key alone
@@ -103,11 +116,17 @@ class Transfer::Creator
     # keeps a genuinely different transfer from being silently discarded
     # in favor of returning the old one.
     def find_existing_transfer
-      transfer = source_account.entries.find_by(idempotency_key: idempotency_key)&.entryable&.transfer
-      return nil unless transfer
-      return nil unless matches_request?(transfer)
+      keyed_entry = keyed_source_entry
+      matching_transfer(keyed_entry) if keyed_entry
+    end
 
-      transfer
+    def keyed_source_entry
+      source_account.entries.find_by(idempotency_key: idempotency_key)
+    end
+
+    def matching_transfer(keyed_entry)
+      transfer = keyed_entry.entryable.try(:transfer)
+      transfer if transfer && matches_request?(transfer)
     end
 
     # Compares against every persisted effect of #create, not just accounts
@@ -115,27 +134,53 @@ class Transfer::Creator
     # exchange_rate or fee would otherwise be reported as "success" while
     # silently keeping the old inflow amount and fee entries.
     #
-    # inflow_converted_amount re-applies the current request's exchange_rate
-    # (or re-fetches the rate for the same date, which is cached/stable) to
+    # inflow_converted_amount re-applies the request's exchange_rate to
     # compare against what's actually persisted, rather than trying to
     # recover the original request's exchange_rate from stored state (it
     # isn't persisted anywhere - only its effect on the inflow amount is).
-    # A rate that's no longer available on retry means this isn't a
-    # same-request retry either, so treat that as a mismatch too and let the
-    # normal create path surface the real Money::ConversionError.
+    # Between two currencies, a request that names no rate asked for whatever
+    # rate the lookup gave at the time, which is not stored either, and the
+    # rates can change before a retry (a later import adds the exact day), so
+    # the inflow is not compared then. That also lets such a retry replay a
+    # transfer made with an explicit rate: omitted means "as it was", the same
+    # as an omitted date. Accounts, date, outflow amount, fees and tags still
+    # have to match.
     def matches_request?(transfer)
       outflow_entry = transfer.outflow_transaction.entry
       inflow_entry = transfer.inflow_transaction.entry
+      matching_date = requested_date || outflow_entry.date
 
       outflow_entry.account_id == source_account.id &&
         inflow_entry.account_id == destination_account.id &&
-        outflow_entry.date == date &&
+        outflow_entry.date == matching_date &&
         outflow_entry.amount == amount &&
-        inflow_entry.amount == inflow_converted_amount * -1 &&
+        # The stored amount is rounded to numeric(19, 4); the converted amount is not.
+        (rate_looked_up? || inflow_entry.amount == inflow_converted_amount(matching_date).round(4) * -1) &&
         transfer.derived_source_fee_amount == source_fee_amount &&
-        transfer.derived_destination_fee_amount == destination_fee_amount
-    rescue Money::ConversionError
-      false
+        transfer.derived_destination_fee_amount == destination_fee_amount &&
+        # Rules and the user can add tags after the transfer is made, so a
+        # retry only needs the tags it asked for to still be there.
+        (requested_tag_ids - transfer.outflow_transaction.tag_ids).empty?
+    end
+
+    # The first request may have saved the transfer and then failed to schedule
+    # the sync (a queue outage), so a retry schedules it again. Jobs are
+    # enqueued after commit, so that failure can leave a pending Sync row with
+    # no job behind it, and sync_later joins a waiting sync without enqueuing
+    # one. A job is queued again for each sync of the two accounts that has
+    # never been attempted and was already waiting; one that has a job skips
+    # the duplicate (Sync#perform only starts a pending sync).
+    def replayed(transfer)
+      waiting = [ transfer.from_account, transfer.to_account ].compact.uniq.flat_map do |account|
+        account.syncs.where(status: "pending", last_attempted_at: nil, cancel_requested_at: nil).to_a
+      end
+      transfer.sync_account_later
+      waiting.each { |sync| SyncJob.perform_later(sync) }
+      transfer
+    end
+
+    def rate_looked_up?
+      exchange_rate.nil? && source_account.currency != destination_account.currency
     end
 
     # Every leg gets a role-specific suffix except the outflow (find_existing_transfer
@@ -144,19 +189,29 @@ class Transfer::Creator
     # account as both source and destination - without distinct suffixes,
     # the inflow (and a fee leg sharing its primary leg's account) would
     # collide with another leg under that same account instead of with a
-    # genuine duplicate submission. Deliberately its own column, not
+    # genuine duplicate submission. A key belongs to its source account, so
+    # the legs written on the destination also carry the source's id: two
+    # sources paying the same destination under one key are separate transfers. Deliberately its own column, not
     # external_id/source - see
     # db/migrate/20260902180400_add_idempotency_key_to_entries.rb for why
     # reusing those provider-linkage fields here would be wrong.
     def entry_idempotency_attrs(leg: :outflow)
       return {} unless idempotency_key
 
-      key = leg == :outflow ? idempotency_key : "#{idempotency_key}-#{leg}"
+      key = case leg
+      when :outflow then idempotency_key
+      when :inflow, :destination_fee then "#{idempotency_key}-#{leg}-#{source_account.id}"
+      else "#{idempotency_key}-#{leg}"
+      end
       { idempotency_key: key }
     end
 
+    def requested_tag_ids
+      @requested_tag_ids ||= tag_ids.empty? ? [] : family.tags.where(id: tag_ids).pluck(:id)
+    end
+
     def apply_tags!(transfer)
-      resolved_ids = family.tags.where(id: tag_ids).pluck(:id)
+      resolved_ids = requested_tag_ids
       return if resolved_ids.empty?
 
       [ transfer.outflow_transaction, transfer.inflow_transaction ].each do |transaction|
@@ -189,7 +244,7 @@ class Transfer::Creator
     def inflow_transaction
       name = "#{name_prefix} from #{source_account.name}"
 
-      net_inflow = inflow_converted_amount
+      net_inflow = inflow_converted_amount(date)
 
       Transaction.new(
         kind: "funds_movement",
@@ -205,7 +260,7 @@ class Transfer::Creator
     end
 
     def build_source_fee_transaction
-      fee_category = find_or_create_fees_category(source_account.family)
+      fee_category = fees_category
       Transaction.new(
         kind: "standard",
         category: fee_category,
@@ -220,7 +275,7 @@ class Transfer::Creator
     end
 
     def build_destination_fee_transaction
-      fee_category = find_or_create_fees_category(destination_account.family)
+      fee_category = fees_category
       Transaction.new(
         kind: "standard",
         category: fee_category,
@@ -234,15 +289,25 @@ class Transfer::Creator
       )
     end
 
-    def find_or_create_fees_category(family)
-      family.categories.find_or_create_by!(name: I18n.t("models.category.defaults.fees"))
+    # Looked up before the transfer is saved, in its own savepoint: two first
+    # fee transfers can race to create the category, and the loser reads the
+    # winner's row instead of failing the transfer.
+    def fees_category
+      @fees_category ||= begin
+        name = I18n.t("models.category.defaults.fees")
+        begin
+          Category.transaction(requires_new: true) { family.categories.find_or_create_by!(name: name) }
+        rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
+          family.categories.find_by!(name: name)
+        end
+      end
     end
 
-    def inflow_converted_amount
+    def inflow_converted_amount(on)
       Money.new(amount.abs, source_account.currency)
            .exchange_to(
              destination_account.currency,
-             date: date,
+             date: on,
              custom_rate: exchange_rate
            ).amount
     end
