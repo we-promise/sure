@@ -299,6 +299,10 @@ class SyncService with ChangeNotifier {
         success: false,
         error: _syncError,
       );
+    } finally {
+      if (!_sessionGuard.isCurrent(session)) {
+        _isSyncing = false;
+      }
     }
   }
 
@@ -653,6 +657,10 @@ class SyncService with ChangeNotifier {
         success: false,
         error: _syncError,
       );
+    } finally {
+      if (!_sessionGuard.isCurrent(session)) {
+        _isSyncing = false;
+      }
     }
   }
 
