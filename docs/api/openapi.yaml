@@ -631,13 +631,9 @@ components:
       type: object
       required:
       - message
-      - message_id
       properties:
         message:
           type: string
-        message_id:
-          type: string
-          format: uuid
     Account:
       type: object
       required:
@@ -6884,7 +6880,7 @@ paths:
       schema:
         type: string
     post:
-      summary: Retry the last assistant response
+      summary: Retry a failed assistant response
       tags:
       - Chat Messages
       security:
@@ -6903,7 +6899,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: no assistant message available
+          description: no failed reply to retry
           content:
             application/json:
               schema:

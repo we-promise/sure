@@ -13,35 +13,16 @@ class Api::V1::ChatsController < Api::V1::BaseController
 
   def show
     return unless @chat
-    @pagy, @messages = pagy(@chat.messages.ordered, limit: 50)
+    @pagy, @messages = pagy(@chat.messages.visible.displayed, limit: 50)
+    @tool_calls = @chat.tool_calls_by_answer(@messages)
   end
 
   def create
     @chat = current_resource_owner.chats.build(title: chat_params[:title])
 
     if @chat.save
-      if chat_params[:message].present?
-        @message = @chat.messages.build(
-          content: chat_params[:message],
-          type: "UserMessage",
-          ai_model: chat_params[:model].presence || Chat.default_model
-        )
-
-        if @message.save
-          # NOTE: Commenting out duplicate job enqueue to fix mobile app receiving duplicate AI responses
-          # UserMessage model already triggers AssistantResponseJob via after_create_commit callback
-          # in app/models/user_message.rb:10-12, so this manual enqueue causes the job to run twice,
-          # resulting in duplicate AI responses with different content and wasted tokens.
-          # See: https://github.com/dwvwdv/sure (mobile app integration issue)
-          # AssistantResponseJob.perform_later(@message)
-          render :show, status: :created
-        else
-          @chat.destroy
-          render json: { error: "Failed to create initial message", details: @message.errors.full_messages }, status: :unprocessable_entity
-        end
-      else
-        render :show, status: :created
-      end
+      @chat.ask_assistant_later(chat_params[:message]) if chat_params[:message].present?
+      render :show, status: :created
     else
       render json: { error: "Failed to create chat", details: @chat.errors.full_messages }, status: :unprocessable_entity
     end
@@ -75,6 +56,7 @@ class Api::V1::ChatsController < Api::V1::BaseController
       render json: { error: "Chat not found" }, status: :not_found
     end
 
+    # The route chooses the model, so `model` is accepted and ignored.
     def chat_params
       params.permit(:title, :message, :model)
     end

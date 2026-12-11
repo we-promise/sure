@@ -1,6 +1,8 @@
 ---
 nb:
   messages:
+    assistant:
+      reasoning: "Assistentens resonnement"
     create:
       chat_not_found: Denne chatten er ikke lenger tilgjengelig.
     chat_form:

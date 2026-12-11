@@ -21,7 +21,7 @@ zh-TW:
       start_new_chat: 開始新對話
       edit_chat_title: 編輯對話標題
       delete_chat: 刪除對話
-    error:
+    status:
       retry: 重試
     destroy:
       notice: 對話刪除成功
@@ -37,10 +37,3 @@ zh-TW:
       enable_button: 啟用 AI 對話
       disable_note: "隨時可以停用。開啟後，對話、帳單和文件搜尋將使用 AI，並將你的訊息、交易和文件未經匿名化傳送給此執行個體的 AI 供應商。"
       family_note: "身為家庭管理員，這也會為你的家庭開啟 AI 分類和商家辨識，它們會傳送交易名稱、備註、金額、商家名稱、每筆交易是收入還是支出，以及你的分類名稱。"
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: 助手的推理過程
-    tool_calls:
-      tool_calls: 工具呼叫
-      function: 函式：
-      arguments: 參數：

@@ -1,12 +1,5 @@
 ---
 tr:
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: Asistan gerekçesi
-    tool_calls:
-      arguments: 'Argümanlar:'
-      function: 'Fonksiyon:'
-      tool_calls: Araç Çağrıları
   chats:
     ai_consent:
       available_description: Yapay zeka sohbeti finansal sorularınızı yanıtlayabilir
@@ -42,7 +35,7 @@ tr:
     demo_banner_title: Demo Modu Aktif
     destroy:
       notice: Sohbet başarıyla silindi
-    error:
+    status:
       retry: Yeniden dene
     index:
       chats: Sohbetler

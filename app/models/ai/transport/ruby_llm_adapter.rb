@@ -1,7 +1,7 @@
 # What the RubyLLM transports share: one RubyLLM context per endpoint, errors mapped onto
-# Ai::Error, and the probe calls. Only RubyLLM's public API is used (context, chat, generate,
-# judge, embed, ocr, the with_* setters, Tool), so an upgrade can't break Sure through a
-# private method.
+# Ai::Error, the probe calls and chat turns. Only RubyLLM's public API is used (context, chat,
+# generate, the persisted chat, the with_* setters, Tool), so an upgrade can't break Sure through
+# a private method.
 module Ai::Transport::RubyLlmAdapter
   OPENROUTER_APP_NAME = "Sure".freeze
   OPENROUTER_APP_URL = "https://sure.am".freeze
@@ -23,6 +23,17 @@ module Ai::Transport::RubyLlmAdapter
     chat_completions: { function: { strict: true } },
     responses: { strict: true }
   }.freeze
+  # A chat that outgrows its model's context window leaves its oldest turns out of the request
+  # until the rest takes at most HISTORY_KEPT of what's left after the prompt and the answer, so
+  # the next turns keep the same prefix (and a server's prompt cache) for a while. Each tool
+  # result may take at most TOOL_RESULT_SHARE of a request.
+  HISTORY_KEPT = 0.5
+  TOOL_RESULT_SHARE = 0.7
+  CHAT_PROVIDERS = Concurrent::Map.new
+  # A queued message becomes the chat's message under its own id, so the id the API returned when
+  # it was queued still names it.
+  KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
+  CHAT_PROVIDER_LOCK = Mutex.new
 
   private
     def run_probe(model, check, timeout:)
@@ -106,6 +117,121 @@ module Ai::Transport::RubyLlmAdapter
         raise RubyLLM::CancelledError, "stopped while the answer streamed" if cancelled.call
       end
     end
+
+    # One chat turn on the persisted chat, through this endpoint's context and its own provider
+    # slug. The model is set before every turn: the route can change between turns, and
+    # `assume_model_exists` isn't stored. Instructions aren't stored either, so each turn sends the
+    # prompt as Sure renders it. RubyLLM runs the tools in threads, which inherit the job's lane
+    # and capsule. Once the turn has had its rounds of tools, the model is asked to answer without
+    # them, in the same run, so the history trimmed below stays trimmed. RubyLLM's own round limit,
+    # one higher, ends a turn whose gateway calls tools anyway. The final answer is asked for as the
+    # reply starts (before_message), which only a streamed reply announces, so an endpoint that
+    # doesn't stream gets RubyLLM's round limit alone.
+    def run_converse(request, &on_chunk)
+      return converse_in_memory(request) if request.prompt
+      chat = request.chat
+      chat.with_context(ruby_llm_context).with_model(request.model.name, provider: chat_provider, assume_model_exists: true)
+      chat.with_instructions(request.instructions, persist: false)
+      llm = chat.to_llm
+      llm.with_headers(Ai::Transport::Http.headers(endpoint).merge(request.headers))
+      llm.with_tools(nil).with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
+      if endpoint.streaming
+        llm.with_tool_options(concurrency: :threads, rounds: request.rounds + 1, choice: nil)
+        # Per request: a message that joins the turn starts its own count of rounds.
+        llm.before_message { llm.with_tool_options(choice: (:none if tool_rounds_this_turn(llm) >= request.rounds)) }
+      else
+        llm.with_tool_options(concurrency: :threads, rounds: request.rounds, choice: nil)
+      end
+      llm.around_join(&KEEP_QUEUED_ID)
+      turn = tracked_turn(llm)
+      # Set on every route, none included: a failover reuses the chat the failed route configured.
+      llm.with_max_output_tokens(request.model.max_output_tokens)
+      budget = request.history_tokens
+      if (window = chat_window(request.model))
+        llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
+        budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
+      end
+      drop_old_turns(llm, budget:) if budget
+
+      message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
+      Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
+    end
+
+    # The model's window, or RubyLLM's for a model it knows when none was set, so a long chat is
+    # still trimmed on a native endpoint.
+    def chat_window(model)
+      model.context_window || RubyLLM.models.find(model.name).context_window
+    rescue RubyLLM::ModelNotFoundError
+      nil
+    end
+
+    # The turn's last assistant message carries the tool calls of its round and any text.
+    def converse_in_memory(request)
+      llm = ruby_llm_chat(request.model).with_instructions(request.instructions)
+      llm.with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
+      llm.with_tool_options(rounds: request.rounds)
+      llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
+      turn = tracked_turn(llm)
+      mapping_errors { llm.ask(request.prompt) }
+      message = llm.messages.reverse.find { _1.role == :assistant }
+      Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
+    end
+
+    # The summed usage of the replies a turn writes and the tools they call, filled in as it runs.
+    def tracked_turn(llm)
+      turn = { usage: Ai::Tokens.new, tools: [] }
+      llm.after_message do |message|
+        next unless message.role == :assistant
+
+        turn[:usage] += Ai::Tokens.from_ruby_llm(message.tokens)
+        turn[:tools].concat(message.tool_calls.to_h.values.map(&:name))
+      end
+      turn
+    end
+
+    # The rounds of tool calls since the person last wrote, including those of a turn this one resumes.
+    def tool_rounds_this_turn(llm)
+      llm.messages.reverse.take_while { _1.role != :user }.count(&:tool_call?)
+    end
+
+    # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. The
+    # messages stay in the chat; the newest turn always goes.
+    def drop_old_turns(llm, budget:)
+      turns = llm.messages.reject { _1.role == :system }.slice_before { _1.role == :user }.to_a
+      chars = turns.map { |turn| Assistant::TokenEstimator.char_length(turn.map { [ _1.content.to_s, _1.tool_calls&.values&.map(&:arguments) ] }) }
+      left = chars.sum
+      return if Assistant::TokenEstimator.from_chars(left) <= budget
+
+      dropping = 0
+      while dropping < turns.size - 1 && Assistant::TokenEstimator.from_chars(left) > budget * HISTORY_KEPT
+        left -= chars[dropping]
+        dropping += 1
+      end
+      dropped = turns.first(dropping).flatten.to_set.compare_by_identity
+      llm.messages.reject! { dropped.include?(_1) }
+    end
+
+    # Each endpoint is its own RubyLLM provider for chat, so RubyLLM records which endpoint wrote
+    # each message and strips one endpoint's reasoning and signatures before another sees them,
+    # even for the same model id. Registered on first use; the protocols are declared again
+    # because a provider class doesn't inherit them.
+    def chat_provider
+      slug = :"sure_#{endpoint.name.parameterize(separator: "_")}"
+      # A class per slug: registering sets the class's slug, which names the `<slug>_protocol`
+      # setting it reads and the endpoint RubyLLM records on each message.
+      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols ]) do
+        base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
+        protocols = chat_protocols
+        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }
+      end
+      CHAT_PROVIDER_LOCK.synchronize do
+        RubyLLM::Provider.register(slug, provider) unless RubyLLM::Provider.providers[slug] == provider
+      end
+      slug
+    end
+
+    # The chat protocols of ruby_llm_provider, first the one RubyLLM picks by default.
+    def chat_protocols = raise(NotImplementedError, "#{self.class.name} doesn't chat")
 
     # Files inline, page images at high detail: `detail: "low"` shrinks a page to 512 pixels.
     def ruby_llm_attachments(attachments)
@@ -213,6 +339,7 @@ module Ai::Transport::RubyLlmAdapter
         when Ai::Gate::Interrupted then Ai::Error::Preempted   # a RubyLLM::CancelledError
         when RubyLLM::CancelledError then Ai::Error::Cancelled
         when RubyLLM::ModelNotFoundError then Ai::Error::ModelMissing   # not a RubyLLM::Error
+        when RubyLLM::ToolRoundLimitError then Ai::Error::InvalidOutput
         end
       klass ||= connection_error_class(error)
       return klass.new(error.message, status:) if klass

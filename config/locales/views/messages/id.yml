@@ -1,6 +1,8 @@
 ---
 id:
   messages:
+    assistant:
+      reasoning: "Penalaran asisten"
     create:
       chat_not_found: Obrolan ini sudah tidak tersedia.
     chat_form:

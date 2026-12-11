@@ -54,22 +54,22 @@ class LangfuseTracing
       @span_id = @span.context.hex_span_id
     end
 
-    def span(name:, input:)
-      child(name: name, input: input)
+    def span(name:, input:, start_time: nil)
+      child(name: name, input: input, start_time: start_time)
     end
 
     def generation(name:, input:, model:, start_time: nil)
       child(name: name, input: input, type: "generation", model: model, start_time: start_time)
     end
 
-    def end(output: nil, usage: nil, level: nil)
+    def end(output: nil, usage: nil, level: nil, end_time: nil)
       return unless @span.recording?
 
       @span.set_attribute("langfuse.observation.output", JSON.generate(output))
       @span.set_attribute("langfuse.observation.level", level) if level
       @span.status = OpenTelemetry::Trace::Status.error if level == "ERROR"
       @span.set_attribute("langfuse.observation.usage_details", JSON.generate(usage_details(usage))) if usage
-      @span.finish
+      @span.finish(end_timestamp: end_time)
     rescue => error
       Rails.logger.warn("Langfuse observation failed: #{error.class}")
     ensure

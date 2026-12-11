@@ -1,4 +1,6 @@
-class Assistant::External < Assistant::Base
+# Chat through an external agent (OpenClaw) for families whose chat mode is external: the chat's
+# recent messages go to the agent and its streamed answer becomes the assistant's message.
+class Assistant::External
   Config = Struct.new(:url, :token, :model, :agent_id, :session_key, keyword_init: true)
   MAX_CONVERSATION_MESSAGES = 20
 
@@ -64,51 +66,38 @@ class Assistant::External < Assistant::Base
       end
   end
 
-  def respond_to(message, assistant_message: nil)
-    response_completed = false
-    assistant_message ||= AssistantMessage.new(chat: chat, content: "", ai_model: "external-agent")
+  attr_reader :chat
 
-    unless self.class.configured?
-      raise Assistant::Error,
-        "External assistant is not configured. Set the URL and token in Settings > Self-Hosting or via environment variables."
-    end
+  def initialize(chat)
+    @chat = chat
+  end
 
-    unless self.class.allowed_user?(chat.user)
-      raise Assistant::Error, "Your account is not authorized to use the external assistant."
-    end
+  # Answers the chat's last message; a failure becomes the chat's `reply_error`.
+  def respond
+    raise Assistant::Error, I18n.t("chat.errors.unavailable") unless self.class.configured? && self.class.allowed_user?(chat.user)
 
-    client = build_client
-    messages = build_conversation_messages
-
+    messages = conversation_messages
+    reply = nil
+    # Created with the first text, so a worker that dies before it leaves the message unanswered,
+    # for ChatResumeJob.
     model = Ai::Sequencer.external_chat(chat.user) do
-      client.chat(messages: messages, user: "sure-family-#{chat.user.family_id}") do |text|
-        assistant_message.append_text!(text)
+      build_client.chat(messages:, user: "sure-family-#{chat.user.family_id}") do |text|
+        reply ||= chat.messages.create!(role: "assistant", content: "", ai_model: "external-agent")
+        reply.update!(content: reply.content + text)
       end
     end
+    raise Assistant::Error, I18n.t("chat.errors.no_answer", reason: "empty") if reply.nil? || reply.content.blank?
 
-    if assistant_message.content.blank?
-      raise Assistant::Error, "External assistant returned an empty response."
-    end
-
-    response_completed = true
-    assistant_message.update!(ai_model: model) if model.present?
-  rescue Assistant::Error, ActiveRecord::ActiveRecordError => e
-    cleanup_partial_response(assistant_message) unless response_completed
-    chat.add_error(e)
-  rescue => e
-    Rails.logger.error("[Assistant::External] Unexpected error: #{e.class} - #{e.message}")
-    cleanup_partial_response(assistant_message) unless response_completed
-    chat.add_error(Assistant::Error.new("Something went wrong with the external assistant. Check server logs for details."))
+    reply.update!(ai_model: model) if model.present?
+  rescue => error
+    Rails.logger.error("[Assistant::External] #{error.class}: #{error.message}") unless error.is_a?(Assistant::Error)
+    # Text that came before the failure stays to read; Retry writes the reply again.
+    reply.content.blank? ? reply.destroy! : reply.update!(finish_reason: "error") if reply&.persisted?
+    chat.update!(reply_error: error.is_a?(Assistant::Error) ? error.message : I18n.t("chat.errors.default"))
+    nil
   end
 
   private
-
-    def cleanup_partial_response(assistant_message)
-      assistant_message&.destroy! if assistant_message&.persisted?
-    rescue ActiveRecord::ActiveRecordError => e
-      Rails.logger.warn("[Assistant::External] Failed to clean up partial response: #{e.message}")
-    end
-
     def build_client
       Assistant::External::Client.new(
         url: self.class.config.url,
@@ -119,9 +108,7 @@ class Assistant::External < Assistant::Base
       )
     end
 
-    def build_conversation_messages
-      chat.conversation_messages.where(status: "complete").ordered.last(MAX_CONVERSATION_MESSAGES).map do |msg|
-        { role: msg.role, content: msg.content }
-      end
+    def conversation_messages
+      chat.messages.visible.last(MAX_CONVERSATION_MESSAGES).map { { role: _1.role, content: _1.content } }
     end
 end

@@ -1703,8 +1703,8 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       assert_select "input[name='setting[llm_max_items_per_call]'][disabled='disabled'][value='10']"
       assert_select "input[name='setting[llm_max_response_tokens]'][disabled='disabled'][value='256']"
       assert_select "input[name='setting[llm_context_window]'][disabled='disabled'][value='4096']"
-      # Chat.response_timeout raises a positive env value below MIN_RESPONSE_TIMEOUT to that minimum.
-      assert_select "input[name='setting[ai_response_timeout]'][disabled='disabled'][value='#{Chat::MIN_RESPONSE_TIMEOUT.to_i}']"
+      # A positive env value below the minimum turn is raised to that minimum.
+      assert_select "input[name='setting[ai_response_timeout]'][disabled='disabled'][value='#{Ai::LegacyEnvConfig::CHAT_MIN_TURN_SECONDS}']"
       assert_select "select[name='setting[openai_json_mode]'][disabled='disabled'] option[selected][value='none']"
     end
   ensure

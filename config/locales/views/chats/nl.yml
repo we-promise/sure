@@ -24,7 +24,7 @@ nl:
       start_new_chat: "Nieuwe chat starten"
       edit_chat_title: "Chattitel bewerken"
       delete_chat: "Chat verwijderen"
-    error:
+    status:
       retry: "Opnieuw proberen"
     destroy:
       notice: "Chat is verwijderd"
@@ -42,10 +42,3 @@ nl:
       enable_button: "AI-chats inschakelen"
       disable_note: "Op elk moment uit te schakelen. Dit zet AI aan voor chat, rekeningen en zoeken in documenten, die je berichten, transacties en documenten zonder anonimisering naar de AI-provider van deze instantie sturen."
       family_note: "Als gezinsbeheerder zet dit ook AI-categorisering en winkelherkenning aan voor je gezin, die namen, notities, bedragen en winkelnamen van transacties, of elke transactie een inkomst of een uitgave is, en je categorienamen versturen."
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: "Redenering van de assistent"
-    tool_calls:
-      tool_calls: "Toolaanroepen"
-      function: "Functie:"
-      arguments: "Argumenten:"

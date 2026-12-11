@@ -88,6 +88,7 @@ class Eval::Langfuse::ExperimentRunner
     end
 
     def process_items(items)
+      chat_user if dataset.eval_type == "chat"
       results = []
 
       feature = dataset.eval_type == "merchant_detection" ? :detect_merchants : :categorize
@@ -240,22 +241,24 @@ class Eval::Langfuse::ExperimentRunner
       end
     end
 
+    # The user a chat eval's tools are built for: the first one in the database.
+    def chat_user
+      @chat_user ||= User.order(:created_at).first || raise(ArgumentError, "a chat eval needs a user in the database, to build its tools for")
+    end
+
     def process_chat_item(item)
       prompt = item.dig("input", "prompt")
       expected_functions = item.dig("expectedOutput", "functions") || []
 
       start_time = Time.current
 
-      response = llm_provider.chat_response(
-        prompt,
-        model: model,
-        instructions: "You are a helpful personal finance assistant.",
-        functions: build_available_functions
-      )
+      response = llm_provider.chat(prompt, instructions: "You are a helpful personal finance assistant.",
+                                           functions: Assistant.function_classes(chat_user).map { _1.new(chat_user) })
+      raise response.error unless response.success?
 
       latency_ms = ((Time.current - start_time) * 1000).to_i
 
-      actual_functions = extract_function_calls(response)
+      actual_functions = response.data.function_calls.map { { name: _1["name"], arguments: _1["params"] } }
       correct = evaluate_function_match(actual_functions, expected_functions)
       score_value = correct ? 1.0 : 0.0
 
@@ -417,57 +420,6 @@ class Eval::Langfuse::ExperimentRunner
          .gsub(/^(https?:\/\/)?(www\.)?/, "")
          .chomp("/")
          .strip
-    end
-
-    def build_available_functions
-      # Simplified function definitions for chat eval
-      [
-        {
-          name: "get_accounts",
-          description: "Get user's financial accounts",
-          params_schema: { type: "object", properties: {}, required: [] }
-        },
-        {
-          name: "get_transactions",
-          description: "Get transactions with optional filters",
-          params_schema: {
-            type: "object",
-            properties: {
-              account_id: { type: "string" },
-              start_date: { type: "string" },
-              end_date: { type: "string" },
-              category: { type: "string" }
-            }
-          }
-        },
-        {
-          name: "get_balance_summary",
-          description: "Get balance summary across accounts",
-          params_schema: { type: "object", properties: {} }
-        },
-        {
-          name: "get_spending_by_category",
-          description: "Get spending breakdown by category",
-          params_schema: {
-            type: "object",
-            properties: {
-              start_date: { type: "string" },
-              end_date: { type: "string" }
-            }
-          }
-        }
-      ]
-    end
-
-    def extract_function_calls(response)
-      return [] unless response.respond_to?(:messages)
-
-      response.messages.flat_map do |msg|
-        next [] unless msg.respond_to?(:function_calls)
-        msg.function_calls.map do |fc|
-          { name: fc.name, arguments: fc.arguments }
-        end
-      end.compact
     end
 
     def evaluate_function_match(actual, expected)

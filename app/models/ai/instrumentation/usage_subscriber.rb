@@ -3,7 +3,8 @@
 # opened. That event carries no error, so a failed row takes it from the `request.ruby_llm` event
 # that finishes next, or else from the call's `.ai` event, which finishes last.
 #
-# Requests outside a call context with a family (health probes, eval runs) write nothing.
+# Requests outside a call context with a family (health probes, eval runs) write nothing, even
+# on a persisted chat, whose own family RubyLLM reports as the owner.
 class Ai::Instrumentation::UsageSubscriber
   STATUSES = { succeeded: "succeeded", failed: "failed", cancelled: "cancelled" }.freeze
 
@@ -27,7 +28,7 @@ class Ai::Instrumentation::UsageSubscriber
 
     def record_request(payload)
       family, call = owner_and_call(payload)
-      return unless family.is_a?(Family) && call["call_id"].present?
+      return unless family.is_a?(Family) && call["call_id"].present? && call["family_id"] == family.id.to_s
 
       status = STATUSES.fetch(payload[:status], nil)
       return if status.nil?   # :pending entries finish later as another event

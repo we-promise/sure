@@ -38,8 +38,11 @@ flowchart LR
   adapter that applies the proxy decision. The contract test fails on `OpenAI::Client.new`,
   `Anthropic::Client.new` or `Faraday.new` anywhere else under `app/models/ai/`.
 - **Use RubyLLM's public API only**: `RubyLLM.context`, `Context#chat`/`#embed`,
-  `Chat#generate`, the `with_*` setters, `RubyLLM::Tool`, `RubyLLM.workflow`,
-  `RubyLLM.with_owner`, `RubyLLM::OpenTelemetry.enable`. Nothing marked `:nodoc:`.
+  `Chat#generate`, the persisted chat (`acts_as_chat`, `acts_as_message`, `complete`,
+  `ask_later`, `cancel`), the `with_*` setters, `RubyLLM::Tool`, `RubyLLM.workflow`,
+  `RubyLLM.with_owner`, `RubyLLM::OpenTelemetry.enable`. Nothing marked `:nodoc:` outside
+  `Ai::RubyLlmInternals`, which holds or lists each use RubyLLM has no public way for, with a
+  test in `test/models/ai/ruby_llm_internals_test.rb`.
   `test/architecture/ai_transport_contract_test.rb` lists the surface Sure uses.
 - **RubyLLM never retries.** Every context has `max_retries = 0`; `Ai::Transport::Base#attempt`
   retries rate limits, 5xx and timeouts up to the endpoint's `max_retries`. RubyLLM retries
@@ -56,7 +59,27 @@ flowchart LR
   nil, which is what a failure means. A job opens
   `Ai::CallContext.job(correlation_id)` first, with the id from its arguments; the id reaches
   the usage rows, the Langfuse session and the OTel `session.id`.
-- **Never create `ruby_llm_usages`.** RubyLLM's ledger would then record every call a second time.
+- **RubyLLM's usage ledger is off; the persisted chat still writes `ruby_llm_usages`.** RubyLLM
+  reads those rows to know which endpoint and model wrote each message, and strips one's
+  reasoning before another sees it. `llm_usages` stays the usage Sure shows; one-off calls write
+  no ledger row (`Ai::RubyLlmInternals.turn_off_usage_ledger`, from
+  `config/initializers/ruby_llm.rb`).
+- **Sidekiq needs no shutdown hook for chat claims.** Sidekiq stops a running job by raising
+  `Sidekiq::Shutdown`, so RubyLLM releases the chat's claim and Sidekiq requeues the job
+  (`Ai::ConversationTest`). RubyLLM's `RunClaims.process_exits_by` is for queues that exit
+  without running `ensure`.
+- **Chat is `converse` on the route's transport.** `Ai::Conversation` answers a turn in
+  `ChatResponseJob`: it picks the route (failing over only before the first chunk), runs
+  RubyLLM's persisted chat with Sure's tools (`Ai::Conversation::SureTool`), bounds the turn by
+  rounds of tools and a deadline, and writes `chats.reply_error` from the `Ai::Error`. Each
+  endpoint chats as a RubyLLM provider of its own (`sure_<endpoint name>`), so a reloaded chat
+  sent to another endpoint, or to another model, carries none of the first one's reasoning
+  (`reasoning`, `reasoning_content`, `reasoning_signature`) or thought signatures. The slug
+  comes from the name alone: an endpoint whose base URL changes keeps the earlier reasoning
+  (#6389). A worker that dies
+  mid-turn leaves a claim that lapses within a minute, and `ChatResumeJob` answers the chat
+  again: a tool that already ran keeps its result, and one that had started isn't run again
+  (the model is told it was interrupted).
 
 **Tests**
 
@@ -134,7 +157,7 @@ flowchart LR
   `use_no_ai` configures nothing.
 - `test/architecture/ai_agreement_test.rb` asks every entry point in each setup the provider code
   supports (`test/support/ai_legacy_setups.rb`) and fails when one disagrees with the router.
-  Chat's entry points are on its allowlist, as chat doesn't go through the router yet.
+  Chat's entry points are on its allowlist until each declares `requires_ai :chat`.
 - `ai_config_test.rb` checks that the deprecated ENV path routes each feature to the provider and
   model the provider code uses; `ai_feature_guard_test.rb` that every action starting an AI feature
   declares `requires_ai`.
@@ -296,10 +319,9 @@ flowchart LR
   each chunk and its cancellation at most once a second (`CANCEL_CHECK_INTERVAL`), so a Stop
   frees the host mid-answer. Time waiting at the gate, and an interrupted request's run, are added to the call's
   deadline. Cloud endpoints have no gate. Gates are per process, and the published state is keyed
-  by host, so the setting is for one household with one worker process. Chat, not yet on the
-  transports, holds a place itself around each request (`Ai::Sequencer.hold_for_chat`), never
-  around a turn, so a tool's own AI call to that host doesn't wait for its turn
-  (`ai_nested_call_test`). Tests: `ai_gate_test`,
+  by host, so the setting is for one household with one worker process. Chat holds a place per
+  request like every other call, never around a turn, so a tool's own AI call to that host
+  doesn't wait for its turn (`ai_nested_call_test`). Tests: `ai_gate_test`,
   `gate_interrupt_test` (real sockets, direct and through a proxy), `ai_transport_local_stream_test`.
 - **The typing hold is at the gate.** Typing in the chat box holds the local host of chat's route
   (`Ai::Sequencer.chat_endpoint`, `ChatReservation`): no new prompt or background request starts
@@ -308,8 +330,8 @@ flowchart LR
   whole turn (`Ai::Sequencer.external_chat`) hold new background requests off every local host.
 - **The web reads the gate, never a worker's queues.** A worker publishes each gate in use
   (`Ai::Gate::State`: holders, waiters, interruptions, put-off work) to `Ai::SharedState` on every
-  change and on its heartbeat. `BackgroundJobHealth.model_gate` reads it, for a pending chat's
-  "Waiting in line", its watchdog and the typing bubble. Only Sidekiq publishes, and one worker should
+  change and on its heartbeat. `BackgroundJobHealth.model_gate` reads it, for the typing
+  bubble. Only Sidekiq publishes, and one worker should
   serve a local host: two would overwrite each other.
 - **No prompt heredocs.** `Sure/NoPromptHeredoc` flags heredocs over ten lines in
   `app/models/ai/**` and controllers.
@@ -488,3 +510,32 @@ flowchart LR
 - Live tests in `test/models/ai/live/`: `embed_live_test` (venus llama.cpp) and `ocr_live_test`
   (Cohere `parse-v5.0` and a local OCR model recorded; Mistral skipped without a key), skipped
   without a cassette or key.
+
+## Upgrading RubyLLM
+
+The Gemfile allows patch releases only (`~> 2.2.3`). Chat leans on the persisted chat's exact
+behaviour (claims, interrupted tool calls, queued messages, cancel), so a minor release is a
+change to review like Sure's own, Dependabot's included. Before merging a bump:
+
+- **Run `test/models/ai/ruby_llm_internals_test.rb` first:** it fails when a private seam Sure
+  uses (`Ai::RubyLlmInternals`) moved.
+
+- **Read the changelog** for the persisted chat, tools, streaming, errors, usage and its ledger,
+  and the defaults Sure overrides: `max_retries` 0, `request_timeout`, the system role (RubyLLM
+  sends `developer`), `protocol:` always passed (`:openai` defaults to the Responses API), the
+  Responses API's `store: false`, OpenRouter's app headers, `split_think_tags`,
+  `auto_upload_large_files` off, and `RubyLLM::Accounting::Usage.ledger = nil`. The railtie's
+  side effects are listed in `config/initializers/ruby_llm.rb`.
+- **Usage counts.** RubyLLM's `input_tokens` excludes cached tokens, and fixes to a provider's
+  counting change `llm_usages` from one release to the next.
+- **Tables.** Run `bin/rails g ruby_llm:upgrade` and compare its migration with
+  `CreateRubyLlmRecords`, the `ruby_llm_usages` operation and status lists included.
+- **The model registry.** Once a chat has run, RubyLLM reads its model list (prices,
+  capabilities) from `ruby_llm_models`, not from the gem, so a bump doesn't bring new models
+  or prices on its own.
+- **Tests:** `bin/rails test:prepare && bin/rails test test/models/ai test/architecture test/system/chats_test.rb`, then
+  the PR's `ai-live` run, which calls the providers live (`AI_LIVE=1`). Recording the cassettes
+  again is a separate run, with `RECORD_CASSETTES=1`, `AI_LIVE` unset and the providers' keys.
+- **One live chat** on a dev server, with a tool round, a turn stopped by a short
+  `AI_RESPONSE_TIMEOUT`, and a second message sent mid-turn. Write in the PR what ran and on
+  which provider.

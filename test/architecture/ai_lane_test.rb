@@ -10,7 +10,7 @@ class AiLaneTest < ActiveSupport::TestCase
 
   test "every AI job is queued on its feature's lane" do
     jobs = {
-      AssistantResponseJob.new => :chat,
+      ChatResponseJob.new(chats(:one)) => :chat,
       ProcessPdfJob.new => :extract_pdf,
       Ai::ToolJob.new(Assistant::Function::ImportBankStatement.name, users(:family_admin), {}) => :extract_pdf,
       Ai::ToolJob.new(Assistant::Function::SearchFamilyFiles.name, users(:family_admin), {}) => :search_documents,

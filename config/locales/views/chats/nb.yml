@@ -21,7 +21,7 @@ nb:
       start_new_chat: Start ny chat
       edit_chat_title: Rediger tittel på chat
       delete_chat: Slett chat
-    error:
+    status:
       retry: Prøv igjen
     destroy:
       notice: Chatten er slettet
@@ -42,10 +42,3 @@ nb:
     reservation:
       ready_html: "Jeg har satt noen bakgrunnsoppgaver på vent, så jeg kan ta tak i meldingen din med en gang. De sniker seg inn igjen om %{countdown} s, så bare skriv videre!"
       busy: "Gjør bare ferdig en bakgrunnsoppgave, så er jeg helt din. Bare skriv videre!"
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: Assistentens resonnement
-    tool_calls:
-      tool_calls: Verktøykall
-      function: 'Funksjon:'
-      arguments: 'Argumenter:'

@@ -26,6 +26,15 @@ class FamilyTest < ActiveSupport::TestCase
     assert_not Import.exists?(import.id)
   end
 
+  test "destroys the usage RubyLLM recorded for a family's chats" do
+    family = Family.create!(name: "Chats", currency: "USD")
+    usage = RubyLLM::ActiveRecord::Usage.create!(owner: family, operation: "chat", provider: "sure_gpu", model: "qwen3-8b", status: "succeeded")
+
+    family.destroy!
+
+    assert_not RubyLLM::ActiveRecord::Usage.exists?(usage.id)
+  end
+
   test "missing_data_provider? is false under the keyless securities fallback" do
     family = Family.create!(name: "Fallback", currency: "USD")
     account = family.accounts.create!(name: "Brokerage", currency: "USD", balance: 0, accountable: Investment.new)

@@ -1,0 +1,29 @@
+<%# locals: (message:, text: message.content) %>
+<%# A reply as it streams (`text` is what has arrived) and once saved. A round of tool calls
+    shows the tools it used; a reply still waiting for its first words says so. %>
+
+<div id="<%= dom_id(message) %>">
+  <% if message.thinking_text.present? %>
+    <%= render DS::Disclosure.new(variant: :inline, id: dom_id(message, :reasoning), class: "mb-2", data: { turbo_permanent: true }) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <div class="flex items-center gap-2">
+          <p class="text-secondary text-sm"><%= t("messages.assistant.reasoning") %></p>
+          <%= disclosure_chevron %>
+        </div>
+      <% end %>
+      <div class="prose prose--ai-chat text-secondary"><%= markdown(message.thinking_text) %></div>
+    <% end %>
+  <% end %>
+
+  <% if text.present? %>
+    <div class="flex items-start gap-3 mb-6">
+      <%= render "chats/ai_avatar" %>
+      <div class="prose prose--ai-chat"><%= markdown(text) %></div>
+    </div>
+  <% end %>
+  <% if (tools = message.tool_names).any? %>
+    <p class="text-xs text-secondary mb-4 ml-11"><%= t("messages.assistant.used_tools", tools: tools.to_sentence) %></p>
+  <% elsif text.blank? && message.finish_reason.nil? %>
+    <%= render "chats/thinking" %>
+  <% end %>
+</div>

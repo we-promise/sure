@@ -86,6 +86,7 @@ x-rails-env: &rails_env
   OPENAI_URI_BASE: ${OPENAI_URI_BASE:-}
   LLM_CONTEXT_WINDOW: ${LLM_CONTEXT_WINDOW:-}
   OPENAI_REQUEST_TIMEOUT: ${OPENAI_REQUEST_TIMEOUT:-60}
+  OPENAI_SUPPORTS_STREAMING: ${OPENAI_SUPPORTS_STREAMING:-true}
   # Health-check probes (System Health → AI Status → "Run checks") bound each
   # probe call. Distinct from OPENAI_REQUEST_TIMEOUT, which bounds real LLM
   # calls the app makes; the probe default is 5s. AI_HEALTH_PROBE_CACHE_TTL

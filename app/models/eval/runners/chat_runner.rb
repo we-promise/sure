@@ -5,6 +5,7 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
   protected
 
     def process_samples
+      reference_user # a setup failure, not every sample's wrong answer
       all_samples = samples.to_a
       log_progress("Processing #{all_samples.size} chat samples")
 
@@ -21,36 +22,22 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
   private
 
     def process_sample(sample)
-      prompt = sample.chat_prompt
       start_time = Time.current
+      response = provider.chat(sample.chat_prompt, instructions: build_instructions, functions: build_functions)
+      latency_ms = ((Time.current - start_time) * 1000).to_i
 
-      begin
-        response = provider.chat_response(
-          prompt,
-          model: model,
-          instructions: build_instructions,
-          functions: build_function_definitions
-        )
-
-        latency_ms = ((Time.current - start_time) * 1000).to_i
-
-        if response.success?
-          record_chat_result(sample, response.data, latency_ms)
-        else
-          record_error_result(sample, response.error, latency_ms)
-        end
-      rescue => e
-        latency_ms = ((Time.current - start_time) * 1000).to_i
-        record_error_result(sample, e, latency_ms)
+      if response.success?
+        record_chat_result(sample, response.data, latency_ms)
+      else
+        record_error_result(sample, response.error, latency_ms)
       end
+    rescue => e
+      record_error_result(sample, e, ((Time.current - start_time) * 1000).to_i)
     end
 
-    def record_chat_result(sample, chat_response, latency_ms)
-      # Extract function calls from response
-      actual_functions = extract_functions_from_response(chat_response)
-
-      # Extract response text
-      response_text = extract_response_text(chat_response)
+    def record_chat_result(sample, turn, latency_ms)
+      actual_functions = turn.function_calls
+      response_text = turn.text
 
       # Evaluate function calling accuracy
       expected_functions = sample.expected_functions
@@ -94,32 +81,6 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
         latency_ms: latency_ms,
         metadata: { "error" => error_message }
       )
-    end
-
-    def extract_functions_from_response(chat_response)
-      # ChatResponse has function_requests array
-      function_requests = chat_response.function_requests || []
-
-      function_requests.map do |req|
-        {
-          "name" => req.function_name,
-          "params" => parse_function_args(req.function_args)
-        }
-      end
-    end
-
-    def parse_function_args(args)
-      return {} if args.nil?
-      return args if args.is_a?(Hash)
-      JSON.parse(args)
-    rescue JSON::ParserError
-      {}
-    end
-
-    def extract_response_text(chat_response)
-      # ChatResponse has messages array with output_text
-      messages = chat_response.messages || []
-      messages.map(&:output_text).compact.join("\n")
     end
 
     def evaluate_function_match(actual_functions, expected_functions)
@@ -240,25 +201,13 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
       PROMPT
     end
 
-    # Real definitions from the registry. Most schemas are user-independent
-    # now, but a few (get_holdings, update_tag) still embed small family
-    # scoped enums, so definitions build against a reference user; a class
-    # whose schema cannot build without one is skipped with a log line rather
-    # than silently faked.
-    def build_function_definitions
-      user = reference_user
-
-      Assistant.function_classes(user).filter_map do |fn_class|
-        begin
-          fn_class.new(user).to_definition
-        rescue StandardError => e
-          log_progress("Skipping #{fn_class.name} definition: #{e.message}")
-          nil
-        end
-      end
+    # The functions a reference user's chat gets. A few schemas (get_holdings, update_tag) embed
+    # family-scoped enums, so they build against a real user.
+    def build_functions
+      Assistant.function_classes(reference_user).map { _1.new(reference_user) }
     end
 
     def reference_user
-      @reference_user ||= User.order(:created_at).first
+      @reference_user ||= User.order(:created_at).first || raise(ArgumentError, "a chat eval needs a user in the database, to build its tools for")
     end
 end

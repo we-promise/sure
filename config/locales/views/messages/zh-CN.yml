@@ -1,6 +1,8 @@
 ---
 zh-CN:
   messages:
+    assistant:
+      reasoning: "助手推理"
     create:
       chat_not_found: 此对话已不可用。
     chat_form:

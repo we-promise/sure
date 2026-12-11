@@ -129,6 +129,9 @@ class Family < ApplicationRecord
   public
 
   has_many :llm_usages, dependent: :destroy
+  # What RubyLLM's ledger recorded for the family's chats: a deleted chat leaves its rows to the
+  # family, so they go with it.
+  has_many :ruby_llm_usages, as: :owner, class_name: "RubyLLM::ActiveRecord::Usage", dependent: :delete_all
   has_many :recurring_transactions, dependent: :destroy
   has_many :recurring_transaction_suggestions, class_name: "RecurringTransaction::Suggestion", dependent: :destroy
   has_many :recurring_occurrences, dependent: :destroy

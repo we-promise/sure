@@ -1,12 +1,5 @@
 ---
 pl:
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: Rozumowanie asystenta
-    tool_calls:
-      arguments: 'Argumenty:'
-      function: 'Funkcja:'
-      tool_calls: Wywołania narzędzi
   chats:
     ai_consent:
       available_description: Czat AI może odpowiadać na pytania finansowe i dostarczać
@@ -41,7 +34,7 @@ pl:
     demo_banner_title: Aktywny tryb demo
     destroy:
       notice: Czat został usunięty
-    error:
+    status:
       retry: Spróbuj ponownie
     index:
       chats: Czaty

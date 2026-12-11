@@ -1,7 +1,11 @@
 ---
 de:
   messages:
+    assistant:
+      reasoning: Überlegungen des Assistenten
+      used_tools: "Verwendet: %{tools}"
     create:
+      blank: Schreib zuerst eine Nachricht.
       chat_not_found: Dieser Chat ist nicht mehr verfügbar.
     chat_form:
       placeholder: Frag mich etwas …

@@ -144,3 +144,10 @@ backfill_account_logos:
   active_job: true
   queue: "scheduled"
   description: "Fetches icons for accounts with an institution domain and no logo"
+
+resume_chats:
+  cron: "* * * * *" # every minute
+  class: "ChatResumeJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Answers chats whose reply was lost to a stopped worker or a job that never ran"

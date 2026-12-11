@@ -20,7 +20,7 @@ vi:
       start_new_chat: "Bắt đầu cuộc trò chuyện mới"
       edit_chat_title: "Chỉnh sửa tiêu đề cuộc trò chuyện"
       delete_chat: "Xóa cuộc trò chuyện"
-    error:
+    status:
       retry: "Thử lại"
     destroy:
       notice: "Cuộc trò chuyện đã được xóa thành công"
@@ -36,10 +36,3 @@ vi:
       enable_button: "Bật Trò chuyện AI"
       disable_note: "Tắt bất kỳ lúc nào. Thao tác này bật AI cho trò chuyện, hóa đơn và tìm kiếm tài liệu, các tính năng này gửi tin nhắn, giao dịch và tài liệu của bạn đến nhà cung cấp AI của phiên bản này mà không ẩn danh hóa."
       family_note: "Với tư cách quản trị viên gia đình, thao tác này cũng bật phân loại bằng AI và nhận diện người bán cho gia đình bạn, các tính năng này gửi tên giao dịch, ghi chú, số tiền, tên người bán, mỗi giao dịch là thu nhập hay chi tiêu, và tên danh mục của bạn."
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: "Lý luận của trợ lý"
-    tool_calls:
-      tool_calls: "Lệnh gọi công cụ"
-      function: "Hàm:"
-      arguments: "Đối số:"

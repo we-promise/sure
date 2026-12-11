@@ -5,40 +5,24 @@ class Api::V1::MessagesController < Api::V1::BaseController
   before_action :ensure_write_scope, only: [ :create, :retry ]
   before_action :set_chat
 
+  # The person's message, or, while a reply runs, the queued message the running turn takes next,
+  # which keeps its id when it joins the chat.
   def create
-    @message = @chat.messages.build(
-      content: message_params[:content],
-      type: "UserMessage",
-      ai_model: message_params[:model].presence || Chat.default_model
-    )
-
-    if @message.save
-      # NOTE: Commenting out duplicate job enqueue to fix mobile app receiving duplicate AI responses
-      # UserMessage model already triggers AssistantResponseJob via after_create_commit callback
-      # in app/models/user_message.rb:10-12, so this manual enqueue causes the job to run twice,
-      # resulting in duplicate AI responses with different content and wasted tokens.
-      # See: https://github.com/dwvwdv/sure (mobile app integration issue)
-      # AssistantResponseJob.perform_later(@message)
-      render :show, status: :created
-    else
-      render json: { error: "Failed to create message", details: @message.errors.full_messages }, status: :unprocessable_entity
+    content = message_params[:content].to_s
+    if content.blank?
+      return render json: { error: "Failed to create message", details: [ "Content can't be blank" ] }, status: :unprocessable_entity
     end
+
+    @message = @chat.ask_assistant_later(content)
+    render :show, status: :created
   end
 
+  # Answers again after a failed turn, keeping the results of tools that ran.
   def retry
-    last_message = @chat.messages.ordered.last
-
-    if last_message&.type == "AssistantMessage"
-      new_message = @chat.messages.create!(
-        type: "AssistantMessage",
-        content: "",
-        ai_model: last_message.ai_model
-      )
-
-      AssistantResponseJob.perform_later(new_message)
-      render json: { message: "Retry initiated", message_id: new_message.id }, status: :accepted
+    if @chat.retry!
+      render json: { message: "Retry initiated" }, status: :accepted
     else
-      render json: { error: "No assistant message to retry" }, status: :unprocessable_entity
+      render json: { error: "No failed reply to retry" }, status: :unprocessable_entity
     end
   end
 
@@ -54,6 +38,7 @@ class Api::V1::MessagesController < Api::V1::BaseController
       render json: { error: "Chat not found" }, status: :not_found
     end
 
+    # The route chooses the model, so `model` is accepted and ignored.
     def message_params
       params.permit(:content, :model)
     end

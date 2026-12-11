@@ -1,12 +1,5 @@
 ---
 fr:
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: Raisonnement de l'assistant
-    tool_calls:
-      arguments: 'Arguments :'
-      function: 'Fonction :'
-      tool_calls: Appels d'outils
   chats:
     ai_consent:
       available_description: Le chat IA peut répondre aux questions financières et fournir des informations basées sur vos données. Pour utiliser cette fonctionnalité, vous devrez l'activer explicitement.
@@ -35,7 +28,7 @@ fr:
     demo_banner_title: Mode Démo Actif
     destroy:
       notice: Le chat a été supprimé avec succès
-    error:
+    status:
       retry: Réessayer
     index:
       chats: Discussions

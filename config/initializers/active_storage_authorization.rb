@@ -3,7 +3,7 @@ Rails.application.config.to_prepare do
   module ActiveStorageAttachmentAuthorization
     extend ActiveSupport::Concern
     # STI subclasses (PdfImport, SureImport, ...) are stored under their base class, "Import".
-    PROTECTED_RECORD_TYPES = %w[Transaction AccountStatement FamilyExport Import FamilyDocument].freeze
+    PROTECTED_RECORD_TYPES = %w[Transaction AccountStatement FamilyExport Import FamilyDocument Message].freeze
 
     included do
       include Authentication
@@ -43,6 +43,8 @@ Rails.application.config.to_prepare do
           import_attachment_authorized?(attachment)
         when "FamilyDocument"
           family_record_attachment_authorized?(attachment)
+        when "Message"
+          message_attachment_authorized?(attachment)
         else
           false
         end
@@ -84,6 +86,14 @@ Rails.application.config.to_prepare do
         return false if import.nil? || import.family_id != Current.family&.id
 
         import.account_statement.nil? || import.account_statement.viewable_by?(Current.user)
+      rescue ActiveRecord::RecordNotFound, NoMethodError
+        false
+      end
+
+      # Mirrors ChatsController#set_chat: a chat is its user's alone.
+      def message_attachment_authorized?(attachment)
+        message = attachment.record
+        message.present? && message.chat.user_id == Current.user&.id
       rescue ActiveRecord::RecordNotFound, NoMethodError
         false
       end

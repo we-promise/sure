@@ -34,4 +34,43 @@ class Ai::Transport::RubyLlmAdapterTest < ActiveSupport::TestCase
 
     assert_equal true, context.config.split_think_tags
   end
+
+  # RubyLLM strips one provider's reasoning before another sees it, so each endpoint is a provider
+  # of its own, and each reads its own protocol setting.
+  test "each endpoint chats as a RubyLLM provider of its own, on its own protocol" do
+    local = Ai::Transport.for(ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1"))
+    cloud = Ai::Transport.for(ai_endpoint(name: "openai", preset: :openai, responses_api: true))
+
+    slugs = [ local, cloud ].map { _1.send(:chat_provider) }
+
+    assert_equal %i[sure_gpu sure_openai], slugs
+    assert_equal %w[sure_gpu sure_openai], slugs.map { RubyLLM::Provider.providers.fetch(_1).slug }
+    assert_equal :chat_completions, local.send(:ruby_llm_context).config.sure_gpu_protocol
+    assert_equal :responses, cloud.send(:ruby_llm_context).config.sure_openai_protocol
+  end
+  test "a local endpoint chats over chat completions and OpenAI over the Responses API" do
+    local = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1", streaming: false)
+    cloud = ai_endpoint(name: "openai", preset: :openai, base_url: "https://api.openai.com/v1", responses_api: true, streaming: false)
+    completions = stub_request(:post, "http://gpu.local:8080/v1/chat/completions").to_return(json(
+      id: "1", model: "qwen3-8b", choices: [ { index: 0, message: { role: "assistant", content: "Local." }, finish_reason: "stop" } ]
+    ))
+    responses = stub_request(:post, "https://api.openai.com/v1/responses").to_return(json(
+      id: "resp_1", object: "response", status: "completed", model: "gpt-5",
+      output: [ { type: "message", role: "assistant", content: [ { type: "output_text", text: "Cloud." } ] } ]
+    ))
+
+    [ [ local, "qwen3-8b" ], [ cloud, "gpt-5" ] ].each do |endpoint, model|
+      chat = chats(:one)
+      chat.messages.create!(role: "user", content: "Hello?")
+      with_ai_capsule { Ai::Transport.for(endpoint).converse(Ai::Transport::Base::ConverseRequest.new(
+        feature: :chat, model: ai_model(name: model, endpoint:), chat: Chat.find(chat.id), instructions: nil, rounds: 1
+      )) }
+    end
+
+    assert_requested completions, times: 1
+    assert_requested responses, times: 1
+  end
+
+  private
+    def json(body) = { status: 200, headers: { "Content-Type" => "application/json" }, body: body.to_json }
 end

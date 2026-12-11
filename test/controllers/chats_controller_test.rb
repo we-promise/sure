@@ -107,21 +107,21 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     Usage.stubs(:capture)
     Usage.expects(:capture).with("ai_assistant_served_daily").never
     assert_difference("Chat.count") do
-      post chats_url, params: { chat: { content: "Hello", ai_model: "gpt-4.1" } }
+      post chats_url, params: { chat: { content: "Hello" } }
     end
 
     chat = Chat.order(created_at: :desc).first
 
     assert_redirected_to chat_path(chat, thinking: true)
     assert_equal "Hello", chat.title
-    assert_equal "Hello", chat.messages.find_by!(type: "UserMessage").content
+    assert_equal "Hello", chat.messages.where(role: "user").sole.content
   end
 
   test "redirects to chats index instead of creating a chat if AI is disabled" do
     @user.update!(ai_enabled: false)
 
     assert_no_difference("Chat.count") do
-      post chats_url, params: { chat: { content: "Hello", ai_model: "gpt-4.1" } }
+      post chats_url, params: { chat: { content: "Hello" } }
     end
 
     assert_redirected_to chats_path
@@ -131,7 +131,7 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     @family.update!(assistant_type: "mcp_only")
 
     assert_no_difference("Chat.count") do
-      post chats_url, params: { chat: { content: "Hello", ai_model: "gpt-4.1" } }
+      post chats_url, params: { chat: { content: "Hello" } }
     end
 
     assert_redirected_to chats_path
@@ -223,42 +223,24 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal chat, @user.reload.last_viewed_chat
   end
 
+  test "an answer's reasoning is a closed disclosure that stays open across updates" do
+    answer = messages(:chat1_assistant_response)
+    answer.update!(thinking_text: "The person asked about spending.")
+
+    get chat_url(chats(:one))
+
+    assert_select "details#reasoning_message_#{answer.id}[data-turbo-permanent]:not([open])" do
+      assert_select "summary", text: /Assistant reasoning/
+      assert_select "div", text: /The person asked about spending\./
+    end
+  end
+
   test "destroys chat" do
     assert_difference("Chat.count", -1) do
       delete chat_url(chats(:one))
     end
 
     assert_redirected_to chats_url
-  end
-
-  test "retries last user message" do
-    last_viewed_chat = @user.chats.create!(title: "Last Viewed Chat")
-    @user.update!(last_viewed_chat: last_viewed_chat)
-
-    chat = chats(:one)
-    chat.messages.destroy_all
-    # UserMessage's own after_create_commit already calls ask_assistant_later
-    # once (creating the pending AssistantMessage reply); clear that out so
-    # the user message is the last one left for retry to act on.
-    user_message = chat.messages.create!(type: "UserMessage", content: "Hello", ai_model: "gpt-4.1")
-    chat.messages.where.not(id: user_message.id).destroy_all
-
-    Chat.any_instance.expects(:ask_assistant_later).with(user_message).once
-
-    post retry_chat_url(chat)
-
-    assert_redirected_to chat_path(chat)
-  end
-
-  test "redirects to the chat instead of retrying if AI is disabled" do
-    @user.update!(ai_enabled: false)
-    chat = chats(:one)
-
-    Chat.any_instance.expects(:ask_assistant_later).never
-
-    post retry_chat_url(chat)
-
-    assert_redirected_to chat_path(chat)
   end
 
   test "should not allow access to other user's chats" do
@@ -269,9 +251,6 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
 
     delete chat_url(other_chat)
-    assert_response :not_found
-
-    post retry_chat_url(other_chat)
     assert_response :not_found
   end
 

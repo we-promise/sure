@@ -2,9 +2,8 @@ class ChatsController < ApplicationController
   include ActionView::RecordIdentifier
   include RequiresAiConsent
 
-  before_action :set_chat, only: [ :show, :edit, :update, :destroy, :retry ]
+  before_action :set_chat, only: [ :show, :edit, :update, :destroy ]
   before_action :guard_create_ai_enabled, only: :create
-  before_action :guard_retry_ai_enabled, only: :retry
 
   def index
     @chat = nil # override application_controller default behavior of setting @chat to last viewed chat
@@ -25,7 +24,7 @@ class ChatsController < ApplicationController
   end
 
   def create
-    @chat = Current.user.chats.start!(chat_params[:content], model: chat_params[:ai_model])
+    @chat = Current.user.chats.start!(chat_params[:content])
     set_last_viewed_chat(@chat)
     redirect_to chat_path(@chat, thinking: true)
   end
@@ -49,11 +48,6 @@ class ChatsController < ApplicationController
     redirect_to chats_path, notice: t(".notice")
   end
 
-  def retry
-    @chat.retry_last_message!
-    redirect_to chat_path(@chat)
-  end
-
   private
     def set_chat
       @chat = Current.user.chats.find(params[:id])
@@ -68,14 +62,10 @@ class ChatsController < ApplicationController
     end
 
     def chat_params
-      params.require(:chat).permit(:title, :content, :ai_model)
+      params.require(:chat).permit(:title, :content)
     end
 
     def guard_create_ai_enabled
       redirect_unless_ai_enabled(chats_path)
-    end
-
-    def guard_retry_ai_enabled
-      redirect_unless_ai_enabled(chat_path(@chat))
     end
 end

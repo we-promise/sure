@@ -439,10 +439,9 @@ RSpec.configure do |config|
           },
           RetryResponse: {
             type: :object,
-            required: %w[message message_id],
+            required: %w[message],
             properties: {
-              message: { type: :string },
-              message_id: { type: :string, format: :uuid }
+              message: { type: :string }
             }
           },
           Account: {

@@ -1,6 +1,8 @@
 ---
 fr:
   messages:
+    assistant:
+      reasoning: "Raisonnement de l'assistant"
     chat_form:
       coming_soon: Bientôt disponible
       disclaimer: Les réponses de l’IA sont uniquement informatives. Pas de conseils
