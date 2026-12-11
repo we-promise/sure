@@ -1162,9 +1162,17 @@ as `10.0.0.0/8` included). Loopback addresses (`127.0.0.0/8`, `::1`, `localhost`
 through the proxy. `NO_PROXY` matches a host exactly as written: `127.0.0.1` doesn't cover
 `localhost`.
 
+Sure doesn't look a host name up to decide whether it is loopback, so any other name for the
+local machine, such as `ip6-localhost` or an alias in `/etc/hosts`, goes through the proxy unless
+`NO_PROXY` covers it. A name entry in `NO_PROXY` matches by name. An IPv4 address or CIDR entry
+(`127.0.0.0/8`) is matched against the address the name resolves to, so it covers an alias of
+`127.0.1.1` too; IPv6 entries such as `::1` never match. If you upgrade with a proxy set and call a
+local service by such a name, add that name to `NO_PROXY`.
+
 For agent discovery, Langfuse exports, Trade Republic login and session calls, and the bank,
-brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), a proxy value
-without a scheme (`proxy.internal:8888`) is read as `http://`. A proxy value Sure can't read is
+brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), `localhost.` (with
+the trailing root dot) is loopback too, and a proxy value without a scheme (`proxy.internal:8888`)
+is read as `http://`. A proxy value Sure can't read is
 logged as a warning (`Invalid proxy URL ignored`) and ignored, so the call goes direct, outside
 the proxy. An `https://` proxy value is not supported for these calls, because Ruby's Net::HTTP
 can't tunnel HTTPS requests through it: it is logged as a warning and ignored the same way, so use

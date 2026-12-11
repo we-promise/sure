@@ -4,8 +4,8 @@
 # Ai::Transport::Http: agent discovery, Langfuse exports and Trade Republic sessions. Left to
 # itself, Net::HTTP reads only HTTP_PROXY, even for an HTTPS target, so a setup that sets
 # only HTTPS_PROXY would send those calls direct. It reads HTTPS_PROXY, HTTP_PROXY, NO_PROXY
-# and loopback as Ai::Transport::Http does; the http:// default and the host check below
-# are its own.
+# and loopback as Ai::Transport::Http does; the http:// default, the host check and the
+# trailing root dot below are its own.
 #
 # Usage (extend for class methods, as SslConfigurable):
 #   class MyHttpClient
@@ -92,8 +92,11 @@ module ProxyConfigurable
 
       def ip?(value) = IPAddr.new(value).present? rescue false
 
+      # `localhost` or a literal loopback address, either one also with the trailing root dot
+      # (`localhost.`, `127.0.0.1.`). Other names are not looked up, so an alias such as
+      # `ip6-localhost` needs NO_PROXY.
       def loopback?(host)
-        host = host.delete_prefix("[").delete_suffix("]")
+        host = host.delete_prefix("[").delete_suffix("]").delete_suffix(".")
         host.casecmp?("localhost") || IPAddr.new(host).loopback?
       rescue IPAddr::InvalidAddressError
         false
