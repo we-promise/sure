@@ -58,7 +58,7 @@ class Ai::Conversation
       # assistant on every local host, once its own hold keeps background work off them.
       ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
       Usage.capture("ai_assistant_served_daily")
-      stoppable(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
+      stoppable(turn_seconds(plan)) { answer(plan, tools: tools(agent)) }
     end
     check_answer(response)
     response
@@ -75,12 +75,12 @@ class Ai::Conversation
   private
     def user = chat.user
 
-    # An external assistant brings its own.
-    def prompt_and_tools(agent)
-      return { instructions: nil, tools: [] } if agent
+    # An external assistant brings its own prompt and tools, and the intro for a new household
+    # has no tools.
+    def tools(agent)
+      return [] if agent || user.ui_layout_intro?
 
-      config = Assistant.config_for(chat)
-      { instructions: config[:instructions], tools: Ai::Conversation::SureTool.wrap(config[:functions].map { _1.new(user) }) }
+      Ai::Conversation::SureTool.wrap(Assistant.function_classes(user).map { _1.new(user) })
     end
 
     def turn_seconds(plan)
@@ -103,12 +103,12 @@ class Ai::Conversation
     # Routes marked down are tried last, and only when every route is: someone is waiting. The next
     # route is tried only while nothing has happened yet: no text shown and no tool run, which
     # would also give it a fresh count of tool rounds.
-    def answer(plan, instructions:, tools:)
+    def answer(plan, tools:)
       routes = plan.routes.partition { Ai::DownMarks.state(_1) == :up }.flatten
       results = tool_results
       routes.each_with_index do |route, index|
         @streamed = false
-        return route.transport.converse(request(route, instructions:, tools:), &streamer)
+        return route.transport.converse(request(route, tools:), &streamer)
       rescue *Ai::DownMarks::FAILOVER => error
         Ai::DownMarks.mark(route, error)
         raise if @streamed || tool_results > results || index == routes.size - 1
@@ -117,9 +117,9 @@ class Ai::Conversation
 
     def tool_results = chat.messages.where(role: "tool").count
 
-    def request(route, instructions:, tools:)
+    def request(route, tools:)
       Ai::Transport::Base::ConverseRequest.new(
-        feature: :chat, family: user.family, model: route.model, chat:, instructions:, tools:,
+        feature: :chat, family: user.family, model: route.model, chat:, instructions: (chat.instructions_for(route) unless @agent), tools:,
         rounds: Ai::LegacyEnvConfig.chat_tool_rounds, history_tokens: Ai::LegacyEnvConfig.chat_history_tokens,
         headers: Ai::LegacyEnvConfig.chat_session_headers(route.endpoint, chat.id.to_s)
       )

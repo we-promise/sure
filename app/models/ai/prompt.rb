@@ -2,6 +2,7 @@
 #
 #   app/prompts/<name>/instructions.txt.erb   the system prompt
 #   app/prompts/<name>/input.txt.erb          the user message, filled with the request's items
+#   app/prompts/<name>/context.txt.erb        chat's: what follows the instructions, even an override
 #
 # rendered by RubyLLM.render_prompt, with partials under app/prompts/shared/. Which prompt runs is
 # the first that applies:
@@ -18,9 +19,10 @@ class Ai::Prompt
 
   # Features whose instructions a family can override, and the Family::AiPromptable key: one per
   # feature, whichever provider serves it.
-  OVERRIDES = { categorize: :categorize_transactions, detect_merchants: :detect_merchants }.freeze
+  OVERRIDES = { categorize: :categorize_transactions, detect_merchants: :detect_merchants, chat: :chat_system }.freeze
 
-  Rendered = Data.define(:instructions, :input)
+  # A part the folder doesn't have is nil.
+  Rendered = Data.define(:instructions, :input, :context)
 
   def self.for(feature, default:, route:, family:, locale:, locals:)
     new(feature, default:, route:, family:, locale:).render(**locals)
@@ -37,7 +39,8 @@ class Ai::Prompt
   end
 
   def render(**locals)
-    Rendered.new(instructions: override_text || part("instructions", **locals), input: part("input", **locals))
+    Rendered.new(instructions: override_text || part("instructions", **locals), input: part("input", **locals),
+                 context: part("context", **locals))
   end
 
   private
@@ -47,6 +50,8 @@ class Ai::Prompt
     end
 
     def part(part, **locals)
+      return unless ROOT.join(@name, "#{part}.txt.erb").exist?
+
       file = localized?(part) ? "#{part}.#{@locale}" : part
       RubyLLM.render_prompt("#{@name}/#{file}", **locals)
     end

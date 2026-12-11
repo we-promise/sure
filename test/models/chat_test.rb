@@ -170,4 +170,48 @@ class ChatTest < ActiveSupport::TestCase
 
     assert chat.reload.unanswered?
   end
+
+  test "instructions are the static prompt, then the session context" do
+    instructions = chats(:one).instructions_for(nil)
+
+    assert instructions.start_with?(RubyLLM.render_prompt("chat_system/instructions"))
+    assert_operator instructions.index("## Session context"), :>, instructions.index("### Rules about financial advice")
+    assert_includes instructions, "Today's date: #{Date.current}"
+  end
+
+  test "a family's override replaces the static prompt but keeps the session context" do
+    chat = chats(:one)
+    chat.user.family.update!(ai_prompt_chat_system: "CUSTOM IDENTITY")
+
+    instructions = chat.instructions_for(nil)
+
+    assert instructions.start_with?("CUSTOM IDENTITY\n## Session context")
+    assert_not_includes instructions, "You help users understand their financial data"
+  end
+
+  test "a route's prompt folder replaces the default" do
+    route = Ai::Route.new(feature: :chat, model: AiTestHelper.test_config.models.first, prompt: "chat_intro")
+
+    assert_includes chats(:one).instructions_for(route), "stage of life"
+  end
+
+  test "a new household gets the intro prompt" do
+    instructions = chats(:intro).instructions_for(nil)
+
+    assert_includes instructions, "stage of life"
+    assert_not_includes instructions, "## Session context"
+  end
+
+  test "the session context keeps its order when an account or category is updated between turns" do
+    chat = chats(:one)
+    Setting.stubs(:llm_context_window).returns(128_000)
+    before = chat.instructions_for(nil)
+
+    # An update writes the row's new version at the end of the table, where an unordered read
+    # would list it last.
+    chat.user.accessible_accounts.visible.order(:created_at, :id).first.touch
+    chat.user.family.categories.order(:created_at, :id).first.touch
+
+    assert_equal before, chat.instructions_for(nil)
+  end
 end

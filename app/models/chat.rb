@@ -2,6 +2,10 @@
 # run claim are RubyLLM's (acts_as_chat), and Ai::Conversation answers it in ChatResponseJob.
 # The route picks the model each turn, so a chat that was never answered has none.
 class Chat < ApplicationRecord
+  # The most accounts and categories the prompt lists by name.
+  ACCOUNTS_ROSTER_LIMIT = 25
+  CATEGORY_NAMES_LIMIT = 60
+
   belongs_to :user
   has_one :family, through: :user
   has_one :viewer, class_name: "User", foreign_key: :last_viewed_chat_id, dependent: :nullify # "Last chat user has viewed"
@@ -151,6 +155,39 @@ class Chat < ApplicationRecord
       by_answer[id], since_answer = since_answer, [] if answer
       since_answer.concat(calls.fetch(id, []))
     end.slice(*answers.map(&:id))
+  end
+
+  # The system prompt for a turn on `route`. A new household gets the intro (app/prompts/chat_intro);
+  # anyone else the family's override or the route's folder (app/prompts/chat_system), with the
+  # session context after it, so an override keeps the date and currency: chat_system's, when the
+  # route's folder has none.
+  def instructions_for(route)
+    locale = user.locale.presence || user.family.locale.presence
+    locals = prompt_locals
+    if user.ui_layout_intro?
+      Ai::Prompt.for(:chat_intro, default: "chat_intro", route: nil, family: user.family, locale:, locals:).instructions
+    else
+      prompt = Ai::Prompt.for(:chat, default: "chat_system", route:, family: user.family, locale:, locals:)
+      context = prompt.context
+      context ||= Ai::Prompt.for(:chat, default: "chat_system", route: nil, family: nil, locale:, locals:).context if user.family.ai_prompt(:chat_system)
+      "#{prompt.instructions}\n#{context}"
+    end
+  end
+
+  # What the prompt is filled with. The accounts and categories are in a fixed order, so each
+  # turn's prompt has the same bytes as the last (a server's prompt cache keys on them), and
+  # collapse to counts for a large family or a small context window, so the prompt's tail stays cheap.
+  def prompt_locals
+    family = user.family
+    accounts = user.accessible_accounts.visible.order(:created_at, :id).to_a
+    categories = family.categories.order(:created_at, :id).pluck(:name)
+    small = Assistant::TokenBudget.small_context?
+    {
+      today: Date.current, date_format: family.date_format, currency: Money::Currency.new(family.currency),
+      accounts:, list_accounts: !small && accounts.size <= ACCOUNTS_ROSTER_LIMIT,
+      account_counts: accounts.group_by(&:accountable_type).map { |type, group| "#{group.size} #{type}" }.join(", "),
+      categories:, list_categories: !small && categories.size <= CATEGORY_NAMES_LIMIT
+    }
   end
 
   # The id its tools' AI requests carry (Ai::CallContext.job).

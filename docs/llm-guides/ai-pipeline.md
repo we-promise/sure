@@ -80,6 +80,12 @@ flowchart LR
   mid-turn leaves a claim that lapses within a minute, and `ChatResumeJob` answers the chat
   again: a tool that already ran keeps its result, and one that had started isn't run again
   (the model is told it was interrupted).
+- **Chat's prompt is a folder too.** `Chat#instructions_for(route)` renders
+  `app/prompts/chat_system/` through `Ai::Prompt`: `instructions.txt.erb` (which a family's
+  override or the route's `prompt:` replaces) and then `context.txt.erb`, the date, currency,
+  accounts and categories from `Chat#prompt_locals`. Everything that changes between turns is in
+  the context at the end, since a server's prompt cache keys on the prefix. A new household gets
+  `app/prompts/chat_intro/`.
 
 **Tests**
 
@@ -220,7 +226,7 @@ flowchart LR
 | Concern | File |
 |---|---|
 | A feature's declaration: key, prompt, schema, batching | `app/models/ai/generations/*.rb`, on `app/models/ai/generation.rb` |
-| Its prompts, one folder per variant | `app/prompts/<name>/instructions.txt.erb` and `input.txt.erb` |
+| Its prompts, one folder per variant | `app/prompts/<name>/instructions.txt.erb` and `input.txt.erb` (chat's: `context.txt.erb` instead of an input) |
 | The domain side: what to send, how to apply the answer | the requester, e.g. `app/models/family/auto_categorizer.rb` (`Ai::Requester`) |
 | The one job | `app/jobs/ai/generation_job.rb` |
 | JSON modes and tolerant parsing | `app/models/ai/transport/json_mode.rb`, `base.rb` |
@@ -234,8 +240,8 @@ flowchart LR
 2. Write `app/models/ai/generations/<name>.rb`: `feature`, `prompt`, `schema` (a constant or a
    method, valid in OpenAI's strict mode), and for a list `batch`, `merge … by:`, `required` and
    `blank_item`. `prompt_locals` gives the templates their data.
-3. Write the prompt folder. ERB runs as RubyLLM renders it, with no trim mode, so check the
-   rendered text; shared parts go in `app/prompts/shared/_<name>.txt.erb`.
+3. Write the prompt folder. ERB runs as RubyLLM renders it, where `-%>` trims the newline after a
+   tag, so check the rendered text; shared parts go in `app/prompts/shared/_<name>.txt.erb`.
 4. Make a domain class its requester (`include Ai::Requester`, `ai_feature :key`,
    `from_ai_job`, `ai_generation`, `apply_ai`, `ai_finished`, `ai_failed`) and list it in
    `Ai::Requesters`. Start it with `Ai::GenerationRun.enqueue(:key, family:, ids:)`.

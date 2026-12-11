@@ -2,8 +2,7 @@
 # /settings/ai_prompts.
 #
 # Every override is stored in one jsonb column, one per feature, and resolved
-# where the prompt is chosen: Ai::Prompt for categorization and merchant detection,
-# `Assistant::Configurable#default_instructions` for chat. An override replaces the
+# where the prompt is chosen, by Ai::Prompt. An override replaces the
 # instructions as plain text and is never compiled. A blank value is deleted on save, so
 # clearing a field *is* resetting it.
 module Family::AiPromptable
@@ -13,12 +12,15 @@ module Family::AiPromptable
   # cost problem, not just a storage one. Generous next to the ~4KB defaults.
   MAX_LENGTH = 20_000
 
-  # Each key's stock text, lazily. A generation key's default is the prompt this install's route
-  # sends (the simplified one on a custom OpenAI-compatible server, Anthropic's own on
-  # Anthropic), so editing it never swaps a small local model's terse rules for a prompt
-  # written for GPT-4.
+  # Each key's stock text, lazily: the prompt this install's route sends (the simplified one on a
+  # custom OpenAI-compatible server, Anthropic's own on Anthropic), so editing it never swaps a
+  # small local model's terse rules for a prompt written for GPT-4. Chat's instructions get the
+  # family's own locals; the per-person rosters are in its context.
   DEFAULTS = {
-    chat_system: ->(_family) { Assistant::Configurable::STATIC_INSTRUCTIONS },
+    chat_system: ->(family) {
+      RubyLLM.render_prompt("#{family.ai_prompt_folder(:chat_system)}/instructions",
+                            today: Date.current, date_format: family.date_format, currency: Money::Currency.new(family.currency))
+    },
     categorize_transactions: ->(family) { RubyLLM.render_prompt("#{family.ai_prompt_folder(:categorize_transactions)}/instructions") },
     detect_merchants: ->(family) { RubyLLM.render_prompt("#{family.ai_prompt_folder(:detect_merchants)}/instructions") },
     # The visible first chat message of "Dig in with AI", not instructions.
@@ -70,13 +72,14 @@ module Family::AiPromptable
     DEFAULTS.fetch(key.to_sym).call(self)
   end
 
-  # The prompt folder this family's route sends for a generation key: its first LLM entry's
+  # The prompt folder this family's route sends for an overridable key: its first LLM entry's
   # prompt, else the feature's default. A Jev family's route only judges, so the LLM that reads
   # the prompt is its shadow's.
   def ai_prompt_folder(key)
     feature = Ai::Prompt::OVERRIDES.key(key.to_sym) || raise(KeyError, "no AI feature reads the #{key} override")
     shadows = Ai::Routes.features.select { Ai::Routes.fetch(_1)[:shadow_of] == feature }
-    route = [ feature, *shadows ].lazy.filter_map { Ai.plan(_1, family: self)&.routes&.find { |entry| !entry.judge? } }.first
+    user = Current.user if feature == :chat # chat's consent and routes are per person; a generation's are the family's
+    route = [ feature, *shadows ].lazy.filter_map { Ai.plan(_1, family: self, user:)&.routes&.find { |entry| !entry.judge? } }.first
     route&.prompt.presence || key.to_s
   end
 
