@@ -1,0 +1,5 @@
+<%# After Stop or Take back: the chat's status without the withdrawn messages, and their text. %>
+<%= turbo_stream.replace chat.status_target, partial: "chats/status", locals: { chat: } %>
+<% if texts.any? %>
+  <%= turbo_stream.append chat.messages_target, partial: "chats/withdrawn", locals: { texts: } %>
+<% end %>

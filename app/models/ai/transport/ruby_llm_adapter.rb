@@ -194,22 +194,34 @@ module Ai::Transport::RubyLlmAdapter
       llm.messages.reverse.take_while { _1.role != :user }.count(&:tool_call?)
     end
 
-    # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. The
-    # messages stay in the chat; the newest turn always goes.
+    # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. A
+    # turn that failed once its tools ran, after the last finished answer, stays with every turn
+    # since, or the model wouldn't know the tools ran and would run them again; a failed turn that
+    # ran none can go. The messages stay in the chat; the newest turn always goes on.
     def drop_old_turns(llm, budget:)
       turns = llm.messages.reject { _1.role == :system }.slice_before { _1.role == :user }.to_a
       chars = turns.map { |turn| Assistant::TokenEstimator.char_length(turn.map { [ _1.content.to_s, _1.tool_calls&.values&.map(&:arguments) ] }) }
       left = chars.sum
       return if Assistant::TokenEstimator.from_chars(left) <= budget
 
+      finished = turns.rindex { finished_turn?(_1) } || -1
+      droppable = (finished + 1...turns.size - 1).find { |index| ran_tools?(turns[index]) } || turns.size - 1
       dropping = 0
-      while dropping < turns.size - 1 && Assistant::TokenEstimator.from_chars(left) > budget * HISTORY_KEPT
+      while dropping < droppable && Assistant::TokenEstimator.from_chars(left) > budget * HISTORY_KEPT
         left -= chars[dropping]
         dropping += 1
       end
       dropped = turns.first(dropping).flatten.to_set.compare_by_identity
       llm.messages.reject! { dropped.include?(_1) }
     end
+
+    # A reply a Stop or failure cut short isn't the turn's answer.
+    def finished_turn?(turn)
+      last = turn.last
+      last.role == :assistant && !last.tool_call? && last.content.present? && !last.finish_reason.to_s.in?(%w[cancelled error])
+    end
+
+    def ran_tools?(turn) = turn.any? { _1.role == :tool }
 
     # Each endpoint is its own RubyLLM provider for chat, so RubyLLM records which endpoint wrote
     # each message and strips one endpoint's reasoning and signatures before another sees them,

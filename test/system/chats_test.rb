@@ -192,6 +192,34 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a message sent during a reply waits as a bubble, and Take back and Stop return it to the box, after any draft" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
+    chat = @user.chats.create!(title: "Net worth")
+    @user.update!(ai_enabled: true, last_viewed_chat: chat)
+    chat.ask_assistant_later("What's my net worth?")
+    chat.update_columns(claim_token: "worker", claimed_until: 1.minute.from_now)
+    chat.ask_assistant_later("And my debts?")
+    visit root_url
+
+    within "#chat-container" do
+      assert_text I18n.t("chats.status.queued")
+      click_on I18n.t("chats.status.withdraw"), enable_aria_label: true
+      assert_no_text I18n.t("chats.status.queued")
+      assert_equal "And my debts?", find("textarea").value
+    end
+
+    chat.ask_assistant_later("And my income?")
+    visit root_url
+    within "#chat-container" do
+      assert_text "And my income?"
+      find("textarea").fill_in with: "A draft"
+      click_on I18n.t("chats.status.stop")
+      assert_no_text I18n.t("chats.status.queued")
+      assert_equal "A draft\n\nAnd my income?", find("textarea").value
+    end
+    assert chat.reload.cancelled?
+  end
+
   private
     def play_broadcasts(chat, &block)
       capture_turbo_stream_broadcasts(chat, &block).each do |stream|

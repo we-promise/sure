@@ -27,15 +27,38 @@ class Chat < ApplicationRecord
   # step; if that turn ends first, the job answers it. Returns the message or the queued message.
   # The row lock holds off a worker's claim until the message is saved, and a worker re-reads the
   # history when it claims, so a message saved as a turn starts is never left out of it.
-  # (RubyLLM's ask_later would load the chat on its last endpoint, which only a worker running a
-  # turn has configured.)
   def ask_assistant_later(content)
     message = with_lock do
-      update!(reply_error: nil) if reply_error?
-      running? ? ruby_llm_queued_messages.create!(content:) : messages.create!(role: "user", content:)
+      if running?
+        update!(reply_error: nil) if reply_error?
+        Ai::RubyLlmInternals.queue_message(self, content)
+      else
+        # A Stop that found no turn running would otherwise stop this message's reply.
+        update!(reply_error: nil, cancelled: false)
+        messages.create!(role: "user", content:)
+      end
     end
+    broadcast_status unless message.is_a?(Message)
     ChatResponseJob.perform_later(self)
     message
+  end
+
+  # Stops the reply: the text so far stays, a running tool finishes, and the chat says it
+  # stopped, with Retry. It says so now, under the lock a new message takes, so a turn that lets
+  # go of the chat later never writes over a message sent after it. Messages queued for the turn
+  # are taken back first, so it doesn't answer them; returns their texts, oldest first, for the
+  # person to send again. The lock lets RubyLLM add a message to the chat (a foreign key's KEY
+  # SHARE) while it holds a queued row this waits for, which FOR UPDATE would deadlock.
+  def stop!
+    withdrawn = with_lock("FOR NO KEY UPDATE") do
+      waiting = running? || unanswered?
+      texts = queued_messages.select(&:withdraw).map(&:content)
+      update!(reply_error: I18n.t("chat.errors.stopped")) if waiting
+      cancel
+      texts
+    end
+    broadcast_status
+    withdrawn
   end
 
   # Answers again after a failed or timed-out turn, finishing it rather than starting over: tools

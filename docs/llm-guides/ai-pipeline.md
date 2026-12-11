@@ -536,6 +536,5 @@ change to review like Sure's own, Dependabot's included. Before merging a bump:
 - **Tests:** `bin/rails test:prepare && bin/rails test test/models/ai test/architecture test/system/chats_test.rb`, then
   the PR's `ai-live` run, which calls the providers live (`AI_LIVE=1`). Recording the cassettes
   again is a separate run, with `RECORD_CASSETTES=1`, `AI_LIVE` unset and the providers' keys.
-- **One live chat** on a dev server, with a tool round, a turn stopped by a short
-  `AI_RESPONSE_TIMEOUT`, and a second message sent mid-turn. Write in the PR what ran and on
-  which provider.
+- **One live chat** on a dev server, with a tool round, a Stop, and a second message sent
+  mid-turn. Write in the PR what ran and on which provider.

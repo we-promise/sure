@@ -16,4 +16,10 @@ module Ai::RubyLlmInternals
   def turn_off_usage_ledger
     RubyLLM::Accounting::Usage.ledger = nil
   end
+
+  # Queues a message for the turn that holds the chat, which takes it at its next step. RubyLLM's
+  # public ask_later would also load the chat on its last endpoint, which only a worker has set up.
+  def queue_message(chat, content)
+    RubyLLM::ActiveRecord::ChatQueue.new(chat).push(content:, attachments: nil, steer: true, sender: nil)
+  end
 end
