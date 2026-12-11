@@ -56,7 +56,8 @@ class Ai::Conversation
     capture_failure(error)
     fail_turn(ERROR_MESSAGES.find { |klass, _| error.is_a?(klass) }&.last || :default)
   ensure
-    chat.broadcast_status
+    # Read again: the deadline writes its error to the row, not to this record.
+    Chat.find_by(id: chat.id)&.broadcast_status
   end
 
   private

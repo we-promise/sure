@@ -145,9 +145,11 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
 
-    Ai::Conversation.new(@chat).respond
+    broadcasts = capture_turbo_stream_broadcasts(@chat) { Ai::Conversation.new(@chat).respond }
 
     assert_equal I18n.t("chat.errors.timed_out"), @chat.reload.reply_error
+    status = broadcasts.select { _1["target"] == @chat.status_target }.last
+    assert_includes status.to_html, I18n.t("chat.errors.timed_out")
   end
 
   test "a message queued when the deadline stops a turn is answered within a deadline of its own" do
