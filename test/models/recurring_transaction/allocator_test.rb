@@ -735,6 +735,20 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_equal category, entry.transaction.reload.category
   end
 
+  test "a confirmed auto match replaces the entry's suggestions, on this cycle and others" do
+    entry = entry_for(2000)
+    @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    other = free_occurrence
+
+    Allocator.new(other).allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    allocation = RecurringAllocation.where(entry_id: entry.id).sole
+    assert allocation.allocation_confirmed?
+    assert_equal other.id, allocation.recurring_occurrence_id
+    assert_equal 2000, allocation.allocated_amount
+    assert other.reload.paid?
+  end
+
   test "a suggested match leaves the category alone until the suggestion is confirmed" do
     category = bill_category!
     entry = entry_for(2000)

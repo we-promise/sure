@@ -96,6 +96,32 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert occurrence.allocations.sole.allocation_suggested?
   end
 
+  # Providers post a pending charge by updating the same transaction. The
+  # suggestion its pending run left must not stop the posted charge from
+  # auto-linking.
+  test "a pending charge's suggestion becomes a confirmed payment once it posts" do
+    category = @family.categories.create!(name: "Streaming", color: "#e99537", lucide_icon: "tv")
+    series = create_series(name: nil, merchant: merchants(:netflix), amount: 119.99, day_offset: 1)
+    series.update!(category: category)
+    occurrence = first_occurrence(series)
+    entry = create_entry(amount: 119.99, date: Date.current, merchant: merchants(:netflix),
+                         extra: { "simplefin" => { "pending" => true } })
+
+    @matcher.run!
+    assert occurrence.allocations.sole.allocation_suggested?
+
+    entry.transaction.update!(extra: { "simplefin" => { "pending" => false } })
+    assert_equal 1, Matcher.new(@family).run!
+
+    allocation = occurrence.allocations.sole
+    assert allocation.allocation_confirmed?
+    assert allocation.from_auto_matched?
+    assert_equal entry.id, allocation.entry_id
+    assert_equal 119.99, allocation.allocated_amount.to_f
+    assert occurrence.reload.paid?
+    assert_equal category, entry.transaction.reload.category
+  end
+
   # Splitting a charge excludes the parent so its children are not counted
   # twice, but the parent is still the payment the bank made. Split before the
   # matcher ran, the bill used to stay overdue although it had been paid.

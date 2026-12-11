@@ -181,10 +181,12 @@ class RecurringTransaction
           # instead of being capped at what the cycle still needed.
           whole_payment = signals.to_h.with_indifferent_access[:reference].present? && entry.currency == occurrence.currency
 
-          # A suggestion pins nothing, so a confirmed reference payment replaces any
-          # it already has (a leftover from an earlier run) rather than being blocked
-          # by the capacity it holds or by the unique index.
-          RecurringAllocation.where(entry_id: entry.id, state: "suggested").destroy_all if whole_payment && state == "confirmed"
+          # A suggestion pins nothing, so a confirmed match replaces any the entry
+          # already has rather than being blocked by the capacity it holds or by
+          # the unique index. The usual leftover is a pending charge's suggestion:
+          # the provider posts it by updating the same transaction, and the next
+          # run scores it at the exact tier.
+          RecurringAllocation.where(entry_id: entry.id, state: "suggested").destroy_all if state == "confirmed"
 
           allocated, source_amount, source_currency = resolve_amounts(nil, entry, reference: whole_payment)
           return nil unless allocated.positive?
