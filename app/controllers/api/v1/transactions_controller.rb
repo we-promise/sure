@@ -22,7 +22,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   def index
     transactions_query = @search.transactions_scope.includes(
       { entry: :account },
-      :category, :merchant, :tags,
+      :category, :tags,
+      merchant: { logo_attachment: :blob },
       transfer_as_outflow: { inflow_transaction: { entry: :account } },
       transfer_as_inflow: { outflow_transaction: { entry: :account } }
     ).reverse_chronological

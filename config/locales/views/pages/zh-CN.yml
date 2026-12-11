@@ -153,6 +153,7 @@ zh-CN:
         weight: 占比
       investment_summary:
         title: 投资
+        top_holdings_label: 主要持仓
         total_return: 总回报
         holding: 持仓
         weight: 占比
