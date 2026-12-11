@@ -15,7 +15,7 @@ class DS::Link < DS::Buttonish
     # of standing out as blue. Buttonish's `font-medium` keeps them apart
     # from regular-weight neighbours by more than color.
     subtle: {
-      container_classes: "text-primary hover:underline",
+      container_classes: "text-primary hover:underline active:underline",
       icon_classes: "text-secondary"
     }
   ).freeze
