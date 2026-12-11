@@ -20,6 +20,7 @@ id:
       annual: Tahunan
       custom: Jadwal kustom
       interval: Interval kustom
+      once: "Satu kali"
     frequency_interval_units:
       weekly: minggu
       monthly: bulan
@@ -37,6 +38,8 @@ id:
       every_n_years: "Setiap %{interval} tahun pada tanggal %{day} %{month}"
       custom: Jadwal kustom
       last_day: hari terakhir
+      once: "Satu kali"
+      once_on: "Satu kali pada %{date}"
     identify_patterns: Identifikasi Pola
     cleanup_stale: Bersihkan yang Usang
     actions:
@@ -80,6 +83,14 @@ id:
     smart_fills:
       create:
         failed: Tidak dapat menganalisis riwayat tagihan saat ini. Formulir mempertahankan nilai asli transaksi.
+        waiting: "Membaca riwayat tagihan ini untuk menyarankan detail tagihan."
+        worker_unhealthy: "Worker latar belakang yang menjalankan tugas AI mungkin sedang mati atau antreannya menumpuk."
+      result:
+        access_revoked: "Transaksi ini tidak lagi tersedia, sehingga sarannya tidak dapat ditampilkan."
+        failed: "Tidak dapat menganalisis riwayat tagihan ini saat ini. Nilai transaksi asli tetap dipertahankan."
+        no_changes: "Analisis selesai tanpa mengusulkan perubahan apa pun pada tagihan ini."
+        stopped: "Dihentikan. Model mungkin masih menyelesaikan permintaan ini; tidak ada yang berubah di sini."
+      stop: "Hentikan"
     pick_entry:
       title: Temukan transaksi untuk memulai
       income_title: Temukan setoran untuk memulai
@@ -153,11 +164,23 @@ id:
       frequency_second_day_label: Dan tanggal
       frequency_weekday_label: "Pada hari"
       frequency_month_label: "Pada bulan"
+      bank_reference_label: "Referensi bank"
+      bank_reference_placeholder: "Nomor kontrak atau pelanggan"
+      reference_only_label: "Cocokkan hanya berdasarkan referensi"
+      reference_only_hint: "Abaikan nama tagihan dan penerima pembayaran; hanya pembayaran yang catatannya berisi referensi yang cocok. Memerlukan referensi bank."
+      bank_reference_hint: "Token tetap dari catatan pembayaran (Verwendungszweck). Pembayaran di rekening ini yang catatannya berisi token tersebut akan cocok dengan tagihan ini berapa pun jumlah atau tanggalnya, kecuali pembayaran memiliki merchant berbeda dari tagihan yang terikat merchant. Gunakan sesuatu yang khas, minimal 3 karakter."
+      once_on_label: "Jatuh tempo pada"
+      income_once_on_label: "Pada"
+      once_hint: "Jatuh tempo satu kali, pada tanggal ini. Tidak akan berulang. Tandai transaksi sebagai satu kali agar tidak masuk ke perhitungan rata-rata Anda."
+      income_once_hint: "Masuk satu kali, pada tanggal ini. Tidak akan berulang. Tandai transaksi sebagai satu kali agar tidak masuk ke perhitungan rata-rata Anda."
+      once_new_hint: "Jatuh tempo satu kali, pada tanggal di atas. Tidak akan berulang. Tandai transaksi sebagai satu kali agar tidak masuk ke perhitungan rata-rata Anda."
+      income_once_new_hint: "Masuk satu kali, pada tanggal di atas. Tidak akan berulang. Tandai transaksi sebagai satu kali agar tidak masuk ke perhitungan rata-rata Anda."
     update:
       success: Tagihan diperbarui
       success_with_siblings:
         one: "Tagihan diperbarui, dan tautan pembayaran disalin ke 1 tagihan lainnya"
         other: "Tagihan diperbarui, dan tautan pembayaran disalin ke %{count} tagihan lainnya"
+      once_date_locked: "Pembayaran ini sudah tercatat, sehingga tanggalnya tidak dapat dipindahkan."
     manage:
       title: Tagihan Anda berada di halaman Tagihan
       description: Tentukan, edit, jeda, dan bayar semuanya dari sana. Halaman ini mengontrol deteksi.

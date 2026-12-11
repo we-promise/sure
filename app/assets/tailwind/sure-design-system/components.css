@@ -135,7 +135,7 @@
 
   .checkbox--light {
     &[type='checkbox'] {
-      @apply border-alpha-black-200 checked:bg-gray-900 checked:ring-gray-900 focus:ring-gray-900 focus-visible:ring-gray-900 checked:hover:bg-gray-300 hover:bg-gray-300;
+      @apply border-checkbox checked:border-secondary indeterminate:border-secondary checked:bg-gray-900 checked:ring-gray-900 focus:ring-gray-900 focus-visible:ring-gray-900 checked:hover:bg-gray-300 hover:bg-gray-300;
       /* Tailwind Forms' default :indeterminate background is currentColor (plugin
          default blue) — without this it would mismatch the gray-900 :checked color
          above, e.g. on a cascading parent/subcategory checkbox tree. */
@@ -148,7 +148,7 @@
 
     @variant theme-dark {
       &[type='checkbox'] {
-        @apply ring-gray-900 border-alpha-white-300;
+        @apply ring-gray-900;
         background-color: transparent;
       }
 

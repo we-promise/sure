@@ -51,6 +51,78 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_balance_fields_persisted(expected_balances)
   end
 
+  # Holding::PortfolioCache keeps a EUR price unconverted when the pair has no
+  # rate and stores the row in USD, so the row itself says so, on its own day
+  # and on the days the calculator carries it to. A holding edit re-materializes
+  # only its own security; the other security's rows, and so the mark, stand.
+  test "a holding priced at 1:1 marks its balances, and a partial sync of another security keeps them" do
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    @account.entries.create!(name: "Opening", date: 4.days.ago.to_date, amount: 10_000, currency: "USD",
+                             entryable: Valuation.new(kind: "opening_anchor"))
+    euro = Security.create!(ticker: "EURX", name: "Euro listed")
+    dollar = Security.create!(ticker: "USDX", name: "Dollar listed")
+    [ euro, dollar ].each do |security|
+      @account.entries.create!(name: "Buy", date: 3.days.ago.to_date, amount: 1_000, currency: "USD",
+                               entryable: Trade.new(security: security, qty: 10, price: 100, currency: "USD", investment_activity_label: "Buy"))
+    end
+    euro.prices.create!(date: 2.days.ago.to_date, price: 110, currency: "EUR")
+    dollar.prices.create!(date: 2.days.ago.to_date, price: 105, currency: "USD")
+    parity = -> { @account.balances.order(:date).pluck(:date, :holdings_valued_at_parity).to_h }
+    expected = { 4.days.ago.to_date => false, 3.days.ago.to_date => false,
+                 2.days.ago.to_date => true, 1.day.ago.to_date => true, Date.current => true }
+
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    assert_equal expected, parity.call
+    assert @account.holdings.find_by!(security: euro, date: 1.day.ago.to_date).price_at_parity, "carried over a day with no price"
+    refute @account.holdings.find_by!(security: dollar, date: 1.day.ago.to_date).price_at_parity
+
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ dollar.id ]).materialize_balances
+
+    assert_equal expected, parity.call, "re-materializing another security keeps the mark"
+  end
+
+  # A sold-out security stays in the calculator's portfolio at qty 0, so a
+  # later EUR price with no rate is still kept at 1:1. Nothing is valued at
+  # that price, so no balance is wrong and none is marked.
+  test "a sold-out holding priced at 1:1 marks no balance" do
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    @account.entries.create!(name: "Opening", date: 5.days.ago.to_date, amount: 10_000, currency: "USD",
+                             entryable: Valuation.new(kind: "opening_anchor"))
+    euro = Security.create!(ticker: "EURX", name: "Euro listed")
+    create_trade(euro, account: @account, qty: 10, date: 4.days.ago.to_date, price: 100)
+    create_trade(euro, account: @account, qty: -10, date: 3.days.ago.to_date, price: 100)
+    euro.prices.create!(date: 2.days.ago.to_date, price: 110, currency: "EUR")
+
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    sold_out = @account.holdings.find_by!(security: euro, date: 2.days.ago.to_date)
+    assert_equal [ 0, true ], [ sold_out.qty, sold_out.price_at_parity ], "the row is still priced at 1:1"
+    assert_equal [], @account.balances.where(holdings_valued_at_parity: true).pluck(:date)
+  end
+
+  # The mark is the sync's: a later sync that converts the holding clears it.
+  test "persists which balances valued a holding at 1:1, and a later sync rewrites it" do
+    Holding::Materializer.any_instance.stubs(:materialize_holdings).returns([])
+    balance = ->(parity) do
+      Balance::BalanceData.new(
+        account: @account, date: Date.current, balance: 1000, cash_balance: 1000, currency: "USD",
+        start_cash_balance: 1000, start_non_cash_balance: 0, cash_inflows: 0,
+        cash_outflows: 0, non_cash_inflows: 0, non_cash_outflows: 0,
+        net_market_flows: 0, cash_adjustments: 0, non_cash_adjustments: 0, flows_factor: 1,
+        holdings_valued_at_parity: parity
+      )
+    end
+
+    Balance::ForwardCalculator.any_instance.stubs(:calculate).returns([ balance.call(true) ])
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    assert @account.balances.find_by!(date: Date.current).holdings_valued_at_parity
+
+    Balance::ForwardCalculator.any_instance.stubs(:calculate).returns([ balance.call(false) ])
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    refute @account.balances.find_by!(date: Date.current).holdings_valued_at_parity
+  end
+
   test "incremental sync preserves balances before window_start_date and purges only beyond calc_end_date" do
     # Add an opening anchor so opening_anchor_date is well in the past.
     @account.entries.create!(
@@ -471,6 +543,105 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 7_000, account.reload.cash_balance
   end
 
+  # The fallback wrote cash for a position it built and then closed; with the
+  # buy deleted the lone sell leaves history incomplete and the fallback
+  # stands aside. Nothing in the holdings shows the position, so only the
+  # stored figure tells the materializer the cash is the fallback's.
+  test "deleting the buy of a closed position resets cash when the fallback stands aside" do
+    account, security = linked_account_with_trade
+    create_trade(security, account: account, qty: -2, date: Date.current, price: 210)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    assert_equal 9_600, account.reload.cash_balance, "the fallback wrote a trade-adjusted cash figure"
+
+    account.trades.find_by!(qty: 2).entry.destroy!
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal 10_000, account.reload.cash_balance
+    assert_nil account.fallback_cash_balance
+  end
+
+  test "a closed position whose history stays complete keeps the fallback's cash" do
+    account, security = linked_account_with_trade
+    create_trade(security, account: account, qty: -2, date: Date.current, price: 210)
+
+    2.times { Balance::Materializer.new(account, strategy: :reverse).materialize_balances }
+
+    assert_equal [ 9_600, 9_600 ], [ account.reload.cash_balance, account.fallback_cash_balance ]
+  end
+
+  # A provider processor writes its own cash after the fallback did; the
+  # cash is then the provider's, and standing aside leaves it.
+  test "cash another writer set after the fallback is kept when the fallback stands aside" do
+    account, security = linked_account_with_trade
+    create_trade(security, account: account, qty: -2, date: Date.current, price: 210)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    account.update!(cash_balance: 4_000)
+
+    account.trades.find_by!(qty: 2).entry.destroy!
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal 4_000, account.reload.cash_balance
+  end
+
+  # Without a stored figure, the position the fallback left identifies its
+  # cash.
+  test "an open trade-built position with no stored figure resets cash when history becomes incomplete" do
+    account, security = linked_account_with_trade
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    account.update_columns(fallback_cash_balance: nil)
+
+    create_trade(security, account: account, qty: -5, date: 5.days.ago.to_date, price: 200)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal 10_000, account.reload.cash_balance
+  end
+
+  test "a closed trade-built position with no stored figure resets cash when its trades are removed" do
+    account, security = linked_account_with_trade
+    create_trade(security, account: account, qty: -2, date: Date.current, price: 210)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    account.update_columns(fallback_cash_balance: nil)
+
+    account.trades.each { |trade| trade.entry.destroy! }
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal 10_000, account.reload.cash_balance
+  end
+
+  test "a provider snapshot keeps the provider's cash even when the fallback wrote that figure" do
+    account, security = linked_account_with_trade
+    account.update_columns(cash_balance: 3_000, fallback_cash_balance: 3_000)
+    account.holdings.create!(
+      security: security, date: Date.current, qty: 5, price: 210, amount: 1_050, currency: "USD",
+      account_provider: account.account_providers.first
+    )
+
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal [ 3_000, nil ], [ account.reload.cash_balance, account.fallback_cash_balance ]
+  end
+
+  # Once a snapshot has taken over, the fallback's figure is forgotten, so a
+  # purged snapshot does not hand it the provider's cash back.
+  test "the fallback's figure does not outlive a provider snapshot" do
+    account = linked_investment_account
+    security = Security.create!(ticker: "SNAPX", name: "Snapshot")
+    (5.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
+    create_trade(security, account: account, qty: -2, date: 3.days.ago.to_date, price: 200)
+    create_valuation(account: account, amount: 10_000, date: 1.day.ago.to_date, kind: "current_anchor")
+    account.update_columns(cash_balance: 3_000, fallback_cash_balance: 3_000)
+    account.holdings.create!(security: security, date: Date.current, qty: 5, price: 200, amount: 1_000, currency: "USD",
+                             account_provider: account.account_providers.first)
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+    assert_nil account.reload.fallback_cash_balance
+
+    # The snapshot and the rows the reverse path built from it are purged.
+    account.holdings.delete_all
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    assert_equal 3_000, account.reload.cash_balance
+  end
+
   # The guard reads the position the trades actually build. Summing trade
   # quantities would call this one negative (2 - 3), but the 2:1 split between
   # them leaves one share.
@@ -489,12 +660,17 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
   end
 
   # A cost basis the user set on a trade-built position is theirs, not the
-  # fallback's. The fallback standing aside for a while must not lose it.
-  test "a locked cost basis survives the trade fallback standing aside and coming back" do
+  # fallback's. The fallback standing aside must not lose the lock, but trades
+  # entered after it still carry their own cost, even when backdated.
+  test "a locked cost basis survives the trade fallback and blends later-entered trades" do
+    # Keep the later entry timestamp on the same holding date, even near midnight.
+    travel_to Time.zone.local(2026, 12, 7, 12)
     account, security = linked_account_with_trade
     Security::Price.create!(security: security, date: 6.days.ago.to_date, price: 200)
     Balance::Materializer.new(account, strategy: :reverse).materialize_balances
     account.reload.current_holdings.find_by!(security: security).set_manual_cost_basis!(150)
+    locked_at = Time.current
+    travel 1.second
 
     create_trade(security, account: account, qty: -5, date: 5.days.ago.to_date, price: 200)
     Balance::Materializer.new(account, strategy: :reverse).materialize_balances
@@ -506,7 +682,14 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     holding = account.reload.current_holdings.find_by(security: security)
     assert_equal 2, holding&.qty, "the fallback builds the position again"
     assert holding.cost_basis_locked?, "the lock survives"
-    assert_equal 150, holding.cost_basis
+    # The later-entered buy contributes 5 units at 200 alongside the 2 units
+    # locked at 150. The sale relieves both proportionally, keeping the blend.
+    expected_basis = ((BigDecimal("150") * 2 + BigDecimal("200") * 5) / 7).round(4)
+    assert_equal expected_basis, holding.cost_basis
+    assert_equal 150, holding.cost_basis_locked_unit_cost
+    assert_equal 2, holding.cost_basis_locked_qty
+    assert_equal locked_at, holding.cost_basis_locked_at
+    assert_not holding.cost_basis_carried?
     assert_equal "manual", holding.cost_basis_source
   end
 

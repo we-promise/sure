@@ -2,8 +2,38 @@
 nb:
   settings:
     ai_prompts:
+      prompt_field:
+        provider_openai: "OpenAI"
+        reset: "Tilbakestill til standard"
+        reset_confirm_title: "Tilbakestille til standardinstruksen?"
+        reset_confirm_body: "Dette forkaster den egendefinerte instruksen din og gjenoppretter de innebygde standardinstruksjonene."
+        status_custom: "Bruker den egendefinerte instruksen din"
+        status_default: "Bruker den innebygde standarden"
+        format_risk: "Instruksen din for %{provider} mangler eksempelet {\"%{key}\": ...}. Hver forespørsel ber fortsatt om den strukturen, så tolkingen fungerer som regel, men en overstyring som ber om et annet utdataformat, vil ødelegge den."
       show:
+        page_title: "AI-instruksjoner"
+        disable_ai: "Deaktiver AI-assistenten"
+        save: "Lagre instruksjoner"
+        save_confirm:
+          title: "Lagre egendefinerte AI-instruksjoner?"
+          body: "Egendefinerte instruksjoner erstatter de innebygde systeminstruksjonene og sikkerhetsbegrensningene (for eksempel begrensninger på økonomisk rådgivning) for husholdningen din."
+          dont_show_again: "Ikke vis denne advarselen igjen"
+          cancel: "Avbryt"
+          confirm: "Bekreft"
+        main_system_prompt:
+          title: "Hovedinstruks for systemet"
+          subtitle: "Kjerneinstruksjoner som bestemmer hvordan AI-assistenten oppfører seg i alle chatsamtaler"
+          label: "Systeminstruks for chat"
+        transaction_categorizer:
+          title: "Transaksjonskategorisering"
+          subtitle: "AI kategoriserer transaksjonene dine automatisk basert på kategoriene du har definert"
+        merchant_detector:
+          title: "Forhandlergjenkjenning"
+          subtitle: "AI identifiserer forhandlere og beriker transaksjonsdataene med forhandlerinformasjon"
         insight_dig_in:
           title: "Utforsk innsikt"
           subtitle: "Første chatmelding når du utforsker en innsikt nærmere med AI"
           label: "Melding for å utforske"
+      update:
+        success: "AI-instruksjonene ble oppdatert"
+        multiple_errors: "Flere instruksjoner er for lange (maks %{count} tegn)"

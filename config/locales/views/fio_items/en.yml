@@ -127,6 +127,7 @@ en:
       syncing: Syncing
       requires_update: New token needed
       error: Error
+      status: "Synced %{timestamp} ago"
       status_with_summary: "Synced %{timestamp} ago · %{summary}"
       status_never: Never synced
       delete: Delete

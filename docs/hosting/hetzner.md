@@ -58,7 +58,7 @@ mkdir -p /opt/sure
 cd /opt/sure
 
 # Download the Docker Compose configuration
-curl -o compose.yml https://raw.githubusercontent.com/we-promise/sure/main/compose.example.yml
+curl -fsSL -o compose.yml https://github.com/we-promise/sure/releases/latest/download/compose.example.yml
 ```
 
 ## Step 3: Configure Environment Variables

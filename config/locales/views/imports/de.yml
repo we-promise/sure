@@ -119,6 +119,9 @@ de:
       trade_import:
         date_format_label: Datumsformat
         account_label: Konto
+        activity_hint: "Zeilen mit Dividend, Interest oder Fee werden mit dem Wert aus der Betragsspalte importiert. Zeilen mit Buy oder Sell verwenden weiterhin Stückzahl und Kurs, und ihre Bezeichnung legt die Richtung fest. Die Einstellung zum Vorzeichen der Stückzahl gilt nur für Zeilen ohne Aktivitätsart."
+        activity_label: Aktivitätsart
+        amount_label: Betrag
         apply_configuration: Konfiguration übernehmen
         buys_are_negative: Käufe haben negative Stückzahl
         buys_are_positive: Käufe haben positive Stückzahl
@@ -326,6 +329,7 @@ de:
         status:
           in_progress: Wird ausgeführt
           uploading: Zeilen werden verarbeitet
+          cancelled: Gestoppt
           reverting: Wird rückgängig gemacht
           revert_failed: Rückgängig machen fehlgeschlagen
           complete: Abgeschlossen
@@ -364,6 +368,8 @@ de:
       import_transactions: Transaktionen importieren
       import_qif: Von Quicken importieren (QIF)
       requires_account: Importiere zuerst Konten, um diese Option zu nutzen.
+      failed_documents_title: "Einige Dokumente ließen sich nicht indizieren"
+      failed_documents_description: "Sie sind nicht durchsuchbar. Lade sie noch einmal hoch, um es erneut zu versuchen."
       resume: "%{type} fortsetzen"
       sources: Quellen
       title: Neuer CSV-Import
@@ -385,7 +391,7 @@ de:
       missing_upload: Deine Datei ist nicht bei uns angekommen. Lade sie bitte noch einmal hoch.
       document_too_large: Dokument ist zu groß. Maximale Größe %{max_size} MB.
       invalid_document_file_type: Ungültiger Dokumenttyp für den aktiven Vektorspeicher.
-      document_uploaded: Dokument wurde erfolgreich hochgeladen.
+      document_uploaded: Hochgeladen; die Datei ist durchsuchbar, sobald sie indiziert wurde.
       document_upload_failed: Das Dokument ließ sich nicht in den Vektorspeicher hochladen. Versuch es noch einmal.
       document_provider_not_configured: Kein Vektorspeicher für Dokument-Uploads konfiguriert.
       duplicate_pdf_unavailable: Diese PDF liegt bereits als Auszug vor, auf den du keinen Zugriff hast.
@@ -410,6 +416,8 @@ de:
       processing_title: Deine PDF wird verarbeitet
       processing_description: Wir analysieren dein Dokument mit KI. Das kann einen Moment dauern. Du bekommst eine E-Mail, sobald die Analyse fertig ist.
       check_status: Status prüfen
+      stop: Stopp
+      stopped_title: Verarbeitung gestoppt
       back_to_dashboard: Zurück zur Übersicht
       failed_title: Verarbeitung fehlgeschlagen
       failed_description: Deine PDF ließ sich nicht verarbeiten. Versuch es noch einmal oder wende dich an den Support.
