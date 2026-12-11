@@ -615,30 +615,37 @@ class SimplefinItemsController < ApplicationController
         sfa = @simplefin_item.simplefin_accounts.find_by(id: simplefin_account_id)
         next unless sfa
 
-        account = sfa.current_account
-        next unless account
+        # A relink can move the SimpleFIN account to another holder at any
+        # moment, so the source and its holders are read and authorized under
+        # the row lock relinking takes, and it is held until they are destroyed.
+        SimplefinAccount.transaction do
+          sfa.lock!
 
-        unless stale_account_actionable?(sfa)
-          results[:errors] << { account: account.name, action: action }
-          next
-        end
+          account = sfa.current_account
+          next unless account
 
-        case action
-        when "delete"
-          if handle_stale_account_delete(sfa, account)
-            results[:deleted] += 1
-          else
-            results[:errors] << { account: account.name, action: "delete" }
+          unless stale_account_actionable?(sfa)
+            results[:errors] << { account: account.name, action: action }
+            next
           end
-        when "move"
-          target_account_id = action_params[:target_account_id]
-          if target_account_id.present? && handle_stale_account_move(sfa, account, target_account_id)
-            results[:moved] += 1
+
+          case action
+          when "delete"
+            if handle_stale_account_delete(sfa, account)
+              results[:deleted] += 1
+            else
+              results[:errors] << { account: account.name, action: "delete" }
+            end
+          when "move"
+            target_account_id = action_params[:target_account_id]
+            if target_account_id.present? && handle_stale_account_move(sfa, account, target_account_id)
+              results[:moved] += 1
+            else
+              results[:errors] << { account: account.name, action: "move" }
+            end
           else
-            results[:errors] << { account: account.name, action: "move" }
+            results[:skipped] += 1
           end
-        else
-          results[:skipped] += 1
         end
       end
 
@@ -646,7 +653,7 @@ class SimplefinItemsController < ApplicationController
     end
 
     def handle_stale_account_delete(simplefin_account, account)
-      ActiveRecord::Base.transaction do
+      ActiveRecord::Base.transaction(requires_new: true) do
         # Destroy the Account (cascades to entries/holdings)
         account.destroy!
         # Destroy the SimplefinAccount
@@ -662,7 +669,7 @@ class SimplefinItemsController < ApplicationController
       target_account = @simplefin_item.accounts.find { |acct| acct.id.to_s == target_account_id.to_s }
       return false unless target_account && writable_account_ids.include?(target_account.id)
 
-      ActiveRecord::Base.transaction do
+      ActiveRecord::Base.transaction(requires_new: true) do
         # Handle transfers that would become invalid after moving entries.
         # Transfers linking source entries to target entries would end up with both
         # entries in the same account, violating transfer_has_different_accounts validation.

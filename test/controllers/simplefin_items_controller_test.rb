@@ -1391,6 +1391,57 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#{target_select} option[value=?]", full_control_stale.id, count: 0
   end
 
+  # A relink can move the SimpleFIN account to another holder while the stale
+  # action waits for its row lock. The source and its holders are read under
+  # that lock, so the action is refused and the new holder keeps the link.
+  { "delete" => ->(_target) { { action: "delete" } },
+    "move" => ->(target) { { action: "move", target_account_id: target.id } } }.each do |action, action_params|
+    test "complete_account_setup does not #{action} a stale account relinked while it waits for the lock" do
+      stale_sfa, stale_account = stale_owned_link(account_id: "stale_relinked_#{action}")
+      _target_sfa, target_account = stale_owned_link(account_id: "active_relinked_#{action}", stale: false)
+      _other_sfa, new_holder = stale_member_link(:read_write, account_id: "new_holder_#{action}")
+      entry = stale_link_entry(stale_account)
+      SimplefinAccount.any_instance.stubs(:lock!).with do |*|
+        Account.where(id: stale_account.id).update_all(simplefin_account_id: nil)
+        AccountProvider.find_or_create_by!(provider: stale_sfa) { |link| link.account = new_holder }
+        true
+      end.returns(true)
+
+      assert_no_difference [ "Account.count", "SimplefinAccount.count" ] do
+        post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+          stale_account_actions: { stale_sfa.id => action_params.call(target_account) }
+        }
+      end
+
+      assert_equal [ new_holder.id ], AccountProvider.where(provider: stale_sfa).pluck(:account_id)
+      assert_equal stale_account.id, entry.reload.account_id
+      assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
+    end
+  end
+
+  # The row lock is held until the SimpleFIN account is gone, so no relink can
+  # land between the check and the delete.
+  test "complete_account_setup deletes a stale account before releasing the SimpleFIN row lock" do
+    stale_sfa, _stale_account = stale_owned_link(account_id: "stale_lock_held")
+    queries = []
+    collect = ->(*, payload) { queries << payload[:sql].squish unless payload[:cached] }
+
+    ActiveSupport::Notifications.subscribed(collect, "sql.active_record") do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { stale_sfa.id => { action: "delete" } }
+      }
+    end
+
+    locked_at = queries.index { |sql| sql.match?(/\ASELECT "simplefin_accounts"\..*FOR UPDATE\z/) }
+    assert locked_at, "the SimpleFIN account row is never locked"
+    savepoint = queries[0...locked_at].reverse.find { |sql| sql.start_with?("SAVEPOINT ") }.delete_prefix("SAVEPOINT ")
+    released_at = locked_at + queries[locked_at..].index { |sql| sql.end_with?("SAVEPOINT #{savepoint}") }
+    deleted_at = queries.index { |sql| sql.start_with?(%(DELETE FROM "simplefin_accounts")) }
+    assert deleted_at, "the stale SimpleFIN account is never deleted"
+    assert_operator locked_at, :<, deleted_at
+    assert_operator deleted_at, :<, released_at, "the row lock is released before the delete"
+  end
+
   test "complete_account_setup's stream lists only the manual accounts the viewer can access" do
     own, shared, private_account = create_manual_accounts_for_scope_test
 
