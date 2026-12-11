@@ -113,7 +113,7 @@ module Assistant::Function::DeleteTransactionSupport
     end
 
     def serialize_brief(entry, visible)
-      return { account: Transaction::Transferable.hidden_account_in_name } unless visible.include?(entry.account_id)
+      return { account: Transfer::NamedAccount.placeholder } unless visible.include?(entry.account_id)
 
       {
         id: entry.entryable_id,

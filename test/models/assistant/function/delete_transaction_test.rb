@@ -211,6 +211,17 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     assert_not_includes result.to_json, "Hidden Savings"
   end
 
+  test "deleting the hidden leg leaves the shared leg not naming the hidden account to a member" do
+    transfer = create_transfer_to_hidden_account
+    shared_leg = transfer.outflow_transaction
+
+    assert_equal true, delete_with_preview("id" => transfer.inflow_transaction.id)[:deleted]
+
+    rows = Assistant::Function::GetTransactions.new(users(:family_member)).call("page" => 1, "search" => "Transfer to")[:transactions]
+    assert_equal "Transfer to another account", rows.find { |row| row[:id] == shared_leg.id }[:name]
+    assert_not_includes rows.to_json, "Hidden Savings"
+  end
+
   test "rereads account access when the delete is confirmed" do
     share = accounts(:investment).account_shares.create!(user: users(:family_member), permission: "read_only")
     transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:investment), amount: 100)
