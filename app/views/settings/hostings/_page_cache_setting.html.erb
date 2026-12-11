@@ -2,7 +2,7 @@
 <%# One page cache number (see Setting::PAGE_CACHE_SETTINGS), saved on change. %>
 <% range, default = Setting::PAGE_CACHE_SETTINGS.fetch(name) %>
 <% from_env = Setting.page_cache_env_value(name).present? %>
-<div class="flex items-center justify-between gap-4">
+<%= render DS::SettingRow.new do %>
   <div class="space-y-1">
     <p class="text-sm"><%= label %></p>
     <p class="text-secondary text-sm"><%= description %></p>
@@ -19,7 +19,7 @@
                           min: range.min,
                           max: range.max,
                           disabled: from_env,
-                          class: "rounded-lg border border-primary px-3 py-2 text-sm bg-container text-primary w-24",
+                          class: "rounded-lg border border-primary px-3 py-2 text-sm bg-container text-primary w-full sm:w-24",
                           data: { auto_submit_form_target: "auto" } %>
   <% end %>
-</div>
+<% end %>
