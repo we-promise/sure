@@ -20,9 +20,21 @@ class ReportsHelperSpendingTest < ActionView::TestCase
     food = nodes.sole
     direct = food[:children].find { |c| c[:direct] }
 
-    assert_equal "Food (no subcategory)", direct[:name]
-    assert_equal "Food › Food (no subcategory): $50.00", direct[:description].first
+    assert_equal "Food (direct)", direct[:name]
+    assert_equal "Food › Food (direct): $50.00", direct[:description].first
     assert_equal "No earlier history to compare against", direct[:description].second
+  end
+
+  test "labels direct spending at a nested category without implying it has no children" do
+    produce = @family.categories.create!(name: "Produce", parent: @groceries)
+    create_transaction(account: @account, date: Date.new(2026, 9, 5), amount: 100, category: produce)
+    create_transaction(account: @account, date: Date.new(2026, 9, 6), amount: 50, category: @groceries)
+
+    food = nodes.sole
+    groceries = food[:children].find { |node| node[:id] == @groceries.id }
+    direct = groceries[:children].find { |node| node[:direct] }
+
+    assert_equal "Groceries (direct)", direct[:name]
   end
 
   test "a category drawn as a single box isn't described as its own parent" do
@@ -32,6 +44,18 @@ class ReportsHelperSpendingTest < ActionView::TestCase
 
     assert_equal "Food", box[:name]
     assert_equal "Food: $50.00", box[:description].first
+  end
+
+  test "treemap includes nested category boxes" do
+    produce = @family.categories.create!(name: "Produce", parent: @groceries)
+    create_transaction(account: @account, date: Date.new(2026, 9, 5), amount: 100, category: produce)
+
+    food = nodes.sole
+    groceries = food[:children].find { |node| node[:id] == @groceries.id }
+    nested = groceries[:children].find { |node| node[:id] == produce.id }
+
+    assert_equal produce.id, nested[:id]
+    assert_equal 100, nested[:total]
   end
 
   test "describes the change with an interpolated percent, and skips one under 1" do

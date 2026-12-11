@@ -1,8 +1,9 @@
 <%
   href = item[:href]
-  is_sub = item[:level] == :subcategory
+  depth = item[:level].to_i
+  indentation_class = { 1 => "pl-3", 2 => "pl-6", 3 => "pl-9", 4 => "pl-12" }.fetch(depth, "pl-12")
   content = capture do
-    concat tag.div(icon("corner-down-right"), class: "text-subdued") if is_sub
+    concat tag.div(icon("corner-down-right"), class: "text-subdued") if depth.positive?
     if item[:category_icon]
       concat tag.div(
         icon(item[:category_icon], color: "current", size: "sm"),
@@ -21,7 +22,7 @@
     concat tag.span(item[:category_name], class: "font-medium text-primary #{"hover:underline" if href}")
     concat tag.span("(#{t("reports.transactions_breakdown.table.entries", count: item[:count])})", class: "text-xs text-subdued whitespace-nowrap")
   end
-  classes = class_names("flex items-center gap-2", "pl-3" => is_sub)
+  classes = class_names("flex items-center gap-2", indentation_class => depth.positive?)
 %>
 
 <%# The link wraps the whole cluster (icon, name, count) in normal flex flow —

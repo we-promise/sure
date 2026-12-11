@@ -82,7 +82,7 @@ class IncomeStatement::SpendingComparison
       parents = (current.values + baseline.values).map { |e| e[:category] }
         .reject(&:subcategory?).uniq { |c| key_for(c) }
 
-      parents.filter_map { |parent| build_row(parent, current, baseline) }
+      parents.filter_map { |parent| build_row(parent, current, baseline, root: true) }
         .sort_by { |row| -row.total }
     end
   end
@@ -101,11 +101,9 @@ class IncomeStatement::SpendingComparison
     rows.select { |row| row.change && row.change.abs >= MIN_CHANGE }.sort_by { |row| -row.change }
   end
 
-  # Rows the treemap draws: positive totals only, at both levels.
+  # Rows the treemap draws: positive totals at every hierarchy level.
   def drawable_rows
-    rows.select { |row| row.total.positive? }.map do |row|
-      row.with(subcategories: row.subcategories.select { |sub| sub.total.positive? })
-    end
+    drawable_subcategories(rows)
   end
 
   # Amounts are decimal strings in the family currency; ratio is a decimal
@@ -121,7 +119,7 @@ class IncomeStatement::SpendingComparison
       comparable: comparable?,
       total: decimal(total),
       normal_total: normal_total && decimal(normal_total),
-      categories: rows.map { |row| row_json(row).merge(subcategories: row.subcategories.map { |sub| row_json(sub).merge(direct: sub.direct) }) }
+      categories: rows.map { |row| row_json(row).merge(subcategories: row.subcategories.map { |sub| subcategory_json(sub) }) }
     }
   end
 
@@ -150,7 +148,7 @@ class IncomeStatement::SpendingComparison
       Period.custom(start_date: start_date, end_date: end_date)
     end
 
-    def build_row(parent, current, baseline)
+    def build_row(parent, current, baseline, root: false)
       key = key_for(parent)
       children = (current.values + baseline.values).map { |e| e[:category] }
         .select { |c| c.subcategory? && c.parent_id == parent.id }.uniq(&:id)
@@ -159,27 +157,38 @@ class IncomeStatement::SpendingComparison
       normal = scaled_normal(baseline.dig(key, :net))
       return nil if total.zero? && !normal&.positive?
 
-      subcategories = children.filter_map do |child|
-        child_total = positive(current.dig(child.id, :net))
-        child_normal = scaled_normal(baseline.dig(child.id, :net))
-        next if child_total.zero? && !child_normal&.positive?
-
-        Row.new(category: child, total: child_total, normal: child_normal, subcategories: [], direct: false)
-      end
+      subcategories = children.filter_map { |child| build_row(child, current, baseline) }
 
       # Refunds can push a subcategory's net below zero, which lowers the
       # parent total but is clamped out of the subcategories. When the rest
       # then add up to more than the parent, show the parent as one box so
       # the treemap never overstates it.
-      subcategories = [] if subcategories.sum(&:total) > total
+      if subcategories.any? && subcategories.sum(&:total) > total
+        subcategories = []
+      end
 
-      direct_total = [ total - subcategories.sum(&:total), 0 ].max
-      direct_normal = normal && [ normal - subcategories.sum { |s| s.normal || 0 }, 0 ].max
-      if direct_total.positive? || direct_normal&.positive?
-        subcategories << Row.new(category: parent, total: direct_total, normal: direct_normal, subcategories: [], direct: true)
+      if subcategories.any? || root
+        direct_total = [ total - subcategories.sum(&:total), 0 ].max
+        direct_normal = normal && [ normal - subcategories.sum { |s| s.normal || 0 }, 0 ].max
+        if direct_total.positive? || direct_normal&.positive?
+          subcategories << Row.new(category: parent, total: direct_total, normal: direct_normal, subcategories: [], direct: true)
+        end
       end
 
       Row.new(category: parent, total: total, normal: normal, subcategories: subcategories.sort_by { |s| -s.total }, direct: false)
+    end
+
+    def drawable_subcategories(subcategories)
+      subcategories.select { |row| row.total.positive? }.map do |row|
+        row.with(subcategories: drawable_subcategories(row.subcategories))
+      end
+    end
+
+    def subcategory_json(row)
+      row_json(row).merge(
+        direct: row.direct,
+        subcategories: row.subcategories.map { |subcategory| subcategory_json(subcategory) }
+      )
     end
 
     # { key => { category:, net: } } for every category with activity, where

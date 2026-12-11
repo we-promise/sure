@@ -190,7 +190,7 @@ en:
       no_changes: Spending matched normal in every category.
       treemap_title: Where it went
       changes_title: What changed
-      direct: "%{category} (no subcategory)"
+      direct: "%{category} (direct)"
       tooltip:
         path: "%{parent} › %{category}"
         total: "%{category}: %{amount}"

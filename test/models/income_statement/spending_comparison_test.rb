@@ -38,6 +38,21 @@ class IncomeStatement::SpendingComparisonTest < ActiveSupport::TestCase
     assert_not comparison.rows.any? { |r| r.category == @salary }, "income categories are not spending"
   end
 
+  test "nested categories remain nested in comparison rows and JSON" do
+    produce = @family.categories.create!(name: "Produce", parent: @groceries)
+    create_transaction(account: @account, date: Date.new(2026, 9, 5), amount: 100, category: produce)
+
+    food = comparison.rows.find { |row| row.category == @food }
+    groceries = food.subcategories.find { |row| row.category == @groceries }
+    nested = groceries.subcategories.find { |row| row.category == produce }
+    json_food = comparison.as_json[:categories].find { |row| row[:id] == @food.id }
+    json_groceries = json_food[:subcategories].find { |row| row[:id] == @groceries.id }
+
+    assert_equal 100, nested.total
+    assert_equal produce.id, json_groceries[:subcategories].first[:id]
+    assert_equal "100.0", json_groceries[:subcategories].first[:total]
+  end
+
   test "as_json gives decimal strings, filter values and the parent's own spending" do
     12.times { |i| create_transaction(account: @account, date: @baseline_start + i.months + 3.days, amount: 100, category: @groceries) }
     create_transaction(account: @account, date: Date.new(2026, 9, 5), amount: 150, category: @groceries)

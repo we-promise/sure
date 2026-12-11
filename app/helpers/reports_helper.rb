@@ -45,6 +45,14 @@ module ReportsHelper
     transactions_path(q: query)
   end
 
+  def breakdown_rows(groups, start_date, end_date, tags: [])
+    groups.flat_map do |group|
+      [ group.merge(level: 0), *breakdown_subcategory_rows(group[:subcategories], 1) ]
+    end.map do |item|
+      item.merge(href: breakdown_transactions_path(item, start_date, end_date, tags: tags))
+    end
+  end
+
   # The Reports filters that period controls carry over, so changing the dates
   # keeps the filter that is applied.
   def reports_filter_params
@@ -101,12 +109,7 @@ module ReportsHelper
   # formatted labels, the tooltip lines and the Transactions link.
   def spending_treemap_nodes(comparison, start_date:, end_date:)
     comparison.drawable_rows.map do |row|
-      labelled = row.subcategories.size > 1
-      spending_treemap_node(comparison, row, start_date:, end_date:).merge(
-        children: row.subcategories.map do |sub|
-          spending_treemap_node(comparison, sub, parent: row, direct_label: labelled, start_date:, end_date:)
-        end
-      )
+      spending_treemap_tree_node(comparison, row, start_date:, end_date:)
     end
   end
 
@@ -127,6 +130,23 @@ module ReportsHelper
   end
 
   private
+    def breakdown_subcategory_rows(subcategories, level)
+      Array(subcategories).flat_map do |subcategory|
+        [ subcategory.merge(level: level), *breakdown_subcategory_rows(subcategory[:subcategories], level + 1) ]
+      end
+    end
+
+    def spending_treemap_tree_node(comparison, row, start_date:, end_date:, parent: nil, direct_label: false)
+      labelled = row.subcategories.size > 1
+      node = spending_treemap_node(comparison, row, parent:, direct_label:, start_date:, end_date:)
+      if row.subcategories.any?
+        node[:children] = row.subcategories.map do |subcategory|
+          spending_treemap_tree_node(comparison, subcategory, parent: row, direct_label: labelled, start_date:, end_date:)
+        end
+      end
+      node
+    end
+
     def spending_treemap_node(comparison, row, start_date:, end_date:, parent: nil, direct_label: false)
       name = row.direct && direct_label ? t("reports.spending_vs_normal.direct", category: row.category.name) : row.category.name
 

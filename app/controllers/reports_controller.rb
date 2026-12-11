@@ -731,9 +731,10 @@ class ReportsController < ApplicationController
       end
 
       # Group by category (tracking parent relationship) and type
-      # Structure: { [parent_category_id, type] => { parent_data, subcategories: { subcategory_id => data } } }
+      # Structure: { [root_category_id, type] => { category_data, subcategories: nested category data } }
       grouped_data = {}
       family_currency = Current.family.currency
+      categories_by_id = Current.family.categories.index_by(&:id)
 
       # Helper to initialize a category group hash
       init_category_group = ->(id, name, color, icon, type, filter_value) do
@@ -761,7 +762,8 @@ class ReportsController < ApplicationController
           category_icon: category.lucide_icon,
           total: 0,
           count: 0,
-          has_transactions: false
+          has_transactions: false,
+          subcategories: {}
         }
       end
 
@@ -784,21 +786,33 @@ class ReportsController < ApplicationController
             parent_key = [ :uncategorized, type ]
             grouped_data[parent_key] ||= init_category_group.call(:uncategorized, Category.uncategorized.name, Category.uncategorized.color, Category.uncategorized.lucide_icon, type, Category.uncategorized.filter_value)
           end
-        elsif category.parent_id.present?
-          # This is a subcategory - group under parent
-          parent = category.parent
-          parent_key = [ parent.id, type ]
-          grouped_data[parent_key] ||= init_category_group.call(parent.id, parent.name, parent.color || Category::UNCATEGORIZED_COLOR, parent.lucide_icon, type, parent.filter_value)
-
-          # Add to subcategory
-          grouped_data[parent_key][:subcategories][category.id] ||= init_subcategory.call(category)
-          grouped_data[parent_key][:subcategories][category.id][:count] += 1
-          grouped_data[parent_key][:subcategories][category.id][:total] += converted_amount
-          grouped_data[parent_key][:subcategories][category.id][:has_transactions] = true unless is_trade
         else
-          # This is a root category (no parent)
-          parent_key = [ category.id, type ]
-          grouped_data[parent_key] ||= init_category_group.call(category.id, category.name, category.color || Category::UNCATEGORIZED_COLOR, category.lucide_icon, type, category.filter_value)
+          path = [ category ]
+          seen_ids = Set.new([ category.id ])
+          current = category
+          while current.parent_id.present? && seen_ids.add?(current.parent_id)
+            parent = categories_by_id[current.parent_id]
+            break unless parent
+
+            path.unshift(parent)
+            current = parent
+          end
+
+          root = path.first
+          parent_key = [ root.id, type ]
+          grouped_data[parent_key] ||= init_category_group.call(
+            root.id, root.name, root.color || Category::UNCATEGORIZED_COLOR, root.lucide_icon, type, root.filter_value
+          )
+
+          subcategories = grouped_data[parent_key][:subcategories]
+          path.drop(1).each do |subcategory|
+            subcategories[subcategory.id] ||= init_subcategory.call(subcategory)
+            subcategory_data = subcategories[subcategory.id]
+            subcategory_data[:count] += 1
+            subcategory_data[:total] += converted_amount
+            subcategory_data[:has_transactions] = true unless is_trade
+            subcategories = subcategory_data[:subcategories]
+          end
         end
 
         grouped_data[parent_key][:count] += 1
@@ -818,12 +832,20 @@ class ReportsController < ApplicationController
 
       # Convert to array and sort subcategories
       result = grouped_data.values.map do |parent_data|
-        subcategories = parent_data[:subcategories].values.sort_by(&sort_logic)
+        subcategories = sorted_breakdown_subcategories(parent_data[:subcategories], sort_logic)
         parent_data.merge(subcategories: subcategories)
       end
 
       # Sort by the chosen key with the specified direction
       result.sort_by(&sort_logic)
+    end
+
+    def sorted_breakdown_subcategories(subcategories, sort_logic)
+      subcategories.values.map do |subcategory|
+        subcategory.merge(
+          subcategories: sorted_breakdown_subcategories(subcategory[:subcategories], sort_logic)
+        )
+      end.sort_by(&sort_logic)
     end
 
     def category_selection
@@ -1135,7 +1157,8 @@ class ReportsController < ApplicationController
       if params[:filter_category_id].present?
         category_id = params[:filter_category_id]
         # Scope to family's categories to prevent cross-family data access
-        subcategory_ids = Current.family.categories.where(parent_id: category_id).pluck(:id)
+        category = Current.family.categories.find_by(id: category_id)
+        subcategory_ids = category ? category.descendant_ids : []
         all_category_ids = [ category_id ] + subcategory_ids
         # Trades have no category, so a category filter leaves them out.
         scope = scope.model == Trade ? scope.none : scope.where(category_id: all_category_ids)

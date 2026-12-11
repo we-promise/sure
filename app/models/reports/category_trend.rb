@@ -56,7 +56,7 @@ class Reports::CategoryTrend
     def category_for(value)
       return Category.uncategorized if value == Reports::CategorySelection::UNCATEGORIZED
 
-      statement.family.categories.find_by(id: value)
+      statement.family.categories.includes(:parent).find_by(id: value)
     end
 
     def values_for(category)

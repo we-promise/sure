@@ -1310,25 +1310,30 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil @response.body
   end
 
-  test "index groups transactions by parent and subcategories" do
-    # Create parent category with subcategories
-    parent_category = @family.categories.create!(name: "Entertainment", color: "#FF5733")
-    subcategory_movies = @family.categories.create!(name: "Movies", parent: parent_category, color: "#33FF57")
-    subcategory_games = @family.categories.create!(name: "Games", parent: parent_category, color: "#5733FF")
+  test "index groups nested category transactions under their root" do
+    parent_category = @family.categories.create!(name: "Housing", color: "#FF5733")
+    subcategory_utilities = @family.categories.create!(name: "Utilities", parent: parent_category, color: "#33FF57")
+    subcategory_maintenance = @family.categories.create!(name: "Maintenance", parent: parent_category, color: "#5733FF")
+    subcategory_electricity = @family.categories.create!(name: "Electricity", parent: subcategory_utilities, color: "#5733FF")
 
-    # Create transactions using helper
-    create_transaction(account: @family.accounts.first, name: "Cinema ticket", amount: 15, category: subcategory_movies)
-    create_transaction(account: @family.accounts.first, name: "Video game", amount: 60, category: subcategory_games)
+    create_transaction(account: @family.accounts.first, name: "Water bill", amount: 15, category: subcategory_utilities)
+    create_transaction(account: @family.accounts.first, name: "Repair", amount: 60, category: subcategory_maintenance)
+    create_transaction(account: @family.accounts.first, name: "Electric bill", amount: 20, category: subcategory_electricity)
 
     get reports_path(period_type: :monthly)
     assert_response :ok
 
     # Parent category
-    assert_select "tr[data-category='category-#{parent_category.id}']", text: /^Entertainment/
+    assert_select "tr[data-category='category-#{parent_category.id}']", text: /^Housing/
 
     # Subcategories
-    assert_select "tr[data-category='category-#{subcategory_movies.id}']", text: /^Movies/
-    assert_select "tr[data-category='category-#{subcategory_games.id}']", text: /^Games/
+    assert_select "tr[data-category='category-#{subcategory_utilities.id}']", text: /^Utilities/
+    assert_select "tr[data-category='category-#{subcategory_maintenance.id}']", text: /^Maintenance/
+    assert_select "tr[data-category='category-#{subcategory_electricity.id}']", text: /^Electricity/
+    assert_select "tr[data-category='category-#{parent_category.id}'] td:nth-child(2)", text: "$95.00"
+    assert_select "tr[data-category='category-#{subcategory_utilities.id}'] td:nth-child(2)", text: "$35.00"
+    assert_select "tr[data-category='category-#{subcategory_electricity.id}'] td:nth-child(2)", text: "$20.00"
+    assert_select "tr[data-category='category-#{subcategory_electricity.id}'] td:first-child a[class*='pl-6']"
   end
 
   test "index lets keyboard users scroll the breakdown table" do

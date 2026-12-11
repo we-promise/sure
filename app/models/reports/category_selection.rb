@@ -24,7 +24,7 @@ class Reports::CategorySelection
       ids = selected_values.reject { |value| value == UNCATEGORIZED }
       selected_ids = ids.to_set
       roots = family.categories.where(id: ids).reject do |category|
-        category.parent_id.present? && selected_ids.include?(category.parent_id.to_s)
+        category.ancestor_ids.any? { |ancestor_id| selected_ids.include?(ancestor_id.to_s) }
       end
 
       values = roots.map { |category| category.id.to_s }
@@ -76,6 +76,6 @@ class Reports::CategorySelection
     def checked?(category, value)
       return true if selected_values.include?(value)
 
-      category.parent_id.present? && selected_values.include?(category.parent_id.to_s)
+      category.ancestor_ids.any? { |ancestor_id| selected_values.include?(ancestor_id.to_s) }
     end
 end
