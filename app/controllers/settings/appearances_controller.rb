@@ -34,6 +34,17 @@ class Settings::AppearancesController < ApplicationController
       @user.default_account_order = account_order if AccountOrder::ORDERS.key?(account_order.to_s)
     end
 
+    # Bottom bar entries: each offered entry posts "0" from its hidden field,
+    # then "1" from its checkbox when ticked. Saved after the block above,
+    # which would otherwise write its own copy of the preferences over it.
+    if (bar = params.dig(:user, :bottom_bar)).respond_to?(:permit)
+      choices = bar.permit(*User::BOTTOM_BAR_KEYS).to_h
+      @user.update_bottom_bar(
+        hidden: choices.filter_map { |key, value| key if value == "0" },
+        shown: choices.filter_map { |key, value| key if value == "1" }
+      )
+    end
+
     # Family-wide (not a per-user preference, unlike the toggles above): it
     # controls what gets written to shared transaction data regardless of
     # which family member is logged in, so only an admin may change it --

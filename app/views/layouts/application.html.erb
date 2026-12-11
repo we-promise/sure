@@ -8,18 +8,13 @@
     { name: "Intro", path: intro_path, icon: "sparkles", icon_custom: false, active: page_active?(intro_path) }
   ]
 else
-  [
-    { name: t(".nav.home"), path: root_path, icon: "pie-chart", icon_custom: false, active: page_active?(root_path) },
-    { name: t(".nav.transactions"), path: transactions_path, icon: "credit-card", icon_custom: false, active: page_active?(transactions_path) },
-    bills_nav_item,
-    { name: t(".nav.reports"), path: reports_path, icon: "chart-bar", icon_custom: false, active: page_active?(reports_path) },
-    plan_nav_item,
-    portfolio_nav_item,
-    ({ name: t(".nav.assistant"), path: chats_path, icon: "icon-assistant", icon_custom: true, active: page_active?(chats_path), mobile_only: true } if assistant_enabled)
-  ].compact
+  main_nav_items
 end %>
 
 <% desktop_nav_items = mobile_nav_items.reject { |item| item[:mobile_only] } %>
+<%# Entries the user took off the phone bar in Settings > Appearance. The
+    desktop list is taken first, so the sidebar keeps them. %>
+<% mobile_nav_items = mobile_nav_items.reject { |item| Current.user.bottom_bar_hidden_keys.include?(item[:key]) } %>
 <% expanded_sidebar_class = "w-full" %>
 <% collapsed_sidebar_class = "w-0 overflow-hidden" %>
 
@@ -81,7 +76,7 @@ end %>
 
     <%# DESKTOP - Left navbar %>
     <div class="hidden lg:block border-r border-divider">
-      <nav class="h-full flex flex-col shrink-0 w-[84px] py-4">
+      <nav class="h-full flex flex-col shrink-0 w-[84px] py-4" data-testid="desktop-nav">
         <div class="pl-2 mb-3">
           <%= link_to home_path, class: "block" do %>
             <%= image_tag "logomark-color.svg", class: "w-9 h-9 mx-auto" %>

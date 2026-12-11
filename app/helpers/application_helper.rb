@@ -116,6 +116,21 @@ module ApplicationHelper
     current_page?(path) || (request.path.start_with?(path) && path != "/")
   end
 
+  # The main navigation (outside intro mode), in order. Each entry's `key:` is
+  # one of User::BOTTOM_BAR_KEYS. Entries the family or the user can't use are
+  # already left out; the user's bottom-bar choice is applied by the layout.
+  def main_nav_items
+    [
+      { key: "home", name: t("layouts.application.nav.home"), path: root_path, icon: "pie-chart", icon_custom: false, active: page_active?(root_path) },
+      { key: "transactions", name: t("layouts.application.nav.transactions"), path: transactions_path, icon: "credit-card", icon_custom: false, active: page_active?(transactions_path) },
+      bills_nav_item,
+      { key: "reports", name: t("layouts.application.nav.reports"), path: reports_path, icon: "chart-bar", icon_custom: false, active: page_active?(reports_path) },
+      plan_nav_item,
+      portfolio_nav_item,
+      ({ key: "assistant", name: t("layouts.application.nav.assistant"), path: chats_path, icon: "icon-assistant", icon_custom: true, active: page_active?(chats_path), mobile_only: true } if Current.family.assistant_enabled?)
+    ].compact
+  end
+
   # Wraps a nav-item hash so a single call performs both halves of a
   # preview-gated entry: returns `nil` for users without the flag (so the
   # entry never reaches the rendered nav), and stamps `preview: true` on
@@ -136,6 +151,7 @@ module ApplicationHelper
 
     preview_gated_nav_item(
       {
+        key: "bills",
         name: t("layouts.application.nav.bills"),
         path: bills_path,
         icon: "receipt",
@@ -154,6 +170,7 @@ module ApplicationHelper
   def plan_nav_item
     if preview_features_enabled?
       {
+        key: "plan",
         name: t("layouts.application.nav.plan"),
         path: plan_path,
         icon: "compass",
@@ -163,6 +180,7 @@ module ApplicationHelper
       }
     else
       {
+        key: "plan",
         name: t("layouts.application.nav.budgets"),
         path: budgets_path,
         icon: "map",
@@ -178,6 +196,7 @@ module ApplicationHelper
   def portfolio_nav_item
     preview_gated_nav_item(
       {
+        key: "portfolio",
         name: t("layouts.application.nav.portfolio"),
         path: portfolio_path,
         icon: "briefcase",
