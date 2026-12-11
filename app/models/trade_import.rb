@@ -64,6 +64,13 @@ class TradeImport < Import
     end
   end
 
+  # Memoized for the life of this object, so the security mapping step counts
+  # the rows once however many mappings it renders. Its mappings must share
+  # this object, so the step loads them through the mappings association.
+  def security_row_counts
+    @security_row_counts ||= Import::SecurityMapping.row_counts_by_key(self)
+  end
+
   def mapping_steps
     base = []
     base << Import::AccountMapping if account.nil?

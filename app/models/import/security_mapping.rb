@@ -44,6 +44,15 @@ class Import::SecurityMapping < Import::Mapping
       end
     end
 
+    # Rows per mapping key: one grouped query, each distinct (ticker, MIC)
+    # pair normalized once. Keys with no rows count as 0.
+    def row_counts_by_key(import)
+      import.rows.group(:ticker, :exchange_operating_mic).count
+        .each_with_object(Hash.new(0)) do |((ticker, mic), count), counts|
+          counts[key_for(ticker: ticker, exchange_operating_mic: mic)] += count
+        end
+    end
+
     # Composite-key index of this import's security mappings with their
     # mappables preloaded, so a per-row lookup in import! needs no extra query.
     def index_for(import)
@@ -116,12 +125,10 @@ class Import::SecurityMapping < Import::Mapping
     exchange_operating_mic.present? ? "#{ticker} (#{Security.exchange_name_for(exchange_operating_mic)})" : ticker
   end
 
-  # Counts per distinct (ticker, MIC) pair in SQL, then normalizes those few
-  # pairs, rather than loading every row of the import for each mapping.
+  # Looked up in counts the import computes once, so rendering a mapping step
+  # with many securities doesn't recount the rows for each one.
   def values_count
-    import.rows.group(:ticker, :exchange_operating_mic).count.sum do |(ticker, mic), count|
-      self.class.key_for(ticker: ticker, exchange_operating_mic: mic) == key ? count : 0
-    end
+    import.security_row_counts[key]
   end
 
   def mappable_class

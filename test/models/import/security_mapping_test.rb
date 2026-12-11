@@ -157,6 +157,24 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_equal 2, mapping.values_count
   end
 
+  test "values_count counts the rows once for all of an import's mappings" do
+    create_row(ticker: "AAPL")
+    create_row(ticker: "AAPL")
+    create_row(ticker: "MSFT")
+    build_mapping(key: "AAPL")
+    build_mapping(key: "MSFT")
+    build_mapping(key: "UNKNOWN LABEL")
+
+    mappings = Import.find(@import.id).mappings.securities.order(:key).to_a
+
+    # Uncached, so a recount per mapping can't hide behind the query cache.
+    Import::Row.uncached do
+      assert_queries_count(1) do
+        assert_equal [ 2, 1, 0 ], mappings.map(&:values_count)
+      end
+    end
+  end
+
   test "values_count normalizes ticker case and exchange aliases" do
     create_row(ticker: "aapl ", exchange_operating_mic: "xnas")
     create_row(ticker: "AAPL", exchange_operating_mic: "XNAS")
