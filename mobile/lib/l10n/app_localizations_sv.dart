@@ -89,6 +89,18 @@ class AppLocalizationsSv extends AppLocalizations {
   String get navMore => 'Mer';
 
   @override
+  String get navSettings => 'Inställningar';
+
+  @override
+  String get drawerMenuSection => 'Meny';
+
+  @override
+  String get drawerOpenLabel => 'Öppna navigeringsmenyn';
+
+  @override
+  String get drawerAccountFallbackName => 'Ditt konto';
+
+  @override
   String get dashboardSyncError => 'Synkningen misslyckades';
 
   @override

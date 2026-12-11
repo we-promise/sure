@@ -256,6 +256,30 @@ abstract class AppLocalizations {
   /// **'More'**
   String get navMore;
 
+  /// Navigation drawer label for the Settings destination.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navSettings;
+
+  /// Section heading above the destination list in the navigation drawer.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu'**
+  String get drawerMenuSection;
+
+  /// Accessibility label for the hamburger button that opens the navigation drawer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open navigation menu'**
+  String get drawerOpenLabel;
+
+  /// Fallback name shown in the drawer profile header when no user name is available.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account'**
+  String get drawerAccountFallbackName;
+
   /// Snackbar message when a sync attempt fails.
   ///
   /// In en, this message translates to:

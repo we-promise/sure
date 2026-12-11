@@ -79,6 +79,18 @@
   "navMore": "More",
   "@navMore": { "description": "Bottom navigation label for the More tab." },
 
+  "navSettings": "Settings",
+  "@navSettings": { "description": "Navigation drawer label for the Settings destination." },
+
+  "drawerMenuSection": "Menu",
+  "@drawerMenuSection": { "description": "Section heading above the destination list in the navigation drawer." },
+
+  "drawerOpenLabel": "Open navigation menu",
+  "@drawerOpenLabel": { "description": "Accessibility label for the hamburger button that opens the navigation drawer." },
+
+  "drawerAccountFallbackName": "Your account",
+  "@drawerAccountFallbackName": { "description": "Fallback name shown in the drawer profile header when no user name is available." },
+
   "dashboardSyncError": "Sync failed",
   "@dashboardSyncError": { "description": "Snackbar message when a sync attempt fails." },
 
