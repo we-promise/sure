@@ -105,6 +105,15 @@ class Insight::Generators::BankFeesGeneratorTest < ActiveSupport::TestCase
     assert_equal "$16.00", generate_for(@checking).facts[:amount]
   end
 
+  test "nested descendants of Fees count" do
+    overdraft = @family.categories.create!(name: "Overdraft", parent: @fees, color: "#6b7280", lucide_icon: "receipt")
+    intervention = @family.categories.create!(name: "Intervention", parent: overdraft, color: "#6b7280", lucide_icon: "receipt")
+    fee(@checking, 12, 10.days.ago, category: intervention)
+    fee(@checking, 1, 100.days.ago)
+
+    assert_equal "$12.00", generate_for(@checking).facts[:amount]
+  end
+
   # Transfer fees create the category in the locale of whoever made the
   # transfer, which can be a member's own rather than the family's.
   test "the Fees category is found under a member's locale too" do

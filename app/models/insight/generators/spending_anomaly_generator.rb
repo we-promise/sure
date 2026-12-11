@@ -111,7 +111,8 @@ class Insight::Generators::SpendingAnomalyGenerator < Insight::Generator
       return false unless current_budget&.initialized?
 
       envelopes = current_budget.budget_categories.select do |bc|
-        (bc.category_id == category_id || bc.category.parent_id == category_id) &&
+        category = bc.category
+        (bc.category_id == category_id || category&.ancestor_ids&.include?(category_id)) &&
           bc.rollover_enabled? && !bc.inherits_parent_budget? && !bc.over_budget?
       end
       saved = envelopes.sum { |bc| drawn_from_savings(bc, pace_factor) }

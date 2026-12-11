@@ -75,7 +75,7 @@ class Insight::Generators::BankFeesGenerator < Insight::Generator
 
     def fee_category_ids
       fees = family.categories.fees
-      family.categories.where(id: fees).or(family.categories.where(parent_id: fees)).pluck(:id)
+      fees.flat_map { |fee| [ fee.id, *fee.descendant_ids ] }.uniq
     end
 
     # Fee rows as the insight counts them, on accounts it may name.
