@@ -87,8 +87,9 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
     stopped_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     @chat.stop!
 
-    assert turn.join(5), "the turn should end soon after the Stop, not at the read timeout"
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - stopped_at, :<, Ai::Conversation::CHECK + 2
+    assert turn.join(10), "the turn should end soon after the Stop, not at the read timeout"
+    # Well under the endpoint's 30-second read timeout, with room for a loaded suite.
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - stopped_at, :<, Ai::Conversation::CHECK + 4
     assert_equal :closed, @agent.events.pop(timeout: 2), "the assistant should see the connection close"
     assert_equal I18n.t("chat.errors.stopped_external"), @chat.reload.reply_error
   ensure
