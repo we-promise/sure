@@ -252,11 +252,14 @@ class EnableBankingAccount < ApplicationRecord
 
     # Re-checked under the row lock, so an identifier the user typed in the
     # meantime is left alone.
-    previous_account.with_lock do
-      next unless releasable_identifier?(previous_account, identification)
+    released = previous_account.with_lock do
+      next false unless releasable_identifier?(previous_account, identification)
 
       previous_account.update_columns(BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.index_with(nil))
     end
+    # update_columns skips Account's commit callback; transactions linked to
+    # the previous account by this identifier must be relinked all the same.
+    RematchCounterpartyAccountsJob.perform_later(previous_account.family) if released
   end
 
   writes_unless_ignored :upsert_enable_banking_snapshot!, :upsert_enable_banking_transactions_snapshot!

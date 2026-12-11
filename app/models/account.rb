@@ -10,6 +10,14 @@ class Account < ApplicationRecord
   before_destroy :cleanup_transfers
 
   after_destroy_commit :move_account_statements_to_inbox
+  # Transactions imported before this identifier was known only kept the
+  # counterparty's last four characters; the raw rows still hold the full one.
+  # Matching also compares scheme, issuer, bank code and currency.
+  # Remembered per save: the commit callback only sees the last save, and the
+  # account form saves again (attribute locks, touch) after the change.
+  after_save :remember_counterparty_matching_change
+  after_save_commit :rematch_counterparty_transactions_later
+  after_rollback :forget_counterparty_matching_change
 
   # Property checks its cost tag once it belongs to a saved account; a new
   # one cannot reach the family yet, so the new account checks it.
@@ -288,6 +296,38 @@ class Account < ApplicationRecord
   end
 
   class << self
+    # The family's accounts that carry an identifier, to match counterparties
+    # against. The identifier is encrypted without determinism, so the few
+    # accounts are loaded and compared in Ruby (same_bank_account_as?).
+    def with_account_identifier(family, excluding: nil)
+      family.accounts.where.not(account_identifier: nil).where.not(id: excluding).to_a
+    end
+
+    # The one account among +accounts+ that a counterparty identification
+    # (scheme, identifier and, when known, the issuer and bank code) names.
+    def own_account_id_matching(accounts, identification, currency:)
+      return if identification.blank?
+
+      identification = identification.to_h.symbolize_keys
+      candidates = accounts.select do |account|
+        account.same_bank_account_as?(
+          scheme: identification[:scheme], identifier: identification[:identifier], issuer: identification[:issuer],
+          clearing_system: identification[:clearing_system], clearing_member_id: identification[:clearing_member_id]
+        )
+      end
+      own_account_id_for(candidates.map { |account| [ account.id, account.currency ] }, currency: currency)
+    end
+
+    # The one account a counterparty identifier names. One IBAN can back
+    # several currency sub-accounts (Revolut, Wise), so the one in the
+    # transaction's currency wins; any other tie identifies none.
+    def own_account_id_for(candidates, currency:)
+      return candidates.first.first if candidates.to_a.one?
+
+      same_currency = candidates.to_a.select { |_id, account_currency| account_currency == currency }
+      same_currency.first.first if same_currency.one?
+    end
+
     def normalize_institution_domain(value)
       host = value.to_s.strip.downcase
         .sub(%r{\A[a-z][a-z0-9+.-]*://}, "")
@@ -1048,6 +1088,31 @@ class Account < ApplicationRecord
   end
 
   private
+    # Without an identifier the other fields match nothing, so a new or
+    # unidentified account doesn't rematch the family.
+    def counterparty_matching_changed?
+      return true if saved_change_to_account_identifier?
+      return false if account_identifier.blank?
+
+      %i[account_identifier_scheme account_identifier_issuer bank_clearing_system bank_clearing_member_id currency]
+        .any? { |attribute| saved_change_to_attribute?(attribute) }
+    end
+
+    def remember_counterparty_matching_change
+      @counterparty_matching_changed ||= counterparty_matching_changed?
+    end
+
+    def forget_counterparty_matching_change
+      @counterparty_matching_changed = false
+    end
+
+    def rematch_counterparty_transactions_later
+      return unless @counterparty_matching_changed
+
+      forget_counterparty_matching_change
+      RematchCounterpartyAccountsJob.perform_later(family)
+    end
+
     def clear_unsupported_account_identification
       clear_bank_account_identification unless supports_account_identifier?
     end

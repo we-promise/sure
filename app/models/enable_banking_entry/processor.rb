@@ -61,6 +61,35 @@ class EnableBankingEntry::Processor
   #   transaction_amount: { amount, currency },
   #   creditor_name, debtor_name, remittance_information, ...
   # }
+  #
+  # Deliberately excludes counterparty IBAN, unlike the importer's dedup key
+  # (see EnableBankingItem::Importer#build_transaction_base_key /
+  # #distinct_ibans_by_base_key). This is a known, narrower gap: two ID-less
+  # transactions that share identical base content but differ only by
+  # counterparty IBAN both survive dedup as distinct raw rows, but still
+  # collapse onto the same external_id here and get merged into one Entry by
+  # the transaction processor. Including the IBAN would close that gap, but
+  # would also change the external_id of every existing content-ID-based
+  # transaction on its next sync for ASPSPs that omit transaction_id/
+  # entry_reference (a real, pre-existing production code path) -- each one
+  # would import as a brand-new duplicate Entry instead of updating in place.
+  # Accepted as a tradeoff: the collision requires an ASPSP that omits both
+  # ID fields *and* two distinct payments with byte-identical date/amount/
+  # currency/direction/creditor/debtor/remittance text, which is rare enough
+  # to prefer stability for the common case.
+  #
+  # The same gap exists, for the same reason, when transaction_id/entry_reference
+  # IS present but reused by the ASPSP across two genuinely distinct payments
+  # (the API docs don't guarantee uniqueness -- see the importer's dedup key
+  # comment): the dedup pass can now correctly keep both as separate raw rows
+  # when their counterparty IBANs differ, but they still compute the SAME
+  # external_id here and get collapsed into one Entry during import, silently
+  # dropping one real transaction. Folding IBAN into this branch's ID would
+  # have the identical every-existing-transaction-becomes-a-duplicate problem
+  # as above, just triggered by a much more common ASPSP behavior (a present
+  # but reused transaction_id, vs. an absent one) -- so it's deliberately
+  # left as the wider, still-open half of this same accepted tradeoff rather
+  # than patched narrowly here.
   def self.compute_external_id(raw_transaction_data)
     data = raw_transaction_data.with_indifferent_access
     id = data[:transaction_id].presence || data[:entry_reference].presence
@@ -127,12 +156,18 @@ class EnableBankingEntry::Processor
 
   # 2: same signed amount, currency and date as the entry; 1: same signed amount and currency; 0: neither.
   # match_currency: false leaves the currency out.
+  # The currency a raw row is imported in, as #currency reads it.
+  def self.row_currency(data, account)
+    data = data.with_indifferent_access
+    parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
+  end
+
   def self.movement_match(entry, data, account, match_currency: true)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     return 0 if entry.nil? || amount.blank?
 
     signed = BigDecimal(amount.to_s).abs * (data[:credit_debit_indicator] == "CRDT" ? -1 : 1)
-    currency = parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
+    currency = row_currency(data, account)
     return 0 unless entry.amount == signed && (!match_currency || entry.currency == currency)
 
     entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
@@ -160,6 +195,81 @@ class EnableBankingEntry::Processor
   def self.content_external_id(raw_transaction_data)
     compute_external_id(raw_transaction_data.with_indifferent_access.except(:transaction_id, :entry_reference))
   end
+
+  # PSD2/Enable Banking exposes the counterparty's own account/bank details
+  # on creditor_account/creditor_agent (who we paid) or
+  # debtor_account/debtor_agent (who paid us), depending on direction.
+  # Populated for SEPA transfers/direct debits; typically blank for card
+  # and wallet payments (those aren't account-to-account), so callers must
+  # treat a blank result as "no data available", not an error.
+  def self.counterparty_account_info(raw_transaction_data)
+    data = raw_transaction_data.with_indifferent_access
+    if data[:credit_debit_indicator] == "CRDT"
+      account_key, agent_key, additional_key = :debtor_account, :debtor_agent, :debtor_account_additional_identification
+    else
+      account_key, agent_key, additional_key = :creditor_account, :creditor_agent, :creditor_account_additional_identification
+    end
+
+    agent = data[agent_key]
+    {
+      account: counterparty_identification(data[account_key], agent, data[additional_key]),
+      bank_name: (agent[:name].presence if agent.is_a?(Hash) && agent[:name].is_a?(String))
+    }
+  end
+
+  # The counterparty's account as ISO 20022 sends it (AccountIdentification
+  # plus the agent's clearing code), with its scheme: the IBAN, else the
+  # "other" identifier, else the first additional identification (sent as a
+  # list, or as one object by some ASPSPs); one labelled IBAN counts as the
+  # IBAN. A BBAN without a usable bank code
+  # is kept as OTHER, the way Account stores it. Only string values count.
+  # Nil when the bank sent none.
+  def self.counterparty_identification(account, agent, additional)
+    account = account.is_a?(Hash) ? account.with_indifferent_access : {}
+    agent = agent.is_a?(Hash) ? agent.with_indifferent_access : {}
+
+    # A masked IBAN fails its check digits once the mask is stripped.
+    iban = identification_string(account[:iban])
+    return { scheme: "IBAN", identifier: iban } if BankAccountIdentifiable.valid_iban?(iban)
+
+    candidates = [ account[:other], *Array.wrap(additional) ].select { |value| value.is_a?(Hash) }.map(&:with_indifferent_access)
+    # An "other" entry labelled IBAN is taken as the IBAN when it passes the
+    # IBAN check (as EnableBankingAccount does for the account's own), and
+    # skipped otherwise, so a usable identifier after it is still taken.
+    other = candidates.find do |value|
+      scheme = value[:scheme_name] if value[:scheme_name].is_a?(String)
+      next false unless value[:identification].is_a?(String)
+      next BankAccountIdentifiable.valid_iban?(identification_string(value[:identification])) if BankAccountIdentifiable.normalize_scheme(scheme) == "IBAN"
+
+      !BankAccountIdentifiable.masked?(value[:identification], scheme: scheme) && identification_string(value[:identification])
+    end
+    return if other.nil?
+
+    if other[:scheme_name].is_a?(String) && BankAccountIdentifiable.normalize_scheme(other[:scheme_name]) == "IBAN"
+      return { scheme: "IBAN", identifier: identification_string(other[:identification]) }
+    end
+
+    scheme = BankAccountIdentifiable.normalize_scheme(other[:scheme_name]) if other[:scheme_name].is_a?(String)
+    scheme = "OTHER" unless scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
+
+    clearing = agent[:clearing_system_member_id].is_a?(Hash) ? agent[:clearing_system_member_id].with_indifferent_access : {}
+    clearing_system = clearing[:clearing_system_id].to_s.upcase.presence if clearing[:clearing_system_id].is_a?(String)
+    clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
+    clearing_member_id = identification_string(clearing[:member_id]) if clearing_system
+
+    {
+      scheme: scheme,
+      identifier: identification_string(other[:identification]),
+      issuer: (other[:issuer].strip.presence if other[:issuer].is_a?(String)),
+      clearing_system: (clearing_system if clearing_member_id),
+      clearing_member_id: clearing_member_id
+    }.compact
+  end
+
+  def self.identification_string(value)
+    BankAccountIdentifiable.normalize(value) if value.is_a?(String)
+  end
+  private_class_method :identification_string
 
   def self.party_name(data, key)
     value = data[key]
@@ -547,6 +657,14 @@ class EnableBankingEntry::Processor
 
       parts << data[:note] if data[:note].present?
 
+      bank_name = counterparty_account_info[:bank_name]
+      if bank_name.present?
+        # Stored in the entry's notes, so use the family's locale rather than
+        # whatever locale the sync job happens to run under.
+        note_locale = account&.family&.locale.presence || I18n.default_locale
+        parts << I18n.with_locale(note_locale) { I18n.t("enable_banking_items.entry.bank_note", name: bank_name) }
+      end
+
       parts.join("\n\n").presence
     end
 
@@ -563,7 +681,24 @@ class EnableBankingEntry::Processor
       eb[:pending] = true if pending_payload?
 
       eb.compact!
-      eb.empty? ? nil : { enable_banking: eb }
+
+      result = eb.empty? ? {} : { enable_banking: eb }
+
+      # Top-level, not namespaced under enable_banking: who the transaction was
+      # with is a provider-neutral fact. This key never reaches the jsonb
+      # column: Account::ProviderImportAdapter#import_transaction pops it and
+      # keeps only the scheme and the last four characters, plus a link when
+      # the account is one of the family's own. Always sent, even as nil; a
+      # nil value never clears what an earlier sync captured, because some
+      # ASPSPs drop the account data on the booked re-delivery of a pending
+      # transaction.
+      result[:counterparty_account] = counterparty_account_info[:account]
+
+      result.presence
+    end
+
+    def counterparty_account_info
+      @counterparty_account_info ||= self.class.counterparty_account_info(data)
     end
 
     def amount_value
