@@ -943,6 +943,40 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :overdue, day_after.status
   end
 
+  test "an earlier statement unpaid past its deadline stays overdue after the following close" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+
+    # The 10 Sep bill is due 25 Oct. The 10 Nov close opens a cycle whose
+    # previous bill (10 Oct, due 24 Nov) is not yet due, but September's is
+    # still unpaid on either side of it, and a month later.
+    [ Date.new(2026, 11, 9), Date.new(2026, 11, 10), Date.new(2026, 12, 10) ].each do |as_of|
+      assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: as_of), "deadline on #{as_of}"
+
+      summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+      assert_equal Date.new(2026, 10, 25), summary.due_date, "due date on #{as_of}"
+      assert_equal :overdue, summary.status, "status on #{as_of}"
+      assert_equal Money.new(100, "USD"), summary.earlier_bill_remaining, "earlier bill on #{as_of}"
+    end
+  end
+
+  test "an earlier statement paid after its deadline stops holding the bill once a later close passes" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    charge(card.account, Date.new(2026, 11, 5), -100)
+
+    as_of = Date.new(2026, 11, 10)
+    assert_equal Date.new(2026, 12, 25), card.next_payment_due_date(as_of: as_of)
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_nil summary.earlier_bill_remaining
+    assert_not_equal :overdue, summary.status
+    # October's bill, which holds September's, was paid in full before its
+    # 24 Nov deadline, so the cycle after the 10 Nov close keeps its grace.
+    assert_not summary.residual_interest
+  end
+
   test "an earlier statement paid late leaves the bill to the last statement's deadline, not overdue" do
     card = interest_card(close_day: 10, due_day: nil)
     card.update!(due_days_after_close: 45)
