@@ -17,6 +17,7 @@ class AuthProvider with ChangeNotifier {
   final DeviceService _deviceService = DeviceService();
   final Future<void> Function()? _clearSessionData;
   final Future<void> Function()? _clearSessionMemory;
+  final Future<void> Function()? _clearCachedAccounts;
   final VoidCallback? _invalidateSessionWork;
   Future<void> _pendingLogoutCleanup = Future<void>.value();
   int _nextSessionMarker = 0;
@@ -74,9 +75,11 @@ class AuthProvider with ChangeNotifier {
   AuthProvider({
     Future<void> Function()? clearSessionData,
     Future<void> Function()? clearSessionMemory,
+    Future<void> Function()? clearCachedAccounts,
     VoidCallback? invalidateSessionWork,
   })  : _clearSessionData = clearSessionData,
         _clearSessionMemory = clearSessionMemory,
+        _clearCachedAccounts = clearCachedAccounts,
         _invalidateSessionWork = invalidateSessionWork {
     _loadStoredAuth();
   }
@@ -267,7 +270,11 @@ class AuthProvider with ChangeNotifier {
       if (result['success'] == true) {
         _apiKey = apiKey;
         _isApiKeyAuth = true;
-        await _recordAuthenticatedSession();
+        if (!await _recordAuthenticatedSession()) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
         ApiConfig.setApiKeyAuth(apiKey);
         _clearTelemetryUser();
         _addTelemetryBreadcrumb(
@@ -619,40 +626,59 @@ class AuthProvider with ChangeNotifier {
   /// instead of resurrecting the cleared session.
   Future<bool> _recordAuthenticatedSession() async {
     final newOwnerId = _user?.id;
-    // When the authenticated user changes, erase the previous user's locally
-    // cached data — including pending offline transactions — before the new
-    // session becomes usable. Otherwise connectivity-restored auto-sync or a
-    // manual sync could replay one user's queued rows under another user's
-    // token. The first sign-in after launch has no prior owner to clear, and a
-    // same-user re-authentication (e.g. after an expired session) keeps its
-    // pending offline work.
-    //
-    // A missing new owner id (API-key auth, whose owner cannot be resolved
-    // locally) is not treated as a different owner, so it never triggers a
-    // destructive clear of another identity's pending work.
-    if (_sessionOwnerId != null &&
-        newOwnerId != null &&
-        _sessionOwnerId != newOwnerId) {
-      final endCountBefore = _sessionEndCount;
-      try {
-        await _clearSessionData?.call();
-      } catch (e, stackTrace) {
-        _logAuthException('Owner-change cleanup', e);
-        _captureTelemetryException(
-          e,
-          stackTrace,
-          operation: 'auth.owner_change_cleanup',
-        );
+    final hadPreviousOwner = _sessionOwnerId != null;
+    if (hadPreviousOwner && newOwnerId != null && _sessionOwnerId != newOwnerId) {
+      // The authenticated user changed to a known, different user: erase the
+      // previous user's locally cached data — including pending offline
+      // transactions — before the new session becomes usable. Otherwise
+      // connectivity-restored auto-sync or a manual sync could replay one
+      // user's queued rows under another user's token.
+      if (!await _runSessionCleanup(
+        _clearSessionData,
+        operation: 'auth.owner_change_cleanup',
+        logLabel: 'Owner-change cleanup',
+      )) {
+        return false;
       }
-      // A logout or session invalidation ran while cleanup was suspended; do
-      // not resurrect the session that was just cleared.
-      if (_sessionEndCount != endCountBefore) {
+    } else if (hadPreviousOwner && newOwnerId == null) {
+      // The new owner cannot be resolved locally (API-key auth). It is not
+      // treated as a different owner, so user-created pending offline work is
+      // preserved rather than destroyed. But the previous identity's
+      // server-derived accounts cache must not be served to this session, so
+      // drop it — AccountsProvider.fetchAccounts would otherwise display the
+      // prior user's cached accounts before any server call.
+      if (!await _runSessionCleanup(
+        _clearCachedAccounts,
+        operation: 'auth.unverified_owner_account_cache',
+        logLabel: 'Unverified-owner account cache cleanup',
+      )) {
         return false;
       }
     }
+    // The first sign-in after launch has no prior owner to reconcile, and a
+    // same-user re-authentication (e.g. after an expired session) keeps its
+    // cached data and pending offline work.
     _sessionMarker = ++_nextSessionMarker;
     _sessionOwnerId = newOwnerId;
     return true;
+  }
+
+  /// Runs an owner-reconciliation [cleanup] while recording a session. Returns
+  /// false when a logout or session invalidation ran while the cleanup was
+  /// suspended, so the caller does not resurrect the session that was cleared.
+  Future<bool> _runSessionCleanup(
+    Future<void> Function()? cleanup, {
+    required String operation,
+    required String logLabel,
+  }) async {
+    final endCountBefore = _sessionEndCount;
+    try {
+      await cleanup?.call();
+    } catch (e, stackTrace) {
+      _logAuthException(logLabel, e);
+      _captureTelemetryException(e, stackTrace, operation: operation);
+    }
+    return _sessionEndCount == endCountBefore;
   }
 
   Future<void> _waitForLogoutCleanup() async {
