@@ -73,7 +73,10 @@ flowchart LR
   RubyLLM's persisted chat with Sure's tools (`Ai::Conversation::SureTool`), bounds the turn by
   rounds of tools and a deadline, and writes `chats.reply_error` from the `Ai::Error`. Each
   endpoint chats as a RubyLLM provider of its own (`sure_<endpoint name>`), so a reloaded chat
-  sent to another endpoint carries none of the first one's reasoning. A worker that dies
+  sent to another endpoint, or to another model, carries none of the first one's reasoning
+  (`reasoning`, `reasoning_content`, `reasoning_signature`) or thought signatures. The slug
+  comes from the name alone: an endpoint whose base URL changes keeps the earlier reasoning
+  (#6389). A worker that dies
   mid-turn leaves a claim that lapses within a minute, and `ChatResumeJob` answers the chat
   again: a tool that already ran keeps its result, and one that had started isn't run again
   (the model is told it was interrupted).
