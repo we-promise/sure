@@ -5,8 +5,8 @@
 <%= turbo_stream.replace dom_id(@budget, :confirm_button), partial: "budget_categories/confirm_button", locals: { budget: @budget } %>
 
 <% if @budget_category.subcategory? %>
-  <% if (parent_budget_category = @budget_category.parent_budget_category) %>
-    <%= turbo_stream.replace dom_id(parent_budget_category, :form), partial: "budget_categories/budget_category_form", locals: { budget_category: parent_budget_category } %>
+  <% @budget_category_ancestors.each do |ancestor| %>
+    <%= turbo_stream.replace dom_id(ancestor, :form), partial: "budget_categories/budget_category_form", locals: { budget_category: ancestor } %>
   <% end %>
 
   <%# Update sibling subcategories when a subcategory changes %>

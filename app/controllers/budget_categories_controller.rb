@@ -27,7 +27,7 @@ class BudgetCategoriesController < ApplicationController
     else
       @budget_category = @budget.budget_categories.find(params[:id])
       @recent_transactions = @recent_transactions.joins("LEFT JOIN categories ON categories.id = transactions.category_id")
-                                                 .where("categories.id = ? OR categories.parent_id = ?", @budget_category.category.id, @budget_category.category.id)
+                                                 .where(categories: { id: [ @budget_category.category.id, *@budget_category.category.descendant_ids ] })
     end
 
     @recent_transactions = @recent_transactions.order("entries.date DESC, ABS(entries.amount) DESC").take(3)
@@ -35,6 +35,7 @@ class BudgetCategoriesController < ApplicationController
 
   def update
     @budget_category = @budget.budget_categories.find(params[:id])
+    @budget_category_ancestors = budget_category_ancestors(@budget_category)
     unless rollover_enabled_param.nil?
       @budget_category.update!(rollover_enabled: rollover_enabled_param)
       # A month the user opened before making this choice was created with the
@@ -49,6 +50,7 @@ class BudgetCategoriesController < ApplicationController
     # through Budget.find_or_bootstrap.
     Budget::RolloverCalculator.new(family: @budget.family, user: @budget.user).recompute!
     @budget_category.reload
+    @budget_category_ancestors&.each(&:reload)
 
     respond_to do |format|
       format.turbo_stream
@@ -89,6 +91,12 @@ class BudgetCategoriesController < ApplicationController
   end
 
   private
+    def budget_category_ancestors(budget_category)
+      budget_category.category.ancestors.filter_map do |category|
+        @budget.budget_categories.find_by(category_id: category.id)
+      end
+    end
+
     # A blank or non-numeric amount is a zero move, which move_allocation!
     # refuses with the localized "enter an amount greater than zero".
     def move_amount_param

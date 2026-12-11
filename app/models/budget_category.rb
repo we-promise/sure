@@ -37,8 +37,19 @@ class BudgetCategory < ApplicationRecord
     def self.for(budget_categories)
       top_level_categories = budget_categories.select { |budget_category| budget_category.category.parent_id.nil? }
       top_level_categories.map do |top_level_category|
-        subcategories = budget_categories.select { |bc| bc.category.parent_id == top_level_category.category_id && top_level_category.category_id.present? }
-        new(top_level_category, subcategories.sort_by { |subcategory| subcategory.category.name })
+        subcategories = []
+        budget_categories_by_parent = budget_categories.group_by { |bc| bc.category.parent_id }
+        seen = Set.new([ top_level_category.category_id ])
+        add_children = lambda do |parent_id|
+          (budget_categories_by_parent[parent_id] || []).sort_by { |bc| bc.category.name }.each do |budget_category|
+            next unless seen.add?(budget_category.category_id)
+
+            subcategories << budget_category
+            add_children.call(budget_category.category_id)
+          end
+        end
+        add_children.call(top_level_category.category_id)
+        new(top_level_category, subcategories)
       end.sort_by { |group| group.category.name }
     end
 
@@ -139,7 +150,8 @@ class BudgetCategory < ApplicationRecord
       # its direct child would be re-derived away and the "sum is conserved"
       # invariant would not hold. Refuse the move rather than special-case it.
       def direct_lineage?(from, to)
-        from[:category_id] == to.category.parent_id || to[:category_id] == from.category.parent_id
+        from.category.ancestor_ids.include?(to.category_id) ||
+          to.category.ancestor_ids.include?(from.category_id)
       end
 
       # from, to, and whichever parents update_budgeted_spending! will touch.
@@ -433,10 +445,10 @@ class BudgetCategory < ApplicationRecord
   end
 
   def subcategories
-    return BudgetCategory.none if category.nil? || !category.parent_id.nil? || category.id.nil?
-
-    child_category_ids = category.child_ids
-    budget.budget_categories.where(category_id: child_category_ids)
+    return BudgetCategory.none if category.nil? || category.id.nil?
+    budget.budget_categories.select do |budget_category|
+      budget_category.category.ancestor_ids.include?(category.id)
+    end
   end
 
   private
@@ -463,25 +475,33 @@ class BudgetCategory < ApplicationRecord
     end
 
     def sync_parent_budgeted_spending!(previous_budgeted_spending:)
-      parent_budget_category = budget.budget_categories.where(category_id: category.parent_id).lock.first
-      return unless parent_budget_category
+      child_budget_category = self
+      previous_child_budgeted_spending = previous_budgeted_spending
 
-      sibling_budgeted_spending = budget.budget_categories
-        .joins(:category)
-        .where(categories: { parent_id: category.parent_id })
-        .where.not(id: id)
-        .sum(:budgeted_spending)
+      while child_budget_category.category.parent_id.present?
+        parent_category_id = child_budget_category.category.parent_id
+        parent_budget_category = budget.budget_categories.where(category_id: parent_category_id).lock.first
+        break unless parent_budget_category
 
-      # Preserve positive parent reserve—the extra budget assigned directly to the parent
-      # beyond the sum of its subcategories—but do not carry forward a negative reserve
-      # that would leave the parent below its subcategory total.
-      parent_budget_reserve = [
-        (parent_budget_category.budgeted_spending || 0) - sibling_budgeted_spending - previous_budgeted_spending,
-        0
-      ].max
+        sibling_budgeted_spending = budget.budget_categories
+          .joins(:category)
+          .where(categories: { parent_id: parent_category_id })
+          .where.not(id: child_budget_category.id)
+          .sum(:budgeted_spending)
 
-      parent_budget_category.update!(
-        budgeted_spending: sibling_budgeted_spending + (budgeted_spending || 0) + parent_budget_reserve
-      )
+        previous_parent_budgeted_spending = parent_budget_category.budgeted_spending || 0
+        parent_budget_reserve = [
+          previous_parent_budgeted_spending - sibling_budgeted_spending - previous_child_budgeted_spending,
+          0
+        ].max
+
+        parent_budget_category.update!(
+          budgeted_spending: sibling_budgeted_spending +
+            (child_budget_category.budgeted_spending || 0) + parent_budget_reserve
+        )
+
+        child_budget_category = parent_budget_category
+        previous_child_budgeted_spending = previous_parent_budgeted_spending
+      end
     end
 end

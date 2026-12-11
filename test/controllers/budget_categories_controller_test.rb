@@ -94,6 +94,22 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "dt", text: "Mar 2026 spending"
   end
 
+  test "show includes transactions from nested descendants" do
+    meter_category = @family.categories.create!(name: "Meter controller test", parent: @electric_category)
+    create_transaction(
+      date: @budget.start_date,
+      account: accounts(:depository),
+      amount: 25,
+      category: meter_category,
+      name: "Synthetic nested meter expense"
+    )
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    assert_response :success
+    assert_includes @response.body, "Synthetic nested meter expense"
+  end
+
   test "updating a subcategory adjusts the parent budget by the same delta" do
     assert_changes -> { @parent_budget_category.reload.budgeted_spending.to_f }, from: 500.0, to: 550.0 do
       patch budget_budget_category_path(@budget, @electric_budget_category),
@@ -102,6 +118,26 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
+    assert_includes @response.body, dom_id(@parent_budget_category, :form)
+  end
+
+  test "updating a nested subcategory synchronizes and rerenders every ancestor" do
+    meter_category = @family.categories.create!(name: "Meter update test", parent: @electric_category)
+    meter_budget_category = BudgetCategory.create!(
+      budget: @budget,
+      category: meter_category,
+      budgeted_spending: 50,
+      currency: "USD"
+    )
+
+    patch budget_budget_category_path(@budget, meter_budget_category),
+          params: { budget_category: { budgeted_spending: 75 } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_equal 125, @electric_budget_category.reload.budgeted_spending
+    assert_equal 525, @parent_budget_category.reload.budgeted_spending
+    assert_includes @response.body, dom_id(@electric_budget_category, :form)
     assert_includes @response.body, dom_id(@parent_budget_category, :form)
   end
 

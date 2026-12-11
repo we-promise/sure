@@ -51,6 +51,36 @@ class BudgetCategoryTest < ActiveSupport::TestCase
     )
   end
 
+  test "group preserves depth-first order for nested budget categories" do
+    electricity = Category.create!(name: "Test Electricity #{Time.now.to_f}", parent: @subcategory_with_limit, family: @family, color: "#123456")
+    meter = Category.create!(name: "Test Meter #{Time.now.to_f}", parent: electricity, family: @family, color: "#123456")
+    heating = Category.create!(name: "Test Heating #{Time.now.to_f}", parent: @subcategory_with_limit, family: @family, color: "#123456")
+    water = Category.create!(name: "Test Water #{Time.now.to_f}", parent: @subcategory_with_limit, family: @family, color: "#123456")
+
+    BudgetCategory.create!(budget: @budget, category: electricity, budgeted_spending: 10, currency: "USD")
+    BudgetCategory.create!(budget: @budget, category: meter, budgeted_spending: 5, currency: "USD")
+    BudgetCategory.create!(budget: @budget, category: heating, budgeted_spending: 10, currency: "USD")
+    BudgetCategory.create!(budget: @budget, category: water, budgeted_spending: 10, currency: "USD")
+
+    group = BudgetCategory::Group.for(@budget.budget_categories).find { |item| item.category.id == @parent_category.id }
+
+    assert_equal [ @subcategory_inheriting, @subcategory_with_limit, electricity, meter, heating, water ],
+      group.budget_subcategories.map(&:category)
+  end
+
+  test "updating a nested allocation synchronizes every ancestor budget" do
+    electricity = Category.create!(name: "Nested Electricity #{Time.now.to_f}", parent: @subcategory_with_limit, family: @family, color: "#123456")
+    meter = Category.create!(name: "Nested Meter #{Time.now.to_f}", parent: electricity, family: @family, color: "#123456")
+    electricity_budget_category = BudgetCategory.create!(budget: @budget, category: electricity, budgeted_spending: 200, currency: "USD")
+    meter_budget_category = BudgetCategory.create!(budget: @budget, category: meter, budgeted_spending: 100, currency: "USD")
+
+    meter_budget_category.update_budgeted_spending!(150)
+
+    assert_equal 250, electricity_budget_category.reload.budgeted_spending
+    assert_equal 350, @subcategory_with_limit_bc.reload.budgeted_spending
+    assert_equal 1_050, @parent_budget_category.reload.budgeted_spending
+  end
+
   # A reservation that silently omits an obligation reads as money still free to
   # spend, so one with no rate is counted and reported instead of skipped.
   test "bills_reserved counts an obligation it cannot convert" do
