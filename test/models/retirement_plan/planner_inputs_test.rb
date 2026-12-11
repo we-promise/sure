@@ -513,9 +513,9 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal [ "10002.61", "10002.61" ], [ read_dec31, read_jan1 ].map { _1.round(2).to_s("F") }
   end
 
-  # A one-off entered without a year is paid in the year its amount is valued
-  # in. Left blank, it fell in the first year of whichever projection read it,
-  # so 5,000 entered on 31 December 2026 moved into 2027 overnight.
+  # A one-off entered without a year is stored in the year it is entered,
+  # so 5,000 entered on 31 December 2026 is charged in 2026 read that day,
+  # and not at all read the next morning, when 2026 is past.
   test "a one-off entered without a year stays in that year, whichever day the plan is read" do
     @plan.update!(inflation_rate: 0, end_age: 70, retirement_date: Date.new(2040, 1, 1))
     spend_in_retirement(from: 2040)
@@ -538,6 +538,41 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
 
       assert_equal [ 2030, nil ], [ one_off.reload.start_year, expense.reload.start_year ]
     end
+  end
+
+  # Clearing a one-off's year, or turning a stream into a one-off without
+  # one, says it is paid now: the year of the edit, valued that day.
+  test "a one-off left without a year on a later edit is paid in the year of the edit" do
+    one_off = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: 2030) }
+    expense = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "expense", name: "Car", annual_amount: 3_000) }
+
+    travel_to(Date.new(2028, 6, 1)) do
+      one_off.update!(start_year: nil)
+      expense.update!(kind: "one_off")
+    end
+
+    assert_equal [ 2028, Date.new(2028, 6, 1) ], [ one_off.reload.start_year, one_off.valued_on ]
+    assert_equal [ 2028, Date.new(2028, 6, 1) ], [ expense.reload.start_year, expense.valued_on ]
+  end
+
+  test "an edit that leaves a one-off's year alone keeps the year and its valuation date" do
+    one_off = travel_to(Date.new(2026, 12, 31)) { @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000) }
+
+    travel_to(Date.new(2028, 6, 1)) { one_off.update!(name: "New roof") }
+
+    assert_equal [ 2026, Date.new(2026, 12, 31) ], [ one_off.reload.start_year, one_off.valued_on ]
+  end
+
+  # A one-off is paid once, in its start year, so a To year means nothing for
+  # it. It is not kept, so it can never be refused as ending before a start
+  # year the user did not enter.
+  test "a one-off keeps no To year" do
+    dated = @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: 2030, end_year: 2028)
+    undated = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "one_off", name: "Car", annual_amount: 3_000, end_year: 2020) }
+
+    assert_equal [ 2030, nil ], [ dated.reload.start_year, dated.end_year ]
+    assert_equal [ 2026, nil ], [ undated.reload.start_year, undated.end_year ]
+    assert_not @plan.streams.new(kind: "expense", name: "Rent", annual_amount: 1, start_year: 2030, end_year: 2028).valid?
   end
 
   test "the solver's simulations take the streams already valued on the reference date" do
