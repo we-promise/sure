@@ -321,6 +321,42 @@ class WiseAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal %i[dropped renamed], outcomes.sort
   end
 
+  test "re-keying leaves an entry deleted or renamed between finding and locking it" do
+    deleted = stale_entry("wise_transfer_921", amount: -50)
+    renamed = stale_entry("wise_transfer_922", amount: -60)
+    store(*[ 921, 922 ].flat_map do |id|
+      [ pay_in(id).merge("wise_superseded_by" => "wise_statement_TRANSFER-#{id}"),
+        statement_row("TRANSFER-#{id}", 50 + (id - 921) * 10, supersedes: { "main" => "wise_transfer_#{id}", "fee" => "wise_fee_#{id}" }) ]
+    end)
+    # What a person or another sync does right after the entry is found.
+    meanwhile = {
+      "wise_transfer_921" => -> { Entry.where(id: deleted.id).delete_all && Transaction.where(id: deleted.entryable_id).delete_all },
+      "wise_transfer_922" => -> { Entry.where(id: renamed.id).update_all(external_id: "wise_transfer_922_moved") }
+    }
+    processor = WiseAccount::Transactions::Processor.new(@wise_account.reload, import_complete: true)
+    rekey = processor.method(:rekey_entry)
+    outcomes = {}
+    processor.define_singleton_method(:rekey_entry) do |from, to|
+      change = meanwhile.delete(from)
+      next rekey.call(from, to) unless change
+
+      callback = lambda do |*, payload|
+        next unless change && payload[:sql].match?(/\ASELECT "entries"\.\* FROM "entries"/)
+
+        run, change = change, nil
+        run.call
+      end
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { outcomes[from] = rekey.call(from, to).first }
+      outcomes[from]
+    end
+
+    processor.process
+
+    assert_equal({ "wise_transfer_921" => :none, "wise_transfer_922" => :none }, outcomes)
+    assert_not Entry.exists?(deleted.id)
+    assert_not Entry.exists?(id: renamed.id, external_id: "wise_statement_TRANSFER-922"), "the entry moved meanwhile was renamed"
+  end
+
   # The old migration booked a pay-in again from its statement row, so both
   # entries exist. The one a person acted on (or that sits in a transfer, or
   # that they did not hide) stays under the statement id, the other goes; when
