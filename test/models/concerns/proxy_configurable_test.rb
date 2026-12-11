@@ -24,6 +24,18 @@ class ProxyConfigurableTest < ActiveSupport::TestCase
     end
   end
 
+  test "a trailing root dot is dropped before the loopback check, which never looks a name up" do
+    IPSocket.expects(:getaddress).never
+    env = { "HTTPS_PROXY" => PROXY }
+
+    %w[http://localhost.:8080 http://LOCALHOST.:8080 http://127.0.0.1.:8080 http://[::1]:8080].each do |url|
+      assert_nil ProxyConfigurable.url_for(url, env:), url
+    end
+    %w[http://ip6-localhost:8080 http://localhost.example.test:8080 http://localhost..:8080].each do |url|
+      assert_equal PROXY, ProxyConfigurable.url_for(url, env:), url
+    end
+  end
+
   test "NO_PROXY matches the host as written, with CIDR blocks" do
     IPSocket.stubs(:getaddress).with("llm.lan").returns("198.51.100.1")
     IPSocket.stubs(:getaddress).with("other.lan").returns("198.51.100.2")
