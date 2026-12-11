@@ -82,12 +82,14 @@ class Assistant::Function::CreateCategoryTest < ActiveSupport::TestCase
     assert_equal "validation_failed", result[:error]
   end
 
-  test "soft error when nesting a subcategory under another subcategory" do
+  test "creates a category under a subcategory" do
     sub = categories(:subcategory)
-    result = @fn.call("name" => "Too Deep", "parent_id" => sub.id)
+    result = @fn.call("name" => "Not Too Deep Anymore", "parent_id" => sub.id)
 
-    assert_equal false, result[:success]
-    assert_equal "validation_failed", result[:error]
+    assert result[:success]
+    category = @family.categories.find_by!(name: "Not Too Deep Anymore")
+    assert_equal sub.id, category.parent_id
+    assert_equal @family.categories.find(sub.parent_id).id, category.root.id
   end
 
   test "soft error when name is blank" do

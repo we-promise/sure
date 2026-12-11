@@ -138,6 +138,30 @@ class CategoryTest < ActiveSupport::TestCase
     assert_equal categories(:level_1), categories(:level_4).root
   end
 
+  test "rejects reparenting a category under one of its descendants" do
+    root = @family.categories.create!(name: "Cycle Root", color: "#123456")
+    child = @family.categories.create!(name: "Cycle Child", color: "#123456", parent: root)
+    grandchild = @family.categories.create!(name: "Cycle Grandchild", color: "#123456", parent: child)
+
+    root.parent = grandchild
+
+    assert_not root.valid?
+    assert_not_empty root.errors[:parent]
+  end
+
+  test "replacement reparenting updates the entire descendant tree" do
+    root = @family.categories.create!(name: "Replace Root", color: "#123456")
+    child = @family.categories.create!(name: "Replace Child", color: "#123456", parent: root)
+    grandchild = @family.categories.create!(name: "Replace Grandchild", color: "#123456", parent: child)
+    replacement = @family.categories.create!(name: "Replacement", color: "#654321")
+
+    root.replace_and_destroy!(replacement)
+
+    assert_equal replacement.id, child.reload.parent_id
+    assert_equal child.id, grandchild.reload.parent_id
+    assert_equal replacement.id, grandchild.root.id
+  end
+
   test "all_investment_contributions_names returns all locale variants" do
     names = Category.all_investment_contributions_names
 
@@ -220,6 +244,15 @@ class CategoryTest < ActiveSupport::TestCase
     I18n.with_locale(:"zh-CN") do
       assert_equal "餐饮 > Coffee Beans", category.display_name_with_parent
     end
+  end
+
+  test "name_with_parent includes every ancestor" do
+    housing = @family.categories.create!(name: "Path Housing", color: "#123456")
+    utilities = @family.categories.create!(name: "Path Utilities", parent: housing, color: "#123456")
+    electricity = @family.categories.create!(name: "Path Electricity", parent: utilities, color: "#123456")
+    meter = @family.categories.create!(name: "Path Meter", parent: electricity, color: "#123456")
+
+    assert_equal "Path Housing > Path Utilities > Path Electricity > Path Meter", meter.name_with_parent
   end
 
   test "should accept valid 6-digit hex colors" do

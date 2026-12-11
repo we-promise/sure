@@ -30,7 +30,9 @@ class Category::Merger
       source_categories.each do |source|
         Transaction.reassign_category!(family.transactions.where(category_id: source.id), target_category.id)
         merge_budget_categories(source)
-        family.categories.where(parent_id: source.id).where.not(id: target_category.id).update_all(parent_id: target_category.id)
+        family.categories.where(parent_id: source.id).where.not(id: target_category.id).to_a.each do |child|
+          child.update!(parent: target_category)
+        end
         family.categories.find(source.id).destroy!
         @merged_count += 1
       end
@@ -50,7 +52,7 @@ class Category::Merger
     end
 
     def validate_reparenting!
-      return if target_category.parent_id.blank?
+      return if target_category.read_attribute(:parent_id).blank?
       return unless source_categories.any? { |source| family.categories.exists?(parent_id: source.id) }
 
       raise UnauthorizedCategoryError, "Cannot merge a category with subcategories into a subcategory"
@@ -61,10 +63,12 @@ class Category::Merger
       seen_ids = Set.new
       current = category
 
-      while current&.parent_id.present? && seen_ids.exclude?(current.parent_id)
-        ids << current.parent_id
-        seen_ids << current.parent_id
-        current = family.categories.find_by(id: current.parent_id)
+      parent_id = current&.read_attribute(:parent_id)
+      while parent_id.present? && seen_ids.exclude?(parent_id)
+        ids << parent_id
+        seen_ids << parent_id
+        current = family.categories.find_by(id: parent_id)
+        parent_id = current&.read_attribute(:parent_id)
       end
 
       ids

@@ -69,14 +69,14 @@ class Category::DropdownsControllerTest < ActionDispatch::IntegrationTest
     assert_includes JSON.parse(names_attr), categories(:food_and_drink).name
   end
 
-  test "offers only top-level categories as parents for a new subcategory" do
+  test "offers categories at every level as parents for a new subcategory" do
     get category_dropdown_url(transaction_id: @transaction.id)
 
     assert_response :success
     assert_select "button.hidden[data-category-quick-create-target='createAsSubcategory']"
     assert_select "[data-category-quick-create-target='parentPicker']" do
       assert_select "button[data-parent-id=?]", categories(:food_and_drink).id
-      assert_select "button[data-parent-id=?]", categories(:subcategory).id, count: 0
+      assert_select "button[data-parent-id=?]", categories(:subcategory).id
     end
   end
 

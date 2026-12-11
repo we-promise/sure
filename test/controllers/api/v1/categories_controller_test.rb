@@ -313,7 +313,7 @@ class Api::V1::CategoriesControllerTest < ActionDispatch::IntegrationTest
     assert body["message"].present?
   end
 
-  test "create returns 422 when nesting exceeds two levels" do
+  test "create allows categories nested under an existing subcategory" do
     child = @user.family.categories.create!(
       name: "Existing Child",
       color: "#22c55e",
@@ -325,10 +325,10 @@ class Api::V1::CategoriesControllerTest < ActionDispatch::IntegrationTest
       params: { category: { name: "Grandchild", color: "#22c55e", icon: "shapes", parent_id: child.id } },
       headers: api_headers(read_write_api_key)
 
-    assert_response :unprocessable_entity
+    assert_response :created
     body = JSON.parse(response.body)
-    assert_equal "unprocessable_entity", body["error"]
-    assert body["message"].present?
+    assert_equal "Grandchild", body["name"]
+    assert_equal child.id, body.dig("parent", "id")
   end
 
   test "create returns 400 when category payload is missing" do

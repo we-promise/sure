@@ -169,11 +169,12 @@ class CategoriesController < ApplicationController
     end
 
     def set_categories
-      @categories = unless @category.parent?
-        Current.family.categories.alphabetically.roots.where.not(id: @category.id)
-      else
-        []
-      end
+        excluded_ids = if @category.persisted?
+          [ @category.id, *@category.descendant_ids ]
+        else
+          []
+        end
+        @categories = Current.family.categories.alphabetically.where.not(id: excluded_ids)
     end
 
     def set_transaction

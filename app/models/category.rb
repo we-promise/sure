@@ -6,7 +6,7 @@ class Category < ApplicationRecord
   # Add ancestry support for unlimited nesting with UUID primary keys
   # Note: No anchors (\A, \z) - ancestry gem adds its own anchors when building the full validation pattern
   # The ancestry gem provides virtual parent_id/parent methods calculated from ancestry column
-  has_ancestry orphan_strategy: :restrict,
+  has_ancestry orphan_strategy: :rootify,
                primary_key_format: UUID_PATTERN
 
   has_many :transactions, dependent: :nullify, class_name: "Transaction"
@@ -167,11 +167,22 @@ class Category < ApplicationRecord
     # today — pass a filtered scope with care.
     def self.for(categories)
       categories = categories.to_a
-      roots = categories.select { |category| category.ancestry_depth == 0 }
+      roots = categories.select { |category| category.parent_id.nil? }
+      children_by_parent = categories.group_by(&:parent_id)
 
       roots.map do |root|
-        descendants = categories.select { |c| c.ancestor_ids.include?(root.id) }
-        new(root, descendants.sort_by { |c| [ c.ancestry_depth, c.name ] })
+        descendants = []
+        seen = Set.new([ root.id ])
+        children = lambda do |parent|
+          (children_by_parent[parent.id] || []).sort_by(&:name).each do |child|
+            next unless seen.add?(child.id)
+
+            descendants << child
+            children.call(child)
+          end
+        end
+        children.call(root)
+        new(root, descendants)
       end.sort_by { |group| group.category.name }
     end
 
@@ -187,8 +198,24 @@ class Category < ApplicationRecord
     def self.select_options(categories, indent: true)
       self.for(categories).flat_map do |group|
         [ [ group.category.name, group.category.id ] ] +
-          group.subcategories.map { |sub| [ indent ? "↳ #{sub.name}" : sub.name, sub.id ] }
+          group.subcategories.map do |sub|
+            depth = [ category_depth(sub) - 1, 0 ].max
+            prefix = indent ? ("↳ " * (depth + 1)) : ""
+            [ "#{prefix}#{sub.name}", sub.id ]
+          end
       end
+    end
+
+    def self.category_depth(category)
+      depth = 0
+      current = category
+      seen = Set.new
+      while current&.parent_id.present? && seen.exclude?(current.id)
+        seen << current.id
+        depth += 1
+        current = current.parent
+      end
+      depth
     end
 
     def initialize(category, subcategories = nil)
@@ -378,20 +405,7 @@ class Category < ApplicationRecord
     transaction do
       Transaction.reassign_category!(transactions, replacement&.id)
 
-      if replacement
-        children.update_all(
-          ancestry: replacement.child_ancestry,
-          ancestry_depth: replacement.depth + 1,
-          parent_id: replacement.id
-        )
-      else
-        # Make children root level
-        children.update_all(
-          ancestry: nil,
-          ancestry_depth: 0,
-          parent_id: nil
-        )
-      end
+      children.to_a.each { |child| child.update!(parent: replacement) }
 
       destroy!
     end
@@ -406,14 +420,35 @@ class Category < ApplicationRecord
   end
 
   def subcategory?
-    parent_id.present? && parent.present?
+    parent_id.present?
+  end
+
+  def parent_id=(value)
+    if value.present? && !Category.exists?(id: value)
+      write_attribute(:parent_id, value)
+      self.ancestry = nil
+    else
+      super
+    end
+  end
+
+  def parent
+    super
+  rescue ActiveRecord::RecordNotFound
+    nil
   end
 
   def name_with_parent
-    return name unless subcategory?
-
-    parent_name = parent&.name
-    parent_name.present? ? "#{parent_name} > #{name}" : name
+    names = []
+    current = self
+    seen = Set.new
+    while current
+      break if seen.include?(current.id)
+      seen << current.id
+      names.unshift(current.name)
+      current = current.send(:safe_parent)
+    end
+    names.join(" > ")
   end
 
   def display_name
@@ -443,7 +478,16 @@ class Category < ApplicationRecord
   end
 
   def display_name_with_parent
-    subcategory? ? "#{parent.display_name} > #{display_name}" : display_name
+    names = []
+    current = self
+    seen = Set.new
+    while current
+      names.unshift(current.display_name)
+      break if seen.include?(current.id)
+      seen << current.id
+      current = current.send(:safe_parent)
+    end
+    names.join(" > ")
   end
 
   def hierarchy_path
@@ -490,21 +534,28 @@ class Category < ApplicationRecord
   end
 
   private
+    def safe_parent
+      parent
+    rescue ActiveRecord::RecordNotFound
+      nil
+    end
+
     def prevent_circular_ancestry
-      return unless parent_id_changed? && parent_id.present?
+      return unless parent_id.present?
 
       # We can only check for cycles if this record has an ID (UUIDs are typically assigned before save)
       return if id.nil?
 
       # Use ancestry's ancestor traversal to detect cycles: the new parent cannot be self
       # and cannot have this category as one of its ancestors.
-      if parent && (parent.id == id || parent.ancestor_ids.include?(id))
+      candidate_parent = safe_parent
+      if candidate_parent && (candidate_parent.id == id || candidate_parent.ancestor_ids.include?(id))
         errors.add(:parent, "cannot be a descendant of this category")
       end
     end
 
     def propagate_color_to_subcategories
-      subcategories.update_all(color: color, updated_at: Time.current)
+      all_descendants.update_all(color: color, updated_at: Time.current)
     end
 
     def reassign_transactions_to_nothing
@@ -512,7 +563,8 @@ class Category < ApplicationRecord
     end
 
     def parent_in_same_family
-      return if parent.nil? || parent.family_id == family_id
+      candidate_parent = safe_parent
+      return if candidate_parent.nil? || candidate_parent.family_id == family_id
 
       errors.add(:parent, :invalid)
     end

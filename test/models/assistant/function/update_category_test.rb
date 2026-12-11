@@ -131,11 +131,14 @@ class Assistant::Function::UpdateCategoryTest < ActiveSupport::TestCase
     assert_nil sub.reload.parent_id
   end
 
-  test "soft error when moving a category with subcategories under a parent" do
+  test "moves a category with its subcategories under a parent" do
+    subcategory = categories(:subcategory)
+
     result = @fn.call("id" => @category.id, "parent_id" => categories(:income).id)
 
-    assert_equal "validation_failed", result[:error]
-    assert_nil @category.reload.parent_id
+    assert result[:success]
+    assert_equal categories(:income).id, @category.reload.parent_id
+    assert_equal @category.id, subcategory.reload.parent_id
   end
 
   test "soft error when parent is the category itself" do

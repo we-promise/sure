@@ -42,6 +42,33 @@ class Category::GroupTest < ActiveSupport::TestCase
     assert_equal "↳ #{categories(:subcategory).name}", child_label
   end
 
+  test "group and select options include categories at arbitrary depth" do
+    level_one = @family.categories.create!(name: "Depth One", color: "#123456")
+    level_two = @family.categories.create!(name: "Depth Two", color: "#123456", parent: level_one)
+    level_three = @family.categories.create!(name: "Depth Three", color: "#123456", parent: level_two)
+
+    group = Category::Group.for(@family.categories).find { |item| item.category == level_one }
+
+    assert_equal [ level_two, level_three ], group.subcategories
+
+    options = Category::Group.select_options(@family.categories)
+    depth_three_label = options.find { |_label, id| id == level_three.id }.first
+    assert_match(/↳/, depth_three_label)
+  end
+
+  test "group preserves depth-first order for siblings and descendants" do
+    housing = @family.categories.create!(name: "Test Housing", color: "#123456")
+    utilities = @family.categories.create!(name: "Test Utilities", color: "#123456", parent: housing)
+    electricity = @family.categories.create!(name: "Test Electricity", color: "#123456", parent: utilities)
+    heating = @family.categories.create!(name: "Test Heating", color: "#123456", parent: utilities)
+    water = @family.categories.create!(name: "Test Water", color: "#123456", parent: utilities)
+    meter = @family.categories.create!(name: "Test Meter", color: "#123456", parent: electricity)
+
+    group = Category::Group.for(@family.categories).find { |item| item.category == housing }
+
+    assert_equal [ utilities, electricity, meter, heating, water ], group.subcategories
+  end
+
   test "select_options orders roots and subcategories alphabetically regardless of input order" do
     reversed_options = Category::Group.select_options(@family.categories.to_a.reverse)
     forward_options = Category::Group.select_options(@family.categories)

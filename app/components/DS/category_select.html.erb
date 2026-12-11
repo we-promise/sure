@@ -129,8 +129,7 @@
            data-category-select-target="emptyMessage"><%= helpers.t("transactions.form.no_matching_categories") %></p>
       </div>
 
-      <%# Shown in place of the list after "Add as a subcategory…": pick a top-level parent. %>
-      <%# Only top-level categories can be parents (categories are at most two levels deep). %>
+      <%# Shown in place of the list after "Add as a subcategory…": pick any category as parent. %>
       <div class="hidden flex-col gap-1 mt-1"
            data-category-select-target="parentPicker"
            role="group"

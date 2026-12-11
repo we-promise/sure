@@ -564,7 +564,9 @@ class Family < ApplicationRecord
       # Reassign transactions and subcategories from duplicates to keeper
       if duplicates.any?
         duplicate_ids = duplicates.map(&:id)
-        categories.where(parent_id: duplicate_ids).update_all(parent_id: keeper.id)
+        categories.where(parent_id: duplicate_ids).find_each do |subcategory|
+          subcategory.update!(parent: keeper)
+        end
         Transaction.reassign_category!(transactions.where(category_id: duplicate_ids), keeper.id)
         BudgetCategory.where(category_id: duplicate_ids).update_all(category_id: keeper.id)
         categories.where(id: duplicate_ids).delete_all

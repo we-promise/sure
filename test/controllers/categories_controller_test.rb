@@ -16,6 +16,35 @@ class CategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#category_#{categories(:food_and_drink).id} [data-testid='category-name']", text: categories(:food_and_drink).name
   end
 
+  test "index indents categories by hierarchy depth" do
+    housing = @family.categories.create!(name: "Indent Housing", color: "#000000", lucide_icon: "folder")
+    utilities = @family.categories.create!(name: "Indent Utilities", color: "#000000", lucide_icon: "folder", parent: housing)
+    electricity = @family.categories.create!(name: "Indent Electricity", color: "#000000", lucide_icon: "folder", parent: utilities)
+
+    get categories_url
+
+    assert_response :success
+    assert_select "#category_#{utilities.id} [data-testid='category-content'] > span.ml-2"
+    assert_select "#category_#{electricity.id} [data-testid='category-content'] > span.ml-4"
+  end
+
+  test "index displays descendants immediately beneath their parent" do
+    housing = @family.categories.create!(name: "Order Housing", color: "#000000", lucide_icon: "folder")
+    utilities = @family.categories.create!(name: "Order Utilities", color: "#000000", lucide_icon: "folder", parent: housing)
+    electricity = @family.categories.create!(name: "Order Electricity", color: "#000000", lucide_icon: "folder", parent: utilities)
+    heating = @family.categories.create!(name: "Order Heating", color: "#000000", lucide_icon: "folder", parent: utilities)
+    water = @family.categories.create!(name: "Order Water", color: "#000000", lucide_icon: "folder", parent: utilities)
+    meter = @family.categories.create!(name: "Order Meter", color: "#000000", lucide_icon: "folder", parent: electricity)
+
+    get categories_url
+
+    assert_response :success
+    names = Nokogiri::HTML(response.body).css("[data-testid='category-name']").map { |node| node.text.strip }
+    expected = [ housing, utilities, electricity, meter, heating, water ].map(&:name)
+
+    assert_equal expected, names.select { |name| expected.include?(name) }
+  end
+
   test "index avoids per-category subcategory and transaction existence queries" do
     4.times do |idx|
       parent = @family.categories.create!(

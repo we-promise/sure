@@ -18,14 +18,12 @@ subcategory:
 
 level_1:
   name: Level 1
-  classification: expense
   color: "#000000"
   lucide_icon: circle
   family: dylan_family
 
 level_2:
   name: Level 2
-  classification: expense
   color: "#000000"
   lucide_icon: circle
   parent: level_1
@@ -33,7 +31,6 @@ level_2:
 
 level_3:
   name: Level 3
-  classification: expense
   color: "#000000"
   lucide_icon: circle
   parent: level_2
@@ -41,7 +38,6 @@ level_3:
 
 level_4:
   name: Level 4
-  classification: expense
   color: "#000000"
   lucide_icon: circle
   parent: level_3

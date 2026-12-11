@@ -8,9 +8,8 @@ class Assistant::Function::CreateCategory < Assistant::Function
       <<~INSTRUCTIONS
         Creates a new category for the user's family.
 
-        Categories support two levels of hierarchy: a top-level category can have subcategories,
-        but subcategories cannot have children. Provide parent_id (from get_categories) to make
-        a subcategory — it will inherit the parent's color automatically.
+        Categories support arbitrary-depth hierarchies. Provide parent_id (from get_categories)
+        to nest under any category — the category will inherit the parent's color automatically.
 
         If icon is omitted it is suggested from the name. If color is omitted a palette color is used
         (ignored for subcategories since color is inherited). Category names must be unique.
@@ -40,7 +39,7 @@ class Assistant::Function::CreateCategory < Assistant::Function
         },
         parent_id: {
           type: "string",
-          description: "ID of an existing top-level category to nest under (makes this a subcategory). Use get_categories to find ids."
+          description: "ID of an existing category to nest under. Use get_categories to find ids."
         }
       }
     )

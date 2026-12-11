@@ -47,8 +47,10 @@ class DS::CategorySelect < DesignSystemComponent
     "#{menu_id}_parent_label"
   end
 
-  # Only top-level categories can be parents (categories are two levels deep).
+  # Any category can be a parent for arbitrary-depth trees.
   def parent_options
-    categories.select { |category| category.parent_id.nil? }.sort_by { |category| category.name.downcase }
+    Category::Group.for(categories).flat_map do |group|
+      [ group.category, *group.subcategories ]
+    end
   end
 end

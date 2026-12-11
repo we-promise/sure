@@ -12,9 +12,9 @@ class Assistant::Function::UpdateCategory < Assistant::Function
         icon, or parent_id must be supplied. Changing a parent's color also changes the color
         of all its subcategories.
 
-        Pass parent_id to move the category under another top-level category (it takes the
-        parent's color), or pass an empty string to make it a top-level category. A category
-        that has subcategories cannot itself become a subcategory.
+        Pass parent_id to move the category under another category (it takes the parent's color),
+        or pass an empty string to make it a top-level category. Descendants and the category itself
+        cannot be selected as the parent.
       INSTRUCTIONS
     end
   end
@@ -45,7 +45,7 @@ class Assistant::Function::UpdateCategory < Assistant::Function
         },
         parent_id: {
           type: "string",
-          description: "ID of a top-level category to move this category under, or an empty string to make it top-level (optional)"
+          description: "ID of any valid category to move this category under, or an empty string to make it top-level (optional)"
         }
       }
     )
