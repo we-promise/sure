@@ -1528,9 +1528,14 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     connection = ActiveRecord::Base.lease_connection
     test_transaction = connection.current_transaction
     lock_transaction = nil
+    lock_binds = nil
     lock_open_at_destroy = nil
     note_lock = lambda do |*, payload|
-      lock_transaction ||= connection.current_transaction if payload[:sql].match?(/FROM "simplefin_accounts" .*FOR UPDATE/)
+      next if lock_transaction || !payload[:sql].match?(/FROM "simplefin_accounts" .*FOR UPDATE/)
+
+      lock_transaction = connection.current_transaction
+      binds = payload[:type_casted_binds]
+      lock_binds = Array(binds.respond_to?(:call) ? binds.call : binds).map(&:to_s)
     end
     Account.any_instance.stubs(:destroy!).with do |*|
       lock_open_at_destroy = lock_transaction&.open?
@@ -1544,8 +1549,10 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert lock_transaction, "the SimpleFIN account row is never locked"
+    assert_includes lock_binds, stale_sfa.id
     refute_same test_transaction, lock_transaction, "the lock is not taken in a transaction of the request"
     assert lock_open_at_destroy, "the lock's transaction is closed before the account is destroyed"
+    assert_not SimplefinAccount.exists?(stale_sfa.id)
   end
 
   # complete_account_setup takes the actions in the order submitted. Entries
