@@ -98,23 +98,23 @@ namespace :securities do
         .order(created_at: :asc)
 
       canonical = securities.first
-      duplicates = securities[1..]
+      group_duplicates = securities[1..]
 
       puts "\nProcessing #{ticker} (#{exchange_operating_mic}):"
       puts "  Canonical: #{canonical.id} (created: #{canonical.created_at})"
-      puts "  Duplicates: #{duplicates.map(&:id).join(', ')}"
+      puts "  Duplicates: #{group_duplicates.map(&:id).join(', ')}"
 
       # Count affected records
-      holdings_count = Holding.where(security_id: duplicates).count
-      trades_count = Trade.where(security_id: duplicates).count
-      prices_count = Security::Price.where(security_id: duplicates).count
+      holdings_count = Holding.where(security_id: group_duplicates).count
+      trades_count = Trade.where(security_id: group_duplicates).count
+      prices_count = Security::Price.where(security_id: group_duplicates).count
       # Each tag moves once (the first duplicate carries it over), and not at
       # all when the canonical security already has it.
-      taggings_count = Tagging.where(taggable_type: "Security", taggable_id: duplicates.map(&:id))
+      taggings_count = Tagging.where(taggable_type: "Security", taggable_id: group_duplicates.map(&:id))
         .where.not(tag_id: Tagging.where(taggable_type: "Security", taggable_id: canonical.id).select(:tag_id))
         .distinct.count(:tag_id)
-      lots_count = HoldingLot.where(security_id: duplicates).count
-      references_count = reference_count.call(duplicates.map(&:id))
+      lots_count = HoldingLot.where(security_id: group_duplicates).count
+      references_count = reference_count.call(group_duplicates.map(&:id))
 
       total_holdings += holdings_count
       total_trades += trades_count
@@ -134,7 +134,7 @@ namespace :securities do
       unless dry_run
         begin
           # The whole group in one transaction: it merges whole or not at all.
-          counts = Security::Merger.merge_group!(duplicates, into: canonical, account_ids: account_ids)
+          counts = Security::Merger.merge_group!(group_duplicates, into: canonical, account_ids: account_ids)
           puts "  ✓ Successfully merged and removed duplicates: #{merge_summary.call(counts)}"
         rescue => e
           puts "  ✗ Error processing #{ticker}: #{e.message}"
