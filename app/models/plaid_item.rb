@@ -100,11 +100,15 @@ class PlaidItem < ApplicationRecord
     enqueued_job = begin
       PlaidTransactionsRefreshJob.perform_later(self)
     rescue
-      Rails.cache.delete(transactions_refresh_cache_key)
+      release_transactions_refresh_cooldown
       raise
     end
 
-    Rails.cache.delete(transactions_refresh_cache_key) unless enqueued_job
+    release_transactions_refresh_cooldown unless enqueued_job
+  end
+
+  def release_transactions_refresh_cooldown
+    Rails.cache.delete(transactions_refresh_cache_key)
   end
 
   def sync_later_with_provider_refresh

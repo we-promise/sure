@@ -2482,6 +2482,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
 
       patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "bogus" } }
       assert_redirected_to settings_hosting_path
+      assert_equal I18n.t("settings.hostings.update.invalid_plaid_refresh_mode"), flash[:alert]
       assert_equal "all", Setting.plaid_transactions_refresh_mode
     end
   end

@@ -171,9 +171,12 @@ class Settings::HostingsController < ApplicationController
 
     if hosting_params.key?(:plaid_transactions_refresh_mode)
       mode = hosting_params[:plaid_transactions_refresh_mode].to_s.strip.downcase
-      if Setting::PLAID_TRANSACTIONS_REFRESH_MODES.include?(mode)
-        Setting.plaid_transactions_refresh_mode = mode
+      unless Setting::PLAID_TRANSACTIONS_REFRESH_MODES.include?(mode)
+        flash[:alert] = t(".invalid_plaid_refresh_mode")
+        return redirect_to settings_hosting_path
       end
+
+      Setting.plaid_transactions_refresh_mode = mode
     end
 
     sync_settings_changed = false

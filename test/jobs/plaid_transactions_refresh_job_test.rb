@@ -9,9 +9,10 @@ class PlaidTransactionsRefreshJobTest < ActiveJob::TestCase
     Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
   end
 
-  test "skips refresh and cursor polling when refresh mode is never" do
+  test "skips refresh, releases cooldown lease, and skips cursor polling when refresh mode is never" do
     Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
     @provider.expects(:refresh_transactions).never
+    @plaid_item.expects(:release_transactions_refresh_cooldown).once
 
     assert_no_enqueued_jobs only: PlaidTransactionsRefreshPollJob do
       PlaidTransactionsRefreshJob.perform_now(@plaid_item)

@@ -362,6 +362,7 @@ en:
         success: Settings updated
         invalid_onboarding_state: Invalid onboarding state
         invalid_sync_time: Invalid sync time format. Please use HH:MM format (e.g., 02:30).
+        invalid_plaid_refresh_mode: Invalid Plaid transaction refresh mode.
         invalid_llm_budget: "%{field} must be a whole number ≥ %{minimum}."
         invalid_page_cache_days: "Days to keep cached pages must be a whole number from %{minimum} to %{maximum}."
         invalid_page_cache_max_mb: "Max cache size must be a whole number of megabytes from %{minimum} to %{maximum}."
