@@ -161,6 +161,15 @@ class RetirementPlan::MonteCarloTest < ActiveSupport::TestCase
     assert_equal year, mc.confident_year(mc.success_rate(retirement_year: year))
   end
 
+  # Spending of 1,000,000 a year until 2040 never reaches the target. A
+  # retirement from 2041 has nothing to fund and would last on every path, so
+  # the search stops at the last year with spending and finds no year.
+  test "the confident year is never one after the plan's spending stops" do
+    mc = monte_carlo(paths: 200, streams: [ Stream.new(kind: "expense", annual_amount: 1_000_000, end_year: 2040, seeded: true) ])
+
+    assert_nil mc.confident_year(BigDecimal("0.9"))
+  end
+
   test "a plan already at the target retires this year" do
     mc = monte_carlo(current_assets: 50_000_000)
 
