@@ -103,6 +103,20 @@ class RetirementPlan::MonteCarloInputsTest < ActiveSupport::TestCase
     assert_equal 2050, plan.monte_carlo(as_of: AS_OF).retirement_year
   end
 
+  # A retirement date in 2020 is past on 15 March 2026, so the run retires in
+  # 2026, the year the simulation retires in, not in 2020. With the only
+  # spending ending in 2025 there is nothing left to fund, and no run.
+  test "a retirement date already past is run retiring in the reference year" do
+    @plan.update!(retirement_date: Date.new(2020, 1, 1))
+    plan = RetirementPlan.find(@plan.id)
+
+    assert_equal 2026, plan.simulation(as_of: AS_OF).retirement_year
+    assert_equal 2026, plan.monte_carlo(as_of: AS_OF).retirement_year
+
+    @plan.streams.update_all(end_year: 2025)
+    assert_nil RetirementPlan.find(@plan.id).monte_carlo(as_of: AS_OF)
+  end
+
   # Born 1980 with an end age of 85, the end-age year is 2065. 1,000,000 a
   # year of spending against 400,000 and no income lasts from no year, so the
   # solver finds none; the run still answers, retiring in the end-age year,
