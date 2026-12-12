@@ -1422,17 +1422,17 @@ class CreditCardTest < ActiveSupport::TestCase
     running.update_columns(status: "syncing", created_at: 10.minutes.ago)
     newer = card.account.syncs.create!(window_start_date: Date.current)
     newer.update_columns(status: "completed", created_at: 5.minutes.ago)
-    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+    assert_nil card.cycle_interest(last_close: last_close, as_of: as_of)
 
     # A newer window starting the same day covers it
     newer.update_columns(window_start_date: Date.new(2026, 10, 1))
-    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+    assert_equal BigDecimal("3.06"), card.cycle_interest(last_close: last_close, as_of: as_of).first.amount
 
     # A running full rebuild is covered only by another full rebuild
     running.update_columns(window_start_date: nil)
-    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+    assert_nil card.cycle_interest(last_close: last_close, as_of: as_of)
     newer.update_columns(window_start_date: nil)
-    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+    assert_equal BigDecimal("3.06"), card.cycle_interest(last_close: last_close, as_of: as_of).first.amount
   end
 
   # A linked account's balances are calculated back from the provider's
