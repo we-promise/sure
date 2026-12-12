@@ -1,0 +1,33 @@
+---
+de:
+  bank_account_identification:
+    fields:
+      heading: "Kontonummer / IBAN"
+      scheme_label: "Art"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Kontonummer mit Bankleitzahl"
+        OTHER: "Andere Kennung"
+      identifier_label: "Kontonummer / IBAN"
+      identifier_placeholder_iban: "z. B. DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "z. B. 12345678"
+      identifier_set_placeholder: "%{masked} — hinterlegt, neuen Wert eingeben, um ihn zu ersetzen"
+      bic_label: "BIC / SWIFT (optional)"
+      clearing_system_label: "Bankleitzahl-System"
+      clearing_systems:
+        USABA: "Routing-Nummer (ABA, US)"
+        CACPA: "Transit- und Institutsnummer (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Bank und Filiale (NZ)"
+        GBDSC: "Sort Code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Filialcode (ZA)"
+        HKNCC: "Bankcode (HK)"
+        JPZGN: "Bank- und Filialcode (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Sonstige"
+      clearing_member_id_label: "Bankleitzahl"
+      remove_label: "Kontonummer entfernen"
+      bank_details_need_identifier: "BIC und Bankleitzahl werden nur zusammen mit einer neuen Kontonummer gespeichert."

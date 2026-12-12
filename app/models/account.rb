@@ -1,7 +1,10 @@
 class Account < ApplicationRecord
-  include AASM, Syncable, Monetizable, Chartable, Linkable, Enrichable, Anchorable, Reconcileable, TaxTreatable, Logoable
+  include AASM, Syncable, Monetizable, Chartable, Linkable, Enrichable, Anchorable, Reconcileable, TaxTreatable, BankAccountIdentifiable, Logoable
 
   before_validation :assign_default_owner, if: -> { owner_id.blank? }
+  # Covers every writer (form, Enable Banking, data import), so a type
+  # without a bank account (vehicle, property, ...) never keeps an identifier.
+  before_validation :clear_unsupported_account_identification
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
@@ -727,6 +730,10 @@ class Account < ApplicationRecord
     self.class.normalize_institution_domain(read_attribute(:institution_domain)) || provider&.institution_domain
   end
 
+  def supports_account_identifier?
+    Accountable.from_type(accountable_type)&.supports_account_identifier? || false
+  end
+
   def manual_crypto_exchange?
     accountable_type == "Crypto" &&
       accountable&.subtype == "exchange" &&
@@ -1041,6 +1048,10 @@ class Account < ApplicationRecord
   end
 
   private
+    def clear_unsupported_account_identification
+      clear_bank_account_identification unless supports_account_identifier?
+    end
+
     # [date, signed amount in account currency] for each scheduled entry that
     # contributes to the projection.
     def scheduled_entry_flows

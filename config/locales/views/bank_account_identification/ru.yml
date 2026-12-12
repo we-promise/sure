@@ -1,0 +1,33 @@
+---
+ru:
+  bank_account_identification:
+    fields:
+      heading: "Номер счёта / IBAN"
+      scheme_label: "Тип"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Номер счёта с кодом банка"
+        OTHER: "Другой идентификатор"
+      identifier_label: "Номер счёта / IBAN"
+      identifier_placeholder_iban: "напр., DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "напр., 12345678"
+      identifier_set_placeholder: "%{masked} — сохранён, введите новое значение, чтобы заменить его"
+      bic_label: "BIC / SWIFT (необязательно)"
+      clearing_system_label: "Система банковских кодов"
+      clearing_systems:
+        USABA: "Routing-номер (ABA, US)"
+        CACPA: "Транзитный номер и номер учреждения (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Банк и отделение (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Код отделения (ZA)"
+        HKNCC: "Код банка (HK)"
+        JPZGN: "Код банка и отделения (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Другое"
+      clearing_member_id_label: "Код банка"
+      remove_label: "Удалить номер счёта"
+      bank_details_need_identifier: "BIC и код банка сохраняются только вместе с новым номером счёта."

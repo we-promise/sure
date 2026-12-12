@@ -1,0 +1,33 @@
+---
+nb:
+  bank_account_identification:
+    fields:
+      heading: "Kontonummer / IBAN"
+      scheme_label: "Type"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Kontonummer med bankkode"
+        OTHER: "Annen identifikator"
+      identifier_label: "Kontonummer / IBAN"
+      identifier_placeholder_iban: "f.eks. DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "f.eks. 12345678"
+      identifier_set_placeholder: "%{masked} – lagret, skriv inn en ny verdi for å erstatte den"
+      bic_label: "BIC / SWIFT (valgfritt)"
+      clearing_system_label: "Bankkodesystem"
+      clearing_systems:
+        USABA: "Routingnummer (ABA, US)"
+        CACPA: "Transitt- og institusjonsnummer (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Bank og filial (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Filialkode (ZA)"
+        HKNCC: "Bankkode (HK)"
+        JPZGN: "Bank- og filialkode (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Annet"
+      clearing_member_id_label: "Bankkode"
+      remove_label: "Fjern kontonummer"
+      bank_details_need_identifier: "BIC og bankkode lagres bare sammen med et nytt kontonummer."

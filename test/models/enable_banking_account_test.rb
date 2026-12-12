@@ -150,6 +150,246 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
     assert_equal [], @account.reload.identification_hashes
   end
 
+  # Runs only with explicit encryption keys (see test/encryption_verification_test.rb).
+  test "reads and syncs a legacy plaintext iban once encryption is on" do
+    skip "Encryption not configured" unless EnableBankingAccount.encryption_ready?
+
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+    # A row written before the column was encrypted
+    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
+      "UPDATE enable_banking_accounts SET iban = ? WHERE id = ?", "NL91ABNA0417164300", @account.id ])) # pipelock:ignore IBAN
+
+    @account.reload
+    assert_equal "NL91ABNA0417164300", @account.iban # pipelock:ignore IBAN
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "EUR",
+      cash_account_type: "CACC",
+      iban: "NL91ABNA0417164300" # pipelock:ignore IBAN
+    })
+
+    assert_equal "NL91ABNA0417164300", linked_account.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "propagates iban to a blank linked account on sync" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "EUR",
+      cash_account_type: "CACC",
+      iban: "NL91ABNA0417164300" # pipelock:ignore IBAN
+    })
+
+    assert_equal "NL91ABNA0417164300", linked_account.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "propagates a non-IBAN account number with its bank code and BIC" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "GBP",
+      cash_account_type: "CACC",
+      account_id: { other: { identification: "3141 5926", scheme_name: "BBAN" } },
+      account_servicer: { bic_fi: "BARCGB22", clearing_system_member_id: { clearing_system_id: "GBDSC", member_id: "20-00-00" } }
+    })
+
+    linked_account.reload
+    assert_equal "31415926", linked_account.account_identifier
+    assert_equal "BBAN", linked_account.account_identifier_scheme
+    assert_equal "BARCGB22", linked_account.bank_bic
+    assert_equal "GBDSC", linked_account.bank_clearing_system
+    assert_equal "200000", linked_account.bank_clearing_member_id
+  end
+
+  test "keeps an account number whose bank code fails its check without the bank code" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "GBP",
+      cash_account_type: "CACC",
+      account_id: { other: { identification: "12345", scheme_name: "BBAN" } },
+      account_servicer: { clearing_system_member_id: { clearing_system_id: "GBDSC", member_id: "20-00-00" } }
+    })
+
+    linked_account.reload
+    assert_equal [ "12345", "BBAN", nil, nil ],
+      linked_account.values_at(:account_identifier, :account_identifier_scheme, :bank_clearing_system, :bank_clearing_member_id)
+  end
+
+  test "keeps a BBAN without a bank code as a BBAN" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "GBP",
+      cash_account_type: "CACC",
+      account_id: { other: { identification: "12345678", scheme_name: "BBAN" } },
+      account_servicer: { clearing_system_member_id: { clearing_system_id: "GBDSC" } }
+    })
+
+    assert_equal [ "12345678", "BBAN", nil ],
+      linked_account.reload.values_at(:account_identifier, :account_identifier_scheme, :bank_clearing_system)
+  end
+
+  test "keeps the scheme code and issuer the bank sent" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "USD",
+      cash_account_type: "CACC",
+      account_id: { other: { identification: "778899", scheme_name: "cuid", issuer: "CHIPS" } }
+    })
+
+    assert_equal [ "778899", "CUID", "CHIPS" ],
+      linked_account.reload.values_at(:account_identifier, :account_identifier_scheme, :account_identifier_issuer)
+  end
+
+  test "does not store a masked identifier" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    [
+      { iban: "GB82 WEST **** **** 5432" },
+      { other: { identification: "XXXXXXXXXXXX1234", scheme_name: "CPAN" } },
+      { other: { identification: "4111111111111111", scheme_name: "CPAN" } }, # pipelock:ignore Credit Card Number
+      { other: { identification: "411111", scheme_name: "MPAN" } },
+      { other: { identification: "GB82WEST****5432", scheme_name: "MIBN" } },
+      { other: { identification: "****5432", scheme_name: "BBAN" } }
+    ].each do |account_id|
+      @account.upsert_enable_banking_snapshot!({
+        uid: "uid_uuid_123",
+        identification_hash: "hash_abc123",
+        currency: "GBP",
+        cash_account_type: "CACC",
+        account_id: account_id
+      })
+
+      assert_nil @account.bank_account_identification, account_id.inspect
+      assert_nil linked_account.reload.account_identifier, account_id.inspect
+    end
+  end
+
+  test "propagates the BIC along with the IBAN" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "EUR",
+      account_id: { iban: "NL91ABNA0417164300" }, # pipelock:ignore IBAN
+      account_servicer: { bic_fi: "ABNANL2A" }
+    })
+
+    linked_account.reload
+    assert_equal "IBAN", linked_account.account_identifier_scheme
+    assert_equal "ABNANL2A", linked_account.bank_bic
+    assert_nil linked_account.bank_clearing_member_id
+  end
+
+  test "propagates the iban without logging it in plaintext to data_enrichments" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    assert_no_difference -> { DataEnrichment.where(enrichable: linked_account).count } do
+      @account.upsert_enable_banking_snapshot!({
+        uid: "uid_uuid_123",
+        identification_hash: "hash_abc123",
+        currency: "EUR",
+        cash_account_type: "CACC",
+        iban: "NL91ABNA0417164300" # pipelock:ignore IBAN
+      })
+    end
+
+    assert_equal "NL91ABNA0417164300", linked_account.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "does not propagate an iban to a linked account type without one" do
+    # Account#clear_unsupported_account_identification would drop the value on save anyway, so
+    # the IBAN alone can't tell whether the sync skipped the vehicle. A family
+    # account holding the same IBAN can: without the type check the sync runs
+    # its conflict check for the vehicle and logs a bogus support warning.
+    @family.accounts.create!(name: "Other account", balance: 0, currency: "USD", accountable: Depository.new, account_identifier: "NL91ABNA0417164300") # pipelock:ignore IBAN
+    linked_account = accounts(:vehicle)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    assert_no_difference [ "DebugLogEntry.count", -> { DataEnrichment.where(enrichable: linked_account).count } ] do
+      @account.upsert_enable_banking_snapshot!({
+        uid: "uid_uuid_123",
+        identification_hash: "hash_abc123",
+        currency: "USD",
+        cash_account_type: "CACC",
+        iban: "NL91ABNA0417164300" # pipelock:ignore IBAN
+      })
+    end
+
+    assert_nil linked_account.reload.account_identifier
+  end
+
+  test "does not overwrite an already-present account iban on sync" do
+    linked_account = accounts(:depository)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "EUR",
+      cash_account_type: "CACC",
+      iban: "NL91ABNA0417164300" # pipelock:ignore IBAN
+    })
+
+    assert_equal "AT611904300234573201", linked_account.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "does not resurrect an iban the user deliberately cleared" do
+    linked_account = accounts(:depository)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    linked_account.update!(account_identifier: nil) # simulates the account form clearing it, which locks the attribute
+    linked_account.lock_saved_attributes!
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "EUR",
+      cash_account_type: "CACC",
+      iban: "NL91ABNA0417164300" # pipelock:ignore IBAN
+    })
+
+    assert_nil linked_account.reload.account_identifier
+  end
+
+  test "does not touch linked account when snapshot has no iban" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "EUR",
+      cash_account_type: "CACC"
+    })
+
+    assert_nil linked_account.reload.account_identifier
+  end
   test "ignore! keeps the account's identity but drops what was fetched for it" do
     @account.update!(current_balance: 1234.56, raw_payload: { "uid" => "uid_1", "iban" => "FR7612345" },
       raw_transactions_payload: [ { "transaction_id" => "t1" } ])
@@ -192,5 +432,37 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
       assert_not stale.upsert_enable_banking_snapshot!(uid: "uid_1", identification_hash: "hash_abc123", name: "Renamed", currency: "EUR")
       assert_not stale.upsert_enable_banking_transactions_snapshot!([ { "transaction_id" => "t1" } ])
     end
+  end
+
+  test "relinking releases the identifier only from an account with the same identification" do
+    family = families(:dylan_family)
+    @account.stubs(:bank_account_identification).returns(account_identifier: "12345678", account_identifier_scheme: "CUID")
+    other_scheme = family.accounts.create!(name: "Other scheme", balance: 0, currency: "EUR", accountable: Depository.new,
+      account_identifier: "12345678", account_identifier_scheme: "OTHER")
+    same_scheme = family.accounts.create!(name: "Same scheme", balance: 0, currency: "EUR", accountable: Depository.new,
+      account_identifier: "12345678", account_identifier_scheme: "CUID")
+
+    @account.release_account_identifier_from!(other_scheme)
+    @account.release_account_identifier_from!(same_scheme)
+
+    assert_equal "12345678", other_scheme.reload.account_identifier
+    assert_nil same_scheme.reload.account_identifier
+  end
+
+  test "propagation follows a relink that committed after the account was loaded" do
+    family = families(:dylan_family)
+    former = family.accounts.create!(name: "Former", balance: 0, currency: "EUR", accountable: Depository.new)
+    chosen = family.accounts.create!(name: "Chosen", balance: 0, currency: "EUR", accountable: Depository.new)
+    provider_link = AccountProvider.create!(provider: @account, account: former)
+    @account.stubs(:bank_account_identification).returns(account_identifier: "NL91ABNA0417164300", account_identifier_scheme: "IBAN") # pipelock:ignore IBAN
+
+    # Loaded before the relink, as a sync that raced it would have.
+    assert_equal former, @account.current_account
+    provider_link.update!(account: chosen)
+
+    @account.propagate_account_identifier_to_account!
+
+    assert_nil former.reload.account_identifier
+    assert_equal "NL91ABNA0417164300", chosen.reload.account_identifier # pipelock:ignore IBAN
   end
 end
