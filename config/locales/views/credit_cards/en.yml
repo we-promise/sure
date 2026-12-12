@@ -103,6 +103,7 @@ en:
         interest_if_not_paid_by: "%{amount} if not paid in full by %{date}"
         interest_not_paid_by: "%{amount}, not paid in full by %{date}"
         interest_if_not_paid: "%{amount} if the statement is not paid in full"
+        grace_line: Pay %{amount} by %{date} and the purchases since owe no interest
         intro_apr_until:
           one: Until %{date} (1 day), then %{rate}
           other: Until %{date} (%{count} days), then %{rate}
@@ -124,6 +125,8 @@ en:
         credit_toward_next: Credit toward the next statement
         earlier_bill_remaining: "%{amount} from the previous statement is due by then"
         edit_card_details: Edit card details
+        next_statement_forecast: Next statement about %{amount} if nothing more is
+          paid or charged, due %{date}
         payments_applied: Payments applied
         scheduled_payment: Scheduled payment %{amount} on %{date}
         since_last_statement: Since Last Statement

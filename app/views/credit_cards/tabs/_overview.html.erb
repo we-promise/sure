@@ -70,6 +70,11 @@
               <span class="font-medium text-primary"><%= t(".unknown") %></span>
             </span>
           <% end %>
+          <% if card.grace_applies?(summary, as_of: today) %>
+            <span class="block" data-testid="grace-line">
+              <%= t(".grace_line", amount: format_money(summary.remaining), date: l(summary.due_date, format: :long)) %>
+            </span>
+          <% end %>
           <% if summary.status == :paid %>
             <span class="block text-success"><%= t(".status_paid") %></span>
           <% elsif summary.status == :partial %>
@@ -96,11 +101,13 @@
           reduces the next statement. Labelling it as such keeps the two cards
           summing to the debt in the header instead of appearing to contradict it.
 
-          The credit is checked before the due date rather than after it. A due
-          date that has already rolled past the last statement belongs to the
-          statement still building, and when the cardholder holds a credit that
-          statement may not produce a bill at all -- quoting a due date there
-          would promise a payment the credit may well cancel. %>
+          The credit is checked before the due and close lines rather than
+          after them. A due date that has already rolled past the last statement
+          belongs to the statement still building, and when the cardholder holds
+          a credit that statement may not produce a bill at all, so those lines
+          are left out. The next-statement forecast still shows, with its due
+          date, when what is still owed outweighs the credit: then a bill is
+          coming. %>
       <%= summary_card title: t(".since_last_statement") do %>
         <%= summary.accrued ? format_money(summary.accrued) : t(".unknown") %>
         <span class="mt-2 block space-y-1 text-sm text-secondary">
@@ -117,6 +124,11 @@
                 <%= t(".closes_on_days", date: l(summary.next_close, format: :long), count: (summary.next_close - today).to_i) %>
               </span>
             <% end %>
+          <% end %>
+          <% if summary.forecast&.positive? && summary.next_due_date %>
+            <span class="block privacy-sensitive" data-testid="next-statement">
+              <%= t(".next_statement_forecast", amount: format_money(summary.forecast), date: l(summary.next_due_date, format: :long)) %>
+            </span>
           <% end %>
           <% if summary.charges && summary.payments_applied %>
             <span class="flex items-center justify-between gap-4">
