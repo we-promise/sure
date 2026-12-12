@@ -1856,7 +1856,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       Family::DataImporter.new(family, ndjson).import!
 
       vest = family.entries.find_by!(entryable_type: "Trade")
-      assert_equal [ true, true ], Trade::VestForm.parts_of(vest).flatten.map(&:excluded)
+      assert_equal [ true, true ], Trade::VestForm.parts_of(vest).flatten.compact.map(&:excluded)
       assert Trade::VestForm.for(vest).excluded
     end
   end

@@ -136,7 +136,7 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
 
     patch vest_url(vest), params: { vest: vest_params(units_withheld: 30).except(:tax_lines) }
 
-    assert_equal [ 300 ], Trade::VestForm.parts_of(vest.reload).last.map(&:amount)
+    assert_equal [ 300 ], Trade::VestForm.parts_of(vest.reload).second.map(&:amount)
   end
 
   test "the vest screen's exclude switch keeps the income and taxes out of the cash flow" do

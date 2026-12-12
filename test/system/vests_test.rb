@@ -86,7 +86,7 @@ class VestsTest < ApplicationSystemTestCase
 
     assert_text I18n.t("vests.create.success")
     vest = @account.entries.where(entryable_type: "Trade").order(:created_at).last
-    assert_equal [ [ "State", 80 ] ], Trade::VestForm.parts_of(vest).last.map { |tax| [ tax.name, tax.amount ] }
+    assert_equal [ [ "State", 80 ] ], Trade::VestForm.parts_of(vest).second.map { |tax| [ tax.name, tax.amount ] }
   end
 
   # 30 of 100 sold for taxes at the vest price with a 5 fee bring in 295,

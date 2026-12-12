@@ -2083,7 +2083,7 @@ end
   test "should reject changing a vest's tax amount, and keep the tax as it was" do
     form = Trade::VestForm.new(account: accounts(:investment), date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
     assert form.save, form.errors.full_messages.to_sentence
-    tax = Trade::VestForm.parts_of(form.entry).last.first
+    tax = Trade::VestForm.parts_of(form.entry).second.first
 
     assert_no_changes -> { tax.reload.amount } do
       patch api_v1_transaction_url(tax.transaction), params: { transaction: { amount: 999 } }, headers: api_headers(@api_key)
@@ -2098,7 +2098,7 @@ end
   test "a vest's tax can still be renamed" do
     form = Trade::VestForm.new(account: accounts(:investment), date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
     assert form.save, form.errors.full_messages.to_sentence
-    tax = Trade::VestForm.parts_of(form.entry).last.first
+    tax = Trade::VestForm.parts_of(form.entry).second.first
 
     patch api_v1_transaction_url(tax.transaction), params: { transaction: { name: "Federal withholding" } }, headers: api_headers(@api_key)
 
