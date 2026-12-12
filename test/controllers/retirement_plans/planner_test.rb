@@ -114,7 +114,9 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
 
     get retirement_plan_url
 
-    assert_select "[data-planner-outcome='fire-unreachable']"
+    # The solver tries no year after the last one with spending, so that is
+    # the start the depletion age is measured from.
+    assert_select "[data-planner-outcome='fire-unreachable']", text: /in the last year with spending to fund/
     assert_select "#retirement-planner-table", count: 0
   end
 
