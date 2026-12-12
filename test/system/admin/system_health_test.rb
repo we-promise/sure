@@ -51,6 +51,11 @@ class Admin::SystemHealthTest < ApplicationSystemTestCase
     end
   end
 
+  # The redirect comes back to this page, which the button's `replace` action
+  # turns into a morphing refresh even after a tab switch: the flash shows and
+  # the status stays. The worker's results arrive as a frame that reloads
+  # itself; the test adapter doesn't deliver broadcasts, so the test hands the
+  # job's stream to Turbo the way Action Cable would.
   test "running the checks queues them in a worker, whose results replace the tab" do
     AiHealth::Probe.any_instance.unstub(:llm, :function_calling, :pdf_text_extraction, :pdf_vision_processing, :openai_vector_store)
     AiHealth::Probe.any_instance.stubs(:perform).returns(probe_result(:passing))
@@ -81,6 +86,7 @@ class Admin::SystemHealthTest < ApplicationSystemTestCase
     end
   end
 
+  # The broadcast is a refresh, so a tab opened with a locale override reloads in that locale.
   test "the worker's results keep the tab's locale override" do
     AiHealth::Probe.any_instance.unstub(:llm, :function_calling, :pdf_text_extraction, :pdf_vision_processing, :openai_vector_store)
     AiHealth::Probe.any_instance.stubs(:perform).returns(probe_result(:passing))
