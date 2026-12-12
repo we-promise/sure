@@ -995,6 +995,28 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: Date.new(2026, 10, 16))
   end
 
+  # A restart can leave a sync marked running that will never finish. Once a
+  # newer sync on the account has completed, the records have been rebuilt
+  # after it, so it no longer counts; a completed sync from before it does
+  # not clear it.
+  test "cycle interest ignores an orphaned sync once a newer one has completed" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    last_close = Date.new(2026, 10, 10)
+    as_of = Date.new(2026, 10, 16)
+
+    orphan = card.account.syncs.create!(window_start_date: Date.new(2026, 10, 12))
+    orphan.update_columns(status: "syncing", created_at: 10.minutes.ago)
+    earlier = card.account.syncs.create!
+    earlier.update_columns(status: "completed", created_at: 20.minutes.ago)
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    newer = card.account.syncs.create!
+    newer.update_columns(status: "completed", created_at: 5.minutes.ago)
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+  end
+
   # A linked account's balances are calculated back from the provider's
   # balance on every sync, whatever the window, so an entry dated after the
   # cycle still moves the cycle's records.
