@@ -29,6 +29,7 @@ es:
     trade:
       scheduled: Programada
       scheduled_tooltip: 'Con fecha futura: no afectará a tu saldo hasta entonces'
+      units_value: "≈ %{value}"
     header:
       buy: Comprar
       sell: Vender

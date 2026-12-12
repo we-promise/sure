@@ -148,6 +148,26 @@ class Transaction < ApplicationRecord
 
   validate :exchange_rate_must_be_valid
 
+  # The coins a self-custody wallet transfer moved while its price is still
+  # unknown. Until a price turns up, the transfer is kept as a zero-amount,
+  # excluded row carrying the raw movement, so the units are the only figure
+  # it has.
+  # @return [Array(BigDecimal, String), nil] quantity and asset symbol
+  def unpriced_wallet_units
+    # An amount someone typed in later is the figure to show.
+    return nil unless entry.present? && entry.amount.to_d.zero?
+
+    movement = extra.is_a?(Hash) ? extra[OnchainWalletAccount::Processor::SOURCE] : nil
+    return nil unless movement.is_a?(Hash)
+
+    quantity = BigDecimal(movement["amount"].to_s)
+    return nil if !quantity.finite? || quantity.zero?
+
+    [ quantity, movement["symbol"].to_s ]
+  rescue ArgumentError, TypeError
+    nil
+  end
+
   private
 
     # Checked and cleared in the database under the row lock rather than from

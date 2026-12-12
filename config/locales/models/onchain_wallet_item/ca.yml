@@ -16,5 +16,5 @@ ca:
     institution_name: Carteres d'autocustòdia
   onchain_wallet_item:
     movement:
-      received: 'Rebut: %{quantity} %{symbol}'
-      sent: 'Enviat: %{quantity} %{symbol}'
+      received: 'Rebut: %{symbol}'
+      sent: 'Enviat: %{symbol}'

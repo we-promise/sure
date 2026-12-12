@@ -16,5 +16,5 @@ uk:
     institution_name: Гаманці із самостійним зберіганням
   onchain_wallet_item:
     movement:
-      received: Отримано %{quantity} %{symbol}
-      sent: Надіслано %{quantity} %{symbol}
+      received: Отримано %{symbol}
+      sent: Надіслано %{symbol}

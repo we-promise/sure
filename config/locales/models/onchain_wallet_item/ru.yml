@@ -16,5 +16,5 @@ ru:
     institution_name: Некастодиальные кошельки
   onchain_wallet_item:
     movement:
-      received: Получено %{quantity} %{symbol}
-      sent: Отправлено %{quantity} %{symbol}
+      received: Получено %{symbol}
+      sent: Отправлено %{symbol}

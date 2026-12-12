@@ -779,4 +779,57 @@ class TradeTest < ActiveSupport::TestCase
       trade.investment_activity_label = "Sweep In"
       assert_equal "Sweep In", trade.label_for_side(sell: true)
     end
+
+    test "units_only? is true for a trade that moved units but no cash" do
+      wallet_transfer = Trade.new(qty: BigDecimal("0.001"), price: 50_000, currency: "USD", entry: Entry.new(amount: 0))
+      purchase = Trade.new(qty: 1, price: 100, currency: "USD", entry: Entry.new(amount: 100))
+      empty = Trade.new(qty: 0, price: 100, currency: "USD", entry: Entry.new(amount: 0))
+
+      assert wallet_transfer.units_only?
+      assert_not purchase.units_only?
+      assert_not empty.units_only?
+    end
+
+    test "units_value_money values the moved units at the trade price, whatever the direction" do
+      trade = units_transfer(qty: BigDecimal("-0.5"), price: 40_000, currency: "USD")
+
+      assert_equal Money.new(20_000, "USD"), trade.units_value_money
+    end
+
+    test "units_value_money converts a foreign-priced transfer into the account's currency" do
+      trade = units_transfer(qty: BigDecimal("0.5"), price: 40_000, currency: "EUR")
+      ExchangeRate.expects(:find_or_fetch_rate).with(from: "EUR", to: "USD", date: Date.current).returns(OpenStruct.new(rate: 1.1))
+
+      assert_equal Money.new(22_000, "USD"), trade.units_value_money
+    end
+
+    test "units_value_money converts with the trade's stored rate, as the balance calculation does" do
+      trade = units_transfer(qty: BigDecimal("0.5"), price: 40_000, currency: "EUR", exchange_rate: 1.2)
+      ExchangeRate.expects(:find_or_fetch_rate).never
+
+      assert_equal Money.new(24_000, "USD"), trade.units_value_money
+    end
+
+    test "units_value_money is nil when there is no rate to the account's currency" do
+      trade = units_transfer(qty: BigDecimal("0.5"), price: 40_000, currency: "EUR")
+      ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+
+      assert_nil trade.units_value_money
+    end
+
+    test "units_symbol drops the CRYPTO: prefix and keeps plain tickers" do
+      btc = Security.new(ticker: "CRYPTO:BTC", exchange_operating_mic: Provider::BinancePublic::BINANCE_MIC)
+      btc_elsewhere = Security.new(ticker: "CRYPTO:ETH", exchange_operating_mic: "XOTH")
+
+      assert_equal "BTC", Trade.new(security: btc).units_symbol
+      assert_equal "ETH", Trade.new(security: btc_elsewhere).units_symbol
+      assert_equal "AAPL", Trade.new(security: securities(:aapl)).units_symbol
+    end
+
+    def units_transfer(qty:, price:, currency:, exchange_rate: nil)
+      trade = Trade.new(qty: qty, price: price, currency: currency, security: securities(:aapl), investment_activity_label: "Transfer")
+      trade.exchange_rate = exchange_rate if exchange_rate
+      accounts(:crypto).entries.create!(name: "Wallet transfer", date: Date.current, amount: 0, currency: "USD", entryable: trade)
+      trade
+    end
 end

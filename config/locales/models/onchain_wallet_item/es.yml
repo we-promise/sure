@@ -16,5 +16,5 @@ es:
     institution_name: Carteras de autocustodia
   onchain_wallet_item:
     movement:
-      received: Recibido %{quantity} %{symbol}
-      sent: Enviado %{quantity} %{symbol}
+      received: Recibido %{symbol}
+      sent: Enviado %{symbol}

@@ -29,6 +29,7 @@ en:
           start_balance: Start balance
           start_principal: Start principal
           start_value: Start value
+          transfers: Transfers
         tooltips:
           adjustments: Manual reconciliations or other adjustments
           adjustments_asset: Manual value adjustments or appraisals
@@ -59,6 +60,7 @@ en:
           start_balance_investment: The total portfolio value at the beginning of this day
           start_principal: The principal balance at the beginning of this day
           start_value: The asset value at the beginning of this day
+          transfers: "Crypto received or sent during the day, at that day's price"
       chart:
         loan:
           actual: Recorded balance

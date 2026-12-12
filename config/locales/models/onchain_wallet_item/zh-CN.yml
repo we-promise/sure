@@ -16,5 +16,5 @@ zh-CN:
     institution_name: 自托管钱包
   onchain_wallet_item:
     movement:
-      received: 收到 %{quantity} %{symbol}
-      sent: 发送了 %{quantity} %{symbol}
+      received: 收到 %{symbol}
+      sent: 发送了 %{symbol}

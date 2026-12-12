@@ -81,12 +81,12 @@ class OnchainWalletAccount::Processor
     account.sync_later if amount_changed
 
     candidates = display_only_entries
-    upgraded = 0
+    upgraded = []
     if candidates.any? && (security = resolve_security)
-      upgraded = candidates.count { |entry| upgrade_to_trade(entry, security) }
+      upgraded = candidates.select { |entry| upgrade_to_trade(entry, security) }
     end
 
-    normalized + upgraded
+    normalized + upgraded.size + normalize_display_only_names(candidates - upgraded)
   end
 
   private
@@ -448,6 +448,22 @@ class OnchainWalletAccount::Processor
       [ count, amount_changed ]
     end
 
+    # A movement still waiting for its price keeps the name it was imported
+    # with, and an idle wallet is never reprocessed, so older wording would
+    # otherwise stay on it until the coins move again.
+    def normalize_display_only_names(entries)
+      entries.count do |entry|
+        quantity = parse_amount(entry.entryable.extra.to_h.dig(SOURCE, "amount"))
+        next false if quantity.nil? || quantity.zero?
+
+        expected_name = movement_name(quantity)
+        next false if entry.name == expected_name
+
+        entry.update!(name: expected_name)
+        true
+      end
+    end
+
     def display_only_entries
       account.entries
         .where(source: SOURCE, entryable_type: "Transaction", excluded: true, amount: 0)
@@ -477,17 +493,14 @@ class OnchainWalletAccount::Processor
       true
     end
 
+    # The quantity is left out of the name: the row shows it in its amount
+    # column, priced or not.
     def movement_name(quantity)
-      translated_name("onchain_wallet_item.movement.#{quantity.positive? ? "received" : "sent"}", quantity)
-    end
-
-    def translated_name(key, quantity)
       # Entry names persist across request- and scheduler-triggered syncs, so
       # they must not depend on whichever locale happened to enqueue the job.
       I18n.t(
-        key,
+        "onchain_wallet_item.movement.#{quantity.positive? ? "received" : "sent"}",
         locale: onchain_wallet_account.onchain_wallet_item.family.locale,
-        quantity: quantity.abs.round(8).to_s("F"),
         symbol: onchain_wallet_account.symbol
       )
     end

@@ -16,5 +16,5 @@ pl:
     institution_name: Portfele niekustodialne
   onchain_wallet_item:
     movement:
-      received: Otrzymano %{quantity} %{symbol}
-      sent: Wysłano %{quantity} %{symbol}
+      received: Otrzymano %{symbol}
+      sent: Wysłano %{symbol}

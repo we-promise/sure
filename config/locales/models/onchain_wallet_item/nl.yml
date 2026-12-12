@@ -16,5 +16,5 @@ nl:
     institution_name: "Wallets in eigen beheer"
   onchain_wallet_item:
     movement:
-      received: "%{quantity} %{symbol} ontvangen"
-      sent: "%{quantity} %{symbol} verzonden"
+      received: "%{symbol} ontvangen"
+      sent: "%{symbol} verzonden"

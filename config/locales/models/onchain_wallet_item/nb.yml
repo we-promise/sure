@@ -16,5 +16,5 @@ nb:
     institution_name: Egenforvaltede lommebøker
   onchain_wallet_item:
     movement:
-      received: Mottok %{quantity} %{symbol}
-      sent: Sendte %{quantity} %{symbol}
+      received: Mottok %{symbol}
+      sent: Sendte %{symbol}

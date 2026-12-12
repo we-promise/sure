@@ -16,5 +16,5 @@ id:
     institution_name: Dompet self-custody
   onchain_wallet_item:
     movement:
-      received: "Menerima %{quantity} %{symbol}"
-      sent: "Mengirim %{quantity} %{symbol}"
+      received: "Menerima %{symbol}"
+      sent: "Mengirim %{symbol}"

@@ -16,5 +16,5 @@ pt-PT:
     institution_name: Carteiras de autocustódia
   onchain_wallet_item:
     movement:
-      received: "Recebidos %{quantity} %{symbol}"
-      sent: "Enviados %{quantity} %{symbol}"
+      received: "Recebido %{symbol}"
+      sent: "Enviado %{symbol}"
