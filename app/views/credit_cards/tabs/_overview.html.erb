@@ -145,8 +145,16 @@
       <% if show_apr %>
         <div class="col-span-full @3xl:col-span-1">
           <%= summary_card title: t(".annual_percentage_rate") do %>
-            <%= number_to_percentage(card.apr, precision: 3) %>
+            <span data-testid="apr-value"><%= number_to_percentage(card.effective_apr(on: today), precision: 3) %></span>
             <span class="mt-2 block space-y-1 text-sm text-secondary">
+              <% if card.intro_apr_expires_on && today < card.intro_apr_expires_on %>
+                <span class="block" data-testid="intro-apr">
+                  <%= t(".intro_apr_until",
+                        date: l(card.intro_apr_expires_on, format: :long),
+                        rate: number_to_percentage(card.after_intro_apr, precision: 3),
+                        count: (card.intro_apr_expires_on - today).to_i) %>
+                </span>
+              <% end %>
               <span class="flex items-center justify-between gap-4">
                 <span><%= t(".daily_rate_label") %></span>
                 <span class="font-medium text-primary"><%= number_to_percentage(summary.daily_rate, precision: 5) %></span>

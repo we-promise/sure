@@ -206,6 +206,25 @@ class Assistant::Function::GetAccountsTest < ActiveSupport::TestCase
     assert_not terms.key?(:last_statement_minimum)
   end
 
+  test "reports a card's APR in force today and its step-up" do
+    accounts(:credit_card).credit_card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.current + 30)
+
+    terms = @fn.call[:accounts].find { |a| a[:id] == accounts(:credit_card).id }[:terms]
+    assert_not_nil terms[:apr]
+    assert_equal 0.0, terms[:apr].to_f
+    assert_equal 22.9, terms[:after_intro_apr].to_f
+    assert_equal Date.current + 30, terms[:intro_apr_expires_on]
+
+    accounts(:credit_card).credit_card.update!(intro_apr_expires_on: Date.current)
+    terms = @fn.call[:accounts].find { |a| a[:id] == accounts(:credit_card).id }[:terms]
+    assert_equal 22.9, terms[:apr].to_f
+  end
+
+  test "describes a card's APR in force and its intro rate keys" do
+    assert_match(/`apr` is the APR in force on `as_of_date`/, @fn.description)
+    assert_match(/`after_intro_apr`.*`intro_apr_expires_on`/m, @fn.description)
+  end
+
   test "reports a credit card's stored credit limit" do
     accounts(:credit_card).credit_card.update!(credit_limit: 6000)
 

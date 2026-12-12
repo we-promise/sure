@@ -47,9 +47,9 @@ class Family::DataImporter
     interest_rate rate_type term_months start_date down_payment initial_balance
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
   ].freeze
-  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
+  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr intro_apr_expires_on after_intro_apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
   # The card details its numericality validations check.
-  CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor].freeze
+  CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor after_intro_apr].freeze
   # The card's whole-day details and the range each is validated to.
   CREDIT_CARD_DAY_RANGES = { "due_day" => 1..31, "statement_close_day" => 1..31, "due_days_after_close" => 1..60 }.freeze
 
@@ -362,6 +362,31 @@ class Family::DataImporter
         unless CreditCard::DAY_COUNT_BASES.key?(accountable.day_count_convention)
           accountable.day_count_convention = CreditCard.column_defaults["day_count_convention"]
         end
+      end
+
+      # An APR or step-up rate the card would refuse is dropped with the whole
+      # intro. The intro's parts need each other, and keeping the intro rate
+      # without its step-up would make it the card's rate for good.
+      if accountable.is_a?(CreditCard) &&
+          (credit_card_readings(accountable, "apr").any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING } ||
+           credit_card_readings(accountable, "after_intro_apr").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) })
+        accountable.apr = nil
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
+      end
+
+      # An intro missing its end date, its rate after or the APR it starts
+      # from is one the card would refuse, so it goes. A rate after with no
+      # readable end date becomes the APR, as clearing the end date does on the
+      # card; an end date with no usable rate after leaves the APR unknown.
+      if accountable.is_a?(CreditCard) && !(accountable.intro_apr_expires_on && accountable.after_intro_apr && accountable.apr)
+        if accountable.after_intro_apr && accountable.intro_apr_expires_on.nil?
+          accountable.apr = accountable.after_intro_apr
+        elsif accountable.intro_apr_expires_on_before_type_cast.present?
+          accountable.apr = nil
+        end
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
       end
 
       # A value its column cannot hold is dropped, so it does not fail the whole import.

@@ -1575,6 +1575,29 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 0
   end
 
+  test "credit card overview shows the intro rate, when it ends and the rate after" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 0,
+                                after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2026, 12, 6) do
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='apr-value']", text: "0.000%"
+      assert_select "[data-testid='intro-apr']", text: /Until #{Regexp.escape(I18n.l(Date.new(2027, 1, 5), format: :long))} \(30 days\), then 22\.900%/
+    end
+
+    travel_to Date.new(2027, 1, 5) do
+      get account_url(account, tab: "overview")
+
+      assert_select "[data-testid='apr-value']", text: "22.900%"
+      assert_select "[data-testid='intro-apr']", count: 0
+    end
+  end
+
   test "credit card overview hides the APR card when APR is blank" do
     sign_in users(:family_admin)
     accounts(:credit_card).credit_card.update!(statement_close_day: 25, due_day: 5, apr: nil, minimum_payment: nil)

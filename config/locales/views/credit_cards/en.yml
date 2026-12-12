@@ -12,6 +12,8 @@ en:
     edit:
       edit: Edit %{account}
     form:
+      after_intro_apr: Rate after the intro
+      after_intro_apr_placeholder: '24.9'
       annual_fee: Annual fee
       annual_fee_placeholder: '99'
       apr: APR
@@ -30,6 +32,12 @@ en:
         statement closes. When set, it replaces the payment due day. Uploaded
         statements give the real close date each month.
       expiration_date: Expiration date
+      intro_apr: Intro rate
+      intro_apr_description: For an introductory rate, enter the APR above as
+        the intro rate, the day it ends and the rate after it. Interest is
+        worked out at the intro rate until that day and at the rate after from
+        it. Clear the end date to make the rate after the intro your APR.
+      intro_apr_expires_on: Intro rate ends on
       minimum_payment: Minimum payment
       minimum_payment_placeholder: '100'
       minimum_payment_floor: Minimum payment floor
@@ -95,6 +103,9 @@ en:
         interest_if_not_paid_by: "%{amount} if not paid in full by %{date}"
         interest_not_paid_by: "%{amount}, not paid in full by %{date}"
         interest_if_not_paid: "%{amount} if the statement is not paid in full"
+        intro_apr_until:
+          one: Until %{date} (1 day), then %{rate}
+          other: Until %{date} (%{count} days), then %{rate}
         minimum_label: Minimum
         interest_residual: "%{amount}, residual interest from an earlier statement not paid in full"
         daily_rate_label: Daily rate

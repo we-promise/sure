@@ -38,6 +38,20 @@ class CreditCard < ApplicationRecord
   # with weekends and holidays land within a few days of it.
   STATEMENT_CLOSE_TOLERANCE_DAYS = 4
 
+  # An intro rate is one dated step: `apr` until the expiry, `after_intro_apr`
+  # from it. Either half alone says nothing, so each needs the other.
+  validates :after_intro_apr, presence: { message: :required_with_expiry }, if: -> { intro_apr_expires_on.present? }
+  # An end date that was given but is not a date is invalid, not missing.
+  validates :intro_apr_expires_on, presence: { message: :required_with_rate }, if: -> { after_intro_apr.present? && intro_apr_expires_on_before_type_cast.blank? }
+  validates :after_intro_apr, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
+  validates :apr, presence: { message: :required_with_intro }, if: -> { intro_apr_expires_on.present? }
+  validate :intro_apr_expires_on_is_a_date
+
+  # Clearing the end date removes the intro: the rate after it becomes the
+  # APR, so the card does not drop back to the intro rate. An end date that
+  # is not a date also casts to nil, but is refused instead.
+  before_validation :end_intro_rate, if: -> { will_save_change_to_intro_apr_expires_on? && intro_apr_expires_on.nil? && intro_apr_expires_on_before_type_cast.blank? }
+
   validates :minimum_payment_percent,
             numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 },
             allow_nil: true
@@ -100,6 +114,18 @@ class CreditCard < ApplicationRecord
 
     owed = [ account.balance, 0 ].max
     (owed / credit_limit * 100).round(1)
+  end
+
+  # The APR in force on a day: the intro rate before its expiry, the step-up
+  # rate from the expiry date itself.
+  def effective_apr(on: Date.current)
+    return after_intro_apr if intro_apr_expired?(on: on)
+
+    apr
+  end
+
+  def intro_apr_expired?(on: Date.current)
+    intro_apr_expires_on.present? && on >= intro_apr_expires_on
   end
 
   def minimum_payment_money
@@ -246,17 +272,20 @@ class CreditCard < ApplicationRecord
     accrued_after_bill_settlement(statement_ledger(as_of: as_of, last_close: last_close))
   end
 
-  # The daily periodic rate, in percent: the APR over the basis days.
-  def daily_rate
-    apr / DAY_COUNT_BASES.fetch(day_count_convention) if apr.present?
+  # The daily periodic rate, in percent: the APR in force on `on` over the
+  # basis days.
+  def daily_rate(on: Date.current)
+    rate = effective_apr(on: on)
+    rate / DAY_COUNT_BASES.fetch(day_count_convention) if rate.present?
   end
 
   # The interest the cycle that opened after `last_close` has accrued through
   # `as_of`, or through the cycle's own close once that has passed. Each day
   # charges its balance at the daily rate of the card's basis: a charge counts
   # from the day it posts, a payment or other credit from the day after, and a
-  # day in credit charges nothing. The days are summed and rounded once. The
-  # current APR applies to the whole cycle.
+  # day in credit charges nothing. Each day is charged at the APR in force on
+  # it, so an intro rate's expiry splits the cycle. The days are summed and
+  # rounded once.
   #
   # Nothing accrues when the statement that closed on `last_close`, the one
   # before it, and any older one whose due date falls after `last_close`,
@@ -296,14 +325,14 @@ class CreditCard < ApplicationRecord
     return nil if grace.nil?
     return Money.new(0, currency) if grace == :grace
 
-    balance_days = cycle_balance_days(
+    rated_balance_days = cycle_rated_balance_days(
       scoped, first_day, last_day,
       offset: statement_gap_amount(last_close, scoped),
       offset_until: statement_gap_replaced_on(last_close, first_day, last_day)
     )
-    return nil if balance_days.nil?
+    return nil if rated_balance_days.nil?
 
-    interest = balance_days * daily_rate / 100
+    interest = rated_balance_days / 100 / DAY_COUNT_BASES.fetch(day_count_convention)
     Money.new(interest.round(Money::Currency.new(currency).default_precision || 2), currency)
   end
 
@@ -340,7 +369,7 @@ class CreditCard < ApplicationRecord
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
       residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
-      daily_rate: daily_rate,
+      daily_rate: daily_rate(on: as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       earlier_bill_remaining: earlier_bill&.dig(:remaining)
     )
@@ -537,6 +566,28 @@ class CreditCard < ApplicationRecord
       payment.next_expected_date if payment.next_expected_date >= as_of
     end
 
+    # A value submitted for the end date that does not cast to a date.
+    def intro_apr_expires_on_is_a_date
+      return unless intro_apr_expires_on.nil? && intro_apr_expires_on_before_type_cast.present?
+
+      errors.add(:intro_apr_expires_on, :invalid)
+    end
+
+    # A step-up rate that is not a number casts to 0, and one outside
+    # after_intro_apr's range would pass the APR's wider one; either is left
+    # for the numericality validation to refuse rather than promoted to the
+    # APR. Rails' numericality refuses a hex literal that Float would read.
+    def end_intro_rate
+      return if after_intro_apr.nil?
+
+      raw = after_intro_apr_before_type_cast.to_s
+      rate = Float(raw, exception: false)
+      return unless rate && !raw.match?(/\A[+-]?0[xX]/) && rate >= 0 && rate < CREDIT_LIMIT_CEILING
+
+      self.apr = after_intro_apr
+      self.after_intro_apr = nil
+    end
+
     # Whether the cycle after `last_close` has grace (:grace), accrues however
     # that statement is paid because the one before it was carried
     # (:residual), or accrues because that statement is not yet paid in full
@@ -691,14 +742,15 @@ class CreditCard < ApplicationRecord
     end
 
     # The sum over the cycle's days of each day's balance before that day's
-    # credits, a day in credit counting as zero. A balance record's end
+    # credits, times the APR in force that day, a day in credit counting as
+    # zero. A balance record's end
     # balance already includes the credits posted that day; on a card they are
     # its inflows, so adding them back gives the balance a payment does not
     # reduce until the next day. A day without a record keeps the last one's
     # end balance. Each day before `offset_until` (every day without one) has
     # its balance moved by `offset` before it is clamped. nil when there are
     # entries, or a printed balance at the close, but no balance records yet.
-    def cycle_balance_days(scoped, first_day, last_day, offset: 0, offset_until: nil)
+    def cycle_rated_balance_days(scoped, first_day, last_day, offset: 0, offset_until: nil)
       records = account.balances
         .where(currency: account.currency, date: first_day..last_day)
         .pluck(:date, :end_balance, :cash_inflows)
@@ -721,13 +773,14 @@ class CreditCard < ApplicationRecord
       carried ||= 0
       (first_day..last_day).sum do |date|
         moved_by = offset_until.nil? || date < offset_until ? offset : 0
-        if (record = records[date])
+        balance = if (record = records[date])
           _, end_balance, inflows = record
           carried = end_balance
           [ end_balance + inflows + moved_by, 0 ].max
         else
           [ carried + moved_by, 0 ].max
         end
+        balance * (effective_apr(on: date) || 0)
       end
     end
 
