@@ -98,12 +98,28 @@ class RetirementPlan < ApplicationRecord
 
     RetirementPlan::Projection.new(
       annual_living_costs: annual_living_costs(as_of),
-      annual_expenses: income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS).to_d * 12,
-      annual_income: income_statement.median_income(interval: "month").to_d * 12,
+      annual_expenses: annual_expenses,
+      annual_income: annual_income,
       current_assets: current_assets,
       safe_withdrawal_rate: safe_withdrawal_rate,
       savings_rate: savings_rate
     )
+  end
+
+  # Only the savings side of #projection: tracked income, spending and the
+  # saved rate, without the balances and living costs #projection converts
+  # and queries. Its FI number and progress are left empty.
+  def savings_projection
+    RetirementPlan::Projection.new(annual_living_costs: 0, annual_expenses: annual_expenses, annual_income: annual_income,
+                                   current_assets: 0, safe_withdrawal_rate: safe_withdrawal_rate, savings_rate: savings_rate)
+  end
+
+  def annual_income
+    income_statement.median_income(interval: "month").to_d * 12
+  end
+
+  def annual_expenses
+    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS).to_d * 12
   end
 
   # --- The year-by-year planner ---------------------------------------------
@@ -213,6 +229,11 @@ class RetirementPlan < ApplicationRecord
     # with_lock reloads the row; a new record has none, and would either fail
     # on streams.create! or be saved here as a side effect.
     raise ArgumentError, "seed_streams! needs a saved plan" if new_record?
+
+    # As in #projection, converting the assets first can fetch and store a
+    # missing rate the living-costs median then reads. Done before with_lock
+    # rather than inside it, so the provider call does not run under that lock.
+    assets_as_of(as_of)
 
     with_lock do
       next if streams_seeded_on.present?
