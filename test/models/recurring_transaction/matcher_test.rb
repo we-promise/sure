@@ -349,6 +349,22 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal replacement.id, allocation.reload.entry_id
   end
 
+  test "repair re-attaches a payment the bill knows only by its merchant's name" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 15.99, date: Date.current, name: "CARD 123 NFLX", merchant: merchants(:netflix))
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+
+    original.destroy!
+    assert_nil allocation.reload.entry_id
+
+    replacement = create_entry(amount: 15.99, date: allocation.paid_on, name: "CARD 123 NFLX POSTED", merchant: merchants(:netflix))
+    @matcher.repair_orphans!
+
+    assert_equal replacement.id, allocation.reload.entry_id
+  end
+
   test "repair gives the replacement transaction the bill's category" do
     category = @family.categories.create!(name: "Utilities", color: "#e99537", lucide_icon: "zap")
     series = create_series(name: "POWER CO", amount: 60, day_offset: 2)

@@ -148,14 +148,21 @@ class RecurringOccurrencesController < ApplicationController
       eligible = candidate_scope
         .not_excluded_or_split_parent
         .where.not(id: RecurringMatchRejection.where(recurring_transaction: series).select(:entry_id))
-        .preload(:entryable)
+        .preload(entryable: :merchant)
       scope = eligible.where(date: candidate_window).limit(RANKED_SCAN_LIMIT)
 
       identity_scope = if series.merchant_id.present?
         scope.where(transactions: { merchant_id: series.merchant_id })
       else
         patterns = matcher_name_patterns(series)
-        patterns.empty? ? scope.none : scope.where("entries.name ILIKE ANY (ARRAY[?])", patterns)
+        if patterns.empty?
+          scope.none
+        else
+          scope.where(
+            "entries.name ILIKE ANY (ARRAY[:patterns]) OR transactions.merchant_id IN (:merchants)",
+            patterns: patterns, merchants: Merchant.where("name ILIKE ANY (ARRAY[?])", patterns).select(:id)
+          )
+        end
       end
 
       entries = (identity_scope.to_a + reference_candidates(series, eligible)).uniq(&:id)

@@ -127,7 +127,7 @@ class RecurringTransaction
           # A transaction the person rejected for this bill stays off it here too.
           .where.not(id: RecurringMatchRejection.where(recurring_transaction_id: series.id).select(:entry_id))
           .then { |scope| series.account_id.present? ? scope.where(account_id: series.account_id) : scope }
-          .includes(:entryable)
+          .includes(entryable: :merchant)
           .find { |entry| repair_identity?(series, entry) }
 
         next unless replacement
@@ -703,6 +703,8 @@ class RecurringTransaction
         if series.merchant_id.present? && entry.entryable.merchant_id.present?
           return entry.entryable.merchant_id == series.merchant_id
         end
+
+        return true if known_names(series).intersect?(RecurringTransaction.names_of(entry))
 
         candidate = normalize_name(entry.name)
         known_names(series).any? do |known|
