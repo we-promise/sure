@@ -49,7 +49,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
   # The empty state shows only while there is nothing to list: no manual or Apple
   # Wallet accounts and no provider connections the viewer may see. These are the
-  # lists the page has always checked.
+  # lists the page has always checked: one per connection declared on /accounts,
+  # plus the manual and Apple Wallet accounts.
   test "the index is empty only when no account or connection is listed" do
     controller = AccountsController.new
     lists = %i[@manual_accounts @financekit_accounts @plaid_items @simplefin_items @lunchflow_items
@@ -58,7 +59,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
                @ibkr_items @snaptrade_items @indexa_capital_items @sophtron_items @binance_items
                @kraken_items @coinspot_items @questrade_items @wise_items @onchain_wallet_items
                @trade_republic_items @trading212_items @sharesight_items]
-    assert_equal Provider::Factory.connection_declarations.size + 1, lists.size
+    listed = Provider::Factory.connection_declarations.count { |declaration| declaration[:lists][:accounts_index] }
+    assert_equal listed + 2, lists.size
 
     lists.each { |list| controller.instance_variable_set(list, []) }
     assert controller.send(:accounts_index_empty?)

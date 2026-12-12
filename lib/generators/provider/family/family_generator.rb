@@ -210,41 +210,58 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     connectable_module = "#{class_name}Connectable"
 
     # Check if already included
-    if content.include?(connectable_module)
+    if self.class.family_includes?(content, connectable_module)
       say "Family model already includes #{connectable_module}", :skip
+    elsif (updated = self.class.include_in_family(content, connectable_module))
+      write_file(family_model_path, updated)
+      say "Added #{connectable_module} to Family model", :green unless options[:pretend]
     else
-      # Insert a new include line after the class declaration
-      # This approach is more robust than trying to append to an existing include line
-      lines = content.lines
-      class_line_index = nil
+      say "Could not find class declaration in Family model, please add manually: include #{connectable_module}", :yellow
+    end
+  end
 
-      lines.each_with_index do |line, index|
-        if line =~ /^\s*class\s+Family\s*<\s*ApplicationRecord/
-          class_line_index = index
-          break
-        end
-      end
+  # True when an include statement in the Family model's source names
+  # connectable_module itself, optionally as Family::, anywhere in its list,
+  # including on a continuation line after a comma: not a longer module ending in
+  # it (IndexaCapitalConnectable is not CapitalConnectable), a constant nested in
+  # it, nor a comment. A parenthesised include(...) counts when its first module
+  # is on the same line as the parenthesis. Not recognised: a comment inside a
+  # list that continues onto the next line.
+  def self.family_includes?(content, connectable_module)
+    content.match?(/^[ \t]*include(?:[ \t]+|[ \t]*\([ \t]*)(?:[\w:]+[ \t]*,\s*)*(?:(?:::)?Family::)?#{Regexp.escape(connectable_module)}\b(?!::)/)
+  end
 
-      if class_line_index
-        # Find the indentation used in the file (check next non-empty line)
-        indentation = "  " # default
-        ((class_line_index + 1)...lines.length).each do |i|
-          if lines[i] =~ /^(\s+)\S/
-            indentation = ::Regexp.last_match(1)
-            break
-          end
-        end
+  # The Family model's source with `include <connectable_module>` on a new line after
+  # the class declaration, or nil when there is no class declaration. Shared with
+  # provider:global, whose connections Family also has to name.
+  def self.include_in_family(content, connectable_module)
+    # Insert a new include line after the class declaration
+    # This approach is more robust than trying to append to an existing include line
+    lines = content.lines
+    class_line_index = nil
 
-        # Insert include line right after the class declaration
-        new_include_line = "#{indentation}include #{connectable_module}\n"
-        lines.insert(class_line_index + 1, new_include_line)
-
-        write_file(family_model_path, lines.join)
-        say "Added #{connectable_module} to Family model", :green
-      else
-        say "Could not find class declaration in Family model, please add manually: include #{connectable_module}", :yellow
+    lines.each_with_index do |line, index|
+      if line =~ /^\s*class\s+Family\s*<\s*ApplicationRecord/
+        class_line_index = index
+        break
       end
     end
+
+    return unless class_line_index
+
+    # Find the indentation used in the file (check next non-empty line)
+    indentation = "  " # default
+    ((class_line_index + 1)...lines.length).each do |i|
+      if lines[i] =~ /^(\s+)\S/
+        indentation = ::Regexp.last_match(1)
+        break
+      end
+    end
+
+    # Insert include line right after the class declaration
+    new_include_line = "#{indentation}include #{connectable_module}\n"
+    lines.insert(class_line_index + 1, new_include_line)
+    lines.join
   end
 
   # Every account provider has a settings panel, so the partial its declared panel

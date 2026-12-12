@@ -780,6 +780,77 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     assert_not Provider::FamilyGenerator.panel_declared?(%(  declares_connection key: "gocardless_bank", name: "X", panel: true\n), key: "gocardless")
   end
 
+  test "includes the provider's connectable concern in Family, once" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      outputs = 2.times.map { Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model }.first } }
+
+      assert_includes outputs.first, "Added GocardlessConnectable to Family model"
+      assert_includes outputs.second, "Family model already includes GocardlessConnectable"
+
+      assert_equal Rails.root.join(path).read.sub("class Family < ApplicationRecord\n", "\\0  include GocardlessConnectable\n"),
+                   File.read(File.join(dir, path))
+    end
+  end
+
+  test "--pretend leaves Family unchanged and says it would modify it" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      output = Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ], [ "--pretend" ]).update_family_model }.first }
+
+      assert_equal Rails.root.join(path).read, File.read(File.join(dir, path))
+      assert_not_includes output, "Added GocardlessConnectable to Family model"
+      assert_includes output, "Would modify: app/models/family.rb"
+    end
+  end
+
+  # A second include inserted after the class line would run the concern's
+  # included block ahead of callbacks declared above the original include.
+  test "a rerun recognises Family::GocardlessConnectable and leaves Family unchanged" do
+    assert_rerun_leaves_family_unchanged("  has_many :users\n  include Family::GocardlessConnectable\n")
+  end
+
+  test "a rerun recognises the concern on a continuation line of an include list" do
+    assert_rerun_leaves_family_unchanged("  has_many :users\n  include Syncable,\n          GocardlessConnectable\n")
+  end
+
+  test "a rerun recognises a parenthesised include and leaves Family unchanged" do
+    assert_rerun_leaves_family_unchanged("  has_many :users\n  include(Syncable, GocardlessConnectable)\n")
+  end
+
+  def assert_rerun_leaves_family_unchanged(body)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "app/models/family.rb")
+      FileUtils.mkdir_p(File.dirname(path))
+      source = "class Family < ApplicationRecord\n#{body}end\n"
+      File.write(path, source)
+
+      output = Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model }.first }
+
+      assert_equal source, File.read(path)
+      assert_includes output, "Family model already includes GocardlessConnectable"
+    end
+  end
+
+  # Family already includes EnableBankingConnectable, which is not BankingConnectable.
+  test "includes a concern whose name ends another Family include" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "banking" ]).update_family_model } }
+
+      assert_includes File.read(File.join(dir, path)), "  include BankingConnectable\n"
+    end
+  end
+
   test "reserved item columns exclude family but include family_id" do
     # family is created by t.references :family as family_id, so a field named family is
     # not a collision and must not be rejected.

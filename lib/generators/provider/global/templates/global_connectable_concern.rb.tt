@@ -1,0 +1,7 @@
+module Family::<%= class_name %>Connectable
+  extend ActiveSupport::Concern
+
+  included do
+    has_many :<%= file_name %>_items, dependent: :destroy
+  end
+end

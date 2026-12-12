@@ -5,6 +5,13 @@ class Provider::<%= class_name %>Adapter < Provider::Base
 
   # Register this adapter with the factory
   Provider::Factory.register("<%= class_name %>Account", self)
+  # TODO: Set the region, kinds and maturity Bank sync shows for this provider.
+  # Credentials are instance-wide settings, so, like Plaid, the connection has no
+  # family settings panel. It stays off /accounts until a section there renders its
+  # items: drop accounts_index: nil once one does.
+  declares_connection key: "<%= file_name %>", name: "<%= class_name.titleize %>",
+                      metadata: { region: "Global", kinds: %w[Bank], maturity: :alpha, logo_text: "<%= class_name.first(2).upcase %>" },
+                      lists: { accounts_index: nil }
 <%= configure_block_content %>
   def provider_name
     "<%= file_name %>"
