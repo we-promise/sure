@@ -704,7 +704,7 @@ class RecurringTransaction
           return entry.entryable.merchant_id == series.merchant_id
         end
 
-        return true if known_names(series).intersect?(RecurringTransaction.names_of(entry))
+        return true if named_on?(series, entry)
 
         candidate = normalize_name(entry.name)
         known_names(series).any? do |known|
@@ -734,7 +734,7 @@ class RecurringTransaction
         if series.merchant_id.present?
           entry.entryable.merchant_id == series.merchant_id
         else
-          known_names(series).intersect?(RecurringTransaction.names_of(entry))
+          named_on?(series, entry)
         end
       end
 
@@ -774,6 +774,11 @@ class RecurringTransaction
       def known_names(series)
         @known_names ||= {}
         @known_names[series.id] ||= series.known_names
+      end
+
+      def named_on?(series, entry)
+        @own_names ||= {}
+        series.named_on?(entry, known: known_names(series), own: @own_names[series.id] ||= series.own_names)
       end
 
       def normalize_name(name)

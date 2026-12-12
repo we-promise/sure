@@ -70,6 +70,15 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_empty first_occurrence(series).allocations
   end
 
+  test "a learned bank-text alias does not match a charge by its merchant's name" do
+    series = create_series(name: "Rent", amount: 900, day_offset: 0, hints: { "name_aliases" => [ "Amazon" ] })
+    entry = create_entry(amount: 900, date: Date.current, name: "AMZN MKTP US", merchant: merchants(:amazon))
+
+    assert_nil RecurringTransaction.covering(entry)
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+  end
+
   test "candidate collection looks up no merchant per charge" do
     create_series(name: "Netflix", amount: 15.99, day_offset: 0)
     3.times { |i| create_entry(amount: 15.99, date: Date.current - i, name: "charge #{i}", merchant: merchants(:amazon)) }
@@ -363,6 +372,20 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     @matcher.repair_orphans!
 
     assert_equal replacement.id, allocation.reload.entry_id
+  end
+
+  test "repair does not re-attach a charge whose merchant is named like a learned alias" do
+    series = create_series(name: "Rent", amount: 900, day_offset: 0, hints: { "name_aliases" => [ "Amazon" ] })
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 900, date: Date.current, name: "Amazon")
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+
+    original.destroy!
+    create_entry(amount: 900, date: allocation.paid_on, name: "CARD 123 MKTP", merchant: merchants(:amazon))
+    @matcher.repair_orphans!
+
+    assert_nil allocation.reload.entry_id
   end
 
   test "repair gives the replacement transaction the bill's category" do
