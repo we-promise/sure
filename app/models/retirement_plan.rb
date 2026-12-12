@@ -141,8 +141,8 @@ class RetirementPlan < ApplicationRecord
     Zlib.crc32(id.to_s)
   end
 
-  # The run for this plan: retiring on its date, or in FIRE mode in the
-  # expected-returns year. Nil while the plan cannot be simulated, on the
+  # The run for this plan: retiring in its #planned_retirement_year, or in
+  # FIRE mode in the expected-returns year. Nil while the plan cannot be simulated, on the
   # same terms as #simulation: unsaved (the seed is the plan's id), no years
   # to plan, no retirement date, retirement after the end age, or no
   # spending from the retirement year on.
@@ -264,10 +264,10 @@ class RetirementPlan < ApplicationRecord
     # plan that never lasts is run retiring in the last year the solver
     # tried, the last with spending to fund.
     def monte_carlo_retirement_year(as_of)
-      return retirement_date&.year unless mode == "fire"
+      return planned_retirement_year(as_of: as_of) unless mode == "fire"
 
       solve(as_of: as_of).retirement_year ||
-        RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).streams, birth_year + end_age)
+        RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).streams, birth_year + end_age, first_year: as_of.year)
     end
 
     # Two spending figures, on purpose. The contribution before retirement is
