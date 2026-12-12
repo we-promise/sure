@@ -410,8 +410,13 @@ class SimplefinItemsController < ApplicationController
 
     # Relink behavior: detach any legacy link and point provider link at the chosen account
     orphaned_account = nil
+    carried_over = 0
     Account.transaction do
       simplefin_account.lock!
+
+      # The SimpleFIN accounts @account moves off, e.g. a reissued card's old feed.
+      replaced_ids = @account.account_providers.where(provider_type: "SimplefinAccount").pluck(:provider_id) << @account.simplefin_account_id
+      replaced_feeds = SimplefinAccount.where(id: replaced_ids.compact - [ simplefin_account.id ]).to_a
 
       # Detach @account's EXISTING SimpleFIN link (if any) before attaching the
       # new one. This is the fraud-replacement path: user is swapping from
@@ -435,6 +440,15 @@ class SimplefinItemsController < ApplicationController
       previous_account = ap.account
       ap.account_id = @account.id
       ap.save!
+
+      # The new feed repeats recent history under new ids; move the existing
+      # entries onto them so the next sync updates them instead of adding copies.
+      if replaced_feeds.any?
+        # A legacy link and a provider link can both hold a row; pair it only once.
+        old_rows = replaced_feeds.flat_map { |feed| Array(feed.raw_transactions_payload) }.uniq { |row| row.with_indifferent_access[:id] }
+        rotation = SimplefinAccount::TransactionIdRotation.new(old_rows, Array(simplefin_account.raw_transactions_payload), replaced_account: true)
+        carried_over = rotation.rekey_entries!(@account)
+      end
 
       # If the provider was previously linked to a different account in this family,
       # and that account is now orphaned, quietly disable it so it disappears from the
@@ -485,7 +499,7 @@ class SimplefinItemsController < ApplicationController
       @simplefin_items = Current.family.simplefin_items.ordered.includes(:syncs)
       build_simplefin_maps_for(@simplefin_items)
 
-      flash[:notice] = t("simplefin_items.link_existing_account.success")
+      flash[:notice] = link_existing_account_notice(carried_over)
       @account.reload
       manual_accounts_stream = if @manual_accounts.any?
         turbo_stream.update(
@@ -510,12 +524,18 @@ class SimplefinItemsController < ApplicationController
         turbo_stream.replace("modal", view_context.turbo_frame_tag("modal"))
       ] + Array(flash_notification_stream_items)
     else
-      redirect_to accounts_path(cache_bust: SecureRandom.hex(6)), notice: t("simplefin_items.link_existing_account.success"), status: :see_other
+      redirect_to accounts_path(cache_bust: SecureRandom.hex(6)), notice: link_existing_account_notice(carried_over), status: :see_other
     end
   end
 
 
   private
+
+    def link_existing_account_notice(carried_over)
+      return t("simplefin_items.link_existing_account.success") if carried_over.zero?
+
+      t("simplefin_items.link_existing_account.success_with_carry_over", count: carried_over)
+    end
 
     def set_simplefin_item
       @simplefin_item = Current.family.simplefin_items.find(params[:id])
