@@ -1248,6 +1248,13 @@ end
 - **Members are told.** When a family admin turns on a background feature, every member gets an
   email (`AiConsentMailer`), because their transactions will be sent. Sure has no in-app
   notifications, so email is the one channel every member already has.
+- **Tracing is a destination too** (call by @josh-sanders, 2026-12-12). In Langfuse's content
+  mode, prompts and outputs, which carry the household's transactions, also go to the Langfuse
+  host (Langfuse's cloud service unless `LANGFUSE_HOST` is set).
+  - While that mode is on, the AI features page names it beside each feature's endpoints: "Also
+    traced to: cloud.langfuse.com (prompts and answers)".
+  - Turning it on is a change in where data goes, so it is part of what the family agreed to.
+  - Metadata mode sends no content and isn't listed.
 - **Where the data may go.** The AI features page shows each feature's manifest in plain language and
   the endpoints its route may use, marked local or cloud: "Categorization sends: transaction
   names and amounts, your category names. It may use: gpu (local), Anthropic (cloud)."
@@ -3276,13 +3283,24 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      window check, where the config came from with each AI worker's loaded digest and the "AI
      workers have different AI config" warning, "Copy diagnostics"), and each row's status on the AI features page with the
      "AI unavailable" banner. Adds the diagnostics test. Needs 7b, and 7d for the AI features page.
+     A read-only **Tracing panel** (call by @josh-sanders, 2026-12-12) shows:
+     - the mode (`Ai::Instrumentation.mode`: content, metadata or off);
+     - where it sends data: the Langfuse host, or the OTLP endpoint's host, never keys or
+       headers;
+     - whether prompts and outputs leave the server;
+     - a warning when both Langfuse keys and `OTLP_ENDPOINT` are set, which today is only a log
+       line.
+
+     Configuration stays in ENV (`LANGFUSE_*`, `OTLP_*`). It is a service's connection, not AI
+     model configuration, as with `QDRANT_*`.
      *What a user gets:* an admin sees which endpoint, model or lane is down and why a feature
      can't run.
      *Done when:* every feature that can't run says why, in words; two AI workers that loaded
      different config digests are named on the health page; probes use the same transport
      settings as real calls, and the PDF checks probe the `extract_pdf` route's first model and
      its endpoint, not chat's (#6294 review); the diagnostics copy carries no keys, headers,
-     family names, prompts, transaction data or local hostnames. Health and evals agree on what
+     family names, prompts, transaction data or local hostnames; the Tracing panel shows the mode
+     and destination. Health and evals agree on what
      "down" means: both read the `Ai::Error` classes in `Ai::DownMarks::FAILOVER`, which the
      eval outage check already uses.
    - **8b. Usage and the move to `/settings/ai`.** The usage pages and the prompts (behind
