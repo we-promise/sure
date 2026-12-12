@@ -107,6 +107,24 @@ class RetirementPlans::MonteCarloTest < ActionDispatch::IntegrationTest
     assert_select "[data-success-rate]", count: 0
   end
 
+  # A retirement date already past retires the plan this year. Rent that
+  # stopped last year and a one-off paid the year before are behind it, so
+  # the page asks for spending and there is no run to report.
+  test "a past retirement date with spending only behind it has no section, and its frame says so" do
+    @plan.update!(retirement_date: Date.new(2020, 1, 1))
+    @plan.streams.delete_all
+    @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 10_000, end_year: Date.current.year - 1, source: "manual")
+    @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: Date.current.year - 2, source: "manual")
+
+    get retirement_plan_url
+    assert_select "[data-planner-needs='retirement_spending']"
+    assert_select "#retirement-plan-monte-carlo-frame", count: 0
+
+    get monte_carlo_retirement_plan_url
+    assert_select "[data-monte-carlo-unavailable]"
+    assert_select "[data-success-rate]", count: 0
+  end
+
   test "savings steps that clamp to the same rate show as one heatmap column" do
     frame_with(savings_rate: BigDecimal("0.03"))
 
