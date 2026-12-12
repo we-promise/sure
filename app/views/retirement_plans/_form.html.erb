@@ -42,5 +42,19 @@
   <p class="text-xs text-secondary -mt-2"><%= t(".return_volatility_hint") %></p>
   <%= f.number_field :success_target_percent, label: t(".success_target"), step: "1", min: "1", max: "100", required: true %>
 
+  <fieldset class="space-y-2">
+    <legend class="text-sm font-medium text-primary"><%= t(".funding_accounts") %></legend>
+    <p class="text-xs text-secondary"><%= t(".funding_accounts_hint") %></p>
+    <%= hidden_field_tag "retirement_plan[funding_account_ids][]", "", id: nil %>
+    <% ticked_ids = ticked_funding_account_ids %>
+    <% retirement_plan.eligible_funding_accounts.alphabetically.each do |account| %>
+      <label class="flex items-center gap-2 text-sm text-primary cursor-pointer">
+        <%= check_box_tag "retirement_plan[funding_account_ids][]", account.id, ticked_ids.include?(account.id),
+                          id: "retirement_plan_funding_account_#{account.id}", class: "checkbox checkbox--light shrink-0" %>
+        <span class="truncate"><%= account.name %></span>
+      </label>
+    <% end %>
+  </fieldset>
+
   <%= f.submit t(".save") %>
 <% end %>

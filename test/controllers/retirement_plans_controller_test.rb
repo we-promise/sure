@@ -132,6 +132,36 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_equal 85, winner.reload.end_age
   end
 
+  # A double submit of a saved plan would otherwise leave the union of both
+  # requests' funding accounts: the second save has to wait for the first.
+  test "a save of a saved plan locks its row before writing to it" do
+    RetirementPlan.create!(user: @user, end_age: 90)
+
+    statements = capture_sql { patch retirement_plan_url, params: { retirement_plan: { end_age: "85" } } }
+
+    assert_redirected_to retirement_plan_path
+    locked = statements.index { |sql| sql.match?(/FROM "retirement_plans".*FOR UPDATE/) }
+    updated = statements.index { |sql| sql.start_with?('UPDATE "retirement_plans"') }
+    assert locked && updated && locked < updated, "expected the row lock before the update, got lock at #{locked.inspect}, update at #{updated.inspect}"
+  end
+
+  # Converting the assets can fetch a missing exchange rate from the
+  # provider, which must not run while the plan's row is locked.
+  test "a save converts the assets before it takes the plan's lock" do
+    RetirementPlan.create!(user: @user, end_age: 90)
+    account = @user.family.accounts.create!(owner: @user, accountable: Depository.new, name: "Euro savings", currency: "EUR", balance: 1_000)
+    Balance.create!(account: account, date: Date.current, balance: 1_000, currency: "EUR")
+    events = []
+    # The lookup that falls through to the provider when no rate is stored.
+    ExchangeRate.stubs(:find_or_fetch_rate).with { events << :rate_lookup }.returns(nil)
+
+    capture_sql(events) { patch retirement_plan_url, params: { retirement_plan: { end_age: "85" } } }
+
+    fetched = events.index(:rate_lookup)
+    locked = events.index { |event| event.is_a?(String) && event.match?(/FROM "retirement_plans".*FOR UPDATE/) }
+    assert fetched && locked && fetched < locked, "expected the rate lookup before the row lock, got lookup at #{fetched.inspect}, lock at #{locked.inspect}"
+  end
+
   test "a user id in the request is ignored" do
     patch retirement_plan_url, params: { retirement_plan: { user_id: @other.id, safe_withdrawal_rate_percent: "5" } }
 
@@ -188,6 +218,12 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def capture_sql(statements = [])
+      callback = ->(*, payload) { statements << payload[:sql] }
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { yield }
+      statements
+    end
+
     def stub_income(annual_income:, annual_expenses:)
       RetirementPlan.any_instance.stubs(:annual_income).returns(BigDecimal(annual_income))
       RetirementPlan.any_instance.stubs(:annual_expenses).returns(BigDecimal(annual_expenses))

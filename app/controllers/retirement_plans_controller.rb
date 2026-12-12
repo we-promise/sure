@@ -1,6 +1,7 @@
 class RetirementPlansController < ApplicationController
   before_action :require_preview_features!
   before_action :set_retirement_plan
+  helper_method :ticked_funding_account_ids
 
   # One reference date for every figure on the page.
   def show
@@ -80,13 +81,23 @@ class RetirementPlansController < ApplicationController
     end
 
     # Seeded after a save, never on a page view, and only the first time. The
-    # settings and the seeding commit together, so a failure part-way leaves
-    # neither behind. Two first saves at once race on the one-plan-per-user
-    # index; the one that loses saves onto the plan the other created.
+    # settings, the funding accounts and the seeding commit together, so a
+    # failure part-way leaves none of them behind. Two saves of a saved plan
+    # at once queue on its row lock, so the second replaces the first's
+    # funding links rather than adding to them; the lock reloads, so it is
+    # taken before the settings are assigned, and the assets are converted
+    # before it, so a provider call for a missing rate is not made under it.
+    # Two first saves at once race on the one-plan-per-user index; the one
+    # that loses saves onto the plan the other created.
     def save_settings
+      as_of = Date.current
+      @retirement_plan.convert_assets(as_of: as_of)
+
       RetirementPlan.transaction do
+        @retirement_plan.lock!
         @retirement_plan.update(retirement_plan_params) || raise(ActiveRecord::Rollback)
-        @retirement_plan.seed_streams!(as_of: Date.current)
+        replace_funding_links
+        @retirement_plan.seed_streams!(as_of: as_of)
         true
       end
     rescue ActiveRecord::RecordNotUnique
@@ -109,6 +120,27 @@ class RetirementPlansController < ApplicationController
       date.between?(Date.yesterday, Date.current) ? date : Date.current
     rescue Date::Error
       Date.current
+    end
+
+    # The form always sends the list, with a blank entry so that none ticked
+    # still arrives and returns the plan to the default set. A save without
+    # it leaves the links alone. Only accounts the plan can draw on are
+    # linked; any other id is dropped.
+    def replace_funding_links
+      ids = params.dig(:retirement_plan, :funding_account_ids)
+      return unless ids.is_a?(Array)
+
+      @retirement_plan.funding_links.destroy_all
+      @retirement_plan.eligible_funding_accounts.where(id: ids.compact_blank).find_each do |account|
+        @retirement_plan.funding_links.create!(account: account)
+      end
+    end
+
+    # The accounts the form shows ticked: the submitted ones when a refused
+    # save re-renders it, otherwise the linked ones.
+    def ticked_funding_account_ids
+      submitted = params.dig(:retirement_plan, :funding_account_ids)
+      submitted.is_a?(Array) ? submitted.compact_blank : @retirement_plan.funding_links.map(&:account_id)
     end
 
     def retirement_plan_params

@@ -26,6 +26,29 @@ class RetirementPlansTest < ApplicationSystemTestCase
     assert_selector "[data-planner-outcome]"
   end
 
+  # An unticked checkbox sends nothing, so unticking the last account must
+  # still reach the server and return the plan to the default set.
+  test "a user picks the accounts that fund the plan, then goes back to all of them" do
+    plan = RetirementPlan.create!(user: @user, birth_year: 1985, retirement_date: Date.new(2045, 1, 1), streams_seeded_on: Date.current)
+
+    visit retirement_plan_path
+    click_link I18n.t("retirement_plans.show.settings"), match: :first
+    within("dialog") do
+      check accounts(:investment).name
+      click_button I18n.t("retirement_plans.form.save")
+    end
+    assert_no_selector "dialog[open]"
+    assert_equal [ accounts(:investment).id ], plan.funding_links.reload.pluck(:account_id)
+
+    click_link I18n.t("retirement_plans.show.settings"), match: :first
+    within("dialog") do
+      uncheck accounts(:investment).name
+      click_button I18n.t("retirement_plans.form.save")
+    end
+    assert_no_selector "dialog[open]"
+    assert_empty plan.funding_links.reload
+  end
+
   # The browser's own checks would stop the value first, so they are switched
   # off to reach the server's refusal.
   test "a refused setting is shown in the modal, over the planner" do
