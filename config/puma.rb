@@ -64,10 +64,15 @@ if ENV["SIDEKIQ_EMBEDDED"] == "true"
     embedded_sidekiq.run
   end
 
+  # Stopping lets Sidekiq finish or requeue its jobs. It runs in its own thread
+  # because Puma fires after_stopped from its SIGTERM trap, where Sidekiq can't
+  # take the locks it stops with (ThreadError).
+  stop_sidekiq = proc { Thread.new { embedded_sidekiq&.stop }.join }
+
   # A restart (bin/rails restart, tmp/restart.txt) replaces the process without
-  # firing after_stopped, so stop Sidekiq there too: it finishes or requeues its jobs.
-  before_restart { embedded_sidekiq&.stop }
-  after_stopped { embedded_sidekiq&.stop }
+  # firing after_stopped, so stop Sidekiq there too.
+  before_restart(&stop_sidekiq)
+  after_stopped(&stop_sidekiq)
 end
 
 if rails_env == "development"
