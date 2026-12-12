@@ -302,6 +302,23 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal %w[Card], balance_sheet.liabilities.account_groups.first.accounts.map(&:name)
   end
 
+  test "net cash defaults to spendable deposits minus credit cards, or uses the chosen accounts" do
+    checking = create_account(name: "Checking", balance: 3000, accountable: Depository.new(subtype: "checking"))
+    create_account(name: "CD", balance: 9000, accountable: Depository.new(subtype: "cd"))
+    create_account(name: "Card", balance: 500, accountable: CreditCard.new)
+    loan = create_account(name: "Loan", balance: 100_000, accountable: Loan.new)
+
+    balance_sheet = BalanceSheet.new(@family)
+    default_accounts = balance_sheet.net_cash_accounts
+    assert_equal %w[Checking Card], default_accounts.map(&:name)
+    assert_equal Money.new(2500, "USD"), balance_sheet.net_cash(default_accounts)
+
+    chosen_accounts = balance_sheet.net_cash_accounts(account_ids: [ checking.id, loan.id ])
+    assert_equal %w[Checking Loan], chosen_accounts.map(&:name)
+    assert_equal Money.new(-97_000, "USD"), balance_sheet.net_cash(chosen_accounts)
+    assert_empty balance_sheet.net_cash_accounts(account_ids: [])
+  end
+
   private
     def create_account(attributes = {})
       account = @family.accounts.create! name: "Test", currency: "USD", **attributes

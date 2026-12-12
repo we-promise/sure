@@ -84,6 +84,13 @@ en:
         classifications:
           asset: "Assets"
           liability: "Liabilities"
+        net_cash: "Net cash"
+        net_cash_hint: "Cash in the accounts you choose, minus their debts"
+        net_cash_accounts:
+          one: "1 account"
+          other: "%{count} accounts"
+        search_accounts: "Search accounts"
+        apply: "Apply"
       insights_feed:
         title: "Insights"
       cashflow_preview:

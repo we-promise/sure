@@ -38,6 +38,32 @@ class BalanceSheet
     assets.total - liabilities.total
   end
 
+  # Without a saved selection, net cash counts spendable deposits and credit card debt
+  NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES = %w[checking savings cash money_market].freeze
+
+  def net_cash_account_choices
+    ClassificationGroup.counted_accounts(sorted(account_totals.asset_accounts) + sorted(account_totals.liability_accounts))
+  end
+
+  def net_cash_accounts(account_ids: nil)
+    return net_cash_account_choices.select { |row| account_ids.include?(row.id) } if account_ids
+
+    net_cash_account_choices.select do |row|
+      case row.accountable
+      when Depository then NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES.include?(row.subtype || Depository::DEFAULT_SUBTYPE)
+      when CreditCard then true
+      else false
+      end
+    end
+  end
+
+  def net_cash(accounts)
+    total = accounts.sum do |row|
+      row.classification == "asset" ? row.converted_balance : -row.converted_balance
+    end
+    Money.new(total, currency)
+  end
+
   def net_worth_series(period: Period.last_30_days)
     net_worth_series_builder.net_worth_series(period: period)
   end
