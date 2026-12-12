@@ -21,7 +21,9 @@
 <% end %>
 
 <% if (summary = card.statement_summary(as_of: today, viewer: Current.user)) %>
-  <% due_for_last_balance = summary.due_date.present? && summary.due_date == summary.last_due_date %>
+  <%# A date up to the last statement's own is a closed bill's: that one, or
+      an earlier one still unpaid when the due offset is longer than a cycle. %>
+  <% due_for_last_balance = summary.due_date.present? && summary.last_due_date.present? && summary.due_date <= summary.last_due_date %>
   <% show_apr = card.apr.present? %>
   <% summary_grid_class = show_apr ? "grid grid-cols-1 gap-2 sm:grid-cols-2 @3xl:grid-cols-3" : "grid grid-cols-1 gap-2 sm:grid-cols-2" %>
 
@@ -30,8 +32,11 @@
       <%# The bill. This card shows what is still owed on the statement that
           closed, after any payments made since it closed. The next card shows
           what has been charged or adjusted since then. Together they add back up
-          to the current debt in the header. When the closed bill is a credit,
-          this card shows that credit as a negative amount. %>
+          to the current debt in the header, less the statement gap: the part of
+          an uploaded statement's printed balance that the account's records do
+          not hold, or plus the part of the records the statement does not hold.
+          Either is shown on its own line, as a positive amount. When the closed
+          bill is a credit, this card shows that credit as a negative amount. %>
       <%= summary_card title: t(".statement_balance") do %>
         <%= summary.remaining ? format_money(summary.remaining) : t(".unknown") %>
         <span class="mt-2 block space-y-1 text-sm text-secondary">
@@ -44,6 +49,11 @@
                 <%= t(".due_on_days", date: l(summary.due_date, format: :long), count: days_to_due) %>
               <% end %>
             </span>
+            <% if summary.earlier_bill_remaining %>
+              <span class="block privacy-sensitive" data-testid="earlier-bill-remaining">
+                <%= t(".earlier_bill_remaining", amount: format_money(summary.earlier_bill_remaining)) %>
+              </span>
+            <% end %>
           <% end %>
           <% if summary.status == :paid %>
             <span class="block text-success"><%= t(".status_paid") %></span>
@@ -55,6 +65,12 @@
               <%= t(".scheduled_payment",
                     amount: format_money(summary.scheduled_payment.payment.amount_money),
                     date: l(summary.scheduled_payment.due_date, format: :long)) %>
+            </span>
+          <% end %>
+          <% if summary.statement_gap && !summary.statement_gap.zero? %>
+            <span class="flex items-center justify-between gap-4" data-testid="statement-gap">
+              <span><%= t(summary.statement_gap.negative? ? ".statement_gap_on_records" : ".statement_gap") %></span>
+              <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.statement_gap.abs) %></span>
             </span>
           <% end %>
         </span>

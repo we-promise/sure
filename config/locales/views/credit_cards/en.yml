@@ -25,6 +25,10 @@ en:
       day_count_convention_actual_365: Actual/365
       day_count_convention_hint: How your card issuer turns the APR into a daily rate.
       due_day: Payment due day
+      due_days_after_close: Days from close to due date
+      due_days_after_close_hint: For a card due a set number of days after each
+        statement closes. When set, it replaces the payment due day. Uploaded
+        statements give the real close date each month.
       expiration_date: Expiration date
       minimum_payment: Minimum payment
       minimum_payment_placeholder: '100'
@@ -91,11 +95,14 @@ en:
           other: Due %{date} (%{count} days)
         credit_limit: Credit Limit
         credit_toward_next: Credit toward the next statement
+        earlier_bill_remaining: "%{amount} from the previous statement is due by then"
         edit_card_details: Edit card details
         payments_applied: Payments applied
         scheduled_payment: Scheduled payment %{amount} on %{date}
         since_last_statement: Since Last Statement
         statement_balance: Statement Balance
+        statement_gap: Not in your account's records
+        statement_gap_on_records: On your records, not on the statement
         status_paid: Paid
         status_partial: Partially paid
         multi_currency_unavailable: This statement adds up entries recorded in more

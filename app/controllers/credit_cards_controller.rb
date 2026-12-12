@@ -11,6 +11,7 @@ class CreditCardsController < ApplicationController
     :expiration_date,
     :statement_close_day,
     :due_day,
+    :due_days_after_close,
     :day_count_convention
   )
 
