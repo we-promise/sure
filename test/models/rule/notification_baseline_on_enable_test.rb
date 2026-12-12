@@ -140,18 +140,33 @@ class Rule::NotificationBaselineOnEnableTest < ActiveSupport::TestCase
     assert_not rule.reload.active?
   end
 
-  test "a stale baseline failure does not switch off a rule corrected by a later save" do
+  test "a stale baseline failure does not switch off a rule whose pattern a later save corrected" do
     rule = email_rule
-    rule.update!(active: true, name: "Original")
-    stale_updated_at = rule.updated_at
-    rule.update!(name: "Corrected")
+    rule.update!(active: true)
+    evaluated_criteria = rule.match_criteria
+    Rule.find(rule.id).update!(conditions_attributes: [ { id: rule.conditions.first.id, value: "corrected" } ])
 
     assert_no_difference -> { DebugLogEntry.where(category: "rule_notification").count } do
-      rule.notification_baseline_failed!(invalid_regex_error, source: "test", reason: "rejected", definition_updated_at: stale_updated_at)
+      rule.notification_baseline_failed!(invalid_regex_error, source: "test", reason: "rejected", evaluated_criteria: evaluated_criteria)
     end
 
     assert_not rule.notification_baseline_timed_out?
-    assert rule.reload.active?, "the later save's rule must stay on"
+    assert rule.reload.active?, "the later save took its own baseline, so its rule stays on"
+  end
+
+  test "a stale baseline failure still switches off a rule a later save only renamed" do
+    rule = email_rule
+    rule.update!(active: true)
+    evaluated_criteria = rule.match_criteria
+    Rule.find(rule.id).update!(name: "Renamed")
+
+    assert_difference -> { DebugLogEntry.where(category: "rule_notification").count }, 1 do
+      rule.notification_baseline_timed_out!(Rule::SafeRegex::TimeoutError.new, source: "test", evaluated_criteria: evaluated_criteria)
+    end
+
+    assert rule.notification_baseline_timed_out?
+    assert_not rule.active?
+    assert_not rule.reload.active?, "a rename takes no baseline, so the rule would email every past match"
   end
 
   test "an action baseline failure is bound to the rule version it evaluated" do
@@ -165,7 +180,7 @@ class Rule::NotificationBaselineOnEnableTest < ActiveSupport::TestCase
       instance_of(ActiveRecord::StatementInvalid),
       source: "Rule::Action",
       reason: "rejected",
-      definition_updated_at: rule.updated_at
+      evaluated_criteria: rule.match_criteria
     )
     action.send(:seed_notification_baseline)
   end

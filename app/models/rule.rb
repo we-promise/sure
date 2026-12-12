@@ -105,6 +105,14 @@ class Rule < ApplicationRecord
     @notification_baseline_taken == true
   end
 
+  # What decides the rule's matches, as this object holds it: the effective
+  # date and the conditions. Order and nil against "" do not count, as in
+  # condition_criteria_changing?.
+  def match_criteria
+    live = ->(conditions) { conditions.reject { |condition| condition.marked_for_destruction? || condition.destroyed? } }
+    [ effective_date, criteria_signature(live.call(conditions)) { |condition| live.call(condition.sub_conditions) } ]
+  end
+
   # True when the last save asked to switch the rule on, changed what it matches,
   # or gave it an email action, but the baseline query could not be evaluated
   # (a timeout or an invalid pattern), so the rule was left off.
@@ -116,18 +124,25 @@ class Rule < ApplicationRecord
   # is switched off. Rule::Action calls this from its commit callback, on the
   # rule the save went through (the controller's), so the response can say so.
   # Recorded in the debug log, where support can see why the rule went off.
-  def notification_baseline_timed_out!(error, source:, definition_updated_at: nil)
-    notification_baseline_failed!(error, source: source, reason: "timed out", definition_updated_at: definition_updated_at)
+  def notification_baseline_timed_out!(error, source:, evaluated_criteria: nil)
+    notification_baseline_failed!(error, source: source, reason: "timed out", evaluated_criteria: evaluated_criteria)
   end
 
-  # An after_commit callback can run after a later save has corrected the rule.
-  # When given the rule version the failing baseline read, only switch off that
-  # version; a newer rule owns its own baseline and must stay as saved.
-  def notification_baseline_failed!(error, source:, reason:, definition_updated_at: nil)
-    scope = self.class.where(id: id)
-    scope = scope.where(updated_at: definition_updated_at) if definition_updated_at
-    return if scope.update_all(active: false).zero?
+  # An after_commit callback can run after a later save has changed what the
+  # rule matches. That save took its own baseline, so when given the criteria
+  # the failing baseline evaluated, the rule is only switched off if it still
+  # matches by them. Any other edit, such as a rename, takes no baseline and
+  # leaves the switch-off in place.
+  def notification_baseline_failed!(error, source:, reason:, evaluated_criteria: nil)
+    switched_off = self.class.transaction do
+      stored = self.class.lock.find_by(id: id)
+      stored && (evaluated_criteria.nil? || stored.match_criteria == evaluated_criteria) &&
+        stored.update_columns(active: false)
+    end
+    return unless switched_off
 
+    self.active = false
+    clear_attribute_changes([ :active ])
     @notification_baseline_timed_out = true
     DebugLogEntry.capture(
       category: "rule_notification",
