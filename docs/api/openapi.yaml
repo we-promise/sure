@@ -11480,9 +11480,9 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: validation error - unknown nature, an amount or nature change
-            on a transfer, malformed tag_ids, or a tag, category or merchant id the
-            family cannot use
+          description: validation error - unknown nature or investment activity label,
+            an amount or nature change on a transfer, malformed tag_ids, or a tag,
+            category or merchant id the family cannot use
           content:
             application/json:
               schema:
@@ -11547,6 +11547,28 @@ paths:
                         transaction changes: true or false (also 1 or 0, any case);
                         null is the same as leaving it out. Any other value returns
                         422 and writes nothing.'
+                    investment_activity_label:
+                      type: string
+                      nullable: true
+                      enum:
+                      - Buy
+                      - Sell
+                      - Sweep In
+                      - Sweep Out
+                      - Dividend
+                      - Reinvestment
+                      - Interest
+                      - Fee
+                      - Transfer
+                      - Contribution
+                      - Withdrawal
+                      - Exchange
+                      - Other
+                      - ''
+                      -
+                      description: Investment activity type (Interest, Dividend, Fee…).
+                        Omit it (or send an empty string) to keep it; JSON null clears
+                        it. A label set here is kept by provider syncs.
         required: true
     delete:
       summary: Delete a transaction

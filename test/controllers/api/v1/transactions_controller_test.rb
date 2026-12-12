@@ -1466,6 +1466,90 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "update sets, keeps and clears a transaction's investment activity label" do
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { investment_activity_label: "Interest" } },
+        headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal "Interest", JSON.parse(response.body)["investment_activity_label"]
+    assert_equal "Interest", @transaction.reload.investment_activity_label
+    assert @transaction.locked?(:investment_activity_label)
+
+    [ { name: "Renamed" }, { name: "Blank", investment_activity_label: "" } ].each do |fields|
+      put api_v1_transaction_url(@transaction), params: { transaction: fields }, headers: api_headers(@api_key)
+      assert_response :success
+      assert_equal "Interest", @transaction.reload.investment_activity_label
+    end
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { investment_activity_label: nil } },
+        headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert_nil JSON.parse(response.body)["investment_activity_label"]
+    assert_nil @transaction.reload.investment_activity_label
+  end
+
+  test "update refuses an unknown investment activity label and changes nothing" do
+    @transaction.update!(investment_activity_label: "Dividend")
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { investment_activity_label: "Lottery", name: "Should not save" } },
+        headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_match "investment_activity_label", JSON.parse(response.body)["message"]
+    assert_equal "Dividend", @transaction.reload.investment_activity_label
+    assert_not_equal "Should not save", @transaction.entry.reload.name
+  end
+
+  test "update refuses a non-string investment activity label and changes nothing" do
+    @transaction.update!(investment_activity_label: "Dividend")
+
+    [ false, 7, { "label" => "Fee" }, [ "Fee" ] ].each do |value|
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { investment_activity_label: value, name: "Should not save" } },
+          headers: api_headers(@api_key), as: :json
+      assert_response :unprocessable_entity
+      assert_match "investment_activity_label", JSON.parse(response.body)["message"]
+      assert_equal "Dividend", @transaction.reload.investment_activity_label
+      assert_not_equal "Should not save", @transaction.entry.reload.name
+    end
+  end
+
+  test "update locks a cleared investment activity label even when tag_ids are sent too" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    args = { external_id: "plaid_label_api_tags", amount: -12.00, currency: "USD", date: Date.current - 3.days,
+             name: "Interest payment", source: "plaid", investment_activity_label: "Interest" }
+    transaction = adapter.import_transaction(**args).transaction
+
+    put api_v1_transaction_url(transaction),
+        params: { transaction: { investment_activity_label: nil, tag_ids: [ @family.tags.first.id ] } },
+        headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert transaction.reload.locked?(:investment_activity_label)
+
+    adapter.import_transaction(**args)
+    assert_nil transaction.reload.investment_activity_label
+  end
+
+  test "update locks an investment activity label when null is sent over a nil label" do
+    assert_nil @transaction.investment_activity_label
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { investment_activity_label: nil } },
+        headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert_nil @transaction.reload.investment_activity_label
+    assert @transaction.locked?(:investment_activity_label)
+  end
+
+  test "update with a read-only key cannot change the investment activity label" do
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { investment_activity_label: "Fee" } },
+        headers: api_headers(@read_only_api_key)
+    assert_response :forbidden
+    assert_nil @transaction.reload.investment_activity_label
+  end
+
   test "should preserve tags when tag_ids not provided in update" do
     # Set up transaction with existing tags
     original_tags = [ Tag.first, Tag.second ]

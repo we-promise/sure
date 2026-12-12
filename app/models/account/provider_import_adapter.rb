@@ -281,7 +281,9 @@ class Account::ProviderImportAdapter
 
       # Set investment activity label, kind, and category if detected
       if entry.entryable.is_a?(Transaction)
-        if detected_label.present? && entry.transaction.investment_activity_label.blank?
+        # A label the user set or cleared (web or API) is locked; sync leaves it.
+        if detected_label.present? && entry.transaction.investment_activity_label.blank? &&
+            !entry.transaction.locked?(:investment_activity_label)
           entry.transaction.assign_attributes(investment_activity_label: detected_label)
         end
 
