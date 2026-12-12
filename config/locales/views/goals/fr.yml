@@ -323,6 +323,8 @@ fr:
         tooltip_projected: 'Projeté : %{amount}'
         tooltip_saved: 'Épargné : %{amount}'
         tooltip_target_relation: "%{percent}% de la cible de %{target}"
+        target_label: "Cible · %{amount}"
+        shortfall_label: "Il manque %{amount}"
       reserve_shortfall:
         heading: Réserve sous son solde cible
         body: "Vous détenez %{saved} sur %{target}. Complétez de %{missing} pour la ramener à son solde cible."

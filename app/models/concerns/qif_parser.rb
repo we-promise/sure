@@ -630,14 +630,29 @@ module QifParser
                         .compact
   end
 
-  # Strips thousands-separator commas and returns a clean decimal string.
+  # Strips thousands separators and returns a clean decimal string.
+  #
+  # QIF amounts follow the exporting program's locale. A comma is the decimal
+  # mark when only one or two digits follow it ("12,50") or when it comes after
+  # a dot ("1.234,56"); the dots are then thousands separators. Otherwise commas
+  # are thousands separators ("1,234.56", "1,234").
   def self.parse_qif_amount(amount_str)
     return nil if amount_str.blank?
 
-    cleaned = amount_str.gsub(",", "").strip
+    cleaned = amount_str.strip
+    cleaned = decimal_comma?(cleaned) ? cleaned.delete(".").tr(",", ".") : cleaned.delete(",")
     cleaned =~ /\A-?\d+\.?\d*\z/ ? cleaned : nil
   end
   private_class_method :parse_qif_amount
+
+  def self.decimal_comma?(amount_str)
+    last_comma = amount_str.rindex(",")
+    return false unless last_comma
+
+    last_dot = amount_str.rindex(".")
+    amount_str.match?(/,\d{1,2}\z/) || (last_dot.present? && last_comma > last_dot)
+  end
+  private_class_method :decimal_comma?
 
   # Builds a ParsedInvestmentTransaction from a raw record hash.
   # ticker_by_name maps security names (N field in !Type:Security) to tickers (S field).

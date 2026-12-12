@@ -265,10 +265,9 @@ class TransactionsProvider with ChangeNotifier {
                 'TransactionsProvider', 'Transaction uploaded successfully');
             final serverTransaction = result['transaction'] as Transaction;
             // Update local transaction with server ID and mark as synced
-            await _offlineStorage.updateTransactionSyncStatus(
+            await _offlineStorage.acknowledgeUpload(
               localId: localTransaction.localId,
-              syncStatus: SyncStatus.synced,
-              serverId: serverTransaction.id,
+              serverId: serverTransaction.id!,
             );
             // Reload to update UI
             await fetchTransactions(

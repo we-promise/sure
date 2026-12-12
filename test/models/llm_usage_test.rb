@@ -211,7 +211,7 @@ class LlmUsageTest < ActiveSupport::TestCase
     assert_equal 5.00, LlmUsage.find_pricing("openai", "gpt-4o-2024-05-13")[:prompt]
     assert_equal 150.00, LlmUsage.find_pricing("openai", "o1-pro-2025-03-19")[:prompt]
     assert_equal 1.75, LlmUsage.find_pricing("openai", "gpt-5.3-codex")[:prompt]
-    assert_equal 4.00, LlmUsage.find_pricing("openai", "gpt-5.6")[:prompt]
+    assert_equal 5.00, LlmUsage.find_pricing("openai", "gpt-5.6")[:prompt]
     assert_equal 12.50, LlmUsage.find_pricing("openai", "gpt-5.6-cyber")[:prompt]
   end
 
@@ -225,7 +225,7 @@ class LlmUsageTest < ActiveSupport::TestCase
     "gpt-6-astra" => [ 15.0, 27.5 ],
     "gpt-6.1-terra" => [ 1.5, 2.75 ],
     "gpt-6-luna" => [ 0.15, 0.275 ],
-    "gpt-5.6-sol" => [ 6.0, 11.0 ],
+    "gpt-5.6-sol" => [ 8.0, 14.5 ],
     "gpt-5.6-terra" => [ 3.2, 5.8 ],
     "gpt-5.6-luna" => [ 0.32, 0.58 ],
     "gpt-5.5" => [ 8.0, 14.5 ],
@@ -264,10 +264,10 @@ class LlmUsageTest < ActiveSupport::TestCase
   end
 
   test "GPT-5.6 long-context pricing starts strictly above 272000 input tokens" do
-    assert_in_delta 3.088, LlmUsage.calculate_cost(
+    assert_in_delta 4.36, LlmUsage.calculate_cost(
       model: "gpt-5.6-sol", prompt_tokens: 272_000, completion_tokens: 100_000
     ), 0.000001
-    assert_in_delta 5.176008, LlmUsage.calculate_cost(
+    assert_in_delta 7.220010, LlmUsage.calculate_cost(
       model: "gpt-5.6-sol", prompt_tokens: 272_001, completion_tokens: 100_000
     ), 0.000001
   end

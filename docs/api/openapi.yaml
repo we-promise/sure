@@ -1353,6 +1353,14 @@ components:
           format: uuid
         name:
           type: string
+        logo_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Merchant logo URL, or null when absent. Uploaded logos use
+            GET /api/v1/merchants/{id}/logo with normal API read authentication and
+            a blob-checksum version query. Third-party URLs require no Sure credentials.
+            Brandfetch URLs use the current instance settings.
     MerchantDetail:
       type: object
       required:
@@ -1367,6 +1375,14 @@ components:
           format: uuid
         name:
           type: string
+        logo_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Merchant logo URL, or null when absent. Uploaded logos use
+            GET /api/v1/merchants/{id}/logo with normal API read authentication and
+            a blob-checksum version query. Third-party URLs require no Sure credentials.
+            Brandfetch URLs use the current instance settings.
         type:
           type: string
           enum:
@@ -1671,6 +1687,50 @@ components:
       properties:
         data:
           "$ref": "#/components/schemas/RuleRun"
+    RuleRunProgress:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - rule_run_id
+          - status
+          - transactions_queued
+          - transactions_awaiting_ai
+          - transactions_modified
+          - finished
+          - updated_at
+          properties:
+            rule_run_id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+              - pending
+              - success
+              - failed
+            transactions_queued:
+              type: integer
+              minimum: 0
+            transactions_awaiting_ai:
+              type: integer
+              minimum: 0
+              description: Transactions still waiting for an AI answer; counts down
+                to 0 as batches are applied
+            transactions_modified:
+              type: integer
+              minimum: 0
+            finished:
+              type: boolean
+              description: True once the run is no longer pending and none of its
+                jobs is still running; a failed run with a job still running is not
+                finished yet
+            updated_at:
+              type: string
+              format: date-time
     RuleRunCollection:
       type: object
       required:
@@ -2556,6 +2616,7 @@ components:
           - pending
           - complete
           - importing
+          - cancelled
           - reverting
           - revert_failed
           - failed
@@ -2614,6 +2675,7 @@ components:
           - pending
           - complete
           - importing
+          - cancelled
           - reverting
           - revert_failed
           - failed
@@ -2810,6 +2872,7 @@ components:
       - total_count
       - linked_count
       - unlinked_count
+      - linked_account_ids
       properties:
         total_count:
           type: integer
@@ -2820,6 +2883,14 @@ components:
         unlinked_count:
           type: integer
           minimum: 0
+        linked_account_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+          description: Linked account IDs accessible to the authenticated user. Counts
+            remain connection-wide and may exceed the number of visible IDs.
     ProviderConnectionSyncLatest:
       type: object
       required:
@@ -5338,6 +5409,116 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
           description: invalid include_disabled
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Update an account
+      tags:
+      - Accounts
+      security:
+      - apiKeyAuth: []
+      description: 'Updates the account details the account form edits: name, institution,
+        report exclusion and icon. Balance, currency and account type are not changed
+        through this endpoint. Setting institution_domain fetches the institution''s
+        icon unless a logo is uploaded in the same request. To upload a logo (PNG,
+        JPEG, GIF, WebP or ICO, at most 1 MB), send the request as multipart/form-data
+        with the file in account[logo]. Edited fields are locked, so a provider sync
+        does not overwrite them. Requires the read_write scope and full access to
+        the account.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - account
+              properties:
+                account:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    institution_name:
+                      type: string
+                      nullable: true
+                    institution_domain:
+                      type: string
+                      nullable: true
+                      description: Host of the institution's website; a URL is reduced
+                        to its host.
+                    exclude_from_reports:
+                      type: boolean
+                  anyOf:
+                  - required:
+                    - name
+                  - required:
+                    - institution_name
+                  - required:
+                    - institution_domain
+                  - required:
+                    - exclude_from_reports
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                account[name]:
+                  type: string
+                account[institution_name]:
+                  type: string
+                  nullable: true
+                account[institution_domain]:
+                  type: string
+                  nullable: true
+                  description: Host of the institution's website; a URL is reduced
+                    to its host.
+                account[exclude_from_reports]:
+                  type: boolean
+                account[logo]:
+                  type: string
+                  format: binary
+                  description: PNG, JPEG, GIF, WebP or ICO, at most 1 MB.
+              anyOf:
+              - required:
+                - account[name]
+              - required:
+                - account[institution_name]
+              - required:
+                - account[institution_domain]
+              - required:
+                - account[exclude_from_reports]
+              - required:
+                - account[logo]
+      parameters: []
+      responses:
+        '200':
+          description: account updated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AccountDetail"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: insufficient scope
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: account not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: validation failed
           content:
             application/json:
               schema:
@@ -8262,6 +8443,7 @@ paths:
           - pending
           - complete
           - importing
+          - cancelled
           - reverting
           - revert_failed
           - failed
@@ -8324,7 +8506,8 @@ paths:
                 - "$ref": "#/components/schemas/ErrorResponse"
                 - "$ref": "#/components/schemas/ErrorResponseWithImportId"
         '422':
-          description: validation error or publish rejection
+          description: validation error, publish rejection, invalid_import_type, or
+            unsupported_type (MonarchImport)
           content:
             application/json:
               schema:
@@ -8363,9 +8546,10 @@ paths:
                   - PdfImport
                   - QifImport
                   - SureImport
-                  description: Import type (defaults to TransactionImport). MonarchImport
-                    imports are created in the web app; requesting one here returns
-                    422 unsupported_type.
+                  description: Import type (defaults to TransactionImport when omitted).
+                    MonarchImport is created in the web app and the API refuses it
+                    with 422 unsupported_type. Any other type outside this list returns
+                    422 invalid_import_type.
                 account_id:
                   type: string
                   format: uuid
@@ -8487,9 +8671,10 @@ paths:
                   - PdfImport
                   - QifImport
                   - SureImport
-                  description: Import type (defaults to TransactionImport). MonarchImport
-                    imports are created in the web app; requesting one here returns
-                    422 unsupported_type.
+                  description: Import type (defaults to TransactionImport when omitted).
+                    MonarchImport is created in the web app and the API refuses it
+                    with 422 unsupported_type. Any other type outside this list returns
+                    422 invalid_import_type.
                 account_id:
                   type: string
                   format: uuid
@@ -9016,6 +9201,21 @@ paths:
   "/api/v1/merchants":
     get:
       summary: List merchants
+      parameters:
+      - name: X-Sure-Client
+        in: header
+        required: false
+        description: Optional client category for daily installation telemetry. Also
+          supported on other authenticated API v1 endpoints; not authentication.
+        schema:
+          type: string
+          enum:
+          - sure_cli
+          - flutter_android
+          - flutter_ios
+          - swift_mobile
+          - other
+          - unknown
       tags:
       - Merchants
       security:
@@ -9101,12 +9301,54 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/merchants/{id}/logo":
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Visible merchant ID
+      schema:
+        type: string
+    - name: v
+      in: query
+      required: false
+      description: Blob checksum for stable cache identity
+      schema:
+        type: string
+    get:
+      summary: Download the uploaded merchant logo
+      tags:
+      - Merchants
+      security:
+      - apiKeyAuth: []
+      description: Requires read scope and merchant visibility. Returns the small
+        WebP directly, never a storage redirect. Cache privately; third-party logos
+        remain external URLs.
+      responses:
+        '200':
+          description: uploaded logo image
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: missing or invalid API credentials
+        '403':
+          description: read scope required
+        '404':
+          description: merchant not visible or uploaded logo absent
+        '429':
+          description: API rate limit exceeded
   "/api/v1/provider_connections":
     get:
       summary: Lists provider connection status summaries
       description: List safe provider connection status metadata for the authenticated
         user's family without exposing credentials, raw provider payloads, or raw
-        sync errors.
+        sync errors. Each connection includes accounts.linked_account_ids for accounts
+        accessible to the caller, including legacy Plaid and SimpleFIN links. An account
+        may appear under multiple connections; unlinked connections return an empty
+        array.
       tags:
       - Provider Connections
       security:
@@ -9719,6 +9961,49 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/RuleRunResponse"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '403':
+          description: insufficient scope
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: rule run not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/rule_runs/{rule_run_id}/progress":
+    parameters:
+    - name: rule_run_id
+      in: path
+      required: true
+      description: Rule run ID
+      schema:
+        type: string
+        format: uuid
+    get:
+      summary: Retrieve a rule run's progress
+      description: 'Poll a rule run while its AI actions work: transactions_awaiting_ai
+        counts down to 0 as each batch is applied, and finished turns true once the
+        run ends and none of its jobs is still running.'
+      tags:
+      - Rule Runs
+      security:
+      - apiKeyAuth: []
+      responses:
+        '200':
+          description: progress retrieved
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RuleRunProgress"
         '401':
           description: unauthorized
           content:
@@ -11036,6 +11321,18 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Transaction"
+        '403':
+          description: account is shared with you without full control
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: account not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
         '422':
           description: validation error - missing required fields, malformed tag_ids,
             or a tag, category or merchant id the family cannot use
