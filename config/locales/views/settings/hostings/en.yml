@@ -23,20 +23,19 @@ en:
         family_label: Disposable demo family
         save_family: Save demo family
         enabled_label: Enable daily demo family refresh
-      ai_config_file_owned: AI is set by the AI config file (AI_CONFIG), so its settings can't be changed here.
       show:
-        ai_config_file: "AI is set by the AI config file (AI_CONFIG). Changes to the AI settings below are refused: change the file and restart the AI workers."
-        ai_legacy_env: "AI is set by deprecated environment variables. Run `bin/rails ai:export_config > ai.yml` and mount the file as AI_CONFIG, or remove the variables and set AI up here."
         demo_refresh: Demo data refresh
         general: General Settings
-        ai_assistant: AI Assistant
+        ai: AI
+        ai_moved: Endpoints, models and what each AI feature uses are set up under Settings → AI.
+        ai_link: Open AI settings
         financial_data_providers: Financial Data Providers
         property_valuation_providers: Property Valuation Providers
         sync_settings: Sync Settings
         invites: Invite Codes
         title: Self-Hosting
         danger_zone: Danger Zone
-        instance_settings_restricted: Provider credentials, the shared AI connection and sync settings apply to every family on this instance, so only a super admin can change them. Which assistant your family uses is still set per family. Someone with access to the server can promote a user to super admin; the Docker self-hosting guide shows the command in its upgrade notes.
+        instance_settings_restricted: Provider credentials and sync settings apply to every family on this instance, so only a super admin can change them. Which assistant your family uses is set under Settings → AI features. Someone with access to the server can promote a user to super admin; the Docker self-hosting guide shows the command in its upgrade notes.
         clear_cache: Clear data cache
         clear_cache_warning: "Clearing the data cache recalculates your family's account balances and holdings and reloads the exchange rates and security prices they use. Only your family's balances and holdings are deleted; exchange rates and security prices are shared with the other families on this instance and are updated for them too. This will not delete accounts, transactions, categories, or other user-owned data."
         clear_cache_warning_without_provider: "Clearing the data cache recalculates your family's account balances and holdings. No exchange rate or security price provider is configured, so the stored exchange rates and security prices are kept. This will not delete accounts, transactions, categories, or other user-owned data."
@@ -78,49 +77,9 @@ en:
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
           mansa: Mansa
-      assistant_settings:
-        title: AI Assistant
-        description: Choose how the chat assistant responds. Builtin uses your configured LLM provider directly. External delegates to a remote AI agent that can call back to Sure's financial tools via MCP. None in app removes the in-app chat and keeps MCP available for your own agents.
-        type_label: Assistant type
-        type_builtin: Builtin (direct LLM)
-        type_external: External (remote agent)
-        type_mcp_only: None in app (connect your own agent via MCP)
-        mcp_only_help: The in-app assistant is off for everyone in this household. Bills AI shortcuts and Dig in with AI on insights also stop. MCP and background categorization stay available; connect external agents in Settings > MCP.
-        external_status: External assistant endpoint
-        external_configured: Configured
-        external_not_configured: Not configured. Enter the URL and token below, or set EXTERNAL_ASSISTANT_URL and EXTERNAL_ASSISTANT_TOKEN environment variables.
-        env_configured_external: Successfully configured through environment variables.
-        url_label: Endpoint URL
-        url_placeholder: "https://your-agent-host/v1/chat"
-        url_help: The full URL to your agent's API endpoint. Your agent provider will give you this.
-        token_label: API Token
-        token_placeholder: Enter the token from your agent provider
-        token_help: The authentication token provided by your external agent. This is sent as a Bearer token with each request.
-        agent_id_label: Agent (Required)
-        agent_id_placeholder: "main (default)"
-        agent_id_help: Sure loads this list from the endpoint's /v1/models response. The selected agent controls routing; its underlying model is managed by the external service.
-        agent_discovery_configure_first: Save a valid endpoint URL and API token to load available agents.
-        external_agent_required: Select an external agent before saving.
-        external_agent_invalid: Select an agent returned by the configured endpoint.
-        external_agent_reselect: The endpoint changed and the previously selected agent is not available there. Select an agent from the new endpoint.
-        agent_discovery_error: "Could not load agents: %{error}"
-        external_info:
-          title: External AI configuration
-          items:
-            - Enter the full OpenAI-compatible endpoint URL ending in /v1/chat/completions.
-            - Sure discovers available agents from /v1/models after the endpoint and token are saved.
-            - The external service chooses the model behind each agent; Sure only selects the agent route.
-            - Authentication, endpoint, or agent errors are returned by the external service. Check its logs when a request fails.
-        disconnect_title: External connection
-        disconnect_description: Remove the external assistant connection and switch back to the builtin assistant.
-        disconnect_button: Disconnect
-        confirm_disconnect:
-          title: Disconnect external assistant?
-          body: This will remove the saved URL, token, and agent ID, and switch to the builtin assistant. You can reconnect later by entering new credentials.
-      ai_local_chat_first_settings:
-        title: Local model, one household
-        description: For one household running a local model on its own hardware, with one worker process. Reads uploaded PDFs and indexes documents before categorizing transactions or detecting merchants, and lets chat and other waiting requests interrupt them on the local model; typing in the chat box holds that work back for a minute. Leave it off when many families or users share the AI, so background work keeps moving.
-        env_configured_message: Set by the AI_LOCAL_CHAT_FIRST environment variable.
+      ai_check_timeout_settings:
+        title: "AI check timeout (seconds)"
+        description: "How long each live AI check under Settings → System health may take. Default 5; raise it for a model running on CPU. Real AI calls use their endpoint's own timeout."
       chat_retention_settings:
         title: Delete unused chats after (days)
         description: Each night, chats nobody has written in for this many days are deleted with their messages. AI usage and its cost stay in the usage history. 0 keeps every chat.
@@ -136,101 +95,6 @@ en:
         title: Brandfetch Settings
         high_res_label: Enable high-resolution logos
         high_res_description: When enabled, logos will be retrieved at 120x120 resolution instead of 40x40. This provides sharper images on high-DPI displays.
-      llm_provider_selector:
-        title: AI Provider
-        description: Choose which LLM powers AI chat, merchant detection and PDF processing. Transaction categorization is configured separately below.
-        env_configured_message: Successfully configured through the LLM_PROVIDER environment variable.
-        provider_label: Active LLM provider
-        provider_openai: OpenAI
-        provider_anthropic: Anthropic (Claude)
-        provider_help: Switching providers takes effect on the next chat. Configure the active provider's credentials below.
-        not_configured_hint: "Add a %{provider} API key below to activate it."
-        data_retention_heading: Data handling
-        data_retention: API inputs are not used to train models by default; the providers' hosted APIs retain data for ~30 days for trust & safety. Custom or self-hosted endpoints follow your own policy.
-        max_items_per_call_label: Max Items Per Batch (Optional)
-        max_items_per_call_help: "Upper bound for auto-categorize / merchant detection batches. Default: 25. With OpenAI-compatible providers, larger batches are auto-sliced to fit the context window."
-      anthropic_settings:
-        title: Anthropic (Claude)
-        description: Enter your Anthropic API key. Optionally point Base URL at AWS Bedrock or GCP Vertex.
-        env_configured_message: Successfully configured through environment variables.
-        access_token_label: API Key
-        access_token_placeholder: Enter your Anthropic API key
-        base_url_label: Base URL (Optional)
-        base_url_placeholder: "https://api.anthropic.com (default)"
-        model_label: Default Model (Optional)
-        model_placeholder: "claude-sonnet-4-6 (default)"
-        model_help: Used for chat and PDF processing. Batch operations (categorize, merchant detection) default to Haiku for cost.
-      categorization_provider_selector:
-        title: Transaction Categorization
-        preview_pill: Preview
-        description: Choose which provider categorizes transactions for every family on this instance. This is separate from the AI provider above, which handles chat and PDF processing.
-        env_notice: "Set to %{type} through environment variables."
-        provider_label: Categorization provider
-        provider_llm: AI provider (OpenAI or Anthropic)
-        provider_jev: Jev (TypeSafe)
-        provider_help: The AI provider reads a batch of transactions and writes back category names. Jev picks from your category list and returns a calibrated confidence for each transaction.
-        jev_configured: Jev API key configured.
-        jev_not_configured: Jev is selected but has no API key configured. Categorization keeps using the AI provider until you add one below.
-        data_retention_heading: Data sharing
-        data_retention_direct: Transaction descriptions, amounts and your category names are sent to TypeSafe to be categorized. Review their retention policy before enabling this on real data.
-        data_retention_proxied: Transaction descriptions, amounts and your category names are sent to %{host}. Whether it forwards them onward, and to whom, depends on whoever runs it — review that operator's retention policy before enabling this on real data.
-        confidence_threshold_label: Minimum confidence (0–1)
-        confidence_threshold_help: Below this confidence the category is not applied and the transaction is left uncategorized, so a later run can try again. Nothing is discarded. Set to 0 to apply every answer.
-        shadow_rate_label: Shadow comparison rate (0–1)
-        shadow_rate_help: Runs the provider you did NOT select alongside the one you did, recording where they disagree without changing any category. This doubles the API spend on every categorization run it samples. Set to 0 to turn it off.
-        unsupported_env_endpoint: This Jev endpoint is not supported and is ignored (it must end in /v1/systemone or /alpha/decisions). Categorization keeps using the AI provider until you fix it.
-      categorization_shadow_results:
-        shadow_results_heading: Shadow comparison
-        shadow_results_empty: No comparisons recorded yet. Set a shadow comparison rate above 0 and run categorization to collect some.
-        shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
-        shadow_disagreements_heading: Most recent disagreements
-        shadow_disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
-        shadow_disagreement_confidence: "(confidence %{confidence})"
-        shadow_no_disagreements: The two providers agreed on every sampled transaction.
-        shadow_no_category: no category
-      jev_settings:
-        env_configured_message: Successfully configured through environment variables.
-        api_key_label: API Key
-        api_key_placeholder: Enter your TypeSafe API key
-        endpoint_label: Endpoint (Optional)
-        endpoint_placeholder: "https://api.typesafe.ai/v1/systemone (default)"
-        model_label: Model (Optional)
-        model_placeholder: "jev-latest (default)"
-        model_help: Defaults to TypeSafe directly. A self-hosted server works too if its URL ends in /v1/systemone. Jev through OpenRouter works at https://openrouter.ai/api/alpha/decisions, with your OpenRouter key and the model ~typesafe/jev-latest.
-      openai_settings:
-        description: Enter the access token and optionally configure a custom OpenAI-compatible provider
-        env_configured_message: Successfully configured through environment variables.
-        access_token_label: Access Token
-        access_token_placeholder: Enter your access token here
-        uri_base_label: API Base URL (Optional)
-        uri_base_placeholder: "https://api.openai.com/v1 (default)"
-        uri_base_local_help: "For a model on your own machine, enter its OpenAI-compatible endpoint, for example Ollama at http://localhost:11434/v1, or http://ollama:11434/v1 when Sure and Ollama run as Docker Compose services."
-        model_label: Model (Optional)
-        model_placeholder: "gpt-4.1 (default)"
-        model_function_calling_help: "The AI assistant reads your data through function calls, so pick a model your provider documents as supporting tools/function calling. Models without it fail chat with an opaque provider error."
-        model_function_calling_link: Check the configured model
-        model_required_help: "Required when you set an API base URL: enter the model name your server uses, such as llama3.1 for Ollama."
-        json_mode_label: JSON Mode
-        json_mode_auto: Auto (recommended)
-        json_mode_strict: Strict (best for thinking models)
-        json_mode_none: None (best for standard models)
-        json_mode_json_object: JSON Object
-        json_mode_help: "Strict mode works best with thinking models (qwen-thinking, deepseek-reasoner). None mode works best with standard models (llama, mistral, gpt-oss)."
-        budget_heading: Token Budget
-        budget_description: Applies to OpenAI-compatible calls (chat, auto-categorization, merchant detection, and PDF processing). Defaults are conservative for small-context local models. Raise for cloud models with larger context windows.
-        context_window_label: Context Window (Optional)
-        context_window_help: "Total tokens the model will accept. Default: 2048 — raise to 8192+ for cloud OpenAI or large-context local models."
-        max_response_tokens_label: Max Response Tokens (Optional)
-        max_response_tokens_help: "Tokens reserved for the model's reply. Default: 512. Lower to free up room for longer history."
-        timeout_heading: Timeouts
-        timeout_description: Controls how long OpenAI-compatible model calls may run before Sure gives up. Raise these if you run a local model on slow hardware.
-        openai_request_timeout_label: Request Timeout in Seconds (Optional)
-        openai_request_timeout_help: "Default: 60. Applies to each OpenAI-compatible HTTP request, including auto-categorization, merchant detection, chat, PDF processing, and vector-store calls. OPENAI_REQUEST_TIMEOUT overrides this field."
-        ai_response_timeout_label: Response Timeout in Seconds (Optional)
-        ai_response_timeout_help: "Default: 90. Applies only to chat's whole-turn watchdog, so size it as a sum: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × request timeout, plus tool execution. It counts from when the reply starts. AI_RESPONSE_TIMEOUT overrides this field."
-        ai_health_probe_timeout_label: Health Check Timeout in Seconds (Optional)
-        ai_health_probe_timeout_help: "Default: 5. Applies only to the live AI checks under Settings → System health, never to real AI calls. Raise it if the PDF checks report a timeout with a cloud model."
-        title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance provides free access to stock prices, exchange rates, and financial data without requiring an API key.
@@ -345,19 +209,12 @@ en:
         success: Settings updated
         invalid_onboarding_state: Invalid onboarding state
         invalid_sync_time: Invalid sync time format. Please use HH:MM format (e.g., 02:30).
-        invalid_llm_budget: "%{field} must be a whole number ≥ %{minimum}."
         invalid_chat_retention_days: "Days before unused chats are deleted must be a whole number from 0 to %{maximum}."
+        invalid_ai_health_probe_timeout: "The AI check timeout must be a whole number of seconds, at least 1."
         invalid_page_cache_days: "Days to keep cached pages must be a whole number from %{minimum} to %{maximum}."
         invalid_page_cache_max_mb: "Max cache size must be a whole number of megabytes from %{minimum} to %{maximum}."
         invalid_page_cache_cooldown_minutes: "Minutes between rebuilds must be a whole number from %{minimum} to %{maximum}."
-        invalid_anthropic_base_url: Anthropic Base URL must be an http(s) URL.
-        anthropic_model_required_for_base_url: Anthropic Model is required when a custom Base URL is set.
-        invalid_jev_endpoint: Jev Endpoint must be an http or https URL. Use http only for a server on your own network.
-        unsupported_jev_endpoint: Jev endpoint must be an http(s) URL ending in /v1/systemone (TypeSafe, or a server speaking its protocol) or /alpha/decisions (Jev through OpenRouter).
-        invalid_categorization_rate: "%{field} must be a number between 0 and 1."
         scheduler_sync_failed: Settings saved, but failed to update the sync schedule. Please try again or check the server logs.
-      disconnect_external_assistant:
-        external_assistant_disconnected: External assistant disconnected
       clear_cache:
         cache_cleared: Data cache has been cleared. This may take a few moments to complete.
       reset_market_data:

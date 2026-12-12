@@ -1,34 +1,18 @@
 class Settings::HostingsController < ApplicationController
   layout "settings"
 
-  # Minimum accepted value for each configurable numeric LLM field. Mirrors the
-  # `min:` attribute on the form inputs in `_openai_settings.html.erb` and
-  # `_llm_provider_selector.html.erb`, so the controller rejects what the
-  # browser-side validator would reject.
-  LLM_NUMERIC_MINIMUMS = {
-    llm_context_window: 256,
-    llm_max_response_tokens: 64,
-    llm_max_items_per_call: 1,
-    openai_request_timeout: Provider::Openai::MIN_REQUEST_TIMEOUT,
-    ai_response_timeout: Ai::Config::MIN_TURN_SECONDS,
-    ai_health_probe_timeout: 1
-  }.freeze
-
   guard_feature unless: -> { self_hosted? }
 
-  before_action :ensure_admin, only: [ :update, :clear_cache, :disconnect_external_assistant ]
-  before_action :ensure_instance_settings_manager, only: [ :update, :disconnect_external_assistant ]
+  before_action :ensure_admin, only: [ :update, :clear_cache ]
+  before_action :ensure_instance_settings_manager, only: :update
   before_action :ensure_super_admin_for_onboarding, only: :update
   before_action :ensure_super_admin, only: :reset_market_data
-  around_action :reload_ai_config, only: [ :update, :disconnect_external_assistant ]
 
   def show
     @breadcrumbs = [
       [ t("breadcrumbs.home"), root_path ],
       [ t("breadcrumbs.self_hosting"), nil ]
     ]
-    @ai_config_source = Ai::Config.current.source
-
     # Determine which providers are currently selected
     exchange_rate_provider = ExchangeRate.configured_provider_name
     enabled_securities = Setting.enabled_securities_providers
@@ -64,8 +48,6 @@ class Settings::HostingsController < ApplicationController
     @chimnie_usage = Provider::Registry.get_provider(:chimnie)&.usage
     @market_data_refreshable = market_data_provider_configured?
     @terrascoutx_usage = Provider::Registry.get_provider(:terrascoutx)&.usage
-
-    load_external_assistant_models
   end
 
   def update
@@ -114,10 +96,6 @@ class Settings::HostingsController < ApplicationController
       Setting.brand_fetch_high_res_logos = hosting_params[:brand_fetch_high_res_logos] == "1"
     end
 
-    if hosting_params.key?(:ai_local_chat_first)
-      Setting.ai_local_chat_first = hosting_params[:ai_local_chat_first] == "1"
-    end
-
     if hosting_params.key?(:chat_retention_days)
       raw = hosting_params[:chat_retention_days].to_s.strip
       days = raw.empty? ? 0 : (Integer(raw, 10) rescue nil)
@@ -125,6 +103,14 @@ class Settings::HostingsController < ApplicationController
       raise Setting::ValidationError, t(".invalid_chat_retention_days", maximum: range.max) unless days && range.cover?(days)
 
       Setting.chat_retention_days = days
+    end
+
+    if hosting_params.key?(:ai_health_probe_timeout)
+      raw = hosting_params[:ai_health_probe_timeout].to_s.strip
+      seconds = raw.empty? ? nil : (Integer(raw, 10) rescue 0)
+      raise Setting::ValidationError, t(".invalid_ai_health_probe_timeout") if seconds && seconds < 1
+
+      Setting.ai_health_probe_timeout = seconds
     end
 
     update_encrypted_setting(:twelve_data_api_key)
@@ -224,95 +210,6 @@ class Settings::HostingsController < ApplicationController
       sync_market_data_scheduler!
     end
 
-    update_encrypted_setting(:openai_access_token)
-
-    # Validate OpenAI configuration before updating
-    if hosting_params.key?(:openai_uri_base) || hosting_params.key?(:openai_model)
-      Setting.validate_openai_config!(
-        uri_base: hosting_params[:openai_uri_base],
-        model: hosting_params[:openai_model]
-      )
-    end
-
-    if hosting_params.key?(:openai_uri_base)
-      Setting.openai_uri_base = hosting_params[:openai_uri_base]
-    end
-
-    if hosting_params.key?(:openai_model)
-      Setting.openai_model = hosting_params[:openai_model]
-    end
-
-    if hosting_params.key?(:openai_json_mode)
-      Setting.openai_json_mode = hosting_params[:openai_json_mode].presence
-    end
-
-    update_encrypted_setting(:anthropic_access_token)
-
-    if hosting_params.key?(:anthropic_base_url)
-      raw_base_url = hosting_params[:anthropic_base_url].to_s.strip
-      if raw_base_url.blank?
-        Setting.anthropic_base_url = nil
-      else
-        parsed = URI.parse(raw_base_url) rescue nil
-        unless parsed.is_a?(URI::HTTP)
-          raise Setting::ValidationError, t(".invalid_anthropic_base_url")
-        end
-        # A custom Anthropic-compatible endpoint requires a model — Provider::Anthropic
-        # raises without one. Validate the pair together (mirrors the OpenAI branch), using
-        # the submitted model when present so a blanked model field is caught too.
-        effective_model =
-          if hosting_params.key?(:anthropic_model)
-            hosting_params[:anthropic_model].to_s.strip
-          else
-            Setting.anthropic_model.to_s.strip
-          end
-        if effective_model.blank?
-          raise Setting::ValidationError, t(".anthropic_model_required_for_base_url")
-        end
-        Setting.anthropic_base_url = raw_base_url
-      end
-    end
-
-    if hosting_params.key?(:anthropic_model)
-      Setting.anthropic_model = hosting_params[:anthropic_model].presence
-    end
-
-    if hosting_params.key?(:llm_provider)
-      provider = hosting_params[:llm_provider].to_s
-      if %w[openai anthropic].include?(provider)
-        Setting.llm_provider = provider
-      end
-    end
-
-    update_encrypted_setting(:jev_api_key)
-
-    if hosting_params.key?(:jev_endpoint)
-      raw_endpoint = hosting_params[:jev_endpoint].to_s.strip
-      stored_endpoint = Setting.jev_endpoint
-      if stored_endpoint.present? && raw_endpoint == Ai::Instrumentation::Redactor.url(stored_endpoint)
-        # The field shows the stored endpoint redacted, and auto-submits on
-        # blur, so this is the page echoing it back, not a change. Saving it
-        # would strip the credentials the operator put in the URL.
-      elsif raw_endpoint.blank?
-        Setting.jev_endpoint = nil
-      else
-        # Ai::LegacyEnvConfig::Jev owns the rules, so the form, JEV_ENDPOINT and the
-        # config can't drift apart; the controller only turns a rejection into a
-        # message instead of a 500.
-        unless Ai::LegacyEnvConfig::Jev.endpoint_allowed?(raw_endpoint)
-          raise Setting::ValidationError, t(".invalid_jev_endpoint")
-        end
-        if Ai::LegacyEnvConfig::Jev.unsupported_reason(raw_endpoint)
-          raise Setting::ValidationError, t(".unsupported_jev_endpoint")
-        end
-        Setting.jev_endpoint = raw_endpoint
-      end
-    end
-
-    if hosting_params.key?(:jev_model)
-      Setting.jev_model = hosting_params[:jev_model].presence
-    end
-
     Setting::PAGE_CACHE_SETTINGS.each do |key, (range, _default)|
       next unless hosting_params.key?(key) && Setting.page_cache_env_value(key).nil?
 
@@ -324,48 +221,10 @@ class Settings::HostingsController < ApplicationController
       Setting.public_send("#{key}=", value)
     end
 
-    LLM_NUMERIC_MINIMUMS.each do |key, minimum|
-      next unless hosting_params.key?(key)
-      raw = hosting_params[key].to_s.strip
-      if raw.blank?
-        Setting.public_send("#{key}=", nil)
-        next
-      end
-      parsed = Integer(raw, 10) rescue nil
-      if parsed.nil? || parsed < minimum
-        scope = key == :llm_max_items_per_call ? "llm_provider_selector" : "openai_settings"
-        label = t("settings.hostings.#{scope}.#{key.to_s.delete_prefix("llm_")}_label")
-        raise Setting::ValidationError, t(".invalid_llm_budget", field: label, minimum: minimum)
-      end
-      Setting.public_send("#{key}=", parsed)
-    end
-
-    reselect_external_agent = update_external_assistant_settings!
-
-    update_assistant_type
-    update_categorization_provider
-    update_categorization_tuning
-
-    if reselect_external_agent
-      redirect_to settings_hosting_path, alert: t("settings.hostings.assistant_settings.external_agent_reselect")
-    else
-      redirect_to settings_hosting_path, notice: t(".success")
-    end
+    redirect_to settings_hosting_path, notice: t(".success")
   rescue Setting::ValidationError => error
-    # Preserve user-submitted OpenAI config so the form re-renders with their
-    # input intact (issue #1824). The form auto-submits on blur, so a partial
-    # entry (e.g. URI base before model) hits validation and would otherwise
-    # be wiped because the view reads from the unchanged Setting.* values.
-    @openai_uri_base_input = hosting_params[:openai_uri_base] if hosting_params.key?(:openai_uri_base)
-    @openai_model_input = hosting_params[:openai_model] if hosting_params.key?(:openai_model)
-    @anthropic_base_url_input = hosting_params[:anthropic_base_url] if hosting_params.key?(:anthropic_base_url)
-    @anthropic_model_input = hosting_params[:anthropic_model] if hosting_params.key?(:anthropic_model)
-    @jev_endpoint_input = hosting_params[:jev_endpoint] if hosting_params.key?(:jev_endpoint)
-    @jev_model_input = hosting_params[:jev_model] if hosting_params.key?(:jev_model)
     flash.now[:alert] = error.message
-    # Nothing was saved, so reload the agent options from the stored config;
-    # otherwise the 422 page shows an empty, disabled agent dropdown.
-    load_external_assistant_models
+    show
     render :show, status: :unprocessable_entity
   end
 
@@ -382,207 +241,20 @@ class Settings::HostingsController < ApplicationController
     end
   end
 
-  def disconnect_external_assistant
-    Setting.external_assistant_url = nil
-    Setting.external_assistant_token = nil
-    Setting.external_assistant_model = nil
-    Setting.external_assistant_agent_id = nil
-    Current.family.update!(assistant_type: "builtin")
-    redirect_to settings_hosting_path, notice: t(".external_assistant_disconnected")
-  rescue => e
-    Rails.logger.error("[External Assistant] Disconnect failed: #{e.message}")
-    redirect_to settings_hosting_path, alert: t("settings.hostings.update.failure")
-  end
-
   private
     # Strong parameters for the self-hosting settings form.
-    # The AI settings on this page are the deprecated ones: an AI worker loads them into the ai_*
-    # tables (Ai::ConfigReloadJob). Under the AI config file the file owns them, so they can't be
-    # saved here.
-    def reload_ai_config
-      ai = action_name == "disconnect_external_assistant" ||
-           hosting_params.keys.map(&:to_sym).intersect?(Ai::LegacyEnvConfig::SETTING_FIELDS)
-      # The form sends its AI fields with any other save on it (the probe timeout), so only a
-      # changed value is refused.
-      if ai && Ai::Config.current.source == :config_file && (action_name != "update" || ai_settings_changed?)
-        return redirect_to settings_hosting_path, alert: t("settings.hostings.ai_config_file_owned")
-      end
-
-      ai ? Ai::ConfigLoader.with_lock { yield } : yield
-      Ai::ConfigReloadJob.perform_later if ai && Ai::Config.current.source != :config_file
-    end
-
-    # "********" stands for a saved key, as in update_encrypted_setting; a checkbox sends "0" or "1".
-    def ai_settings_changed?
-      hosting_params.to_h.any? do |name, value|
-        next false unless Ai::LegacyEnvConfig::SETTING_FIELDS.include?(name.to_sym) && value != "********"
-
-        saved = Setting.saved_or_default(name)   # not the cached value another process's load may have outdated
-        submitted = saved.in?([ true, false ]) ? ActiveModel::Type::Boolean.new.cast(value) : value.to_s.strip
-        submitted.to_s != saved.to_s
-      end
-    end
-
     def hosting_params
       return ActionController::Parameters.new unless params.key?(:setting)
-      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :categorization_provider, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :ai_local_chat_first, :chat_retention_days, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
-    end
-
-    def load_external_assistant_models
-      @external_assistant_models = []
-      @external_assistant_catalog_error = nil
-      return unless Current.family.effective_assistant_type == "external"
-
-      config = Assistant::External.config
-      return unless config.url.present? && config.token.present?
-
-      # Rendered synchronously, so keep a stalled gateway from holding the page.
-      @external_assistant_models = Assistant::External::ModelCatalog.new(
-        url: config.url,
-        token: config.token,
-        open_timeout: 3,
-        read_timeout: 5
-      ).models
-    rescue Assistant::External::ModelCatalog::Error => error
-      @external_assistant_catalog_error = error.message
-    end
-
-    # Validates the submitted endpoint, token and agent together before any of
-    # them is written, so a rejected change leaves the stored config untouched.
-    # Returns true when the connection changed and the old agent must be reselected.
-    def update_external_assistant_settings!
-      keys = %i[external_assistant_url external_assistant_token external_assistant_model]
-      return false unless keys.any? { |key| hosting_params.key?(key) }
-
-      current = Assistant::External.config
-      url = ENV["EXTERNAL_ASSISTANT_URL"].presence || submitted_external_assistant_url(current.url)
-      token = ENV["EXTERNAL_ASSISTANT_TOKEN"].presence || submitted_external_assistant_token(current.token)
-      connection_changed = url != current.url || token != current.token
-
-      model_submitted = hosting_params.key?(:external_assistant_model)
-      model = model_submitted ? hosting_params[:external_assistant_model].presence : Setting.external_assistant_model.presence
-      raise Setting::ValidationError, t("settings.hostings.assistant_settings.external_agent_required") if model_submitted && model.blank?
-
-      reselect = false
-      if model_submitted
-        unless external_assistant_model_ids(url, token).include?(model)
-          raise Setting::ValidationError, t("settings.hostings.assistant_settings.external_agent_invalid") unless connection_changed
-
-          # The agent list on the page came from the previous connection. Save
-          # the new connection, but never pair it with an agent it does not offer.
-          model = nil
-          reselect = true
-        end
-      elsif connection_changed && model.present? && !Ai::LegacyEnvConfig.set?("EXTERNAL_ASSISTANT_MODEL")
-        available = begin
-          external_assistant_model_ids(url, token)
-        rescue Setting::ValidationError
-          []
-        end
-        unless available.include?(model)
-          model = nil
-          reselect = true
-        end
-      end
-
-      Setting.transaction do
-        Setting.external_assistant_url = hosting_params[:external_assistant_url] if hosting_params.key?(:external_assistant_url)
-        update_encrypted_setting(:external_assistant_token)
-        if model_submitted || reselect
-          Setting.external_assistant_model = model
-          Setting.external_assistant_agent_id = nil
-        end
-      end
-
-      reselect
-    end
-
-    def submitted_external_assistant_url(current_url)
-      return current_url unless hosting_params.key?(:external_assistant_url)
-
-      hosting_params[:external_assistant_url].presence
-    end
-
-    def submitted_external_assistant_token(current_token)
-      return current_token unless hosting_params.key?(:external_assistant_token)
-
-      value = hosting_params[:external_assistant_token].to_s.strip
-      value == "********" ? current_token : value.presence
-    end
-
-    def external_assistant_model_ids(url, token)
-      Assistant::External::ModelCatalog.new(url: url, token: token).models.pluck(:id)
-    rescue Assistant::External::ModelCatalog::Error => error
-      raise Setting::ValidationError, t("settings.hostings.assistant_settings.agent_discovery_error", error: error.message)
-    end
-
-    # The instance's choice, for every family: `update` already requires whoever
-    # manages instance settings. Guarded by the preview gate because the selector
-    # that submits it is only rendered for opted-in users.
-    def update_categorization_provider
-      return unless hosting_params.key?(:categorization_provider)
-      return if Ai::LegacyEnvConfig.set?("CATEGORIZATION_PROVIDER")
-      return unless preview_features_enabled?
-
-      provider = hosting_params[:categorization_provider].to_s
-      return unless Ai::LegacyEnvConfig::CATEGORIZATION_PROVIDERS.include?(provider)
-
-      Setting.categorization_provider = provider
-    end
-
-    # Family-scoped: how much this family trusts a calibrated answer, and how
-    # often it lets a second model see its data. Validated here rather than
-    # leaning on the DB check constraint, which would surface as a 500 instead
-    # of the inline error the rest of this form gives.
-    def update_categorization_tuning
-      return unless params[:family].present?
-      return unless preview_features_enabled?
-
-      updates = {}
-
-      if params[:family][:categorization_confidence_threshold].present?
-        updates[:categorization_confidence_threshold] = unit_interval!(
-          params[:family][:categorization_confidence_threshold],
-          t("settings.hostings.categorization_provider_selector.confidence_threshold_label")
-        )
-      end
-
-      if params[:family][:categorization_shadow_rate].present?
-        updates[:categorization_shadow_rate] = unit_interval!(
-          params[:family][:categorization_shadow_rate],
-          t("settings.hostings.categorization_provider_selector.shadow_rate_label")
-        )
-      end
-
-      Current.family.update!(updates) if updates.any?
-    end
-
-    def unit_interval!(raw, field_label)
-      value = Float(raw.to_s.strip) rescue nil
-
-      if value.nil? || value.negative? || value > 1
-        raise Setting::ValidationError,
-              t("settings.hostings.update.invalid_categorization_rate", field: field_label)
-      end
-
-      value
-    end
-
-    def update_assistant_type
-      return unless params[:family].present? && params[:family][:assistant_type].present?
-
-      assistant_type = params[:family][:assistant_type]
-      Current.family.update!(assistant_type: assistant_type) if Family::ASSISTANT_TYPES.include?(assistant_type)
+      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :chat_retention_days, :ai_health_probe_timeout, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, securities_providers: [])
     end
 
     def ensure_admin
       redirect_to settings_hosting_path, alert: t(".not_authorized") unless Current.user.admin?
     end
 
-    # Everything under params[:setting] is stored in the global Setting and
-    # applies to every family; params[:family] only touches Current.family.
+    # Everything under params[:setting] is stored in the global Setting and applies to every family.
     def ensure_instance_settings_manager
-      return unless action_name == "disconnect_external_assistant" || params.key?(:setting)
+      return unless params.key?(:setting)
       redirect_to settings_hosting_path, alert: t(".not_authorized") unless Current.user.manages_instance_settings?
     end
 
