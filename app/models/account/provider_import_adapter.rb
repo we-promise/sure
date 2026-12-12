@@ -931,6 +931,9 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
       .where(Transaction.pending_sql("transactions"))
       .where(excluded: false)
+      # An Enable Banking deferred-debit card purchase books at its statement
+      # close under its own id, so another booking of the same amount is never it.
+      .where("COALESCE(transactions.extra -> 'enable_banking' ->> 'deferred_debit', '') <> 'true'")
       .limit(2)
       .to_a
 
