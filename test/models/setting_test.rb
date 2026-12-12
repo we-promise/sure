@@ -408,6 +408,26 @@ class SettingTest < ActiveSupport::TestCase
     Setting.page_cache_max_mb = nil
   end
 
+  test "plaid_auto_refresh_transactions_enabled? defaults to false and respects setting and ENV override" do
+    with_env_overrides("PLAID_AUTO_REFRESH_TRANSACTIONS" => nil) do
+      assert_not Setting.plaid_auto_refresh_transactions_enabled?
+
+      Setting.plaid_auto_refresh_transactions = true
+      assert Setting.plaid_auto_refresh_transactions_enabled?
+
+      with_env_overrides("PLAID_AUTO_REFRESH_TRANSACTIONS" => "0") do
+        assert_not Setting.plaid_auto_refresh_transactions_enabled?
+      end
+
+      Setting.plaid_auto_refresh_transactions = false
+      with_env_overrides("PLAID_AUTO_REFRESH_TRANSACTIONS" => "true") do
+        assert Setting.plaid_auto_refresh_transactions_enabled?
+      end
+    end
+  ensure
+    Setting.plaid_auto_refresh_transactions = nil
+  end
+
   private
 
     def old_setting_encryptor(secret_key_base)

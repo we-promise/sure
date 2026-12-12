@@ -1,4 +1,5 @@
 <% env_configured = ENV["SIMPLEFIN_INCLUDE_PENDING"].present? || ENV["PLAID_INCLUDE_PENDING"].present? %>
+<% plaid_auto_refresh_env_configured = !Setting.plaid_auto_refresh_transactions_env_value.nil? %>
 <div class="space-y-4">
   <div class="flex items-center justify-between">
     <div class="space-y-1">
@@ -13,6 +14,23 @@
       <%= form.toggle :syncs_include_pending,
                       checked: Setting.syncs_include_pending,
                       disabled: env_configured,
+                      data: { auto_submit_form_target: "auto" } %>
+    <% end %>
+  </div>
+
+  <div class="flex items-center justify-between">
+    <div class="space-y-1">
+      <p class="text-sm"><%= t(".plaid_auto_refresh_transactions_label") %></p>
+      <p class="text-secondary text-sm"><%= t(".plaid_auto_refresh_transactions_description") %></p>
+    </div>
+
+    <%= styled_form_with model: Setting.new,
+                         url: settings_hosting_path,
+                         method: :patch,
+                         data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
+      <%= form.toggle :plaid_auto_refresh_transactions,
+                      checked: Setting.plaid_auto_refresh_transactions_enabled?,
+                      disabled: plaid_auto_refresh_env_configured,
                       data: { auto_submit_form_target: "auto" } %>
     <% end %>
   </div>
@@ -101,5 +119,9 @@
 
   <% if env_configured %>
     <%= render DS::Alert.new(message: t(".env_configured_message"), variant: :warning) %>
+  <% end %>
+
+  <% if plaid_auto_refresh_env_configured %>
+    <%= render DS::Alert.new(message: t(".plaid_auto_refresh_env_configured_message"), variant: :warning) %>
   <% end %>
 </div>

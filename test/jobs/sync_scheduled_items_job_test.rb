@@ -17,7 +17,16 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
     assert_operator schedule.reload.next_run_at, :>, Time.current
   end
 
-  test "a Plaid connection is asked to refresh, as every other sync entry point does" do
+  test "a Plaid connection uses regular sync without provider refresh by default" do
+    due_schedule(@plaid_item)
+    PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).never
+    PlaidItem.any_instance.expects(:sync_later).once
+
+    SyncScheduledItemsJob.perform_now
+  end
+
+  test "a Plaid connection is asked to refresh when opted in" do
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     due_schedule(@plaid_item)
     PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).once
 
@@ -77,7 +86,7 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
   test "keeps going when one connection fails to sync, and records the failure for support" do
     due_schedule(@plaid_item)
     due_schedule(@wise_item)
-    PlaidItem.any_instance.stubs(:sync_later_with_provider_refresh).raises(StandardError, "boom")
+    PlaidItem.any_instance.stubs(:sync_later).raises(StandardError, "boom")
 
     assert_difference -> { @wise_item.syncs.count }, 1 do
       assert_nothing_raised { SyncScheduledItemsJob.perform_now }

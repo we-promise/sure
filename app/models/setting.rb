@@ -273,6 +273,27 @@ class Setting < RailsSettings::Base
     simplefin && plaid
   end
   field :syncs_include_pending, type: :boolean, default: SYNCS_INCLUDE_PENDING_DEFAULT
+  # Opt-in for triggering Plaid's billable `/transactions/refresh` endpoint on
+  # automatic and scheduled syncs. Disabled by default so unattended syncs use
+  # cursor-based `/transactions/sync` ($0/call) and avoid per-request Plaid fees.
+  # PLAID_AUTO_REFRESH_TRANSACTIONS overrides this setting when present.
+  field :plaid_auto_refresh_transactions, type: :boolean, default: false
+  TRUTHY_ENV_VALUES = %w[1 true yes on].freeze
+
+  def self.plaid_auto_refresh_transactions_env_value
+    raw = ENV["PLAID_AUTO_REFRESH_TRANSACTIONS"].to_s.strip.downcase
+    return nil if raw.blank?
+
+    TRUTHY_ENV_VALUES.include?(raw)
+  end
+
+  def self.plaid_auto_refresh_transactions_enabled?
+    env_value = plaid_auto_refresh_transactions_env_value
+    return env_value unless env_value.nil?
+
+    plaid_auto_refresh_transactions
+  end
+
   field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "1") == "1"
   field :auto_sync_time, type: :string, default: ENV.fetch("AUTO_SYNC_TIME", "02:22")
   field :auto_sync_timezone, type: :string, default: ENV.fetch("AUTO_SYNC_TIMEZONE", "UTC")

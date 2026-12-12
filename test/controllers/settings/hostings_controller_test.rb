@@ -37,7 +37,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
     %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
-       web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes].each do |key|
+       web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes plaid_auto_refresh_transactions].each do |key|
       Setting.public_send("#{key}=", nil)
     end
   end
@@ -2465,6 +2465,20 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "Settings::HostingsController", entry.source
       assert_equal users(:family_admin), entry.user
       assert_equal "cron create failed", entry.metadata["exception_message"]
+    end
+  end
+
+  test "updates plaid_auto_refresh_transactions setting" do
+    with_self_hosting do
+      assert_not Setting.plaid_auto_refresh_transactions
+
+      patch settings_hosting_url, params: { setting: { plaid_auto_refresh_transactions: "1" } }
+      assert_redirected_to settings_hosting_path
+      assert Setting.plaid_auto_refresh_transactions
+
+      patch settings_hosting_url, params: { setting: { plaid_auto_refresh_transactions: "0" } }
+      assert_redirected_to settings_hosting_path
+      assert_not Setting.plaid_auto_refresh_transactions
     end
   end
 

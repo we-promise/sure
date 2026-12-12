@@ -5,7 +5,9 @@ class SyncAllJob < ApplicationJob
   def perform
     Rails.logger.info("Starting sync for all families")
     Family.find_each do |family|
-      family.request_plaid_transactions_refreshes_later(source: self.class.name)
+      if Setting.plaid_auto_refresh_transactions_enabled?
+        family.request_plaid_transactions_refreshes_later(source: self.class.name)
+      end
       family.sync_later
     rescue => e
       Rails.logger.error("Failed to sync family #{family.id}: #{e.message}")
