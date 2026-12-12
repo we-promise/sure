@@ -1149,9 +1149,9 @@ class RecurringTransaction < ApplicationRecord
     Schedule.for(self)
   end
 
-  # Calculate the next expected date based on the last occurrence
+  # Keep the non-null cached hint when a finite schedule has no next occurrence.
   def calculate_next_expected_date(from_date = last_occurrence_date)
-    schedule.next_occurrence_after(from_date)
+    schedule.next_occurrence_after(from_date) || next_expected_date
   end
 
   # Get the projected transaction for display

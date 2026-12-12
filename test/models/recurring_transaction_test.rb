@@ -281,6 +281,31 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert recurring.next_expected_date > new_date
   end
 
+  [ "after_count", "on_date" ].each do |end_mode|
+    test "record_occurrence! keeps the cached date after the #{end_mode} schedule finishes" do
+      travel_to Date.new(2026, 9, 16) do
+        final_date = Date.new(2026, 10, 15)
+        recurring = build_recurring(
+          manual: true, bill_type: "installment", expected_day_of_month: 15,
+          anchor_date: Date.new(2026, 9, 15), last_occurrence_date: Date.new(2026, 9, 15),
+          next_expected_date: final_date, occurrence_count: 1,
+          end_mode: end_mode, end_after_count: end_mode == "after_count" ? 2 : nil,
+          end_on: end_mode == "on_date" ? final_date : nil
+        )
+        recurring.save!
+
+        recurring.record_occurrence!(final_date)
+
+        recurring.reload
+        assert_equal final_date, recurring.next_expected_date
+        assert_equal final_date, recurring.last_occurrence_date
+        assert_equal 2, recurring.occurrence_count
+        assert_equal "active", recurring.status
+        assert_nil recurring.schedule.next_occurrence_after(final_date)
+      end
+    end
+  end
+
   test "identify_patterns_for preserves sign for income transactions" do
     # Create recurring income transactions (negative amounts)
     [ 0, 1, 2 ].each do |months_ago|
