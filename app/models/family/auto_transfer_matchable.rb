@@ -616,6 +616,9 @@ module Family::AutoTransferMatchable
     # one day closer would claim a transaction whose real exact-amount counterpart
     # appears one day later.
     #
+    # Bond purchases and settlements (`extra` has `bond_lot_id`) never match: they
+    # move value between an account's cash and its bond, not between accounts.
+    #
     # NOTE: this is passed through `.squish`, which collapses all whitespace (including
     # newlines) into single spaces -- a `--` SQL line comment anywhere in this heredoc would
     # swallow the remainder of the query. Put explanatory comments here in Ruby instead.
@@ -673,6 +676,8 @@ module Family::AutoTransferMatchable
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
             existing_transfers.id IS NULL AND
+            (exact_inflow_txns.extra->>'bond_lot_id') IS NULL AND
+            (exact_outflow_txns.extra->>'bond_lot_id') IS NULL AND
             (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
             (:inflow_transaction_id IS NULL OR inflow_candidates.entryable_id = :inflow_transaction_id) AND
             (:outflow_transaction_id IS NULL OR outflow_candidates.entryable_id = :outflow_transaction_id) AND
@@ -757,6 +762,8 @@ module Family::AutoTransferMatchable
             inflow_accounts.status IN ('draft', 'active') AND
             outflow_accounts.status IN ('draft', 'active') AND
             existing_transfers.id IS NULL AND
+            (inflow_txns.extra->>'bond_lot_id') IS NULL AND
+            (outflow_txns.extra->>'bond_lot_id') IS NULL AND
             (:account_id IS NULL OR inflow_candidates.account_id = :account_id OR outflow_candidates.account_id = :account_id) AND
             ABS(inflow_candidates.amount / NULLIF(outflow_candidates.amount * COALESCE(
               NULLIF(direct_rates.rate, 0),

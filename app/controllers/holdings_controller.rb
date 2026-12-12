@@ -9,6 +9,7 @@ class HoldingsController < ApplicationController
     # Every row shows its average cost; load them together, not per row.
     @current_holdings = @account.current_holdings.includes(:security).to_a
     Holding.preload_avg_costs(@current_holdings)
+    @bond_positions = @account.bond_positions.open.where(purchased_on: ..Date.current).order(:maturity_date)
     @trade_republic_categories = trade_republic_categories_for(@account)
   end
 

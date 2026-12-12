@@ -90,6 +90,7 @@ pl:
       title: Co chcesz dodać?
     not_authorized: Nie masz uprawnień do zarządzania tym kontem
     select_provider:
+      holds_bond_positions: To konto zawiera obligacje. Usuń je lub rozlicz przed połączeniem z dostawcą.
       already_linked: Konto jest już połączone z dostawcą
       description: Wybierz dostawcę, którego chcesz użyć do połączenia %{account_name}
       no_providers: Obecnie nie skonfigurowano żadnych dostawców
@@ -120,6 +121,7 @@ pl:
         new: Nowy
         new_activity: Nowa aktywność
         new_balance: Nowe saldo
+        new_bond: Nowa obligacja
         new_trade: Nowa transakcja giełdowa
         new_transaction: Nowa transakcja
         new_transfer: Nowy przelew

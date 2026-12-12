@@ -192,4 +192,22 @@ class AccountProviderTest < ActiveSupport::TestCase
 
     assert_not indexa_account.reload.ignored?
   end
+
+  test "an account holding open bond positions can't be linked" do
+    investment = accounts(:investment)
+    investment.bond_positions.create!(
+      purchased_on: Date.current - 10.days,
+      amount: 1000,
+      term_months: 12,
+      interest_rate: 4.0,
+      subtype: "other",
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+
+    link = AccountProvider.new(account: investment, provider: indexa_capital_accounts(:pension_plan))
+
+    assert_not link.valid?
+    assert link.errors.of_kind?(:account, :holds_bond_positions)
+  end
 end

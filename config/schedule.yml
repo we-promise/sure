@@ -138,6 +138,13 @@ refresh_maintained_goal_targets:
   queue: "scheduled"
   description: "Recomputes the floor of reserves expressed in months of expenses"
 
+settle_matured_bond_lots:
+  cron: "45 3 * * *" # daily at 3:45 AM
+  class: "SettleMaturedBondLotsJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Settles matured bond positions and books their settlement entries"
+
 backfill_account_logos:
   cron: "30 3 * * *" # 3:30 AM every day
   class: "AccountLogoBackfillJob"

@@ -379,6 +379,13 @@ class AccountsController < ApplicationController
       return
     end
 
+    # Every "link existing account" flow starts here. AccountProvider refuses
+    # the link too; this says why before the user picks a provider.
+    if @account.bond_positions.open.exists?
+      redirect_to account_path(@account), alert: t("accounts.select_provider.holds_bond_positions")
+      return
+    end
+
     account_type_name = @account.accountable_type
 
     # Get all available provider configs dynamically for this account type

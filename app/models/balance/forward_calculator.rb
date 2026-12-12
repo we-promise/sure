@@ -152,12 +152,18 @@ class Balance::ForwardCalculator < Balance::BaseCalculator
       incremental? ? @window_start_date : calculation_start_date
     end
 
+    # Open bond positions keep accruing value after their last entry, so run through today.
     def calc_end_date
       # Scheduled (future-dated) entries must not extend the calculation window --
       # otherwise their flows would materialize a balance dated in the future,
       # and Balance::Materializer#update_account_info would surface that as the
       # account's *current* balance. See Entry#scheduled? and Balance::SyncCache.
-      [ account.entries.excluding_pending.where(date: ..Date.current).maximum(:date), account.holdings.maximum(:date) ].compact.max || Date.current
+      # Open bond positions accrue daily, so they carry the window to today.
+      [
+        account.entries.excluding_pending.where(date: ..Date.current).maximum(:date),
+        account.holdings.maximum(:date),
+        (Date.current if account.bond_positions.open.exists?)
+      ].compact.max || Date.current
     end
 
     # Negative entries amount on an "asset" account means, "account value has increased"

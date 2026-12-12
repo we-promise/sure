@@ -41,6 +41,15 @@ class Entry < ApplicationRecord
   # Read side only, so a transaction can say which bills it paid. The foreign key
   # already nullifies on delete, so this adds no lifecycle behaviour.
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
+  has_one :bond_position, dependent: :destroy
+
+  # Attributes of a bond purchase or settlement entry that only its bond
+  # position may change: they decide when and how much moves between cash and
+  # the bond.
+  BOND_POSITION_MANAGED_ATTRIBUTES = %w[date amount currency account_id excluded parent_entry_id].freeze
+
+  # Set by BondPosition while it rewrites its own purchase entry.
+  attr_accessor :bond_position_write
 
   delegated_type :entryable, types: Entryable::TYPES, dependent: :destroy, inverse_of: :entry
   accepts_nested_attributes_for :entryable
@@ -77,6 +86,7 @@ class Entry < ApplicationRecord
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
   validate :cannot_unexclude_split_parent
+  validate :bond_position_entry_unchanged, on: :update
   validate :split_child_date_matches_parent
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
@@ -97,6 +107,7 @@ class Entry < ApplicationRecord
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
+  before_destroy :prevent_deletion_when_linked_bond_position_settled, prepend: true
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
@@ -1000,6 +1011,10 @@ class Entry < ApplicationRecord
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
             attrs.delete(:date) if entry.split_child?
+            if entry.transaction? && entry.transaction.bond_position_movement?
+              attrs.delete(:date)
+              attrs.delete(:entryable_attributes)
+            end
             attrs.delete(:entryable_attributes) unless entry.transaction?
             # reconciled_status is a manual-accounts-only concept — synced accounts
             # already have duplicate-matching + statement-level reconciliation.
@@ -1131,6 +1146,29 @@ class Entry < ApplicationRecord
       errors.add(:excluded, "cannot be toggled off for a split transaction")
     end
 
+    def bond_position_entry_unchanged
+      return if bond_position_write
+      return unless transaction? && (entryable.bond_position_movement? || bond_position_movement_in_database?)
+
+      changed_attributes = changed & BOND_POSITION_MANAGED_ATTRIBUTES
+      changed_attributes << "kind" if entryable.kind_changed?
+      changed_attributes << "extra" if bond_extra_keys(entryable.extra) != bond_extra_keys(entryable.extra_in_database)
+      return if changed_attributes.empty?
+
+      errors.add(:base, :bond_position_managed)
+    end
+
+    # Providers merge their own keys into `extra`; only the bond keys are
+    # BondPosition's to write.
+    def bond_extra_keys(extra)
+      extra.is_a?(Hash) ? extra.select { |key, _value| key.to_s.start_with?("bond_") } : {}
+    end
+
+    def bond_position_movement_in_database?
+      extra = entryable.extra_in_database
+      extra.is_a?(Hash) && extra["bond_lot_id"].present?
+    end
+
     def split_child_date_matches_parent
       return unless split_child? && date_changed?
       return unless parent_entry.present?
@@ -1143,6 +1181,40 @@ class Entry < ApplicationRecord
       return if destroyed_by_association || unsplitting
 
       throw :abort
+    end
+
+    def prevent_deletion_when_linked_bond_position_settled
+      # Only guard an individual entry deletion. When the entry is destroyed
+      # through a parent association (Account/Family cascade), let it through:
+      # has_one :bond_position, dependent: :destroy removes the position first,
+      # satisfying the on_delete: :restrict FK, so cascading account deletion works.
+      return if destroyed_by_association
+      return unless linked_to_settled_bond_position?
+
+      errors.add(:base, :settled_bond_position)
+      throw :abort
+    end
+
+    # True when deleting this entry would strand a settled bond position. Covers
+    # both the purchase entry (linked via the bond_position association) and the
+    # settlement entry (a plain Transaction tagged with bond_lot_settlement
+    # metadata, which has no association back to the position). A settlement
+    # entry whose position is gone no longer strands anything.
+    #
+    # Reads the position under its row lock, held until the deletion commits.
+    # Settlement takes the same lock, so it cannot close the position between
+    # this check and the delete.
+    def linked_to_settled_bond_position?
+      position_id = bond_position&.id || settlement_bond_position_id
+      return false if position_id.nil?
+
+      BondPosition.lock.where(id: position_id).pick(:closed_on).present?
+    end
+
+    def settlement_bond_position_id
+      return unless entryable.is_a?(Transaction) && entryable.extra.is_a?(Hash) && entryable.extra["bond_lot_settlement"]
+
+      entryable.extra["bond_lot_id"]
     end
 
     # Deliberately does not fall back to a generic label like "Unknown

@@ -3,6 +3,12 @@ en:
   transactions:
     bulk_deletions:
       create:
+        deleted:
+          one: 1 transaction deleted
+          other: "%{count} transactions deleted"
+        skipped:
+          one: 1 transaction was kept because it can't be deleted.
+          other: "%{count} transactions were kept because they can't be deleted."
         part_transferred:
           one: "1 split transaction was not deleted: a part of it is linked as a transfer. Remove that transfer first."
           other: "%{count} split transactions were not deleted: a part of each is linked as a transfer. Remove those transfers first."
@@ -79,6 +85,11 @@ en:
     show:
       category_set_on_hidden_outflow: "This is the incoming side of a transfer. Its category belongs to the outgoing side, on an account you cannot access, and can only be changed there."
       category_set_on_outflow: "This is the incoming side of a transfer. Its category belongs to the outgoing side and can only be changed there, so budgets count it once."
+      bond: Bond
+      bond_managed_description: Its date and amount follow the bond. Change or delete
+        the bond instead.
+      bond_managed_title: This entry belongs to a bond
+      view_bond: View bond
       keep_both: No, keep both
       loan_payment: Loan Payment
       mark_recurring: Mark as Recurring
@@ -363,6 +374,7 @@ en:
       success: Transaction converted to trade
       conversion_note: "Converted from transaction: %{original_name} (%{original_date})"
       errors:
+        bond_position_movement: Bond purchases and settlements change only through their bond
         not_investment_account: Only transactions in investment accounts can be converted to trades
         already_converted: This transaction has already been converted or excluded
         enter_ticker: Please enter a ticker symbol

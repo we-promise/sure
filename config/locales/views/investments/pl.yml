@@ -4,6 +4,8 @@ pl:
     edit:
       edit: Edytuj %{account}
     form:
+      auto_buy_new_bond_issues: Automatycznie kupuj nowe emisje obligacji
+      auto_buy_new_bond_issues_hint: Gdy obligacja indeksowana inflacją na tym koncie zapada, reinwestuj środki w kolejną emisję.
       none: Brak
       subtype_prompt: Wybierz typ inwestycji
     new:
@@ -53,6 +55,12 @@ pl:
       hsa:
         long: Konto oszczędnościowe na cele zdrowotne
         short: HSA
+      ike:
+        long: Indywidualne Konto Emerytalne (IKE)
+        short: IKE
+      ikze:
+        long: Indywidualne Konto Zabezpieczenia Emerytalnego (IKZE)
+        short: IKZE
       indian_equity:
         long: Akcje indyjskie
         short: Akcje indyjskie

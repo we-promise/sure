@@ -8,6 +8,49 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:investment)
   end
 
+  test "update saves the auto-buy bond setting" do
+    patch investment_path(@account), params: {
+      account: {
+        name: @account.name,
+        accountable_attributes: { id: @account.accountable_id, auto_buy_new_bond_issues: "1" }
+      }
+    }
+
+    assert @account.accountable.reload.auto_buy_new_bond_issues?
+  end
+
+  test "edit shows the auto-buy bond setting only for manual accounts holding inflation-linked bonds" do
+    toggle = "input[name='account[accountable_attributes][auto_buy_new_bond_issues]']"
+
+    get edit_investment_path(@account)
+    assert_select toggle, count: 0
+
+    @account.bond_positions.create!(
+      purchased_on: Date.current,
+      amount: 1000,
+      product_code: "us_tips_10y",
+      first_period_rate: 4.0,
+      inflation_margin: 1.0,
+      inflation_rate_assumption: 3.0,
+      units: 10,
+      nominal_per_unit: 100,
+      issue_date: Date.current
+    )
+    get edit_investment_path(@account)
+    assert_select toggle
+
+    Account.any_instance.stubs(:linked?).returns(true)
+    get edit_investment_path(@account)
+    assert_select toggle, count: 0
+  end
+
+  test "edit keeps the auto-buy bond setting visible while it is on" do
+    @account.accountable.update!(auto_buy_new_bond_issues: true)
+
+    get edit_investment_path(@account)
+    assert_select "input[name='account[accountable_attributes][auto_buy_new_bond_issues]']"
+  end
+
   test "the investment type select is labelled from the locale" do
     get new_investment_url
     assert_response :success

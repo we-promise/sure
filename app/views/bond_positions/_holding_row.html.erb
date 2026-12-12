@@ -1,0 +1,44 @@
+<%# locals: (bond_position:, account:) %>
+
+<% trend = bond_position.trend %>
+<% maturity = t(".matures", date: l(bond_position.maturity_date)) %>
+
+<%= turbo_frame_tag dom_id(bond_position) do %>
+  <div class="grid grid-cols-12 items-center text-primary text-sm font-medium p-4">
+    <div class="col-span-4 flex items-center gap-4">
+      <%= render DS::FilledIcon.new(icon: "landmark", size: "md", rounded: true) %>
+      <div class="space-y-0.5">
+        <%= link_to t("bond_positions.subtypes.#{BondPosition::LEGACY_SUBTYPE_ALIASES.fetch(bond_position.subtype, bond_position.subtype)}"),
+                    bond_position_path(bond_position),
+                    data: { turbo_frame: :drawer },
+                    class: "hover:underline" %>
+        <%= tag.p bond_position.isin.presence || bond_position.cusip.presence || maturity, class: "text-secondary text-xs uppercase" %>
+      </div>
+    </div>
+
+    <div class="col-span-2 flex justify-end items-center gap-2">
+      <%= render "shared/progress_circle", progress: bond_position.weight %>
+      <%= tag.p number_to_percentage(bond_position.weight, precision: 1) %>
+    </div>
+
+    <div class="col-span-2 text-right">
+      <%= tag.p format_money(trend.previous), class: "privacy-sensitive" %>
+      <%= tag.p t(".principal"), class: "font-normal text-secondary" %>
+    </div>
+
+    <div class="col-span-2 text-right">
+      <%= tag.p format_money(trend.current), class: "privacy-sensitive" %>
+      <%= tag.p maturity, class: "font-normal text-secondary" %>
+    </div>
+
+    <div class="col-span-2 text-right">
+      <% if trend.direction != "flat" %>
+        <%= tag.p format_money(trend.value), class: "privacy-sensitive", style: "color: #{trend.color};" %>
+        <%= tag.p "(#{trend.percent_formatted})", class: "privacy-sensitive", style: "color: #{trend.color};" %>
+      <% else %>
+        <%= tag.p "--", class: "text-secondary" %>
+        <%= tag.p t(".no_return"), class: "text-xs text-secondary" %>
+      <% end %>
+    </div>
+  </div>
+<% end %>

@@ -361,6 +361,7 @@ pl:
       transactions: Transakcje
       transfers: Przelewy
       valuations: Wyceny
+      bond_positions: Obligacje
     empty:
       message: Nie znaleziono importów.
     errors:

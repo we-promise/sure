@@ -613,6 +613,29 @@ class Family::DataExporter
         }.to_json
       end
 
+      # Export bond positions after transactions, with the ids of their purchase
+      # and settlement transactions and the bond keys of those transactions'
+      # extra, which the transaction rows leave out.
+      bond_transactions = Transaction.joins(entry: :account)
+        .where(accounts: { family_id: @family.id })
+        .where("transactions.extra ->> 'bond_lot_id' IS NOT NULL")
+        .index_by { |transaction| [ transaction.extra["bond_lot_id"], transaction.extra["bond_lot_settlement"] ? :settlement : :purchase ] }
+
+      BondPosition.joins(:account).where(accounts: { family_id: @family.id }).find_each do |position|
+        purchase = bond_transactions[[ position.id, :purchase ]]
+        settlement = bond_transactions[[ position.id, :settlement ]]
+
+        lines << {
+          type: "BondPosition",
+          data: position.as_json(except: %w[entry_id]).merge(
+            "purchase_transaction_id" => purchase&.id,
+            "purchase_extra" => bond_extra_for_export(purchase),
+            "settlement_transaction_id" => settlement&.id,
+            "settlement_extra" => bond_extra_for_export(settlement)
+          )
+        }.to_json
+      end
+
       # Export budgets
       @family.budgets.find_each do |budget|
         lines << {
@@ -647,6 +670,12 @@ class Family::DataExporter
 
     def ndjson_exportable_transactions
       @family.transactions.joins(:entry).where(entries: { parent_entry_id: nil })
+    end
+
+    def bond_extra_for_export(transaction)
+      return nil unless transaction
+
+      transaction.extra.select { |key, _value| key.start_with?("bond_") }
     end
 
     def serialize_split_lines_for_export(parent_entry)

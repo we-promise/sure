@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -348,6 +348,64 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_binance_items_on_family_id"
     t.index ["status"], name: "index_binance_items_on_status"
+  end
+
+  create_table "bond_positions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.boolean "auto_close_on_maturity", default: true, null: false
+    t.date "closed_on"
+    t.string "coupon_frequency"
+    t.integer "cpi_lag_months"
+    t.datetime "created_at", null: false
+    t.string "cusip"
+    t.decimal "early_redemption_fee", precision: 19, scale: 4
+    t.uuid "entry_id"
+    t.decimal "first_period_rate", precision: 10, scale: 3
+    t.decimal "inflation_margin", precision: 10, scale: 3
+    t.decimal "inflation_rate_assumption", precision: 10, scale: 3
+    t.decimal "interest_rate", precision: 10, scale: 3
+    t.string "isin"
+    t.date "issue_date"
+    t.date "maturity_date", null: false
+    t.decimal "nominal_per_unit", precision: 19, scale: 4
+    t.string "product_code"
+    t.date "purchased_on", null: false
+    t.string "rate_type"
+    t.boolean "requires_rate_review", default: false, null: false
+    t.decimal "settlement_amount", precision: 19, scale: 4
+    t.string "subtype", default: "other", null: false
+    t.decimal "tax_rate", precision: 6, scale: 3, null: false
+    t.string "tax_strategy", default: "standard", null: false
+    t.decimal "tax_withheld", precision: 19, scale: 4
+    t.integer "term_months", null: false
+    t.decimal "units", precision: 12, scale: 2
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "closed_on"], name: "index_bond_positions_on_account_id_and_closed_on"
+    t.index ["account_id", "purchased_on"], name: "index_bond_positions_on_account_id_and_purchased_on"
+    t.index ["account_id"], name: "index_bond_positions_on_account_id"
+    t.index ["auto_close_on_maturity", "maturity_date", "closed_on"], name: "index_bond_positions_on_settlement_eligibility"
+    t.index ["closed_on"], name: "index_bond_positions_on_closed_on"
+    t.index ["entry_id"], name: "index_bond_positions_on_entry_id", unique: true, where: "(entry_id IS NOT NULL)"
+    t.index ["issue_date"], name: "index_bond_positions_on_issue_date"
+    t.index ["product_code"], name: "index_bond_positions_on_product_code"
+    t.index ["requires_rate_review"], name: "index_bond_positions_on_requires_rate_review"
+    t.index ["subtype"], name: "index_bond_positions_on_subtype"
+    t.check_constraint "amount > 0::numeric", name: "check_bond_positions_positive_amount"
+    t.check_constraint "coupon_frequency IS NULL OR (coupon_frequency::text = ANY (ARRAY['monthly'::character varying, 'quarterly'::character varying, 'semi_annual'::character varying, 'annual'::character varying, 'at_maturity'::character varying]::text[]))", name: "check_bond_positions_coupon_frequency_valid"
+    t.check_constraint "early_redemption_fee IS NULL OR early_redemption_fee >= 0::numeric", name: "check_bond_positions_non_negative_early_redemption_fee"
+    t.check_constraint "maturity_date >= purchased_on", name: "check_bond_positions_maturity_after_purchase"
+    t.check_constraint "nominal_per_unit IS NULL OR nominal_per_unit > 0::numeric", name: "check_bond_positions_positive_nominal_per_unit"
+    t.check_constraint "rate_type IS NULL OR (rate_type::text = ANY (ARRAY['fixed'::character varying, 'variable'::character varying]::text[]))", name: "check_bond_positions_rate_type_valid"
+    t.check_constraint "settlement_amount IS NULL OR settlement_amount >= 0::numeric", name: "check_bond_positions_non_negative_settlement_amount"
+    t.check_constraint "subtype IS NOT NULL", name: "check_bond_positions_subtype_not_null"
+    t.check_constraint "subtype::text = 'inflation_linked'::text OR rate_type IS NOT NULL AND coupon_frequency IS NOT NULL", name: "check_bond_positions_non_inflation_rate_fields_present"
+    t.check_constraint "subtype::text = ANY (ARRAY['zero_coupon'::character varying, 'fixed_coupon'::character varying, 'inflation_linked'::character varying, 'savings'::character varying, 'other'::character varying]::text[])", name: "check_bond_positions_subtype_valid"
+    t.check_constraint "tax_rate >= 0::numeric AND tax_rate <= 100::numeric", name: "check_bond_positions_tax_rate_range"
+    t.check_constraint "tax_strategy::text = ANY (ARRAY['standard'::character varying, 'reduced'::character varying, 'exempt'::character varying]::text[])", name: "check_bond_positions_tax_strategy_valid"
+    t.check_constraint "tax_withheld IS NULL OR tax_withheld >= 0::numeric", name: "check_bond_positions_non_negative_tax_withheld"
+    t.check_constraint "term_months > 0", name: "check_bond_positions_positive_term"
+    t.check_constraint "units IS NULL OR units > 0::numeric", name: "check_bond_positions_positive_units"
   end
 
   create_table "brex_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1554,6 +1612,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   end
 
   create_table "investments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.boolean "auto_buy_new_bond_issues", default: false, null: false
     t.datetime "created_at", null: false
     t.jsonb "locked_attributes", default: {}
     t.string "subtype"
@@ -3317,6 +3376,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "balances", "accounts", on_delete: :cascade
   add_foreign_key "binance_accounts", "binance_items"
   add_foreign_key "binance_items", "families"
+  add_foreign_key "bond_positions", "accounts"
+  add_foreign_key "bond_positions", "entries", on_delete: :restrict
   add_foreign_key "brex_accounts", "brex_items"
   add_foreign_key "brex_items", "families"
   add_foreign_key "budget_categories", "budgets", on_delete: :cascade

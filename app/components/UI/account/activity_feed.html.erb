@@ -26,6 +26,14 @@
                   icon: "arrow-left-right",
                   href: new_trade_path(account_id: account.id),
                   data: { turbo_frame: :modal }) %>
+              <% if account.supports_bond_positions? %>
+                <% menu.with_item(
+                    variant: "link",
+                    text: t("accounts.show.activity.new_bond"),
+                    icon: "landmark",
+                    href: new_bond_position_path(account_id: account.id),
+                    data: { turbo_frame: :modal }) %>
+              <% end %>
             <% else %>
               <% menu.with_item(
                   variant: "link",

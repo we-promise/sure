@@ -22,6 +22,16 @@ pl:
         family_id: "%{moniker}"
         name: Nazwa
         subtype: Podtyp
+    errors:
+      models:
+        account:
+          attributes:
+            currency:
+              bond_positions_held: nie może zostać zmieniona, dopóki konto zawiera obligacje
+        account_provider:
+          attributes:
+            account:
+              holds_bond_positions: zawiera obligacje. Usuń je lub rozlicz przed połączeniem konta.
     models:
       account: Konto
       account/bond: Obligacje

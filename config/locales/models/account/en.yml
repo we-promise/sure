@@ -34,8 +34,14 @@ en:
         subtype: Loan type
     errors:
       models:
+        account_provider:
+          attributes:
+            account:
+              holds_bond_positions: holds bonds. Delete or settle them before linking the account.
         account:
           attributes:
+            currency:
+              bond_positions_held: can't change while the account holds bonds
             logo:
               invalid_content_type: must be a PNG, JPEG, GIF, WebP or ICO image
               too_large: must be smaller than %{max_size} MB

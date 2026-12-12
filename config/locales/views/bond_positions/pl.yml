@@ -1,0 +1,110 @@
+---
+pl:
+  bond_positions:
+    unsupported_account: Obligacje można dodawać tylko do ręcznych kont inwestycyjnych.
+    settled_error: Nie można zmienić rozliczonej obligacji.
+    products:
+      us_t_bill_4w: Bon skarbowy USA (4 tygodnie)
+      us_t_bill_52w: Bon skarbowy USA (52 tygodnie)
+      us_t_note_2y: Obligacja skarbowa USA T-Note (2 lata)
+      us_t_note_10y: Obligacja skarbowa USA T-Note (10 lat)
+      us_tips_10y: Obligacja USA TIPS (10 lat)
+      us_i_bond: Obligacja oszczędnościowa USA I Bond
+      es_letra_3m: Hiszpańska Letra del Tesoro (3 miesiące)
+      es_letra_6m: Hiszpańska Letra del Tesoro (6 miesięcy)
+      es_letra_12m: Hiszpańska Letra del Tesoro (12 miesięcy)
+      pl_eod: PL EOD (10 lat)
+      pl_rod: PL ROD (12 lat)
+    subtypes:
+      zero_coupon: Bon zerokuponowy
+      fixed_coupon: Obligacja o stałym kuponie
+      inflation_linked: Obligacja indeksowana inflacją
+      savings: Obligacja oszczędnościowa
+      other: Inna obligacja
+    new:
+      title: Dodaj obligację do %{account}
+    edit:
+      title: Edytuj obligację w %{account}
+    create:
+      success: Dodano obligację
+    update:
+      success: Zaktualizowano obligację
+    destroy:
+      success: Usunięto obligację
+    holding_row:
+      matures: Zapadalność %{date}
+      principal: Kapitał
+      no_return: Brak odsetek
+    show:
+      purchased: Zakupiono %{date}
+      overview: Przegląd
+      principal: Kapitał
+      current_value: Bieżąca wartość księgowa
+      settlement: Kwota rozliczenia
+      closed_on: Rozliczono
+      maturity: Data zapadalności
+      unknown: Nieznane
+      book_value_hint: Wartość narasta zgodnie z oprocentowaniem obligacji. Nie jest to cena rynkowa.
+      details: Szczegóły
+      history: Historia
+      no_history: Brak historii kapitalizacji.
+      history_period: "Okres %{period}: %{start} - %{end}"
+      history_balance: "Saldo %{opening} -> %{closing}"
+      history_interest: Odsetki %{interest}
+      history_capitalized: Skapitalizowano
+      history_partial: Okres częściowy
+      history_coupon: Naliczony kupon
+      history_inflation_first_period: Stała stopa pierwszego okresu
+      history_inflation_manual: "Użyta inflacja: %{inflation} + %{margin} marży (założenie ręczne)"
+      settings: Ustawienia
+      delete_title: Usuń obligację
+      delete_subtitle: Usuń tę obligację i jej wpis zakupu.
+      delete: Usuń
+      delete_confirm: Usunąć tę obligację?
+    form:
+      purchased_on: Data zakupu
+      issue_date: Data emisji
+      amount: Kwota kapitału
+      product_code: Produkt
+      product_code_blank: Własny / brak presetu
+      cusip: CUSIP
+      isin: ISIN
+      units: Jednostki
+      nominal_per_unit: Nominał na jednostkę
+      term_months: Okres (miesiące)
+      subtype: Typ obligacji
+      subtype_derived_hint: Typ obligacji wynika z wybranego produktu.
+      rate_type: Typ oprocentowania
+      coupon_frequency: Częstotliwość kuponu
+      interest_rate: Oprocentowanie (%)
+      interest_rate_placeholder: "4.25"
+      first_period_rate: Oprocentowanie pierwszego okresu (%)
+      inflation_margin: Marża inflacyjna (%)
+      inflation_rate_assumption: Założenie CPI (%)
+      cpi_lag_months: Opóźnienie CPI (miesiące)
+      early_redemption_fee: Opłata za wcześniejszy wykup
+      auto_close_on_maturity: Automatycznie zamknij w dniu zapadalności
+      auto_close_on_maturity_hint: Rozlicz tę obligację w dniu zapadalności i przenieś środki na gotówkę konta.
+      tax_sheltered_hint: To konto jest chronione podatkowo, więc przy zapadalności nie jest pobierany podatek.
+      tax_strategy: Obsługa podatku przy zapadalności
+      tax_rate: Stawka podatku (%)
+      tax_strategies:
+        standard: Podatek standardowy
+        reduced: Podatek obniżony
+        exempt: Zwolnione z podatku
+      rate_types:
+        fixed: Stałe
+        variable: Zmienne
+      coupon_frequencies:
+        monthly: Miesięcznie
+        quarterly: Kwartalnie
+        semi_annual: Półrocznie
+        annual: Rocznie
+        at_maturity: W terminie zapadalności
+      submit: Dodaj obligację
+      update: Zaktualizuj obligację
+    activity:
+      purchase_name: "Zakup obligacji: %{subtype}"
+      maturity_settlement_name: "Rozliczenie zapadalności obligacji: %{subtype}"
+      maturity_settlement_notes_with_tax: "Kwota zakupu: %{purchase_amount}\nŁączne odsetki: %{interest_amount}\nPotrącony podatek: %{tax_withheld_amount}"
+      maturity_settlement_notes_without_tax: "Kwota zakupu: %{purchase_amount}\nŁączne odsetki: %{interest_amount}\nPotrącony podatek: brak"

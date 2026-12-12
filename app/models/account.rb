@@ -14,6 +14,9 @@ class Account < ApplicationRecord
   validates :name, :balance, :currency, presence: true
   validates :exclude_from_reports, inclusion: { in: [ true, false ] }
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
+  # A bond position's amounts carry no currency of their own: they are in the
+  # account's currency, so changing it would relabel them without converting.
+  validate :currency_fixed_while_holding_bond_positions, on: :update, if: :will_save_change_to_currency?
 
   belongs_to :family
   belongs_to :owner, class_name: "User", optional: true
@@ -29,6 +32,7 @@ class Account < ApplicationRecord
   has_many :holdings, dependent: :destroy
   has_many :holding_lots
   has_many :holding_lot_disposals
+  has_many :bond_positions, dependent: :destroy
   has_many :balances, dependent: :destroy
   has_many :recurring_transactions, dependent: :destroy
   has_many :goal_accounts, dependent: :destroy
@@ -928,6 +932,23 @@ class Account < ApplicationRecord
     false
   end
 
+  # Bond positions are tracked on manual investment accounts only. A linked
+  # brokerage reports the bonds it holds as securities, so a manual position
+  # there would be counted twice.
+  def supports_bond_positions?
+    investment? && !linked?
+  end
+
+  # Auto-buy rolls a matured inflation-linked position into a new issue, so the
+  # setting is only offered where one is held, or while it is on so it can be
+  # turned off.
+  def offers_bond_auto_buy?
+    return true if accountable.try(:auto_buy_new_bond_issues?)
+    return false unless supports_bond_positions?
+
+    bond_positions.open.where(subtype: BondPosition::INFLATION_LINKED_SUBTYPES).exists?
+  end
+
   def traded_standard_securities
     Security.where(id: holdings.select(:security_id))
             .standard
@@ -1057,8 +1078,9 @@ class Account < ApplicationRecord
 
     # Converts a scheduled entry's amount into this account's currency, signed
     # the same way flows_for_date treats it (see Balance::BaseCalculator).
-    # Returns nil when the entry should not contribute -- a Buy/Sell trade
-    # (moves value between cash and holdings, not into/out of the account) or
+    # Returns nil when the entry should not contribute -- a Buy/Sell trade or a
+    # bond purchase or settlement (moves value between cash and holdings, not
+    # into/out of the account) or
     # an unconvertible currency pair. Dropping the latter instead of using the
     # raw, unconverted amount matches Balance::SyncCache#converted_entries,
     # which drops the same entry outright once it materializes (see #1143) --
@@ -1066,6 +1088,7 @@ class Account < ApplicationRecord
     # supposed to preview.
     def convert_scheduled_entry_amount(entry)
       return nil if entry.entryable_type == "Trade" && entry.entryable.qty.nonzero?
+      return nil if entry.entryable_type == "Transaction" && entry.entryable.bond_position_movement?
 
       custom_rate = entry.entryable.exchange_rate if entry.entryable.respond_to?(:exchange_rate)
       converted = begin
@@ -1127,6 +1150,14 @@ class Account < ApplicationRecord
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")
+    end
+
+    # Takes the account's row lock first, held until the save commits, so a
+    # bond purchase (BondPosition#save_with_purchase_entry!) cannot commit
+    # between this check and the currency change.
+    def currency_fixed_while_holding_bond_positions
+      self.class.where(id: id).lock.pick(:id)
+      errors.add(:currency, :bond_positions_held) if bond_positions.exists?
     end
 
     def cost_tag_in_family

@@ -714,6 +714,77 @@ class Balance::ForwardCalculatorTest < ActiveSupport::TestCase
     )
   end
 
+  test "investment account values an open bond position as holdings accruing through today" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 10.days.ago.to_date, balance: 5000 } ]
+    )
+    position = account.bond_positions.create!(
+      purchased_on: 5.days.ago.to_date,
+      amount: 1000,
+      subtype: "other",
+      term_months: 12,
+      interest_rate: 10,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    position.create_purchase_entry!
+
+    calculated = Balance::ForwardCalculator.new(account).calculate.index_by(&:date)
+
+    # The purchase moves cash into the bond without changing the account value
+    purchase_day = calculated.fetch(5.days.ago.to_date)
+    assert_equal 4000, purchase_day.cash_balance
+    assert_equal 5000, purchase_day.balance
+    assert_equal 1000, purchase_day.cash_outflows
+    assert_equal 1000, purchase_day.non_cash_inflows
+    assert_equal 0, purchase_day.net_market_flows
+
+    # With no later entries the series still runs to today, carrying accrued interest
+    accrued = position.estimated_current_value(on: Date.current)
+    assert_operator accrued, :>, 1000
+
+    today = calculated.fetch(Date.current)
+    assert_equal 4000, today.cash_balance
+    assert_equal 4000 + accrued, today.balance
+    assert_equal accrued - position.estimated_current_value(on: 1.day.ago.to_date), today.net_market_flows
+  end
+
+  test "investment account moves a settled bond position's value back to cash" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 60.days.ago.to_date, balance: 5000 } ]
+    )
+    position = account.bond_positions.create!(
+      purchased_on: 40.days.ago.to_date,
+      amount: 1000,
+      subtype: "other",
+      term_months: 1,
+      interest_rate: 10,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+    # Already matured, so attaching the purchase entry settles it
+    position.create_purchase_entry!
+    position.reload
+
+    assert position.closed_on.present?
+    net = position.settlement_amount
+
+    calculated = Balance::ForwardCalculator.new(account).calculate.index_by(&:date)
+
+    day_before = calculated.fetch(position.closed_on - 1)
+    assert_equal 4000 + position.estimated_current_value(on: position.closed_on - 1), day_before.balance
+
+    settlement_day = calculated.fetch(position.closed_on)
+    assert_equal 4000 + net, settlement_day.cash_balance
+    assert_equal 4000 + net, settlement_day.balance
+    assert_equal net, settlement_day.cash_inflows
+    assert_equal net, settlement_day.non_cash_outflows
+
+    assert_equal 4000 + net, calculated.fetch(calculated.keys.max).balance
+  end
+
   test "investment account can have valuations that override balance" do
     account = create_account_with_ledger(
       account: { type: Investment, currency: "USD" },

@@ -439,9 +439,21 @@ class Import < ApplicationRecord
   def revert
     Import.transaction do
       accounts.destroy_all
+      # A restored bond goes with its purchase entry. Removing it first lets
+      # its settlement entry go too, which is kept while the bond exists. A
+      # session can restore the settlement in another chunk, so it is found by
+      # its bond rather than by this import.
+      bond_position_ids = BondPosition.where(entry_id: entries.select(:id)).pluck(:id)
+      BondPosition.where(id: bond_position_ids).destroy_all
+      bond_settlement_entries(bond_position_ids).destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.
-      entries.where(parent_entry_id: nil).destroy_all
+      # A settlement whose bond came from another import is kept by its
+      # before_destroy guard; fail the revert rather than report it done.
+      kept = entries.where(parent_entry_id: nil).destroy_all.reject(&:destroyed?)
+      if kept.any?
+        raise ActiveRecord::RecordNotDestroyed.new(kept.first.errors.full_messages.to_sentence, kept.first)
+      end
       revert_derived_state!
     end
 
@@ -717,6 +729,16 @@ class Import < ApplicationRecord
   end
 
   private
+    def bond_settlement_entries(bond_position_ids)
+      return Entry.none if bond_position_ids.empty?
+
+      Entry.joins(:account).where(accounts: { family_id: family_id }, parent_entry_id: nil)
+        .where(entryable_type: "Transaction", entryable_id: Transaction
+          .where("transactions.extra ->> 'bond_lot_settlement' = 'true'")
+          .where("transactions.extra ->> 'bond_lot_id' IN (?)", bond_position_ids.map(&:to_s))
+          .select(:id))
+    end
+
     # Only give the claim back if this attempt still owns it. A reread or a
     # later publish that took over in the meantime keeps its own claim.
     def release_publish_claim!(previous_status, token)

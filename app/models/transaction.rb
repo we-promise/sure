@@ -487,6 +487,17 @@ class Transaction < ApplicationRecord
     TRANSFER_KINDS.include?(kind)
   end
 
+  # A bond position's purchase or settlement: it moves value between the
+  # account's cash and the bond, so it has no category. The position id sits
+  # under the legacy `bond_lot_id` key (see BondPosition#purchase_entry_extra).
+  def bond_position_movement?
+    extra.is_a?(Hash) && extra["bond_lot_id"].present?
+  end
+
+  def bond_position
+    BondPosition.find_by(id: extra["bond_lot_id"]) if bond_position_movement?
+  end
+
   # Whether the user can assign a category (and merchant/tags) to this
   # transaction. Regular transactions always qualify. For transfers:
   #   - No Transfer record yet (e.g. an unmatched provider-imported leg):
@@ -502,6 +513,7 @@ class Transaction < ApplicationRecord
   #     #category_set_on_transfer_outflow?), since a category picked there
   #     would look saved but never reach a budget.
   def category_editable?
+    return false if bond_position_movement?
     return false if category_set_on_transfer_outflow?
     return true unless transfer?
     return true unless transfer

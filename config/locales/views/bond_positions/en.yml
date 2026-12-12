@@ -1,0 +1,110 @@
+---
+en:
+  bond_positions:
+    unsupported_account: Bonds can only be added to manual investment accounts.
+    settled_error: A settled bond can't be changed.
+    products:
+      us_t_bill_4w: US T-Bill (4 weeks)
+      us_t_bill_52w: US T-Bill (52 weeks)
+      us_t_note_2y: US T-Note (2 years)
+      us_t_note_10y: US T-Note (10 years)
+      us_tips_10y: US TIPS (10 years)
+      us_i_bond: US I Bond
+      es_letra_3m: ES Letra del Tesoro (3 months)
+      es_letra_6m: ES Letra del Tesoro (6 months)
+      es_letra_12m: ES Letra del Tesoro (12 months)
+      pl_eod: PL EOD (10 years)
+      pl_rod: PL ROD (12 years)
+    subtypes:
+      zero_coupon: Zero-Coupon Bill
+      fixed_coupon: Fixed Coupon Bond
+      inflation_linked: Inflation-Linked Bond
+      savings: Savings Bond
+      other: Other Bond
+    new:
+      title: Add bond to %{account}
+    edit:
+      title: Edit bond in %{account}
+    create:
+      success: Bond added
+    update:
+      success: Bond updated
+    destroy:
+      success: Bond removed
+    holding_row:
+      matures: Matures %{date}
+      principal: Principal
+      no_return: No interest yet
+    show:
+      purchased: Purchased %{date}
+      overview: Overview
+      principal: Principal
+      current_value: Current book value
+      settlement: Settlement amount
+      closed_on: Settled on
+      maturity: Maturity date
+      unknown: Unknown
+      book_value_hint: Value accrues from the bond's rate. It is not a market price.
+      details: Details
+      history: History
+      no_history: No capitalization history yet.
+      history_period: "Period %{period}: %{start} - %{end}"
+      history_balance: "Balance %{opening} -> %{closing}"
+      history_interest: Interest %{interest}
+      history_capitalized: Capitalized
+      history_partial: Partial period
+      history_coupon: Coupon accrued
+      history_inflation_first_period: First-period fixed rate
+      history_inflation_manual: "Inflation used: %{inflation} + %{margin} margin (manual assumption)"
+      settings: Settings
+      delete_title: Delete bond
+      delete_subtitle: Remove this bond and its purchase entry.
+      delete: Delete
+      delete_confirm: Remove this bond?
+    form:
+      purchased_on: Purchase date
+      issue_date: Issue date
+      amount: Principal amount
+      product_code: Product
+      product_code_blank: Custom / no preset
+      cusip: CUSIP
+      isin: ISIN
+      units: Units
+      nominal_per_unit: Nominal per unit
+      term_months: Term (months)
+      subtype: Bond type
+      subtype_derived_hint: Bond type is set by the selected product.
+      rate_type: Rate type
+      coupon_frequency: Coupon frequency
+      interest_rate: Interest rate (%)
+      interest_rate_placeholder: "4.25"
+      first_period_rate: First-period rate (%)
+      inflation_margin: Inflation margin (%)
+      inflation_rate_assumption: CPI assumption (%)
+      cpi_lag_months: CPI lag (months)
+      early_redemption_fee: Early redemption fee
+      auto_close_on_maturity: Auto-close on maturity
+      auto_close_on_maturity_hint: Settle this bond at maturity and move the proceeds to account cash.
+      tax_sheltered_hint: This account is tax-sheltered, so no tax is withheld at maturity.
+      tax_strategy: Tax handling at maturity
+      tax_rate: Tax rate (%)
+      tax_strategies:
+        standard: Standard tax
+        reduced: Reduced tax
+        exempt: Tax exempt
+      rate_types:
+        fixed: Fixed
+        variable: Variable
+      coupon_frequencies:
+        monthly: Monthly
+        quarterly: Quarterly
+        semi_annual: Semi-annual
+        annual: Annual
+        at_maturity: At maturity
+      submit: Add bond
+      update: Update bond
+    activity:
+      purchase_name: "Bond purchase: %{subtype}"
+      maturity_settlement_name: "Bond maturity settlement: %{subtype}"
+      maturity_settlement_notes_with_tax: "Purchase amount: %{purchase_amount}\nTotal interest: %{interest_amount}\nTax withheld: %{tax_withheld_amount}"
+      maturity_settlement_notes_without_tax: "Purchase amount: %{purchase_amount}\nTotal interest: %{interest_amount}\nTax withheld: none"

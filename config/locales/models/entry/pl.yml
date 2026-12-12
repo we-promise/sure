@@ -6,5 +6,9 @@ pl:
         entry:
           attributes:
             base:
+              bond_position_managed: Ten wpis należy do obligacji. Aby zmienić jego datę lub
+                kwotę, edytuj obligację.
               invalid_sell_quantity: nie można sprzedać %{sell_qty} udziałów %{ticker},
                 ponieważ posiadasz tylko %{current_qty} udziałów
+              settled_bond_position: Ten wpis należy do rozliczonej pozycji obligacji i nie
+                może zostać usunięty.

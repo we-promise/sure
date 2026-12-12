@@ -55,6 +55,8 @@ class Investment < ApplicationRecord
     "pea" => { short: "PEA", long: "Plan d'Épargne en Actions", region: "eu", tax_treatment: :tax_advantaged },
     "pillar_3a" => { short: "Pillar 3a", long: "Private Pension (Pillar 3a)", region: "eu", tax_treatment: :tax_deferred },
     "riester" => { short: "Riester", long: "Riester-Rente", region: "eu", tax_treatment: :tax_deferred },
+    "ike" => { short: "IKE", long: "Individual Retirement Account (IKE)", region: "eu", tax_treatment: :tax_exempt },
+    "ikze" => { short: "IKZE", long: "Individual Retirement Security Account (IKZE)", region: "eu", tax_treatment: :tax_deferred },
 
     # === India ===
     # Pensions & insurance

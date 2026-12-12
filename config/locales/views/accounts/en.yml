@@ -166,6 +166,7 @@ en:
         new: New
         new_activity: New activity
         new_balance: New balance
+        new_bond: New bond
         new_trade: New trade
         new_transaction: New transaction
         new_transfer: New transfer
@@ -281,6 +282,7 @@ en:
       error: "Failed to unlink account: %{error}"
       generic_error: "An unexpected error occurred. Please try again."
     select_provider:
+      holds_bond_positions: "This account holds bonds. Delete or settle them before linking it to a provider."
       title: Select a provider to link
       description: "Choose which provider you want to use to link %{account_name}"
       already_linked: "Account is already linked to a provider"

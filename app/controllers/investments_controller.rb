@@ -1,7 +1,7 @@
 class InvestmentsController < ApplicationController
   include AccountableResource
 
-  permitted_accountable_attributes :id, :subtype
+  permitted_accountable_attributes :id, :subtype, :auto_buy_new_bond_issues
 
   def update
     super

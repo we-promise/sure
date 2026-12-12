@@ -4,6 +4,8 @@ en:
     edit:
       edit: Edit %{account}
     form:
+      auto_buy_new_bond_issues: Auto-buy new bond issues
+      auto_buy_new_bond_issues_hint: When an inflation-linked bond in this account matures, reinvest the proceeds in the next issue.
       none: None
       subtype_prompt: Select investment type
     new:
@@ -103,6 +105,12 @@ en:
       riester:
         short: Riester
         long: Riester-Rente
+      ike:
+        short: IKE
+        long: Individual Retirement Account (IKE)
+      ikze:
+        short: IKZE
+        long: Individual Retirement Security Account (IKZE)
       # India
       nps:
         short: NPS

@@ -2386,6 +2386,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account is already linked to a provider", flash[:alert]
   end
 
+  test "select_provider refuses an account holding bonds" do
+    investment = accounts(:investment)
+    investment.bond_positions.create!(
+      purchased_on: Date.current - 10.days,
+      amount: 1000,
+      term_months: 12,
+      interest_rate: 4.0,
+      subtype: "other",
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity"
+    )
+
+    get select_provider_account_url(investment)
+
+    assert_redirected_to account_url(investment)
+    assert_equal I18n.t("accounts.select_provider.holds_bond_positions"), flash[:alert]
+  end
+
   test "unlink preserves SnaptradeAccount record" do
     snaptrade_account = snaptrade_accounts(:fidelity_401k)
     investment = accounts(:investment)

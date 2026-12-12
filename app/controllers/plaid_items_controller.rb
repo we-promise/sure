@@ -137,6 +137,8 @@ class PlaidItemsController < ApplicationController
     )
 
     redirect_to accounts_path, notice: t(".success")
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to account_path(@account), alert: e.record.errors.full_messages.to_sentence
   end
 
   private
