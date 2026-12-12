@@ -213,7 +213,64 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     end
   end
 
+  test "reports rollover and the carried amount on a line that rolls over" do
+    category = @family.categories.create!(name: "Gifts", color: "#123456")
+    prior = initialized_budget(Date.current.beginning_of_month << 1)
+    prior.budget_categories.find_by!(category: category).update!(budgeted_spending: 200, rollover_enabled: true)
+    current = initialized_budget(Date.current.beginning_of_month)
+    current.budget_categories.find_by!(category: category).update!(budgeted_spending: 100, rollover_enabled: true)
+
+    gifts = current_month_line("Gifts")
+
+    assert_equal true, gifts[:rollover_enabled]
+    assert_equal "$200.00", gifts[:rolled_over_amount]
+    assert_equal "$100.00", gifts[:budgeted]
+    assert_equal "$300.00", gifts[:available]
+  end
+
+  test "leaves the rollover keys off lines that do not roll over or have nothing carried in" do
+    category = @family.categories.create!(name: "Gifts", color: "#123456")
+    current = initialized_budget(Date.current.beginning_of_month)
+    current.budget_categories.find_by!(category: category).update!(budgeted_spending: 100, rollover_enabled: true)
+
+    gifts = current_month_line("Gifts")
+    assert_equal true, gifts[:rollover_enabled]
+    assert_not gifts.key?(:rolled_over_amount), "nothing was carried into the first month"
+
+    food = current_month_line("Food & Drink")
+    assert_not food.key?(:rollover_enabled)
+    assert_not food.key?(:rolled_over_amount)
+  end
+
+  test "a subcategory with its own budget reports its carry, and its parent line includes it" do
+    parent = @family.categories.create!(name: "Home", color: "#123456")
+    child = @family.categories.create!(name: "Repairs", parent: parent)
+    prior = initialized_budget(Date.current.beginning_of_month << 1)
+    prior.budget_categories.find_by!(category: parent).update!(budgeted_spending: 80)
+    prior.budget_categories.find_by!(category: child).update!(budgeted_spending: 80, rollover_enabled: true)
+    current = initialized_budget(Date.current.beginning_of_month)
+    current.budget_categories.find_by!(category: parent).update!(budgeted_spending: 100)
+    current.budget_categories.find_by!(category: child).update!(budgeted_spending: 100, rollover_enabled: true)
+
+    home = current_month_line("Home")
+    repairs = home[:subcategories].find { |line| line[:name] == "Repairs" }
+
+    assert_equal true, repairs[:rollover_enabled]
+    assert_equal "$80.00", repairs[:rolled_over_amount]
+    assert_not home.key?(:rollover_enabled)
+    assert_equal "$80.00", home[:rolled_over_amount]
+  end
+
   private
+    # Only months with a total budget take part in rollover.
+    def initialized_budget(start_date)
+      Budget.find_or_bootstrap(@family, start_date: start_date).tap { |budget| budget.update!(budgeted_spending: 1000) }
+    end
+
+    def current_month_line(name)
+      @function.call({})[:months].first[:categories].find { |line| line[:name] == name }
+    end
+
     def food_status(spent:, bills_paid:)
       budget = Budget.find_or_bootstrap(@family, start_date: Date.current.beginning_of_month, user: @user)
       budget.budget_categories.find { |bc| bc.category == categories(:food_and_drink) }.update!(budgeted_spending: 100)

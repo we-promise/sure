@@ -523,6 +523,121 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
     assert_not OnchainWalletAccount::Processor.new(unlinked).revalue
   end
 
+  test "values an asset the price provider does not list at the indexer's price" do
+    store_indexer_price("1798.03")
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    price = security.prices.find_by(date: Date.current)
+    assert price.provisional?, "the indexer price must stay replaceable by the provider"
+    assert price.carried_forward?, "a provisional price is never a real quote"
+    assert_equal BigDecimal("1798.03"), price.price
+    assert_equal BigDecimal("3596.06"), @account.reload.balance
+  end
+
+  test "never uses the indexer's price for an asset the provider quotes" do
+    price_asset_at(Date.current - 1, 100)
+    store_indexer_price("999")
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_nil security.prices.find_by(date: Date.current)
+    assert_equal 200, @account.reload.balance
+  end
+
+  test "carried-forward and provisional prices do not count as provider quotes" do
+    Security::Price.create!(security: security, date: Date.current - 2, price: 5, currency: "USD", carried_forward: true)
+    # Written before indexer prices were marked carried forward.
+    Security::Price.create!(security: security, date: Date.current - 1, price: 6, currency: "USD", provisional: true)
+    store_indexer_price("7")
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_equal BigDecimal("7"), security.prices.find_by(date: Date.current).price
+    assert_equal 14, @account.reload.balance
+  end
+
+  test "an indexer price too large to store leaves the asset unpriced" do
+    store_indexer_price("1000000000000000")
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_nil security.prices.find_by(date: Date.current)
+    assert_equal 0, @account.reload.balance
+  end
+
+  test "an indexer price read on an earlier day is not dated today" do
+    store_indexer_price("10", on: Date.current - 1)
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_nil security.prices.find_by(date: Date.current)
+    assert_equal 0, @account.reload.balance
+  end
+
+  test "revalue picks up a new indexer price on an idle asset" do
+    store_indexer_price("10")
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+    assert_equal 20, @account.reload.balance
+
+    store_indexer_price("11")
+    assert OnchainWalletAccount::Processor.new(@onchain_account).revalue
+
+    assert_equal 22, @account.reload.balance
+    refute OnchainWalletAccount::Processor.new(@onchain_account).revalue, "an unchanged price is not rewritten"
+  end
+
+  test "an old provider quote rules the indexer's price out" do
+    price_asset_at(Date.current - 40, 100)
+    store_indexer_price("999")
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_nil security.prices.find_by(date: Date.current)
+    assert_equal 200, @account.reload.balance
+  end
+
+  test "the indexer's price never replaces a real quote written in the meantime" do
+    price_asset_at(Date.current, 100)
+    store_indexer_price("999")
+    processor = OnchainWalletAccount::Processor.new(@onchain_account)
+    # The quote lands after the check, as from another family's sync.
+    processor.stubs(:provider_quotes?).returns(false)
+
+    processor.process
+
+    price = security.prices.find_by!(date: Date.current)
+    assert_equal 100, price.price
+    assert_not price.provisional?
+    assert_not price.carried_forward?
+    assert_equal 200, @account.reload.balance
+  end
+
+  test "a transfer is not priced at the indexer's price" do
+    store_indexer_price("10")
+    store_movements(fake_movement(external_id: "tx1", amount: "1", timestamp: Date.current))
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    entry = onchain_entry("tx1")
+    assert_equal "Transaction", entry.entryable_type
+    assert entry.excluded
+    assert_equal 0, OnchainWalletAccount::Processor.new(@onchain_account).repair_display_only_movements
+    assert_equal "Transaction", onchain_entry("tx1").entryable_type
+    assert_equal 20, @account.reload.balance, "the holding is still valued at it"
+  end
+
+  test "a carried-forward price does not turn a transfer into a trade" do
+    date = 3.days.ago.to_date
+    price_asset_at(date - 1, 50)
+    Security::Price.create!(security: security, date: date, price: 50, currency: "USD", carried_forward: true)
+    store_movements(fake_movement(external_id: "tx1", amount: "1", timestamp: date))
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_equal "Transaction", onchain_entry("tx1").entryable_type
+  end
+
   private
     def onchain_entry(movement_id)
       @account.entries.find_by!(external_id: "onchain_#{@onchain_account.id}_#{movement_id}")
@@ -534,6 +649,13 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
 
     def price_asset_at(date, price)
       Security::Price.create!(security: security, date: date, price: price, currency: "USD")
+    end
+
+    def store_indexer_price(price, on: Date.current)
+      @onchain_account.update!(raw_payload: {
+        OnchainWalletItem::Importer::INDEXER_PRICE_KEY => price,
+        OnchainWalletItem::Importer::INDEXER_PRICE_DATE_KEY => on.iso8601
+      })
     end
 
     def store_movements(*movements)
