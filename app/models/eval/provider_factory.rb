@@ -36,7 +36,7 @@ class Eval::ProviderFactory
 
     # The run's OpenAI-compatible endpoint: its own token and URL, else the install's (Ai::Config,
     # from the deprecated ENV or Settings). Categorization and merchant detection run through the
-    # generations; chat through Provider::Openai.
+    # generations.
     def build_openai
       installed = Ai::Config.current.endpoints.find { _1.protocol == :compatible && _1.name.start_with?("openai") }
       # The configured URL even when the install has no token to build its endpoint with: a run
@@ -49,7 +49,7 @@ class Eval::ProviderFactory
       raise Error, "OpenAI access token not configured" unless access_token.present?
 
       # A regional OpenAI host (us.api.openai.com) is native OpenAI, not a custom server (#4836).
-      custom = Provider::Openai.custom_endpoint?(uri_base)
+      custom = Ai::LegacyEnvConfig::Openai.custom_endpoint?(uri_base)
       # OPENAI_EXTRA_HEADERS belong to the configured server (OpenAI's when none is); a server of
       # the run's own never gets them. An installed endpoint carries its own static ones.
       gateway = same_server?(uri_base, configured_url)
@@ -62,10 +62,10 @@ class Eval::ProviderFactory
           Ai::Config::Endpoint.new(
             name: custom ? "openai_compatible" : "openai", protocol: :compatible, preset: (:openai unless custom),
             base_url: uri_base, api_key: access_token, extra_headers: gateway_headers,
-            responses_api: Provider::Openai.new(access_token, uri_base:, model:).supports_responses_endpoint?,   # OPENAI_SUPPORTS_RESPONSES_ENDPOINT, as production
+            responses_api: Ai::LegacyEnvConfig::Openai.supports_responses_endpoint?(uri_base),   # OPENAI_SUPPORTS_RESPONSES_ENDPOINT, as production
             # With no installed endpoint, the operator's OPENAI_REQUEST_TIMEOUT and JSON mode, as production.
             location: Ai::Config::Endpoint.location_for(uri_base),
-            timeout_seconds: installed&.timeout_seconds || Provider::Openai.request_timeout,
+            timeout_seconds: installed&.timeout_seconds || Ai::LegacyEnvConfig::Openai.request_timeout,
             json_mode: installed&.json_mode || Ai::LegacyEnvConfig.openai_json_mode
           )
         end

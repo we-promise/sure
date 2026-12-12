@@ -20,54 +20,6 @@ tr:
           ziyaret edin ve ücretsiz API anahtarınızı alın.
         step_2: API anahtarını kopyalayıp aşağıya yapıştırın.
         title: Alpha Vantage
-      anthropic_settings:
-        access_token_label: API Anahtarı
-        access_token_placeholder: Anthropic API anahtarınızı girin
-        base_url_label: Temel URL (İsteğe Bağlı)
-        base_url_placeholder: https://api.anthropic.com (varsayılan)
-        description: Anthropic API anahtarınızı girin. İsteğe bağlı olarak Temel URL'yi
-          AWS Bedrock veya GCP Vertex'e yönlendirebilirsiniz.
-        env_configured_message: Ortam değişkenleri aracılığıyla başarıyla yapılandırıldı.
-        model_help: Sohbet ve PDF işleme için kullanılır. Toplu işlemler (kategorilendirme,
-          satıcı tespiti) maliyet nedeniyle varsayılan olarak Haiku kullanır.
-        model_label: Varsayılan Model (İsteğe Bağlı)
-        model_placeholder: claude-sonnet-4-6 (varsayılan)
-        title: Anthropic (Claude)
-      assistant_settings:
-        agent_id_help: Sağlayıcı birden fazla ajan barındırdığında belirli bir ajana
-          yönlendirir. Varsayılan için boş bırakın.
-        agent_id_label: Ajan Kimliği (İsteğe Bağlı)
-        agent_id_placeholder: main (varsayılan)
-        confirm_disconnect:
-          body: Bu, kaydedilmiş URL'yi, token'ı ve ajan kimliğini kaldıracak ve yerleşik
-            asistana geçecektir. Daha sonra yeni kimlik bilgileri girerek yeniden
-            bağlanabilirsiniz.
-          title: Harici asistan bağlantısı kesilsin mi?
-        description: Sohbet asistanının nasıl yanıt vereceğini seçin. Yerleşik, yapılandırdığınız
-          LLM sağlayıcısını doğrudan kullanır. Harici, MCP aracılığıyla Sure'un finansal
-          araçlarını çağırabilen uzak bir yapay zeka ajanına devreder.
-        disconnect_button: Bağlantıyı kes
-        disconnect_description: Harici asistan bağlantısını kaldırın ve yerleşik asistana
-          geri dönün.
-        disconnect_title: Harici bağlantı
-        env_configured_external: Ortam değişkenleri aracılığıyla başarıyla yapılandırıldı.
-        external_configured: Yapılandırıldı
-        external_not_configured: Yapılandırılmamış. Aşağıya URL ve token girin veya
-          EXTERNAL_ASSISTANT_URL ve EXTERNAL_ASSISTANT_TOKEN ortam değişkenlerini
-          ayarlayın.
-        external_status: Harici asistan uç noktası
-        title: Yapay Zeka Asistanı
-        token_help: Harici ajanınız tarafından sağlanan kimlik doğrulama token'ı.
-          Bu, her istekle birlikte Bearer token olarak gönderilir.
-        token_label: API Token'ı
-        token_placeholder: Ajan sağlayıcınızdan aldığınız token'ı girin
-        type_builtin: Yerleşik (doğrudan LLM)
-        type_external: Harici (uzak ajan)
-        type_label: Asistan türü
-        url_help: Ajanınızın API uç noktasının tam URL'si. Ajan sağlayıcınız bunu
-          size verecektir.
-        url_label: Uç Nokta URL'si
-        url_placeholder: https://your-agent-host/v1/chat
       brand_fetch_settings:
         description: Brandfetch tarafından sağlanan İstemci Kimliğini girin
         env_configured_message: Brandfetch İstemci Kimliğinizi BRAND_FETCH_CLIENT_ID
@@ -90,8 +42,6 @@ tr:
       clear_cache:
         cache_cleared: Veri önbelleği temizlendi. Bu işlemin tamamlanması birkaç dakika
           sürebilir.
-      disconnect_external_assistant:
-        external_assistant_disconnected: Harici asistan bağlantısı kesildi
       ensure_admin:
         not_authorized: Bu işlemi gerçekleştirmek için yetkiniz yok
       ensure_super_admin_for_onboarding:
@@ -132,68 +82,7 @@ tr:
           invite_only: Davet ile
           open: Açık
         title: Kayıt
-      llm_provider_selector:
-        data_retention: API girdileri varsayılan olarak modelleri eğitmek için kullanılmaz;
-          sağlayıcıların barındırılan API'leri, güven ve güvenlik amacıyla verileri
-          ~30 gün boyunca saklar. Özel veya kendi barındırdığınız uç noktalar kendi
-          politikanızı izler.
-        data_retention_heading: Veri işleme
-        description: Yapay zeka sohbetini hangi LLM'nin güçlendireceğini seçin. Toplu
-          işlemler (işlem kategorilendirme, satıcı tespiti ve PDF işleme) şu anda
-          her zaman OpenAI kullanır.
-        env_configured_message: LLM_PROVIDER ortam değişkeni aracılığıyla başarıyla
-          yapılandırıldı.
-        max_items_per_call_help: "Otomatik kategorilendirme / satıcı tespiti toplu işlemleri için üst sınır. Varsayılan: 25. OpenAI uyumlu sağlayıcılarda daha büyük toplu işlemler bağlam penceresine sığacak şekilde otomatik olarak bölünür."
-        max_items_per_call_label: Toplu İşlem Başına Maksimum Öğe (İsteğe Bağlı)
-        not_configured_hint: Etkinleştirmek için aşağıya bir %{provider} API anahtarı
-          ekleyin.
-        provider_anthropic: Anthropic (Claude)
-        provider_help: Sağlayıcı değiştirmek bir sonraki sohbette etkili olur. Aktif
-          sağlayıcının kimlik bilgilerini aşağıda yapılandırın.
-        provider_label: Aktif LLM sağlayıcısı
-        provider_openai: OpenAI
-        title: Yapay Zeka Sağlayıcısı
       not_authorized: Bu işlemi gerçekleştirmek için yetkiniz yok
-      openai_settings:
-        access_token_label: Erişim Token'ı
-        access_token_placeholder: Erişim token'ınızı buraya girin
-        budget_description: OpenAI uyumlu çağrılar için geçerlidir (sohbet, otomatik
-          kategorilendirme, satıcı tespiti ve PDF işleme). Varsayılanlar, küçük bağlamlı
-          yerel modeller için muhafazakârdır. Daha büyük bağlam pencerelerine sahip
-          bulut modelleri için yükseltin.
-        budget_heading: Token Bütçesi
-        context_window_help: 'Modelin kabul edeceği toplam token sayısı. Varsayılan:
-          2048 — bulut OpenAI veya büyük bağlamlı yerel modeller için 8192+''e yükseltin.'
-        context_window_label: Bağlam Penceresi (İsteğe Bağlı)
-        description: Erişim token'ını girin ve isteğe bağlı olarak özel bir OpenAI
-          uyumlu sağlayıcı yapılandırın
-        env_configured_message: Ortam değişkenleri aracılığıyla başarıyla yapılandırıldı.
-        json_mode_auto: Otomatik (önerilen)
-        json_mode_help: Sıkı mod, düşünen modellerle (qwen-thinking, deepseek-reasoner)
-          en iyi şekilde çalışır. Yok modu, standart modellerle (llama, mistral, gpt-oss)
-          en iyi şekilde çalışır.
-        json_mode_json_object: JSON Nesnesi
-        json_mode_label: JSON Modu
-        json_mode_none: Yok (standart modeller için en iyisi)
-        json_mode_strict: Sıkı (düşünen modeller için en iyisi)
-        max_response_tokens_help: 'Modelin yanıtı için ayrılan token sayısı. Varsayılan:
-          512. Daha uzun geçmiş için yer açmak amacıyla düşürün.'
-        max_response_tokens_label: Maksimum Yanıt Token'ı (İsteğe Bağlı)
-        model_label: Model (İsteğe Bağlı)
-        model_placeholder: gpt-4.1 (varsayılan)
-        model_required_help: "Bir API temel URL'si belirlediğinizde zorunludur: sunucunuzun kullandığı model adını girin, örneğin Ollama için llama3.1."
-        title: OpenAI
-        uri_base_label: API Temel URL'si (İsteğe Bağlı)
-        uri_base_placeholder: https://api.openai.com/v1 (varsayılan)
-        uri_base_local_help: "Kendi makinenizdeki bir model için OpenAI uyumlu uç noktasını girin, örneğin Ollama için http://localhost:11434/v1; Sure ve Ollama Docker Compose servisleri olarak çalışıyorsa http://ollama:11434/v1."
-        model_function_calling_help: Yapay zeka asistanı verilerinizi fonksiyon çağrılarıyla okur; bu nedenle sağlayıcınızın araç/fonksiyon çağırmayı desteklediğini belirttiği bir model seçin. Bu desteği olmayan modellerde sohbet, anlaşılması güç bir sağlayıcı hatasıyla başarısız olur.
-        model_function_calling_link: Yapılandırılan modeli kontrol et
-        timeout_heading: Zaman aşımları
-        timeout_description: OpenAI uyumlu model çağrılarının Sure vazgeçmeden önce ne kadar süre çalışabileceğini belirler. Yavaş bir donanımda yerel model çalıştırıyorsanız bu değerleri artırın.
-        openai_request_timeout_label: Saniye Cinsinden İstek Zaman Aşımı (İsteğe Bağlı)
-        openai_request_timeout_help: 'Varsayılan: 60. Otomatik kategorizasyon, satıcı tespiti, sohbet, PDF işleme ve vektör deposu çağrıları dahil her OpenAI uyumlu HTTP isteğine uygulanır. OPENAI_REQUEST_TIMEOUT bu alanı geçersiz kılar.'
-        ai_response_timeout_label: Saniye Cinsinden Yanıt Zaman Aşımı (İsteğe Bağlı)
-        ai_response_timeout_help: 'Varsayılan: 90. Yalnızca sohbetin tüm yanıt turunu izleyen zamanlayıcıya uygulanır; bu yüzden toplam olarak hesaplayın: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × istek zaman aşımı, artı araç çalıştırma ve kuyruk süresi. AI_RESPONSE_TIMEOUT bu alanı geçersiz kılar.'
       provider_selection:
         binance_public_hint: ücretsiz, API anahtarı gerekmez -- yalnızca kripto (BTC,
           ETH vb.)
@@ -231,7 +120,6 @@ tr:
         yahoo_finance_hint: ücretsiz, API anahtarı gerekmez
         requires_api_key_mansa: API anahtarı gerektirir, günde 100 çağrılık ücretsiz katman -- Afrika borsaları (NGX, JSE, NSE, GSE, BRVM ve diğerleri)
       show:
-        ai_assistant: Yapay Zeka Asistanı
         clear_cache: Veri önbelleğini temizle
         clear_cache_warning: "Veri önbelleğini temizlemek, ailenizin hesaplarındaki bakiyeleri ve pozisyonları yeniden hesaplar ve bunların kullandığı döviz kurlarını ve menkul kıymet fiyatlarını yeniden yükler. Yalnızca ailenizin bakiyeleri ve pozisyonları silinir; döviz kurları ve menkul kıymet fiyatları bu sunucudaki diğer ailelerle ortaktır ve onlar için de güncellenir. Bu işlem hesapları, işlemleri, kategorileri veya kullanıcıya ait diğer verileri silmez."
         clear_cache_warning_without_provider: "Veri önbelleğini temizlemek, ailenizin hesaplarındaki bakiyeleri ve pozisyonları yeniden hesaplar. Döviz kuru veya menkul kıymet fiyatı sağlayıcısı yapılandırılmadığı için kayıtlı döviz kurları ve fiyatlar korunur. Bu işlem hesapları, işlemleri, kategorileri veya kullanıcıya ait diğer verileri silmez."
@@ -324,11 +212,7 @@ tr:
         title: Twelve Data
         view_pricing: Twelve Data fiyatlandırmasını görüntüle
       update:
-        anthropic_model_required_for_base_url: Özel bir Temel URL ayarlandığında Anthropic
-          Modeli gereklidir.
         failure: Geçersiz ayar değeri
-        invalid_anthropic_base_url: Anthropic Temel URL'si bir http(s) URL'si olmalıdır.
-        invalid_llm_budget: "%{field}, %{minimum} veya daha büyük bir tam sayı olmalıdır."
         invalid_onboarding_state: Geçersiz onboarding durumu
         invalid_sync_time: Geçersiz eşitleme saati biçimi. Lütfen HH:MM biçimini kullanın
           (örn. 02:30).

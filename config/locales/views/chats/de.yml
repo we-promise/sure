@@ -13,7 +13,7 @@ de:
       family_note: "Als Familien-Admin aktivierst du damit auch die KI-Kategorisierung und Händlererkennung für deine Familie; dabei werden Transaktionsnamen, Notizen, Beträge und Händlernamen, ob es jeweils eine Einnahme oder Ausgabe ist, sowie deine Kategorienamen gesendet."
       enable_button: KI-Chats aktivieren
       title: KI-Chats aktivieren
-      unavailable_description_html: Für den KI-Assistenten musst du die Umgebungsvariable <code class="bg-surface-inset px-1 py-0.5 rounded font-mono text-xs">OPENAI_ACCESS_TOKEN</code> setzen oder ihn in den Self-Hosting-Einstellungen deiner Instanz einrichten.
+      unavailable_description_html: Für den KI-Assistenten musst du die Umgebungsvariable <code class="bg-surface-inset px-1 py-0.5 rounded font-mono text-xs">OPENAI_ACCESS_TOKEN</code> setzen oder unter Einstellungen → KI-Endpunkte einen Endpunkt hinzufügen.
     ai_greeting:
       commands_hint_html: Mit <span class="bg-container border border-secondary px-1.5 py-0.5 rounded font-mono text-xs">/</span> kommst du an die Befehle
       evaluate_portfolio: Depot bewerten

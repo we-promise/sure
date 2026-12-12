@@ -3,7 +3,7 @@ class Provider::Registry
 
   Error = Class.new(StandardError)
 
-  CONCEPTS = %i[exchange_rates securities llm property_valuations]
+  CONCEPTS = %i[exchange_rates securities property_valuations]
 
   validates :concept, inclusion: { in: CONCEPTS }
 
@@ -16,10 +16,6 @@ class Provider::Registry
       send(name)
     rescue NoMethodError
       raise Error.new("Provider '#{name}' not found in registry")
-    end
-
-    def llm_provider_order
-      Setting.llm_provider == "anthropic" ? %i[anthropic openai] : %i[openai anthropic]
     end
 
     def plaid_provider_for_region(region)
@@ -64,35 +60,6 @@ class Provider::Registry
 
       def github
         Provider::Github.new
-      end
-
-      def openai
-        access_token = ENV["OPENAI_ACCESS_TOKEN"].presence || Setting.openai_access_token
-
-        return nil unless access_token.present?
-
-        uri_base = ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base
-        model = ENV["OPENAI_MODEL"].presence || Setting.openai_model
-
-        if Provider::Openai.custom_endpoint?(uri_base) && model.blank?
-          Rails.logger.error("Custom OpenAI provider configured without a model; please set OPENAI_MODEL or Setting.openai_model")
-          return nil
-        end
-
-        Provider::Openai.new(access_token, uri_base: uri_base, model: model)
-      end
-
-      def anthropic
-        access_token = ENV["ANTHROPIC_ACCESS_TOKEN"].presence ||
-                       ENV["ANTHROPIC_API_KEY"].presence ||
-                       Setting.anthropic_access_token
-
-        return nil unless access_token.present?
-
-        base_url = ENV["ANTHROPIC_BASE_URL"].presence || Setting.anthropic_base_url
-        model = ENV["ANTHROPIC_MODEL"].presence || Setting.anthropic_model
-
-        Provider::Anthropic.new(access_token, base_url: base_url, model: model)
       end
 
       def yahoo_finance
@@ -219,12 +186,10 @@ class Provider::Registry
         %i[twelve_data yahoo_finance moex_public frankfurter]
       when :securities
         %i[twelve_data yahoo_finance tiingo eodhd alpha_vantage mfapi binance_public moex_public tinkoff_invest mansa]
-      when :llm
-        %i[openai anthropic]
       when :property_valuations
         %i[rentcast realie chimnie terrascoutx]
       else
-        %i[plaid_us plaid_eu github openai anthropic]
+        %i[plaid_us plaid_eu github]
       end
     end
 end

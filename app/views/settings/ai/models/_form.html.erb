@@ -1,0 +1,44 @@
+<%# locals: (endpoint:, model:) %>
+<%= styled_form_with model: model,
+                     url: model.persisted? ? settings_ai_endpoint_model_path(endpoint, model) : settings_ai_endpoint_models_path(endpoint),
+                     class: "space-y-4" do |form| %>
+  <%= form.text_field :name, label: t(".name"), required: true, help_text: t(".name_help") %>
+  <fieldset class="space-y-2">
+    <legend class="text-sm font-medium text-primary"><%= t(".capabilities") %></legend>
+    <p class="text-xs text-secondary"><%= t(".capabilities_help") %></p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <%= hidden_field_tag "ai_model[capabilities][]", "" %>
+      <% Ai::Config::Model::CAPABILITIES.each do |capability| %>
+        <label class="flex items-start gap-2 text-sm">
+          <%= check_box_tag "ai_model[capabilities][]", capability, model.capabilities.include?(capability), id: "ai_model_capability_#{capability}" %>
+          <span>
+            <span class="text-primary"><%= t("settings.ai.capabilities.#{capability}") %></span>
+            <span class="block text-xs text-secondary"><%= t("settings.ai.capability_help.#{capability}") %></span>
+          </span>
+        </label>
+      <% end %>
+    </div>
+  </fieldset>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <%= form.number_field :context_window, label: t(".context_window"), min: 1, placeholder: t(".unknown") %>
+    <%= form.number_field :max_output_tokens, label: t(".max_output_tokens"), min: 1, placeholder: t(".none") %>
+    <%= form.number_field :batch_size, label: t(".batch_size"), min: 1 %>
+    <%= form.number_field :embedding_dimensions, label: t(".embedding_dimensions"), min: 1, placeholder: t(".none") %>
+    <%= form.select :ocr_prompt, Ai::Config::Model::OCR_PROMPTS.map { [ _1, _1 ] }, { label: t(".ocr_prompt"), include_blank: t(".none") } %>
+  </div>
+  <fieldset class="space-y-2">
+    <legend class="text-sm font-medium text-primary"><%= t(".prices") %></legend>
+    <p class="text-xs text-secondary"><%= t(".prices_help") %></p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <% AiModel::PRICES.each do |kind, column| %>
+        <%= form.number_field column, label: t(".price_#{kind}"), min: 0, step: "any", placeholder: t(".registry_price") %>
+      <% end %>
+    </div>
+    <% unless model.priced? %>
+      <%= render DS::Alert.new(message: t(".no_price"), variant: :warning) %>
+    <% end %>
+  </fieldset>
+  <div class="flex justify-end">
+    <%= form.submit model.persisted? ? t(".save") : t(".create") %>
+  </div>
+<% end %>

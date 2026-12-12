@@ -1,0 +1,92 @@
+<%# locals: (feature:, entries:, models:, status:, paused:, editable:) %>
+<% name = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}") %>
+<% status_badge = status == :ok ? nil : render(DS::Pill.new(label: t(".status.#{status}#{"_pdf" if feature == :extract_pdf && status == :no_capable_model}"), tone: :warning)) %>
+<%= settings_section title: name, subtitle: t(".needs", needs: route_needs(feature)), badge: status_badge do %>
+  <div id="<%= feature %>" class="space-y-3">
+    <% if entries.empty? %>
+      <p class="text-sm text-secondary"><%= t(".empty") %></p>
+    <% else %>
+      <%= render DS::List.new(ordered: true) do %>
+        <% entries.each_with_index do |entry, index| %>
+          <% model = entry.ai_model %>
+          <li class="px-4 py-3 space-y-2">
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="text-xs text-secondary w-4 text-right shrink-0"><%= index + 1 %></span>
+                <div class="min-w-0">
+                  <p class="font-medium text-primary truncate"><%= model.name %></p>
+                  <p class="text-xs text-secondary flex items-center gap-2 flex-wrap">
+                    <span><%= model.ai_endpoint.name %></span>
+                    <%= render DS::Pill.new(label: t("settings.ai.locations.#{model.ai_endpoint.location}"), tone: model.ai_endpoint.local? ? :success : :info, marker: false) %>
+                    <% if paused.include?("#{model.ai_endpoint.name}/#{model.name}") %>
+                      <%= render DS::Pill.new(label: t(".paused"), tone: :warning, marker: false) %>
+                    <% end %>
+                  </p>
+                </div>
+              </div>
+              <% if editable %>
+                <div class="flex items-center gap-1 shrink-0">
+                  <%= render DS::Button.new(icon: "arrow-up", variant: :icon, size: :sm, href: settings_ai_route_path(feature), method: :patch,
+                                            params: { entries: route_list_moved(entries, index, -1) }, disabled: index.zero?,
+                                            aria_label: t(".move_up", model: model.name)) %>
+                  <%= render DS::Button.new(icon: "arrow-down", variant: :icon, size: :sm, href: settings_ai_route_path(feature), method: :patch,
+                                            params: { entries: route_list_moved(entries, index, 1) }, disabled: index == entries.size - 1,
+                                            aria_label: t(".move_down", model: model.name)) %>
+                  <%= render DS::Button.new(icon: "x", variant: :icon, size: :sm, href: settings_ai_route_path(feature), method: :patch,
+                                            params: { entries: route_list_without(entries, index) },
+                                            aria_label: t(".remove", model: model.name)) %>
+                </div>
+              <% end %>
+            </div>
+            <%= render DS::Disclosure.new(title: t(".advanced")) do %>
+              <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, class: "space-y-3 pt-2" do |form| %>
+                <% route_list_params(entries).each do |position, values| %>
+                  <% values.each do |field, value| %>
+                    <%= hidden_field_tag "entries[#{position}][#{field}]", value unless position == index.to_s && field != "ai_model_id" %>
+                  <% end %>
+                <% end %>
+                <fieldset class="grid grid-cols-1 sm:grid-cols-2 gap-3" <%= "disabled" unless editable %>>
+                  <%= form.select "entries[#{index}][json_mode]", Ai::Config::Endpoint::JSON_MODES.map { [ t("settings.ai.json_modes.#{_1}"), _1 ] },
+                                  { label: t(".json_mode"), include_blank: t(".endpoint_default"), selected: entry.json_mode } %>
+                  <%= form.text_field "entries[#{index}][prompt]", label: t(".prompt"), value: entry.prompt, placeholder: t(".feature_default") %>
+                  <% if model.capable?(:thinking) %>
+                    <%= form.text_field "entries[#{index}][reasoning_effort]", label: t(".reasoning_effort"), value: entry.reasoning_effort, placeholder: t(".none") %>
+                  <% end %>
+                  <%= form.number_field "entries[#{index}][context_window]", label: t(".context_window"), value: entry.context_window, min: 1,
+                                                                             placeholder: model.context_window || t(".none") %>
+                </fieldset>
+                <% if editable %>
+                  <div class="flex justify-end"><%= form.submit t(".save_entry") %></div>
+                <% end %>
+              <% end %>
+            <% end %>
+          </li>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <% if editable %>
+      <div class="flex items-end justify-between gap-2 flex-wrap">
+        <% candidates = route_candidates(models, feature, entries) %>
+        <% if candidates.any? %>
+          <%= styled_form_with url: settings_ai_route_path(feature), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
+            <% route_list_params(entries).each do |position, values| %>
+              <% values.each do |field, value| %>
+                <%= hidden_field_tag "entries[#{position}][#{field}]", value %>
+              <% end %>
+            <% end %>
+            <%= form.select "entries[#{entries.size}][ai_model_id]", candidates.map { [ "#{_1.ai_endpoint.name} / #{_1.name}", _1.id ] },
+                            { label: t(".add_label"), container_class: "grow" }, { id: "add_#{feature}" } %>
+            <%= form.submit t(".add") %>
+          <% end %>
+        <% else %>
+          <p class="text-xs text-secondary"><%= t(".no_candidates") %></p>
+        <% end %>
+        <% unless feature == :chat %>
+          <%= render DS::Button.new(text: t(".copy_chat"), href: copy_chat_settings_ai_route_path(feature), method: :post, variant: :outline, size: :sm,
+                                    confirm: entries.any? ? CustomConfirm.new(title: t(".copy_chat_title", feature: name), body: t(".copy_chat_body"), btn_text: t(".copy_chat")) : nil) %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

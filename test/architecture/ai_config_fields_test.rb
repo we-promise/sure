@@ -10,7 +10,7 @@ class AiConfigFieldsTest < ActiveSupport::TestCase
     { "name" => "gpu", "protocol" => "compatible", "preset" => "llama_cpp", "base_url" => "http://llm:8080/v1",
       "api_key" => "sk-gpu", "extra_headers" => { "X-Gateway" => "g1" }, "location" => "local", "timeout_seconds" => 77,
       "max_retries" => 2, "responses_api" => true, "probe_check" => "chat", "vector_store" => true, "json_mode" => "strict",
-      "parallel_requests" => 3, "exact_base_url" => true, "streaming" => false,
+      "parallel_requests" => 3, "exact_base_url" => true, "streaming" => false, "monthly_cost_cap" => 25.0,
       "models" => [
         { "name" => "qwen3-8b", "capabilities" => %w[tools structured_output vision thinking], "context_window" => 32_768,
           "max_output_tokens" => 4096, "batch_size" => 10, "embedding_dimensions" => 768, "ocr_prompt" => "markdown",

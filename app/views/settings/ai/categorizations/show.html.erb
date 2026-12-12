@@ -1,0 +1,22 @@
+<%= content_for :page_title, t(".title") %>
+<%= settings_section title: t(".title"), subtitle: t(".subtitle"), badge: render(DS::Pill.new(label: t(".preview"))) do %>
+  <div class="space-y-4">
+    <% if @calibrated %>
+      <%= styled_form_with model: Current.family, url: settings_ai_categorization_path, method: :patch, class: "space-y-1",
+                           data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+        <%= form.number_field :categorization_confidence_threshold, label: t(".confidence_threshold"), in: 0..1, step: 0.05,
+                                                                    value: Current.family.effective_categorization_confidence_threshold,
+                                                                    data: { "auto-submit-form-target": "auto" } %>
+      <% end %>
+      <p class="text-xs text-secondary"><%= t(".confidence_threshold_help") %></p>
+    <% end %>
+    <%= styled_form_with model: Current.family, url: settings_ai_categorization_path, method: :patch, class: "space-y-1",
+                         data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+      <%= form.number_field :categorization_shadow_rate, label: t(".shadow_rate"), in: 0..1, step: 0.05,
+                                                         value: Current.family.effective_categorization_shadow_rate,
+                                                         data: { "auto-submit-form-target": "auto" } %>
+    <% end %>
+    <p class="text-xs text-warning"><%= t(".shadow_rate_help") %></p>
+    <%= render "settings/ai/categorizations/shadow_results" %>
+  </div>
+<% end %>

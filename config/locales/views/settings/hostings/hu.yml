@@ -19,7 +19,6 @@ hu:
           invite_only: Csak meghívóval
       show:
         general: Általános beállítások
-        ai_assistant: AI-asszisztens
         financial_data_providers: Pénzügyi adatszolgáltatók
         sync_settings: Szinkronizálási beállítások
         invites: Meghívókódok
@@ -56,31 +55,6 @@ hu:
           mfapi: MFAPI.in
           binance_public: Binance
           moex_public: MOEX
-      assistant_settings:
-        title: AI-asszisztens
-        description: Válaszd ki, hogyan válaszoljon a csevegési asszisztens. A beépített mód közvetlenül a beállított LLM-szolgáltatót használja. A külső mód egy távoli AI-ügynökhöz továbbítja a kérést, amely MCP-n keresztül hozzáférhet a Sure pénzügyi eszközeihez.
-        type_label: Asszisztens típusa
-        type_builtin: Beépített (Built-in LLM)
-        type_external: Külső (távoli ügynök)
-        external_status: Külső asszisztens végpontja
-        external_configured: Konfigurálva
-        external_not_configured: Nincs konfigurálva. Add meg az URL-t és a tokent alább, vagy állítsd be az EXTERNAL_ASSISTANT_URL és EXTERNAL_ASSISTANT_TOKEN környezeti változókat.
-        env_configured_external: Sikeresen konfigurálva környezeti változókon keresztül.
-        url_label: Végpont URL
-        url_placeholder: "https://a-te-agentszolgaltato-hosztod/v1/chat"
-        url_help: Az ügynök API-végpontjának teljes URL-je. Az ügynökszolgáltatód adja meg ezt.
-        token_label: API-token
-        token_placeholder: Add meg az ügynökszolgáltatódtól kapott tokent
-        token_help: A külső ügynök által biztosított hitelesítési token. Ez minden kéréssel együtt Bearer tokenként kerül elküldésre.
-        agent_id_label: Ügynökazonosító (nem kötelező)
-        agent_id_placeholder: "main (alapértelmezett)"
-        agent_id_help: Egy adott ügynökre irányít, ha a szolgáltató több ügynököt üzemeltet. Hagyd üresen az alapértelmezetthez.
-        disconnect_title: Külső kapcsolat
-        disconnect_description: Távolítsd el a külső asszisztens kapcsolatát, és térj vissza a beépített asszisztenshez.
-        disconnect_button: Kapcsolat bontása
-        confirm_disconnect:
-          title: Bontod a külső asszisztens kapcsolatát?
-          body: Ez eltávolítja a mentett URL-t, tokent és ügynökazonosítót, és visszavált a beépített asszisztensre. Később újra csatlakozhatsz új hitelesítő adatok megadásával.
       brand_fetch_settings:
         description: Add meg a Brandfetch által biztosított kliens-azonosítót
         env_configured_message: Sikeresen konfiguráltad a Brandfetch kliens-azonosítódat a BRAND_FETCH_CLIENT_ID környezeti változón keresztül.
@@ -93,33 +67,6 @@ hu:
         title: Brandfetch beállítások
         high_res_label: Nagy felbontású logók engedélyezése
         high_res_description: Ha engedélyezve van, a logók 120x120 felbontásban kerülnek lekérésre 40x40 helyett. Ez élesebb képeket biztosít nagy felbontású kijelzőkön.
-      llm_provider_selector:
-        max_items_per_call_label: Maximális elemek kötegenként (nem kötelező)
-        max_items_per_call_help: "Felső korlát az automatikus kategorizálási / kereskedő-felismerési kötegeknél. Alapértelmezett: 25. OpenAI-kompatibilis szolgáltatóknál a nagyobb kötegek automatikusan felosztódnak a kontextusablakba féréshez."
-      openai_settings:
-        description: Add meg a hozzáférési tokent, és opcionálisan konfigurálj egy egyéni OpenAI-kompatibilis szolgáltatót
-        env_configured_message: Sikeresen konfigurálva környezeti változókon keresztül.
-        access_token_label: Hozzáférési token
-        access_token_placeholder: Add meg ide a hozzáférési tokenedet
-        uri_base_label: API alap URL (nem kötelező)
-        uri_base_placeholder: "https://api.openai.com/v1 (alapértelmezett)"
-        uri_base_local_help: "Saját gépen futó modellhez add meg az OpenAI-kompatibilis végpontját, például az Ollamát a http://localhost:11434/v1 címen, vagy a http://ollama:11434/v1 címen, ha a Sure és az Ollama Docker Compose szolgáltatásként fut."
-        model_label: Modell (nem kötelező)
-        model_placeholder: "gpt-4.1 (alapértelmezett)"
-        model_required_help: "Kötelező, ha API alap-URL-t adsz meg: írd be a szervered által használt modell nevét, például llama3.1 az Ollamához."
-        json_mode_label: JSON mód
-        json_mode_auto: Automatikus (ajánlott)
-        json_mode_strict: Szigorú (gondolkodó modellekhez a legjobb)
-        json_mode_none: Nincs (standard modellekhez a legjobb)
-        json_mode_json_object: JSON objektum
-        json_mode_help: "A szigorú mód a legjobb a gondolkodó modellekhez (qwen-thinking, deepseek-reasoner). A nincs mód a legjobb a standard modellekhez (llama, mistral, gpt-oss)."
-        budget_heading: Tokenköltségkeret
-        budget_description: Minden LLM-hívásra vonatkozik – csevegési előzmények, automatikus kategorizálás, kereskedő-felismerés és PDF-feldolgozás. Az alapértelmezések konzervatívak a kis kontextusablakú helyi modellekhez. Emeld meg a felhőalapú, nagyobb kontextusablakú modellekhez.
-        context_window_label: Kontextusablak (nem kötelező)
-        context_window_help: "Az összes token, amelyet a modell elfogad. Alapértelmezett: 2048 – emeld 8192+-ra felhőalapú OpenAI vagy nagy kontextusú helyi modelleknél."
-        max_response_tokens_label: Maximális válasz-tokenek (nem kötelező)
-        max_response_tokens_help: "A modell válaszához fenntartott tokenek. Alapértelmezett: 512. Csökkentsd, ha több helyet szeretnél a hosszabb előzményeknek."
-        title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: A Yahoo Finance ingyenes hozzáférést biztosít részvényárakhoz, árfolyamokhoz és pénzügyi adatokhoz API-kulcs nélkül.
@@ -180,10 +127,7 @@ hu:
         success: Beállítások mentve
         invalid_onboarding_state: Érvénytelen regisztrációs állapot
         invalid_sync_time: "Érvénytelen szinkronizálási időformátum. Kérjük, használd a ÓÓ:PP formátumot (pl.: 02:30)."
-        invalid_llm_budget: "%{field} értékének legalább %{minimum} egész számnak kell lennie."
         scheduler_sync_failed: A beállítások mentve, de a szinkronizálási ütemezés frissítése nem sikerült. Kérjük, próbáld újra, vagy ellenőrizd a szerver naplóit.
-      disconnect_external_assistant:
-        external_assistant_disconnected: A külső asszisztens kapcsolata bontva
       clear_cache:
         cache_cleared: Az adatcache törölve. Ez néhány percet vehet igénybe.
       not_authorized: Nincs jogosultságod ehhez a művelethez

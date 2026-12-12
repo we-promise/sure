@@ -4,6 +4,13 @@ de:
     encryption_migration_guide: Anleitung zur Einrichtung der Verschlüsselung und zur Migration
     settings_nav:
       accounts_label: Konten
+      ai_household_section_title: Haushalts-KI
+      ai_instance_section_title: Instanz-KI
+      ai_features_label: KI-Funktionen
+      ai_categorization_label: Kategorisierung
+      ai_endpoints_label: Endpunkte
+      ai_routes_label: Routen
+      ai_documents_label: Dokumente
       advanced_section_title: Erweitert
       ai_prompts_label: KI-Eingabeaufforderungen
       auto_matches_label: Automatischer Abgleich

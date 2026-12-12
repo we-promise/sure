@@ -13,42 +13,6 @@ ru:
         step_1_html: Посетите <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer" class="underline">alphavantage.co</a> и получите ваш бесплатный API-ключ.
         step_2: Скопируйте API-ключ и вставьте его ниже.
         title: Alpha Vantage
-      anthropic_settings:
-        access_token_label: API-ключ
-        access_token_placeholder: Введите API-ключ Anthropic
-        base_url_label: Base URL (необязательно)
-        base_url_placeholder: https://api.anthropic.com (по умолчанию)
-        description: Введите API-ключ Anthropic. При необходимости можно указать Base URL для AWS Bedrock или GCP Vertex.
-        env_configured_message: Настройки успешно заданы через переменные окружения.
-        model_help: Используется для чата и обработки PDF. Пакетные операции (категоризация, определение продавцов) по умолчанию используют Haiku для снижения стоимости.
-        model_label: Модель по умолчанию (необязательно)
-        model_placeholder: claude-sonnet-4-6 (по умолчанию)
-        title: Anthropic (Claude)
-      assistant_settings:
-        agent_id_help: Направляет к конкретному агенту, когда поставщик размещает несколько. Оставьте пустым для использования по умолчанию.
-        agent_id_label: ID агента (необязательно)
-        agent_id_placeholder: main (по умолчанию)
-        confirm_disconnect:
-          body: Это удалит сохраненные URL, токен и ID агента и переключит на встроенного ассистента. Вы можете подключиться снова, введя новые учетные данные.
-          title: Отключить внешнего ассистента?
-        description: Выберите, как чат-ассистент будет отвечать. Встроенный использует вашего настроенного LLM-поставщика напрямую. Внешний делегирует удаленному AI-агенту, который может обращаться к финансовым инструментам Sure через MCP.
-        disconnect_button: Отключить
-        disconnect_description: Удалите подключение внешнего ассистента и переключитесь обратно на встроенного ассистента.
-        disconnect_title: Внешнее подключение
-        env_configured_external: Успешно настроено через переменные окружения.
-        external_configured: Настроен
-        external_not_configured: Не настроен. Введите URL и токен ниже или установите переменные окружения EXTERNAL_ASSISTANT_URL и EXTERNAL_ASSISTANT_TOKEN.
-        external_status: Статус внешнего ассистента
-        title: AI Ассистент
-        token_help: Токен аутентификации, предоставленный вашим внешним агентом. Отправляется как Bearer токен с каждым запросом.
-        token_label: API токен
-        token_placeholder: Введите токен от вашего поставщика агента
-        type_builtin: Встроенный (прямой LLM)
-        type_external: Внешний (удаленный агент)
-        type_label: Тип ассистента
-        url_help: Полный URL API конечной точки вашего агента. Ваш поставщик агента предоставит вам это.
-        url_label: URL конечной точки
-        url_placeholder: https://your-agent-host/v1/chat
       brand_fetch_settings:
         description: Введите Client ID, предоставленный Brandfetch
         env_configured_message: Вы успешно настроили ваш Brandfetch Client ID через переменную окружения BRAND_FETCH_CLIENT_ID.
@@ -63,8 +27,6 @@ ru:
         title: Настройки Brandfetch
       clear_cache:
         cache_cleared: Кэш данных очищен. Это может занять несколько минут.
-      disconnect_external_assistant:
-        external_assistant_disconnected: Внешний ассистент отключен
       ensure_super_admin_for_onboarding:
         not_authorized: У вас нет прав для выполнения этого действия
       eodhd_settings:
@@ -92,52 +54,7 @@ ru:
           invite_only: Только по приглашению
           open: Открыто
         title: Регистрация
-      llm_provider_selector:
-        data_retention: Входные данные API по умолчанию не используются для обучения моделей; API провайдеров хранят данные около 30 дней для целей безопасности. Для кастомных или self-hosted эндпоинтов действует ваша собственная политика.
-        data_retention_heading: Обработка данных
-        description: Выберите провайдера LLM для AI-чата. Пакетные операции (категоризация операций, определение продавцов и обработка PDF) пока всегда используют OpenAI.
-        env_configured_message: Настройки успешно заданы через переменную окружения LLM_PROVIDER.
-        max_items_per_call_help: 'Верхний предел для автоматической категоризации / обнаружения продавцов. По умолчанию: 25. Для OpenAI-совместимых провайдеров большие партии автоматически разбиваются, чтобы соответствовать контекстному окну.'
-        max_items_per_call_label: Максимум элементов за вызов (необязательно)
-        not_configured_hint: Добавьте API-ключ %{provider} ниже, чтобы активировать его.
-        provider_anthropic: Anthropic (Claude)
-        provider_help: Смена провайдера вступит в силу при следующем чате. Настройте учётные данные выбранного провайдера ниже.
-        provider_label: Активный провайдер LLM
-        provider_openai: OpenAI
-        title: AI-провайдер
       not_authorized: У вас нет прав для выполнения этого действия
-      openai_settings:
-        access_token_label: Токен доступа
-        access_token_placeholder: Введите ваш токен доступа здесь
-        budget_description: Применяется к каждому вызову LLM — история чата, автоматическая категоризация, обнаружение продавцов и обработка PDF. По умолчанию консервативные настройки для локальных моделей с малым контекстом. Увеличьте для облачных моделей с большими контекстными окнами.
-        budget_heading: Бюджет токенов
-        context_window_help: 'Общее количество токенов, которые модель примет. По умолчанию: 2048 — увеличьте до 8192+ для облачных OpenAI или локальных моделей с большим контекстом.'
-        context_window_label: Контекстное окно (необязательно)
-        description: Введите токен доступа и, при необходимости, настройте собственного поставщика, совместимого с OpenAI
-        env_configured_message: Успешно настроено через переменные окружения.
-        json_mode_auto: Авто (рекомендуется)
-        json_mode_help: Строгий режим лучше всего работает с моделями мышления (qwen-thinking, deepseek-reasoner). Режим 'Нет' лучше всего работает со стандартными моделями (llama, mistral, gpt-oss).
-        json_mode_json_object: JSON объект
-        json_mode_label: JSON режим
-        json_mode_none: Нет (лучше для стандартных моделей)
-        json_mode_strict: Строгий (лучше для моделей мышления)
-        max_response_tokens_help: 'Токены, зарезервированные для ответа модели. По умолчанию: 512. Уменьшите, чтобы освободить место для более длинной истории.'
-        max_response_tokens_label: Максимум токенов ответа (необязательно)
-        model_label: Модель (необязательно)
-        model_placeholder: gpt-4.1 (по умолчанию)
-        model_required_help: 'Обязательно, если задан базовый URL API: укажите название модели на вашем сервере, например llama3.1 для Ollama.'
-        title: OpenAI
-        uri_base_label: Базовый URL API (необязательно)
-        uri_base_placeholder: https://api.openai.com/v1 (по умолчанию)
-        uri_base_local_help: Для модели на вашем компьютере укажите её OpenAI-совместимый endpoint, например Ollama по адресу http://localhost:11434/v1 или http://ollama:11434/v1, если Sure и Ollama запущены как сервисы Docker Compose.
-        model_function_calling_help: AI-ассистент читает ваши данные через вызовы функций, поэтому выберите модель, для которой ваш поставщик заявляет поддержку инструментов (tools/function calling). Модели без такой поддержки прерывают чат малопонятной ошибкой поставщика.
-        model_function_calling_link: Проверить настроенную модель
-        timeout_heading: Тайм-ауты
-        timeout_description: Определяет, сколько могут выполняться вызовы моделей, совместимых с OpenAI, прежде чем Sure прекратит ожидание. Увеличьте значения, если запускаете локальную модель на медленном оборудовании.
-        openai_request_timeout_label: Тайм-аут запроса в секундах (необязательно)
-        openai_request_timeout_help: 'По умолчанию: 60. Применяется к каждому HTTP-запросу к API, совместимому с OpenAI, включая автоматическую категоризацию, обнаружение продавцов, чат, обработку PDF и вызовы векторного хранилища. Переменная OPENAI_REQUEST_TIMEOUT имеет приоритет над этим полем.'
-        ai_response_timeout_label: Тайм-аут ответа в секундах (необязательно)
-        ai_response_timeout_help: 'По умолчанию: 90. Применяется только к сторожевому таймеру всего хода чата, поэтому задавайте его как сумму: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × тайм-аут запроса плюс время выполнения инструментов и ожидания в очереди. Переменная AI_RESPONSE_TIMEOUT имеет приоритет над этим полем.'
       provider_selection:
         binance_public_hint: бесплатно, API-ключ не требуется — только криптовалюта (BTC, ETH и т.д.)
         env_configured_message: Выбор поставщика отключен, так как установлены переменные окружения. Чтобы включить выбор здесь, удалите эти переменные из вашей конфигурации.
@@ -168,7 +85,6 @@ ru:
         yahoo_finance_hint: бесплатно, API-ключ не требуется
         requires_api_key_mansa: требуется API-ключ, бесплатно 100 запросов/день — африканские биржи (NGX, JSE, NSE, GSE, BRVM и другие)
       show:
-        ai_assistant: AI Ассистент
         clear_cache: Очистить кэш данных
         clear_cache_warning: "Очистка кэша данных пересчитывает балансы и позиции счетов вашей семьи и заново загружает используемые ими курсы валют и цены на ценные бумаги. Удаляются только балансы и позиции вашей семьи; курсы валют и цены на ценные бумаги общие для всех семей на этом экземпляре и обновятся и для них. Это не удалит счета, транзакции, категории и другие данные пользователей."
         confirm_clear_cache:
@@ -231,10 +147,7 @@ ru:
         title: Twelve Data
         view_pricing: Посмотреть цены Twelve Data
       update:
-        anthropic_model_required_for_base_url: Необходимо указать модель Anthropic при использовании пользовательского Base URL.
         failure: Неверное значение настройки
-        invalid_anthropic_base_url: Base URL Anthropic должен быть корректным URL с http(s).
-        invalid_llm_budget: "%{field} должно быть целым числом ≥ %{minimum}."
         invalid_onboarding_state: Неверное состояние регистрации
         invalid_sync_time: Неверный формат времени синхронизации. Пожалуйста, используйте формат ЧЧ:ММ (например, 02:30).
         scheduler_sync_failed: Настройки сохранены, но не удалось обновить расписание синхронизации. Пожалуйста, попробуйте снова или проверьте журналы сервера.

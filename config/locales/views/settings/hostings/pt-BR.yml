@@ -26,7 +26,6 @@ pt-BR:
       show:
         demo_refresh: Atualização dos dados de demonstração
         general: Configurações Gerais
-        ai_assistant: Assistente de IA
         financial_data_providers: Provedores de Dados Financeiros
         property_valuation_providers: Provedores de Avaliação de Imóveis
         sync_settings: Configurações de Sincronização
@@ -78,45 +77,6 @@ pt-BR:
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
           mansa: Mansa
-      assistant_settings:
-        title: Assistente de IA
-        description: Escolha como o assistente de chat responde. O integrado usa diretamente o provedor de LLM configurado. O externo delega a um agente de IA remoto que pode acessar as ferramentas financeiras do Sure via MCP. A opção Nenhum no app remove o chat do app e mantém o MCP disponível para seus próprios agentes.
-        type_label: Tipo de assistente
-        type_builtin: Integrado (LLM direto)
-        type_external: Externo (agente remoto)
-        type_mcp_only: Nenhum no app (conecte seu próprio agente via MCP)
-        mcp_only_help: O assistente no app está desativado para todos da casa. Os atalhos de IA das contas a pagar e o Aprofundar com IA nos insights também deixam de funcionar. O MCP e a categorização em segundo plano continuam disponíveis; conecte agentes externos em Configurações > MCP.
-        external_status: Endpoint do assistente externo
-        external_configured: Configurado
-        external_not_configured: Não configurado. Insira a URL e o token abaixo ou defina as variáveis de ambiente EXTERNAL_ASSISTANT_URL e EXTERNAL_ASSISTANT_TOKEN.
-        env_configured_external: Configurado com sucesso através de variáveis de ambiente.
-        url_label: URL do endpoint
-        url_placeholder: https://your-agent-host/v1/chat
-        url_help: A URL completa do endpoint da API do seu agente. Ela é fornecida pelo provedor do agente.
-        token_label: Token da API
-        token_placeholder: Insira o token fornecido pelo provedor do agente
-        token_help: O token de autenticação fornecido pelo seu agente externo. Ele é enviado como token Bearer em cada requisição.
-        agent_id_label: Agente (obrigatório)
-        agent_id_placeholder: main (padrão)
-        agent_id_help: O Sure carrega esta lista a partir da resposta de /v1/models do endpoint. O agente selecionado controla o roteamento; o modelo por trás dele é gerenciado pelo serviço externo.
-        agent_discovery_configure_first: Salve uma URL de endpoint e um token de API válidos para carregar os agentes disponíveis.
-        external_agent_required: Selecione um agente externo antes de salvar.
-        external_agent_invalid: Selecione um agente retornado pelo endpoint configurado.
-        external_agent_reselect: O endpoint mudou e o agente selecionado antes não está disponível nele. Selecione um agente do novo endpoint.
-        agent_discovery_error: "Não foi possível carregar os agentes: %{error}"
-        external_info:
-          title: Configuração de IA externa
-          items:
-            - Informe a URL completa do endpoint compatível com a OpenAI, terminando em /v1/chat/completions.
-            - O Sure descobre os agentes disponíveis em /v1/models depois que o endpoint e o token são salvos.
-            - O serviço externo escolhe o modelo por trás de cada agente; o Sure apenas seleciona a rota do agente.
-            - Erros de autenticação, endpoint ou agente são retornados pelo serviço externo. Consulte os logs dele quando uma requisição falhar.
-        disconnect_title: Conexão externa
-        disconnect_description: Remova a conexão com o assistente externo e volte a usar o assistente integrado.
-        disconnect_button: Desconectar
-        confirm_disconnect:
-          title: Desconectar o assistente externo?
-          body: Isso removerá a URL, o token e o ID do agente salvos e passará a usar o assistente integrado. Você pode se reconectar depois informando novas credenciais.
       brand_fetch_settings:
         description: Insira o Client ID fornecido pelo Brandfetch
         env_configured_message: Seu Client ID do Brandfetch foi configurado com sucesso através da variável de ambiente BRAND_FETCH_CLIENT_ID.
@@ -129,100 +89,6 @@ pt-BR:
         title: Configurações do Brandfetch
         high_res_label: Ativar logotipos em alta resolução
         high_res_description: Quando ativado, os logotipos serão obtidos na resolução 120x120 em vez de 40x40. Isso gera imagens mais nítidas em telas de alta densidade (high-DPI).
-      llm_provider_selector:
-        title: Provedor de IA
-        description: Escolha qual LLM alimenta o chat de IA, a detecção de estabelecimentos e o processamento de PDFs. A categorização de transações é configurada separadamente abaixo.
-        env_configured_message: Configurado com sucesso através da variável de ambiente LLM_PROVIDER.
-        provider_label: Provedor de LLM ativo
-        provider_openai: OpenAI
-        provider_anthropic: Anthropic (Claude)
-        provider_help: A troca de provedor passa a valer no próximo chat. Configure abaixo as credenciais do provedor ativo.
-        not_configured_hint: Adicione abaixo uma chave de API da %{provider} para ativá-lo.
-        data_retention_heading: Tratamento de dados
-        data_retention: Por padrão, os dados enviados à API não são usados para treinar modelos; as APIs hospedadas pelos provedores retêm os dados por cerca de 30 dias para fins de confiança e segurança. Endpoints personalizados ou auto-hospedados seguem a sua própria política.
-        max_items_per_call_label: Máximo de itens por lote (opcional)
-        max_items_per_call_help: "Limite superior dos lotes de categorização automática / detecção de estabelecimentos. Padrão: 25. Com provedores compatíveis com OpenAI, lotes maiores são divididos automaticamente para caber na janela de contexto."
-      anthropic_settings:
-        title: Anthropic (Claude)
-        description: Insira sua chave de API da Anthropic. Opcionalmente, aponte a URL base para o AWS Bedrock ou o GCP Vertex.
-        env_configured_message: Configurado com sucesso através de variáveis de ambiente.
-        access_token_label: Chave de API
-        access_token_placeholder: Insira sua chave de API da Anthropic
-        base_url_label: URL base (opcional)
-        base_url_placeholder: https://api.anthropic.com (padrão)
-        model_label: Modelo padrão (opcional)
-        model_placeholder: claude-sonnet-4-6 (padrão)
-        model_help: Usado no chat e no processamento de PDFs. As operações em lote (categorização, detecção de estabelecimentos) usam o Haiku por padrão, para reduzir custos.
-      categorization_provider_selector:
-        title: Categorização de transações
-        preview_pill: Prévia
-        description: Escolha qual provedor categoriza as transações. Isso é independente do provedor de IA acima, que cuida do chat e do processamento de PDFs.
-        env_notice: Definido como %{type} por variáveis de ambiente.
-        provider_label: Provedor de categorização
-        provider_llm: Provedor de IA (OpenAI ou Anthropic)
-        provider_jev: Jev (TypeSafe)
-        provider_help: O provedor de IA lê um lote de transações e devolve os nomes das categorias. O Jev escolhe na sua lista de categorias e retorna uma confiança calibrada para cada transação.
-        jev_configured: Chave de API do Jev configurada.
-        jev_not_configured: O Jev está selecionado, mas não tem chave de API configurada. A categorização continua usando o provedor de IA até você adicionar uma abaixo.
-        data_retention_heading: Compartilhamento de dados
-        data_retention_direct: As descrições e os valores das transações e os nomes das suas categorias são enviados à TypeSafe para serem categorizados. Consulte a política de retenção de dados dela antes de ativar isso com dados reais.
-        data_retention_proxied: As descrições e os valores das transações e os nomes das suas categorias são enviados a %{host}, que os repassa à TypeSafe. Consulte as políticas de retenção de dados dos dois provedores antes de ativar isso com dados reais.
-        confidence_threshold_label: Confiança mínima (0–1)
-        confidence_threshold_help: Abaixo desta confiança, a categoria não é aplicada e a transação fica sem categoria, para que uma próxima execução tente de novo. Nada é descartado. Use 0 para aplicar todas as respostas.
-        shadow_rate_label: Taxa de comparação paralela (0–1)
-        shadow_rate_help: Executa o provedor que você NÃO selecionou junto com o selecionado, registrando onde eles discordam sem alterar nenhuma categoria. Isso dobra o gasto com API em cada execução de categorização amostrada. Use 0 para desativar.
-      categorization_shadow_results:
-        shadow_results_heading: Comparação paralela
-        shadow_results_empty: Nenhuma comparação registrada ainda. Defina uma taxa de comparação paralela acima de 0 e execute a categorização para coletar algumas.
-        shadow_results_summary: "%{agreement}%% de concordância em %{count} transações amostradas."
-        shadow_disagreements_heading: Discordâncias mais recentes
-        shadow_disagreement_row: "%{applied_provider} escolheu %{applied_category}; %{shadow_provider} escolheu %{shadow_category}."
-        shadow_disagreement_confidence: (confiança %{confidence})
-        shadow_no_disagreements: Os dois provedores concordaram em todas as transações amostradas.
-        shadow_no_category: sem categoria
-      jev_settings:
-        env_configured_message: Configurado com sucesso por variáveis de ambiente.
-        api_key_label: Chave de API
-        api_key_placeholder: Insira sua chave de API da TypeSafe
-        endpoint_label: Endpoint (opcional)
-        endpoint_placeholder: https://api.typesafe.ai/v1/systemone (padrão)
-        model_label: Modelo (opcional)
-        model_placeholder: jev-latest (padrão)
-        model_help: Por padrão, conecta direto à TypeSafe. Para acessar o Jev pelo OpenRouter, defina o endpoint como https://openrouter.ai/api/alpha/decisions e o modelo como ~typesafe/jev-latest.
-      openai_settings:
-        description: Insira o token de acesso e configure opcionalmente um provedor compatível com OpenAI personalizado
-        env_configured_message: Configurado com sucesso através de variáveis de ambiente.
-        access_token_label: Token de Acesso
-        access_token_placeholder: Insira seu token de acesso aqui
-        uri_base_label: URL Base da API (Opcional)
-        uri_base_placeholder: "https://api.openai.com/v1 (padrão)"
-        uri_base_local_help: "Para um modelo no seu próprio computador, informe o endpoint compatível com OpenAI, por exemplo Ollama em http://localhost:11434/v1, ou http://ollama:11434/v1 quando o Sure e o Ollama rodam como serviços do Docker Compose."
-        model_label: Modelo (Opcional)
-        model_placeholder: "gpt-4.1 (padrão)"
-        model_function_calling_help: O assistente de IA lê seus dados por meio de chamadas de função, então escolha um modelo que o seu provedor documente como compatível com tools/function calling. Modelos sem esse recurso fazem o chat falhar com um erro pouco claro do provedor.
-        model_function_calling_link: Verificar o modelo configurado
-        model_required_help: "Obrigatório quando você define uma URL base da API: informe o nome do modelo usado pelo seu servidor, como llama3.1 para o Ollama."
-        json_mode_label: Modo JSON
-        json_mode_auto: Automático (recomendado)
-        json_mode_strict: Estrito (ideal para modelos de raciocínio)
-        json_mode_none: Nenhum (ideal para modelos padrão)
-        json_mode_json_object: JSON Object
-        json_mode_help: O modo Estrito funciona melhor com modelos de raciocínio (qwen-thinking, deepseek-reasoner). O modo Nenhum funciona melhor com modelos padrão (llama, mistral, gpt-oss).
-        budget_heading: Limites de tokens
-        budget_description: Aplica-se às chamadas compatíveis com OpenAI (chat, categorização automática, detecção de estabelecimentos e processamento de PDFs). Os valores padrão são conservadores, pensados para modelos locais com contexto pequeno. Aumente-os para modelos em nuvem com janelas de contexto maiores.
-        context_window_label: Janela de contexto (opcional)
-        context_window_help: "Total de tokens que o modelo aceita. Padrão: 2048 — aumente para 8192+ para a OpenAI em nuvem ou modelos locais com contexto grande."
-        max_response_tokens_label: Máximo de tokens na resposta (opcional)
-        max_response_tokens_help: "Tokens reservados para a resposta do modelo. Padrão: 512. Reduza para liberar espaço para um histórico mais longo."
-        timeout_heading: Tempos limite
-        timeout_description: Controla por quanto tempo as chamadas a modelos compatíveis com OpenAI podem durar antes que o Sure desista. Aumente esses valores se você roda um modelo local em hardware lento.
-        openai_request_timeout_label: Tempo limite da requisição em segundos (opcional)
-        openai_request_timeout_help: "Padrão: 60. Aplica-se a cada requisição HTTP compatível com OpenAI, incluindo categorização automática, detecção de estabelecimentos, chat, processamento de PDFs e chamadas ao vector store. OPENAI_REQUEST_TIMEOUT substitui este campo."
-        ai_response_timeout_label: Tempo limite da resposta em segundos (opcional)
-        ai_response_timeout_help: "Padrão: 90. Aplica-se apenas ao watchdog do turno completo do chat, então dimensione-o como uma soma: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × tempo limite da requisição, mais o tempo de execução das ferramentas e de fila. AI_RESPONSE_TIMEOUT substitui este campo."
-        ai_health_probe_timeout_label: Tempo limite da verificação de saúde em segundos (opcional)
-        ai_health_probe_timeout_help: "Padrão: 5. Vale apenas para as verificações de IA em tempo real em Configurações → Saúde do sistema, nunca para chamadas reais de IA. Aumente o valor se as verificações de PDF indicarem tempo esgotado com um modelo na nuvem."
-        title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: O Yahoo Finance fornece acesso gratuito a preços de ações, taxas de câmbio e dados financeiros sem exigir uma chave de API.
@@ -341,17 +207,10 @@ pt-BR:
         success: Configurações atualizadas
         invalid_onboarding_state: Estado de cadastro inválido
         invalid_sync_time: "Formato de horário de sincronização inválido. Use o formato HH:MM (ex.: 02:30)."
-        invalid_llm_budget: "%{field} deve ser um número inteiro ≥ %{minimum}."
         invalid_page_cache_days: Os dias para manter páginas em cache devem ser um número inteiro de %{minimum} a %{maximum}.
         invalid_page_cache_max_mb: O tamanho máximo do cache deve ser um número inteiro de megabytes de %{minimum} a %{maximum}.
         invalid_page_cache_cooldown_minutes: Os minutos entre recriações devem ser um número inteiro de %{minimum} a %{maximum}.
-        invalid_anthropic_base_url: A URL base da Anthropic deve ser uma URL http(s).
-        anthropic_model_required_for_base_url: O modelo da Anthropic é obrigatório quando uma URL base personalizada é definida.
-        invalid_jev_endpoint: O endpoint do Jev precisa ser uma URL https. HTTP simples só é aceito para localhost.
-        invalid_categorization_rate: "%{field} precisa ser um número entre 0 e 1."
         scheduler_sync_failed: Configurações salvas, mas não foi possível atualizar o agendamento de sincronização. Tente novamente ou verifique os logs do servidor.
-      disconnect_external_assistant:
-        external_assistant_disconnected: Assistente externo desconectado
       clear_cache:
         cache_cleared: O cache de dados foi limpo. Isso pode levar alguns instantes para ser concluído.
       reset_market_data:

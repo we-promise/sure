@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -208,6 +208,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "json_mode", default: "auto", null: false
     t.string "location", default: "cloud", null: false
     t.integer "max_retries", default: 0, null: false
+    t.decimal "monthly_cost_cap", precision: 10, scale: 2
     t.string "name", null: false
     t.integer "parallel_requests"
     t.string "preset"

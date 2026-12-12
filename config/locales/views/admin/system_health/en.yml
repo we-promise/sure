@@ -299,7 +299,7 @@ en:
               message: The embedding endpoint returned a vector whose length does not match EMBEDDING_DIMENSIONS. Set EMBEDDING_MODEL and EMBEDDING_DIMENSIONS to the model's documented vector size, restart Sure so the environment persists, then alter or recreate the pgvector embedding column/table and re-embed documents if existing data used a different size.
             embedding_probe_timeout:
               title: The embedding live check timed out
-              message: The embedding endpoint did not answer before the AI check timeout. Raise that timeout under Settings → Self-hosting if the provider is slow. If normal embedding calls also time out, raise the embedding endpoint's own timeout.
+              message: The embedding endpoint did not answer before the AI check timeout. Raise that timeout under Settings → Self-hosting → General if the provider is slow. If normal embedding calls also time out, raise the embedding endpoint's own timeout.
             embedding_probe_failed:
               title: The embedding live check failed
               message: Sure could not create a short test embedding through the configured endpoint and model. Check EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN, and the embedding provider logs. The failure was recorded in Settings → Debug logs and Rails.logger.
@@ -433,7 +433,7 @@ en:
               stale: Stale
             settings_origin:
               title: Which settings need a restart?
-              database_backed: "Provider, model, and API-key settings changed in Settings → Self-Hosting are stored in the database. rails-settings-cached invalidates the shared cache on write, so both web and worker resolve the new value for the next request or queued job -- no restart needed."
+              database_backed: "Endpoint, model and key settings changed on the Settings → AI pages are stored in the database. rails-settings-cached invalidates the shared cache on write, so both web and worker resolve the new value for the next request or queued job -- no restart needed."
               env_backed: "Embedding configuration, and any value only set through an environment variable, is fixed when each container starts. Rails cannot change another container's environment, so changing these requires restarting or recreating both the web and worker services -- and any deployment tooling that only restarts one of them (partial rollout, an updated Secret without a pod restart) will not pick up the change."
           local_setup:
             title: Recommended local setup

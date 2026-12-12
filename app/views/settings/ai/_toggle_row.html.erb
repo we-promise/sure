@@ -1,0 +1,10 @@
+<%# locals: (form:, field:, label:, help: nil) %>
+<div class="flex items-start justify-between gap-4">
+  <div class="space-y-0.5">
+    <%= form.label field, label, class: "text-sm font-medium text-primary" %>
+    <% if help %>
+      <p class="text-xs text-secondary"><%= help %></p>
+    <% end %>
+  </div>
+  <%= form.toggle field %>
+</div>

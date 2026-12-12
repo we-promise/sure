@@ -26,6 +26,25 @@ nav_sections = [
   },
   (
     Current.user&.admin? ? {
+      header: t(".ai_household_section_title"),
+      items: [
+        { label: t(".ai_features_label"), path: settings_ai_features_path, icon: "sparkles", searchable: true },
+        { label: t(".ai_categorization_label"), path: settings_ai_categorization_path, icon: "shapes", searchable: true, if: preview_features_enabled? }
+      ]
+    } : nil
+  ),
+  (
+    Current.user&.manages_instance_settings? ? {
+      header: t(".ai_instance_section_title"),
+      items: [
+        { label: t(".ai_endpoints_label"), path: settings_ai_endpoints_path, icon: "server", searchable: true },
+        { label: t(".ai_routes_label"), path: settings_ai_routes_path, icon: "route", searchable: true },
+        { label: t(".ai_documents_label"), path: settings_ai_documents_path, icon: "file-search", searchable: true }
+      ]
+    } : nil
+  ),
+  (
+    Current.user&.admin? ? {
       header: t(".advanced_section_title"),
       items: [
         { label: t(".ai_prompts_label"), path: settings_ai_prompts_path, icon: "bot", searchable: true },
@@ -77,7 +96,7 @@ search_pages = nav_sections.compact.flat_map { |section| section[:items] }
       <% nav_sections.compact.each do |section| %>
         <section class="space-y-2">
           <div class="flex items-center gap-2 px-3">
-            <h3 class="uppercase text-secondary font-medium text-xs"><%= section[:header] %></h3>
+            <h3 class="uppercase text-secondary font-medium text-xs whitespace-nowrap"><%= section[:header] %></h3>
             <%= render "shared/ruler", classes: "w-full" %>
           </div>
           <ul class="space-y-1">

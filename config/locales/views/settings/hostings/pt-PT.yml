@@ -19,7 +19,6 @@ pt-PT:
           invite_only: Apenas por convite
       show:
         general: Definições Gerais
-        ai_assistant: Assistente de IA
         financial_data_providers: Serviços de Dados Financeiros
         property_valuation_providers: Serviços de Avaliação de Imóveis
         sync_settings: Definições de Sincronização
@@ -60,31 +59,6 @@ pt-PT:
           moex_public: MOEX
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
-      assistant_settings:
-        title: Assistente de IA
-        description: Escolha como o assistente de chat responde. O incorporado utiliza diretamente o seu serviço de AI configurado. O externo delega num agente de IA remoto que pode invocar as ferramentas financeiras da Sure via MCP.
-        type_label: Tipo de assistente
-        type_builtin: Incorporado (LLM direto)
-        type_external: Externo (agente remoto)
-        external_status: Endpoint do assistente externo
-        external_configured: Configurado
-        external_not_configured: Não configurado. Introduza o URL e o token abaixo, ou defina as variáveis de ambiente EXTERNAL_ASSISTANT_URL e EXTERNAL_ASSISTANT_TOKEN.
-        env_configured_external: Configurado com sucesso através de variáveis de ambiente.
-        url_label: URL do Endpoint
-        url_placeholder: "https://your-agent-host/v1/chat"
-        url_help: O URL completo do endpoint da API do seu agente. O seu serviço de agente dar-lhe-á isto.
-        token_label: Token de API
-        token_placeholder: Introduza o token do seu serviço de agente
-        token_help: O token de autenticação fornecido pelo seu agente externo. É enviado como um token Bearer com cada pedido.
-        agent_id_label: ID do Agente (Opcional)
-        agent_id_placeholder: "main (predefinição)"
-        agent_id_help: Roteia para um agente específico quando o serviço aloja vários. Deixe em branco para o predefinido.
-        disconnect_title: Ligação externa
-        disconnect_description: Remova a ligação ao assistente externo e volte ao assistente incorporado.
-        disconnect_button: Desligar
-        confirm_disconnect:
-          title: Desligar assistente externo?
-          body: Isto removerá o URL, o token e o ID do agente guardados, e mudará para o assistente incorporado. Pode voltar a ligar-se mais tarde introduzindo novas credenciais.
       brand_fetch_settings:
         description: Introduza o Client ID fornecido pela Brandfetch
         env_configured_message: Configurou com sucesso o seu Client ID da Brandfetch através da variável de ambiente BRAND_FETCH_CLIENT_ID.
@@ -97,58 +71,6 @@ pt-PT:
         title: Definições da Brandfetch
         high_res_label: Ativar logótipos de alta resolução
         high_res_description: Quando ativado, os logótipos serão obtidos com resolução de 120x120 em vez de 40x40. Isto fornece imagens mais nítidas em ecrãs high-DPI.
-      llm_provider_selector:
-        title: Serviço de IA
-        description: Escolha o modelo de IA utilizado pelo chat. As operações em lote, como a categorização de transações, a deteção de comerciantes e o processamento de PDFs, utilizam atualmente a OpenAI. 
-        env_configured_message: Configurado com sucesso através da variável de ambiente LLM_PROVIDER.
-        provider_label: Serviço de AI ativo
-        provider_openai: OpenAI
-        provider_anthropic: Anthropic (Claude)
-        provider_help: A mudança de serviço tem efeito no próximo chat. Configure abaixo as credenciais do serviço ativo.
-        not_configured_hint: "Adicione uma chave de API de %{provider} abaixo para a ativar."
-        data_retention_heading: Tratamento de dados
-        data_retention: As entradas da API não são utilizadas para treinar modelos por predefinição; as APIs alojadas dos serviços retêm dados durante ~30 dias para confiança e segurança. Os endpoints personalizados ou autoalojados seguem a sua própria política.
-        max_items_per_call_label: Máx. de Itens por Lote (Opcional)
-        max_items_per_call_help: "Limite superior para os lotes de categorização automática / deteção de comerciantes. Predefinição: 25. Com fornecedores compatíveis com OpenAI, lotes maiores são automaticamente divididos para caberem na janela de contexto."
-      anthropic_settings:
-        title: Anthropic (Claude)
-        description: Introduza a sua chave de API da Anthropic. Opcionalmente, aponte a Base URL para o AWS Bedrock ou GCP Vertex.
-        env_configured_message: Configurado com sucesso através de variáveis de ambiente.
-        access_token_label: Chave de API
-        access_token_placeholder: Introduza a sua chave de API da Anthropic
-        base_url_label: URL Base (Opcional)
-        base_url_placeholder: "https://api.anthropic.com (predefinição)"
-        model_label: Modelo Predefinido (Opcional)
-        model_placeholder: "claude-sonnet-4-6 (predefinição)"
-        model_help: Utilizado para o chat e o processamento de PDF. As operações em lote (categorização, deteção de comerciantes) usam a Haiku por predefinição para poupar custos.
-      openai_settings:
-        description: Introduza o token de acesso e configure opcionalmente um serviço personalizado compatível com OpenAI
-        env_configured_message: Configurado com sucesso através de variáveis de ambiente.
-        access_token_label: Token de Acesso
-        access_token_placeholder: Introduza o seu token de acesso aqui
-        uri_base_label: URL Base da API (Opcional)
-        uri_base_placeholder: "https://api.openai.com/v1 (predefinição)"
-        uri_base_local_help: "Para um modelo no seu próprio computador, indique o endpoint compatível com OpenAI, por exemplo Ollama em http://localhost:11434/v1, ou http://ollama:11434/v1 quando o Sure e o Ollama correm como serviços do Docker Compose."
-        model_label: Modelo (Opcional)
-        model_placeholder: "gpt-4.1 (predefinição)"
-        model_required_help: "Obrigatório quando define um URL base da API: indique o nome do modelo usado pelo seu servidor, como llama3.1 para o Ollama."
-        json_mode_label: Modo JSON
-        json_mode_auto: Automático (recomendado)
-        json_mode_strict: Estrito (melhor para modelos de raciocínio)
-        json_mode_none: Nenhum (melhor para modelos padrão)
-        json_mode_json_object: Objeto JSON
-        json_mode_help: "O modo Estrito funciona melhor com modelos de raciocínio (qwen-thinking, deepseek-reasoner). O modo Nenhum funciona melhor com modelos padrão (llama, mistral, gpt-oss)."
-        budget_heading: Orçamento de Tokens
-        budget_description: Aplica-se a chamadas compatíveis com OpenAI (chat, categorização automática, deteção de comerciantes e processamento de PDF). Os valores predefinidos são conservadores para modelos locais de pequeno contexto. Aumente-os para modelos cloud com janelas de contexto maiores.
-        context_window_label: Janela de Contexto (Opcional)
-        context_window_help: "Total de tokens que o modelo aceitará. Predefinição: 2048 — aumente para 8192+ para a OpenAI cloud ou modelos locais de grande contexto."
-        max_response_tokens_label: Máx. de Tokens de Resposta (Opcional)
-        max_response_tokens_help: "Tokens reservados para a resposta do modelo. Predefinição: 512. Reduza para abrir espaço para um histórico mais longo."
-        ai_response_timeout_heading: Tempo Limite de Resposta do Chat
-        ai_response_timeout_description: Quanto tempo o chat espera pelo assistente antes de mostrar um erro de "sem resposta". Aumente isto se executar um modelo local em hardware lento — as respostas dos serviços compatíveis com OpenAI não são transmitidas em fluxo e as rondas de chamadas de ferramentas não mostram nada, pelo que o chat pode permanecer em "A pensar…" durante toda a vez.
-        ai_response_timeout_label: Tempo Limite de Resposta em Segundos (Opcional)
-        ai_response_timeout_help: "Predefinição: 90. Isto cobre toda a vez, por isso dimensione-o como uma soma: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT, mais o tempo de execução e de fila da ferramenta. Reduzir ASSISTANT_MAX_TOOL_CALL_ITERATIONS diminui o tamanho necessário e é, muitas vezes, a melhor alavanca em hardware lento."
-        title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: O Yahoo Finance fornece acesso gratuito a preços de ações, taxas de câmbio e dados financeiros sem requerer uma chave de API.
@@ -237,12 +159,7 @@ pt-PT:
         success: Definições atualizadas
         invalid_onboarding_state: Estado de registo inválido
         invalid_sync_time: "Formato de hora de sincronização inválido. Utilize o formato HH:MM (ex.: 02:30)."
-        invalid_llm_budget: "%{field} tem de ser um número inteiro ≥ %{minimum}."
-        invalid_anthropic_base_url: A URL Base da Anthropic tem de ser um URL http(s).
-        anthropic_model_required_for_base_url: O Modelo da Anthropic é obrigatório quando está definida uma URL Base personalizada.
         scheduler_sync_failed: As definições foram guardadas, mas não foi possível atualizar o agendamento da sincronização. Tente novamente ou consulte os registos do servidor.
-      disconnect_external_assistant:
-        external_assistant_disconnected: Assistente externo desligado
       clear_cache:
         cache_cleared: A cache de dados foi limpa. A operação pode demorar alguns momentos.
       not_authorized: Não está autorizado a efetuar esta operação
