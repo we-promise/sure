@@ -67,10 +67,10 @@ jobs:
       fail-fast: false
       matrix:
         # Replay is deterministic, so each floor is the recorded accuracy less one sample:
-        # 96.0% of 50, 94.44% of 90, and 93.48% of 92.
+        # 95.16% of 62, 94.44% of 90, and 93.48% of 92.
         include:
           - dataset: categorization_golden_v1_light
-            threshold: "94"
+            threshold: "95.1"
           - dataset: merchant_detection_golden_v1
             threshold: "93.3"
           # Recorded on native OpenAI, so it measures the standard prompt production uses there:

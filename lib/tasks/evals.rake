@@ -88,16 +88,22 @@ namespace :evals do
     puts "  Run Name: #{run_name}"
     puts
 
+    runner_class = runner_class_for(dataset, provider)
+
+    if fail_fast_config.any? && !runner_class.fail_fast_supported?
+      abort("FAIL_FAST=1 is not supported by #{runner_class.name}; only runners that batch through #each_batch implement it.")
+    end
+
     eval_run = Eval::Run.create!(
       dataset: dataset,
       provider: provider,
       model: model,
       name: run_name,
       status: "pending",
-      provider_config: split_config
+      provider_config: split_config.merge(fail_fast_config)
     )
 
-    runner = runner_class_for(dataset, provider).new(eval_run)
+    runner = runner_class.new(eval_run)
 
     puts "Running evaluation..."
     start_time = Time.current
@@ -943,6 +949,9 @@ namespace :evals do
         "split_ratio" => (ENV["SPLIT_RATIO"].presence || Eval::Runners::SampleSplit::DEFAULT_TRAIN_RATIO).to_f
       }
     end
+
+    # FAIL_FAST=1: see Eval::Runners::Base#each_batch.
+    def fail_fast_config = ENV["FAIL_FAST"] == "1" ? { "fail_fast" => true } : {}
 
     def format_metric_value(value)
       case value
