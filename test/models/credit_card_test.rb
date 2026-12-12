@@ -1424,14 +1424,36 @@ class CreditCardTest < ActiveSupport::TestCase
     newer.update_columns(status: "completed", created_at: 5.minutes.ago)
     assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
 
-    # A newer window starting the same day covers it
+    # A newer window starting the same day, or earlier, covers it
     newer.update_columns(window_start_date: Date.new(2026, 10, 1))
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+    newer.update_columns(window_start_date: Date.new(2026, 9, 25))
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
 
     # A running full rebuild is covered only by another full rebuild
     running.update_columns(window_start_date: nil)
     assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
     newer.update_columns(window_start_date: nil)
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+  end
+
+  # A linked account's balances are rebuilt from the provider's balance on
+  # every sync, whatever the window, so any newer completed sync clears an
+  # older one.
+  test "on a linked card a newer completed sync clears an older one whatever its window" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    last_close = Date.new(2026, 10, 10)
+    as_of = Date.new(2026, 10, 16)
+
+    stuck = card.account.syncs.create!(window_start_date: Date.new(2026, 10, 1))
+    stuck.update_columns(status: "syncing", created_at: 10.minutes.ago)
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    newer = card.account.syncs.create!(window_start_date: Date.new(2026, 10, 15))
+    newer.update_columns(status: "completed", created_at: 5.minutes.ago)
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
   end
 
