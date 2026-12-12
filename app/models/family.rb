@@ -3,7 +3,7 @@ class Family < ApplicationRecord
   has_many :financekit_account_lineages, dependent: :destroy
   has_many :financekit_conflicts, dependent: :destroy
 
-  include FioConnectable
+  include FioConnectable, CoverflexConnectable
   include Syncable, AutoTransferMatchable, Subscribeable, VectorSearchable
   include PlaidConnectable, SimplefinConnectable, LunchflowConnectable, AkahuConnectable, EnableBankingConnectable, TruelayerConnectable
   include CoinbaseConnectable, BinanceConnectable, KrakenConnectable, CoinspotConnectable, CoinstatsConnectable, SnaptradeConnectable, MercuryConnectable, BrexConnectable, SophtronConnectable

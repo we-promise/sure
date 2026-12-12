@@ -1,0 +1,155 @@
+---
+en:
+  coverflex_items:
+    history:
+      code_sent: Enter the additional Coverflex SMS code to authorize older history.
+      sync_started: The older-history sync has been scheduled. If Coverflex asks for verification again, return here to enter the SMS code.
+      invalid_code: The history code was rejected or expired. Request a new code below and try again.
+      connection_failed: Could not authorize older history. Check the Coverflex connection or wait before requesting another code.
+      sync_in_progress: Wait for the current sync to finish before authorizing older history.
+    create:
+      success: Coverflex connection saved.
+      credentials_required: Enter your Coverflex email and password.
+      otp_required: Coverflex sent a verification code. Enter it and connect again. If your password was cleared, enter it again.
+      authentication_failed: Coverflex sign-in failed. Check your credentials and try again.
+      connection_failed: Could not connect to Coverflex. Try again later.
+    update:
+      success: Coverflex connection updated.
+      password_required: Enter your password again to use a verification code.
+      otp_required: Coverflex sent a verification code. Enter it and update the connection.
+      sync_in_progress: Wait for the current Coverflex sync to finish, then reconnect.
+      authentication_failed: Coverflex sign-in failed. Check your credentials and try again.
+      connection_failed: Could not connect to Coverflex. Try again later.
+    select_accounts:
+      title: Select your Coverflex meal wallet
+      description: Select the meal wallet to link to your %{product_name} account.
+      cancel: Cancel
+      link_accounts: Link selected wallet
+      no_accounts_found: No Coverflex meal wallet was found.
+      select_connection: Choose a Coverflex connection in Provider Settings.
+      no_api_token: Connect your Coverflex account in Provider Settings first.
+      no_credentials_configured: Connect your Coverflex account in Provider Settings first.
+      no_name_placeholder: "(No name)"
+      configure_name_in_coverflex: Configure a name for this wallet in Coverflex.
+      unexpected_error: Could not load the Coverflex meal wallet. Try again later.
+    select_existing_account:
+      title: "Link %{account_name} with Coverflex"
+      description: Select the Coverflex meal wallet to link to this account.
+      cancel: Cancel
+      link_account: Link wallet
+      account_already_linked: This account is already linked to a provider.
+      all_accounts_already_linked: All Coverflex wallets are already linked.
+      no_account_specified: No account specified.
+      select_connection: Choose a Coverflex connection in Provider Settings.
+      no_api_token: Connect your Coverflex account in Provider Settings first.
+      no_credentials_configured: Connect your Coverflex account in Provider Settings first.
+      no_name_placeholder: "(No name)"
+      configure_name_in_coverflex: Configure a name for this wallet in Coverflex.
+      unexpected_error: Could not load the Coverflex meal wallet. Try again later.
+    errors:
+      unexpected_error: An unexpected Coverflex error occurred. Try again later.
+    setup_required:
+      title: Coverflex connection required
+      heading: Coverflex setup required
+      description: Connect Coverflex in Provider Settings before linking a meal wallet.
+      setup_steps: Setup steps
+      settings_link: Open Provider Settings
+      steps:
+        open_settings_html: Go to <strong>Settings → Providers</strong>
+        find_section_html: Find the <strong>Coverflex</strong> section
+        enter_token: Sign in with your Coverflex email and password
+        return_to_link: Return here to link the meal wallet
+    setup_accounts:
+      page_title: Set Up Coverflex Meal Wallet
+      title: Set Up Coverflex Meal Wallet
+      subtitle: Choose how the meal wallet should appear in Sure.
+      choose_account_type: Choose an account type
+      choose_account_type_description: Skip it if you do not want to track this wallet.
+      account_type_label: Account type
+      account_types:
+        skip: Skip this wallet
+        depository: Meal wallet
+      subtype_labels:
+        depository: Account subtype
+      subtypes:
+        depository:
+          checking: Checking
+      cancel: Cancel
+      create_accounts: Create account
+      create_account: Create account
+      creating_accounts: Creating account...
+      no_accounts_to_setup: No wallets to set up
+      all_accounts_linked: The Coverflex meal wallet is already set up.
+      no_wallet_found: No Coverflex meal wallet was found.
+      api_error: "Coverflex API error: %{message}"
+    subtype_select:
+      placeholder:
+        subtype: Select subtype
+        type: Select type
+    complete_account_setup:
+      success:
+        one: "Created %{count} account."
+        other: "Created %{count} accounts."
+      all_skipped: The meal wallet was skipped.
+      no_accounts: No meal wallet needs setup.
+      creation_failed: Could not create the Sure account.
+      creation_failed_count: "Could not create %{count} account(s)."
+      partial_success: "Created %{created_count} account(s); %{failed_count} failed."
+      partial_skipped: "Created %{created_count} account(s); %{skipped_count} were skipped."
+    destroy:
+      success: Coverflex connection removed.
+    link_accounts:
+      all_already_linked:
+        one: "The selected wallet (%{names}) is already linked."
+        other: "All %{count} selected wallets are already linked: %{names}"
+      api_error: "Coverflex API error: %{message}"
+      invalid_account_names:
+        one: Cannot link a wallet with a blank name.
+        other: "Cannot link %{count} wallets with blank names."
+      invalid_account_type: Unsupported Coverflex account type.
+      link_failed: Failed to link the selected Coverflex wallet.
+      no_accounts_selected: Select a Coverflex meal wallet first.
+      no_api_token: Connect your Coverflex account in Provider Settings first.
+      partial_invalid: "Linked %{created_count} wallet(s); %{already_linked_count} were already linked and %{invalid_count} had invalid names."
+      partial_success: "Linked %{created_count} wallet(s). %{already_linked_count} were already linked: %{already_linked_names}"
+      select_connection: Choose a Coverflex connection before linking a wallet.
+      success:
+        one: Successfully linked %{count} Coverflex wallet.
+        other: "Successfully linked %{count} Coverflex wallets."
+    link_existing_account:
+      account_already_linked: This account is already linked to a provider.
+      api_error: "Coverflex API error: %{message}"
+      invalid_account_name: The Coverflex wallet has no name.
+      missing_parameters: Select both an account and a Coverflex wallet.
+      no_account_specified: No account specified.
+      no_api_token: Connect your Coverflex account in Provider Settings first.
+      provider_account_already_linked: This Coverflex wallet is already linked to an account.
+      provider_account_not_found: The selected Coverflex wallet could not be found.
+      select_connection: Choose a Coverflex connection before linking a wallet.
+      success: "Linked %{account_name} to Coverflex."
+    coverflex_item:
+      delete: Delete connection
+      deletion_in_progress: deletion in progress...
+      error: Error
+      no_accounts_description: This connection has no linked meal wallets yet.
+      no_accounts_title: No meal wallets
+      setup_action: Set up wallet
+      setup_description: "%{linked} of %{total} wallets linked. Choose account types for newly imported Coverflex wallets."
+      setup_needed: New wallets ready to set up
+      status: "Synced %{timestamp} ago"
+      status_never: Never synced
+      status_with_summary: "Last synced %{timestamp} ago • %{summary}"
+      syncing: Syncing...
+    api_error:
+      title: Coverflex connection error
+      unable_to_connect: Unable to connect to Coverflex
+      common_issues: "Common issues:"
+      invalid_api_key_label: Sign-in rejected
+      invalid_api_key_desc: Check your Coverflex email and password in Provider Settings.
+      expired_credentials_label: Session expired
+      expired_credentials_desc: Reconnect your Coverflex account in Provider Settings.
+      network_issue_label: Network issue
+      network_issue_desc: Check your internet connection.
+      service_down_label: Service unavailable
+      service_down_desc: The Coverflex API may be temporarily unavailable.
+      check_provider_settings: Check Provider Settings

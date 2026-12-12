@@ -965,6 +965,7 @@ Rails.application.routes.draw do
   end
 
   resources :lunchflow_items, only: %i[create update destroy], concerns: :provider_items
+  resources :coverflex_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :redbark_items, only: %i[create update destroy] do
     collection do

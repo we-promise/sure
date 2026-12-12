@@ -1,0 +1,6 @@
+<%# locals: (coverflex_item:, visible_accounts:) %>
+<%= render ProviderItem::CardComponent.new(
+      item: coverflex_item,
+      visible_accounts: visible_accounts,
+      sync_stats_map: @coverflex_sync_stats_map
+    ) %>

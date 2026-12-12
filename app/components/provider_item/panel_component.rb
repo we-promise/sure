@@ -11,14 +11,16 @@
 class ProviderItem::PanelComponent < ApplicationComponent
   renders_one :setup_steps
 
-  attr_reader :items, :new_item, :item, :error_message
+  attr_reader :items, :new_item, :item, :error_message, :connection_details_partial, :expanded_item_id
 
-  def initialize(items: [], new_item: nil, item: nil, error_message: nil, i18n_scope: nil)
+  def initialize(items: [], new_item: nil, item: nil, error_message: nil, i18n_scope: nil, connection_details_partial: nil, expanded_item_id: nil)
     @items = items
     @new_item = new_item
     @item = item
     @error_message = error_message
     @i18n_scope = i18n_scope
+    @connection_details_partial = connection_details_partial
+    @expanded_item_id = expanded_item_id
   end
 
   def disconnect_aria(item)

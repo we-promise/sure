@@ -30,8 +30,8 @@ class ProviderItem::Syncer
     # Phase 2: Collect setup statistics
     update_status(sync, :checking_account_configuration)
 
-    total_count, linked_count = provider_item.provider_accounts.left_joins(:account_provider)
-                                             .pick(Arel.sql("COUNT(*)"), Arel.sql("COUNT(account_providers.id)"))
+    total_count, linked_count = setup_provider_accounts.left_joins(:account_provider)
+                                                       .pick(Arel.sql("COUNT(*)"), Arel.sql("COUNT(account_providers.id)"))
     unlinked_count = total_count - linked_count
     collect_provider_setup_stats(
       sync,
@@ -105,6 +105,10 @@ class ProviderItem::Syncer
   end
 
   private
+
+    def setup_provider_accounts
+      provider_item.provider_accounts
+    end
 
     def update_status(sync, key, **options)
       return unless sync.respond_to?(:status_text)

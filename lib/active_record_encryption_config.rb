@@ -77,7 +77,7 @@ module ActiveRecordEncryptionConfig
   # older, narrower version back into "not complete" until they re-run the
   # task - otherwise the legacy-plaintext fallback would get disabled for
   # models the install's last backfill never actually covered.
-  CURRENT_BACKFILL_VERSION = 13
+  CURRENT_BACKFILL_VERSION = 14
 
   # Single source of truth for which models/fields security:backfill_encryption
   # covers, keyed by the same symbol the task's `results` hash uses. Model
@@ -133,6 +133,7 @@ module ActiveRecordEncryptionConfig
     trading212_items: [ "Trading212Item", %i[api_key api_secret raw_instruments_payload] ],
     up_items: [ "UpItem", %i[access_token raw_payload raw_institution_payload] ],
     wise_items: [ "WiseItem", %i[token raw_payload sca_private_key] ],
+    coverflex_items: [ "CoverflexItem", %i[email session_blob] ],
     web_push_subscriptions: [ "WebPushSubscription", %i[endpoint p256dh auth] ],
     plaid_accounts: [ "PlaidAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload raw_liabilities_payload] ],
     simplefin_accounts: [ "SimplefinAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload] ],
@@ -140,6 +141,7 @@ module ActiveRecordEncryptionConfig
     enable_banking_accounts: [ "EnableBankingAccount", %i[raw_payload raw_transactions_payload iban] ],
     truelayer_accounts: [ "TruelayerAccount", %i[raw_payload raw_transactions_payload] ],
     fio_accounts: [ "FioAccount", %i[raw_payload raw_transactions_payload iban] ],
+    coverflex_accounts: [ "CoverflexAccount", %i[raw_payload raw_transactions_payload] ],
     snaptrade_accounts: [ "SnaptradeAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload raw_activities_payload raw_balances_payload account_number] ],
     coinbase_accounts: [ "CoinbaseAccount", %i[raw_payload raw_transactions_payload] ],
     coinspot_accounts: [ "CoinspotAccount", %i[raw_payload raw_transactions_payload] ],

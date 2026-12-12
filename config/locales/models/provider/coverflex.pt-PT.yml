@@ -1,0 +1,6 @@
+---
+pt-PT:
+  providers:
+    coverflex:
+      name: Coverflex
+      description: Sincronize o seu saldo de refeição Coverflex com o Sure

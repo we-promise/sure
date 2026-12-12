@@ -7,9 +7,9 @@
 # Messages come from the provider's own `<key>_items.setup_accounts.*` and
 # `<key>_items.subtype_select.*` keys.
 class ProviderItem::AccountSetupComponent < ApplicationComponent
-  attr_reader :item, :provider_accounts, :api_error, :account_type_options, :account_type_options_by_account, :displayable_account_type_options, :subtype_options
+  attr_reader :item, :provider_accounts, :api_error, :account_type_options, :account_type_options_by_account, :displayable_account_type_options, :subtype_options, :empty_state_description
 
-  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {})
+  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {}, empty_state_description: nil)
     @item = item
     @provider_accounts = provider_accounts
     @api_error = api_error
@@ -17,6 +17,7 @@ class ProviderItem::AccountSetupComponent < ApplicationComponent
     @account_type_options_by_account = account_type_options_by_account || {}
     @displayable_account_type_options = displayable_account_type_options
     @subtype_options = subtype_options
+    @empty_state_description = empty_state_description
     @defaults = defaults
   end
 
