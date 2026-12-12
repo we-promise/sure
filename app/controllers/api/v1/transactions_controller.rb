@@ -178,6 +178,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
         @entry.sync_account_later if sync_needed
         @entry.lock_saved_attributes!
+        # A tag save resets saved_changes, and nil over nil is no change, so
+        # lock_saved_attributes! can miss a cleared category.
+        @entry.transaction.lock_attr!(:category_id) if category_clear_requested?
         @entry.mark_user_modified! if @user_modified
 
         @transaction = @entry.transaction
@@ -367,6 +370,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           # "not provided" from "explicitly set to empty"
         }.compact_blank
       }
+      # compact_blank drops a null category_id. An explicit JSON null means
+      # Uncategorized; "" still keeps the category, as form clients send it.
+      if category_clear_requested?
+        entry_params[:entryable_attributes][:category_id] = nil
+      end
 
       # A nature without an amount applies to the stored amount.
       if transaction_params[:amount].present?
@@ -382,6 +390,10 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     # This distinguishes between "user wants to update tags" vs "user didn't specify tags".
     def tags_provided?
       params[:transaction].key?(:tag_ids)
+    end
+
+    def category_clear_requested?
+      params[:transaction].key?(:category_id) && params[:transaction][:category_id].nil?
     end
 
     # Strong parameters drops a tag_ids of any other shape, which would read as
