@@ -831,9 +831,11 @@ end
   data under the same consent.
 - **One consent row per thing a person recognises.** `consent_as:` puts a feature under another's
   consent: `search_documents` under `embed` ("Documents") and `enhance_merchants` under
-  `detect_merchants` ("Merchants"). The AI features page shows six rows: Chat, Bills
-  (`bill_setup`), PDF import (`extract_pdf`), Documents, Categories (`categorize`, with a switch for
-  its shadow runs) and Merchants. Each row's manifest is everything its group sends (`sends_for`). Feature
+  `detect_merchants` ("Merchants"). The AI features page shows six rows, in this
+  order: Chat, Categories (`categorize`, with a switch for its shadow runs), Merchants, Bills
+  (`bill_setup`), PDF import (`extract_pdf`) and Documents. These names and this order are used on
+  every AI page: the routes pages, the family routes page and the consent rows (call by
+  @josh-sanders, 2026-12-12). Each row's manifest is everything its group sends (`sends_for`). Feature
   keys, routes, lanes and usage stay per feature.
 - "Dig in with AI" and the bills AI review are chats, so they use `chat`.
 - `shadow_categorize` inherits `needs` and `sends` from `categorize`, but not its consent: a family
@@ -1167,7 +1169,7 @@ consent migration uses who clicked "Enable AI Chats" (`ai_enabled` on). What it 
 who never did is PR 7's decision.
 
 **Two family AI pages.** The AI features page holds everything about what AI the family uses: six
-rows (Chat, Bills, PDF import, Documents, Categories, Merchants), each with its switch, manifest
+rows (Chat, Categories, Merchants, Bills, PDF import, Documents), each with its switch, manifest
 and status ("On", "Off", "Unavailable: no model can read PDFs", with the fix beside it); chat mode
 as the Chat row's selector; the endpoints section; and the members section. The categorization
 page is about the categorization workflow (the confidence threshold), so it stays separate.

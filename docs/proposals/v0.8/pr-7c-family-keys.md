@@ -197,7 +197,7 @@ calls).
 
 | Page | Who | Shows |
 |---|---|---|
-| Our routes (`/settings/ai/family_routes`) | family admins | One row per feature except `embed` and the shadow routes, marked "Instance default" or "Customised". "Customise" copies the instance route as the starting list. The family can add, remove and reorder operator models and its own models, each labelled "server's key" or "our key", and free or paid. There is also "Off", and "Reset to default". |
+| Our routes (`/settings/ai/family_routes`) | family admins | One row per feature except `embed` and the shadow routes, marked "Instance default" or "Customised". "Customise" copies the instance route as the starting list. The family can add, remove and reorder operator models and its own models, each with one chip, "Our key" or "Server's key", and its price or "free". Every feature but Chat has "Copy our chat route", which replaces the list with the models in the family's chat route (customised or default) that can do the feature, without agents or overrides. "Reset to default" deletes the list. "Turn off" is a quiet trailing link that sets Off. Same names and order as 7b's routes page: Chat, Categories, Merchants, Bills, PDF import. |
 | Keys and spending (`/settings/ai/keys`) | family admins | A **Spending** card first, then **Keys** and **Our models** |
 | Families (`/settings/ai/families`) | super admins | One row per family: its spend on the operator's keys this month, and the operator's limit for it (editable) |
 
@@ -230,6 +230,17 @@ calls).
   <the server's limit for Kilo | your server admin's limit for this household | your household's
   own limit> ($5.00). Paid models resume on 1 January; free models keep running." Members see it
   where the feature would be. The family admin sees it on the Spending card too.
+
+**Design decisions** (2026-12-12, from the sketch review):
+
+- Our routes is its own page, mirroring the super admin's split between Endpoints and Routes.
+  Keys and spending is about money and credentials.
+- Customise is the primary action and Copy our chat route the secondary one. Turn off is a quiet
+  trailing link, because it is rarely right and consent (7d) is where features are turned off.
+- Families sits under AI · instance next to Endpoints, because it is AI spending, not account
+  management.
+- Each entry carries one key chip. The page footer explains which key a server model uses,
+  instead of repeating it on every row.
 
 ### Code
 
@@ -408,9 +419,9 @@ calls).
     instructions and telemetry stay in #5837.
   - One difference: a family adds keys only for endpoints the operator created, possibly
     without a key. It can't add its own base URL (§20).
-  - Close #4776, or point it here, when 7c lands. Show the user the comment first.
-- **Custom gateway URLs get no suggestions** (Kilo, say). The proposed #3694 follow-up in 7b
-  would list the endpoint's `/models` with the family's own key, which on OpenRouter
+  - Guidance for maintainers is posted on #4776 (2026-12-12). When 7c merges, they decide whether to close it, as that comment sets out.
+- **Custom gateway URLs get no suggestions** (Kilo, say). Follow-up #6418 (from #3694) would
+  list the endpoint's `/models` with the family's own key, which on OpenRouter
   (`/models/user`) shows only what that key can use.
 - **#4574 (onboarding playbooks): supported, not built.**
   - A "Basic AI" playbook can show 7c's key-check status (Checking, Working, or the failure) and

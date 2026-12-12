@@ -105,7 +105,7 @@ end
 | New endpoint | A preset picker (`Ai::Preset.all`, plus "Custom"), then the endpoint form filled from it | The provider selector |
 | Endpoint form | Name, URL, key (masked), location, timeout, JSON mode, monthly limit in US dollars (blank: none). Behind "Advanced" (`DS::Disclosure`): `responses_api`, `vector_store`, `streaming`, `exact_base_url`, `max_retries`, `parallel_requests`, `probe_check`, `extra_headers`, and for an agent `agent_settings` with "Load models". Keeps #4408's local-server help | `OPENAI_*`, `ANTHROPIC_*`, `JEV_*`, `EXTERNAL_ASSISTANT_*` fields |
 | Model form | Name, capabilities (checkboxes), context window, output tokens, batch size, embedding dimensions, OCR prompt, the four prices. A model with no price, here or in RubyLLM's registry, shows: "No price: this model's spend isn't counted, and it stops when a limit is reached." | `LLM_CONTEXT_WINDOW`, `LLM_MAX_RESPONSE_TOKENS`, `LLM_MAX_ITEMS_PER_CALL` fields |
-| Routes (index) | Each feature except `embed`, chat first, then categorize, merchant detection, bill setup and PDF import (one display order, shared with 7c's family routes page). Every feature but chat has "Copy chat route". Each feature shows its needs, its ordered entries and their status. Entries can be added (capable models only), removed or moved up and down. Each entry's overrides (JSON mode, prompt, reasoning effort, context window) sit behind "Advanced". The page ends with Options: tool rounds, response timeout, local chat first |
+| Routes (index) | Each feature except `embed`, as Chat, Categories, Merchants, Bills, PDF import: the redesign's one vocabulary and order, shared with 7c's family routes page and 7d's consent rows. Every feature but chat has "Copy chat route". Each feature shows its needs, its ordered entries and their status. Entries can be added (capable models only), removed or moved up and down. Each entry's overrides (JSON mode, prompt, reasoning effort, context window) sit behind "Advanced". The page ends with Options: tool rounds, response timeout, local chat first |
 | Documents | The embedding model (the `embed` route's one entry, or none) and the store: pgvector (with the column's dimensions and how many chunks it holds), Qdrant (its `QDRANT_URL` shown read-only, the key only as "set"), or the endpoint's vector store when the model's endpoint has one | The vector store option | `llm_provider`, `categorization_provider`, `_ai_local_chat_first_settings`, `ai_response_timeout` |
 | AI features (family) | The assistant type. "External" is offered only when the `chat` route lists an agent endpoint (§6's control table) | The assistant type select in `_assistant_settings` |
 | Categorization (family; preview-gated as today) | The confidence threshold, shown only when a `calibrated_confidence` model is in the `categorize` route (§6); the shadow rate; the shadow results | `_categorization_provider_selector`'s family forms and `_categorization_shadow_results` |
@@ -227,6 +227,13 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
     - `AiRoute` and the config structure refuse a second `embed` entry. An `AI_CONFIG` with two
       fails to load, and the error names the rule.
     - With no entry, document search is off (`:not_configured`).
+- **Design decisions** (2026-12-12, from the sketch review):
+  - Endpoints and Routes stay two pages, each linking to the other. One answers "where can AI
+    run", the other "what does each feature use".
+  - Up and down buttons reorder lists. They work with a keyboard and a screen reader, need no
+    JavaScript, and a list rarely holds more than four entries.
+  - The advanced endpoint fields are folded by default (`DS::Disclosure`), because a preset
+    fills them.
 - **Presets fill default routes only for features with no route**, so adding a second endpoint
   never reorders what the admin built.
 - **How the endpoint limit is enforced.**
@@ -315,7 +322,7 @@ If it ends up above the budget, it is split only where a hostings section drops 
 - **#3694 (model suggestions from `/models`) conflicts with 7b.**
   - It adds suggestions to the hostings OpenAI model field, which 7b deletes. The register also
     keeps model discovery out of scope.
-  - Proposed follow-up, a sub-issue of #6277 that reverses that register row if accepted: reuse
+  - Follow-up #6418 (a sub-issue of #6277), which reverses that register row if accepted: reuse
     #3694's `ModelCatalog` as "Load models" on the model form for any compatible endpoint, as
     agents already have. That includes OpenRouter's `/models/user`.
   - It lists models and never calls one, so the web still never calls a model.
