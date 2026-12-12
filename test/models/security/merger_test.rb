@@ -317,6 +317,26 @@ class Security::MergerTest < ActiveSupport::TestCase
 
   # The rule ClassificationProposal#proposed_attributes applies on approval:
   # a blank sub-class keeps the target's only under the same asset class.
+  test "a fund classification clears the region the target's listing implies, and keeps any other" do
+    @listed.update!(country_code: "IE")
+    listing_region = @listed.reload.region
+    assert_not_nil listing_region
+    lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "etf")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ "etf", nil ], @listed.reload.attributes.values_at("asset_sub_class", "region")
+
+    other_target = Security.create!(ticker: "MRGF", exchange_operating_mic: "XNAS", country_code: "IE")
+    other_target.update_columns(region: "asia_pacific")
+    other_source = Security.create!(ticker: "MRGF", offline: true, offline_reason: "resolution_pending")
+    lock_classification(other_source, asset_class: "equity", asset_sub_class: "etf")
+
+    Security::Merger.new(from: other_source, into: other_target).merge!
+
+    assert_equal "asia_pacific", other_target.reload.region
+  end
+
   test "a blank source sub-class keeps the target's under the same asset class only" do
     @listed.update!(asset_class: "equity", asset_sub_class: "etf", classification_source: "provider")
     lock_classification(@placeholder, asset_class: "equity")

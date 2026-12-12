@@ -171,7 +171,9 @@ class Security::Merger
     # the target's and the target is not locked, both read under the merge
     # lock. An answer without an asset class claims nothing, so the provider
     # classifies the target instead. A blank sub-class keeps the target's as
-    # Security::ClassificationProposal#proposed_attributes does on approval.
+    # Security::ClassificationProposal#proposed_attributes does on approval,
+    # and a fund with no region of its own loses the one its listing implies.
+    # update_columns skips the callbacks that would otherwise apply that rule.
     def classification_from(source, target)
       return {} if source.asset_class.blank? || target.classification_locked?
       return {} unless PERSON_RANKS.fetch(source.classification_source, 0) > PERSON_RANKS.fetch(target.classification_source, 0)
@@ -185,6 +187,12 @@ class Security::Merger
         classification_locked: source.classification_locked
       )
       attributes[:asset_sub_class] = source.asset_sub_class.presence unless keep_sub_class
+
+      sub_class = attributes.key?(:asset_sub_class) ? attributes[:asset_sub_class] : target.asset_sub_class
+      if source.region.blank? && sub_class.in?(%w[etf mutual_fund]) &&
+          target.region.present? && target.region == Security::REGIONS.dig(target.country_code.to_s.upcase, "region")
+        attributes[:region] = nil
+      end
       attributes
     end
 
