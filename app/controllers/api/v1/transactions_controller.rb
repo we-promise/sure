@@ -213,7 +213,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
-    @entry.destroy_unless_split_part_transferred!
+    @entry.destroy_by_user!
     @entry.sync_account_later
 
     render json: {
