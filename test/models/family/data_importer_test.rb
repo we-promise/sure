@@ -939,6 +939,47 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal(-89.99, recurring_transaction.expected_amount_avg.to_f)
   end
 
+  test "restoring an active bill does not reconstruct its history" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Main Checking", balance: "5000", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "RecurringTransaction",
+        data: {
+          id: "recurring-1", account_id: "acct-1", name: "CITY WATER", amount: "80", currency: "USD",
+          expected_day_of_month: 9, last_occurrence_date: Date.current.to_s,
+          next_expected_date: (Date.current + 1.month).to_s, status: "active", manual: true
+        }
+      }
+    ])
+    RecurringTransaction::HistoryBackfiller.any_instance.expects(:run!).never
+    BackfillRecurringHistoryJob.expects(:perform_later).never
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    restored = @family.recurring_transactions.find_by!(name: "CITY WATER")
+    assert_equal "active", restored.status
+    assert_nil restored.declared_on, "an export without a declaration date restores without one"
+  end
+
+  test "restoring a bill keeps the declaration date its export carries" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Main Checking", balance: "5000", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "RecurringTransaction",
+        data: {
+          id: "recurring-1", account_id: "acct-1", name: "CITY WATER", amount: "80", currency: "USD",
+          expected_day_of_month: 9, last_occurrence_date: Date.current.to_s,
+          next_expected_date: (Date.current + 1.month).to_s, status: "active", manual: true,
+          declared_on: "2026-08-01"
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal Date.new(2026, 8, 1), @family.recurring_transactions.find_by!(name: "CITY WATER").declared_on
+  end
+
   test "round trips recurring transaction export semantics" do
     source_family = Family.create!(name: "Recurring Source", currency: "USD")
     source_account = source_family.accounts.create!(
@@ -1000,6 +1041,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Date.parse("2024-01-14"), restored_provider.last_occurrence_date
     assert_equal Date.parse("2024-02-14"), restored_provider.next_expected_date
     assert_equal "active", restored_provider.status
+    assert_equal source_family.recurring_transactions.find_by!(merchant: source_merchant).declared_on, restored_provider.declared_on
+    assert_not_nil restored_provider.declared_on
     assert_equal 6, restored_provider.occurrence_count
     assert_equal true, restored_provider.manual
     assert_equal(-95.0, restored_provider.expected_amount_min.to_f)
@@ -1703,6 +1746,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       cost_basis: 200,
       cost_basis_source: "manual",
       cost_basis_locked: true,
+      cost_basis_carried: true,
+      cost_basis_locked_qty: 80,
+      cost_basis_locked_unit_cost: 190,
+      cost_basis_locked_at: Time.zone.parse("2024-01-16 09:30:00.123456"),
       security_locked: true
     )
 
@@ -1725,6 +1772,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 200.0, imported_holding.cost_basis.to_f
     assert_equal "manual", imported_holding.cost_basis_source
     assert imported_holding.cost_basis_locked
+    assert imported_holding.cost_basis_carried, "a carried lock came back as the user's own"
+    assert_equal 80, imported_holding.cost_basis_locked_qty, "the lock came back covering every unit held"
+    assert_equal 190, imported_holding.cost_basis_locked_unit_cost, "the lock came back seeded from the shown figure"
+    assert_equal Time.zone.parse("2024-01-16 09:30:00.123456"), imported_holding.cost_basis_locked_at, "the lock came back knowing when it was set"
     assert imported_holding.security_locked
   end
 
@@ -1794,6 +1845,19 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       _, taxes, sale = Trade::VestForm.parts_of(vest.reload)
       assert_equal [ 398 ], taxes.map(&:amount)
       assert_equal(-98, sale.amount)
+    end
+  end
+
+  test "an excluded vest comes back excluded, and stays so when the file is imported again" do
+    ndjson = vest_export(excluded: true)
+    family = Family.create!(name: "Vest Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+
+    2.times do
+      Family::DataImporter.new(family, ndjson).import!
+
+      vest = family.entries.find_by!(entryable_type: "Trade")
+      assert_equal [ true, true ], Trade::VestForm.parts_of(vest).flatten.map(&:excluded)
+      assert Trade::VestForm.for(vest).excluded
     end
   end
 
@@ -2097,23 +2161,6 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         Family::DataImporter.new(session.family, records.map(&:to_json).join("\n"), import_session: session).import!
       end
     end
-  end
-
-  test "a split line's activity label is restored" do
-    ndjson = build_ndjson([
-      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
-      { type: "Transaction", data: {
-          id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD",
-          split_lines: [
-            { id: "split-contribution", amount: "-60.00", name: "Contribution", investment_activity_label: "Contribution" },
-            { id: "split-interest", amount: "-40.00", name: "Interest", investment_activity_label: "Interest" }
-          ] } }
-    ])
-
-    Family::DataImporter.new(@family, ndjson).import!
-
-    parent = @family.entries.find_by!(name: "Deposit")
-    assert_equal %w[Contribution Interest], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
   end
 
   # An import stamps entries in file order, so the file's order of a day's
@@ -2460,6 +2507,40 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "ARCX", security.exchange_operating_mic
     assert_equal "US", security.country_code
     assert_equal "https://investor.vanguard.com", security.website_url
+  end
+
+  # A country with no recorded source (an older export) is trusted, as it is
+  # in the database; one the file says a provider gave replaces a hint.
+  test "an imported country keeps the source the file records" do
+    %w[HINTC HINTD].each do |ticker|
+      Security.create!(ticker: ticker, exchange_operating_mic: "ARCX", country_code: "GB", country_source: "user_hint")
+    end
+    holdings = [ [ "HINTA", "GB", nil ], [ "HINTB", "GB", "provider" ], [ "HINTC", "US", "provider" ], [ "HINTD", "US", nil ] ].map do |ticker, country, source|
+      {
+        type: "Holding",
+        data: {
+          id: "holding-#{ticker}", account_id: "inv-acct-1", security_id: "security-#{ticker}", ticker: ticker,
+          exchange_operating_mic: "ARCX", country_code: country, country_source: source,
+          date: "2024-01-15", qty: "1", price: "1", amount: "1", currency: "USD"
+        }.compact
+      }
+    end
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "inv-acct-1", name: "Investment Account", balance: "10", currency: "USD", accountable_type: "Investment" } },
+      *holdings
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    stored = %w[HINTA HINTB HINTC HINTD].index_with do |ticker|
+      Security.find_by!(ticker: ticker).slice(:country_code, :country_source, :region).values
+    end
+    assert_equal({
+      "HINTA" => [ "GB", nil, "europe" ],
+      "HINTB" => [ "GB", "provider", "europe" ],
+      "HINTC" => [ "US", "provider", "north_america" ],
+      "HINTD" => [ "GB", "user_hint", nil ]
+    }, stored)
   end
 
   test "imports valuations" do
@@ -4351,7 +4432,288 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       "the later chunk's allocation must resolve its occurrence through the persisted mapping"
   end
 
+  test "a round trip keeps each trade's and transaction's activity label" do
+    source = Family.create!(name: "Label Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Label Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    security = Security.create!(ticker: "LRT#{SecureRandom.hex(3).upcase}", name: "Label Round Trip")
+    create_trade(security, account: account, qty: 2, price: 50, date: 3.days.ago.to_date).trade.update!(investment_activity_label: "Reinvestment")
+    account.entries.create!(date: 2.days.ago.to_date, amount: -100, currency: "USD", name: "Deposit",
+                            entryable: Transaction.new(investment_activity_label: "Contribution"))
+
+    target = Family.create!(name: "Label Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(target, full_export_ndjson(source)).import!
+
+    imported = target.accounts.find_by!(name: "Label Round Trip")
+    assert_equal "Reinvestment", imported.entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
+    assert_equal "Contribution", imported.entries.find_by!(name: "Deposit").transaction.investment_activity_label
+  end
+
+  test "an unknown activity label imports as none" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "USD", investment_activity_label: "Bonus" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_nil @family.entries.find_by!(name: "Deposit").transaction.investment_activity_label
+  end
+
+  test "a session re-import keeps an activity label the user changed since" do
+    records = [
+      { type: "Account", data: { id: "brokerage", name: "Relabel Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "USD", investment_activity_label: "Contribution" } },
+      { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "USD",
+                               ticker: "RLB", qty: "2", price: "50", investment_activity_label: "Buy" } }
+    ]
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+    account = @family.accounts.find_by!(name: "Relabel Brokerage")
+    account.entries.find_by!(name: "Deposit").transaction.update!(investment_activity_label: "Interest")
+    account.entries.find_by!(entryable_type: "Trade").trade.update!(investment_activity_label: "Reinvestment")
+
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+
+    assert_equal "Interest", account.entries.find_by!(name: "Deposit").transaction.investment_activity_label
+    assert_equal "Reinvestment", account.entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
+  end
+
+  test "a session re-import keeps the label from the first import when the file's label changed" do
+    account = { type: "Account", data: { id: "brokerage", name: "Changed Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    records = lambda do |txn_label, trade_label|
+      [ account,
+        { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                       currency: "USD", investment_activity_label: txn_label } },
+        { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "USD",
+                                 ticker: "CHG", qty: "2", price: "50", investment_activity_label: trade_label } } ]
+    end
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson(records.call("Contribution", "Buy")), import_session: session).import!
+
+    Family::DataImporter.new(@family, build_ndjson(records.call("Interest", "Reinvestment")), import_session: session).import!
+
+    account_record = @family.accounts.find_by!(name: "Changed Brokerage")
+    assert_equal "Contribution", account_record.entries.find_by!(name: "Deposit").transaction.investment_activity_label
+    assert_equal "Buy", account_record.entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
+  end
+
+  test "a session re-import keeps a split's lines instead of adding a second set" do
+    records = [
+      { type: "Account", data: { id: "brokerage", name: "Replay Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: {
+          id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+          split_lines: [
+            { id: "split-contribution", amount: "-60.00", name: "Contribution", investment_activity_label: "Contribution" },
+            { id: "split-interest", amount: "-40.00", name: "Interest", investment_activity_label: "Interest" }
+          ] } }
+    ]
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+    parent = @family.accounts.find_by!(name: "Replay Brokerage").entries.find_by!(name: "Deposit")
+    parent.child_entries.find_by!(name: "Interest").transaction.update!(investment_activity_label: "Dividend")
+
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+
+    assert_equal [ [ "Contribution", "Contribution" ], [ "Interest", "Dividend" ] ],
+                 parent.child_entries.order(:amount).map { |child| [ child.name, child.transaction.investment_activity_label ] }
+  end
+
+  test "a session re-import keeps a split's own lines, total, date and currency whatever the file now says" do
+    account = { type: "Account", data: { id: "brokerage", name: "Lines Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
+
+    [
+      parent.merge(amount: "-120.00", split_lines: [ { id: "split-a", amount: "-80.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ]),
+      parent.merge(split_lines: [ { id: "split-a", amount: "-70.00", name: "A" }, { id: "split-b", amount: "-30.00", name: "B" } ]),
+      parent.except(:split_lines, :excluded),
+      parent.merge(date: "2024-01-20", currency: "EUR")
+    ].each do |changed|
+      Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: changed } ]), import_session: session).import!
+    end
+
+    entry = @family.accounts.find_by!(name: "Lines Brokerage").entries.find_by!(name: "Deposit")
+    assert entry.excluded?
+    assert_equal(-100, entry.amount)
+    assert_equal [ Date.new(2024, 1, 15), "USD" ], [ entry.date, entry.currency ]
+    assert_equal [ [ "A", -60 ], [ "B", -40 ] ], entry.child_entries.order(:amount).pluck(:name, :amount)
+  end
+
+  test "a session re-import keeps a split the user made or changed since" do
+    account = { type: "Account", data: { id: "brokerage", name: "User Split Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    plain = { type: "Transaction", data: { id: "plain", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Plain", currency: "USD" } }
+    split = { type: "Transaction", data: { id: "split-parent", account_id: "brokerage", date: "2024-01-16", amount: "-100.00", name: "Split", currency: "USD", excluded: true,
+                                           split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] } }
+    records = build_ndjson([ account, plain, split ])
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, records, import_session: session).import!
+    entries = @family.accounts.find_by!(name: "User Split Brokerage").entries
+    entries.find_by!(name: "Plain").split!([ { name: "C", amount: -55 }, { name: "D", amount: -45 } ])
+    entries.find_by!(name: "Split").resplit!([ { name: "E", amount: -70 }, { name: "F", amount: -30 } ])
+
+    Family::DataImporter.new(@family, records, import_session: session).import!
+
+    assert_equal [ [ "C", -55 ], [ "D", -45 ] ], entries.find_by!(name: "Plain").child_entries.order(:amount).pluck(:name, :amount)
+    assert_equal [ [ "E", -70 ], [ "F", -30 ] ], entries.find_by!(name: "Split").child_entries.order(:amount).pluck(:name, :amount)
+  end
+
+  test "a session re-import maps a split line's new id to the one line with its name and amount" do
+    account = { type: "Account", data: { id: "brokerage", name: "Ids Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "split-a", amount: "-50.00", name: "A" }, { id: "split-b", amount: "-50.00", name: "B" } ] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
+
+    replay = parent.merge(split_lines: [ { id: "new-b", amount: "-50.00", name: "B" }, { id: "new-a", amount: "-50.00", name: "A" } ])
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: replay } ]), import_session: session).import!
+
+    lines = @family.accounts.find_by!(name: "Ids Brokerage").entries.find_by!(name: "Deposit").child_entries.index_by(&:name)
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[new-a new-b]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "new-a" => lines["A"].entryable_id, "new-b" => lines["B"].entryable_id }, mappings)
+  end
+
+  test "a session re-import maps new ids for lines alike in name and amount to separate lines" do
+    account = { type: "Account", data: { id: "brokerage", name: "Alike Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-150.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "old-1", amount: "-50.00" }, { id: "old-2", amount: "-50.00" }, { id: "old-3", amount: "-50.00" } ] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
+
+    replay = parent.merge(split_lines: [ { id: "old-1", amount: "-50.00" }, { id: "new-2", amount: "-50.00" }, { id: "new-3", amount: "-50.00" } ])
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: replay } ]), import_session: session).import!
+
+    lines = @family.accounts.find_by!(name: "Alike Brokerage").entries.find_by!(name: "Deposit").child_entries.in_split_order.pluck(:entryable_id)
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[old-1 new-2 new-3]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "old-1" => lines[0], "new-2" => lines[1], "new-3" => lines[2] }, mappings)
+  end
+
+  test "a session re-import after a re-split maps file lines to the split's current lines only" do
+    account = { type: "Account", data: { id: "brokerage", name: "Resplit Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    records = build_ndjson([ account, { type: "Transaction", data: {
+      id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+      split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] } } ])
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, records, import_session: session).import!
+    parent = @family.accounts.find_by!(name: "Resplit Brokerage").entries.find_by!(name: "Deposit")
+    parent.resplit!([ { name: "A", amount: -60 }, { name: "C", amount: -40 } ])
+
+    Family::DataImporter.new(@family, records, import_session: session).import!
+
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[split-a split-b]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "split-a" => parent.child_entries.find_by!(name: "A").entryable_id }, mappings)
+  end
+
+  test "a session re-import never maps two file lines to the same split line" do
+    account = { type: "Account", data: { id: "brokerage", name: "Claim Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "a", amount: "-50.00" }, { id: "b", amount: "-50.00" } ] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    [ %w[a b], %w[x b], %w[a x] ].each do |ids|
+      lines = ids.map { |id| { id: id, amount: "-50.00" } }
+      Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent.merge(split_lines: lines) } ]), import_session: session).import!
+    end
+
+    children = @family.accounts.find_by!(name: "Claim Brokerage").entries.find_by!(name: "Deposit").child_entries.in_split_order.pluck(:entryable_id)
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[a x]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "a" => children[0], "x" => children[1] }, mappings)
+  end
+
+  test "a session re-import keeps the mapping of a line id the file lists twice" do
+    account = { type: "Account", data: { id: "brokerage", name: "Twice Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "1", amount: "-50.00", name: "A" }, { id: "2", amount: "-50.00", name: "B" } ] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
+
+    twice = parent.merge(split_lines: [ { id: "1", amount: "-50.00", name: "A" }, { id: "1", amount: "-50.00", name: "A" } ])
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: twice } ]), import_session: session).import!
+
+    line_a = @family.accounts.find_by!(name: "Twice Brokerage").entries.find_by!(name: "Deposit").child_entries.find_by!(name: "A")
+    assert_equal [ line_a.entryable_id ], session.source_mappings.where(source_type: "Transaction", source_id: "1").pluck(:target_id)
+  end
+
+  test "a split line's activity label is restored" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: {
+          id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD",
+          split_lines: [
+            { id: "split-contribution", amount: "-60.00", name: "Contribution", investment_activity_label: "Contribution" },
+            { id: "split-interest", amount: "-40.00", name: "Interest", investment_activity_label: "Interest" }
+          ] } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    parent = @family.entries.find_by!(name: "Deposit")
+    assert_equal %w[Contribution Interest], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
+  end
+
+  test "a split line with no label of its own takes its parent's label" do
+    Family::DataImporter.new(@family, split_contribution_ndjson).import!
+
+    parent = @family.entries.find_by!(name: "Deposit")
+    assert_equal %w[Contribution Contribution], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
+  end
+
+  test "an imported split contribution counts once in the investment flows" do
+    Family::DataImporter.new(@family, split_contribution_ndjson).import!
+
+    period = Period.custom(start_date: Date.new(2024, 1, 1), end_date: Date.new(2024, 1, 31))
+    totals = InvestmentFlowStatement.new(@family).period_totals(period: period)
+
+    assert_equal Money.new(100, "USD"), totals.contributions
+  end
+
+  test "an unknown activity label on a trade imports as none" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "USD",
+                               ticker: "UNK", qty: "2", price: "50", investment_activity_label: "Bonus" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_nil @family.accounts.find_by!(name: "Brokerage").entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
+  end
+
+  test "an unknown activity label on a split line imports as none" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: {
+          id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD",
+          split_lines: [
+            { id: "split-a", amount: "-60.00", name: "A", investment_activity_label: "Bonus" },
+            { id: "split-b", amount: "-40.00", name: "B" }
+          ] } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    parent = @family.entries.find_by!(name: "Deposit")
+    assert_equal [ nil, nil ], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
+  end
+
   private
+
+    # A -100 contribution split -60/-40, its lines without labels of their own.
+    def split_contribution_ndjson
+      build_ndjson([
+        { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+        { type: "Transaction", data: {
+            id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD",
+            investment_activity_label: "Contribution",
+            split_lines: [
+              { id: "split-a", amount: "-60.00", name: "A" },
+              { id: "split-b", amount: "-40.00", name: "B" }
+            ] } }
+      ])
+    end
+
 
     # A FIFO account's export: 60 bought at $12 with the user's cost of $600,
     # 40 at $20, and a sale of 10 that names the $20 lot.

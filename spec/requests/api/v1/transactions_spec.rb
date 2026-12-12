@@ -323,6 +323,40 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
+      response '403', 'account is shared with you without full control' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: read_only_transaction.entry.account_id,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
+        end
+
+        run_test!
+      end
+
+      response '404', 'account not found' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: SecureRandom.uuid,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
+        end
+
+        run_test!
+      end
+
       response '422', 'validation error - missing account_id' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
@@ -453,8 +487,14 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
-      response '422', 'validation error - unknown nature, an amount or nature change on a transfer, malformed tag_ids, or a tag, category or merchant id the family cannot use' do
+      response '422', "validation error - unknown nature, an amount or nature change on a transfer, malformed tag_ids, a tag, category or merchant id the family cannot use, " \
+                      "or a change to the amount, date or nature of a vest's income or tax (a transaction with a vest_entry_id), which change only with the vest" do
         schema '$ref' => '#/components/schemas/ErrorResponse'
+        example 'application/json', :vest_part, {
+          error: 'validation_failed',
+          message: 'Transaction could not be updated',
+          errors: [ 'This entry is part of a vest. Edit it from the vest instead.' ]
+        }, "A vest's tax", 'PATCH with an amount on a transaction whose vest_entry_id is set.'
 
         let(:body) { { transaction: { tag_ids: [ SecureRandom.uuid ] } } }
 
@@ -491,8 +531,13 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
-      response '422', 'the transaction is split and a part is linked as a transfer; remove that transfer first' do
+      response '422', "the transaction is split and a part is linked as a transfer (remove that transfer first), or it is a vest's income or tax " \
+                      '(a transaction with a vest_entry_id), which is deleted only with its vest: DELETE /api/v1/trades/{id} on the vest' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
+        example 'application/json', :vest_part, {
+          error: 'validation_failed',
+          message: "This transaction is a tax on a vest. Remove its line on the vest's screen, or delete the vest."
+        }, "A vest's tax", 'DELETE on a transaction whose vest_entry_id is set.'
 
         before do
           part = another_transaction.entry.split!([ { name: 'Principal', amount: 3 }, { name: 'Interest', amount: 2 } ]).first

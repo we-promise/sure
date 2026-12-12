@@ -776,7 +776,8 @@ RSpec.configure do |config|
             required: %w[id name],
             properties: {
               id: { type: :string, format: :uuid },
-              name: { type: :string }
+              name: { type: :string },
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Merchant logo URL, or null when absent. Uploaded logos use GET /api/v1/merchants/{id}/logo with normal API read authentication and a blob-checksum version query. Third-party URLs require no Sure credentials. Brandfetch URLs use the current instance settings.' }
             }
           },
           MerchantDetail: {
@@ -785,6 +786,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :string, format: :uuid },
               name: { type: :string },
+              logo_url: { type: :string, format: :uri, nullable: true, description: 'Merchant logo URL, or null when absent. Uploaded logos use GET /api/v1/merchants/{id}/logo with normal API read authentication and a blob-checksum version query. Third-party URLs require no Sure credentials. Brandfetch URLs use the current instance settings.' },
               type: { type: :string, enum: %w[FamilyMerchant ProviderMerchant] },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
@@ -1091,6 +1093,11 @@ RSpec.configure do |config|
               },
               excluded: { type: :boolean, description: 'Whether the transaction is excluded from budget and report totals. Splitting a transaction marks it excluded.' },
               split_parent: { type: :boolean, description: 'Whether the transaction has been split; its amount is then carried by its split children.' },
+              vest_entry_id: {
+                type: :string, format: :uuid, nullable: true,
+                description: "For a vest's income or tax, the entry_id of the vest's trade (see Trade.entry_id). Such a row's amount, date, currency, account, " \
+                             'exclusion, kind and investment_activity_label change only with the vest, and it is deleted with the trade. Null on every other transaction.'
+              },
               investment_activity_label: {
                 type: :string,
                 nullable: true,
@@ -1573,11 +1580,17 @@ RSpec.configure do |config|
           },
           ProviderConnectionAccounts: {
             type: :object,
-            required: %w[total_count linked_count unlinked_count],
+            required: %w[total_count linked_count unlinked_count linked_account_ids],
             properties: {
               total_count: { type: :integer, minimum: 0 },
               linked_count: { type: :integer, minimum: 0 },
-              unlinked_count: { type: :integer, minimum: 0 }
+              unlinked_count: { type: :integer, minimum: 0 },
+              linked_account_ids: {
+                type: :array,
+                items: { type: :string, format: :uuid },
+                uniqueItems: true,
+                description: "Linked account IDs accessible to the authenticated user. Counts remain connection-wide and may exceed the number of visible IDs."
+              }
             }
           },
           ProviderConnectionSyncLatest: {
@@ -1793,9 +1806,10 @@ RSpec.configure do |config|
           },
           Trade: {
             type: :object,
-            required: %w[id date amount currency name qty price account created_at updated_at],
+            required: %w[id entry_id date amount currency name qty price account created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
+              entry_id: { type: :string, format: :uuid, description: "Id of the trade's entry. A vest's income and tax transactions name it in their vest_entry_id." },
               date: { type: :string, format: :date },
               amount: { type: :string },
               currency: { type: :string },

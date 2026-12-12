@@ -29,15 +29,21 @@ en:
       price: Price per share at vest
       income_category: Income category
       no_category: No category
+      exclude: Exclude from cash flow
+      exclude_description: Keeps this vest's income and taxes out of budgets and reports, for when a paystub import already brings them in. The account's balance still counts them.
       taxes: Taxes withheld
       taxes_hint: One line per tax on your paystub. Left empty, the withheld shares and the sale's proceeds are recorded as one line. Leave out taxes taken from your salary instead, which your bank account already shows.
       tax_name: Tax
       tax_name_placeholder: Federal income tax
       tax_category: Category
       tax_amount: Amount
+      add_tax_line: Add tax line
+      remove_tax_line: Remove tax line
       gross_pay: Gross pay
       taxes_total: Taxes
       cash_left: Cash left in the account
+      cash_left_hint: The taxes are less than the withheld shares' value plus what any shares sold for taxes brought in, so the rest is recorded as cash in this account. If your employer refunds it through payroll instead, record that refund as money leaving this account.
+      cash_short_hint: The taxes are more than the withheld shares' value plus what any shares sold for taxes brought in, so the rest is taken from this account's cash. Leave out taxes taken from your salary, which your bank account already shows.
       create: Add vest
       save: Save
       investment_account_required: Vests can only be added to an investment account
@@ -45,8 +51,8 @@ en:
       tax_amount_required: Each tax line needs an amount, in numbers
       tax_amount_negative: A tax amount cannot be negative
       tax_line_repeated: Each tax line can be saved only once
-      withheld_exceeds_vested: Shares withheld must be fewer than the shares vested
-      received_too_small: Too few shares reach the account to record
+      withheld_exceeds_vested: Shares withheld can't be more than the shares vested
+      vested_too_small: Too few shares vested to record
       price_too_small: The price per share is too small to record
       too_large: A number is too large to record
       sold_too_small: The shares sold or their price is too small to record

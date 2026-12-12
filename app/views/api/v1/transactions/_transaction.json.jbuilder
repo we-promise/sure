@@ -62,6 +62,11 @@ json.excluded transaction.entry.excluded?
 split_parent_ids = local_assigns[:split_parent_ids]
 json.split_parent split_parent_ids ? split_parent_ids.include?(transaction.entry.id) : transaction.entry.split_parent?
 
+# A vest's income or tax names the entry of its vest trade (the trade's
+# entry_id). Such a row's amount, date, currency, account, exclusion, kind and
+# label change only with the vest, and it is deleted with the vest's trade.
+json.vest_entry_id transaction.entry.vest_entry_id
+
 # Account information
 json.account do
   json.id transaction.entry.account.id
@@ -86,6 +91,7 @@ if transaction.merchant.present?
   json.merchant do
     json.id transaction.merchant.id
     json.name transaction.merchant.name
+    json.logo_url api_merchant_logo_url(transaction.merchant)
   end
 else
   json.merchant nil

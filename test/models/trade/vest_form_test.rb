@@ -152,11 +152,11 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ [ tax.id, 250, "from the paystub" ] ], Trade::VestForm.parts_of(form.entry.reload).second.map { |part| [ part.id, part.amount, part.notes ] }
   end
 
-  test "some shares must reach the account at the precision they're stored" do
+  test "a vest worth nothing at the precision it's stored is refused" do
     form = vest_form(vested_qty: BigDecimal("0.0000000000000000014"), units_withheld: BigDecimal("0.000000000000000001"), price: 10)
 
     assert_not form.save
-    assert_includes form.errors[:base], I18n.t("vests.form.received_too_small")
+    assert_includes form.errors[:base], I18n.t("vests.form.vested_too_small")
   end
 
   test "a reopened vest saves the same amounts, with quantities and price read back as stored" do
@@ -459,8 +459,78 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_includes form.errors[:base], I18n.t("vests.form.sold_exceeds_received")
   end
 
-  test "some vested shares must reach the account" do
-    form = vest_form(vested_qty: 30, units_withheld: 30, price: 10)
+  # 1 share vests at 10 and the plan withholds it: the pay and its tax are
+  # still on the W-2, but no share reaches the account.
+  test "a vest can withhold every share: its pay and tax are recorded, with no shares" do
+    form = vest_form(vested_qty: 1, units_withheld: 1, price: 10, manual_ticker: "VESTONLY")
+    assert form.save, form.errors.full_messages.to_sentence
+
+    vest = form.entry.reload
+    income, taxes = Trade::VestForm.parts_of(vest)
+    assert_equal [ 0, 1, 0 ], [ vest.trade.qty, vest.trade.units_withheld, vest.amount ]
+    assert_equal [ -10, [ 10 ] ], [ income.amount, taxes.map(&:amount) ]
+    assert_equal 0, form.cash_left
+
+    reopened = Trade::VestForm.for(vest)
+    assert_equal [ 1, 1 ], [ reopened.vested_qty, reopened.units_withheld ]
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+    assert_equal [ 0, -10, 10 ], [ vest.reload.amount, *Trade::VestForm.parts_of(vest).flatten.compact.map(&:amount) ]
+  end
+
+  test "a vest that withholds every share adds no lot, under fifo or average cost" do
+    %w[fifo average].each do |method|
+      account = @family.accounts.create!(name: "Plan #{method}", balance: 0, currency: "USD",
+                                         accountable: Investment.new, cost_basis_method: method)
+      first = vest_form(account: account, vested_qty: 10, units_withheld: 0, price: 10, manual_ticker: "VESTONLY", date: 2.days.ago.to_date)
+      assert first.save
+      assert vest_form(account: account, vested_qty: 1, units_withheld: 1, price: 50, manual_ticker: "VESTONLY").save
+
+      holding = Holding::ForwardCalculator.new(account).calculate
+        .find { |h| h.security_id == first.entry.trade.security_id && h.date == Date.current }
+
+      assert_equal [ 10, 10 ], [ holding.qty, holding.cost_basis ], method
+    end
+  end
+
+  # A paystub import that already brought in the RSU pay would count it twice.
+  test "excluding a vest keeps its income and every tax out of the cash flow, until it's included again" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, excluded: "1",
+                     tax_lines: [ { name: "Federal", amount: 220 }, { name: "State", amount: 80 } ])
+    assert form.save, form.errors.full_messages.to_sentence
+
+    vest = form.entry.reload
+    assert_equal [ true, true, true ], vest.vest_parts.map(&:excluded)
+    assert_not vest.excluded?
+
+    reopened = Trade::VestForm.for(vest)
+    assert reopened.excluded
+    reopened.assign_attributes(excluded: "0")
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+    assert_equal [ false, false, false ], vest.reload.vest_parts.map(&:excluded)
+  end
+
+  # 31 withheld at 10 is 310 of pay held back; taxes of 300 leave 10 as cash.
+  test "an excluded vest still moves the account's balance" do
+    cash = %w[0 1].map do |excluded|
+      account = @family.accounts.create!(name: "Plan #{excluded}", balance: 0, currency: "USD", accountable: Investment.new)
+      assert vest_form(account: account, vested_qty: 100, units_withheld: 31, price: 10, excluded: excluded,
+                       tax_lines: [ { name: "Federal", amount: 300 } ]).save
+      Balance::ForwardCalculator.new(account).calculate.find { |balance| balance.date == Date.current }.cash_balance
+    end
+
+    assert_equal [ 10, 10 ], cash
+  end
+
+  test "the form offers one blank tax line, and none beside the lines a vest has" do
+    assert_equal [ Trade::VestForm::TaxLine.new ], vest_form.tax_lines_for_form
+
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 300 } ])
+    form.save
+    assert_equal [ "Federal" ], Trade::VestForm.for(form.entry.reload).tax_lines_for_form.map(&:name)
+  end
+
+  test "more shares withheld than vested is refused" do
+    form = vest_form(vested_qty: 30, units_withheld: 31, price: 10)
 
     assert_not form.save
     assert_includes form.errors[:base], I18n.t("vests.form.withheld_exceeds_vested")
@@ -783,6 +853,29 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal 1000, income.total
     assert_equal 220, expenses.find { |ct| ct.category.id == @federal.id }.total
     assert_equal 80, expenses.find { |ct| ct.category.id == @state.id }.total
+  end
+
+  # The gross pay enters the account and the taxes leave it, so the investment
+  # flows show the pay as contributed and the taxes as withdrawn, netting to
+  # the value of the shares received.
+  test "the investment totals count the gross pay as contributed and the taxes as withdrawn" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    statement = -> { InvestmentStatement.new(@family, user: users(:family_admin)).totals(period: period) }
+    flows = -> { InvestmentFlowStatement.new(@family).period_totals(period: period) }
+    statement_before = statement.call
+    flows_before = flows.call
+
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 300 } ])
+    assert form.save, form.errors.full_messages.to_sentence
+
+    statement_after = statement.call
+    assert_equal 1000, (statement_after.contributions - statement_before.contributions).amount
+    assert_equal 300, (statement_after.withdrawals - statement_before.withdrawals).amount
+
+    flows_after = flows.call
+    assert_equal 1000, (flows_after.contributions - flows_before.contributions).amount
+    assert_equal 300, (flows_after.withdrawals - flows_before.withdrawals).amount
+    assert_equal 700, (flows_after.net_flow - flows_before.net_flow).amount
   end
 
   test "saving schedules the fallback sync for just after midnight on the vest's date, in the family's zone" do

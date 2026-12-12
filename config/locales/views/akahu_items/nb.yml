@@ -117,6 +117,7 @@ nb:
       deletion_in_progress: Sletting pågår
       syncing: Synkroniserer
       error: Feil
+      status: Synkronisert for %{timestamp} siden
       status_with_summary: Synkronisert for %{timestamp} siden · %{summary}
       status_never: Aldri synkronisert
       delete: Slett

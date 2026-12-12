@@ -19,8 +19,6 @@ class Trade::VestForm
 
   INCOME_LABEL = "Contribution".freeze
   TAX_LABEL = "Withdrawal".freeze
-  # Blank tax lines the form offers beyond those a vest already has.
-  BLANK_TAX_LINES = 5
 
   # id is the tax entry the line was read from, so a saved line updates that
   # entry whatever lines around it were cleared. amount_text is a typed
@@ -38,7 +36,7 @@ class Trade::VestForm
   # The generated tax's entry as the form showed it, so a save from a page
   # opened before another save typed over that tax still edits its entry.
   attr_accessor :generated_tax_id
-  attr_reader :entry, :tax_lines
+  attr_reader :entry, :tax_lines, :excluded
 
   validates :date, presence: true
   validates :vested_qty, numericality: { greater_than: 0 }
@@ -72,6 +70,7 @@ class Trade::VestForm
       units_withheld: trade.units_withheld,
       price: trade.price,
       income_category_id: income&.entryable&.category_id,
+      excluded: income&.excluded,
       tax_lines: generated ? [] : taxes.map { |tax| { id: tax.id, name: tax.name, category_id: tax.entryable.category_id, amount: tax.amount } },
       generated_tax: generated,
       sold_qty: sale&.trade&.qty&.abs,
@@ -117,6 +116,13 @@ class Trade::VestForm
 
   def persisted?
     entry.present?
+  end
+
+  # Keeps the income and every tax out of budgets and reports, as excluding a
+  # transaction does, for a paystub import that already records them. They
+  # still move the account's balance.
+  def excluded=(value)
+    @excluded = ActiveModel::Type::Boolean.new.cast(value) || false
   end
 
   # A vest keeps the currency it was recorded in. A new one is in the currency
@@ -189,9 +195,10 @@ class Trade::VestForm
     in_trade(:price, sold_price.presence&.to_d || vest_price)
   end
 
-  # The tax lines to show: those entered, then blanks to fill in.
+  # The tax lines to show: those entered, or one blank line to fill in. The
+  # form adds more as they're needed.
   def tax_lines_for_form
-    tax_lines.reject { |line| blank_line?(line) } + Array.new(BLANK_TAX_LINES) { TaxLine.new }
+    tax_lines.reject { |line| blank_line?(line) }.presence || [ TaxLine.new ]
   end
 
   def save
@@ -299,7 +306,7 @@ class Trade::VestForm
     def write_part(vest, part, name:, category_id:, amount:, label:)
       part ||= vest.vest_parts.build(entryable: Transaction.new)
       part.vest_write = true
-      part.assign_attributes(account: account, date: date, name: name, amount: amount, currency: currency)
+      part.assign_attributes(account: account, date: date, name: name, amount: amount, currency: currency, excluded: excluded || false)
       part.entryable.assign_attributes(category: family_category(category_id), investment_activity_label: label)
       part.save!
       part
@@ -383,12 +390,14 @@ class Trade::VestForm
       in_trade(:fee, sold_fee.to_d)
     end
 
-    # Some shares must reach the account, or there is no lot to record.
+    # A vest can withhold every share: its trade then has no shares, as a
+    # dividend's has none, and adds no lot, while the pay and its taxes are
+    # recorded as for any vest. One with no shares and no pay records nothing.
     def withheld_within_vested
-      if vested_qty.to_d <= units_withheld.to_d
+      if vested_qty.to_d < units_withheld.to_d
         errors.add(:base, I18n.t("vests.form.withheld_exceeds_vested"))
-      elsif received_qty.zero?
-        errors.add(:base, I18n.t("vests.form.received_too_small"))
+      elsif received_qty.zero? && stored(gross_pay).zero?
+        errors.add(:base, I18n.t("vests.form.vested_too_small"))
       end
     end
 
