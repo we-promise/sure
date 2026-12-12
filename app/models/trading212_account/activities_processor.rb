@@ -124,7 +124,7 @@ class Trading212Account::ActivitiesProcessor
       import_adapter.import_transaction(
         external_id: "trading212_dividend_#{reference}",
         amount: -amount.abs,
-        currency: currency,
+        currency: dividend[:currency].presence || currency,
         date: date,
         name: build_dividend_name(security),
         source: "trading212",
@@ -171,7 +171,7 @@ class Trading212Account::ActivitiesProcessor
       import_adapter.import_transaction(
         external_id: "trading212_transaction_#{reference}",
         amount: signed_amount,
-        currency: currency,
+        currency: transaction[:currency].presence || currency,
         date: date,
         name: label,
         source: "trading212",
@@ -180,7 +180,8 @@ class Trading212Account::ActivitiesProcessor
           trading212: {
             reference: reference,
             type: type,
-            amount: transaction[:amount]
+            amount: transaction[:amount],
+            currency: transaction[:currency]
           }.compact
         }
       )
