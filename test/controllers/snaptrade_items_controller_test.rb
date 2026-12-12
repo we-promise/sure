@@ -735,6 +735,26 @@ class SnaptradeItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Depository", account.reload.current_account.accountable_type
   end
 
+  # A link made after the provider row was read but before the new account's
+  # link is written would be moved onto the new account, off a holder nobody
+  # authorized. The check runs under the lock link_existing_account takes, so
+  # here the competing link is made as that lock is taken, and must stay.
+  test "complete_account_setup leaves a link made before the provider row is locked" do
+    snaptrade_account = snaptrade_accounts(:fidelity_401k)
+    holder = provider_link_member_account("read_only")
+    @snaptrade_item.stubs(:sync_later)
+    SnaptradeAccount.any_instance.stubs(:lock!).with do
+      AccountProvider.find_or_create_by!(provider: snaptrade_account) { |link| link.account = holder }
+      true
+    end.returns(true)
+
+    assert_no_difference "Account.count" do
+      post complete_account_setup_snaptrade_item_url(@snaptrade_item), params: { account_ids: [ snaptrade_account.id ] }
+    end
+
+    assert_equal [ holder.id ], AccountProvider.where(provider: snaptrade_account).pluck(:account_id)
+  end
+
   test "select_existing_account prefers registered active item over pending one" do
     pending_item = @user.family.snaptrade_items.create!(
       name: "Pending Registration",
@@ -790,6 +810,26 @@ class SnaptradeItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_providers_path
     assert_match(/not found/i, flash[:alert])
   end
+
+  # SnapTrade's link moves an existing AccountProvider (ensure_account_provider!
+  # updates it in place); its select dialog only lists unlinked accounts.
+  include ProviderLinkAuthorizationTests
+  provider_link_authorization_tests(
+    select_url: :select_existing_account_snaptrade_items_url,
+    link_url: :link_existing_account_snaptrade_items_url,
+    target: ->(owner) {
+      @user.family.accounts.create!(owner: owner, name: "Manual Brokerage", balance: 0, currency: "USD",
+                                    accountable: Investment.create!(subtype: "brokerage"))
+    },
+    provider_account: -> {
+      @snaptrade_item.snaptrade_accounts.create!(name: "Brokerage", snaptrade_account_id: SecureRandom.hex(6),
+                                                 currency: "USD", current_balance: 1000)
+    },
+    provider_param: :snaptrade_account_id,
+    params: -> { { snaptrade_item_id: @snaptrade_item.id } },
+    relinks: true,
+    setup_url: ->(record) { setup_accounts_snaptrade_item_url(record.snaptrade_item) }
+  )
 
   # --- setup_accounts throttle-sync fix ---
   #
