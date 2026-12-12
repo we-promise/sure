@@ -62,7 +62,9 @@
         would be a fabrication. Nil arrives here and reads as no data.
 
         Flows that change sign more than once can fit more than one rate; the
-        figure is still shown, and both cards say it may be one of several. %>
+        figure is still shown, and both cards say it may be one of several.
+        The annualised card says so only when it shows a figure: under a year
+        it withholds one and keeps just the hint explaining why. %>
     <% mwr_ambiguous_hint = t("portfolios.performance.mwr_ambiguous_hint") if performance.money_weighted_return_ambiguous? %>
     <%= render "portfolios/kpi_card",
           icon: "user",
@@ -76,7 +78,7 @@
           label: t("portfolios.performance.annualized_mwr"),
           money: nil,
           rate: returns[:annualized_mwr],
-          hint: [ t("portfolios.performance.annualized_hint"), mwr_ambiguous_hint ].compact.join(" ") %>
+          hint: [ t("portfolios.performance.annualized_hint"), (mwr_ambiguous_hint if returns[:annualized_mwr]) ].compact.join(" ") %>
 
     <%= render "portfolios/kpi_card",
           icon: "activity",
