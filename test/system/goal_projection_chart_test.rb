@@ -109,7 +109,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       # $7,000 to go over ~24 months: the projection ends within a few dollars
       # of the target, so its end dot sits on the target line.
       goal = visit_goal(target: 10_000, saved: 3_000, pace: 291.67)
-      end_label = Money.new(goal.projection_end_amount, "USD").format(precision: 0)
+      end_label = Money.new(goal.projection_end_amount(as_of: Date.current), "USD").format(precision: 0)
 
       end_dot_y = page.evaluate_script(<<~JS)
         Number(Array.from(document.querySelectorAll("[data-controller='goal-projection-chart'] svg circle"))
