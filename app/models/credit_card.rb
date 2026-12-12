@@ -678,18 +678,20 @@ class CreditCard < ApplicationRecord
 
     # Saving an entry that changes balances queues a sync from its date, and
     # until that sync finishes the records can be current to the latest date
-    # yet miss a backdated entry. A sync counts while it is visible: not
-    # cancelled, and younger than the window in which sync_later still reuses
-    # it rather than taking its job as lost and queueing a new one.
+    # yet miss a backdated entry. A running sync counts however long it takes.
+    # A pending one counts unless it was cancelled or is old enough for the
+    # stale sweep to take its job as lost.
     #
     # A manual account's balances are rebuilt forward from the window's start,
     # so only a sync starting on or before `last_day`, or with no window (a
     # full rebuild), changes the records the cycle reads. A linked account's
     # are calculated back from the provider's balance on every sync, whatever
-    # the window, so any visible sync does, and the figure is unknown for the
+    # the window, so any such sync does, and the figure is unknown for the
     # length of each of its syncs.
     def balance_records_awaiting_sync?(last_day)
-      syncs = account.syncs.visible
+      syncs = account.syncs.where(status: "syncing").or(
+        account.syncs.where(status: "pending", cancel_requested_at: nil).where("syncs.created_at > ?", Sync::STALE_AFTER.ago)
+      )
       return syncs.exists? if account.linked?
 
       syncs.where("syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
@@ -769,14 +771,14 @@ class CreditCard < ApplicationRecord
     # The first day of the cycle whose balance record already holds what a
     # later balance states, so the statement gap is not added to it. A linked
     # account's records are calculated back from the provider's balance, so
-    # when that was reported after the close every day of the cycle holds it;
-    # without one they are calculated back from the account's own balance,
-    # which does not.
+    # when that was reported after the close every day of the cycle holds it.
+    # Without a provider balance they are calculated back from the account's
+    # own balance, which current_anchor_date dates today, so they hold it too.
     # A manual account's records run forward from the close, so they hold a
     # balance only from the first balance update in the cycle. nil when no day
     # does.
     def statement_gap_replaced_on(last_close, first_day, last_day)
-      return first_day if account.linked? && account.has_current_anchor? && account.current_anchor_date > last_close
+      return first_day if account.linked? && account.current_anchor_date > last_close
 
       first_reconciliation_on(first_day, last_day)
     end
