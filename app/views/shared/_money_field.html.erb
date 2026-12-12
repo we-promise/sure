@@ -11,6 +11,11 @@
    # money_field_controller, which checks the evaluated amount against them.
    amount_min = options[:min] || -99999999999999
    amount_max = options[:max] || 99999999999999
+   # An amount that isn't a number, as a form shown again with its errors
+   # can hold, is shown as typed.
+   format_amount = ->(value) do
+     Float(value, exception: false) ? sprintf("%.#{options[:precision].presence || currency.default_precision}f", value) : value
+   end
    amount_placeholder = options[:placeholder] || "100"
    # A caller's own placeholder can carry meaning (e.g. "blank: whole
    # balance"), so the example expression only replaces the default one.
@@ -86,10 +91,10 @@
           placeholder: amount_placeholder,
           inputmode: "decimal",
           value: if options[:value]
-            sprintf("%.#{options[:precision].presence || currency.default_precision}f", options[:value])
+            format_amount.(options[:value])
           elsif form.object && form.object.respond_to?(amount_method)
             val = form.object.public_send(amount_method)
-            sprintf("%.#{options[:precision].presence || currency.default_precision}f", val) if val.present?
+            format_amount.(val) if val.present?
           end,
           step: options[:step] || currency.step,
           disabled: options[:disabled],

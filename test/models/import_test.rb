@@ -111,6 +111,23 @@ class ImportTest < ActiveSupport::TestCase
     assert_equal "complete", import.reload.status
   end
 
+  test "deleting or reverting an import takes a vest whose income or tax it brought in, from any import" do
+    %i[destroy! revert].each do |action|
+      account = accounts(:investment)
+      form = Trade::VestForm.new(account: account, date: Date.current, manual_ticker: "AAPL", vested_qty: 10, units_withheld: 3, price: 10)
+      assert form.save, form.errors.full_messages.to_sentence
+      parts_import = imports(:transaction).dup.tap { |import| import.update!(status: "complete") }
+      vest_import = imports(:trade).dup.tap(&:save!)
+      form.entry.vest_parts.update_all(import_id: parts_import.id)
+      form.entry.update_columns(import_id: vest_import.id)
+
+      assert_difference -> { account.entries.count }, -3, action.to_s do
+        parts_import.public_send(action)
+      end
+      assert_not Entry.exists?(form.entry.id), "#{action} left the vest without its parts"
+    end
+  end
+
   test "publish skips imports that are reverting" do
     import = imports(:transaction)
     import.update_columns(status: "reverting")

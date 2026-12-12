@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 json.id trade.id
+# The trade's entry, as on a transaction; a vest's income and tax name it in
+# their vest_entry_id.
+json.entry_id trade.entry.id
 json.date trade.entry.date
 json.amount trade.entry.amount_money.format
 json.currency trade.currency
@@ -9,6 +12,10 @@ json.notes trade.entry.notes
 json.qty trade.qty
 json.price trade.price_money.format
 json.investment_activity_label trade.investment_activity_label
+# A vest's shares the stock plan kept back for its taxes, as a decimal
+# string; they never reached the account, so they are not in qty. Null on
+# every other trade.
+json.units_withheld trade.units_withheld&.to_s("F")
 # The fee charged on the trade, formatted like price, and as an unrounded,
 # locale-independent decimal string (the stored value).
 json.fee trade.fee_money.format

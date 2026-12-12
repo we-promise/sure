@@ -1093,6 +1093,11 @@ RSpec.configure do |config|
               },
               excluded: { type: :boolean, description: 'Whether the transaction is excluded from budget and report totals. Splitting a transaction marks it excluded.' },
               split_parent: { type: :boolean, description: 'Whether the transaction has been split; its amount is then carried by its split children.' },
+              vest_entry_id: {
+                type: :string, format: :uuid, nullable: true,
+                description: "For a vest's income or tax, the entry_id of the vest's trade (see Trade.entry_id). Such a row's amount, date, currency, account, " \
+                             'exclusion, kind and investment_activity_label change only with the vest, and it is deleted with the trade. Null on every other transaction.'
+              },
               investment_activity_label: {
                 type: :string,
                 nullable: true,
@@ -1801,9 +1806,10 @@ RSpec.configure do |config|
           },
           Trade: {
             type: :object,
-            required: %w[id date amount currency name qty price account created_at updated_at],
+            required: %w[id entry_id date amount currency name qty price account created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
+              entry_id: { type: :string, format: :uuid, description: "Id of the trade's entry. A vest's income and tax transactions name it in their vest_entry_id." },
               date: { type: :string, format: :date },
               amount: { type: :string },
               currency: { type: :string },
@@ -1812,6 +1818,7 @@ RSpec.configure do |config|
               qty: { type: :string },
               price: { type: :string },
               investment_activity_label: { type: :string, nullable: true },
+              units_withheld: { type: :string, nullable: true, description: "For a vest (investment_activity_label Vest), the shares the stock plan kept back for its taxes, as a decimal string. They never reached the account, so qty is the shares vested less these. Null on every other trade." },
               fee: { type: :string, description: 'Fee charged on the trade, formatted like price' },
               fee_decimal: { type: :string, description: 'Fee as the exact stored, unrounded, locale-independent decimal string. A purchase fee adds to the cost and a sale fee comes off the proceeds' },
               exchange_rate: {

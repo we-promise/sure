@@ -1,0 +1,201 @@
+require "test_helper"
+
+class VestsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    sign_in @user = users(:family_admin)
+    @account = accounts(:investment)
+    @federal = @account.family.categories.create!(name: "Federal tax")
+  end
+
+  test "choosing a vest on the trade form opens the vest form" do
+    get new_trade_url(account_id: @account.id, type: "vest")
+
+    assert_redirected_to new_vest_url(account_id: @account.id)
+  end
+
+  test "the trade form offers a vest only on an investment account" do
+    get new_trade_url(account_id: @account.id)
+    assert_select "option[value=vest]"
+
+    get new_trade_url(account_id: accounts(:crypto).id)
+    assert_select "option[value=vest]", count: 0
+  end
+
+  test "the vest form takes the shares, the withheld shares, the income category, and the tax lines" do
+    get new_vest_url(account_id: @account.id)
+
+    assert_response :success
+    %w[vested_qty units_withheld price income_category_id].each { |field| assert_select "[name='vest[#{field}]']" }
+    assert_select "[name='vest[tax_lines][0][name]']"
+    assert_select "[name='vest[tax_lines][0][category_id]']"
+    assert_select "[name='vest[tax_lines][0][amount]']"
+  end
+
+  test "creates a vest with its income and taxes" do
+    assert_difference -> { @account.entries.count }, 3 do
+      post vests_url(account_id: @account.id), params: { vest: vest_params }
+    end
+
+    vest = @account.entries.joins("JOIN trades ON trades.id = entries.entryable_id")
+                   .where(entryable_type: "Trade", trades: { investment_activity_label: Trade::VEST_LABEL }).last
+    assert_equal 70, vest.trade.qty
+    assert_equal [ -1000, 300 ], vest.vest_parts.map(&:amount).sort
+    assert_redirected_to account_url(@account)
+  end
+
+  test "a new vest's currency is picked with its price, and a saved vest's is shown but fixed" do
+    get new_vest_url(account_id: @account.id)
+    assert_select "select[name='vest[currency]']:not([disabled])"
+
+    post vests_url(account_id: @account.id), params: { vest: vest_params.merge(currency: "EUR") }
+    vest = @account.entries.order(:created_at).last.vest
+    assert_equal [ "EUR" ], [ vest, *vest.vest_parts ].map(&:currency).uniq
+
+    get vest_url(vest)
+    assert_select "select[name='vest[currency]'][disabled] option[selected][value=EUR]"
+  end
+
+  test "a vest sent with an amount that isn't a number comes back with its errors and the amount as typed" do
+    post vests_url(account_id: @account.id), params: { vest: vest_params.merge(price: "abc") }
+
+    assert_response :unprocessable_entity
+    assert_select "[name='vest[price]'][value='abc']"
+  end
+
+  test "a tax amount that isn't a number comes back as typed" do
+    post vests_url(account_id: @account.id), params: { vest: vest_params.merge(tax_lines: { "0" => { name: "Federal", amount: "300oops" } }) }
+
+    assert_response :unprocessable_entity
+    assert_select "[name='vest[tax_lines][0][amount]'][value='300oops']"
+  end
+
+  test "opening the vest, its income, or a tax opens the vest screen" do
+    vest = create_vest
+
+    get trade_url(vest)
+    assert_redirected_to vest_url(vest)
+
+    vest.vest_parts.each do |part|
+      get transaction_url(part)
+      assert_redirected_to vest_url(vest)
+    end
+
+    get vest_url(vest)
+    assert_response :success
+    assert_select "[name='vest[vested_qty]'][value='100.0']"
+  end
+
+  test "the vest screen carries a generated tax's entry, so a save from it edits that entry" do
+    form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+
+    get vest_url(form.entry)
+    assert_select "input[type=hidden][name='vest[generated_tax_id]'][value='#{Trade::VestForm.parts_of(form.entry).second.first.id}']"
+  end
+
+  test "the vest screen shows a tax to the places it's stored, so saving it unchanged keeps it" do
+    vest = create_vest(tax_amount: BigDecimal("300.1234"))
+
+    get vest_url(vest)
+    assert_select "[name='vest[tax_lines][0][amount]'][value='300.1234']"
+  end
+
+  test "saving the vest screen updates the shares, the income, and the taxes together" do
+    vest = create_vest
+    part_ids = vest.vest_parts.pluck(:id).sort
+    tax_id = Trade::VestForm.parts_of(vest).last.first.id
+
+    patch vest_url(vest), params: { vest: vest_params(units_withheld: 40, tax_amount: 400, tax_id: tax_id) }
+
+    vest.reload
+    assert_equal 60, vest.trade.qty
+    assert_equal [ -1000, 400 ], vest.vest_parts.map(&:amount).sort
+    assert_equal part_ids, vest.vest_parts.pluck(:id).sort, "the same entries, updated in place"
+  end
+
+  test "saving the vest screen with every tax line removed saves the withheld shares' value as the one tax" do
+    vest = create_vest(units_withheld: 30, tax_amount: 250)
+
+    patch vest_url(vest), params: { vest: vest_params(units_withheld: 30).except(:tax_lines) }
+
+    assert_equal [ 300 ], Trade::VestForm.parts_of(vest.reload).last.map(&:amount)
+  end
+
+  test "the vest screen's exclude switch keeps the income and taxes out of the cash flow" do
+    vest = create_vest
+
+    patch vest_url(vest), params: { vest: vest_params.merge(excluded: "1") }
+    assert vest.reload.vest_parts.all?(&:excluded?)
+
+    get vest_url(vest)
+    assert_select "input[type=checkbox][name='vest[excluded]'][checked]"
+  end
+
+  test "deleting the vest deletes its income and taxes" do
+    vest = create_vest
+
+    assert_difference -> { @account.entries.count }, -3 do
+      delete vest_url(vest)
+    end
+  end
+
+  test "the vest screen keeps the paystub's notes and attachments on the vest's income" do
+    vest = create_vest
+    income = Trade::VestForm.parts_of(vest).first
+
+    get vest_url(vest)
+    assert_select "form[action='#{transaction_path(income)}'] textarea[name='entry[notes]']"
+    assert_select "form[action='#{transaction_attachments_path(income.transaction)}'] input[type=file]"
+
+    patch transaction_url(income), params: { entry: { notes: "Paystub 2026-11" } }
+    assert_equal "Paystub 2026-11", income.reload.notes
+
+    assert_difference -> { income.transaction.attachments.count }, 1 do
+      post transaction_attachments_url(income.transaction), params: { attachment: fixture_file_upload("test.txt", "application/pdf") }
+    end
+  end
+
+  test "a user who can only read the account sees the vest read-only, with no Save or Delete" do
+    vest = create_vest
+    AccountShare.create!(account: @account, user: users(:family_member), permission: "read_only", include_in_finances: true)
+    sign_in users(:family_member)
+
+    get vest_url(vest)
+
+    assert_response :success
+    assert_select "form[action='#{vest_path(vest)}'] fieldset[disabled]"
+    assert_select "form[action='#{vest_path(vest)}'] fieldset button[type=submit]", count: 0
+    assert_select "form[action='#{vest_path(vest)}'] input[name=_method][value=delete]", count: 0
+  end
+
+  test "an owner sees the vest's fields, Save, and Delete" do
+    vest = create_vest
+
+    get vest_url(vest)
+
+    assert_select "form[action='#{vest_path(vest)}'] fieldset:not([disabled])"
+    assert_select "form[action='#{vest_path(vest)}'] fieldset button[type=submit]", count: 1
+    assert_select "form[action='#{vest_path(vest)}'] input[name=_method][value=delete]", count: 1
+  end
+
+  test "a trade that is not a vest has no vest screen" do
+    get vest_url(entries(:trade))
+
+    assert_response :not_found
+  end
+
+  private
+    def vest_params(units_withheld: 30, tax_amount: 300, tax_id: nil)
+      {
+        manual_ticker: "AAPL", date: Date.current, vested_qty: 100, units_withheld: units_withheld, price: 10,
+        tax_lines: { "0" => { id: tax_id, name: "Federal", category_id: @federal.id, amount: tax_amount } }
+      }
+    end
+
+    def create_vest(**overrides)
+      params = vest_params(**overrides)
+      form = Trade::VestForm.new(account: @account, **params.merge(tax_lines: params[:tax_lines].values))
+      assert form.save, form.errors.full_messages.to_sentence
+      form.entry
+    end
+end

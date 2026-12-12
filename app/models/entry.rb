@@ -20,6 +20,12 @@ class Entry < ApplicationRecord
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
 
+  # Raised when a vest's income or tax entry would be deleted on its own,
+  # which would leave the vest's totals counting it. The vest is deleted, or
+  # the tax line removed, on the vest's own screen. The screens, the API, and
+  # the assistant all show its message.
+  class VestPartDeletionError < StandardError; end
+
   attr_accessor :unsplitting
 
   monetize :amount
@@ -38,6 +44,18 @@ class Entry < ApplicationRecord
   validates :reconciled_at, presence: true, if: -> { reconciled_by_statement_id.present? }
 
   has_many :child_entries, class_name: "Entry", foreign_key: :parent_entry_id, dependent: :destroy
+  # A vest's income and tax entries point at the vest's own entry (see
+  # Trade::VestForm), so the three are edited and deleted together.
+  belongs_to :vest_entry, class_name: "Entry", optional: true
+  has_many :vest_parts, class_name: "Entry", foreign_key: :vest_entry_id, dependent: :destroy, inverse_of: :vest_entry
+  # Set by Trade::VestForm and the data import, which write a vest and its
+  # parts together. Any other change to their amounts, dates, exclusion, or
+  # labels would leave the parts out of step with the vest, so it is refused
+  # (vest_written_together here, Entryable for the trade's and transactions'
+  # columns). It lasts one save, so the same record edited later is checked
+  # again.
+  attr_accessor :vest_write
+  after_save { self.vest_write = nil }
   # Read side only, so a transaction can say which bills it paid. The foreign key
   # already nullifies on delete, so this adds no lifecycle behaviour.
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
@@ -78,6 +96,7 @@ class Entry < ApplicationRecord
 
   validate :cannot_unexclude_split_parent
   validate :split_child_date_matches_parent
+  validate :vest_written_together
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
   # entries -- excludes CSV imports (which have their own, separately
@@ -96,6 +115,7 @@ class Entry < ApplicationRecord
   }
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
+  before_destroy :prevent_individual_vest_part_deletion, if: :vest_entry_id?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
@@ -712,7 +732,7 @@ class Entry < ApplicationRecord
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || vest_entry_id? || txn&.transfer? || txn&.pending?
 
       split!(splits, lock_attributes: lock_attributes)
       true
@@ -746,15 +766,46 @@ class Entry < ApplicationRecord
 
   # Deletes this entry for a user. A split is refused like unsplit! while a part
   # is a leg of a confirmed transfer: deleting the parent takes the part and its
-  # transfer with it and leaves the other leg behind as a standalone entry.
+  # transfer with it and leaves the other leg behind as a standalone entry. A
+  # vest's income or tax is refused on its own (Trade::VestForm deletes one).
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
-    return destroy! unless split_parent?
+    self.class.transaction do
+      # Read the vest link as committed: an import may have linked this entry
+      # to a vest since it was loaded, and the checks and the delete both use it.
+      # The locks go transfers, transactions, then entries, as a transfer's
+      # removal, a split, or a vest save takes them; a vest locks its parts too.
+      if persisted?
+        self.class.lock_with_transfers!([ id, *(vest_parts.ids if vest_trade?) ])
+        reload
+      end
+      raise VestPartDeletionError, I18n.t("activerecord.errors.models.entry.vest_part_deletion.#{vest_part_role}") if vest_entry_id?
+      next destroy! unless split_parent?
 
-    with_split_lock do
-      refuse_while_split_part_transferred! if split_parent?
-      destroy!
+      with_split_lock do
+        refuse_while_split_part_transferred! if split_parent?
+        destroy!
+      end
     end
+  end
+
+  # "income" or "tax" for an entry that is part of a vest, nil otherwise.
+  def vest_part_role
+    return unless vest_entry_id?
+
+    transaction? && entryable.investment_activity_label == Trade::VestForm::INCOME_LABEL ? "income" : "tax"
+  end
+
+  # The vest this entry records, or is the income or a tax of: what opens when
+  # any of them is opened. nil for an entry that is no part of a vest.
+  def vest
+    return vest_entry if vest_entry_id
+    self if vest_trade?
+  end
+
+  # The trade a vest records its shares with.
+  def vest_trade?
+    trade? && entryable.vest?
   end
 
   def split_child?
@@ -878,6 +929,24 @@ class Entry < ApplicationRecord
       unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
     end
 
+    # The vests whose income or taxes are among these entries, destroyed with
+    # all their parts. Deleting or reverting an import takes them, whichever
+    # import brought the vest in, so no vest is left without a part it linked.
+    def destroy_vests_of!(entries)
+      where(id: entries.where.not(vest_entry_id: nil).select(:vest_entry_id)).each(&:destroy!)
+    end
+
+    # lock_for_bulk_update!, after first locking the transfers the entries'
+    # transactions are legs of. Transfer#destroy! and confirm! lock the
+    # transfer before its legs, so a delete, vest save, or import that may
+    # remove a leg's transfer takes them in that order too.
+    def lock_with_transfers!(entry_ids)
+      transaction_ids = unscoped.where(id: Array.wrap(entry_ids).compact, entryable_type: "Transaction").select(:entryable_id)
+      Transfer.where(inflow_transaction_id: transaction_ids).or(Transfer.where(outflow_transaction_id: transaction_ids))
+        .order(:id).lock.pluck(:id)
+      lock_for_bulk_update!(entry_ids)
+    end
+
     # Sets the manual reconciliation status for every transaction on the
     # account. Split parents stay out: the activity list hides them and shows
     # their children instead.
@@ -999,7 +1068,9 @@ class Entry < ApplicationRecord
           # Update standard attributes
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
-            attrs.delete(:date) if entry.split_child?
+            vest_aggregate = entry.vest_entry_id? || entry.vest_trade?
+            attrs.delete(:date) if entry.split_child? || vest_aggregate
+            attrs.delete(:excluded) if vest_aggregate
             attrs.delete(:entryable_attributes) unless entry.transaction?
             # reconciled_status is a manual-accounts-only concept — synced accounts
             # already have duplicate-matching + statement-level reconciliation.
@@ -1131,6 +1202,19 @@ class Entry < ApplicationRecord
       errors.add(:excluded, "cannot be toggled off for a split transaction")
     end
 
+    VEST_ENTRY_ATTRIBUTES = %w[account_id amount currency date excluded].freeze
+
+    # A vest's shares, income, and taxes change only together, through
+    # Trade::VestForm. Entryable checks the trade's and transactions' own
+    # columns, which can be saved without the entry.
+    def vest_written_together
+      return if vest_write
+      return unless vest_entry_id_was.present? || vest_trade?
+      return if (changed & VEST_ENTRY_ATTRIBUTES).none?
+
+      errors.add(:base, new_record? ? :vest_recorded_on_its_screen : :vest_part_edited_with_vest)
+    end
+
     def split_child_date_matches_parent
       return unless split_child? && date_changed?
       return unless parent_entry.present?
@@ -1141,6 +1225,16 @@ class Entry < ApplicationRecord
 
     def prevent_individual_child_deletion
       return if destroyed_by_association || unsplitting
+
+      throw :abort
+    end
+
+    # A vest's income or tax goes with the vest, its account or import, or
+    # through Trade::VestForm, whatever path calls destroy; on its own,
+    # including through its Transaction's has_one, it would leave the vest's
+    # totals out of step.
+    def prevent_individual_vest_part_deletion
+      return if vest_write || %w[Entry Account Import].include?(destroyed_by_association&.active_record&.name)
 
       throw :abort
     end

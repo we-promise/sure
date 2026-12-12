@@ -145,6 +145,8 @@ class Import < ApplicationRecord
   has_many :mappings, dependent: :destroy
   has_many :accounts, dependent: :destroy
   has_many :entries, dependent: :destroy
+  # Ahead of the dependents above, so the entries they load are what's left.
+  before_destroy -> { Entry.destroy_vests_of!(entries) }, prepend: true
 
   class << self
     # Whether POST /api/v1/imports can create this type. A subclass whose
@@ -438,6 +440,7 @@ class Import < ApplicationRecord
 
   def revert
     Import.transaction do
+      Entry.destroy_vests_of!(entries)
       accounts.destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.

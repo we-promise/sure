@@ -520,6 +520,9 @@ class Family::DataExporter
       # ahead of it, even when an import arrives in chunks.
       lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
         .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
+      vest_parts = Entry.joins(:account).where(accounts: { family_id: @family.id }, entryable_type: "Transaction")
+        .where.not(vest_entry_id: nil).pluck(:vest_entry_id, :entryable_id)
+        .group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
       # The trade records load in bounded batches, each in the replay order
       # of its ids; the lines written from them are held with the rest.
       trade_ids = @family.trades
@@ -553,6 +556,10 @@ class Family::DataExporter
               amount_currency: trade.entry.currency,
               lot_total_cost: lot_total_costs[trade.entry.id],
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
+              units_withheld: trade.units_withheld,
+              vest_taxes_generated: (trade.taxes_generated? if trade.vest?),
+              # A vest's income and taxes, exported ahead of it as Transactions.
+              vest_part_transaction_ids: vest_parts[trade.entry.id],
               created_at: trade.created_at,
               updated_at: trade.updated_at
             }
