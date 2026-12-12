@@ -534,11 +534,12 @@ class CreditCard < ApplicationRecord
 
     # Saving an entry that changes balances queues a sync from its date, and
     # until that sync finishes the records can be current to the latest date
-    # yet miss a backdated entry. A running sync counts however long it takes.
-    # A pending one counts unless it was cancelled or is old enough for the
-    # stale sweep to take its job as lost. Neither counts once a sync queued
-    # after it has completed: a restart can leave one marked as running, and
-    # the newer sync has rebuilt the records since.
+    # yet miss a backdated entry. A running sync counts at any age, and a
+    # pending one until it is cancelled or old enough for the stale sweep to
+    # take its job as lost, unless a sync queued after it has completed over
+    # a window covering its own: a restart can leave one marked as running,
+    # and the newer sync has rebuilt those records since. A window covers
+    # another when it has no start (a full rebuild) or starts on or before it.
     #
     # A manual account's balances are rebuilt forward from the window's start,
     # so only a sync starting on or before `last_day`, or with no window (a
@@ -550,8 +551,15 @@ class CreditCard < ApplicationRecord
       syncs = account.syncs.where(status: "syncing").or(
         account.syncs.where(status: "pending", cancel_requested_at: nil).where("syncs.created_at > ?", Sync::STALE_AFTER.ago)
       )
-      last_completed = account.syncs.completed.maximum(:created_at)
-      syncs = syncs.where("syncs.created_at > ?", last_completed) if last_completed
+      syncs = syncs.where(<<~SQL.squish)
+        NOT EXISTS (
+          SELECT 1 FROM syncs AS done
+          WHERE done.syncable_type = syncs.syncable_type AND done.syncable_id = syncs.syncable_id
+            AND done.status = 'completed' AND done.created_at > syncs.created_at
+            AND (done.window_start_date IS NULL
+              OR (syncs.window_start_date IS NOT NULL AND done.window_start_date <= syncs.window_start_date))
+        )
+      SQL
       return syncs.exists? if account.linked?
 
       syncs.where("syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?

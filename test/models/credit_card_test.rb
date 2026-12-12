@@ -1393,6 +1393,32 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
   end
 
+  # A manual account's newer sync rebuilds only from its own window's start,
+  # so it clears an older one only when that window covers the older one's.
+  test "cycle interest stays unknown when a newer sync rebuilt only later days" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    last_close = Date.new(2026, 10, 10)
+    as_of = Date.new(2026, 10, 16)
+
+    running = card.account.syncs.create!(window_start_date: Date.new(2026, 10, 1))
+    running.update_columns(status: "syncing", created_at: 10.minutes.ago)
+    newer = card.account.syncs.create!(window_start_date: Date.current)
+    newer.update_columns(status: "completed", created_at: 5.minutes.ago)
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    # A newer window starting the same day covers it
+    newer.update_columns(window_start_date: Date.new(2026, 10, 1))
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+
+    # A running full rebuild is covered only by another full rebuild
+    running.update_columns(window_start_date: nil)
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+    newer.update_columns(window_start_date: nil)
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+  end
+
   # A linked account's balances are calculated back from the provider's
   # balance on every sync, whatever the window, so an entry dated after the
   # cycle still moves the cycle's records.
