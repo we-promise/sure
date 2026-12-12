@@ -12,6 +12,8 @@ import { Controller } from "@hotwired/stimulus";
 export default class extends Controller {
   static values = {
     autoRefreshDelay: { type: Number, default: 500 },
+    // The resume prompt reuses this toast but refreshes only on a tap.
+    autoRefresh: { type: Boolean, default: true },
   };
 
   connect() {
@@ -47,6 +49,7 @@ export default class extends Controller {
   }
 
   #arm() {
+    if (!this.autoRefreshValue) return;
     if (this.#userIsInteracting() || this.#ctaPending()) return; // mid-form / unread CTA: wait for a manual refresh
     // Re-check at fire time, not just arm time: the post-dialog reveal often
     // lands on a form the dialog was sitting on, and the user resumes typing
