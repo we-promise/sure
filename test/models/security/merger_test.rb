@@ -315,6 +315,25 @@ class Security::MergerTest < ActiveSupport::TestCase
       classification_of(@listed))
   end
 
+  # The rule ClassificationProposal#proposed_attributes applies on approval:
+  # a blank sub-class keeps the target's only under the same asset class.
+  test "a blank source sub-class keeps the target's under the same asset class only" do
+    @listed.update!(asset_class: "equity", asset_sub_class: "etf", classification_source: "provider")
+    lock_classification(@placeholder, asset_class: "equity")
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ "equity", "etf", "manual" ], @listed.reload.attributes.values_at("asset_class", "asset_sub_class", "classification_source")
+
+    @listed.update_columns(asset_class: "fixed_income", asset_sub_class: "bond", classification_source: "provider", classification_locked: false)
+    other = Security.create!(ticker: "MRGO", offline: true, offline_reason: "resolution_pending")
+    lock_classification(other, asset_class: "equity")
+
+    Security::Merger.new(from: other, into: @listed).merge!
+
+    assert_equal [ "equity", nil ], @listed.reload.attributes.values_at("asset_class", "asset_sub_class")
+  end
+
   test "a manual source outranks an AI target, and nothing else outranks the target" do
     [
       [ "manual", "ai", true ],
@@ -411,15 +430,42 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_equal [ fetched_at, "eodhd" ], @listed.reload.attributes.values_at("constituents_fetched_at", "constituents_fetched_from")
   end
 
-  test "a source the provider answered with no constituents passes its stamp to a target never asked" do
-    fetched_at = 2.days.ago.change(usec: 0)
-    @placeholder.update_column(:constituents_fetched_at, fetched_at)
+  # An empty answer is not carried over: the target would otherwise read as
+  # answered and refuse a later source's rows in the same group.
+  test "a source the provider answered with no constituents leaves the target unanswered" do
+    @placeholder.update_columns(constituents_fetched_at: 2.days.ago, constituents_fetched_from: "eodhd")
 
     Security::Merger.new(from: @placeholder, into: @listed).merge!
 
-    assert_equal fetched_at, @listed.reload.constituents_fetched_at
+    assert_equal [ nil, nil ], @listed.reload.attributes.values_at("constituents_fetched_at", "constituents_fetched_from")
     assert_empty @listed.constituents
   end
+
+  test "a group takes a later source's constituents after an earlier empty answer" do
+    empty = Security.create!(ticker: "MRGE", offline: true, offline_reason: "resolution_pending")
+    empty.update_columns(constituents_fetched_at: 2.days.ago, constituents_fetched_from: "eodhd")
+    held = Security.create!(ticker: "MRGF", offline: true, offline_reason: "resolution_pending")
+    held.constituents.create!(ticker: "AAA", weight: 100)
+
+    Security::Merger.merge_group!([ empty, held ], into: @listed, account_ids: Set.new)
+
+    assert_equal [ "AAA" ], @listed.constituents.pluck(:ticker)
+  end
+
+  # Security#store_constituents keeps a set written since an import read the
+  # fund only when the replacement time moved; adopted rows are such a set.
+  test "adopted constituents advance the target's replacement time" do
+    @placeholder.constituents.create!(ticker: "AAA", weight: 100)
+    @placeholder.update_columns(constituents_fetched_at: 3.days.ago, constituents_fetched_from: "eodhd")
+    assert_nil @listed.constituents_replaced_at
+
+    travel_to Time.zone.local(2026, 12, 12, 9, 0, 0) do
+      Security::Merger.new(from: @placeholder, into: @listed).merge!
+    end
+
+    assert_equal Time.zone.local(2026, 12, 12, 9, 0, 0), @listed.reload.constituents_replaced_at
+  end
+
 
   test "a target whose provider reported no constituents keeps none" do
     fetched_at = 1.day.ago.change(usec: 0)

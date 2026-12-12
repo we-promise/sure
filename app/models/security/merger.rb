@@ -170,30 +170,35 @@ class Security::Merger
     # A classification a person asserted survives the merge when it outranks
     # the target's and the target is not locked, both read under the merge
     # lock. An answer without an asset class claims nothing, so the provider
-    # classifies the target instead.
+    # classifies the target instead. A blank sub-class keeps the target's as
+    # Security::ClassificationProposal#proposed_attributes does on approval.
     def classification_from(source, target)
       return {} if source.asset_class.blank? || target.classification_locked?
       return {} unless PERSON_RANKS.fetch(source.classification_source, 0) > PERSON_RANKS.fetch(target.classification_source, 0)
 
-      { sector: source.sector, industry: source.industry, region: source.region }.compact_blank.merge(
+      keep_sub_class = source.asset_sub_class.blank? &&
+        (source.asset_class == target.asset_class ||
+          (target.asset_class.blank? && target.asset_sub_class.in?(%w[etf mutual_fund])))
+      attributes = { sector: source.sector, industry: source.industry, region: source.region }.compact_blank.merge(
         asset_class: source.asset_class,
-        asset_sub_class: source.asset_sub_class.presence,
         classification_source: source.classification_source,
         classification_locked: source.classification_locked
       )
+      attributes[:asset_sub_class] = source.asset_sub_class.presence unless keep_sub_class
+      attributes
     end
 
     # A target the provider has already answered, with rows or an empty list,
     # keeps its answer; the source's rows go with the source. Otherwise the
-    # target takes the source's answer, an empty one included, so the provider
-    # is not asked again.
+    # target takes a source's rows and their fetch stamps, and the replacement
+    # time moves so an import already reading the target keeps them
+    # (Security#store_constituents). An empty answer is not carried over: the
+    # target would read as answered and refuse a later source's rows.
     def move_constituents!(source, target, now)
       return {} if target.constituents_fetched_at.present? || Security::Constituent.exists?(security_id: target.id)
+      return {} unless Security::Constituent.where(security_id: source.id).update_all(security_id: target.id, updated_at: now).positive?
 
-      Security::Constituent.where(security_id: source.id).update_all(security_id: target.id, updated_at: now)
-      return {} unless source.constituents_fetched_at
-
-      { constituents_fetched_at: source.constituents_fetched_at, constituents_fetched_from: source.constituents_fetched_from }
+      { constituents_fetched_at: source.constituents_fetched_at, constituents_fetched_from: source.constituents_fetched_from, constituents_replaced_at: now }
     end
 
     def move_taggings!
