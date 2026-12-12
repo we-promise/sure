@@ -183,6 +183,11 @@ class Balance::ChartSeriesBuilder
     # the first balance row, when the anchor is not later than it) to
     # `through`. Memoized, so the series and the incomplete check share one
     # query and read the same days.
+    #
+    # The rows run from the first balance whatever period is shown, so on an
+    # account with years of daily history the query takes seconds and every
+    # period reads the same rows. They are cached until something the query
+    # reads changes (#net_contribution_inputs_version).
     def net_contribution_rows(anchor_date:, through:)
       @net_contribution_rows ||= {}
       @net_contribution_rows[[ anchor_date, through ]] ||= begin
@@ -193,14 +198,55 @@ class Balance::ChartSeriesBuilder
         if start_date.nil? || through.nil? || start_date > through
           []
         else
-          Portfolio::DailyReturns.new(
-            account_ids: account_ids,
-            currency: currency,
-            period: Period.custom(start_date: start_date, end_date: through),
-            active_until_dates: account_active_until_dates
-          ).rows
+          cached = Rails.cache.fetch(net_contribution_rows_cache_key(start_date, through), expires_in: 24.hours) do
+            Portfolio::DailyReturns.new(
+              account_ids: account_ids,
+              currency: currency,
+              period: Period.custom(start_date: start_date, end_date: through),
+              active_until_dates: account_active_until_dates
+            ).rows.map(&:to_h)
+          end
+          cached.map { |fields| Portfolio::DailyReturns::Row.new(**fields) }
         end
       end
+    end
+
+    # The query reads nothing dated after today, so a period ending later
+    # keys on today as well: its rows change at midnight with no write.
+    def net_contribution_rows_cache_key(start_date, through)
+      scope = [
+        account_ids.map(&:to_s).sort.join(","),
+        account_active_until_dates.sort.map { |id, date| "#{id}:#{date}" }.join(",")
+      ].join("|")
+
+      [
+        "net_contribution_rows", Portfolio::DailyReturns::ROWS_CACHE_VERSION, currency,
+        Digest::SHA256.hexdigest(scope), start_date, through, [ through, Date.current ].min,
+        net_contribution_inputs_version
+      ].join("_")
+    end
+
+    # Count and latest write of every table Portfolio::DailyReturns reads:
+    # the accounts' balances, holdings, entries and trades (a security merge
+    # moves trades with update_all, which does not touch their entries) and
+    # their own rows, and the exchange rates and splits, which belong to no
+    # account. A sync of another account moves none of them, so the rows stay
+    # cached across it; an edit here moves the entries before its sync
+    # completes. Exchange rates count by their latest write only, as
+    # in the app's other cached figures: deleting a rate leaves the rows
+    # cached until they expire.
+    def net_contribution_inputs_version
+      relations = [ Balance, Holding, Entry ].map { |model| model.where(account_id: account_ids) }
+      relations += [
+        Trade.where(id: Entry.where(account_id: account_ids, entryable_type: "Trade").select(:entryable_id)),
+        Account.where(id: account_ids),
+        Security::Split.all
+      ]
+
+      relations
+        .map { |relation| Account.rows_version(relation.pick(*Account.rows_version_columns(relation.model))) }
+        .push(ExchangeRate.updated_at_version)
+        .join("_")
     end
 
     def first_balance_date
