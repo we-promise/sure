@@ -761,6 +761,13 @@ class Entry < ApplicationRecord
     parent_entry_id.present?
   end
 
+  # Brings a split's parts to this entry's date. A part's date always matches
+  # its parent's (split_child_date_matches_parent), so whatever moves a split
+  # parent calls this in the same transaction.
+  def move_split_parts_to_own_date!
+    child_entries.where.not(date: date).find_each { |part| part.update!(date: date) }
+  end
+
   # The other side of a split: a child's parent, or a parent's children. Both
   # sides are the same money. Siblings are not: each child is its own part.
   def split_counterparts
