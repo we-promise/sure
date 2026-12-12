@@ -22,6 +22,7 @@ flowchart LR
 |---|---|
 | Endpoint and model values a transport takes | `app/models/ai/config/endpoint.rb`, `model.rb` |
 | Every HTTP client, the proxy resolver, the base URL rule | `app/models/ai/transport/http.rb` |
+| The proxy resolver for plain Net::HTTP clients outside `Ai::Transport::Http` (agent discovery, Langfuse, Trade Republic) | `app/models/concerns/proxy_configurable.rb` |
 | The transports | `app/models/ai/transport/{base,compatible,anthropic,ruby_llm_adapter}.rb` |
 | Errors | `app/models/ai/error.rb` |
 | Token counts and cost | `app/models/ai/tokens.rb` |
