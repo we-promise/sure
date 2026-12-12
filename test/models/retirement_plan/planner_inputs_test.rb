@@ -404,8 +404,8 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
   end
 
   # Born 1980 with an end age of 90: the plan runs 2026..2070. Retiring in
-  # 2040, only an expense the simulation counts in a year from 2040 to 2070
-  # is spending to fund.
+  # 2040, only an expense the simulation counts in a year from 2040 to 2070,
+  # or a one-off paid in one of them, is spending to fund.
   test "retirement spending is an expense the simulation counts from the retirement year to the end age" do
     spends = lambda do |**attributes|
       @plan.streams.delete_all
@@ -418,7 +418,10 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert spends.call(start_year: 2070), "starts in the end-age year"
     assert_not spends.call(start_year: 2071), "starts after the end-age year"
     assert_not spends.call(kind: "income"), "income"
-    assert_not spends.call(kind: "one_off", start_year: 2030), "a one-off"
+    assert spends.call(kind: "one_off", start_year: 2040), "a one-off in the retirement year"
+    assert_not spends.call(kind: "one_off", start_year: 2039), "a one-off the year before retirement"
+    assert spends.call(kind: "one_off", start_year: 2070), "a one-off in the end-age year"
+    assert_not spends.call(kind: "one_off", start_year: 2071), "a one-off after the end-age year"
 
     ExchangeRate.stubs(:provider).returns(nil)
     assert_not spends.call(currency: "EUR"), "no rate into the family's currency, so left out of the simulation"

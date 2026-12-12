@@ -251,7 +251,8 @@ class RetirementPlan < ApplicationRecord
   end
 
   # Whether a retirement in `retirement_year` has spending to fund: an
-  # expense the simulation counts in a year from then to the end-age year.
+  # expense the simulation counts, or a one-off it pays, in a year from then
+  # to the end-age year.
   # Without one every withdrawal is zero, so the retirement would last on no
   # money at all, and the page should ask for spending instead.
   def retirement_spending?(as_of:, retirement_year: as_of.year)
