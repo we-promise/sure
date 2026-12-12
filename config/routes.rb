@@ -649,6 +649,7 @@ Rails.application.routes.draw do
     collection do
       post :detect
       post :ai_review, to: "bills/ai_reviews#create"
+      post :forecast_review, to: "bills/forecast_reviews#create"
       post :reset_feed_token
     end
     # Each request is its own resource, so show and Stop can name the suggestion
