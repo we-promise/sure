@@ -38,8 +38,8 @@ class BalanceSheet
     assets.total - liabilities.total
   end
 
-  # Without a saved selection, net cash counts spendable deposits and credit card debt
-  NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES = %w[checking savings cash money_market].freeze
+  # If the user hasn't selected anything, we just default to checking accounts and cash
+  NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES = %w[checking cash].freeze
 
   def net_cash_account_choices
     ClassificationGroup.counted_accounts(sorted(account_totals.asset_accounts) + sorted(account_totals.liability_accounts))
