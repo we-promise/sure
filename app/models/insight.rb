@@ -55,6 +55,8 @@ class Insight < ApplicationRecord
 
   # Everything the user hasn't acknowledged; what the feed renders.
   scope :visible, -> { where(status: [ :active, :read ]).about_shared_accounts }
+  # The unread count on the lightbulb and the installed app's icon badge.
+  scope :unread, -> { visible.active }
 
   # The feed is shared by the whole family, so an insight that names an
   # account (metadata account_id) shows only while every active member can
