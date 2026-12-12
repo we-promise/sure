@@ -408,6 +408,37 @@ class SettingTest < ActiveSupport::TestCase
     Setting.page_cache_max_mb = nil
   end
 
+  test "plaid_transactions_refresh_mode defaults to manual and respects setting and ENV override" do
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      assert_equal "manual", Setting.plaid_transactions_refresh_mode_in_effect
+      assert Setting.plaid_manual_refresh_transactions_enabled?
+      assert_not Setting.plaid_auto_refresh_transactions_enabled?
+
+      Setting.plaid_transactions_refresh_mode = "never"
+      assert_equal "never", Setting.plaid_transactions_refresh_mode_in_effect
+      assert_not Setting.plaid_manual_refresh_transactions_enabled?
+      assert_not Setting.plaid_auto_refresh_transactions_enabled?
+
+      Setting.plaid_transactions_refresh_mode = "all"
+      assert_equal "all", Setting.plaid_transactions_refresh_mode_in_effect
+      assert Setting.plaid_manual_refresh_transactions_enabled?
+      assert Setting.plaid_auto_refresh_transactions_enabled?
+
+      with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => "never") do
+        assert_equal "never", Setting.plaid_transactions_refresh_mode_in_effect
+        assert_not Setting.plaid_manual_refresh_transactions_enabled?
+        assert_not Setting.plaid_auto_refresh_transactions_enabled?
+      end
+
+      with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => "invalid") do
+        assert_nil Setting.plaid_transactions_refresh_mode_env_value
+        assert_equal "all", Setting.plaid_transactions_refresh_mode_in_effect
+      end
+    end
+  ensure
+    Setting.plaid_transactions_refresh_mode = nil
+  end
+
   private
 
     def old_setting_encryptor(secret_key_base)

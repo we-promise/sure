@@ -1,9 +1,11 @@
 class PlaidTransactionsRefreshAllJob < ApplicationJob
   queue_as :high_priority
 
-  def perform(family, source:)
+  def perform(family, source:, automatic: false)
+    return unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
+
     family.plaid_items.syncable.find_each do |plaid_item|
-      plaid_item.request_transactions_refresh_later
+      plaid_item.request_transactions_refresh_later(automatic: automatic)
     rescue => error
       capture_warning(family:, source:, error:)
     end

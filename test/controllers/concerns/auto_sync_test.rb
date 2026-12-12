@@ -1,6 +1,8 @@
 require "test_helper"
 
 class AutoSyncTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup do
     sign_in @user = users(:family_admin)
     @family = @user.family
@@ -49,7 +51,29 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "login-triggered sync requests Plaid refresh before syncing family" do
+  test "login-triggered sync does not request Plaid refresh by default" do
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      controller_class = Class.new do
+        def self.before_action(*) = nil
+
+        include AutoSync
+
+        def run_sync_family
+          sync_family
+        end
+      end
+
+      Current.stubs(:family).returns(@family)
+      @family.expects(:request_plaid_transactions_refreshes_later).never
+      @family.expects(:sync_later).once
+
+      assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
+        controller_class.new.run_sync_family
+      end
+    end
+  end
+
+  test "login-triggered sync requests Plaid refresh before syncing family when opted in" do
     controller_class = Class.new do
       def self.before_action(*) = nil
 
@@ -60,15 +84,16 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
       end
     end
 
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     Current.stubs(:family).returns(@family)
     sequence = sequence("login-triggered sync")
-    @family.expects(:request_plaid_transactions_refreshes_later).with(source: "AutoSync").in_sequence(sequence)
+    @family.expects(:request_plaid_transactions_refreshes_later).with(source: "AutoSync", automatic: true).in_sequence(sequence)
     @family.expects(:sync_later).in_sequence(sequence)
 
     controller_class.new.run_sync_family
   end
 
-  test "login-triggered sync continues when Plaid refresh orchestration cannot be enqueued" do
+  test "login-triggered sync continues when Plaid refresh orchestration cannot be enqueued and opted in" do
     controller_class = Class.new do
       def self.before_action(*) = nil
 
@@ -79,6 +104,7 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
       end
     end
 
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     Current.stubs(:family).returns(@family)
     PlaidTransactionsRefreshAllJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
     @family.expects(:sync_later).once
