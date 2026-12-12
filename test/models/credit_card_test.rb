@@ -952,6 +952,69 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: Date.new(2026, 10, 16)).amount
   end
 
+  test "cycle interest is unknown while a sync starts on the cycle's last day or rebuilds every day" do
+    [ Date.new(2026, 10, 16), nil ].each do |window_start|
+      card = interest_card(close_day: 10, due_day: 26)
+      charge(card.account, Date.new(2026, 9, 20), 1000)
+      charge(card.account, Date.new(2026, 10, 15), 100)
+
+      card.account.sync_later(window_start_date: window_start)
+
+      assert_nil card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: Date.new(2026, 10, 16)), "window from #{window_start.inspect}"
+    end
+  end
+
+  test "cycle interest ignores a sync that was cancelled or whose job was lost" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    last_close = Date.new(2026, 10, 10)
+    as_of = Date.new(2026, 10, 16)
+
+    sync = card.account.sync_later(window_start_date: Date.new(2026, 10, 12))
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    sync.update_columns(cancel_requested_at: Time.current)
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+
+    # Past the window in which sync_later still reuses it, the sync's job is
+    # taken as lost: the next save queues a new one.
+    sync.update_columns(cancel_requested_at: nil, created_at: (Sync::VISIBLE_FOR + 1.minute).ago)
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+    sync.update_columns(created_at: (Sync::VISIBLE_FOR - 1.minute).ago)
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+  end
+
+  # A linked account's balances are calculated back from the provider's
+  # balance on every sync, whatever the window, so an entry dated after the
+  # cycle still moves the cycle's records.
+  test "cycle interest on a linked card is unknown while any sync is pending" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+
+    card.account.sync_later(window_start_date: Date.new(2026, 10, 17))
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: Date.new(2026, 10, 16))
+  end
+
+  # The earlier statement counts payments up to and including the close that
+  # ends its following cycle: one on that close day settles August, one the
+  # day after goes to September and leaves August carried.
+  test "without a due day, a payment on the following close day settles the earlier statement" do
+    { Date.new(2026, 9, 30) => false, Date.new(2026, 10, 1) => true }.each do |paid_on, residual|
+      card = interest_card(close_day: 31, due_day: nil)
+      charge(card.account, Date.new(2026, 8, 15), 1000)
+      charge(card.account, paid_on, -1000)
+      charge(card.account, Date.new(2026, 10, 5), 500)
+
+      summary = card.statement_summary(as_of: Date.new(2026, 10, 20), viewer: users(:family_admin))
+      assert_equal residual, summary.residual_interest, "paid on #{paid_on}"
+      assert_equal residual, summary.estimated_interest.positive?, "paid on #{paid_on}"
+    end
+  end
+
   test "an actual/360 card divides the APR by 360 days" do
     card = interest_card(close_day: 10, due_day: 26)
     card.update!(day_count_convention: "actual_360")
