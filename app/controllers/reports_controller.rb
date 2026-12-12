@@ -566,14 +566,17 @@ class ReportsController < ApplicationController
     end
 
     def calculate_budget_performance
-      # A budget covers one month, so only a single-month report has one to compare with.
-      return nil unless @period_type == :monthly && @end_date <= @start_date.end_of_month
+      # Budget spending ignores tags, so it can't match a tag-filtered summary.
+      return nil unless @period_type == :monthly && filter_tags.none?
 
       # Read only: bootstrapping the budget here would change the data
       # report_body_version is drawn from, leaving every new build stale.
-      budget = Budget.find_existing(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
+      budget = Budget.find_existing(Current.family, start_date: @start_date, user: Current.user)
+      # Compare only when the report covers exactly the budget's period: not a
+      # partial or multi-month range, nor a calendar month against a custom one.
+      return nil unless budget && budget.start_date == @start_date && budget.end_date == @end_date
       # No category budgets that month: "no budget data", not a misleading 0%.
-      return nil if budget.nil? || budget.allocated_spending.zero?
+      return nil if budget.allocated_spending.zero?
 
       (budget.actual_spending / budget.allocated_spending * 100).round(1)
     rescue StandardError
