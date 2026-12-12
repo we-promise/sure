@@ -41,19 +41,19 @@ class BalanceSheet
   # If the user hasn't selected anything, we just default to checking accounts and cash
   NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES = %w[checking cash].freeze
 
+  NET_CASH_ACCOUNTABLE_TYPES = %w[Depository CreditCard].freeze
+
   def net_cash_account_choices
-    ClassificationGroup.counted_accounts(sorted(account_totals.asset_accounts) + sorted(account_totals.liability_accounts))
+    accounts = ClassificationGroup.counted_accounts(sorted(account_totals.asset_accounts) + sorted(account_totals.liability_accounts))
+    accounts.select { |row| NET_CASH_ACCOUNTABLE_TYPES.include?(row.accountable_type) }
   end
 
   def net_cash_accounts(account_ids: nil)
     return net_cash_account_choices.select { |row| account_ids.include?(row.id) } if account_ids
 
     net_cash_account_choices.select do |row|
-      case row.accountable
-      when Depository then NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES.include?(row.subtype || Depository::DEFAULT_SUBTYPE)
-      when CreditCard then true
-      else false
-      end
+      row.accountable_type == "CreditCard" ||
+        NET_CASH_DEFAULT_DEPOSITORY_SUBTYPES.include?(row.subtype.presence || Depository::DEFAULT_SUBTYPE)
     end
   end
 
