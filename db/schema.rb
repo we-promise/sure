@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_115339) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -796,6 +796,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "prompt_tokens"
     t.datetime "updated_at", null: false
     t.index ["eval_run_id", "correct"], name: "index_eval_results_on_eval_run_id_and_correct"
+    t.index ["eval_run_id", "eval_sample_id"], name: "index_eval_results_on_eval_run_id_and_eval_sample_id", unique: true
     t.index ["eval_sample_id"], name: "index_eval_results_on_eval_sample_id"
   end
 
