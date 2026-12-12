@@ -71,9 +71,23 @@ export default function parseAmountPaste(text, options = {}) {
 
   // A whole-number field (precision 0) reads a dot or comma as grouping, the
   // same rule as typing there: "150.000.000" is 150000000, and any other shape
-  // is left to the browser instead of being rounded.
+  // is left to the browser instead of being rounded. In a decimal field where
+  // "." is not the decimal separator, two or more dots with no comma can only
+  // be grouping, so "1.234.567" is read the same way rather than cut at the
+  // second dot by the float fallback; for a dot-decimal field, multiple dots
+  // are invalid and left to the browser to match typed input.
   const { separator, precision } = options
   if (precision === 0 && /[.,]/.test(match[2])) {
+    const whole = parseGroupedWholeNumber(match[2])
+    if (whole === null) return null
+    return negative ? -whole : whole
+  }
+
+  const multiDot =
+    !match[2].includes(",") &&
+    match[2].indexOf(".") !== match[2].lastIndexOf(".")
+  if (multiDot) {
+    if (separator === ".") return null
     const whole = parseGroupedWholeNumber(match[2])
     if (whole === null) return null
     return negative ? -whole : whole
