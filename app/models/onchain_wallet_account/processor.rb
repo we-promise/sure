@@ -10,6 +10,8 @@ class OnchainWalletAccount::Processor
   # The label this processor writes on every movement. Named so the repair
   # below and the import above cannot drift apart.
   TRANSFER_LABEL = "Transfer"
+  # security_prices.price is numeric(19, 4).
+  MAX_STORABLE_PRICE = BigDecimal("1e15")
 
   attr_reader :onchain_wallet_account
 
@@ -22,6 +24,7 @@ class OnchainWalletAccount::Processor
 
     security = resolve_security
     backfill_prices(security) if security
+    record_indexer_price(security) if security
     price = price_today(security)
     amount = price ? value_at(price) : 0.to_d
 
@@ -36,6 +39,7 @@ class OnchainWalletAccount::Processor
     return false unless account
 
     security = resolve_security
+    record_indexer_price(security) if security
     price = price_today(security)
     return false if price.nil?
 
@@ -88,6 +92,61 @@ class OnchainWalletAccount::Processor
   private
     def account
       onchain_wallet_account.current_account
+    end
+
+    # The data source's USD price for one unit, read today and rounded to what
+    # security_prices can store, or nil when unknown, too small or too large to
+    # store, or read on an earlier day (a stale price must not be dated today).
+    def indexer_usd_price
+      payload = onchain_wallet_account.raw_payload.to_h
+      return nil unless payload[OnchainWalletItem::Importer::INDEXER_PRICE_DATE_KEY] == Date.current.iso8601
+
+      raw = payload[OnchainWalletItem::Importer::INDEXER_PRICE_KEY]
+      return nil if raw.blank?
+
+      price = BigDecimal(raw.to_s).round(4)
+      price.finite? && price.positive? && price < MAX_STORABLE_PRICE ? price : nil
+    rescue ArgumentError, TypeError
+      nil
+    end
+
+    # Any real quote, however old (from the price provider, or a price the user
+    # imported), rules the indexer out for good. Once the provider has quoted a
+    # security, Security::Price::Importer gap-fills its missing days from that
+    # quote, and a provisional row is one it rewrites: an indexer price written
+    # next to provider history would be replaced by a stale carried price on the
+    # next account sync, then written back on the next wallet sync.
+    def provider_quotes?(security)
+      security.prices.where(carried_forward: false, provisional: false).exists?
+    end
+
+    # Fallback for assets the market data provider does not list (e.g. stETH on
+    # Binance): today's price as reported by the chain indexer, stored as a
+    # provisional USD price. Provisional prices are the ones the price importer
+    # replaces as soon as the provider returns a real quote, so this never
+    # competes with provider data; like every provisional row it is marked
+    # carried forward, so it never counts as a real quote, and transfers are
+    # never priced from it (see #exact_price_on). Only today is written: the
+    # indexer gives no history, and inventing one would distort cost basis and
+    # charts.
+    #
+    # Securities are shared across families and their syncs do not lock each
+    # other, so a real quote can land between provider_quotes? and the write:
+    # the conflict clause only replaces a row that is not a real quote.
+    def record_indexer_price(security)
+      usd_price = indexer_usd_price
+      return if usd_price.nil? || provider_quotes?(security)
+
+      now = Time.current
+
+      Security::Price.connection.exec_update(Security::Price.sanitize_sql_array([ <<~SQL.squish, security.id, Date.current, usd_price, now, now ]))
+        INSERT INTO security_prices (security_id, date, price, currency, provisional, carried_forward, created_at, updated_at)
+        VALUES (?, ?, ?, 'USD', TRUE, TRUE, ?, ?)
+        ON CONFLICT (security_id, date, currency) DO UPDATE
+        SET price = EXCLUDED.price, provisional = TRUE, carried_forward = TRUE, updated_at = EXCLUDED.updated_at
+        WHERE security_prices.provisional OR security_prices.carried_forward
+      SQL
+      security.prices.reset
     end
 
     def currency
@@ -438,9 +497,14 @@ class OnchainWalletAccount::Processor
     end
 
     # Trades need the price of that day, not the nearest one: valuing a
-    # two-year-old transfer at today's price would invent a cost basis.
+    # two-year-old transfer at today's price would invent a cost basis. A
+    # carried-forward row is the nearest one copied onto that day (or the
+    # indexer's fallback price, see #record_indexer_price), so it does not
+    # count: the transfer stays display-only until a real quote for its day
+    # arrives, and the repair upgrades it then. A trade written from a carried
+    # price would keep that price once the real quote replaced it.
     def exact_price_on(security, date)
-      price = security.prices.find_by(date: date)
+      price = security.prices.find_by(date: date, carried_forward: false)
       return nil if price.nil?
 
       convert(price.price.to_d, from: price.currency, date: date)
