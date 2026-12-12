@@ -406,6 +406,26 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_nil plan.solve(as_of: AS_OF).retirement_year
   end
 
+  # Born 1980, read on 15 March 2026. A retirement date in 2020 is past, so
+  # the plan retires from 2026, the first year it runs: rent that stopped in
+  # 2025 and a one-off paid in 2024 are behind it, and nothing is left to fund.
+  test "a retirement date already past retires from the reference year" do
+    @plan.update!(end_age: 90, retirement_date: Date.new(2020, 1, 1))
+    @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 10_000, end_year: 2025)
+    @plan.streams.create!(kind: "one_off", name: "Roof", annual_amount: 5_000, start_year: 2024)
+    plan = RetirementPlan.find(@plan.id)
+
+    assert_equal 2026, plan.planned_retirement_year(as_of: AS_OF)
+    assert_not plan.retirement_spending?(as_of: AS_OF, retirement_year: 2020)
+    assert_nil plan.simulation(as_of: AS_OF)
+
+    @plan.streams.create!(kind: "one_off", name: "Car", annual_amount: 5_000, start_year: 2026)
+    assert_equal 2026, RetirementPlan.find(@plan.id).simulation(as_of: AS_OF).retirement_year
+
+    @plan.update!(retirement_date: Date.new(2030, 1, 1))
+    assert_equal 2030, RetirementPlan.find(@plan.id).planned_retirement_year(as_of: AS_OF)
+  end
+
   test "the simulation runs on the plan's own settings, streams and contribution" do
     checking = own_account(amount: 100_000)
     create_transaction(account: checking, date: Date.new(2026, 2, 10), amount: -5_000)
