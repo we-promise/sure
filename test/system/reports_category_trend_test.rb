@@ -64,6 +64,42 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     assert_selector "section[data-section-key='trends_insights'] [data-controller='multi-series-chart'] svg"
   end
 
+  test "a keyboard user can tab to the trend data table and scroll it" do
+    # Enough wide column headers that the table overflows a phone screen.
+    names = 4.times.map { |i| "Scrollable trend category #{i + 1}" }
+    names.each { |name| users(:family_admin).family.categories.create!(name: name, color: "#787878") }
+
+    page.driver.browser.manage.window.resize_to(390, 844)
+    visit reports_path(
+      period_type: :custom,
+      start_date: 2.years.ago.beginning_of_year.to_date,
+      end_date: Date.current.end_of_month.to_date
+    )
+
+    within "section[data-section-key='trends_insights']" do
+      click_button I18n.t("reports.trends.category_trend.select")
+      names.each { |name| find("label", text: name).click }
+      click_button I18n.t("reports.trends.category_trend.apply")
+    end
+    assert_current_path(/trend_category_ids/)
+
+    summary = find("section[data-section-key='trends_insights'] summary", text: I18n.t("reports.trends.category_trend.data_table"))
+    summary.click
+    region = find("[role='region'][aria-label='#{I18n.t('reports.trends.category_trend.data_table_caption')}']")
+
+    # Tab from the disclosure's summary lands on the scroll box.
+    summary.send_keys(:tab)
+    assert_equal region.native, page.driver.browser.switch_to.active_element
+
+    assert_operator region.evaluate_script("this.scrollWidth - this.clientWidth"), :>, 0
+    # Send the keys to the focused element as a keyboard user would, without
+    # Selenium clicking the region first. Smooth scrolling animates, so wait.
+    page.send_keys(:right, :right, :right)
+    assert_selector "[role='region'][aria-label='#{I18n.t('reports.trends.category_trend.data_table_caption')}']" do |node|
+      node.evaluate_script("this.scrollLeft").positive?
+    end
+  end
+
   test "a monthly trend spanning two years labels both years" do
     visit reports_path(
       period_type: :custom,

@@ -2295,9 +2295,50 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get reports_path(period_type: :last_6_months, trend_category_ids: [ category.id ])
 
     assert_response :ok
-    assert_select "details table caption", text: I18n.t("reports.trends.category_trend.data_table_caption")
     assert_select "details table th[scope='col']", text: "Trend table"
     assert_select "details table th[scope='row']", minimum: 6
+  end
+
+  test "the trend data table lists every period and category value in order" do
+    larger = @family.categories.create!(name: "Trend table larger", color: "#787878")
+    smaller = @family.categories.create!(name: "Trend table smaller", color: "#898989")
+    first_month = 2.months.ago.beginning_of_month.to_date
+    middle_month = 1.month.ago.beginning_of_month.to_date
+    last_month = Date.current.beginning_of_month
+    create_transaction(account: accounts(:depository), name: "Larger early", amount: 100,
+                       category: larger, date: first_month + 3.days)
+    create_transaction(account: accounts(:depository), name: "Larger late", amount: 30,
+                       category: larger, date: last_month)
+    create_transaction(account: accounts(:depository), name: "Smaller middle", amount: 50,
+                       category: smaller, date: middle_month + 3.days)
+
+    enable_preview!
+    get reports_path(period_type: :custom, start_date: first_month, end_date: Date.current.end_of_month,
+                     trend_category_ids: [ smaller.id, larger.id ])
+
+    assert_response :ok
+    money = ->(amount) { Money.new(amount, @family.currency).format }
+    month = ->(date) { I18n.l(date, format: :short_month_year) }
+    label = I18n.t("reports.trends.category_trend.data_table_caption")
+
+    # The labelled region is the table's own scroll box, not any region in the section.
+    assert_select "details .table-scroll[role=region][tabindex='0'][aria-label=?]", label, count: 1 do
+      assert_select "thead th[scope='col']" do |headers|
+        # Series sort by their total, largest first, whatever order they were picked in.
+        assert_equal [ I18n.t("reports.trends.category_trend.data_table_period"), larger.name, smaller.name ],
+                     headers.map { |header| header.text.strip }
+      end
+      assert_select "tbody tr" do |rows|
+        cells = rows.map { |row| row.css("th, td").map { |cell| cell.text.strip } }
+        assert_equal [
+          [ month.(first_month), money.(100), money.(0) ],
+          [ month.(middle_month), money.(0), money.(50) ],
+          [ month.(last_month), money.(30), money.(0) ]
+        ], cells
+      end
+      assert_select "tbody th[scope='row']", count: 3
+      assert_select "tbody td.privacy-sensitive", count: 6
+    end
   end
 
   test "the amount sort link keeps the trend selection and granularity" do
