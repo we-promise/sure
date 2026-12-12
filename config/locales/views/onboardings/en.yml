@@ -89,7 +89,7 @@ en:
           builtin:
             title: Your assistant turns on.
             body: This turns on the in-app assistant for your account. Which AI provider it uses, and whether it's available, still depends on this instance's AI settings.
-            not_configured: No AI provider is set up on this instance yet. An admin can add one in Settings → Self-Hosting.
+            not_configured: No AI provider is set up on this instance yet. An admin can add one in Settings → AI endpoints.
             not_configured_config_file: No AI provider is set up on this instance yet. AI here is set by the AI config file (AI_CONFIG), so whoever runs the server adds one there.
             unavailable: Your household's current AI settings don't run the in-app assistant, so it won't answer until an admin changes them.
           external:

@@ -5,6 +5,11 @@ en:
     account_statements: Statement vault
     accounts: Accounts
     ai_prompts: AI Prompts
+    ai_endpoints: AI endpoints
+    ai_routes: AI routes
+    ai_documents: Documents
+    ai_features: AI features
+    ai_categorization: Categorization
     api_key: API Key
     api_keys: API Keys
     appearance: Appearance

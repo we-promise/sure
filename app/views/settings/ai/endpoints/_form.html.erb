@@ -1,0 +1,73 @@
+<%# locals: (endpoint:, editable:) %>
+<% preset = endpoint.preset_config %>
+<%= styled_form_with model: endpoint,
+                     url: endpoint.persisted? ? settings_ai_endpoint_path(endpoint) : settings_ai_endpoints_path,
+                     class: "space-y-4" do |form| %>
+  <%= hidden_field_tag :preset, params[:preset] if endpoint.new_record? %>
+  <fieldset class="space-y-4" <%= "disabled" unless editable %>>
+    <%= form.text_field :name, label: t(".name"), required: true, help_text: t(".name_help") %>
+    <% if endpoint.new_record? && preset.nil? %>
+      <%= form.select :protocol, Ai::Config::Endpoint::PROTOCOLS.map { [ t("settings.ai.protocols.#{_1}"), _1 ] }, { label: t(".protocol") } %>
+    <% else %>
+      <%= render DS::DetailRow.new(label: t(".protocol"), value: preset ? preset.name : t("settings.ai.protocols.#{endpoint.protocol}")) %>
+    <% end %>
+    <%= form.url_field :base_url, label: t(".base_url"), placeholder: preset&.fields&.dig("base_url") || t(".base_url_placeholder"),
+                                  help_text: t(".base_url_help") %>
+    <%= form.password_field :api_key, label: t(".api_key"), value: endpoint.api_key.present? ? "********" : nil,
+                                      autocomplete: "off", help_text: t(".api_key_help") %>
+    <% if endpoint.persisted? && endpoint.api_key_was.present? %>
+      <label class="flex items-center gap-2 text-sm text-secondary">
+        <%= check_box_tag "ai_endpoint[remove_api_key]", "1", false %>
+        <%= t(".remove_api_key") %>
+      </label>
+    <% end %>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <%= form.select :location, AiEndpoint.locations.keys.map { [ t("settings.ai.locations.#{_1}"), _1 ] }, { label: t(".location") } %>
+      <%= form.number_field :timeout_seconds, label: t(".timeout_seconds"), min: 1 %>
+      <%= form.select :json_mode, Ai::Config::Endpoint::JSON_MODES.map { [ t("settings.ai.json_modes.#{_1}"), _1 ] }, { label: t(".json_mode") } %>
+      <%= form.number_field :monthly_cost_cap, label: t(".monthly_cost_cap"), min: 0, step: 0.01, placeholder: t(".monthly_cost_cap_placeholder") %>
+    </div>
+    <p class="text-xs text-secondary"><%= t(".monthly_cost_cap_help") %></p>
+    <% if preset.nil? || preset.fields["location"] == "local" %>
+      <%= render DS::Note.new(title: t(".local_help_title")) do %>
+        <p><%= t(".local_help") %></p>
+      <% end %>
+    <% end %>
+
+    <%= render DS::Disclosure.new(title: t(".advanced")) do %>
+      <div class="space-y-4 pt-2">
+        <%= render "settings/ai/toggle_row", form:, field: :responses_api, label: t(".responses_api"), help: t(".responses_api_help") %>
+        <%= render "settings/ai/toggle_row", form:, field: :vector_store, label: t(".vector_store"), help: t(".vector_store_help") %>
+        <%= render "settings/ai/toggle_row", form:, field: :streaming, label: t(".streaming"), help: t(".streaming_help") %>
+        <%= render "settings/ai/toggle_row", form:, field: :exact_base_url, label: t(".exact_base_url"), help: t(".exact_base_url_help") %>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <%= form.number_field :max_retries, label: t(".max_retries"), min: 0 %>
+          <%= form.number_field :parallel_requests, label: t(".parallel_requests"), min: 1 %>
+          <%= form.select :probe_check, Ai::Config::Endpoint::PROBE_CHECKS.map { [ t("settings.ai.probe_checks.#{_1}"), _1 ] }, { label: t(".probe_check") } %>
+        </div>
+        <%= form.text_area :extra_headers, label: t(".extra_headers"), value: nil, rows: 2,
+                                           placeholder: endpoint.extra_headers.present? ? t(".extra_headers_set", count: endpoint.extra_headers.size) : '{"X-Title": "Sure"}',
+                                           help_text: t(".extra_headers_help") %>
+        <% if endpoint.extra_headers.present? %>
+          <label class="flex items-center gap-2 text-sm text-secondary">
+            <%= check_box_tag "ai_endpoint[remove_extra_headers]", "1", false %>
+            <%= t(".remove_extra_headers") %>
+          </label>
+        <% end %>
+        <%= render "settings/ai/toggle_row", form:, field: :agent, label: t(".agent"), help: t(".agent_help") %>
+        <%= form.fields_for :agent_settings do |agent| %>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <%= agent.text_field :agent_id, label: t(".agent_id"), value: endpoint.agent_settings.to_h["agent_id"] %>
+            <%= agent.text_field :allowed_emails, label: t(".allowed_emails"), value: Array(endpoint.agent_settings.to_h["allowed_emails"]).join(", "),
+                                                  help_text: t(".allowed_emails_help") %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  </fieldset>
+  <% if editable %>
+    <div class="flex justify-end">
+      <%= form.submit endpoint.persisted? ? t(".save") : t(".create") %>
+    </div>
+  <% end %>
+<% end %>

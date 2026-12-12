@@ -1,0 +1,312 @@
+---
+en:
+  settings:
+    ai:
+      not_authorized: Only whoever manages this instance's settings can change where AI runs.
+      read_only:
+        ui: These AI settings can't be changed right now.
+        config_file: AI is set by the AI config file (AI_CONFIG), so these settings can't be changed here.
+        legacy_env: AI is set by the old AI environment variables, so these settings can't be changed here.
+      read_only_banner:
+        config_file_title: Set by the AI config file
+        config_file: "These settings come from the AI config file (AI_CONFIG) and are read-only here. Change the file and restart the AI workers."
+        legacy_env_title: Set by the old AI environment variables (deprecated)
+        legacy_env: "These settings come from deprecated environment variables and are read-only here. Run `bin/rails ai:export_config > ai.yml` and mount the file as AI_CONFIG, or remove the variables to manage AI on these pages."
+      spend:
+        of_cap: "%{spent} of %{cap} this month"
+        no_cap: "%{spent} this month"
+      locations:
+        local: Local
+        cloud: Cloud
+      protocols:
+        compatible: OpenAI-compatible
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Automatic
+        strict: Strict JSON schema
+        json_object: JSON object
+        none: None
+      probe_checks:
+        models: List models
+        chat: Send a tiny chat
+      capabilities:
+        tools: Tools
+        vision: Vision
+        documents: Documents
+        ocr: OCR
+        thinking: Thinking
+        streaming: Streaming
+        structured_output: Structured output
+        embedding: Embedding
+        judge: Judge
+        calibrated_confidence: Calibrated confidence
+      capability_help:
+        tools: Calls the assistant's tools.
+        vision: Reads images, such as PDF pages.
+        documents: Reads PDFs sent whole.
+        ocr: Transcribes page images to text.
+        thinking: Takes a reasoning effort.
+        streaming: Streams its replies.
+        structured_output: Answers in a given JSON shape.
+        embedding: Turns text into vectors for document search.
+        judge: Picks from given answers instead of writing one.
+        calibrated_confidence: Says how sure each answer is.
+      endpoints:
+        index:
+          title: AI endpoints
+          subtitle: Where AI can run. Each endpoint is a server with its own key, models and optional monthly spending limit.
+          empty: No endpoints yet. Add one to start using AI.
+          agent: Agent
+          provider_url: Provider's own URL
+          models:
+            one: 1 model
+            other: "%{count} models"
+          key_set: Key set
+          no_key: No key
+          routes_link: Choose what each feature uses
+          add: Add endpoint
+        presets:
+          title: Add an endpoint
+          subtitle: Start from a provider. Its models and starting routes are filled in for you.
+          models:
+            one: 1 model
+            other: "%{count} models"
+          custom: Custom
+          custom_description: Any OpenAI-compatible, Anthropic or Jev server
+        new:
+          title: Add an endpoint
+          custom: Custom endpoint
+          subtitle: Check the details, paste the key and save.
+          unknown_preset: That provider isn't available.
+        create:
+          title: Add an endpoint
+          created: Endpoint added.
+          created_with_routes: "Endpoint added. %{features} now use its models."
+        update:
+          updated: Endpoint saved.
+        destroy:
+          deleted: "%{name} deleted, with its models and their route entries."
+        show:
+          subtitle: Its spend this month and the features that use it.
+          spend_this_month: Spend on its key
+          used_by: Used by
+          unused: No feature yet
+          settings: Settings
+          models_title: Models
+          models_subtitle: What each model can do decides the features it can serve.
+          no_models: No models yet.
+          no_capabilities: No capabilities ticked
+          edit_model: Edit
+          delete_model: Delete
+          delete_model_title: "Delete %{name}?"
+          delete_model_body:
+            one: It is in 1 route entry, which is removed too.
+            other: "It is in %{count} route entries, which are removed too."
+          load_agent_models: Load models
+          add_model: Add model
+          danger_zone: Delete
+          delete_description: Deletes the endpoint, its models and every route entry that uses them.
+          delete: Delete endpoint
+          delete_title: "Delete %{name}?"
+          delete_body: "This deletes %{models} models and their entries in %{features} features. It can't be undone."
+        form:
+          name: Name
+          name_help: Letters, digits, dots, dashes or underscores. Usage records name the endpoint, so renaming it restarts its monthly spend.
+          protocol: Provider
+          base_url: URL
+          base_url_placeholder: https://api.example.com/v1
+          base_url_help: Blank uses the provider's own URL. A server on your own network may use http.
+          api_key: Key
+          api_key_help: Never shown again. Leave it as it is to keep the saved key.
+          remove_api_key: Remove the saved key
+          location: Location
+          timeout_seconds: Timeout (seconds)
+          json_mode: JSON mode
+          monthly_cost_cap: Monthly spending limit (US$)
+          monthly_cost_cap_placeholder: No limit
+          monthly_cost_cap_help: Counts every family's calls on this key this calendar month (UTC). At the limit only paid models stop; a model priced at $0 keeps running, and a model with no price stops.
+          local_help_title: A server on this machine
+          local_help: "For Ollama, LM Studio or llama.cpp running on the Docker host, use http://host.docker.internal:PORT/v1 and choose Local. Behind the proxy, add host.docker.internal to NO_PROXY."
+          advanced: Advanced
+          responses_api: Responses API
+          responses_api_help: Chat uses OpenAI's Responses API instead of chat completions.
+          vector_store: Vector store
+          vector_store_help: The server stores documents itself (OpenAI's vector stores).
+          streaming: Streaming
+          streaming_help: Off for a server that can't stream; each reply then arrives whole.
+          exact_base_url: Use the URL as written
+          exact_base_url_help: Don't add /v1 to the URL.
+          max_retries: Retries
+          parallel_requests: Parallel requests
+          probe_check: Health check
+          extra_headers: Extra headers (JSON)
+          extra_headers_set:
+            one: 1 header set; enter new ones to replace it
+            other: "%{count} headers set; enter new ones to replace them"
+          extra_headers_help: Sent with every request. Values are never shown again.
+          remove_extra_headers: Remove the saved headers
+          agent: External agent
+          agent_help: An agent answers chat for households that choose the external assistant.
+          agent_id: Agent ID
+          allowed_emails: Allowed emails
+          allowed_emails_help: Separated by commas. Blank lets everyone use the agent.
+          save: Save
+          create: Add endpoint
+        agent_models:
+          error: "The agent's models couldn't be loaded: %{error}"
+          empty: The agent lists no models.
+          add: Add
+      models:
+        new:
+          title: Add a model
+        create:
+          created: "%{name} added."
+        update:
+          updated: "%{name} saved."
+        destroy:
+          deleted: "%{name} deleted, with its route entries."
+        form:
+          name: Name
+          name_help: The model's name as the server knows it.
+          capabilities: What it can do
+          capabilities_help: Facts about the model. A feature can use only models with what it needs.
+          context_window: Context window (tokens)
+          unknown: Unknown
+          max_output_tokens: Answer limit (tokens)
+          none: None
+          batch_size: Items per call
+          embedding_dimensions: Embedding dimensions
+          ocr_prompt: OCR prompt
+          prices: Prices (US$ per million tokens)
+          prices_help: Blank uses RubyLLM's registry price for this model, when it lists one.
+          price_input: Input
+          price_output: Output
+          price_cache_read: Cache read
+          price_cache_write: Cache write
+          registry_price: Registry price
+          no_price: "No price: this model's spend isn't counted, and it stops when a limit is reached."
+          save: Save
+          create: Add model
+      routes:
+        needs_part:
+          generation: "writes with %{needs}"
+          judgement: "judges with %{needs}"
+          ocr: "transcribes with %{needs}"
+        index:
+          title: AI routes
+          subtitle: What each feature uses. The first model is the normal choice; the rest are tried in order when it fails or is busy.
+          order_help: Every AI page lists the features in this order.
+          endpoints_link: Manage endpoints and models
+          options: Options
+          max_tool_rounds: Tool rounds per chat turn
+          max_tool_rounds_help: How many rounds of tool calls one reply may take.
+          response_timeout: Chat turn timeout (seconds)
+          response_timeout_help: The longest one reply may take.
+          local_chat_first: Local chat first
+          local_chat_first_help: On a local model server, chat goes ahead of background work.
+          save_options: Save options
+        feature:
+          status:
+            no_model: No model
+            no_capable_model: No model can do this
+            no_capable_model_pdf: No model can read PDFs
+          needs: "Needs: %{needs}"
+          empty: No models. This feature is off until one is added.
+          paused: Paused by a spending limit
+          move_up: "Move %{model} up"
+          move_down: "Move %{model} down"
+          remove: "Remove %{model}"
+          advanced: Advanced
+          json_mode: JSON mode
+          endpoint_default: The endpoint's
+          prompt: Prompt folder
+          feature_default: The feature's own
+          reasoning_effort: Reasoning effort
+          none: None
+          context_window: Context window
+          save_entry: Save
+          add_label: Add a model
+          add: Add
+          no_candidates: No other model can do this.
+          copy_chat: Copy chat route
+          copy_chat_title: "Replace %{feature}'s models with chat's?"
+          copy_chat_body: Chat's models that can do this feature replace this list, in chat's order. Chat's own entry settings and its agents aren't copied.
+        update:
+          saved: "%{feature} saved."
+        copy_chat:
+          copied:
+            zero: "Chat has no model that can do %{feature}, so its list is now empty."
+            one: "%{feature} now uses chat's model."
+            other: "%{feature} now uses chat's %{count} models."
+          skipped: "Skipped, since they can't do it: %{models}."
+      options:
+        update:
+          saved: Options saved.
+          invalid: "Tool rounds must be at least 1, and the timeout at least %{minimum} seconds."
+      documents:
+        show:
+          title: Documents
+          subtitle: Where your documents' text goes for search. Changing the model means indexing again.
+          embedding_model: Embedding model
+          none: None
+          one_model_help: One model only. Vectors from two models can't be searched together, so there's no fallback; with none, document search is off.
+          store: Store
+          stores:
+            pgvector: pgvector (this database)
+            qdrant: Qdrant
+            openai: The endpoint's vector store
+          vector_store_endpoint_help: A model on a vector store endpoint keeps the documents on that server instead.
+          save: Save
+          store_status: Store
+          in_use: In use
+          pgvector: pgvector
+          pgvector_summary:
+            one: "%{dimensions} dimensions, 1 chunk"
+            other: "%{dimensions} dimensions, %{count} chunks"
+          pgvector_missing: Not set up yet
+          qdrant_url: Qdrant URL
+          qdrant_key: Qdrant key
+          set: Set
+          not_set: Not set
+          qdrant_env_help: Qdrant's URL and key are set with QDRANT_URL and QDRANT_API_KEY on the server.
+        update:
+          saved: Documents saved.
+      features:
+        show:
+          title: AI features
+          assistant: Assistant
+          assistant_subtitle: Who answers this household's chats.
+          type_label: Assistant
+          type_builtin: In the app
+          type_external: External agent
+          type_mcp_only: None in the app (MCP only)
+          mcp_only_help: The in-app assistant is off. Agents you connect through MCP still work.
+          external_help: Chats go to the agent the instance's chat route lists.
+          external_unavailable: No agent is set up, so chats can't be answered. Choose another assistant.
+          external_setup_html: "To offer an external agent, add an agent endpoint and put it in the %{link}."
+          routes_link: chat route
+        update:
+          saved: Assistant saved.
+          invalid: That assistant isn't available.
+      categorizations:
+        show:
+          title: Categorization
+          subtitle: How AI categorization treats this household's transactions.
+          preview: Preview
+          confidence_threshold: Confidence threshold
+          confidence_threshold_help: Answers less sure than this aren't applied. 0 applies every answer.
+          shadow_rate: Shadow comparison rate
+          shadow_rate_help: This share of categorization runs also goes to the instance's comparison model, which sees the same transactions. 0 turns it off.
+        update:
+          saved: Categorization saved.
+          invalid: Use a number from 0 to 1.
+        shadow_results:
+          shadow_results_heading: Shadow comparison
+          shadow_results_empty: No comparisons recorded yet. Set a shadow comparison rate above 0 and run categorization to collect some.
+          shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
+          shadow_disagreements_heading: Most recent disagreements
+          shadow_disagreement_row: "%{applied_provider} chose %{applied_category}; %{shadow_provider} chose %{shadow_category}."
+          shadow_disagreement_confidence: "(confidence %{confidence})"
+          shadow_no_disagreements: The two models agreed on every sampled transaction.
+          shadow_no_category: no category

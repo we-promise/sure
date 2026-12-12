@@ -419,7 +419,22 @@ Rails.application.routes.draw do
     resource :hosting, only: %i[show update] do
       delete :clear_cache, on: :collection
       delete :reset_market_data, on: :collection
-      delete :disconnect_external_assistant, on: :collection
+    end
+    namespace :ai do
+      # Family admins
+      resource :features, only: %i[show update]
+      resource :categorization, only: %i[show update]
+
+      # Instance-wide: read-only unless the AI configuration's source is the UI
+      resources :endpoints, except: :edit do
+        resources :models, except: %i[index show]
+        get :agent_models, on: :member
+      end
+      resources :routes, only: %i[index update], param: :feature do
+        post :copy_chat, on: :member
+      end
+      resource :documents, only: %i[show update]
+      resource :options, only: :update
     end
     resource :payment, only: :show
     resource :security, only: :show
