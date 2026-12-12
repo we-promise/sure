@@ -8,6 +8,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   INVALID_NATURE_MESSAGE = "nature must be one of: #{NATURES.join(", ")}".freeze
   # The index `type` filter, as Transaction::Search natures.
   TYPE_FILTER_NATURES = { "income" => "inflow", "expense" => "outflow" }.freeze
+  # Update fields written to the entry row alone. Any other field, or a
+  # currency change, writes the transaction row or is re-checked under its lock.
+  ENTRY_ONLY_PARAMS = %w[name description notes user_modified currency].freeze
 
   # Ensure proper scope authorization for read vs write access
   before_action :ensure_read_scope, only: [ :index, :show ]
@@ -101,6 +104,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     return render_validation_error("Unknown tag id") if unknown_tag_ids?
     return render_validation_error("Unknown category id") if unknown_category_id?
     return render_validation_error("Unknown merchant id") if unknown_merchant_id?
+    return render_blank_currency if blank_currency?
+    return render_unknown_currency if unknown_currency?
 
     @entry = account.entries.new(entry_params_for_create)
 
@@ -145,16 +150,14 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
-    if @entry.split_parent? && split_financial_fields_changed?
-      render json: { error: "validation_failed", message: "Split parent amount, date, and type cannot be changed directly. Use the split editor." }, status: :unprocessable_entity
-      return
-    end
+    return render_blank_currency if blank_currency?
+    return render_unknown_currency if unknown_currency?
+
+    return render_split_parent_change if split_parent_change?
 
     return render_validation_error(INVALID_NATURE_MESSAGE) if invalid_nature?
-    # The web UI hides amount and nature on a transfer: one leg alone cannot
-    # change them without breaking Transfer#transfer_has_opposite_amounts.
-    if @entry.transaction.transfer && transfer_amount_changed?
-      return render_validation_error("A transfer's amount and nature cannot be changed through one of its transactions")
+    if (refusal = transfer_change_refusal)
+      return render_validation_error(refusal)
     end
     return render_validation_error("tag_ids must be an array of tag ids") if malformed_tag_ids?
     return render_validation_error("Unknown tag id") if tags_provided? && unknown_tag_ids?
@@ -165,6 +168,24 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     updated = false
 
     Entry.transaction do
+      if lock_needed?
+        # The transaction row before the entry, the order split_once! and a
+        # concurrent update take them in, so two writes cannot deadlock.
+        @entry.lock_for_split!
+
+        # A split or a transfer committed since the checks above would leave the
+        # parent apart from its children, or one leg apart from the other:
+        # re-check on the locked rows.
+        if split_parent_change?
+          render_split_parent_change
+          raise ActiveRecord::Rollback
+        end
+        if (refusal = transfer_change_refusal)
+          render_validation_error(refusal)
+          raise ActiveRecord::Rollback
+        end
+      end
+
       if @entry.update(entry_params_for_update)
         sync_needed = @entry.saved_changes_affect_balances?
 
@@ -337,7 +358,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         name: transaction_params[:name] || transaction_params[:description],
         date: transaction_params[:date],
         amount: calculate_signed_amount,
-        currency: transaction_params[:currency] || current_resource_owner.family.currency,
+        currency: requested_currency || current_resource_owner.family.currency,
         notes: transaction_params[:notes],
         entryable_type: "Transaction",
         entryable_attributes: {
@@ -367,6 +388,13 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           # "not provided" from "explicitly set to empty"
         }.compact_blank
       }
+
+      # A stored code that only differs in case is left as it is. A custom
+      # rate was set for the old currency, so it goes with it.
+      if currency_changed?
+        entry_params[:currency] = requested_currency
+        entry_params[:entryable_attributes][:exchange_rate] = nil
+      end
 
       # A nature without an amount applies to the stored amount.
       if transaction_params[:amount].present?
@@ -438,6 +466,48 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       Category.type_for_attribute(:id).cast(value)
     end
 
+    def requested_currency
+      canonical_currency(transaction_params[:currency])
+    end
+
+    # Entries created before codes were normalized can hold "usd".
+    def canonical_currency(code)
+      code.to_s.strip.upcase.presence
+    end
+
+    # Only an omitted currency defaults (on create) or stays (on update).
+    def blank_currency?
+      params[:transaction].key?(:currency) && requested_currency.nil?
+    end
+
+    # Entry does not check the code, and one Money does not know would be
+    # stored and then fail every read of the transaction's amount.
+    def unknown_currency?
+      return false unless requested_currency
+
+      Money::Currency.new(requested_currency)
+      false
+    rescue Money::Currency::UnknownCurrencyError
+      true
+    end
+
+    # Re-sending the stored code, in any case, is not a change.
+    def currency_changed?
+      requested_currency.present? && requested_currency != canonical_currency(@entry.currency)
+    end
+
+    def render_split_parent_change
+      render_validation_error("Split parent amount, currency, date, and type cannot be changed directly. Use the split editor.")
+    end
+
+    def render_blank_currency
+      render_validation_error("Currency can't be blank")
+    end
+
+    def render_unknown_currency
+      render_validation_error("Unknown currency: #{requested_currency}")
+    end
+
     # The request's tag ids in canonical UUID form, each once. Postgres matches
     # a UUID in any case, so one tag spelled two ways is one tag, and writing
     # the raw list would store it twice.
@@ -447,8 +517,29 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         .uniq
     end
 
+    def lock_needed?
+      currency_changed? || (transaction_params.keys - ENTRY_ONLY_PARAMS).any?
+    end
+
+    def split_parent_change?
+      split_financial_fields_changed? && @entry.split_parent?
+    end
+
+    # The web UI hides amount, nature and currency on a transfer: one leg alone
+    # cannot change them without breaking Transfer#transfer_has_opposite_amounts.
+    def transfer_change_refusal
+      return unless @entry.transaction.transfer
+
+      if transfer_amount_changed?
+        "A transfer's amount and nature cannot be changed through one of its transactions"
+      elsif currency_changed?
+        "A transfer's currency cannot be changed through one of its transactions"
+      end
+    end
+
     def split_financial_fields_changed?
       params.dig(:transaction, :amount).present? ||
+        currency_changed? ||
         params.dig(:transaction, :date).present? ||
         params.dig(:transaction, :nature).present?
     end
