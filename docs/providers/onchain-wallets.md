@@ -34,8 +34,10 @@ On-chain data sources report **quantities, not values**. Prices come from Sure's
 market data providers, and the only provider that can quote bare crypto symbols
 is **Binance public** (keyless).
 
-If no crypto-capable market data provider is enabled, every on-chain wallet is
-tracked by quantity and **valued at zero**. This is by far the most common
+If no crypto-capable market data provider is enabled, on-chain wallets are
+tracked by quantity and **valued at zero**, except EVM tokens priced from the
+indexer as a fallback (see "Limitations"); native coins, other tokens and
+transfer cost basis still need the provider. This is by far the most common
 support report for this feature, and it is a settings issue rather than a sync
 failure.
 
@@ -206,8 +208,9 @@ tracked, use Review tokens rather than adding the address again.
 
 ## Limitations
 
-**Only tokens the crypto price provider quotes get a value, and it quotes by
-symbol.** This is the largest limitation of the feature, so read it before
+**Tokens are valued from the crypto price provider, which quotes by symbol; on
+EVM networks a token it has never quoted can fall back to the indexer's price
+(see below).** This is the largest limitation of the feature, so read it before
 judging a number you disagree with. Valuation goes through a `CRYPTO:<SYMBOL>`
 ticker, and a symbol is not a token's identity — its contract is. In practice the
 provider covers major assets and little else: measured on a real Ethereum
@@ -220,12 +223,35 @@ provider does not list that token, not that the balance is wrong.** Check the
 quantity, which is read straight from the chain. Native coins (BTC, ETH, SOL,
 POL, XDAI, AVAX) and large-cap tokens are the well-covered case.
 
-Pricing by contract address instead of by symbol would close most of the gap, and
-the data is already close at hand — the EVM indexer returns an exchange rate per
-token and Jupiter returns a USD price per mint, neither of which this version
-uses for valuation. That change belongs to how crypto enters Sure's price
-pipeline rather than to this feature, so it is not something you can configure
-your way out of today.
+**Fallback on EVM networks: the indexer's own price.** The EVM indexer
+(Blockscout, or Routescan on Avalanche) reports a USD price per token. When
+neither the crypto price provider nor an imported price has ever quoted a token
+(stETH on Binance, for example), that price is stored as today's
+**provisional** price for the token and used to value the holding. Provider
+quotes always take precedence: provisional prices are the ones the price
+importer replaces as soon as the provider returns a real quote, so a token the
+provider starts listing switches to provider prices on its own, and a token it
+quoted once (even one it has since stopped quoting) keeps its last provider
+price rather than the indexer's. A few caveats:
+
+- only today's price is known, so the value history of such a token starts the
+  day it was first synced (earlier days stay at zero rather than being guessed);
+- while the wallet does not change, the price is read once a day, on the first
+  sync of the day; a sync that sees the wallet change stores the latest price
+  with it; a day the indexer could not be read keeps the last known price
+  instead of restamping it;
+- transfers are still priced only from provider data, so their cost basis stays
+  display-only;
+- the indexer's price is rounded to 4 decimal places, the precision prices are
+  stored at; a token whose price rounds to zero (below 0.00005 USD), or is too
+  large to store (10^15 USD or more), stays unpriced;
+- securities are shared by symbol across networks and families, like every
+  on-chain asset: two different tokens with the same symbol share one price;
+- Solana mints are not covered: Jupiter's per-mint price is not used yet.
+
+The indexer's price moves on every read, so it is kept out of the change digest:
+an idle wallet stores it at most once a day per token, and assets valued this
+way are revalued when it changes.
 
 **DeFi positions are not seen at all.** Staked ETH, liquidity-pool tokens and
 lending positions are invisible: only natively-held coins and fungible tokens
@@ -295,12 +321,14 @@ never mistaken for a balance of one fungible token.
 **Every wallet shows a value of zero.** Either no crypto-capable market data
 provider is enabled, or your family currency is not USD and no exchange rate
 provider is configured. Both are covered above, and the linking UI says which one
-applies.
+applies. Without a crypto provider, only EVM tokens priced from the indexer (see
+"Limitations") can still show a value.
 
 **One token shows zero while the others in the same wallet are fine.** Different
 cause: the price provider does not quote that token. Pricing is by symbol and
-covers major assets, so long-tail tokens are tracked by quantity and valued at
-zero. See "Limitations" — there is no setting that changes this.
+covers major assets. On EVM networks the indexer's own price is used as a
+fallback when it has one (see "Limitations"); a token neither of them prices is
+tracked by quantity and valued at zero.
 
 **A Bitcoin balance is much lower than my wallet app shows.** You are tracking one
 address of an HD wallet. See "Limitations".
