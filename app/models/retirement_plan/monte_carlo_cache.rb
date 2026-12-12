@@ -40,13 +40,12 @@ class RetirementPlan::MonteCarloCache
     # no stream uses does not.
     def key(plan, as_of:)
       projection = plan.projection(as_of: as_of)
-      funding = plan.birth_year && plan.simulation(as_of: as_of, retirement_year: plan.birth_year + plan.end_age)
       fingerprint = {
         paths: RetirementPlan::MONTE_CARLO_PATHS, seed: plan.monte_carlo_seed, as_of: as_of.iso8601,
         settings: plan.attributes.slice(*%w[mode retirement_date birth_year end_age expected_annual_return inflation_rate
                                             savings_rate safe_withdrawal_rate return_volatility success_target]),
         income: projection.annual_income, expenses: projection.annual_expenses,
-        funding: funding&.current_assets,
+        funding: projection.current_assets,
         streams: plan.converted_streams(as_of: as_of).map(&:to_h).sort_by(&:to_json)
       }
       "retirement_plan/monte_carlo/v#{VERSION}/#{Digest::SHA256.hexdigest(fingerprint.to_json)}"

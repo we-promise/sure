@@ -260,7 +260,8 @@ class RetirementPlan < ApplicationRecord
   end
 
   # Whether a retirement in `retirement_year` has spending to fund: an
-  # expense the simulation counts in a year from then to the end-age year.
+  # expense the simulation counts, or a one-off it pays, in a year from then
+  # to the end-age year.
   # Without one every withdrawal is zero, so the retirement would last on no
   # money at all, and the page should ask for spending instead.
   def retirement_spending?(as_of:, retirement_year: as_of.year)
@@ -280,7 +281,17 @@ class RetirementPlan < ApplicationRecord
   # family's currency. An expense left out makes the plan look better than it
   # is, so the page should warn when this is above zero.
   def unconverted_stream_count(as_of:)
-    streams_as_of(as_of).unconverted_count
+    streams_as_of(as_of).left_out.size
+  end
+
+  # Whether spending left out for want of a rate would count from
+  # `retirement_year` on, once its rate arrives: what the plan waits on
+  # rather than has none of.
+  def unconverted_retirement_spending?(as_of:, retirement_year:)
+    return false if birth_year.nil?
+
+    last = RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).left_out, birth_year + end_age)
+    last.present? && last >= retirement_year
   end
 
   # The streams the simulation reads: each converted into the family's
@@ -299,7 +310,8 @@ class RetirementPlan < ApplicationRecord
     end
 
     AssetTotal = Data.define(:total, :unconverted_count)
-    SimulationStreams = Data.define(:streams, :unconverted_count)
+    # `left_out`: the streams with no rate, by kind and years only.
+    SimulationStreams = Data.define(:streams, :left_out)
 
     # A plan runs from the reference year to the end-age year. With no years
     # to plan an empty table would read as a plan that lasts, and so would a
@@ -344,14 +356,15 @@ class RetirementPlan < ApplicationRecord
     def streams_as_of(as_of)
       @streams_as_of ||= {}
       @streams_as_of[as_of] ||= begin
-        unconverted = 0
+        left_out = []
         converted = streams.filter_map do |stream|
           stream.to_simulation_stream(currency: user.family.currency, date: as_of)
         rescue Money::ConversionError
-          unconverted += 1
+          left_out << RetirementPlan::Simulation::Stream.new(kind: stream.kind, annual_amount: stream.annual_amount,
+                                                             start_year: stream.start_year, end_year: stream.end_year)
           nil
         end
-        SimulationStreams.new(streams: converted, unconverted_count: unconverted)
+        SimulationStreams.new(streams: converted, left_out: left_out)
       end
     end
 
