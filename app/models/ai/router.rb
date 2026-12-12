@@ -2,8 +2,9 @@
 # nothing may, why. Every feature asks it, through Ai.available? and Ai.availability, instead of
 # looking for a provider itself.
 #
-# It reads only Ai::Config, Ai::Routes and Ai::Consent, and never looks at liveness: down
-# endpoints are the caller's concern at run time, so availability doesn't flicker.
+# It reads only Ai::Config, Ai::Routes, Ai::Consent and this month's spend (Ai::Spend), and never
+# looks at liveness: down endpoints are the caller's concern at run time, so availability doesn't
+# flicker.
 class Ai::Router
   def initialize(family:, user: nil, config: Ai::Config.current)
     @family, @user, @config = family, user, config
@@ -28,10 +29,23 @@ class Ai::Router
       return Ai::Availability.unavailable(feature, reason)
     end
 
-    Ai::Plan.new(feature:, lane: spec[:lane], routes: capable)
+    spend = Ai::Spend.new(endpoints: capable.map(&:endpoint))
+    limits = capable.index_with { spend.stopping(_1) }.compact
+    running = capable - limits.keys
+    if limits.any? && !runnable?(running, feature, part)
+      return Ai::Availability.unavailable(feature, :cost_cap_reached, detail: limits.values.first)
+    end
+
+    Ai::Plan.new(feature:, lane: spec[:lane], routes: running)
   end
 
   private
+    # Something left to run, and, for a feature that requires a part (PDF import's generation),
+    # an entry that does it.
+    def runnable?(routes, feature, part)
+      routes.any? && (part.nil? || routes.any? { _1.model_capable?(Ai::Routes.needs_for(feature)[part]) })
+    end
+
     # An agent endpoint serves chat for families whose chat mode is external, and nothing else.
     def agent_chat?(feature) = feature == :chat && @family&.chat_mode_external? || false
 end

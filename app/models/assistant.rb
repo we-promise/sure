@@ -63,16 +63,6 @@ module Assistant
   ].freeze
 
   class << self
-    # The first LLM provider chat can use, or nil: what "Dig in with AI" and the bills
-    # AI review check before offering a chat. Every other feature asks the router.
-    def builtin_provider
-      Provider::Registry.llm_provider_order.each do |name|
-        provider = Provider::Registry.get_provider(name)
-        return provider if provider
-      end
-      nil
-    end
-
     # The single registry behind both the builtin chat and the /mcp endpoint's
     # tools/list — a function class added here is immediately callable by an
     # external agent, so pass the user to keep preview tools out of the default

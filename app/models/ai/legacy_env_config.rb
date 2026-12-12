@@ -1,10 +1,10 @@
 # Deprecated: reads the AI ENV and `Setting` fields as an AI configuration, so installs
 # configured either way keep working. Ai::ConfigLoader writes what it builds into the ai_* tables:
-# an AI worker at boot when it finds old AI ENV (Ai::ConfigFile.boot!), the hostings page through
-# Ai::ConfigReloadJob, and the data migration from the settings saved in the UI.
+# an AI worker at boot when it finds old AI ENV (Ai::ConfigFile.boot!), and the data migration
+# from the settings an earlier release saved on the hostings page.
 #
 # It reads only its inputs (Inputs.live or Inputs.stored), and each value resolves the way the
-# old code did: where that code has a resolver (Provider::Openai, Assistant::External,
+# old code did: where that code has a resolver (Ai::LegacyEnvConfig::Openai, Assistant::External,
 # Ai::LegacyEnvConfig::Jev), this calls it with the same inputs, so the two can't disagree.
 # test/architecture/ai_config_test checks that over every documented setup. The one deliberate
 # difference: embeddings fall back to the OpenAI values saved in Settings, as every other AI setting
@@ -99,7 +99,7 @@ class Ai::LegacyEnvConfig
 
     if endpoint.protocol == :anthropic then "#{base}_anthropic"
     elsif endpoint.protocol == :compatible && SIMPLE_PROMPTS.include?(source) &&
-          Provider::Openai.custom_endpoint?(endpoint.base_url) then "#{base}_simple"
+          Ai::LegacyEnvConfig::Openai.custom_endpoint?(endpoint.base_url) then "#{base}_simple"
     else base
     end
   end
@@ -109,7 +109,7 @@ class Ai::LegacyEnvConfig
 
   # OPENAI_EXTRA_HEADERS without the session-valued ones ({session_id}), which only chat fills in.
   def self.static_openai_headers(inputs = Inputs.live)
-    Provider::Openai.extra_headers(inputs).reject { |_, value| value.include?("{session_id}") }
+    Ai::LegacyEnvConfig::Openai.extra_headers(inputs).reject { |_, value| value.include?("{session_id}") }
   end
 
   # The OpenAI endpoint's JSON mode: LLM_JSON_MODE, then the saved setting, then auto.
@@ -184,32 +184,31 @@ class Ai::LegacyEnvConfig
     # default 8).
     def chat_tool_rounds = inputs.positive("ASSISTANT_MAX_TOOL_CALL_ITERATIONS") || Ai::Config::DEFAULT_TOOL_ROUNDS
 
-    # [endpoint, model or nil]. A custom URL without a model gets an endpoint and no model, as
-    # the old provider registry built no client for it (Setting.validate_openai_config!, #4408).
+    # [endpoint, model or nil]. A custom URL without a model gets an endpoint and no model: there's
+    # no model to guess for a server that isn't OpenAI.
     def openai(vector_store:)
       token = inputs.value("OPENAI_ACCESS_TOKEN", :openai_access_token)
       return unless token
 
       uri_base = openai_uri_base
       # A regional OpenAI host (us.api.openai.com) is native OpenAI, not a custom server (#4836).
-      custom = Provider::Openai.custom_endpoint?(uri_base)
-      responses = env("OPENAI_SUPPORTS_RESPONSES_ENDPOINT")
+      custom = Ai::LegacyEnvConfig::Openai.custom_endpoint?(uri_base)
       endpoint = Ai::Config::Endpoint.new(
         name: custom ? "openai_compatible" : "openai", protocol: :compatible, preset: (:openai unless custom),
         # The session-valued headers ({session_id}) stay in, for chat to fill (Ai::Transport::Http.session_headers).
-        base_url: uri_base, api_key: token, extra_headers: Provider::Openai.extra_headers(inputs), location: Ai::Config::Endpoint.location_for(uri_base),
-        timeout_seconds: Provider::Openai.request_timeout(inputs),
-        responses_api: responses ? ActiveModel::Type::Boolean.new.cast(responses) : !custom,
+        base_url: uri_base, api_key: token, extra_headers: Ai::LegacyEnvConfig::Openai.extra_headers(inputs), location: Ai::Config::Endpoint.location_for(uri_base),
+        timeout_seconds: Ai::LegacyEnvConfig::Openai.request_timeout(inputs),
+        responses_api: Ai::LegacyEnvConfig::Openai.supports_responses_endpoint?(uri_base, inputs),
         vector_store:, json_mode: self.class.openai_json_mode(inputs), streaming: env("OPENAI_SUPPORTS_STREAMING")&.downcase != "false"
       )
       configured_model = inputs.value("OPENAI_MODEL", :openai_model)
       return [ endpoint, nil ] if custom && configured_model.nil?
 
-      name = Provider::Openai.effective_model(inputs)
+      name = Ai::LegacyEnvConfig::Openai.effective_model(inputs)
       flag = inputs.raw_env("OPENAI_SUPPORTS_PDF_PROCESSING")   # raw: set but empty was an opt-out, and stays one
       vision = (flag.nil? || flag.downcase.in?(%w[true 1 yes])) &&
-               (custom || Provider::Openai::VISION_CAPABLE_MODEL_PREFIXES.any? { name.start_with?(_1) })
-      supported = custom || Provider::Openai::SUPPORTED_MODELS.any? { name.start_with?(_1) }
+               (custom || Ai::LegacyEnvConfig::Openai::VISION_CAPABLE_MODEL_PREFIXES.any? { name.start_with?(_1) })
+      supported = custom || Ai::LegacyEnvConfig::Openai::SUPPORTED_MODELS.any? { name.start_with?(_1) }
       model = llm_model(endpoint, name, supported:, max_output_tokens: self.class.max_response_tokens(inputs),
                         vision:, documents: vision && !custom)
       [ endpoint, model ]
@@ -231,9 +230,9 @@ class Ai::LegacyEnvConfig
         return [ endpoint, nil ]
       end
 
-      name = Provider::Anthropic.effective_model(inputs)
-      vision = base_url.present? || Provider::Anthropic::VISION_CAPABLE_MODEL_PREFIXES.any? { name.to_s.start_with?(_1) }
-      supported = base_url.present? || Provider::Anthropic::DEFAULT_ANTHROPIC_MODEL_PREFIXES.any? { name.to_s.start_with?(_1) }
+      name = Ai::LegacyEnvConfig::Anthropic.effective_model(inputs)
+      vision = base_url.present? || Ai::LegacyEnvConfig::Anthropic::VISION_CAPABLE_MODEL_PREFIXES.any? { name.to_s.start_with?(_1) }
+      supported = base_url.present? || Ai::LegacyEnvConfig::Anthropic::DEFAULT_ANTHROPIC_MODEL_PREFIXES.any? { name.to_s.start_with?(_1) }
       model = llm_model(endpoint, name, supported:, max_output_tokens: inputs.positive("ANTHROPIC_MAX_TOKENS") || ANTHROPIC_MAX_TOKENS,
                         vision:, documents: vision && anthropic_native?(base_url))
       [ endpoint, model ]
@@ -260,7 +259,7 @@ class Ai::LegacyEnvConfig
     # PDF import never assumed it: it sent the pages in one request and the text in 3,000-character
     # chunks, splitting a batch only when the server said it was too long.
     def guarded(model)
-      custom = model.endpoint.protocol == :compatible && Provider::Openai.custom_endpoint?(model.endpoint.base_url)
+      custom = model.endpoint.protocol == :compatible && Ai::LegacyEnvConfig::Openai.custom_endpoint?(model.endpoint.base_url)
       custom && explicit_context_window.nil? ? model.with(context_window: Assistant::TokenBudget.context_window(inputs)) : model
     end
 
@@ -317,7 +316,7 @@ class Ai::LegacyEnvConfig
       explicit = env("VECTOR_STORE_PROVIDER")&.to_sym
       return explicit if explicit && VectorStore::Registry::ADAPTERS.key?(explicit)
       return :pgvector if (env("LLM_PROVIDER") || inputs.setting(:llm_provider)) == "anthropic"
-      return if Provider::Openai.custom_endpoint?(openai_uri_base)   # OpenAI's own URL, regional ones included, keeps it
+      return if Ai::LegacyEnvConfig::Openai.custom_endpoint?(openai_uri_base)   # OpenAI's own URL, regional ones included, keeps it
 
       :openai if inputs.value("OPENAI_ACCESS_TOKEN", :openai_access_token)
     end
@@ -339,7 +338,7 @@ class Ai::LegacyEnvConfig
     # has none, so it gets no `embed` route until EMBEDDING_URI_BASE names a server. URL
     # equivalents (case, port, trailing slash) still name OpenAI, so use the hosted predicate.
     def usable_embedding_server?(model)
-      !Provider::Openai.hosted_endpoint?(model.endpoint.base_url) || model.endpoint.api_key.present?
+      !Ai::LegacyEnvConfig::Openai.hosted_endpoint?(model.endpoint.base_url) || model.endpoint.api_key.present?
     end
 
     # Anthropic's own API, written out or not: it keeps the preset, and with it the PDF limits.
@@ -372,7 +371,7 @@ class Ai::LegacyEnvConfig
     # Whether two OpenAI-compatible base URLs name one server (Http.same_url?: the path keeps its
     # case, a default port is no port); a blank one is OpenAI's.
     def same_server?(url, other)
-      return true if [ url, other ].all? { _1.blank? || Provider::Openai.hosted_endpoint?(_1) }
+      return true if [ url, other ].all? { _1.blank? || Ai::LegacyEnvConfig::Openai.hosted_endpoint?(_1) }
 
       Ai::Transport::Http.same_url?(Ai::Transport::Http.compatible_base(url), Ai::Transport::Http.compatible_base(other))
     end

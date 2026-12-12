@@ -67,6 +67,8 @@ module Ai::Config::Structure
 
     routes = structure["routes"].to_h.to_h do |feature, entries|
       raise Invalid, "routes: #{feature} is not an AI feature" unless Ai::Routes::MATRIX.key?(feature.to_sym)
+      # Vectors from two embedding models live in different spaces, so `embed` can't fail over.
+      raise Invalid, "routes: embed takes one model, not #{Array(entries).size}" if feature.to_s == "embed" && Array(entries).size > 1
 
       [ feature.to_sym, Array(entries).each_with_index.map { |entry, position| build_route(feature, position, entry, models) } ]
     end

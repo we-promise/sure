@@ -333,7 +333,7 @@ class Assistant::Function::ImportBankStatementTest < ActiveSupport::TestCase
 
   test "the tool returns the router's reason when called anyway" do
     use_no_ai
-    Assistant.expects(:builtin_provider).never
+    stub_ai { flunk "no AI call when unavailable" }
 
     result = Assistant::Function::ImportBankStatement.new(@user)
                                                      .call("pdf_import_id" => imports(:pdf_with_rows).id, "account_id" => accounts(:depository).id)

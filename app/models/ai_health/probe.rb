@@ -114,7 +114,7 @@ class AiHealth
     # even when the plain check above passes. Providers report this
     # inconsistently — OpenRouter answers a bare 404 — so ask the configured
     # model for one trivial tool call and report what came back. The caller
-    # picks the OpenAI API, because `Provider::Openai#supports_responses_endpoint?`
+    # picks the OpenAI API, because the endpoint's Responses API setting
     # can be overridden: probing the route chat does not take proves nothing.
     def function_calling(provider:, endpoint:, access_token:, model:, use_responses_endpoint: false, configured: nil)
       run(
