@@ -327,13 +327,13 @@ class Holding::LotBookTest < ActiveSupport::TestCase
   # price, transfers in, sales up to and beyond what is held (a shortfall the
   # next acquisitions fill), non-terminating reliefs and splits that do not
   # divide evenly.
-  test "a book without lots gives the same figures as one with lots at every step" do
+  test "the figures without lots are the lot book's at every step" do
     random = Random.new(20261211)
     ratios = [ Rational(2, 1), Rational(1, 3), Rational(3, 2), Rational(1, 7), Rational(10, 1) ]
 
     200.times do |sequence|
       with_lots = Holding::LotBook.new
-      without_lots = Holding::LotBook.new(track_lots: false)
+      without_lots = Holding::AverageFigures.new
 
       40.times do |step|
         label = "sequence #{sequence}, step #{step}"
@@ -370,22 +370,22 @@ class Holding::LotBookTest < ActiveSupport::TestCase
     end
   end
 
-  test "a book without lots refuses to answer from lots" do
-    book = Holding::LotBook.new(track_lots: false)
+  # Holding::TradeCalculatorHelpers reads lots and disposals from any book
+  # that answers for them, so the figures must not answer at all.
+  test "the figures without lots answer nothing about lots" do
+    book = Holding::AverageFigures.new
     book.apply(BigDecimal("10"), 10, source_id: "buy")
     book.add_unknown(5, source_id: "transfer")
 
-    assert_raises(ArgumentError) { book.lots }
-    assert_raises(ArgumentError) { book.ledger }
-    assert_raises(ArgumentError) { book.unknown_cost? }
-    assert_raises(ArgumentError) { book.restate(BigDecimal("12"), held_qty: 15) }
-    assert_raises(ArgumentError) { book.settle_opening(15, bound: Holding::LotBook::OPENING_RESIDUAL_BOUND) }
+    %i[lots ledger disposals unknown_cost? restate settle_opening].each do |name|
+      assert_not book.respond_to?(name), name
+    end
     assert_equal 15, book.open_qty
     assert_equal 10, book.average_cost
   end
 
   test "a sale leaves the average as it stood and the cost's precision bounded" do
-    book = Holding::LotBook.new(track_lots: false)
+    book = Holding::AverageFigures.new
     book.apply(BigDecimal("10"), 3)
     book.apply(BigDecimal("11"), 4)
     average = book.average_cost
@@ -404,7 +404,7 @@ class Holding::LotBookTest < ActiveSupport::TestCase
   end
 
   test "a position of a few units of 10^-18 keeps its cost across a sale" do
-    [ Holding::LotBook.new, Holding::LotBook.new(track_lots: false) ].each do |book|
+    [ Holding::LotBook.new, Holding::AverageFigures.new ].each do |book|
       book.apply(BigDecimal("0.1"), BigDecimal("2e-18"))
       book.apply(nil, BigDecimal("-1e-18"))
       book.apply(BigDecimal("0.1"), BigDecimal("1e-18"))
@@ -414,10 +414,6 @@ class Holding::LotBookTest < ActiveSupport::TestCase
       book.split(Rational(2, 1))
       assert_equal BigDecimal("0.05"), book.average_cost
     end
-  end
-
-  test "only an average book can be built without lots" do
-    assert_raises(ArgumentError) { Holding::LotBook.new(method: "fifo", track_lots: false) }
   end
 
   # --- Through the calculators and the materializer -------------------------
