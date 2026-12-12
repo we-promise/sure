@@ -273,6 +273,7 @@ en:
       edit_merchants: "Edit merchants"
       edit_imports: "Edit imports"
       new_transaction: "New transaction"
+      map: "Map"
       categorize_button:
         one: "Categorize (1)"
         other: "Categorize (%{count})"
