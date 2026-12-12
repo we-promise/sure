@@ -1,0 +1,36 @@
+---
+ko:
+  ai:
+    availability:
+      capability_missing:
+        admin: "%{feature}을(를) 사용할 수 없습니다. 구성된 AI 모델 중 이 기능을 처리할 수 있는 모델이 없습니다. 설정
+          → 셀프 호스팅에서 모델을 확인하세요."
+        member: "%{feature}을(를) 사용할 수 없습니다. 구성된 AI 모델 중 이 기능을 처리할 수 있는 모델이 없습니다."
+      no_family_consent:
+        member: "%{feature}을(를) 쓰려면 가족 관리자가 AI를 켜야 합니다. 관리자는 AI 도우미에서 켤 수 있습니다."
+      not_configured:
+        admin: "%{feature}을(를) 사용할 수 없습니다. 이 기능에 설정된 AI 모델이 없습니다. 설정 → 셀프 호스팅에서 추가하세요."
+        member: "%{feature}을(를) 사용할 수 없습니다. 이 인스턴스에는 이 기능에 쓸 AI가 설정되어 있지 않습니다."
+      user_disabled:
+        member: "%{feature}을(를) 쓰려면 AI를 켜야 합니다. AI 도우미에서 켤 수 있습니다."
+    consent_rows:
+      bill_setup: 청구서
+      categorize: 카테고리
+      chat: 채팅
+      detect_merchants: 가맹점
+      embed: 문서
+      extract_pdf: PDF 가져오기
+    sends:
+      bill_configuration: 청구서의 현재 설정
+      category_names: 카테고리 이름
+      chat_messages: 채팅 메시지
+      depends_on_vector_store: 업로드한 문서(벡터 스토어에는 파일 전체로, 임베딩 모델에는 텍스트 조각으로)
+      looked_up_financial_data: 도우미가 답변을 위해 조회하는 금융 데이터
+      merchant_names: 가맹점 이름
+      provider_category_hints: 은행이 제안하는 카테고리
+      search_query: 검색어
+      stored_document_text: 보관함에 저장된 명세서의 텍스트
+      transaction_amounts: 거래 금액
+      transaction_dates: 거래 날짜
+      transaction_names: 거래 이름
+      uploaded_document: 업로드한 문서

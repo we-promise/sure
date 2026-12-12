@@ -1,0 +1,94 @@
+---
+ko:
+  portfolios:
+    empty_state:
+      add_account: 투자 계좌 추가
+      description: 재정과 보고서에 포함한 증권, 연금, 암호화폐 계좌가 잔액과 함께 여기에 표시됩니다.
+      title: 표시할 투자 계좌가 없습니다
+    holdings:
+      columns:
+        account: 계좌
+        accounts: 계좌
+        avg_cost: 평균 단가
+        cost_basis_per_share: 주당 취득원가
+        day_change: 일간
+        qty: 수량
+        security: 종목
+        unrealized: 평가 손익
+        value: 평가액
+        weight: 비중
+      day_change_partial: 포지션 %{total}개 중 %{covered}개
+      label: 보유 종목
+      missing_cost_basis: 취득원가 없음
+      missing_cost_basis_hint: 취득원가를 모르는 포지션이 하나 이상 있습니다. 평균 단가와 수익률은 취득원가가 있는 포지션만
+        반영합니다.
+      no_cost_basis: 취득원가 없음
+      open_position: 열기
+      position_missing_cost_basis_hint: 이 포지션은 취득원가를 몰라 평균 단가가 없고, 행의 수익률에서 제외됩니다.
+      positions_caption: 계좌별 %{ticker} 포지션
+      toggle_positions: "%{ticker} 포지션 보기"
+    index_chart:
+      explainer: 기간 시작을 100으로 맞추고, 입금이나 출금의 영향을 제외했습니다. 121은 21% 수익을 뜻합니다.
+      explainer_value_return: 기간 시작을 100으로 맞췄습니다. 일부 계좌는 입출금 기록이 없어 그 금액이 제외되지 않고
+        이 선에 반영됩니다. 121은 가치가 21% 올랐다는 뜻입니다.
+    kpi_row:
+      as_of: "%{date} 기준"
+      day_change: 일간 변동
+      day_change_partial: 포지션 %{total}개 중 %{covered}개
+      income: 수입
+      income_hint: 배당과 이자
+      net_contributions: 순납입액
+      no_data: 데이터 부족
+      period_return: 기간 수익률
+      unconvertible_accounts:
+        one: 환율이 없는 계좌 1개 제외
+        other: 환율이 없는 계좌 %{count}개 제외
+      unpriced_journal_accounts:
+        one: 가격이 없는 출고 이체가 있는 계좌 1개 제외
+        other: 가격이 없는 출고 이체가 있는 계좌 %{count}개 제외
+      unrealized_missing_cost_basis:
+        one: 취득원가가 없는 포지션 1개 제외
+        other: 취득원가가 없는 포지션 %{count}개 제외
+      unrealized_unconvertible:
+        one: 환율이 없는 포지션 1개 제외
+        other: 환율이 없는 포지션 %{count}개 제외
+      unrealized_pnl: 평가 손익
+      value: 평가액
+    performance:
+      annualized_hint: 역일 기준으로 1년치로 환산했습니다. 1년 미만 기간에는 표시하지 않습니다.
+      annualized_mwr: 연환산 금액가중 수익률
+      annualized_twr: 연환산 시간가중 수익률
+      annualized_value_return: 연환산 가치 수익률
+      incomplete_title: 일부 수치를 계산하지 못했습니다
+      max_drawdown: 최대 낙폭
+      max_drawdown_hint: 기간 중 고점에서 저점까지 가장 크게 떨어진 폭입니다.
+      mwr: 금액가중 수익률(기간)
+      mwr_ambiguous_hint: 입금과 출금 방향이 두 번 이상 바뀌어 이 흐름에 맞는 수익률이 여러 개일 수 있습니다. 이 값은 그중
+        하나입니다.
+      mwr_hint: 기간 동안의 금액가중 수익률입니다. 돈이 투자된 시점을 반영하므로 기간 중간에 들어온 돈도 전체 기간 기준으로 표현되며,
+        그래서 증권사의 보유 기간 수익률과 다를 수 있습니다.
+      rate_missing: 이 기간 일부에 환율이 없어, 영향을 받는 수치는 1:1로 환산하지 않고 표시하지 않았습니다.
+      suppressed_days:
+        one: 측정할 수 없는 하루는 수익률 0으로 계산했습니다.
+        other: 측정할 수 없는 %{count}일은 수익률 0으로 계산했습니다.
+      twr: 시간가중 수익률
+      twr_hint: 납입의 영향을 제외한 투자 자체의 성과입니다. 매일 수수료를 뺀 값으로 계산하며, 각 납입은 그날 시작 시점부터 반영합니다.
+      value_return: 가치 수익률
+      value_return_hint: 수수료를 뺀 가치 변화입니다. 일부 계좌는 입출금 기록이 없어 그 금액이 제외되지 않고 수익으로 계산됩니다.
+      volatility: 변동성
+      volatility_hint: 거래일이 아닌 역일 기준으로 계산한 일간 수익률의 연환산 표준편차입니다.
+    sections:
+      accounts: 계좌
+      holdings: 보유 종목
+      index_chart: 수익률 지수
+      kpis: 개요
+      performance: 성과
+      value_chart: 포트폴리오 가치
+    show:
+      section_aria: "%{title} 섹션. Enter나 Space를 눌러 잡은 뒤 화살표 키로 순서를 바꾸세요."
+      sections_aria: 포트폴리오 섹션
+      subtitle: 투자 계좌 전체의 보유 종목과 각 계좌의 가치입니다.
+      title: 포트폴리오
+    value_chart:
+      as_of: "%{date} 기준"
+      no_data: 이 기간을 차트로 그릴 데이터가 부족합니다.

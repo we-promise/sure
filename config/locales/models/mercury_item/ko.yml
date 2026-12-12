@@ -1,0 +1,10 @@
+---
+ko:
+  activerecord:
+    errors:
+      models:
+        mercury_item:
+          attributes:
+            base_url:
+              official_hosts_only: 비워 두거나 https://api.mercury.com/api/v1 또는 https://api-sandbox.mercury.com/api/v1이어야
+                합니다

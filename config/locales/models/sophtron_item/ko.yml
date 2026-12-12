@@ -1,0 +1,9 @@
+---
+ko:
+  activerecord:
+    errors:
+      models:
+        sophtron_item:
+          attributes:
+            base_url:
+              official_hosts_only: 비워 두거나 https://api.sophtron.com/api여야 합니다

@@ -1,0 +1,51 @@
+---
+ko:
+  invitations:
+    accept_choice:
+      create_account: 새 계정 만들기
+      existing_account_hint: 이미 계정이 있나요? 기존 계정은 초대를 통해 다른 가구에 참여할 수 없습니다.
+      joined_household: 귀하는 가족에 합류했습니다.
+      message: "%{inviter}님이 %{role}로 가입하도록 귀하를 초대했습니다."
+      title: "%{family}에 가입하세요"
+    bulk_create:
+      download: 보고서 내려받기
+      errors:
+        email_not_queued: 초대는 저장했지만 이메일을 대기열에 넣지 못했습니다. 초대를 삭제하고 다시 시도하세요.
+        processing_failed: 초대를 처리하지 못했습니다. 다시 시도하기 전에 대기 중인 초대가 있는지 확인하세요.
+      invalid_role: 일괄 초대는 멤버와 게스트에게만 보낼 수 있습니다.
+      invite_more: 더 초대하기
+      no_emails: 이메일 주소를 하나 이상 입력하세요.
+      status:
+        invalid: 초대 실패
+        link_only: 공유 준비 완료
+        sent: 초대 보냄
+      summary: "%{sent}명 보냄, %{link_only}명 공유 준비 완료, %{invalid}명 실패."
+      title: 초대 결과
+      too_many: 한 번에 최대 %{max}명까지 초대할 수 있습니다. 인원을 줄여 보내세요.
+    bulk_new:
+      emails_label: 이메일 주소
+      emails_placeholder: 이메일 주소를 쉼표나 줄바꿈으로 구분해 입력하세요
+      role_guest: 게스트
+      role_label: 역할
+      role_member: 멤버
+      submit: 초대 보내기
+      subtitle: "%{product_name}의 %{moniker} 계정에 여러 사람을 초대하세요"
+      title: 여러 사람 초대
+    create:
+      failure: 초대장을 보낼 수 없습니다.
+      own_email: 자기 자신은 초대할 수 없습니다.
+      success: 초대장이 성공적으로 전송되었습니다.
+    destroy:
+      failure: 초대를 삭제하는 중에 문제가 발생했습니다.
+      not_authorized: 초대장을 관리할 권한이 없습니다.
+      success: 초대장이 성공적으로 제거되었습니다.
+    new:
+      email_label: 이메일 주소
+      email_placeholder: 이메일 주소를 입력하세요
+      role_admin: 관리자
+      role_guest: 손님
+      role_label: 역할
+      role_member: 회원
+      submit: 초대장 보내기
+      subtitle: "%{product_name}에서 %{moniker} 계정에 가입하도록 초대장을 보내세요."
+      title: 누군가 초대하기

@@ -1,0 +1,152 @@
+---
+ko:
+  providers:
+    sharesight:
+      name: Sharesight
+      connection_description: Sharesight API로 Sharesight 포트폴리오 연결
+      institution_name: Sharesight
+  sharesight_accounts:
+    settings_fields:
+      title: Sharesight 현금과 배당
+      description: Sure가 이중으로 계산하지 않도록 이 포트폴리오의 현금과 배당이 어디에 있는지 선택하세요.
+      cash_mode: 현금
+      cash_modes:
+        broker: 증권사가 보관
+        settlement: 다른 계좌로 결제
+        untracked: 추적 안 함(주식만)
+      cash_mode_help: 다른 계좌를 쓰거나 현금을 추적하지 않으면 이 계좌에는 주식만 표시됩니다. 각 거래의 현금은 이체로 상쇄되어
+        결제된 계좌와 연결됩니다.
+      settlement_account: 결제 계좌
+      settlement_starts_on: 결제 시작일
+      settlement_window_days: 은행에 반영되기까지 걸리는 일수
+      settlement_help: 각 매수·매도와 그 계좌로 지급된 배당은 금액으로 해당 계좌의 거래와 대응시켜 이체로 연결합니다. 수동 계좌라면
+        거래를 대신 기록합니다. 시작일 이전에는 증권사가 현금을 보관한 것으로 봅니다.
+      choose_account: 계좌 선택
+      no_account: 없음
+      funding_account: 입금 계좌
+      funding_match_terms: 입금 거래 문구
+      funding_match_terms_placeholder: CMC Share Transfer, CMC Markets
+      funding_help: 입금 계좌의 입출금 중 이름이나 메모에 이 문구(쉼표로 구분) 중 하나가 들어간 거래를 여기에 반영하고 이체로
+        연결합니다.
+      cash_anchor_amount: 증권사 보관 현금
+      cash_anchor_on: 기준일
+      cash_anchor_help: Sharesight가 보지 못하는 현금용입니다. 그 날짜의 잔액에 이후 여기 기록된 모든 거래를 반영해
+        이어 갑니다. 증권사 잔액을 확인할 때마다 업데이트하세요.
+      dividend_mode: 배당과 분배금
+      dividend_modes:
+        with_cash: 현금이 있는 곳
+        other_account: 다른 계좌로 지급
+        skip: 가져오지 않음(다른 연결에 표시됨)
+      dividend_mode_help: 다른 곳으로 지급된 배당도 여기서 수입으로 계산하고, 지급된 계좌의 입금과 연결합니다.
+      dividend_account: 지급 계좌
+      sync_start_date: 활동 가져오기 시작일
+      sync_start_date_help: 그 이전의 거래와 배당은 제외하며, 이미 가져온 것은 삭제합니다.
+    errors:
+      settlement_account_missing: 포트폴리오가 결제되는 계좌를 선택하세요.
+      dividend_account_missing: 배당이 지급되는 계좌를 선택하세요.
+      cash_anchor_incomplete: 증권사 보관 현금과 그 금액을 확인한 날짜를 모두 입력하세요.
+      invalid_date:
+        settlement_starts_on: 결제 시작일이 올바른 날짜가 아닙니다.
+        cash_anchor_on: 증권사 현금을 확인한 날짜가 올바른 날짜가 아닙니다.
+        sync_start_date: 활동 가져오기 시작일이 올바른 날짜가 아닙니다.
+      account_not_in_family: "%{name}은(는) 내 계좌가 아닙니다."
+      account_is_portfolio: "%{name}은(는) 이 포트폴리오 자체의 계좌입니다."
+    notices:
+      unsettled_debit: "%{date} %{description}에 대한 %{amount} 출금이 아직 %{account}에 없습니다."
+      unsettled_credit: "%{date} %{description}에 대한 %{amount} 입금이 아직 %{account}에 없습니다."
+      units_drift: "%{account}: Sharesight에는 %{ticker} %{held}주가 있지만 거래 합계는 %{traded}주입니다."
+  sharesight_items:
+    defaults:
+      name: Sharesight
+      portfolio_name: Sharesight 포트폴리오 %{id}
+    sharesight_item:
+      deletion_in_progress: 삭제 중
+      syncing: 동기화 중
+      requires_update: API 클라이언트를 확인해야 합니다
+      error: 오류
+      synced: "%{time} 전에 동기화됨. %{summary}."
+      never_synced: 동기화한 적 없음.
+      setup_accounts: 포트폴리오 설정
+      delete: 삭제
+      accounts_need_setup: 포트폴리오를 설정해야 합니다
+      accounts_need_setup_description: Sharesight 포트폴리오를 Sure 계좌에 연결해야 합니다.
+      no_accounts_discovered: 아직 찾은 Sharesight 포트폴리오가 없습니다.
+      no_accounts_discovered_description: API 클라이언트를 저장한 뒤 동기화를 실행해 포트폴리오를 찾으세요.
+    setup_accounts:
+      page_title: Sharesight 포트폴리오 설정
+      dialog_title: Sharesight 포트폴리오 설정
+      subtitle: Sharesight 포트폴리오를 투자 계좌에 연결하세요.
+      info_box:
+        title: Sharesight API 가져오기
+        items:
+          item_1: 가격과 수량을 포함한 현재 보유 종목과 포트폴리오 가치
+          item_2: 매수, 매도, 기초 잔고, 자본 환급, 배당(재투자 포함)
+          item_3: Sharesight 현금 계좌의 입금, 출금, 이자, 수수료
+      status:
+        fetching_accounts: Sharesight에서 포트폴리오를 가져오는 중...
+        no_accounts_found_title: 포트폴리오를 찾지 못했습니다.
+        no_accounts_found_description: Sure가 Sharesight 포트폴리오를 찾지 못했습니다. API 클라이언트가
+          올바른지 확인하세요.
+      available_accounts:
+        title: 사용 가능한 포트폴리오
+        account_type_investment: 투자
+        account_summary: "%{account_type} • 잔액: %{balance}"
+        account_id: '포트폴리오 ID: %{account_id}'
+      link_existing:
+        description: 또는 찾은 포트폴리오를 기존 수동 투자 계좌에 연결하세요.
+        manual_account_option: "%{name}(%{balance})"
+        select_prompt: 계좌 선택...
+      linked_accounts:
+        title: 이미 연결됨
+        linked_to_html: '연결된 계좌: %{account}'
+      buttons:
+        refresh: 새로 고침
+        cancel: 취소
+        back_to_settings: 설정으로 돌아가기
+        create_selected_accounts: 선택한 계좌 만들기
+        link: 연결
+        done: 완료
+    sync:
+      status:
+        checking_credentials: Sharesight 인증 정보 확인 중...
+        importing_portfolios: Sharesight 포트폴리오를 가져오는 중...
+        checking_configuration: 포트폴리오 설정 확인 중...
+        accounts_need_setup:
+          one: Sharesight 포트폴리오 1개를 설정해야 합니다...
+          other: Sharesight 포트폴리오 %{count}개를 설정해야 합니다...
+        processing_activity: 보유 종목과 활동 처리 중...
+        calculating_balances: 잔액 계산 중...
+    sync_status:
+      no_accounts: 아직 찾은 Sharesight 포트폴리오가 없습니다
+      all_linked:
+        one: 포트폴리오 1개 연결됨
+        other: 포트폴리오 %{count}개 연결됨
+      partial: "%{linked}개 연결됨, %{unlinked}개 설정 필요"
+    select_existing_account:
+      title: Sharesight 포트폴리오 연결
+      no_accounts_available: 아직 연결되지 않은 Sharesight 포트폴리오가 없습니다.
+      run_sync_hint: API 클라이언트를 저장한 뒤 설정 > 제공업체에서 동기화를 실행하세요.
+      wait_for_sync: 포트폴리오 검색 동기화가 끝날 때까지 기다리세요.
+      balance: 잔액
+      link: 연결
+      cancel: 취소
+    create:
+      success: Sharesight를 설정했습니다.
+    update:
+      success: Sharesight 설정을 업데이트했습니다.
+    destroy:
+      success: Sharesight 연결 삭제를 예약했습니다.
+    select_accounts:
+      not_configured: Sharesight가 설정되지 않았습니다.
+    link_existing_account:
+      not_found: 계좌 또는 Sharesight 포트폴리오를 찾을 수 없습니다.
+      only_manual_investment: 수동 투자 계좌만 Sharesight에 연결할 수 있습니다.
+      already_linked: 이 Sharesight 포트폴리오는 이미 연결되어 있습니다.
+      success: Sharesight 포트폴리오에 연결했습니다.
+      failed: Sharesight 포트폴리오를 연결하지 못했습니다.
+    complete_account_setup:
+      success:
+        one: Sharesight 계좌 %{count}개를 만들었습니다.
+        other: Sharesight 계좌 %{count}개를 만들었습니다.
+      none_selected: 선택한 포트폴리오가 없습니다.
+      none_created: 만든 계좌가 없습니다.
