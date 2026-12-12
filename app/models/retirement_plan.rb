@@ -288,7 +288,7 @@ class RetirementPlan < ApplicationRecord
   def unconverted_retirement_spending?(as_of:, retirement_year:)
     return false if birth_year.nil?
 
-    last = RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).left_out, birth_year + end_age)
+    last = RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).left_out, birth_year + end_age, first_year: as_of.year)
     last.present? && last >= retirement_year
   end
 

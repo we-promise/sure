@@ -51,14 +51,11 @@ class RetirementPlansController < ApplicationController
     # left out for want of a rate that would count from the retirement year
     # on is not missing: the page says it waits on the rate instead of asking
     # for spending the user already has.
-    #
-    # A retirement date already past is a retirement from this year, the
-    # first the plan runs.
     def planner_spending
       return :present if @retirement_plan.birth_year.nil?
       return :present if @retirement_plan.mode != "fire" && @retirement_plan.retirement_date.nil?
 
-      retirement_year = [ @retirement_plan.mode == "fire" ? @as_of.year : @retirement_plan.retirement_date.year, @as_of.year ].max
+      retirement_year = @retirement_plan.mode == "fire" ? @as_of.year : @retirement_plan.planned_retirement_year(as_of: @as_of)
       return :present if @retirement_plan.retirement_spending?(as_of: @as_of, retirement_year: retirement_year)
 
       @retirement_plan.unconverted_retirement_spending?(as_of: @as_of, retirement_year: retirement_year) ? :unconverted : :missing
