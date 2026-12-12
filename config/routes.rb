@@ -75,6 +75,11 @@ Rails.application.routes.draw do
 
   resources :brex_items, only: %i[create update destroy], concerns: :provider_items
 
+  resources :saxo_items, only: %i[new create destroy], concerns: :provider_items do
+    get :callback, on: :collection
+    post :reconnect, on: :member
+  end
+
   resources :coinbase_items, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
     collection do
       get :preload_accounts

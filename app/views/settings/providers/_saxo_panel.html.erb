@@ -1,0 +1,33 @@
+<div id="saxo-providers-panel" class="space-y-4">
+  <%= render DS::Pill.new(label: t("saxo_items.preview")) %>
+  <p class="text-sm text-secondary"><%= t("saxo_items.description") %></p>
+  <% if Provider::Saxo.configured? %>
+    <% (local_assigns[:saxo_items] || @saxo_items || Current.family.saxo_items.active.ordered).each do |item| %>
+      <div class="flex flex-wrap items-center justify-between gap-2 p-3 border border-primary rounded-lg">
+        <div class="flex items-center gap-3">
+          <%= render ProviderLogo.new(provider_key: :saxo) %>
+          <div>
+            <p class="font-medium text-primary"><%= item.name %></p>
+            <p class="text-xs <%= item.requires_update? ? "text-warning" : "text-secondary" %>">
+              <% if item.requires_update? %>
+                <%= t("saxo_items.reconnect_required") %>
+              <% elsif ProviderItem::CardComponent.whole_connection_visible?(item, item.accounts.accessible_by(Current.user)) %>
+                <%= item.sync_status_summary %>
+              <% end %>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <%= render DS::Button.new(text: t("saxo_items.reconnect"), icon: "link", variant: item.requires_update? ? :primary : :outline, size: :sm,
+                href: reconnect_saxo_item_path(item), method: :post, form: { data: { turbo: false } }) %>
+          <%= render DS::Button.new(text: t("saxo_items.disconnect"), icon: "trash-2", variant: :outline_destructive, size: :sm,
+                href: saxo_item_path(item), method: :delete, aria: { label: t("saxo_items.disconnect_label", name: item.name) },
+                data: { turbo_confirm: t("saxo_items.disconnect_confirmation") }) %>
+        </div>
+      </div>
+    <% end %>
+    <%= render DS::Button.new(text: t("saxo_items.connect"), href: saxo_items_path, method: :post, form: { data: { turbo: false } }) %>
+  <% else %>
+    <%= render DS::Alert.new(message: t("saxo_items.configuration_required")) %>
+  <% end %>
+</div>

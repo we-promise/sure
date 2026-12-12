@@ -97,6 +97,7 @@ class Settings::ProvidersController < ApplicationController
   end
 
   def sync
+    return require_preview_features! if preview_provider_hidden?(params[:provider_key])
     provider_key  = params[:provider_key]
     # Not PANEL_SYNCABLE_TYPES[provider_key]: Brakeman reads that as the param
     # choosing the class to constantize.
@@ -113,6 +114,7 @@ class Settings::ProvidersController < ApplicationController
 
   def connect_form
     provider_key = params[:provider_key]
+    return require_preview_features! if preview_provider_hidden?(provider_key)
 
     # Not FAMILY_PANELS_BY_KEY[provider_key]: Brakeman reads that as the param
     # choosing the partial to render.
@@ -229,6 +231,7 @@ class Settings::ProvidersController < ApplicationController
     # for `list`.
     def load_items(connection, list)
       items = Current.family.public_send(connection[:association])
+      items = items.none if preview_provider_hidden?(connection[:key])
       instance_variable_set(:"@#{connection[:key]}_items", connection[:lists].fetch(list).call(items))
     end
 
@@ -318,7 +321,7 @@ class Settings::ProvidersController < ApplicationController
         }
       end
 
-      family_entries = FAMILY_PANELS.map do |panel|
+      family_entries = FAMILY_PANELS.reject { |panel| preview_provider_hidden?(panel[:key]) }.map do |panel|
         {
           provider_key: panel[:key],
           title: panel[:title],
