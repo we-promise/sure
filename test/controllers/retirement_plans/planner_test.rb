@@ -90,6 +90,33 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
     assert_select "[data-unconverted='streams']"
   end
 
+  # Only spending that would count from the retirement year on waits for a
+  # rate. Income, or an expense that stops before retirement, is not spending
+  # to fund, so the page still asks for some, beside the rate warning.
+  test "income or spending before retirement with no exchange rate still asks for retirement spending" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
+    plan.streams.create!(kind: "income", name: "Pension abroad", annual_amount: 10_000, currency: "EUR", source: "manual")
+    plan.streams.create!(kind: "expense", name: "Rent abroad", annual_amount: 10_000, end_year: 2044, currency: "EUR", source: "manual")
+
+    get retirement_plan_url
+
+    assert_select "[data-planner-needs='retirement_spending']"
+    assert_select "[data-planner-needs='spending_unconverted']", count: 0
+    assert_select "[data-unconverted='streams']"
+  end
+
+  # A retirement date already past means retired now, as the plan runs from
+  # this year: spending that stopped before this year leaves nothing to fund.
+  test "a retirement date in the past asks for spending from this year on" do
+    plan = RetirementPlan.create!(user: @user, birth_year: 1960, end_age: 90, retirement_date: Date.new(2020, 1, 1))
+    plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 10_000, end_year: Date.current.year - 1, source: "manual")
+
+    get retirement_plan_url
+
+    assert_select "[data-planner-needs='retirement_spending']"
+  end
+
   test "a traditional plan shows a row for every year to the end age, and whether the money lasts" do
     plan = RetirementPlan.create!(user: @user, birth_year: 1980, end_age: 90, retirement_date: Date.new(2045, 1, 1))
     plan.streams.create!(kind: "expense", name: "Living", annual_amount: 10_000, source: "manual")
