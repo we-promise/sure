@@ -537,6 +537,27 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Under a year the annualised figure is withheld and the card reads "no
+  # data". The note qualifies a figure, so that card carries none; the period
+  # card, which still shows its rate, keeps it.
+  test "the annualised money-weighted card notes no figure it withholds" do
+    Portfolio::Performance.any_instance.stubs(:money_weighted_return).returns(BigDecimal("0.21"))
+    Portfolio::Performance.any_instance.stubs(:annualized_money_weighted_return).returns(nil)
+    Portfolio::Performance.any_instance.stubs(:money_weighted_return_ambiguous?).returns(true)
+    Portfolio::Performance.any_instance.stubs(:rate_missing?).returns(false)
+    Portfolio::Performance.any_instance.stubs(:suppressed_dates).returns([])
+    note = I18n.t("portfolios.performance.mwr_ambiguous_hint")
+
+    get portfolio_path
+
+    assert_response :success
+    cards = css_select("#portfolio-performance .grid > div").to_h { |card| [ card.at_css("span").text.strip, card.text ] }
+    annualized = cards.fetch(I18n.t("portfolios.performance.annualized_mwr"))
+    assert_includes annualized, I18n.t("portfolios.performance.annualized_hint")
+    assert_not_includes annualized, note
+    assert_includes cards.fetch(I18n.t("portfolios.performance.mwr")), note
+  end
+
   # "Left out" is true of the chained TWR and of nothing else on this section. A
   # suppressed day keeps its place in the series: volatility counts it as an
   # observation of zero, and its flows stay in the money-weighted series. Three
