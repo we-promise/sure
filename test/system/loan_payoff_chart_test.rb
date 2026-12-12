@@ -220,7 +220,7 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
   end
 
   # The tooltip formats its date and its money in the request's locale, which
-  # the payload carries because the layout hard-codes `lang="en"`. Asserted
+  # the payload carries rather than the document's lang attribute. Asserted
   # against what the browser's own Intl produces for German, so the expected
   # strings are not guessed; and against the English forms, so a formatter
   # that ignored the locale would fail here.
