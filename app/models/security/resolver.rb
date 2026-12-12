@@ -18,6 +18,7 @@ class Security::Resolver
       exact_match_from_provider ||
       close_match_from_provider ||
       db_match_held_for_retry ||
+      listed_row_on_another_exchange ||
       offline_security(reason: provider_search_technical_failure? ? "resolution_pending" : nil)
   end
 
@@ -126,6 +127,20 @@ class Security::Resolver
       use_db_match(@db_match_held_for_retry) if @db_match_held_for_retry
     end
 
+    # The provider search did not offer this ticker, but it is already listed
+    # on another exchange in the same country (the price provider's venue for
+    # it, e.g. IEXG for a Plaid XNAS holding). Reuse that row rather than
+    # creating an unpriced placeholder, so a search that answers differently
+    # from one sync to the next leaves the holding on the same security. The
+    # same ticker in another country can be a different company.
+    def listed_row_on_another_exchange
+      market = Security.exchange_country_for(exchange_operating_mic) or return nil
+
+      security = Security.where("UPPER(ticker) = ?", symbol).where(offline: false).order(:created_at, :id)
+        .detect { |row| Security.exchange_country_for(row.exchange_operating_mic) == market }
+      use_db_match(security) if security
+    end
+
     def use_db_match(security)
       # When the caller provides an explicit provider (e.g. user selected from
       # search results), honor that choice. Automated syncs (Plaid, SimpleFIN)
@@ -165,6 +180,15 @@ class Security::Resolver
 
     def close_match_from_provider
       filtered_candidates = provider_search_result
+
+      # With an exchange given, a candidate that has neither the ticker nor the
+      # exchange is another instrument (e.g. a crypto pair whose symbol merely
+      # starts with the ticker), not a close match for this listing.
+      if exchange_operating_mic.present?
+        filtered_candidates = filtered_candidates.select do |s|
+          s.ticker&.upcase.to_s == symbol || exchange_operating_mics_equivalent?(s.exchange_operating_mic, exchange_operating_mic)
+        end
+      end
 
       # If a country code is specified, we MUST find a match with the same code
       # — but nil candidate country is treated as a wildcard (e.g. crypto from

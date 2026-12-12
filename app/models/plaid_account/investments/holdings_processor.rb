@@ -12,10 +12,16 @@ class PlaidAccount::Investments::HoldingsProcessor
     snapshot_date = plaid_account.holdings_snapshot_date
     capture_unparseable_price_dates(snapshot_date)
 
+    written_ids = []
+    complete = true
+
     holdings.each do |plaid_holding|
       resolved_security_result = security_resolver.resolve(plaid_security_id: plaid_holding["security_id"])
 
-      next unless resolved_security_result.security.present?
+      unless resolved_security_result.security.present?
+        complete = false unless resolved_security_result.brokerage_cash?
+        next
+      end
 
       security = resolved_security_result.security
 
@@ -24,12 +30,15 @@ class PlaidAccount::Investments::HoldingsProcessor
       price_bd = parse_decimal(plaid_holding["institution_price"])
 
       # Skip if essential values are missing
-      next if quantity_bd.nil? || price_bd.nil?
+      if quantity_bd.nil? || price_bd.nil?
+        complete = false
+        next
+      end
 
       # Compute amount using BigDecimal arithmetic to avoid floating point drift
       amount_bd = quantity_bd * price_bd
 
-      import_adapter.import_holding(
+      holding = import_adapter.import_holding(
         security: security,
         quantity: quantity_bd,
         amount: amount_bd,
@@ -40,8 +49,12 @@ class PlaidAccount::Investments::HoldingsProcessor
         source: "plaid",
         delete_future_holdings: false  # Plaid doesn't allow holdings deletion
       )
+      written_ids << holding.id
     end
 
+    # Before retire_rows_after, which can fold a written row into another
+    # row on the snapshot date when it carries a remap back.
+    retire_unwritten_rows_on(snapshot_date, written_ids) if complete && written_ids.any?
     retire_rows_after(snapshot_date)
   end
 
@@ -66,6 +79,17 @@ class PlaidAccount::Investments::HoldingsProcessor
         import_adapter.carry_corrections_back(from: holding, date: snapshot_date)
       end
       later.delete_all
+    end
+
+    # An earlier sync on the same day may have put a position on another
+    # security (a provider search that answered differently). This sync wrote
+    # every position it was sent, so a Plaid row on the snapshot date that it
+    # did not write is no longer one of them and would count twice.
+    def retire_unwritten_rows_on(snapshot_date, written_ids)
+      account_provider_id = plaid_account.account_provider&.id
+      return if account_provider_id.nil?
+
+      Holding.where(account_provider_id: account_provider_id, date: snapshot_date).where.not(id: written_ids).delete_all
     end
 
     # A price date that cannot be read is left out of the snapshot date, and
