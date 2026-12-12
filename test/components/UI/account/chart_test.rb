@@ -3,6 +3,7 @@ require "test_helper"
 class UI::Account::ChartTest < ViewComponent::TestCase
   include BalanceTestHelper
   include PortfolioFlowTestHelper
+  include EntriesTestHelper
 
   setup do
     @account = accounts(:investment)
@@ -677,6 +678,47 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     links[:presets].each do |q|
       assert_equal({ "start_date" => 30.days.ago.to_date.iso8601, "end_date" => Date.current.iso8601 }, q)
     end
+  end
+
+  test "an account with scheduled entries can switch to its projected balance, current first" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: account))
+
+    assert_selector "[data-controller='balance-view']"
+    assert_selector "[data-balance-view-target='current']:not([hidden])", text: "$5,000.00"
+    assert_selector "[data-balance-view-target='projected'][hidden]", visible: :all, text: "$4,800.00"
+    assert_selector "button[aria-pressed='true'][data-balance-view-mode-param='current']"
+    assert_selector "button[aria-pressed='false'][data-balance-view-mode-param='projected']"
+  end
+
+  test "no balance switch without scheduled entries" do
+    render_inline(UI::Account::Chart.new(account: accounts(:depository)))
+
+    assert_no_selector "[data-controller='balance-view']"
+    assert_no_selector "[data-balance-view-target]", visible: :all
+  end
+
+  test "accounts that hold trades keep their own view select instead of the balance switch" do
+    create_transaction(account: @account, amount: 200, date: 3.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: @account))
+
+    assert_no_selector "[data-controller='balance-view']"
+    assert_selector "select[name='chart_view']"
+  end
+
+  test "the projected figure is converted for a foreign-currency account" do
+    account = accounts(:depository)
+    account.update!(currency: "EUR")
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date, currency: "EUR")
+    ExchangeRate.create!(date: Date.current, from_currency: "EUR", to_currency: "USD", rate: 1.1)
+
+    component = UI::Account::Chart.new(account: account)
+
+    assert_equal "€4,800.00", component.projected_balance_display
+    assert_equal "$5,280.00", component.converted_projected_balance_display
   end
 
   private
