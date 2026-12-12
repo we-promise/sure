@@ -341,7 +341,8 @@ class Provider::EnableBanking
         response_data = parse_error_response_body(response)
         raise EnableBankingError.new("Bad request to Enable Banking API: #{response.body}", :bad_request, response_data: response_data)
       when 401
-        raise EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized)
+        response_data = parse_error_response_body(response)
+        raise EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized, response_data: response_data)
       when 403
         raise EnableBankingError.new("Access forbidden - check your application permissions", :access_forbidden)
       when 404
@@ -383,6 +384,14 @@ class Provider::EnableBanking
         super(message)
         @error_type = error_type
         @response_data = response_data
+      end
+
+      # Enable Banking answers 401 EXPIRED_SESSION once the bank has ended the
+      # consent, whatever session_expires_at says. Unlike a bare 401 (which can
+      # be a one-account hiccup), it means the user must re-authorize.
+      def expired_session?
+        error_type == :unauthorized && response_data.is_a?(Hash) &&
+          (response_data[:error] || response_data[:code]).to_s == "EXPIRED_SESSION"
       end
 
       # Different ASPSPs signal the same "requested date range exceeds the

@@ -116,6 +116,7 @@ class EnableBankingItem::Importer
   def initialize(enable_banking_item, enable_banking_provider:)
     @enable_banking_item = enable_banking_item
     @enable_banking_provider = enable_banking_provider
+    @session_id = enable_banking_item.session_id
   end
 
   def import
@@ -195,9 +196,7 @@ class EnableBankingItem::Importer
     transactions_truncated = 0
     balances_failed = 0
 
-    linked_accounts_query = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible)
-
-    linked_accounts_query.each do |enable_banking_account|
+    load_linked_accounts.each do |enable_banking_account|
       begin
         result = fetch_and_store_transactions(enable_banking_account)
         if result[:success]
@@ -286,7 +285,8 @@ class EnableBankingItem::Importer
     #   must re-authorize. Per-account 401/404 (a stale account UID, a transient
     #   hiccup on one account) must NOT mark the whole connection requires_update —
     #   doing so is what made every sync report "session expired". Those are recorded
-    #   as ordinary sync errors and retried on the next sync.
+    #   as ordinary sync errors and retried on the next sync. The exception is an
+    #   explicit EXPIRED_SESSION response, which is conclusive at any level.
     def handle_sync_error(exception, session_level: false)
       # Check the underlying cause first, then the exception itself
       exceptions = [ exception.cause, exception ].compact
@@ -294,8 +294,9 @@ class EnableBankingItem::Importer
       provider_error = exceptions.find { |ex| ex.is_a?(Provider::EnableBanking::EnableBankingError) }
 
       # Handle session expiration status update (session-level failures only)
-      if session_level && provider_error && [ :unauthorized, :not_found ].include?(provider_error.error_type)
-        enable_banking_item.update!(status: :requires_update)
+      if provider_error && (provider_error.expired_session? ||
+          (session_level && [ :unauthorized, :not_found ].include?(provider_error.error_type)))
+        mark_requires_update_for_current_session
         return I18n.t("enable_banking_items.errors.session_invalid")
       end
 
@@ -311,6 +312,32 @@ class EnableBankingItem::Importer
       else
         I18n.t("enable_banking_items.errors.unexpected")
       end
+    end
+
+    # Only the session this importer started with may flag the item. If the user
+    # re-authorized mid-import, a late failure from the old session must not mark
+    # the new one as needing reconnection.
+    def mark_requires_update_for_current_session
+      enable_banking_item.with_lock do
+        enable_banking_item.update!(status: :requires_update) if enable_banking_item.session_id == @session_id
+      end
+    end
+
+    # Account UIDs belong to the session that authorized them, so the session this
+    # importer guards for must be the one the UIDs were read under. Reauthorization
+    # can swap both between reads; retry until the session is stable across the load.
+    def load_linked_accounts
+      accounts = nil
+      3.times do
+        @session_id = current_session_id
+        accounts = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible).to_a
+        break if current_session_id == @session_id
+      end
+      accounts
+    end
+
+    def current_session_id
+      EnableBankingItem.where(id: enable_banking_item.id).pick(:session_id)
     end
 
     def fetch_session_data
