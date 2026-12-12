@@ -73,6 +73,10 @@ components:
                   amount:
                     type: string
                     description: Same sign convention as the transaction amount
+                  notes:
+                    type: string
+                    nullable: true
+                    description: Optional notes for this child transaction
                   category_id:
                     type: string
                     nullable: true
@@ -10513,8 +10517,8 @@ paths:
       - apiKeyAuth: []
       description: Replaces the children of an existing split. The previous children
         are destroyed, so anything set on them afterwards is not carried over. Send
-        each child in full, including its merchant_id and tag_ids. A child without
-        a merchant_id takes the parent's merchant.
+        each child in full, including its notes, merchant_id and tag_ids. A child
+        without a merchant_id takes the parent's merchant.
       parameters: []
       responses:
         '200':
