@@ -54,6 +54,17 @@ class RetirementPlan::SolverTest < ActiveSupport::TestCase
     assert_nil solve(current_assets: 0, annual_contribution: 0, streams: []).retirement_year
   end
 
+  # A one-off in 2033 is spending a retirement up to then has to fund, so
+  # years after the expense stops in 2030 are tried up to 2033. With nothing
+  # saved or held each of them runs out at once: retiring in 2033, at 57.
+  test "a one-off after the recurring spending stops is tried up to its year" do
+    result = solve(current_assets: 0, annual_contribution: 0,
+                   streams: [ Stream.new(kind: "expense", annual_amount: 10_000, end_year: 2030, seeded: true),
+                              Stream.new(kind: "one_off", annual_amount: 5_000, start_year: 2033) ])
+
+    assert_equal [ nil, 57 ], [ result.retirement_year, result.depletion_age ]
+  end
+
   # Income of 50,000 in 2028 and 2029 only counts once retired, when its
   # surplus over spending is reinvested; marked seeded, it leaves the
   # contribution fixed before that. Retiring in 2027 catches it: 10,000 saved, 10,000 spent, then
