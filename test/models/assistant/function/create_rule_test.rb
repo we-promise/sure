@@ -10,6 +10,22 @@ class Assistant::Function::CreateRuleTest < ActiveSupport::TestCase
     @category = categories(:food_and_drink)
   end
 
+  test "a pattern rejected when the save checks it again is reported and not saved" do
+    Rule::SafeRegex.stubs(:error_for).returns(nil, :invalid)
+
+    result = nil
+    assert_no_difference "@family.rules.count" do
+      result = @fn.call(
+        "conditions" => [ { "condition_type" => "transaction_name", "operator" => "matches_regex", "value" => "(" } ],
+        "actions" => [ { "action_type" => "set_transaction_category", "value" => @category.id } ]
+      )
+    end
+
+    assert_equal "invalid_rule", result[:error]
+    assert_match "not saved", result[:message]
+    assert result[:problems].any?, result.inspect
+  end
+
   test "saves the rule inactive and returns a preview" do
     create_transaction(name: "ZXQ Coffee Shop", amount: 4.5)
     create_transaction(name: "ZXQ Coffee Beans", amount: 25)

@@ -53,7 +53,9 @@ class Assistant::Function::CreateRule < Assistant::Function
     problems = validate_rule(rule) if problems.empty?
     return error("invalid_rule", "The rule was not saved.", problems: problems) if problems.any?
 
-    rule.save!
+    # A pattern whose check timed out above is checked again here, and Postgres
+    # may reject it this time.
+    return error("invalid_rule", "The rule was not saved.", problems: rule.errors.full_messages) unless rule.save
 
     {
       success: true,
