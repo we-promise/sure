@@ -200,6 +200,18 @@ class Family::DataImporter
       end
     end
 
+    def forget_source!(mapping_key, source_id)
+      @id_mappings[mapping_key].delete(source_id)
+      return unless @import_session
+
+      ImportSourceMapping.where(
+        import_session_id: @import_session.id,
+        family_id: @family.id,
+        source_type: MAPPING_TYPES.fetch(mapping_key),
+        source_id: source_id
+      ).delete_all
+    end
+
     def map_source!(mapping_key, source_id, target)
       return if source_id.blank? || target.blank?
 
@@ -1029,6 +1041,10 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
+        # A replayed split keeps its own lines, total, date and currency, as a
+        # replayed label does, so a split the user made or changed since
+        # survives, its lines still match it, and no second set is added.
+        replayed_split = entry&.split_parent?
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
@@ -1038,6 +1054,9 @@ class Family::DataImporter
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
         )
+        # A label is restored on a new entry only, so a re-import keeps one
+        # the user has changed since.
+        transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
@@ -1046,12 +1065,13 @@ class Family::DataImporter
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
           account: account,
-          date: Date.parse(data["date"].to_s),
-          amount: data["amount"].to_d,
+          date: replayed_split ? entry.date : Date.parse(data["date"].to_s),
+          amount: replayed_split ? entry.amount : data["amount"].to_d,
           name: data["name"] || "Imported transaction",
-          currency: data["currency"] || account.currency,
+          currency: replayed_split ? entry.currency : data["currency"] || account.currency,
           notes: data["notes"],
-          excluded: data["excluded"] || false
+          # A split parent stays excluded; its lines carry the amounts.
+          excluded: replayed_split || data["excluded"] || false
         )
         if @import_session
           entry.external_id = session_entry_external_id("Transaction", old_id)
@@ -1066,7 +1086,9 @@ class Family::DataImporter
         map_source!(:transactions, old_id, transaction)
         split_rows = importable_split_rows(data)
 
-        if split_rows.any?
+        if replayed_split
+          map_replayed_split_lines(entry, split_rows)
+        elsif split_rows.any?
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
@@ -1110,8 +1132,40 @@ class Family::DataImporter
           excluded: boolean_import_value(row, "excluded", default: false),
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
-          kind: row["kind"]
+          kind: row["kind"],
+          investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS)
         }
+      end
+    end
+
+    # Keeps a file line's mapping only while it names a line of this split that
+    # no earlier file line kept; a re-split since may have deleted it. Every
+    # other line this file lists maps to the first unclaimed split line with
+    # the same name and amount, or to nothing, so none of them points at a
+    # deleted line or one another file line uses.
+    def map_replayed_split_lines(entry, split_rows)
+      children = entry.child_entries.in_split_order.to_a
+      rows = split_rows.select { |row| row[:old_id].present? }.uniq { |row| row[:old_id] }
+      claimed = []
+
+      unmatched = rows.reject do |row|
+        target = mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+        keep = target && claimed.exclude?(target) && children.any? { |child| child.entryable_id == target }
+        claimed << target if keep
+        keep
+      end
+
+      unmatched.each do |row|
+        fit = children.find do |child|
+          claimed.exclude?(child.entryable_id) && child.amount == row[:amount] && child.name == row[:name]
+        end
+
+        if fit
+          map_source!(:transactions, row[:old_id], fit.entryable)
+          claimed << fit.entryable_id
+        else
+          forget_source!(:transactions, row[:old_id])
+        end
       end
     end
 
@@ -1131,7 +1185,10 @@ class Family::DataImporter
         transaction = child_entry.entryable
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
-          kind: row[:kind].presence || transaction.kind
+          kind: row[:kind].presence || transaction.kind,
+          # Runs only on lines split! just created. A line without its own
+          # label keeps whatever split! set, if anything.
+          investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
@@ -1254,6 +1311,8 @@ class Family::DataImporter
           price: data["price"].to_d,
           currency: data["currency"] || account.currency
         )
+        # As for a transaction, the label is restored on a new trade only.
+        trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
 
         entry ||= Entry.new(entryable: trade)
         entry.assign_attributes(
