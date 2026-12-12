@@ -107,6 +107,10 @@ class WiseItem::InterbalanceLinker
       outcome = Transfer.transaction(requires_new: true) { link_pair(inflow.entryable, outflow.entryable) }
       stats[outcome] += 1
       add_problem(:kept_link_to_copy, inflow, **details) if outcome == :kept_link_to_copy
+    rescue ActiveRecord::Deadlocked
+      # Transient, so not an unlinkable pair: the caller retries it or fails,
+      # rather than recalculating over the unlinked legs.
+      raise
     rescue => e
       stats[:failed] += 1
       errors = e.is_a?(ActiveRecord::RecordInvalid) ? e.record.errors.full_messages : [ e.message ]
