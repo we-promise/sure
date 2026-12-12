@@ -1,14 +1,20 @@
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const OFFLINE_ASSETS = [
   '/offline.html',
   '/logo-offline.svg'
 ];
+// A proxy in front of the app answers these while it is down or restarting.
+// An installed app has no browser controls to retry from that proxy's page.
+// public/offline.html and gateway_error_reload.mjs hold the same list, and
+// test/javascript/service_worker_offline_test.mjs keeps the three equal.
+const GATEWAY_ERROR_STATUSES = [502, 503, 504];
 
 // Install event - cache the offline page and assets
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION).then((cache) => {
-      return cache.addAll(OFFLINE_ASSETS);
+      // From the network, not a stale HTTP-cached copy.
+      return cache.addAll(OFFLINE_ASSETS.map((asset) => new Request(asset, { cache: 'reload' })));
     })
   );
   // Activate immediately
@@ -33,15 +39,26 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch event - serve offline page when network fails
+// Fetch event - serve offline page when the network or a gateway fails
 self.addEventListener('fetch', (event) => {
   // Handle navigation requests (page loads)
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch((error) => {
-        // Only show offline page for network errors
-        if (error.name === 'TypeError' || !navigator.onLine) {
-          return caches.match('/offline.html');
+      fetch(event.request).then((response) => {
+        // Not for a form submission: the offline page reloads itself,
+        // which would submit it again.
+        if (event.request.method === 'GET' && GATEWAY_ERROR_STATUSES.includes(response.status)) {
+          return caches.match('/offline.html').then((offline) => offline || response);
+        }
+        return response;
+      }).catch((error) => {
+        // Only show offline page for network errors, and not for a form
+        // submission, for the same reason as above
+        if (event.request.method === 'GET' && (error.name === 'TypeError' || !navigator.onLine)) {
+          return caches.match('/offline.html').then((offline) => {
+            if (offline) return offline;
+            throw error;
+          });
         }
         throw error;
       })
