@@ -83,7 +83,8 @@ class Api::V1::TransfersController < Api::V1::BaseController
   # default the pair is also recorded as rejected so auto-matching does not
   # suggest it again; reject=false only unlinks.
   def destroy
-    reject = params[:reject].nil? || ActiveModel::Type::Boolean.new.cast(params[:reject])
+    raw_reject = params[:reject]
+    reject = raw_reject.nil? || raw_reject == "" || ActiveModel::Type::Boolean.new.cast(raw_reject)
     accounts = []
     had_fees = false
 

@@ -418,6 +418,18 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_not Transfer.exists?(@transfer.id)
   end
 
+  test "destroy with an empty reject value uses the default rejection" do
+    outflow, inflow = @transfer.outflow_transaction, @transfer.inflow_transaction
+
+    assert_difference "RejectedTransfer.count", 1 do
+      delete api_v1_transfer_url(@transfer, reject: ""), headers: api_headers(write_key)
+    end
+
+    assert_response :no_content
+    assert_not Transfer.exists?(@transfer.id)
+    assert RejectedTransfer.exists?(inflow_transaction_id: inflow.id, outflow_transaction_id: outflow.id)
+  end
+
   test "destroy resyncs the accounts when the transfer had fees" do
     fee = create_transaction(@account, amount: 2, date: Date.parse("2024-01-15"), name: "Transfer fee", kind: "standard")
     fee.update!(transfer_id: @transfer.id)
