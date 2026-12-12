@@ -295,8 +295,9 @@ module Api
           source_ids = params[:source_ids]
           return [ nil, nil ] unless target_id.is_a?(String) && source_ids.is_a?(Array) && source_ids.all?(String)
           # Rails drops nulls from JSON arrays, so check the body itself.
-          raw = raw_json_param("source_ids", source_ids)
-          return [ nil, nil ] unless raw.is_a?(Array) && raw.all?(String)
+          raw_sources = raw_json_param("source_ids", source_ids)
+          return [ nil, nil ] unless raw_json_param("target_id", target_id).is_a?(String)
+          return [ nil, nil ] unless raw_sources.is_a?(Array) && raw_sources.all?(String)
 
           [ target_id, source_ids ]
         end

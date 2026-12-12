@@ -137,6 +137,17 @@ class Merchant::MergerTest < ActiveSupport::TestCase
     assert_equal value, rule.actions.first.reload.value
   end
 
+  test "merge! expires caches keyed on the family's entries" do
+    entry = create_transaction(merchant: @source)
+    entry.update_columns(updated_at: 1.day.ago)
+    version = Family.find(@family.id).entries_cache_version
+
+    Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ]).merge!
+
+    assert_operator entry.reload.updated_at, :>, 1.minute.ago
+    assert_not_equal version, Family.find(@family.id).entries_cache_version
+  end
+
   test "merge! points the family's rules at the target merchant" do
     rule = @family.rules.build(resource_type: "transaction")
     rule.conditions.build(condition_type: "transaction_merchant", operator: "=", value: @source.id)

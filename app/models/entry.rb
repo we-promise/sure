@@ -623,6 +623,9 @@ class Entry < ApplicationRecord
   # later provider sync won't overwrite them (issue #1977). Used by merchant
   # merge/convert/unlink flows, which reassign merchant_id directly on
   # transactions and must protect that manual change from being reverted.
+  # Bumping updated_at also expires caches keyed on the family's entries
+  # (Family#entries_cache_version), which the merchant_id update alone,
+  # done on transactions, would leave stale.
   #
   # Accepts a Transaction relation (preferred — the selection runs as a
   # subquery so large merges/unlinks don't materialize ids or hit SQL
@@ -640,7 +643,7 @@ class Entry < ApplicationRecord
         ids
       end
 
-    where(entryable_type: "Transaction", entryable_id: entryable_ids).update_all(user_modified: true)
+    where(entryable_type: "Transaction", entryable_id: entryable_ids).update_all(user_modified: true, updated_at: Time.current)
   end
 
   # Marks entry as user-modified after manual edit.

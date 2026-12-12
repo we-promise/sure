@@ -862,6 +862,15 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert Merchant.exists?(merchants(:amazon).id)
   end
 
+  test "merge rejects a JSON body whose target_id isn't a single id, even with ids in the query string" do
+    post merge_api_v1_merchants_url(target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ]),
+      params: { target_id: [] }.to_json,
+      headers: api_headers(read_write_api_key).merge("Content-Type" => "application/json")
+
+    assert_response :bad_request
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
   test "merge rejects a null among source_ids instead of merging the rest" do
     post merge_api_v1_merchants_url,
       params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id, nil ] }.to_json,
