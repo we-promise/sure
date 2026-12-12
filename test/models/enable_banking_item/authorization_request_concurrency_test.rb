@@ -245,14 +245,11 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
         authorization_pid.set(ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()"))
         raise "the delete never removed the accounts" unless accounts_deleted.wait(PROBE_TIMEOUT)
 
-        # Only completion of the authorization itself releases the delete: a
-        # failure in the setup above must leave the probe waiting, not let the
+        # Only a normal return releases the delete: an authorization that fails
+        # before waiting on a lock must leave the probe waiting, not let the
         # test pass without exercising the overlap.
-        begin
-          authorizing.complete_authorization(code: "code")
-        ensure
-          authorization_done.count_down
-        end
+        authorizing.complete_authorization(code: "code")
+        authorization_done.count_down
       end
     end
 
