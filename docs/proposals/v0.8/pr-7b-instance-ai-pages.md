@@ -106,7 +106,7 @@ end
 | Endpoint form | Name, URL, key (masked), location, timeout, JSON mode, monthly limit in US dollars (blank: none). Behind "Advanced" (`DS::Disclosure`): `responses_api`, `vector_store`, `streaming`, `exact_base_url`, `max_retries`, `parallel_requests`, `probe_check`, `extra_headers`, and for an agent `agent_settings` with "Load models". Keeps #4408's local-server help | `OPENAI_*`, `ANTHROPIC_*`, `JEV_*`, `EXTERNAL_ASSISTANT_*` fields |
 | Model form | Name, capabilities (checkboxes), context window, output tokens, batch size, embedding dimensions, OCR prompt, the four prices. A model with no price, here or in RubyLLM's registry, shows: "No price: this model's spend isn't counted, and it stops when a limit is reached." | `LLM_CONTEXT_WINDOW`, `LLM_MAX_RESPONSE_TOKENS`, `LLM_MAX_ITEMS_PER_CALL` fields |
 | Routes (index) | Each feature except `embed`, chat first, then categorize, merchant detection, bill setup and PDF import (one display order, shared with 7c's family routes page). Every feature but chat has "Copy chat route". Each feature shows its needs, its ordered entries and their status. Entries can be added (capable models only), removed or moved up and down. Each entry's overrides (JSON mode, prompt, reasoning effort, context window) sit behind "Advanced". The page ends with Options: tool rounds, response timeout, local chat first |
-| Documents | The `embed` route (embedding models, in order) and the store: pgvector (with the column's dimensions and how many chunks it holds), Qdrant, or the endpoint's vector store when the route's first endpoint has one | The vector store option, and `QDRANT_URL`/`QDRANT_API_KEY` if they move into the config (open question below) | `llm_provider`, `categorization_provider`, `_ai_local_chat_first_settings`, `ai_response_timeout` |
+| Documents | The embedding model (the `embed` route's one entry, or none) and the store: pgvector (with the column's dimensions and how many chunks it holds), Qdrant (its `QDRANT_URL` shown read-only, the key only as "set"), or the endpoint's vector store when the model's endpoint has one | The vector store option | `llm_provider`, `categorization_provider`, `_ai_local_chat_first_settings`, `ai_response_timeout` |
 | AI features (family) | The assistant type. "External" is offered only when the `chat` route lists an agent endpoint (§6's control table) | The assistant type select in `_assistant_settings` |
 | Categorization (family; preview-gated as today) | The confidence threshold, shown only when a `calibrated_confidence` model is in the `categorize` route (§6); the shadow rate; the shadow results | `_categorization_provider_selector`'s family forms and `_categorization_shadow_results` |
 
@@ -218,9 +218,15 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
   - 7b moves the route and `vector_store_backend` there.
   - 7e adds each model's score threshold, the dimension check and the confirm before moving or
     deleting indexed copies.
-  - **Open question:** Qdrant's URL and key are ENV today, outside `AI_CONFIG`. Showing them here
-    means adding them to the config structure (key masked, like endpoint keys), which §4.7's "no
-    new AI ENV" favours. Otherwise the page shows them read-only.
+  - **Qdrant's URL and key stay in ENV** (@josh-sanders, 2026-12-12). Like `LANGFUSE_*`, they are
+    a service's connection, not AI model configuration. The page shows the URL read-only, and the
+    key only as "set".
+  - **The `embed` route holds one entry** (@josh-sanders, 2026-12-12). Vectors from different
+    models live in different spaces, often with different dimensions, so failing over to another
+    embedding model would index or search in the wrong space.
+    - `AiRoute` and the config structure refuse a second `embed` entry. An `AI_CONFIG` with two
+      fails to load, and the error names the rule.
+    - With no entry, document search is off (`:not_configured`).
 - **Presets fill default routes only for features with no route**, so adding a second endpoint
   never reorders what the admin built.
 - **How the endpoint limit is enforced.**
