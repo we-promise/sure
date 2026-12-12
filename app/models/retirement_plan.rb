@@ -292,6 +292,12 @@ class RetirementPlan < ApplicationRecord
     last.present? && last >= retirement_year
   end
 
+  # The streams the simulation reads: each converted into the family's
+  # currency at `as_of`'s rate, those with no rate left out.
+  def converted_streams(as_of:)
+    streams_as_of(as_of).streams
+  end
+
   private
     def non_numeric_percents
       @non_numeric_percents ||= Set.new
