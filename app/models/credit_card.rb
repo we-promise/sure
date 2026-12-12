@@ -684,11 +684,13 @@ class CreditCard < ApplicationRecord
 
     # The closes before `last_close` whose due date falls on or after it,
     # oldest first, with those due dates. A 60-day offset can leave two open.
-    # A statement that fell due after the close following it stays open past
-    # later closes for as long as payments since its close have not covered
-    # it, so an unpaid bill keeps its passed deadline. A due date before the
-    # following close never stays open: that statement's bill rolls into the
-    # next one.
+    # The statement just before the oldest of them, when it too fell due after
+    # the close following it, stays open while payments since its close have
+    # not covered it, so an unpaid bill keeps its passed deadline through the
+    # next close. Only that one: a balance that keeps rolling over is held
+    # against its latest passed deadline, not ever older ones. A due date
+    # before the following close never stays open: that statement's bill
+    # rolls into the next one.
     def open_earlier_closes(last_close, as_of)
       open = []
       following = last_close
@@ -696,7 +698,11 @@ class CreditCard < ApplicationRecord
         close = previous_statement_close_date(as_of: following)
         due = payment_due_date_for(close)
         break if due.nil? || due < following
-        break if due < last_close && !statement_unpaid?(close, as_of)
+
+        if due < last_close
+          open.unshift([ close, due ]) if statement_unpaid?(close, as_of)
+          break
+        end
 
         open.unshift([ close, due ])
         following = close
@@ -726,13 +732,21 @@ class CreditCard < ApplicationRecord
 
     # Saving an entry that changes balances queues a sync from its date, and
     # until that sync finishes the records can be current to the latest date
-    # yet miss a backdated entry. Only a sync whose window starts on or before
-    # `last_day`, or that has none (a full rebuild), changes the records the
-    # cycle reads.
+    # yet miss a backdated entry. A sync counts while it is visible: not
+    # cancelled, and younger than the window in which sync_later still reuses
+    # it rather than taking its job as lost and queueing a new one.
+    #
+    # A manual account's balances are rebuilt forward from the window's start,
+    # so only a sync starting on or before `last_day`, or with no window (a
+    # full rebuild), changes the records the cycle reads. A linked account's
+    # are calculated back from the provider's balance on every sync, whatever
+    # the window, so any visible sync does, and the figure is unknown for the
+    # length of each of its syncs.
     def balance_records_awaiting_sync?(last_day)
-      account.syncs.incomplete
-        .where("syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day)
-        .exists?
+      syncs = account.syncs.visible
+      return syncs.exists? if account.linked?
+
+      syncs.where("syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
     end
 
     # Whether the statement that closed on `close` was paid in full by its due
@@ -808,12 +822,14 @@ class CreditCard < ApplicationRecord
     # The first day of the cycle whose balance record already holds what a
     # later balance states, so the statement gap is not added to it. A linked
     # account's records are calculated back from the provider's balance, so
-    # when that was reported after the close every day of the cycle holds it.
+    # when that was reported after the close every day of the cycle holds it;
+    # without one they are calculated back from the account's own balance,
+    # which does not.
     # A manual account's records run forward from the close, so they hold a
     # balance only from the first balance update in the cycle. nil when no day
     # does.
     def statement_gap_replaced_on(last_close, first_day, last_day)
-      return first_day if account.linked? && account.current_anchor_date > last_close
+      return first_day if account.linked? && account.has_current_anchor? && account.current_anchor_date > last_close
 
       first_reconciliation_on(first_day, last_day)
     end
