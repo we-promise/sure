@@ -287,4 +287,11 @@ If it ends up above the budget, it is split only where a hostings section drops 
   points to `/settings/ai/endpoints`.
 - **Endpoint limit:** an endpoint's spend restarts when the endpoint is renamed, because
   `llm_usages.provider` holds the name. Spend on unpriced models isn't counted.
+- **#3694 (model suggestions from `/models`) conflicts with 7b.**
+  - It adds suggestions to the hostings OpenAI model field, which 7b deletes. The register also
+    keeps model discovery out of scope.
+  - Proposed follow-up, a sub-issue of #6277 that reverses that register row if accepted: reuse
+    #3694's `ModelCatalog` as "Load models" on the model form for any compatible endpoint, as
+    agents already have. That includes OpenRouter's `/models/user`.
+  - It lists models and never calls one, so the web still never calls a model.
 - **Prompts and usage** stay at `/settings/ai_prompts` and `/settings/llm_usage` until 8b.

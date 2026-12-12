@@ -3193,7 +3193,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      *What a user gets:* a household picks the models each feature uses, from the operator's and
      from its own provider account, and sees its spending against its limits, without asking the
      super admin. The operator limits what each family spends on the operator's keys. This
-     replaces #4776's family provider settings.
+     replaces #4776's family provider settings (its onboarding step landed as #5808; its document
+     stores are 7e's; its agent instructions and telemetry stay in #5837).
      *Still on old code:* nothing; families can't yet block endpoints or members (PR 9).
      *Done when:*
      - a family's key is used for that family's calls only, and a family model never runs on the
@@ -3219,6 +3220,19 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      consent is stored against the manifest's version, and a changed manifest asks again;
      members get the email when a background feature is turned on; an `mcp_only` family keeps
      the behaviour it had.
+     **Onboarding "No AI" (#4779; proposed 2026-12-12, to settle when 7d is planned).** #5808's
+     Tools/AI step today turns off only the answering user's `ai_enabled`.
+     - A family admin's "No AI" leaves every family feature off. A new family already starts that
+       way, so nothing is written.
+     - "Built-in AI" links to the AI features page, where each feature is turned on with its
+       manifest.
+     - A member's answer still changes only their own switch.
+     - Answering onboarding again never turns off a feature already consented to. That is done on
+       the AI features page.
+     - The step's wording says what the choice covers.
+
+     Every LLM path goes through `Ai::Router`, so the consent check also covers queued jobs and
+     the API. With the routing table's `sends:` list as #4779's audit, 7d closes #4779.
    - **7e. Shadow runs, embedding settings and file retention.** The shadow comparison switch on
      the AI features page, with `Setting.ai_shadow_rates` replacing `families.categorization_shadow_rate` (section
      8.2). Each embedding model carries its search score threshold, for the OpenAI store and

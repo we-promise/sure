@@ -402,4 +402,20 @@ calls).
 - **Customising every feature one by one:** a family that wants only its own models customises
   each route. A "use for every feature" action can follow if families ask.
 - **Blocking endpoints and members:** families can't yet do either (PR 9).
-- **#4776:** close it, or point it here, when 7c lands (show the comment to the user first).
+- **#4776:** 7c replaces its family provider settings: credentials, family routing, no fallback
+  to the instance's keys, and a key check (queued here, not in the request).
+  - Its onboarding step landed as #5808, and its document stores are 7e's. Its agent
+    instructions and telemetry stay in #5837.
+  - One difference: a family adds keys only for endpoints the operator created, possibly
+    without a key. It can't add its own base URL (§20).
+  - Close #4776, or point it here, when 7c lands. Show the user the comment first.
+- **Custom gateway URLs get no suggestions** (Kilo, say). The proposed #3694 follow-up in 7b
+  would list the endpoint's `/models` with the family's own key, which on OpenRouter
+  (`/models/user`) shows only what that key can use.
+- **#4574 (onboarding playbooks): supported, not built.**
+  - A "Basic AI" playbook can show 7c's key-check status (Checking, Working, or the failure) and
+    `Ai.availability(feature)`'s reason. It can then resume from confirmed state, either by
+    subscribing to `[family, :ai_keys]` or by checking again.
+  - "No AI" relies on 7d's consent.
+- **#4779 (onboarding "No AI" everywhere):** not 7c, whose Off route isn't consent. 7d closes it
+  (redesign §19 7d).
