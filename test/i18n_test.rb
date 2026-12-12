@@ -229,6 +229,28 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # The card Overview's minimum warnings after a partial payment, before and
+  # after the due date, and when an earlier statement is the one past due.
+  # Each locale that translates the full-statement warning carries all three,
+  # with English's placeholders.
+  def test_card_unpaid_warning_exists_beside_the_minimum_warning
+    keys = %w[unpaid_after_payment unpaid_after_due_date earlier_unpaid_after_due_date].map { |key| "credit_cards.tabs.overview.#{key}" }
+    locales = I18n.available_locales.select do |locale|
+      I18n.t("credit_cards.tabs.overview.above_minimum", locale: locale, fallback: false, default: nil)
+    end
+    assert_includes locales, :de
+
+    offenses = keys.product(locales).filter_map do |key, locale|
+      english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
+      value = I18n.t(key, locale: locale, fallback: false, default: nil)
+      next "#{locale}: #{key} is missing" if value.nil?
+
+      "#{locale}: #{key} placeholders differ" if value.scan(/%\{\w+\}/).sort != english.scan(/%\{\w+\}/).sort
+    end
+
+    assert_empty offenses, offenses.join("\n")
+  end
+
   # The All bills default status option. Every bills locale must translate it,
   # or the default filter falls back to English.
   def test_bills_current_bills_label_exists_for_each_bills_locale

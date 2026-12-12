@@ -43,6 +43,9 @@ zh-CN:
     tabs:
       overview:
         above_minimum: "此账单金额为 %{balance}，高于最低还款额 %{minimum}。仅偿还最低还款额将使卡内余额按此 APR 计息。"
+        unpaid_after_due_date: "此账单仍有 %{remaining} 未还，将按此 APR 计息。"
+        earlier_unpaid_after_due_date: "上一期账单（%{date} 到期）仍有 %{remaining} 未还，将按此 APR 计息。"
+        unpaid_after_payment: "此账单仍有 %{remaining} 未还。若未在到期日（含）前全额还款，将按此 APR 计息。"
         annual_percentage_rate: "年化利率 (APR)"
         apr: "年利率"
         balance_carried_label: "滚存余额"

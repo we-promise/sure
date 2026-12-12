@@ -550,6 +550,21 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :partial, summary.status
   end
 
+  test "a statement is partly paid only while some but not all of it remains" do
+    as_of = Date.new(2026, 10, 30)
+    { nil => false, -300 => true, -800 => false }.each do |payment, partly_paid|
+      card = statement_card(close_day: 16, due_day: 6)
+      charge(card.account, Date.new(2026, 10, 1), 800)
+      charge(card.account, Date.new(2026, 10, 25), payment) if payment
+
+      assert_equal partly_paid, card.statement_summary(as_of: as_of, viewer: users(:family_admin)).partly_paid?, "payment #{payment.inspect}"
+    end
+
+    # A statement in a currency the card cannot add up has no balance at all.
+    unknown = CreditCard::StatementSummary.new(**CreditCard::StatementSummary.members.index_with(nil))
+    assert_not unknown.partly_paid?
+  end
+
   test "post-close payments settle the closed bill first and only the surplus reduces new charges" do
     card = statement_card(close_day: 16, due_day: 6)
     charge(card.account, Date.new(2026, 10, 1), 800)
@@ -1998,6 +2013,361 @@ class CreditCardTest < ActiveSupport::TestCase
     [ 0, 61 ].each { |days| card.due_days_after_close = days; assert_not card.valid?, "#{days} should be invalid" }
   end
 
+  # Bankwest: 2% of the closing balance or $20, whichever is greater, or the
+  # whole balance under $20. The bank truncates to the cent: these are the
+  # eight printed minimums, four of which rounding would get wrong.
+  test "a percentage minimum truncates to the cent, as the bank prints it" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    {
+      "1813.38" => "36.26", "1159.90" => "23.19", "1405.14" => "28.10", "1086.24" => "21.72",
+      "3728.24" => "74.56", "1097.76" => "21.95", "3158.41" => "63.16", "2242.12" => "44.84"
+    }.each do |balance, minimum|
+      assert_equal Money.new(BigDecimal(minimum), "USD"), card.minimum_payment_for(Money.new(BigDecimal(balance), "USD")), "on #{balance}"
+    end
+  end
+
+  test "the floor applies below it, and a balance under the floor is the minimum" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    assert_equal Money.new(20, "USD"), card.minimum_payment_for(Money.new(500, "USD"))
+    assert_equal Money.new(15, "USD"), card.minimum_payment_for(Money.new(15, "USD"))
+  end
+
+  test "no minimum is due on a zero, credit or unknown balance" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    assert_nil card.minimum_payment_for(Money.new(0, "USD"))
+    assert_nil card.minimum_payment_for(Money.new(-50, "USD"))
+    assert_nil card.minimum_payment_for(nil)
+  end
+
+  test "without a percentage the fixed minimum is used exactly as before" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+
+    assert_equal Money.new(100, "USD"), card.minimum_payment_for(Money.new(2242.12, "USD"))
+    assert_nil statement_card(close_day: 13, due_day: 27, minimum_payment: nil).minimum_payment_for(Money.new(2242.12, "USD"))
+  end
+
+  test "a 0% minimum with no floor is no minimum, and with a floor is the floor" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+    card.update!(minimum_payment_percent: 0)
+    assert_nil card.minimum_payment_for(Money.new(500, "USD"))
+
+    card.update!(minimum_payment_floor: 20)
+    assert_equal Money.new(20, "USD"), card.minimum_payment_for(Money.new(500, "USD"))
+  end
+
+  test "the minimum percentage is 0 to 100" do
+    card = statement_card(close_day: 13, due_day: 27)
+
+    [ 0, 100, nil ].each { |pct| card.minimum_payment_percent = pct; assert card.valid?, "#{pct.inspect} should be valid" }
+    [ BigDecimal("-0.01"), BigDecimal("100.01") ].each { |pct| card.minimum_payment_percent = pct; assert_not card.valid?, "#{pct} should be invalid" }
+  end
+
+  test "the minimum floor is not negative and fits its column" do
+    card = statement_card(close_day: 13, due_day: 27)
+
+    [ 0, BigDecimal("99999999.99"), nil ].each { |floor| card.minimum_payment_floor = floor; assert card.valid?, "#{floor.inspect} should be valid" }
+    [ BigDecimal("-0.01"), 100_000_000 ].each do |floor|
+      card.minimum_payment_floor = floor
+      assert_not card.valid?, "#{floor} should be invalid"
+      assert card.errors[:minimum_payment_floor].present?
+    end
+  end
+
+  test "a minimum payment is not negative and fits its column" do
+    card = statement_card(close_day: 13, due_day: 27)
+
+    [ 0, BigDecimal("99999999.99"), nil ].each { |minimum| card.minimum_payment = minimum; assert card.valid?, "#{minimum.inspect} should be valid" }
+    [ BigDecimal("-0.01"), 100_000_000 ].each do |minimum|
+      card.minimum_payment = minimum
+      assert_not card.valid?, "#{minimum} should be invalid"
+      assert card.errors[:minimum_payment].present?
+    end
+  end
+
+  test "an existing card with a negative minimum payment still saves other changes" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update_column(:minimum_payment, -5)
+
+    assert card.reload.update(minimum_payment_floor: 20)
+    assert_equal 20, card.reload.minimum_payment_floor
+  end
+
+  test "an existing card with a negative floor still saves other changes" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update_column(:minimum_payment_floor, -5)
+
+    assert card.reload.update(minimum_payment: 90)
+    assert_equal 90, card.reload.minimum_payment
+  end
+
+  test "on a Plaid-synced card the minimum Plaid reported wins over the percentage" do
+    travel_to Date.new(2026, 12, 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    linked = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    linked.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    legacy = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    legacy.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: linked.account, provider: plaid_card_account("acc_card_linked"))
+    legacy.account.update!(plaid_account: plaid_card_account("acc_card_legacy"))
+
+    assert_equal Money.new(44.84, "USD"), linked.reload.minimum_payment_for(statement)
+    assert_equal Money.new(44.84, "USD"), legacy.reload.minimum_payment_for(statement)
+
+    report_plaid_minimum(linked, 120)
+    report_plaid_minimum(legacy, 130)
+
+    assert_equal Money.new(120, "USD"), linked.reload.minimum_payment_for(statement)
+    assert_equal Money.new(130, "USD"), legacy.reload.minimum_payment_for(statement)
+    assert linked.provider_reported_minimum?
+  end
+
+  test "a minimum typed by hand on a Plaid-linked card does not override the percentage" do
+    travel_to Date.new(2026, 12, 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    typed = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
+    typed.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: typed.account, provider: plaid_card_account("acc_card_typed"))
+    edited = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    edited.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: edited.account, provider: plaid_card_account("acc_card_edited"))
+    report_plaid_minimum(edited, 120)
+    edited.update!(minimum_payment: 90)
+
+    assert_equal Money.new(44.84, "USD"), typed.reload.minimum_payment_for(statement)
+    assert_equal Money.new(44.84, "USD"), edited.reload.minimum_payment_for(statement)
+    assert_not typed.provider_reported_minimum?
+  end
+
+  test "a card no longer linked to Plaid uses the percentage" do
+    travel_to Date.new(2026, 12, 20)
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    link = AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unlinked"))
+    report_plaid_minimum(card, 120)
+    link.destroy!
+
+    assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
+  end
+
+  test "Plaid's minimum is capped at the statement balance and a zero minimum is none" do
+    travel_to Date.new(2026, 12, 20)
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_capped"))
+    report_plaid_minimum(card, 120)
+
+    assert_equal Money.new(50, "USD"), card.reload.minimum_payment_for(Money.new(50, "USD"))
+    assert_equal Money.new(120, "USD"), card.minimum_payment_for(Money.new(500, "USD"))
+
+    report_plaid_minimum(card, 0)
+
+    assert_nil card.reload.minimum_payment_for(Money.new(500, "USD"))
+  end
+
+  test "Plaid's minimum stands uncapped when the statement balance is unknown" do
+    travel_to Date.new(2026, 12, 20)
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unknown"))
+    plain = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
+    plain.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    report_plaid_minimum(card, 120)
+
+    assert_equal Money.new(120, "USD"), card.reload.minimum_payment_for(nil)
+    assert_not card.minimum_payment_shortfall?(balance: nil)
+    assert_nil plain.minimum_payment_for(nil)
+
+    report_plaid_minimum(card, 0)
+
+    assert_nil card.reload.minimum_payment_for(nil)
+  end
+
+  test "a minimum Plaid reported for an earlier statement gives way to the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = { "2026-10-10" => nil, "2026-11-05" => nil, "2026-11-06" => nil }.to_h do |issued_on, _|
+      card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_#{issued_on}"))
+      report_plaid_minimum(card, 25, issued_on: Date.parse(issued_on))
+      [ issued_on, card.reload ]
+    end
+    as_of = Date.new(2026, 11, 16)
+
+    assert_equal Money.new(44.84, "USD"), cards["2026-10-10"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(44.84, "USD"), cards["2026-11-05"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(25, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(25, "USD"), cards["2026-10-10"].minimum_payment_for(statement, as_of: Date.new(2026, 10, 16))
+  end
+
+  # Judged as of 16 Oct, the last close is 10 Oct and the next 10 Nov. A
+  # statement Plaid dates from 6 Nov, within the tolerance of that next close,
+  # is the next statement's.
+  test "a minimum Plaid reported for a later statement gives way to the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = %w[2026-11-05 2026-11-06].to_h do |issued_on|
+      card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_later_#{issued_on}"))
+      report_plaid_minimum(card, 25, issued_on: Date.parse(issued_on))
+      [ issued_on, card.reload ]
+    end
+    as_of = Date.new(2026, 10, 16)
+
+    assert_equal Money.new(25, "USD"), cards["2026-11-05"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(44.84, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
+  end
+
+  # Close day 13. A statement uploaded as closing on 9 Jul closes the July
+  # cycle early; a Plaid minimum dated before its fixed close's tolerance
+  # (9 Jul) is June's, and must not count for July as well.
+  test "an early uploaded close does not make a Plaid minimum from before the cycle current" do
+    travel_to Date.new(2026, 7, 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = %w[2026-07-06 2026-07-08 2026-07-09].to_h do |issued_on|
+      card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_early_#{issued_on}"))
+      report_plaid_minimum(card, 120, issued_on: Date.parse(issued_on))
+      stored_statement(card, period_end_on: Date.new(2026, 7, 9), closing_balance: 2242.12)
+      [ issued_on, card.reload ]
+    end
+
+    assert_equal Money.new(120, "USD"), cards["2026-07-06"].minimum_payment_for(statement, as_of: Date.new(2026, 7, 8))
+    assert_equal Money.new(44.84, "USD"), cards["2026-07-06"].minimum_payment_for(statement)
+    assert_equal Money.new(44.84, "USD"), cards["2026-07-08"].minimum_payment_for(statement)
+    assert_equal Money.new(120, "USD"), cards["2026-07-09"].minimum_payment_for(statement)
+  end
+
+  # Close day 13. A statement uploaded as closing on 17 Jun closes the June
+  # cycle late; a Plaid minimum dated before that close's tolerance (13 Jun)
+  # is the May statement's, and must not count for June.
+  test "a late uploaded close does not make a Plaid minimum from before the cycle current" do
+    travel_to Date.new(2026, 6, 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = %w[2026-06-10 2026-06-12 2026-06-13 2026-06-17].to_h do |issued_on|
+      card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_late_#{issued_on}"))
+      report_plaid_minimum(card, 120, issued_on: Date.parse(issued_on))
+      stored_statement(card, period_end_on: Date.new(2026, 6, 17), closing_balance: 2242.12)
+      [ issued_on, card.reload ]
+    end
+
+    assert_not cards["2026-06-10"].provider_reported_minimum?, "a minimum dated 10 Jun is May's"
+    assert_equal Money.new(44.84, "USD"), cards["2026-06-10"].minimum_payment_for(statement)
+    assert_not cards["2026-06-12"].provider_reported_minimum?, "a minimum dated 12 Jun is May's"
+    assert_equal Money.new(44.84, "USD"), cards["2026-06-12"].minimum_payment_for(statement)
+    assert cards["2026-06-13"].provider_reported_minimum?, "a minimum dated 13 Jun is June's"
+    assert_equal Money.new(120, "USD"), cards["2026-06-13"].minimum_payment_for(statement)
+    assert_equal Money.new(120, "USD"), cards["2026-06-17"].minimum_payment_for(statement)
+  end
+
+  test "a percentage minimum can ask for a payment unless it is 0% with no floor" do
+    card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+    assert_not card.percentage_minimum?, "no rule"
+
+    card.update!(minimum_payment_percent: 0, minimum_payment_floor: nil)
+    assert_not card.percentage_minimum?, "0% with no floor"
+
+    card.update!(minimum_payment_floor: 0)
+    assert_not card.percentage_minimum?, "0% with a zero floor"
+
+    card.update!(minimum_payment_floor: 20)
+    assert card.percentage_minimum?, "0% with a floor"
+
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: nil)
+    assert card.percentage_minimum?, "2% with no floor"
+  end
+
+  test "a Plaid minimum without a readable statement date gives way to the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    [ 13, nil ].product([ nil, "not-a-date" ]).each_with_index do |(close_day, issued_on), index|
+      card = statement_card(close_day: close_day, due_day: 27, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_undated_#{index}"))
+      report_plaid_minimum(card, 25, issued_on: issued_on)
+
+      assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(statement), "close day #{close_day.inspect}, issue date #{issued_on.inspect}"
+    end
+  end
+
+  test "a dated Plaid minimum on a card with no close day stands" do
+    card = statement_card(close_day: nil, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_no_close"))
+    report_plaid_minimum(card, 25, issued_on: Date.new(2026, 10, 10))
+
+    assert_equal Money.new(25, "USD"), card.reload.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
+  end
+
+  test "the statement summary and the shortfall judge Plaid's minimum on their own date" do
+    card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_summary"))
+    report_plaid_minimum(card, 2300, issued_on: Date.new(2026, 10, 10))
+    charge(card.account, Date.new(2026, 9, 20), 2242.12)
+    card.reload
+    as_of = Date.new(2026, 10, 16)
+
+    assert_equal Money.new(BigDecimal("2242.12"), "USD"), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).minimum
+    assert_not card.minimum_payment_shortfall?(as_of: as_of)
+  end
+
+  test "the Plaid minimum check is worked out once per load" do
+    travel_to Date.new(2026, 12, 20)
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_memo"))
+    report_plaid_minimum(card, 120)
+    card.reload
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+
+    ActiveRecord::Base.uncached do
+      assert_equal Money.new(120, "USD"), card.minimum_payment_for(statement)
+      assert_no_queries { card.minimum_payment_for(statement) }
+    end
+  end
+
+  test "a Plaid-synced card with no reported minimum uses the percentage" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_none"))
+
+    assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
+  end
+
+  # Only Plaid reports a card's minimum; on a card synced from another provider
+  # the stored minimum is the user's own, which the percentage replaces.
+  test "a card synced from a provider that reports no minimum keeps the percentage" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: redbark_accounts(:savings_account))
+
+    assert card.reload.account.linked?
+    assert_equal Money.new(44.84, "USD"), card.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
+  end
+
+  test "the shortfall and the summary use the percentage minimum" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    charge(card.account, Date.new(2026, 7, 1), 2242.12)
+    as_of = Date.new(2026, 7, 20)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Money.new(44.84, "USD"), summary.minimum
+    assert card.minimum_payment_shortfall?(as_of: as_of)
+
+    card.update!(minimum_payment_floor: 5000)
+    # The floor caps at the balance, so the minimum is the whole bill.
+    assert_not card.minimum_payment_shortfall?(as_of: as_of)
+  end
+
   private
     def statement_card(close_day:, due_day:, minimum_payment: 100, currency: "USD")
       card = CreditCard.create!(
@@ -2019,6 +2389,19 @@ class CreditCardTest < ActiveSupport::TestCase
       )
 
       card.reload
+    end
+
+    def plaid_card_account(plaid_id)
+      plaid_items(:one).plaid_accounts.create!(
+        name: "Plaid Card", plaid_id: plaid_id, plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
+      )
+    end
+
+    # A minimum as Plaid's sync records it, with the last_statement_issue_date
+    # that dates the statement it belongs to.
+    def report_plaid_minimum(card, minimum, issued_on: Date.current)
+      card.enrich_attribute(:minimum_payment, minimum, source: "plaid", ignore_locks: true,
+                            metadata: { "last_statement_issue_date" => issued_on&.to_s })
     end
 
     # 18% so the worked figures read as the usual card examples.

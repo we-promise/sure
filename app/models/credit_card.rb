@@ -10,8 +10,15 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :daily_rate, :earlier_bill_remaining
-  )
+    :estimated_interest, :residual_interest, :daily_rate, :minimum, :earlier_bill_remaining
+  ) do
+    # A payment since the close has cleared part, not all, of the statement.
+    def partly_paid?
+      return false if balance.nil? || remaining.nil?
+
+      remaining.positive? && remaining < balance
+    end
+  end
   ScheduledPayment = Data.define(:payment, :due_date)
 
   # The days in the year each interest basis divides the APR by to get the
@@ -30,6 +37,18 @@ class CreditCard < ApplicationRecord
   # close day and still be that cycle's close. Banks that move the close
   # with weekends and holidays land within a few days of it.
   STATEMENT_CLOSE_TOLERANCE_DAYS = 4
+
+  validates :minimum_payment_percent,
+            numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 },
+            allow_nil: true
+  # minimum_payment is decimal(10, 2), like credit_limit. Checked only when it
+  # changes, so a stored row that predates the rule still takes other edits.
+  validates :minimum_payment, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING },
+            allow_nil: true, if: :minimum_payment_changed?
+  # Checked only when the floor changes, so a stored row that predates the
+  # rule still takes other edits and provider syncs.
+  validates :minimum_payment_floor, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING },
+            allow_nil: true, if: :minimum_payment_floor_changed?
 
   validates :due_days_after_close,
             numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 60 },
@@ -85,6 +104,54 @@ class CreditCard < ApplicationRecord
 
   def minimum_payment_money
     minimum_payment ? Money.new(minimum_payment, account.currency) : nil
+  end
+
+  # A percentage rule that can ask for a payment; a 0% rule with no floor never does.
+  def percentage_minimum?
+    minimum_payment_percent.present? && (minimum_payment_percent.positive? || minimum_payment_floor.to_d.positive?)
+  end
+
+  # The minimum due on a statement of `balance`. With a percentage set it is
+  # that share of the balance, truncated to the cent as banks print it, raised
+  # to the floor but never above the balance; a 0% minimum with no floor is no
+  # minimum. When Plaid reported the stored minimum for the statement closed by
+  # `as_of`, the bank's figure takes the percentage's place, under the same
+  # cap; it stands on its own when the balance is unknown. Without a percentage
+  # it is the stored minimum. Otherwise nil when the balance is unknown or
+  # nothing is owed.
+  def minimum_payment_for(balance, as_of: Date.current)
+    bank_minimum = minimum_payment_percent.present? && provider_reported_minimum?(as_of: as_of)
+    return (bank_minimum && minimum_payment.positive? ? minimum_payment_money : nil) if balance.nil?
+    return nil unless balance.positive?
+    return minimum_payment_money if minimum_payment_percent.nil?
+
+    minimum = if bank_minimum
+      minimum_payment
+    else
+      share = (balance.amount * minimum_payment_percent / 100).truncate(balance.currency.default_precision || 2)
+      [ share, minimum_payment_floor || 0 ].max
+    end
+    return nil unless minimum.positive?
+
+    Money.new([ minimum, balance.amount ].min, balance.currency)
+  end
+
+  # Whether the stored minimum is the bank's for the statement closed by
+  # `as_of`: the figure Plaid last wrote, on a card still linked to Plaid, for
+  # a statement Plaid dates from the later of that cycle's fixed close and its
+  # actual close up to the next fixed close, each less the close tolerance. A
+  # negative minimum, one typed by hand, or one from an earlier or a later
+  # statement, is not. Worked out once per date per load.
+  def provider_reported_minimum?(as_of: Date.current)
+    @provider_reported_minimum ||= {}
+    return @provider_reported_minimum[as_of] if @provider_reported_minimum.key?(as_of)
+
+    @provider_reported_minimum[as_of] = plaid_minimum_current?(as_of)
+  end
+
+  def reload(*)
+    @provider_reported_minimum = nil
+    super
   end
 
   def annual_fee_money
@@ -274,6 +341,7 @@ class CreditCard < ApplicationRecord
       estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
       residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
       daily_rate: daily_rate,
+      minimum: minimum_payment_for(balance, as_of: as_of),
       earlier_bill_remaining: earlier_bill&.dig(:remaining)
     )
   ensure
@@ -281,15 +349,40 @@ class CreditCard < ApplicationRecord
   end
 
   # Takes the closed balance when the caller already has it, so the Overview
-  # does not build the statement cycle a second time.
-  def minimum_payment_shortfall?(as_of: Date.current, balance: last_statement_balance_money(as_of: as_of))
-    minimum = minimum_payment_money
-    return false if minimum.nil? || balance.nil?
+  # does not build the statement cycle a second time. A statement whose
+  # `remaining` is zero is paid, so paying only its minimum no longer applies.
+  def minimum_payment_shortfall?(as_of: Date.current, balance: last_statement_balance_money(as_of: as_of), remaining: nil)
+    return false if remaining&.zero?
+
+    minimum = minimum_payment_for(balance, as_of: as_of)
+    return false if balance.nil? || minimum.nil?
 
     balance > minimum
   end
 
   private
+    # The sync records Plaid's last_statement_issue_date with the minimum it
+    # wrote, dating the statement that minimum belongs to. A later sync with no
+    # minimum leaves that date alone.
+    def plaid_minimum_current?(as_of)
+      enrichment = data_enrichments.find_by(attribute_name: "minimum_payment", source: "plaid")
+      reported = enrichment&.value
+      return false if minimum_payment.nil? || minimum_payment.negative? || reported.nil? || BigDecimal(reported.to_s) != minimum_payment
+      return false unless account.plaid_account || account.provider_account_for("PlaidAccount")
+
+      issued_on = enrichment.metadata&.dig("last_statement_issue_date")
+      return false if issued_on.blank?
+
+      issued = Date.parse(issued_on.to_s)
+      last_close = last_statement_close_date(as_of: as_of)
+      return true if last_close.nil?
+
+      issued >= [ cycle_fixed_close(last_close), last_close ].max - STATEMENT_CLOSE_TOLERANCE_DAYS &&
+        issued < close_after(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS
+    rescue Date::Error
+      false
+    end
+
     # The figures for the statement cycle. Charges and payments come from the
     # entries in the open cycle. What was owed at the close, and what is owed
     # now, come from the account's balance records: the same records the account

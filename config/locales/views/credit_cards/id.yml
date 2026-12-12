@@ -54,6 +54,9 @@ id:
       overview:
         above_minimum: "Tagihan ini berjumlah %{balance}, di atas minimum %{minimum}.
           Membayar hanya jumlah minimum akan menyisakan saldo pada kartu dengan bunga APR ini."
+        unpaid_after_due_date: "%{remaining} dari tagihan ini masih belum dibayar dan dikenakan bunga dengan APR ini."
+        earlier_unpaid_after_due_date: "%{remaining} dari tagihan sebelumnya yang jatuh tempo %{date} masih belum dibayar dan dikenakan bunga dengan APR ini."
+        unpaid_after_payment: "%{remaining} dari tagihan ini masih belum dibayar. Jika tidak dibayar penuh paling lambat pada tanggal jatuh tempo, jumlah ini dikenakan bunga dengan APR ini."
         annual_percentage_rate: Tingkat Persentase Tahunan
         apr: APR
         balance_carried_label: Sisa saldo terutang

@@ -43,6 +43,9 @@ es:
     tabs:
       overview:
         above_minimum: Este extracto asciende a %{balance}, por encima del mínimo de %{minimum}. Si pagas solo el mínimo, el saldo queda en la tarjeta a esta TAE.
+        unpaid_after_due_date: "%{remaining} de este extracto sigue pendiente y genera intereses a esta TAE."
+        earlier_unpaid_after_due_date: "%{remaining} del extracto anterior, con vencimiento el %{date}, sigue pendiente y genera intereses a esta TAE."
+        unpaid_after_payment: "%{remaining} de este extracto sigue pendiente. Si no se paga por completo a más tardar en la fecha de vencimiento, genera intereses a esta TAE."
         annual_percentage_rate: Tasa anual equivalente
         apr: TAE
         balance_carried_label: Saldo aplazado

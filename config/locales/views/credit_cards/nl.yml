@@ -43,6 +43,9 @@ nl:
     tabs:
       overview:
         above_minimum: "Dit afschrift bedroeg %{balance}, boven het minimum van %{minimum}. Als u alleen het minimum betaalt, blijft het saldo op de kaart staan tegen dit rentepercentage."
+        unpaid_after_due_date: "%{remaining} van dit afschrift is nog onbetaald en wordt belast met rente tegen dit rentepercentage."
+        earlier_unpaid_after_due_date: "%{remaining} van het vorige afschrift, verschuldigd op %{date}, is nog onbetaald en wordt belast met rente tegen dit rentepercentage."
+        unpaid_after_payment: "%{remaining} van dit afschrift is nog onbetaald. Als dit niet uiterlijk op de vervaldatum volledig is betaald, wordt er rente over berekend tegen dit rentepercentage."
         annual_percentage_rate: "Jaarlijks rentepercentage"
         apr: "Rentepercentage"
         balance_carried_label: "Overgedragen saldo"

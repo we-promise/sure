@@ -55,6 +55,21 @@
               </span>
             <% end %>
           <% end %>
+          <%# A computed minimum is read against this statement, so it sits on it.
+              A fixed one only means something as the comparison further down.
+              One Plaid reported is the bank's figure, and says so; when it is
+              zero, no minimum is due, so none is shown. %>
+          <% if card.minimum_payment_percent && summary.minimum %>
+            <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
+              <span><%= card.provider_reported_minimum?(as_of: today) ? t(".bank_minimum_label") : t(".minimum_label") %></span>
+              <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.minimum) %></span>
+            </span>
+          <% elsif summary.balance.nil? && card.percentage_minimum? && !card.provider_reported_minimum?(as_of: today) %>
+            <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
+              <span><%= t(".minimum_label") %></span>
+              <span class="font-medium text-primary"><%= t(".unknown") %></span>
+            </span>
+          <% end %>
           <% if summary.status == :paid %>
             <span class="block text-success"><%= t(".status_paid") %></span>
           <% elsif summary.status == :partial %>
@@ -160,12 +175,22 @@
       that explains nothing. Set against the statement balance above it answers
       the question the cardholder actually has, which is whether paying the
       minimum clears the bill. %>
-  <% if card.minimum_payment_shortfall?(as_of: today, balance: summary.balance) %>
+  <% if card.minimum_payment_shortfall?(as_of: today, balance: summary.balance, remaining: summary.remaining) %>
     <div class="mt-2">
       <%= render DS::Alert.new(variant: :warning) do %>
-        <%= t(".above_minimum",
-              balance: format_money(summary.balance),
-              minimum: format_money(card.minimum_payment_money)) %>
+        <%# An earlier statement still open sets the due date, so once it is
+            overdue that bill, not this one, is what has gone unpaid. %>
+        <% if summary.partly_paid? && summary.status == :overdue && summary.earlier_bill_remaining %>
+          <%= t(".earlier_unpaid_after_due_date",
+                remaining: format_money(summary.earlier_bill_remaining),
+                date: l(summary.due_date, format: :long)) %>
+        <% elsif summary.partly_paid? %>
+          <%= t(summary.status == :overdue ? ".unpaid_after_due_date" : ".unpaid_after_payment", remaining: format_money(summary.remaining)) %>
+        <% else %>
+          <%= t(".above_minimum",
+                balance: format_money(summary.balance),
+                minimum: format_money(summary.minimum)) %>
+        <% end %>
       <% end %>
     </div>
   <% end %>

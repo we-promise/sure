@@ -6,6 +6,8 @@ class CreditCardsController < ApplicationController
     :available_credit,
     :credit_limit,
     :minimum_payment,
+    :minimum_payment_percent,
+    :minimum_payment_floor,
     :apr,
     :annual_fee,
     :expiration_date,

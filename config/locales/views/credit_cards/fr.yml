@@ -45,6 +45,9 @@ fr:
     tabs:
       overview:
         above_minimum: Ce relevé s'élevait à %{balance}, au-dessus du minimum de %{minimum}. Ne payer que le minimum laisse le solde sur la carte à ce TAEG.
+        unpaid_after_due_date: "%{remaining} de ce relevé reste impayé et porte intérêt à ce TAEG."
+        earlier_unpaid_after_due_date: "%{remaining} du relevé précédent, échu le %{date}, reste impayé et porte intérêt à ce TAEG."
+        unpaid_after_payment: "%{remaining} de ce relevé reste impayé. S'il n'est pas réglé intégralement au plus tard à la date d'échéance, il porte intérêt à ce TAEG."
         annual_percentage_rate: Taux annuel effectif global
         apr: TAEG
         balance_carried_label: Solde reporté

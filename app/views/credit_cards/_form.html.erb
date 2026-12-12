@@ -30,6 +30,23 @@
                                         step: 0.01 %>
       </div>
 
+      <div class="space-y-1">
+        <div class="flex items-center gap-2">
+          <%= credit_card_form.number_field :minimum_payment_percent,
+                                          label: t("credit_cards.form.minimum_payment_percent"),
+                                          placeholder: t("credit_cards.form.minimum_payment_percent_placeholder"),
+                                          min: 0,
+                                          max: 100,
+                                          step: 0.01 %>
+          <%= credit_card_form.number_field :minimum_payment_floor,
+                                          label: t("credit_cards.form.minimum_payment_floor"),
+                                          placeholder: t("credit_cards.form.minimum_payment_floor_placeholder"),
+                                          min: 0,
+                                          step: 0.01 %>
+        </div>
+        <p class="text-secondary text-xs"><%= t("credit_cards.form.minimum_payment_rule_description") %></p>
+      </div>
+
       <%= credit_card_form.select :day_count_convention,
                                   credit_card_day_count_convention_options,
                                   { label: t("credit_cards.form.day_count_convention"),

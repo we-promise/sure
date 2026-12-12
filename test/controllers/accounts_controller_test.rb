@@ -1689,6 +1689,265 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview quotes the percentage minimum in the statement card and the warning" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment: 100,
+                                minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /\$44\.84/
+      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.minimum_label")
+      assert_match "This statement came to $2,242.12, above the $44.84 minimum", response.body
+      assert_no_match "$100.00 minimum", response.body
+    end
+  end
+
+  test "credit card overview has no minimum warning once the statement is paid" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Card payment", date: Date.new(2026, 10, 12), amount: -2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_match I18n.t("credit_cards.tabs.overview.status_paid"), response.body
+      assert_select "[data-testid='statement-minimum']", text: /\$44\.84/
+      assert_no_match "above the $44.84 minimum", response.body
+    end
+  end
+
+  test "credit card overview names the unpaid amount once part of the statement is paid" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Card payment", date: Date.new(2026, 10, 12), amount: -2000, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_match "$242.12 of this statement is still unpaid. Interest is charged on it at this APR if it is not paid in full by the due date.", response.body
+      assert_no_match "This statement came to", response.body
+    end
+  end
+
+  test "credit card overview says the unpaid amount is accruing once its due date has passed" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Card payment", date: Date.new(2026, 10, 12), amount: -2000, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_match "$242.12 of this statement is still unpaid and is charged interest at this APR.", response.body
+      assert_no_match "if it is not paid in full by the due date", response.body
+    end
+  end
+
+  # A 45-day offset leaves September's bill (1,000, due 25 Oct) open after the
+  # 10 Oct close. Once it is past due, the warning names that bill and what is
+  # left of it, not the October statement.
+  test "credit card overview names the earlier statement when it is the overdue bill" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45, minimum_payment_percent: 2, minimum_payment_floor: 20)
+    account.entries.create!(name: "September charge", date: Date.new(2026, 9, 1), amount: 1000, currency: "USD", entryable: Transaction.new)
+    account.entries.create!(name: "October charge", date: Date.new(2026, 9, 20), amount: 500, currency: "USD", entryable: Transaction.new)
+    account.entries.create!(name: "Card payment", date: Date.new(2026, 10, 12), amount: -300, currency: "USD", entryable: Transaction.new)
+    materialize_balances(account)
+
+    travel_to Date.new(2026, 10, 30) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_match "$700.00 of the earlier statement due October 25, 2026 is still unpaid and is charged interest at this APR.", response.body
+      assert_no_match "of this statement is still unpaid", response.body
+    end
+
+    travel_to Date.new(2026, 10, 20) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_match "$1,200.00 of this statement is still unpaid. Interest is charged on it at this APR if it is not paid in full by the due date.", response.body
+      assert_no_match "of the earlier statement", response.body
+    end
+  end
+
+  test "credit card overview labels the minimum Plaid reported as the bank's" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+    plaid_account = plaid_items(:one).plaid_accounts.create!(
+      name: "Plaid Card", plaid_id: "acc_overview_card", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
+    )
+    AccountProvider.create!(account: account, provider: plaid_account)
+    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true,
+                                         metadata: { "last_statement_issue_date" => "2026-10-10" })
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /\$120\.00/
+      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
+    end
+  end
+
+  test "credit card overview has no minimum line for a fixed minimum" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment: 25)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 500, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", count: 0
+      assert_match "above the $25.00 minimum", response.body
+    end
+  end
+
+  test "credit card overview says the percentage minimum is unknown when the statement is" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /#{I18n.t("credit_cards.tabs.overview.unknown")}/
+    end
+  end
+
+  test "credit card overview has no unknown minimum for a 0% rule with no floor" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 0, minimum_payment_floor: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", count: 0
+    end
+  end
+
+  test "credit card overview shows the bank's minimum when the statement is unknown" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+    plaid_account = plaid_items(:one).plaid_accounts.create!(
+      name: "Plaid Card", plaid_id: "acc_overview_unknown", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
+    )
+    AccountProvider.create!(account: account, provider: plaid_account)
+    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true,
+                                         metadata: { "last_statement_issue_date" => "2026-10-10" })
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /\$120\.00/
+      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
+    end
+  end
+
+  test "credit card overview shows no unknown minimum when the bank reports none and the statement is unknown" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+    plaid_account = plaid_items(:one).plaid_accounts.create!(
+      name: "Plaid Card", plaid_id: "acc_overview_zero", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
+    )
+    AccountProvider.create!(account: account, provider: plaid_account)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='statement-minimum']", text: /#{I18n.t("credit_cards.tabs.overview.unknown")}/, count: 1
+
+      account.credit_card.enrich_attribute(:minimum_payment, 0, source: "plaid", ignore_locks: true,
+                                           metadata: { "last_statement_issue_date" => "2026-10-10" })
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", count: 0
+    end
+  end
+
   test "credit card overview hides the minimum warning when minimum payment is blank" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
