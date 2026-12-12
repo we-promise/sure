@@ -59,7 +59,7 @@ class RulesController < ApplicationController
 
     # The rule stayed off, so running it now would only repeat the slow query.
     if @rule.notification_baseline_timed_out?
-      redirect_back_or_to rules_path, alert: t("rules.notification_baseline_timed_out")
+      redirect_back_or_to rules_path, alert: notification_baseline_alert
       return
     end
 
@@ -83,7 +83,7 @@ class RulesController < ApplicationController
 
     if save_rule
       flash_message = if @rule.notification_baseline_timed_out?
-        { alert: t("rules.notification_baseline_timed_out") }
+        { alert: notification_baseline_alert }
       else
         { notice: t(".success") }
       end
@@ -146,6 +146,10 @@ class RulesController < ApplicationController
   end
 
   private
+    def notification_baseline_alert
+      t(@rule.notification_baseline_rejected? ? "rules.notification_baseline_rejected" : "rules.notification_baseline_timed_out")
+    end
+
     # A group typed into the form may be created by another request at the
     # same moment; the save then rolls back, and saving again finds it.
     def save_rule

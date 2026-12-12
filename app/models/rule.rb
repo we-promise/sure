@@ -120,6 +120,12 @@ class Rule < ApplicationRecord
     @notification_baseline_timed_out == true
   end
 
+  # Of those, true when Postgres rejected a pattern rather than timing out, so
+  # the message can say the pattern needs fixing rather than simplifying.
+  def notification_baseline_rejected?
+    notification_baseline_timed_out? && @notification_baseline_failure == "rejected"
+  end
+
   # Without a baseline the next run would email every past match, so the rule
   # is switched off. Rule::Action calls this from its commit callback, on the
   # rule the save went through (the controller's), so the response can say so.
@@ -144,6 +150,7 @@ class Rule < ApplicationRecord
     self.active = false
     clear_attribute_changes([ :active ])
     @notification_baseline_timed_out = true
+    @notification_baseline_failure = reason
     DebugLogEntry.capture(
       category: "rule_notification",
       level: "warn",

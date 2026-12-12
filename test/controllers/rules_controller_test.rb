@@ -878,6 +878,17 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_not rule.reload.active?
   end
 
+  test "apply leaves an email rule off and names the pattern when Postgres rejects it" do
+    rule = email_rule_for(@user.family)
+    Rule::SafeRegex.stubs(:with_timeout).raises(invalid_regex_error)
+
+    assert_no_enqueued_jobs(only: RuleJob) { post apply_rule_url(rule) }
+
+    assert_redirected_to rules_url
+    assert_equal I18n.t("rules.notification_baseline_rejected"), flash[:alert]
+    assert_not rule.reload.active?
+  end
+
   test "the active toggle leaves an email rule off and says why when its baseline times out" do
     rule = email_rule_for(@user.family)
     Rule::SafeRegex.stubs(:with_timeout).raises(Rule::SafeRegex::TimeoutError)

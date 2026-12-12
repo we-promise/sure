@@ -96,6 +96,8 @@ class Assistant::Function::ApplyRule < Assistant::Function
 
     # Activating an email rule records its current matches as delivered. If that
     # timed out the rule was left off, and running it now would email them all.
+    return regex_invalid_error(rule.reload, "The rule was not activated.") if rule.notification_baseline_rejected?
+
     if rule.notification_baseline_timed_out?
       return error(
         "baseline_timed_out",
