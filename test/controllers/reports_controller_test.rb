@@ -975,14 +975,13 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "index shows nothing used when this month has no budget" do
+  test "index shows no budget data when this month has no budget" do
     @family.budgets.destroy_all
 
     get reports_path(period_type: :monthly)
 
     assert_response :ok
-    assert_select "p", text: "0%"
-    assert_select "p", text: I18n.t("reports.summary.of_budget_used")
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
   end
 
   # Opening Reports must not change the data its cache version is drawn from:
