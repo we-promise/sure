@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup changes, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 6
+  REPORT_BODY_CACHE_VERSION = 7
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -566,8 +566,8 @@ class ReportsController < ApplicationController
     end
 
     def calculate_budget_performance
-      # A budget covers one month, so only a monthly report has one to compare with.
-      return nil unless @period_type == :monthly
+      # A budget covers one month, so only a single-month report has one to compare with.
+      return nil unless @period_type == :monthly && @end_date <= @start_date.end_of_month
 
       # Read only: bootstrapping the budget here would change the data
       # report_body_version is drawn from, leaving every new build stale.

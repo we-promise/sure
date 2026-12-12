@@ -1016,6 +1016,18 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: I18n.t("reports.summary.of_budget_used")
   end
 
+  test "a monthly report spanning several months shows no budget data" do
+    month = Date.current.prev_month.beginning_of_month
+    budget = Budget.find_or_bootstrap(@family, start_date: month)
+    budget.budget_categories.find_or_initialize_by(category: categories(:food_and_drink))
+          .update!(budgeted_spending: 500)
+
+    get reports_path(period_type: :monthly, start_date: month, end_date: Date.current.end_of_month)
+
+    assert_response :ok
+    assert_select "p", text: I18n.t("reports.summary.no_budget_data")
+  end
+
   test "a month without category budgets shows no budget data instead of 0%" do
     month = Date.current.prev_month.beginning_of_month
     Budget.find_or_bootstrap(@family, start_date: month).budget_categories.update_all(budgeted_spending: 0)
