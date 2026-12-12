@@ -171,6 +171,9 @@ class Assistant::Function::GetAccountsTest < ActiveSupport::TestCase
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment: 100,
                                 minimum_payment_percent: 2, minimum_payment_floor: 20)
+    # The fixture payment is dated 3 days ago, which lands before or after the
+    # 10th depending on today; keep it out of the closed statement.
+    entries(:transfer_in).update!(date: Date.current + 1)
     account.entries.create!(name: "Charge", date: Date.current - 40, amount: 2242.12, currency: "USD", entryable: Transaction.new)
     Balance::Materializer.new(account, strategy: :forward).materialize_balances
 
