@@ -217,7 +217,7 @@ module Api
         render json: { merged_count: merger.merged_count, merchant: merchant_json(target.reload) }
       rescue Merchant::RecurringSeriesConflictError => e
         render json: { error: "recurring_series_conflict", message: e.message }, status: :unprocessable_entity
-      rescue Merchant::Merger::SplitRuleConflictError => e
+      rescue Merchant::SplitRuleConflictError => e
         render json: { error: "split_rule_conflict", message: e.message }, status: :unprocessable_entity
       rescue StandardError => e
         Rails.logger.error("API Merchant Merge Error: #{e.message}")
@@ -295,32 +295,18 @@ module Api
           source_ids = params[:source_ids]
           return [ nil, nil ] unless target_id.is_a?(String) && source_ids.is_a?(Array) && source_ids.all?(String)
           # Rails drops nulls from JSON arrays, so check the body itself.
-          return [ nil, nil ] unless raw_json_param("source_ids", source_ids).all?(String)
+          raw = raw_json_param("source_ids", source_ids)
+          return [ nil, nil ] unless raw.is_a?(Array) && raw.all?(String)
 
           [ target_id, source_ids ]
         end
 
         # Converting, unlinking, deleting and merging rewrite the family's
-        # transactions for these merchants in every account that uses them, not
-        # just the ones the caller can see. A merchant change on a transaction
-        # needs the annotate tier, as in the transactions API. With series: true
-        # (deleting a family merchant, merging) the merchants' recurring series
-        # change too, which needs the write tier, as editing a bill does.
+        # records for these merchants in every account that uses them, not just
+        # the ones the caller can see (Family#merchant_records_changeable_by?).
         def require_access_to_merchant_records!(merchants, series: false)
           family = current_resource_owner.family
-          user = current_resource_owner
-          ids = merchants.map(&:id)
-
-          transaction_account_ids = Entry.where(entryable_type: "Transaction", entryable_id: family.transactions.where(merchant_id: ids).select(:id))
-            .distinct.pluck(:account_id)
-          blocked = transaction_account_ids - family.accounts.annotatable_by(user).where(id: transaction_account_ids).pluck(:id)
-
-          if series
-            series_account_ids = family.recurring_transactions.where(merchant_id: ids)
-              .pluck(:account_id, :destination_account_id).flatten.compact.uniq
-            blocked |= series_account_ids - family.accounts.writable_by(user).where(id: series_account_ids).pluck(:id)
-          end
-          return true if blocked.empty?
+          return true if family.merchant_records_changeable_by?(current_resource_owner, merchants.map(&:id), series: series)
 
           render_json({ error: "forbidden", message: "This merchant is used in accounts you can't change" }, status: :forbidden)
           false
@@ -338,7 +324,7 @@ module Api
         # The value as sent in a JSON body, before Rails' parameter munging (the
         # body already parsed once, for params); the parsed parameter otherwise.
         def raw_json_param(key, parsed)
-          return parsed unless request.media_type == "application/json"
+          return parsed unless request.media_type == "application/json" && request.raw_post.present?
 
           body = JSON.parse(request.raw_post)
           body.is_a?(Hash) && body.key?(key) ? body[key] : parsed

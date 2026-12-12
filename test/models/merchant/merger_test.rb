@@ -83,7 +83,7 @@ class Merchant::MergerTest < ActiveSupport::TestCase
     entry = create_transaction(merchant: @source)
 
     merger = Merchant::Merger.new(family: @family, target_merchant: provider_target, source_merchants: [ @source ])
-    assert_raises(Merchant::Merger::SplitRuleConflictError) { merger.merge! }
+    assert_raises(Merchant::SplitRuleConflictError) { merger.merge! }
 
     assert Merchant.exists?(@source.id)
     assert_equal @source.id, entry.reload.entryable.merchant_id
@@ -105,6 +105,19 @@ class Merchant::MergerTest < ActiveSupport::TestCase
       Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ]).merge!
     end
     assert Merchant.exists?(@source.id)
+  end
+
+  test "merge! skips a split rule deleted while the merge runs" do
+    rule = @family.rules.build(resource_type: "transaction")
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "bundle")
+    rule.actions.build(action_type: "split_transaction", value: {
+      splits: [ { name: "A", type: "percentage", share: "50", merchant_id: @source.id }, { name: "B", type: "percentage", share: "50" } ]
+    }.to_json)
+    rule.save!
+    Rule::Action.any_instance.stubs(:with_lock).raises(ActiveRecord::RecordNotFound)
+
+    assert Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ]).merge!
+    assert_not Merchant.exists?(@source.id)
   end
 
   test "merge! leaves split rules that don't mention a source untouched" do

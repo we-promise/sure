@@ -394,6 +394,23 @@ class Family < ApplicationRecord
     Merchant.where(id: merchant_ids)
   end
 
+  # Whether user may change what replacing or removing these merchants
+  # rewrites in this family: their transactions in every account (the annotate
+  # tier, as for a merchant change on one transaction) and, with series: true,
+  # their recurring series (the write tier, as for editing a bill). The
+  # merchants may also be used in accounts the user can't see.
+  def merchant_records_changeable_by?(user, merchant_ids, series: false)
+    ids = Array(merchant_ids)
+    account_ids = Entry.where(entryable_type: "Transaction", entryable_id: transactions.where(merchant_id: ids).select(:id))
+      .distinct.pluck(:account_id)
+    return false unless (account_ids - accounts.annotatable_by(user).where(id: account_ids).pluck(:id)).empty?
+    return true unless series
+
+    series_account_ids = recurring_transactions.where(merchant_id: ids)
+      .pluck(:account_id, :destination_account_id).flatten.compact.uniq
+    (series_account_ids - accounts.writable_by(user).where(id: series_account_ids).pluck(:id)).empty?
+  end
+
   # Merchants a rule can set on transactions: the family's own plus the
   # provider merchants already on transactions the user can see. Unlike
   # available_merchants_for, recently unlinked merchants are left out, since a

@@ -1,9 +1,5 @@
 class Merchant::Merger
   class UnauthorizedMerchantError < StandardError; end
-  # A rule splits transactions to a source, but rule splits can only name
-  # family merchants, so the split rows can't follow a provider merchant
-  # target. Nothing is changed.
-  class SplitRuleConflictError < StandardError; end
 
   attr_reader :family, :target_merchant, :source_merchants, :merged_count
 
@@ -41,8 +37,6 @@ class Merchant::Merger
   def merge!
     return false if source_merchants.empty?
 
-    ensure_split_rules_can_follow!
-
     Merchant.transaction(requires_new: true) do
       source_merchants.each do |source|
         scope = family.transactions.where(merchant_id: source.id)
@@ -70,6 +64,9 @@ class Merchant::Merger
     end
 
     true
+  rescue Merchant::SplitRuleConflictError
+    @merged_count = 0
+    raise
   rescue ActiveRecord::RecordNotUnique => e
     raise unless Merchant::RecurringSeriesConflictError.from?(e)
 
@@ -79,23 +76,4 @@ class Merchant::Merger
       "#{target_merchant.name} already has a recurring transaction (possibly ended or inactive) " \
       "with the same account, amount and currency as one being merged"
   end
-
-  private
-
-    # Rule splits resolve merchants through Entry::SplitReferences, which only
-    # accepts family merchants.
-    def ensure_split_rules_can_follow!
-      return if target_merchant.is_a?(FamilyMerchant)
-
-      source_ids = source_merchants.map { |merchant| merchant.id.to_s.downcase }
-      referenced = Rule::Action.where(rule_id: family.rules.select(:id), action_type: "split_transaction").any? do |action|
-        config = Rule::ActionExecutor::SplitTransaction.parse_config(action.value)
-        config && config["splits"].any? { |split| source_ids.include?(split["merchant_id"].to_s.downcase) }
-      end
-      return unless referenced
-
-      raise SplitRuleConflictError,
-        "A rule splits transactions to one of the merged merchants. Rule splits can only use your own " \
-        "merchants, so merge into one of those, or edit the rule first."
-    end
 end
