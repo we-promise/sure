@@ -206,6 +206,9 @@ class Holding::Materializer
           "price" => holding.price,
           "amount" => holding.amount,
           "price_at_parity" => holding.price_at_parity,
+          # Every branch below writes it, so a row the calculators can cost
+          # again loses the mark (Holding#avg_cost).
+          "cost_basis_unknown" => holding.cost_basis_unknown ? true : false,
           "security_id" => holding.security_id,
           "account_id" => account.id,
           "updated_at" => current_time
