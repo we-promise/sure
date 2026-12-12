@@ -74,6 +74,57 @@ class SnaptradeAccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "upsert_from_snaptrade! keeps the stored currency and brokerage name when the listing has neither" do
+    account = SnaptradeAccount.create!(
+      snaptrade_item: @item_a,
+      snaptrade_account_id: "cad_account",
+      name: "TFSA",
+      brokerage_name: "Wealthsimple",
+      currency: "CAD",
+      current_balance: 100
+    )
+
+    account.upsert_from_snaptrade!({ "id" => "cad_account", "name" => "TFSA", "balance" => {} })
+    account.reload
+
+    assert_equal "CAD", account.currency
+    assert_equal "Wealthsimple", account.brokerage_name
+  end
+
+  test "upsert_from_snaptrade! keeps the last total without a valuation and applies a reported zero" do
+    account = SnaptradeAccount.create!(
+      snaptrade_item: @item_a,
+      snaptrade_account_id: "mortgage_account",
+      name: "Mortgage",
+      currency: "USD",
+      current_balance: 250_000
+    )
+
+    account.upsert_from_snaptrade!({ "id" => "mortgage_account", "name" => "Mortgage", "balance" => {} })
+    assert_equal 250_000, account.reload.current_balance
+
+    account.upsert_from_snaptrade!({ "id" => "mortgage_account", "name" => "Mortgage", "balance" => { "total" => { "amount" => 0, "currency" => "USD" } } })
+    assert_equal 0, account.reload.current_balance
+  end
+
+  test "upsert_balances! takes the balance currency when the listing reported none" do
+    account = @item_a.snaptrade_accounts.new(snaptrade_account_id: "new_cad_deposit")
+    account.upsert_from_snaptrade!({ "id" => "new_cad_deposit", "name" => "Chequing", "balance" => {} })
+    assert_equal "USD", account.reload.currency
+
+    account.upsert_balances!([ { "currency" => { "code" => "CAD" }, "cash" => 1000 } ])
+    account.reload
+
+    assert_equal "CAD", account.currency
+    assert_equal 1000, account.cash_balance
+
+    listed = @item_a.snaptrade_accounts.new(snaptrade_account_id: "listed_usd")
+    listed.upsert_from_snaptrade!({ "id" => "listed_usd", "name" => "Brokerage", "balance" => { "total" => { "amount" => 10, "currency" => "USD" } } })
+    listed.upsert_balances!([ { "currency" => { "code" => "CAD" }, "cash" => 5 } ])
+
+    assert_equal "USD", listed.reload.currency, "a currency the listing reported is kept"
+  end
+
   test "suggested_account_type maps SnapTrade account categories" do
     account = SnaptradeAccount.new(snaptrade_item: @item_a, name: "Account", currency: "USD")
 
@@ -85,6 +136,9 @@ class SnaptradeAccountTest < ActiveSupport::TestCase
 
     account.raw_payload = { "account_category" => "LOC", "raw_type" => "CREDIT_CARD" }
     assert_equal "CreditCard", account.suggested_account_type
+
+    account.raw_payload = { "account_category" => "MORTGAGE", "raw_type" => "MORTGAGE" }
+    assert_equal "Loan", account.suggested_account_type
 
     account.raw_payload = { "account_category" => "INVESTMENT" }
     assert_equal "Investment", account.suggested_account_type

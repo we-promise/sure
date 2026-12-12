@@ -82,6 +82,16 @@ class Provider::Snaptrade
   # ignores offset can't loop forever.
   MAX_ACTIVITY_PAGES = 100
 
+  # GET /accounts/all `kind` values, as the GET /accounts `account_category`
+  # that SnaptradeAccount#suggested_account_type reads.
+  ACCOUNT_CATEGORY_BY_KIND = {
+    "investment" => "INVESTMENT",
+    "deposit" => "DEPOSIT",
+    "line_of_credit" => "LOC",
+    "annuity" => "ANNUITY",
+    "mortgage" => "MORTGAGE"
+  }.freeze
+
   class << self
     # Some OAuth flow is available. The device flow needs nothing but the public
     # client id, so this is what gates syncing and the provider panel; only the
@@ -382,9 +392,16 @@ class Provider::Snaptrade
 
   # --- Data methods. The SnapTrade user is implicit in the Bearer token. ---
 
-  # Returns Array<Hash> of brokerage accounts
+  # Returns Array<Hash> of brokerage accounts. SnapTrade answers GET /accounts
+  # with 410 Gone for customers who signed up after December 1, 2026; those
+  # customers are listed through GET /accounts/all instead. See
+  # https://docs.snaptrade.com/reference/Account%20Information/AccountInformation_listUserAccounts.
   def list_accounts
     get_json("/api/v1/accounts")
+  rescue ApiError => e
+    raise unless e.status_code == 410
+
+    list_all_accounts
   end
 
   # Returns Array<Hash> of balance entries
@@ -499,6 +516,67 @@ class Provider::Snaptrade
   end
 
   private
+
+    # Maps GET /accounts/all onto the GET /accounts shape that
+    # SnaptradeAccount#upsert_from_snaptrade! reads. That endpoint has no
+    # institution name, so it is taken from the account's connection.
+    def list_all_accounts
+      response = get_json("/api/v1/accounts/all")
+      results = response["results"] if response.is_a?(Hash)
+
+      unless results.is_a?(Array)
+        message = "SnapTrade accounts response has no results array " \
+          "(keys: #{response.is_a?(Hash) ? response.keys.inspect : response.class})"
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: :error,
+          message: message,
+          source: "Provider::Snaptrade",
+          provider_key: "snaptrade",
+          family: snaptrade_item.try(:family),
+          metadata: { snaptrade_item_id: snaptrade_item.try(:id) }
+        )
+        raise ApiError.new(message)
+      end
+
+      institution_names = institution_names_by_connection
+
+      # A non-Hash row passes through unchanged, so the importer records it as
+      # it would for GET /accounts.
+      results.map do |account|
+        next account unless account.is_a?(Hash)
+
+        account.merge(
+          "name" => account["display_name"],
+          "number" => account["masked_account_number"],
+          "brokerage_authorization" => account["connection_id"],
+          "institution_name" => institution_names[account["connection_id"].to_s],
+          "account_category" => ACCOUNT_CATEGORY_BY_KIND[account["kind"]],
+          "balance" => { "total" => account["net_value"] }.compact
+        )
+      end
+    end
+
+    # The names are only for display, so a failed lookup is logged and the
+    # accounts already fetched are still imported; their stored names stay.
+    def institution_names_by_connection
+      Array(list_connections).each_with_object({}) do |connection, names|
+        next unless connection.is_a?(Hash) && connection["brokerage"].is_a?(Hash)
+
+        names[connection["id"].to_s] = connection["brokerage"]["name"]
+      end
+    rescue ApiError => e
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: :warn,
+        message: "SnapTrade connections lookup failed; keeping stored institution names: #{e.message}",
+        source: "Provider::Snaptrade",
+        provider_key: "snaptrade",
+        family: snaptrade_item.try(:family),
+        metadata: { snaptrade_item_id: snaptrade_item.try(:id) }
+      )
+      {}
+    end
 
     def unsupported_instrument?(position)
       return false unless position.is_a?(Hash)
