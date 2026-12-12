@@ -292,6 +292,106 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
   end
 
   # ================================
+  #         Split Tests
+  # ================================
+
+  def stub_splits(body)
+    mock_response = mock
+    mock_response.stubs(:body).returns(body.to_json)
+    request = Struct.new(:params).new({})
+    mock_client = mock
+    mock_client.expects(:get).with(regexp_matches(%r{/splits$})).yields(request).returns(mock_response)
+    @provider.stubs(:client).returns(mock_client)
+    @provider.stubs(:throttle_request)
+    request
+  end
+
+  test "fetch_security_splits reads from_factor and to_factor as new shares per old" do
+    request = stub_splits(
+      "meta" => { "symbol" => "AAPL", "mic_code" => "XNGS" },
+      "splits" => [
+        { "date" => "2020-08-31", "description" => "4-for-1 split", "ratio" => 0.25, "from_factor" => 4, "to_factor" => 1 },
+        { "date" => "2019-05-02", "description" => "1-for-10 split", "ratio" => 10, "from_factor" => 1, "to_factor" => 10 },
+        { "date" => "2018-03-01", "description" => "3-for-2 split", "ratio" => 0.66667, "from_factor" => 1.5, "to_factor" => 1 }
+      ]
+    )
+
+    response = @provider.fetch_security_splits(
+      symbol: "AAPL", exchange_operating_mic: "XNGS", start_date: Date.new(2018, 1, 1), end_date: Date.new(2020, 12, 31)
+    )
+
+    assert response.success?, response.error&.message
+    assert @provider.supports_splits?
+    assert_equal [ Date.new(2018, 3, 1), Date.new(2019, 5, 2), Date.new(2020, 8, 31) ], response.data.map(&:ex_date)
+    assert_equal [ [ 3, 2 ], [ 1, 10 ], [ 4, 1 ] ], response.data.map { |split| [ split.numerator, split.denominator ] }
+    assert_equal({ "symbol" => "AAPL", "mic_code" => "XNGS", "start_date" => "2018-01-01", "end_date" => "2020-12-31" }, request.params)
+  end
+
+  test "fetch_security_splits skips rows that change nothing, fall outside the range or cannot be read" do
+    stub_splits(
+      "splits" => [
+        { "date" => "2020-08-31", "from_factor" => 1, "to_factor" => 1 },
+        { "date" => "2010-01-04", "from_factor" => 2, "to_factor" => 1 },
+        { "date" => "not a date", "from_factor" => 2, "to_factor" => 1 },
+        { "date" => "2020-09-01", "from_factor" => nil, "to_factor" => 1 },
+        { "date" => "2020-09-02", "from_factor" => 2, "to_factor" => 1 }
+      ]
+    )
+
+    response = @provider.fetch_security_splits(
+      symbol: "AAPL", start_date: Date.new(2020, 1, 1), end_date: Date.new(2020, 12, 31)
+    )
+
+    assert_equal [ Date.new(2020, 9, 2) ], response.data.map(&:ex_date)
+  end
+
+  test "fetch_security_splits logs a debug entry for rows it discards as unreadable" do
+    stub_splits(
+      "splits" => [
+        { "date" => "not a date", "from_factor" => 2, "to_factor" => 1 },
+        { "date" => "2020-09-01", "from_factor" => nil, "to_factor" => 1 },
+        { "date" => "2020-09-02", "from_factor" => 2, "to_factor" => 1 }
+      ]
+    )
+
+    response = nil
+    assert_difference "DebugLogEntry.count", 2 do
+      response = @provider.fetch_security_splits(
+        symbol: "AAPL", start_date: Date.new(2020, 1, 1), end_date: Date.new(2020, 12, 31)
+      )
+    end
+
+    assert_equal [ Date.new(2020, 9, 2) ], response.data.map(&:ex_date)
+    entries = DebugLogEntry.where(category: "security_split").order(:id).to_a
+    assert_equal 2, entries.size
+    assert_equal "warn", entries.first.level
+    assert_equal "twelve_data", entries.first.provider_key
+    assert_equal "Provider::TwelveData", entries.first.source
+    assert_match "unreadable ex-date", entries.first.message
+    assert_match "do not describe a split", entries.last.message
+    assert_equal "AAPL", entries.first.metadata["symbol"]
+    assert_equal "not a date", entries.first.metadata["date"]
+  end
+
+  test "fetch_security_splits is empty for a security with no splits" do
+    stub_splits("meta" => { "symbol" => "AAPL" }, "splits" => [])
+
+    response = @provider.fetch_security_splits(symbol: "AAPL", start_date: Date.new(2024, 1, 1), end_date: Date.new(2026, 12, 1))
+
+    assert response.success?
+    assert_empty response.data
+  end
+
+  test "fetch_security_splits fails on an API error" do
+    stub_splits("code" => 403, "message" => "/splits is available exclusively with grow or higher plans")
+
+    response = @provider.fetch_security_splits(symbol: "AAPL", start_date: Date.new(2024, 1, 1), end_date: Date.new(2026, 12, 1))
+
+    assert_not response.success?
+    assert_match "grow", response.error.message
+  end
+
+  # ================================
   #       Throttle Tests
   # ================================
 
