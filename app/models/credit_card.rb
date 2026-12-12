@@ -392,7 +392,9 @@ class CreditCard < ApplicationRecord
     # until that sync finishes the records can be current to the latest date
     # yet miss a backdated entry. A running sync counts however long it takes.
     # A pending one counts unless it was cancelled or is old enough for the
-    # stale sweep to take its job as lost.
+    # stale sweep to take its job as lost. Neither counts once a sync queued
+    # after it has completed: a restart can leave one marked as running, and
+    # the newer sync has rebuilt the records since.
     #
     # A manual account's balances are rebuilt forward from the window's start,
     # so only a sync starting on or before `last_day`, or with no window (a
@@ -404,6 +406,8 @@ class CreditCard < ApplicationRecord
       syncs = account.syncs.where(status: "syncing").or(
         account.syncs.where(status: "pending", cancel_requested_at: nil).where("syncs.created_at > ?", Sync::STALE_AFTER.ago)
       )
+      last_completed = account.syncs.completed.maximum(:created_at)
+      syncs = syncs.where("syncs.created_at > ?", last_completed) if last_completed
       return syncs.exists? if account.linked?
 
       syncs.where("syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
