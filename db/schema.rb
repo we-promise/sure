@@ -1783,12 +1783,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.text "content"
     t.datetime "created_at", null: false
     t.boolean "debug", default: false
+    t.uuid "prompt_message_id"
     t.string "provider_id"
     t.boolean "reasoning", default: false
     t.string "status", default: "complete", null: false
     t.string "type", null: false
     t.datetime "updated_at", null: false
     t.index ["chat_id"], name: "index_messages_on_chat_id"
+    t.index ["prompt_message_id"], name: "index_messages_on_prompt_message_id"
   end
 
   create_table "mobile_devices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2925,6 +2927,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.uuid "message_id", null: false
     t.string "provider_call_id"
     t.string "provider_id", null: false
+    t.string "provider_response_id"
     t.string "type", null: false
     t.datetime "updated_at", null: false
     t.index ["message_id"], name: "index_tool_calls_on_message_id"
@@ -3418,6 +3421,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "mercury_accounts", "mercury_items"
   add_foreign_key "mercury_items", "families"
   add_foreign_key "messages", "chats"
+  add_foreign_key "messages", "messages", column: "prompt_message_id", on_delete: :nullify
   add_foreign_key "mobile_devices", "users"
   add_foreign_key "monobank_accounts", "monobank_items"
   add_foreign_key "monobank_items", "families"
