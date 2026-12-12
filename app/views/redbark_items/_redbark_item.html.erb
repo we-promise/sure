@@ -85,11 +85,7 @@
         <% end %>
 
         <%# Sync summary (collapsible) - using shared ProviderSyncSummary component %>
-        <% stats = if defined?(@redbark_sync_stats_map) && @redbark_sync_stats_map
-             @redbark_sync_stats_map[redbark_item.id] || {}
-           else
-             redbark_item.syncs.ordered.first&.sync_stats || {}
-           end %>
+        <% stats = redbark_item.latest_sync_stats %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
           provider_item: redbark_item, show_account_details: whole_connection_visible,

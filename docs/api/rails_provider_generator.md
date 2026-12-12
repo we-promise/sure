@@ -490,10 +490,10 @@ No change to `app/controllers/settings/providers_controller.rb` or
   Sync button (`family_panel_items` and `PANEL_SYNCABLE_TYPES` are derived from it), and
   `provider_summary` lists a connected My Bank under Your connections.
 
-The generator also adds `include Family::MyBankConnectable` to `Family`, a sync stats map to
-`AccountsController#build_sync_stats_maps`, the `/accounts` section that renders the card
-(not with `--skip-view`), and `my_bank` to the `source` enums of `ProviderMerchant` and
-`DataEnrichment`.
+The generator also adds `include Family::MyBankConnectable` to `Family`, the `/accounts`
+section that renders the card (not with `--skip-view`), and `my_bank` to the `source` enums
+of `ProviderMerchant` and `DataEnrichment`. The card reads its sync stats from the
+connection (`latest_sync_stats`), so `AccountsController` is left alone.
 
 ### What the kit replaced
 

@@ -1,6 +1,5 @@
 <%# locals: (mercury_item:, visible_accounts:) %>
 <%= render ProviderItem::CardComponent.new(
       item: mercury_item,
-      visible_accounts: visible_accounts,
-      sync_stats_map: @mercury_sync_stats_map
+      visible_accounts: visible_accounts
     ) %>

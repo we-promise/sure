@@ -49,17 +49,16 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_not_includes html, "Brex Card"
   end
 
-  # The accounts page passes counts, institutions and sync stats precomputed per
-  # connection. Values that differ from the model's own show which one the card read.
+  # The accounts page passes counts and institutions precomputed per connection.
+  # Values that differ from the model's own show which one the card read.
   test "the card reads the accounts page's precomputed counts over the model's" do
-    stats = { "total_accounts" => 9, "linked_accounts" => 2, "unlinked_accounts" => 7 }
+    @item.syncs.create!(status: "completed", completed_at: 1.hour.ago, sync_stats: { "total_accounts" => 9, "linked_accounts" => 2, "unlinked_accounts" => 7 })
     model_unlinked = @item.unlinked_accounts_count
     assert_operator model_unlinked, :>, 0
 
     all_linked = render_card(user: :family_admin, visible: :all) do |visible|
       ProviderItem::CardComponent.new(
         item: @item, visible_accounts: visible,
-        sync_stats_map: { @item.id => stats },
         account_counts_map: { @item.id => { linked: 3, unlinked: 0, total: 3 } },
         institutions_count_map: { @item.id => 5 }
       )
@@ -71,7 +70,6 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     some_unlinked = render_card(user: :family_admin, visible: :all) do |visible|
       ProviderItem::CardComponent.new(
         item: @item, visible_accounts: visible,
-        sync_stats_map: { @item.id => stats },
         account_counts_map: { @item.id => { linked: 2, unlinked: 5, total: 7 } },
         institutions_count_map: { @item.id => 5 }
       )
@@ -191,8 +189,9 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     end
 
     def render_card_with_stats(options)
+      @item.syncs.create!(status: "completed", completed_at: 1.hour.ago, sync_stats: CONNECTION_STATS)
       render_card(options) do |visible|
-        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible, sync_stats_map: { @item.id => CONNECTION_STATS })
+        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible)
       end
     end
 
