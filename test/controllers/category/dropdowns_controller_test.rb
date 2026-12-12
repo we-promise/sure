@@ -42,6 +42,19 @@ class Category::DropdownsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-list-filter-target='recentSection']", false
   end
 
+  test "lists the selected category first in the full list, below the recent ones" do
+    selected = categories(:one)
+    recent = categories(:income)
+    recent.update!(last_used_at: 1.day.ago)
+
+    get category_dropdown_url(category_id: selected.id, transaction_id: @transaction.id)
+
+    assert_response :success
+    option_ids = css_select("[role='option']").map { |option| option["id"] }
+    assert_equal [ dom_id(recent, "recent_category_option"), dom_id(selected, "category_option") ], option_ids.first(2)
+    assert_select "##{dom_id(selected, 'category_option')}", count: 1
+  end
+
   test "omits the recent section entirely when nothing has been used yet" do
     get category_dropdown_url(transaction_id: @transaction.id)
 
