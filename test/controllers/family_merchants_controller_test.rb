@@ -58,6 +58,88 @@ class FamilyMerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_equal shared, transaction.reload.merchant
   end
 
+  test "merge reports a recurring series conflict and changes nothing" do
+    source_series = recurring_transactions(:inactive_subscription)
+    @user.family.recurring_transactions.create!(
+      account: source_series.account, merchant: merchants(:netflix), amount: source_series.amount, currency: source_series.currency,
+      expected_day_of_month: 20, next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current,
+      status: "active", occurrence_count: 1
+    )
+
+    post perform_merge_family_merchants_path, params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] }
+
+    assert_redirected_to merge_family_merchants_path
+    assert_equal I18n.t("family_merchants.perform_merge.recurring_series_conflict"), flash[:alert]
+    assert Merchant.exists?(merchants(:amazon).id)
+    assert_equal merchants(:amazon).id, transactions(:one).reload.merchant_id
+    assert_equal merchants(:amazon).id, source_series.reload.merchant_id
+  end
+
+  test "merge into a provider merchant reports a split rule conflict" do
+    provider_target = ProviderMerchant.create!(name: "Synced Target", source: "plaid")
+    transactions(:one).update!(merchant: provider_target)
+    rule = @user.family.rules.build(resource_type: "transaction")
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "bundle")
+    rule.actions.build(action_type: "split_transaction", value: {
+      splits: [
+        { name: "A", type: "percentage", share: "50", merchant_id: merchants(:amazon).id },
+        { name: "B", type: "percentage", share: "50" }
+      ]
+    }.to_json)
+    rule.save!
+
+    post perform_merge_family_merchants_path, params: { target_id: provider_target.id, source_ids: [ merchants(:amazon).id ] }
+
+    assert_redirected_to merge_family_merchants_path
+    assert_equal I18n.t("family_merchants.perform_merge.split_rule_conflict"), flash[:alert]
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
+  test "converting a provider merchant reports a bill conflict and changes nothing" do
+    provider_merchant = ProviderMerchant.create!(name: "Acme Synced", source: "plaid")
+    transactions(:one).update!(merchant: provider_merchant)
+    series = @user.family.recurring_transactions.create!(
+      account: accounts(:depository), merchant: provider_merchant, amount: 42, currency: "USD", expected_day_of_month: 3,
+      next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current, status: "active", occurrence_count: 2
+    )
+    @user.family.recurring_transactions.create!(
+      account: accounts(:depository), merchant: merchants(:netflix), amount: 42, currency: "USD", expected_day_of_month: 3,
+      next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current, status: "active", occurrence_count: 2
+    )
+
+    patch family_merchant_path(provider_merchant), params: { provider_merchant: { name: "Netflix" } }
+
+    assert_redirected_to family_merchants_path
+    assert_equal I18n.t("family_merchants.update.recurring_series_conflict"), flash[:alert]
+    assert_equal provider_merchant.id, transactions(:one).reload.merchant_id
+    assert_equal provider_merchant.id, series.reload.merchant_id
+  end
+
+  test "merge needs write access to the accounts of the sources' bills" do
+    sign_in users(:family_member) # amazon's bill is on the card, read-only for this member
+
+    post perform_merge_family_merchants_path, params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] }
+
+    assert_redirected_to merge_family_merchants_path
+    assert_equal I18n.t("family_merchants.perform_merge.account_access_denied"), flash[:alert]
+    assert Merchant.exists?(merchants(:amazon).id)
+    assert_equal merchants(:amazon).id, recurring_transactions(:inactive_subscription).reload.merchant_id
+  end
+
+  test "converting a provider merchant needs access to every account it's used in" do
+    provider_merchant = ProviderMerchant.create!(name: "Card Shop", source: "plaid")
+    transactions(:one).update!(merchant: provider_merchant)
+    Entry.create!(account: accounts(:credit_card), name: "Card Shop", date: Date.current, currency: "USD", amount: 5,
+                  entryable: Transaction.new(merchant: provider_merchant))
+    sign_in users(:family_member) # the card is read-only for this member
+
+    patch family_merchant_path(provider_merchant), params: { provider_merchant: { name: "Card Shop (ours)" } }
+
+    assert_redirected_to family_merchants_path
+    assert_equal I18n.t("family_merchants.update.account_access_denied"), flash[:alert]
+    assert_equal provider_merchant.id, transactions(:one).reload.merchant_id
+  end
+
   test "new" do
     get new_family_merchant_path
     assert_response :success
