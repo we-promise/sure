@@ -735,7 +735,8 @@ admins and for the admin of the only family on a self-hosted install.
 `source` (`:ui`, `:config_file` or `:legacy_env`), which the loader stores. Each process caches it
 and checks a version stamp in `Rails.cache` (`ai/config/version`) at the start of every job, which
 costs one cache read. The stamp is bumped by an `after_commit` on `AiEndpoint`, `AiModel`,
-`AiRoute` and `AiEndpointCredential`, by a write to any of the four AI `Setting` fields, and by
+and `AiRoute` (not `AiEndpointCredential`: family keys are read per call, outside the snapshot;
+7c), by a write to any of the four AI `Setting` fields, and by
 the config loader after it loads. The web reads `source` to decide whether the instance-wide
 pages are read-only; it never looks for the file or the ENV itself.
 
@@ -3077,7 +3078,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      sample with no answer says how much of its batch was answered, the eval runs the installed
      route's prompt or `EVAL_PROMPT`, `evals:ci_regression` takes `EVAL_BASELINE`, and
      `ai-live.yml` says when it skipped its evals.
-   - **7b. Instance AI pages.** The instance pages (endpoints with presets, models, routes with
+   - **7b. Instance AI pages** (delivery plan:
+     [`pr-7b-instance-ai-pages.md`](pr-7b-instance-ai-pages.md)). The instance pages (endpoints with presets, models, routes with
      each entry's overrides: JSON mode, prompt, reasoning effort) replace the hostings AI
      sections, and become read-only with "Set by the AI config file" under `AI_CONFIG`. The
      endpoint form requires a model once a base URL is set, and keeps the local-server help
@@ -3104,6 +3106,10 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      is what `evals:run` measures, and `EVAL_PROMPT` measures a candidate before it's picked.
      *What a user gets:* a self-hoster sets up AI on its own pages, with presets, instead of ENV
      and the hostings form.
+     The family controls on the hostings page move too (call by @josh-sanders, 2026-12-12): the
+     assistant type to `/settings/ai/features`, which 7d grows into the AI features page, and the
+     confidence threshold and shadow rate to `/settings/ai/categorization`, so the hostings page
+     loses its AI section.
      *Still on old code:* nothing at instance level; the family side is 7c's and 7d's.
      *Done when:* an admin sets up a cloud endpoint from a preset and a local Ollama endpoint,
      and routes each feature to an ordered list of models; a model without a capability a
@@ -3114,7 +3120,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      the model fields meanwhile: one setting in two places. If 7b, once built, is above the line
      budget, it's split only where a hostings section drops out whole (call by @josh-sanders,
      2026-12-08).
-   - **7c. A family's own keys and models.** `ai_endpoint_credentials`, `ai_family_models` and
+   - **7c. A family's own keys and models** (delivery plan:
+     [`pr-7c-family-keys.md`](pr-7c-family-keys.md)). `ai_endpoint_credentials`, `ai_family_models` and
      `families.ai_instance_models` (section 4.2), and the family keys page (`/settings/ai/keys`,
      family admins): each cloud endpoint that isn't an agent has a "use our own key" field,
      masked like every key, an optional monthly cost cap and a picker for the family's models.
@@ -3123,12 +3130,13 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      route if `ai_instance_models`) and gains its `keyed` line (section 5.3) with
      `:cost_cap_reached`. A call with no key is sent anyway, and down marks, per key, skip a paid
      endpoint that refuses it (section 5.4).
-     Switching `embed` between the instance's key and the family's own follows section 5.5's
-     rule. Adds `llm_usages.family_key` and the family key test. Needs 7b.
-     Decided when 7c is built, not before: what a reload does to an endpoint that families hold
-     keys for. Today the loader deletes an endpoint the config no longer lists, so renaming one in
-     `AI_CONFIG` would delete every family's key and model on it. The choice is between deleting them, as
-     section 4.4 says, and keeping the endpoint retired with its keys and telling the families.
+     Family keys and models don't serve `embed` until 7e, which builds section 5.5's confirm and
+     the dimension check (call by @josh-sanders, 2026-12-12). Adds `llm_usages.family_key` and the
+     family key test. Needs 7b.
+     An endpoint deleted by a reload, or on 7b's page, deletes every family key and model on it,
+     as section 4.4 says; the loader logs and records how many families lost them, and 7b's delete
+     dialog names that count first. Retiring endpoints was rejected (call by @josh-sanders,
+     2026-12-12).
      *What a user gets:* a household uses its own provider account, billed to it, with a spending
      cap, without asking the super admin; this replaces #4776's family provider settings.
      *Still on old code:* nothing; families can't yet block endpoints or members (PR 9).
@@ -3157,6 +3165,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      the chunks table, where 2e fails with `InvalidOutput` (calls by @josh-sanders during
      development of PR #4440). Changing a family's `embed` route leaves the old store's copies in
      place until a family admin confirms re-indexing or deleting them (section 5.5).
+     With that confirm in place, 7e lets a family's own keys and models serve `embed`, which 7c
+     leaves on the instance's route (call by @josh-sanders, 2026-12-12).
      File retention moved here from PR 8 (call by @josh-sanders, 2026-12-08): it's the family's
      Documents row, and the re-indexing above is what keeping a file is for.
 
@@ -3199,8 +3209,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      family names, prompts, transaction data or local hostnames. Health and evals agree on what
      "down" means: both read the `Ai::Error` classes in `Ai::DownMarks::FAILOVER`, which the
      eval outage check already uses.
-   - **8b. Usage and the move to `/settings/ai`.** The usage pages, the categorization page, and
-     the prompts (behind "Advanced") moved under `/settings/ai`, with redirects from the old
+   - **8b. Usage and the move to `/settings/ai`.** The usage pages and the prompts (behind
+     "Advanced") moved under `/settings/ai` (7b already moved the categorization page), with redirects from the old
      paths. Needs 7b.
      *What a user gets:* everything AI is under one settings section, and an admin sees what each
      feature used and cost.

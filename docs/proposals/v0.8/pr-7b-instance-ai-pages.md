@@ -1,0 +1,253 @@
+# PR 7b: Instance AI pages (delivery plan)
+
+**Companion to:** [`ai-plumbing-redesign.md`](ai-plumbing-redesign.md) §4.1–4.6, §6, §15 and §19
+item 7b, [`pr-7a-config-tables.md`](pr-7a-config-tables.md) and
+[`rubyllm-spike-report.md`](rubyllm-spike-report.md) (decisions register).
+**Status** (2026-12-12): planned, not started. Branch `feat/ai-instance-pages`, worktree
+`~/src/sure-ai-7b`, test database `sure_test_ai_7b`. It is stacked on #6356
+(`fix/eval-6330-follow-up`, the 7a eval follow-up), which is the top of stack #6292. 7c
+([`pr-7c-family-keys.md`](pr-7c-family-keys.md)) goes on top of it. Code references are to
+RubyLLM 2.2.3.
+
+## Outcome
+
+A self-hoster sets up AI on its own pages, with presets, instead of ENV and the hostings form.
+
+After 7a, the hostings page still edits the old `Setting` fields, and `Ai::ConfigReloadJob` loads
+them into the tables. 7b's pages write the tables directly. Under `AI_CONFIG` or the deprecated ENV
+the pages are read-only, and the hostings AI sections are gone.
+
+## Done when (§19 7b)
+
+- [ ] A super admin sets up a cloud endpoint from a preset (key pasted, models and default routes
+      filled in) and a local Ollama endpoint (`http://host.docker.internal:11434/v1`,
+      `location: local`). Each feature is routed to an ordered list of models.
+- [ ] A model without a capability the feature needs can't be picked: the form doesn't offer it,
+      and `AiRoute` refuses it.
+- [ ] A feature with no usable model says so on the routes page ("No model", or "No model can
+      read PDFs").
+- [ ] A key is never shown back (`"********"`), and a blank or masked submit keeps the stored key.
+- [ ] Under `AI_CONFIG` the pages are read-only and say "Set by the AI config file". Under the
+      deprecated ENV they say "Set by the old AI environment variables (deprecated)" and name
+      `ai:export_config`. Writes are refused (403) in both cases.
+- [ ] The pages read only `Ai::Config`, never the web's ENV or `Setting`. This closes the three
+      #6294 review gaps: discovering external assistant models, the categorization notice and
+      threshold, and the request timeout.
+- [ ] The family AI controls leave the hostings page too (user call below).
+      `/settings/ai/features` holds the assistant type and `/settings/ai/categorization` the
+      threshold and shadow rate.
+- [ ] Boot under the `ui` source no longer rebuilds the tables from `Setting`, and
+      `Ai::ConfigReloadJob` is deleted.
+- [ ] The hosting guides have changed (list below). Screenshots of every page are in the PR.
+
+## Design
+
+```mermaid
+flowchart LR
+  subgraph web["web process"]
+    P["/settings/ai/endpoints, models, routes, options"] -->|"Ai::ConfigEdit: source ui? lock, save, digest"| T
+    F["/settings/ai/features, categorization"] -->|"family columns"| FAM[("families")]
+  end
+  T[("ai_endpoints / ai_models / ai_routes + 4 Setting values")] --> C["Ai::Config.current"]
+  C -->|"read-only views, status per feature"| P
+  W["AI worker boot"] -->|"AI_CONFIG: load file"| T
+  W -->|"old AI ENV: LegacyEnvConfig"| T
+  W -->|"neither: adopt rows as ui, load nothing"| T
+```
+
+```mermaid
+sequenceDiagram
+  participant A as super admin
+  participant E as EndpointsController
+  participant Edit as Ai::ConfigEdit
+  participant DB as ai_* tables
+  participant R as Redis stamp
+  A->>E: POST /settings/ai/endpoints (preset openai, key)
+  E->>Edit: create(AiEndpoint.from_preset)
+  Edit->>Edit: refuse unless Ai::Config.current.source == :ui
+  Edit->>DB: advisory lock, save endpoint, models, default routes for features with none
+  Edit->>DB: Setting.ai_config_digest from the tables
+  Edit->>R: Ai::Config.expire (new stamp)
+  E-->>A: redirect to endpoint, notice
+```
+
+### Pages and routes
+
+```ruby
+namespace :settings do
+  namespace :ai do
+    # family admins
+    resource  :features,       only: %i[show update]   # 7b: the assistant type only; 7d makes it the AI features page
+    resource  :categorization, only: %i[show update]   # threshold and shadow rate (the shadow rate moves to Setting in 7e)
+
+    # instance-wide: User#manages_instance_settings?; read-only unless the source is ui
+    resources :endpoints do                              # new = pick a preset
+      resources :models, except: %i[index show]
+      get :agent_models, on: :member                     # an agent endpoint's /models, using its stored key
+    end
+    resources :routes, only: %i[index update], param: :feature
+    resource  :options, only: :update                    # the four Setting values, shown on the routes page
+  end
+end
+```
+
+| Page | Shows | Replaces |
+|---|---|---|
+| Endpoints (index) | Each endpoint, with its preset, location, URL host, model count and "key set" | `_llm_provider_selector`, `_openai_settings`, `_anthropic_settings`, `_jev_settings`, the external assistant's credential fields in `_assistant_settings` |
+| New endpoint | A preset picker (`Ai::Preset.all`, plus "Custom"), then the endpoint form filled from it | The provider selector |
+| Endpoint form | Name, URL, key (masked), location, timeout, JSON mode. Behind "Advanced" (`DS::Disclosure`): `responses_api`, `vector_store`, `streaming`, `exact_base_url`, `max_retries`, `parallel_requests`, `probe_check`, `extra_headers`, and for an agent `agent_settings` with "Load models". Keeps #4408's local-server help | `OPENAI_*`, `ANTHROPIC_*`, `JEV_*`, `EXTERNAL_ASSISTANT_*` fields |
+| Model form | Name, capabilities (checkboxes), context window, output tokens, batch size, embedding dimensions, OCR prompt, the four prices | `LLM_CONTEXT_WINDOW`, `LLM_MAX_RESPONSE_TOKENS`, `LLM_MAX_ITEMS_PER_CALL` fields |
+| Routes (index) | Each feature with its needs, its ordered entries and their status. Entries can be added (capable models only), removed or moved up and down. Each entry's overrides (JSON mode, prompt, reasoning effort, context window) sit behind "Advanced". The page ends with Options: vector store backend, tool rounds, response timeout, local chat first | `llm_provider`, `categorization_provider`, `_ai_local_chat_first_settings`, `ai_response_timeout` |
+| AI features (family) | The assistant type. "External" is offered only when the `chat` route lists an agent endpoint (§6's control table) | The assistant type select in `_assistant_settings` |
+| Categorization (family; preview-gated as today) | The confidence threshold, shown only when a `calibrated_confidence` model is in the `categorize` route (§6); the shadow rate; the shadow results | `_categorization_provider_selector`'s family forms and `_categorization_shadow_results` |
+
+`chat_retention_days`, brand fetch and the non-AI sections stay on the hostings page. They aren't
+AI configuration, so `AI_CONFIG` mustn't lock them.
+
+### Code
+
+| Piece | File |
+|---|---|
+| Base controller: `require_admin!`, the `instance_wide` macro (managers only; writes need source `ui`) | `app/controllers/settings/ai/base_controller.rb` |
+| Instance controllers | `app/controllers/settings/ai/{endpoints,models,routes,options}_controller.rb` |
+| Family controllers | `app/controllers/settings/ai/{features,categorizations}_controller.rb` |
+| The one write path: source check, loader lock, save, digest refresh, stamp | `app/models/ai/config_edit.rb` |
+| Endpoint from a preset (fields, models, default routes for features with none) | `AiEndpoint.from_preset`, using `Ai::Preset` |
+| A route entry's model must meet the feature's needs (`Ai::Routes.needs_for`, `requires:`) | `AiRoute#model_meets_feature_needs` |
+| Feature status for the page: no entries, or no capable entry | `Ai::Config#route_status(feature)` |
+| Boot: neither file nor old ENV → adopt the rows as `ui` | `Ai::ConfigFile.boot!`, `Ai::ConfigLoader.adopt!` |
+| Settings nav: an "AI" group | `app/views/settings/_settings_nav.html.erb` |
+| Views | `app/views/settings/ai/**` |
+| Locale | `config/locales/views/settings/ai/en.yml` (plus `de`, as the AI keys have it) |
+
+### Deleted
+
+- **Views:** the hostings AI partials `_openai_settings`, `_anthropic_settings`, `_jev_settings`,
+  `_llm_provider_selector`, `_categorization_provider_selector` and `_assistant_settings`. Also
+  `_ai_local_chat_first_settings`, while `_categorization_shadow_results` moves. The
+  `provider-settings` Stimulus controller goes if nothing else uses it.
+- **`Settings::HostingsController`:** its AI code goes: `LLM_NUMERIC_MINIMUMS`, the
+  `openai_*`/`anthropic_*`/`jev_*`/`llm_*`/`external_assistant_*` params,
+  `update_categorization_*`, `update_assistant_type`, `load_external_assistant_models`,
+  `reload_ai_config`, and `disconnect_external_assistant` with its route. Deleting the agent
+  endpoint replaces that route.
+- **Config reload:** `Ai::ConfigReloadJob`, and `Ai::ConfigFile.load_settings!`'s `ui` branch.
+- **Old provider classes:** `Provider::Openai` and `Provider::Anthropic`, which are their
+  config-reading remainder (§19 PR 6 left them for PR 7). The resolvers the deprecated path still
+  needs move into `Ai::LegacyEnvConfig`: `custom_endpoint?`, `extra_headers`, `request_timeout`,
+  `effective_model` and the model prefix lists. `Setting.validate_openai_config!` goes, and its
+  rule becomes an `AiEndpoint` validation.
+- **`AI_HEALTH_PROBE_TIMEOUT` field:** the `ai_health_probe_timeout` field leaves the form. Probes
+  already use the endpoint's timeout (§4.5).
+
+The old `Setting` AI fields stay: the deprecated ENV path still reads them, and the release that
+deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
+
+## User calls
+
+- **The family AI controls move in 7b** (@josh-sanders, 2026-12-12; asked whether they should
+  stay on hostings until 7d/7e/8b). Assistant type goes to `/settings/ai/features`, which 7d
+  grows into the AI features page rather than adding a page that is thrown away later. The
+  threshold and shadow rate go to `/settings/ai/categorization`. The hostings page loses its AI
+  section entirely. 8b no longer moves the categorization page: it moves only prompts and usage.
+- **Already in the redesign, carried over:**
+  - It is all or nothing (§4.1).
+  - The deprecated ENV makes the pages read-only (§4.5 step 3). An install with keys in ENV and
+    tuning saved on the hostings page can no longer edit that tuning in the UI. It exports and
+    picks one source, as the banner says.
+  - Endpoints and routes ship in one part (§19).
+
+## Technical calls
+
+- **Every page write goes through `Ai::ConfigEdit`.**
+  - It refuses unless `Ai::Config.current.source == :ui`, a check in the model layer as well as
+    the controller's 403.
+  - It runs under `Ai::ConfigLoader.with_lock`, so a worker booting with `AI_CONFIG` can't
+    interleave with it.
+  - It then writes `Setting.ai_config_digest` from the tables (`Structure.from_config(from_tables)`),
+    so `ai:export_config` and 8a's digest check see what the pages saved.
+- **The web writes the tables. That is not loading configuration.** §4.1's rule is that the web
+  never reads `AI_CONFIG` or the old ENV. A form saving rows is the `ui` source, as §15's
+  `@endpoint.save` shows.
+- **Boot under `ui` loads nothing.**
+  - Without the file and the old ENV, an AI worker leaves the rows alone. If the stored source
+    was `config_file` or `legacy_env`, `ConfigLoader.adopt!` switches it to `ui` and keeps the
+    rows. So "remove the variables and manage AI in the UI" (§4.5) keeps what they configured.
+  - Tuning variables the worker still has (`OPENAI_MODEL`, say) are named as ignored in the boot
+    warning (§4.5). The tables already hold what 7a loaded with them, so nothing changes at the
+    upgrade itself.
+- **Routes save one feature's whole list.**
+  - `RoutesController#update` replaces the feature's entries in one transaction from the
+    submitted order. That gives positions with no gaps and no drag-and-drop JavaScript: up and
+    down are buttons that resubmit the list.
+- **Agent model discovery stays a web request to the agent's `/models`**, as today. It uses the
+  stored endpoint's URL and key through `Ai::Transport::Http`, never the web's ENV (gap 1). It
+  lists models; it never calls one. Other endpoints have no discovery (register: "no model
+  discovery", #3694).
+- **Presets fill default routes only for features with no route**, so adding a second endpoint
+  never reorders what the admin built.
+
+## Hosting guides (from §19 7b)
+
+- **`docs/hosting/ai.md`:**
+  - Covers a server on the Docker host (#4649) as an `ollama` endpoint at
+    `http://host.docker.internal:11434/v1`, `location: local`, serving `embed` as well as chat,
+    with `host.docker.internal` in `NO_PROXY` behind the proxy.
+  - Says to keep `.env.ai_config_secrets` when it is used as an `env_file:`, and to delete it
+    only once the values are in a secret store.
+  - Its routing paragraph loses the global ENV override and `ASSISTANT_TYPE`.
+- **`docs/hosting/docker.md`:** how to add an agent endpoint and a `chat` route before choosing
+  External.
+- **`docs/llm-guides/ai-pipeline.md`:** "Adding a configuration field" adds the field to the
+  endpoint or model form.
+
+## Tests
+
+- **Controllers:**
+  - Non-managers are redirected and family admins reach only the family pages.
+  - Each write gets 403 under `config_file` and under `legacy_env`.
+  - Keys are masked, and a masked submit keeps the key.
+  - The preset create fills models and default routes.
+  - A route update reorders the entries.
+- **Models:**
+  - `AiRoute` refuses an incapable model, including `extract_pdf`'s `requires: :generation`.
+  - `Ai::ConfigEdit` refuses under a non-`ui` source and refreshes the digest.
+  - `from_preset` leaves existing routes alone.
+- **Boot:** `adopt!` keeps the rows and switches the source; `ui` boot writes nothing.
+- **Guard:** a test that no view under `settings/ai` reads `ENV` or `Setting.openai_*` etc.
+  (gaps 1–3).
+- **System test:** the Done-when walk-through (OpenAI preset plus local Ollama, two entries routed
+  and reordered, the read-only banner under the file source).
+
+## Size (guide: ~1,000–3,000 new production lines)
+
+| Part | Estimate |
+|---|---|
+| Controllers and `Ai::ConfigEdit`, `from_preset`, `route_status`, `adopt!` | ~550 |
+| Views (endpoints, models, routes, options, features, categorization) and nav | ~1,000 |
+| Locale (en; de copied) | ~250 |
+| **New production lines** | **~1,800** |
+| Deleted (hostings AI partials ~640, controller ~300, `Provider::Openai`/`Anthropic` ~200, reload job) | ~−1,200 |
+
+If it ends up above the budget, it is split only where a hostings section drops out whole
+(§19): the family pages first.
+
+## Compliance with the spike register and RubyLLM
+
+| Register entry or RubyLLM note | 7b |
+|---|---|
+| Configuration in the database (§19 PR 7) | Pages write the tables; no ENV, no `Setting` reads in views |
+| One ordered model list per feature | The routes page edits that list; the router is unchanged |
+| New providers only as presets; no model discovery (#3694) | The preset picker; discovery only for agents, as today |
+| A preset's JSON-schema dialect | Kept from 7a; the form shows the preset, which can't be changed |
+| `reasoning_effort` only on `thinking` models (#3605) | The field shows only for those models; `AiRoute` validates it |
+| RubyLLM `config.price` (2.2.3), and #1929 on `main` changing its shape | Price fields write `ai_models`, and 7a's `apply_prices` passes them on. On the upgrade past 2.2.3, `apply_prices` must use `text_tokens: { standard: { input_per_million: … } }` |
+| crmne/ruby_llm#1720 `request_headers` (on `main`, unreleased) | No change in 7b; #6278 removes the embed subclass when it ships |
+
+## Known limits and follow-ups
+
+- **No "test this endpoint" button.** Probes and their results on these pages are 8a's (health),
+  and 7c adds the queued probe for a family key.
+- **Old routes:** the hostings AI fields have no redirects. The page stays, and its AI section
+  points to `/settings/ai/endpoints`.
+- **Prompts and usage** stay at `/settings/ai_prompts` and `/settings/llm_usage` until 8b.
