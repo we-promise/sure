@@ -340,12 +340,21 @@ class Balance::ChartSeriesBuilder
               ELSE 0
             END * #{balance_rate_sql} * :sign_multiplier::integer
           ), 0) AS end_holdings_balance,
-          -- Previous balances
-          COALESCE(SUM(last_bal.start_balance * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer), 0) AS start_balance,
-          COALESCE(SUM(last_bal.start_cash_balance * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer), 0) AS start_cash_balance,
+          -- Previous balances: the level at the start of the date. A row dated
+          -- on the date gives its start columns. A row carried forward from an
+          -- earlier day is a level already reached, so its end columns are the
+          -- opening level; its start columns describe that earlier day.
+          COALESCE(SUM(
+            CASE WHEN last_bal.date = d.date THEN last_bal.start_balance ELSE last_bal.end_balance END
+              * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer
+          ), 0) AS start_balance,
+          COALESCE(SUM(
+            CASE WHEN last_bal.date = d.date THEN last_bal.start_cash_balance ELSE last_bal.end_cash_balance END
+              * last_bal.flows_factor * #{balance_rate_sql} * :sign_multiplier::integer
+          ), 0) AS start_cash_balance,
           COALESCE(SUM(
             CASE WHEN last_bal.flows_factor = 1
-              THEN last_bal.start_non_cash_balance
+              THEN CASE WHEN last_bal.date = d.date THEN last_bal.start_non_cash_balance ELSE last_bal.end_non_cash_balance END
               ELSE 0
             END * #{balance_rate_sql} * :sign_multiplier::integer
           ), 0) AS start_holdings_balance
@@ -353,7 +362,8 @@ class Balance::ChartSeriesBuilder
         LEFT JOIN selected_accounts accounts
           ON accounts.active_until_date IS NULL OR d.date <= accounts.active_until_date
         LEFT JOIN LATERAL (
-          SELECT b.end_balance,
+          SELECT b.date,
+                 b.end_balance,
                  b.end_cash_balance,
                  b.end_non_cash_balance,
                  b.start_balance,
