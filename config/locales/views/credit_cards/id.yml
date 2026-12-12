@@ -55,8 +55,11 @@ id:
         balance_carried_label: Sisa saldo terutang
         charges: Beban biaya
         estimated_interest_label: Estimasi bunga
+        interest_if_not_paid_by: "%{amount} jika tidak dibayar penuh paling lambat %{date}"
+        interest_not_paid_by: "%{amount}, tidak dibayar penuh paling lambat %{date}"
+        interest_if_not_paid: "%{amount} jika tagihan tidak dibayar penuh"
+        interest_residual: "%{amount}, bunga sisa dari tagihan sebelumnya yang tidak dibayar penuh"
         monthly_rate_label: Suku bunga bulanan
-        per_month: "%{amount}/bulan"
         credit_toward_next: Kredit menuju tagihan berikutnya
         edit_card_details: Edit detail kartu
         scheduled_payment: "Pembayaran terjadwal %{amount} pada %{date}"

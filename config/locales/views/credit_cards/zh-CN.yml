@@ -45,8 +45,11 @@ zh-CN:
         balance_updates: "余额更新"
         charges: "消费记账"
         estimated_interest_label: "预估利息"
+        interest_if_not_paid_by: "若未在 %{date}（含）前全额还款：%{amount}"
+        interest_not_paid_by: "未在 %{date}（含）前全额还款：%{amount}"
+        interest_if_not_paid: "若账单未全额还款：%{amount}"
+        interest_residual: "此前账单未全额还款产生的剩余利息：%{amount}"
         monthly_rate_label: "月利率"
-        per_month: "%{amount}/月"
         closes_on_days:
           zero: "账单结账日 %{date}（今天）"
           one: "账单结账日 %{date}（1 天后）"
