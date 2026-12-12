@@ -55,6 +55,28 @@ class Balance::ChartSeriesBuilderTest < ActiveSupport::TestCase
       "only the day of the balance row compares against its start balance"
   end
 
+  test "a liability balance carried forward from an earlier day shows no change on later points" do
+    account = accounts(:credit_card)
+    account.balances.destroy_all
+    create_balance_with_flows(account: account, date: 2.days.ago.to_date, start_balance: 200, end_balance: 300)
+
+    builder = Balance::ChartSeriesBuilder.new(
+      account_ids: [ account.id ],
+      currency: "USD",
+      period: Period.custom(start_date: 2.days.ago.to_date, end_date: Date.current),
+      interval: "1 day",
+      favorable_direction: "down"
+    )
+
+    balance = builder.balance_series.values
+    assert_equal [ 300, 300, 300 ], balance.map { |v| v.value.amount }
+    assert_equal [ 200, 300, 300 ], balance.map { |v| v.trend.previous.amount }
+
+    cash = builder.cash_balance_series.values
+    assert_equal [ 300, 300, 300 ], cash.map { |v| v.value.amount }
+    assert_equal [ 200, 300, 300 ], cash.map { |v| v.trend.previous.amount }
+  end
+
   test "cash and holdings carried forward from an earlier day show no change on later points" do
     account = accounts(:investment)
     account.balances.destroy_all
