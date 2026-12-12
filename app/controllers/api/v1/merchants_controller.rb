@@ -45,17 +45,19 @@ module Api
       end
 
       def logo
-        merchant = accessible_merchant
-        unless merchant&.logo&.attached? && FamilyMerchant::LOGO_CONTENT_TYPES.include?(merchant.logo.blob.content_type)
-          return head :not_found
-        end
+        attachment = accessible_merchant&.logo_attachment
+        blob = attachment&.blob
+        return head :not_found unless blob && FamilyMerchant::LOGO_CONTENT_TYPES.include?(blob.content_type)
+        return head :not_found if params.key?(:v) && params[:v] != blob.checksum
 
         # Serve bytes through the adapter: storage redirects require browser auth.
-        data = merchant.logo.variant(:small).processed.download
+        data = attachment.variant(:small).processed.download
         expires_in 1.minute, public: false
         response.headers["Vary"] = "Authorization, X-Api-Key"
         response.headers["X-Content-Type-Options"] = "nosniff"
         send_data data, type: "image/webp", disposition: "inline", filename: "merchant-logo.webp"
+      rescue ActiveStorage::FileNotFoundError, Vips::Error
+        head :not_found
       end
 
       def create

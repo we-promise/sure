@@ -352,14 +352,12 @@ class AuthService {
     try {
       final url = Uri.parse('${ApiConfig.baseUrl}/api/v1/accounts');
 
-      final response = await http.get(
-        url,
-        headers: {
-          ...ApiConfig.customProxyHeaderMap,
-          'X-Api-Key': apiKey,
-          'Accept': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 30));
+      final response = await http
+          .get(
+            url,
+            headers: ApiConfig.apiKeyHeaders(apiKey),
+          )
+          .timeout(const Duration(seconds: 30));
 
       LogService.instance.debug('AuthService',
           'API key login response status: ${response.statusCode}');

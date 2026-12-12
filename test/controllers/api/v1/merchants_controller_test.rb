@@ -100,8 +100,7 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "uploaded logo URL stays stable across refreshes and changes with content" do
-    key = ApiKey.create!(user: @user, name: "Logo API", scopes: [ "read" ], display_key: "logo_#{SecureRandom.hex(8)}")
-    headers = { "X-Api-Key" => key.display_key }
+    headers = api_headers(read_only_api_key)
     @merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
     get api_v1_merchant_url(@merchant), headers: headers
     original = response.parsed_body.fetch("logo_url")
@@ -111,9 +110,25 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
       get original, headers: headers
       assert_response :success
     end
-    @merchant.logo.blob.update!(checksum: Base64.strict_encode64("changed-content"))
+    @merchant.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "replacement.png", content_type: "image/png")
     get api_v1_merchant_url(@merchant), headers: headers
-    assert_not_equal original, response.parsed_body.fetch("logo_url")
+    replacement = response.parsed_body.fetch("logo_url")
+    assert_not_equal original, replacement
+
+    get original, headers: headers
+    assert_response :not_found
+    get replacement, headers: headers
+    assert_response :success
+    assert_equal @merchant.logo.variant(:small).processed.download, response.body
+  end
+
+  test "logo returns not found when an uploaded PNG cannot be decoded" do
+    truncated_png = StringIO.new(File.binread(file_fixture("profile_image.png"), 8))
+    @merchant.logo.attach(io: truncated_png, filename: "truncated.png", content_type: "image/png")
+    assert_equal "image/png", @merchant.logo.blob.content_type
+
+    get logo_api_v1_merchant_url(@merchant), headers: api_headers(read_only_api_key)
+    assert_response :not_found
   end
 
   test "logo requires read scope and retains normal API rate limiting" do
