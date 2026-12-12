@@ -106,6 +106,27 @@ class RedbarkItem::ImporterTest < ActiveSupport::TestCase
                "an account the retry could not serve was written anyway"
   end
 
+  test "balances store the available balance beside the current one, and nil when it is absent" do
+    with_available = redbark_accounts(:savings_account)
+    item = with_available.redbark_item
+    without_available = item.redbark_accounts.create!(redbark_account_id: "rb_acc_card_2", name: "Card", currency: "AUD")
+    without_available.update!(available_balance: BigDecimal("99"))
+
+    provider = mock
+    provider.stubs(:list_connections).returns([])
+    provider.expects(:get_balances).returns([
+      { accountId: with_available.redbark_account_id, currentBalance: "-533.10", availableBalance: "5466.90", currency: "AUD" },
+      { accountId: without_available.redbark_account_id, currentBalance: "-10.00", currency: "AUD" }
+    ])
+
+    importer = RedbarkItem::Importer.new(item, redbark_provider: provider)
+    importer.send(:import_balances, [ with_available.reload, without_available.reload ])
+
+    assert_equal BigDecimal("-533.10"), with_available.reload.current_balance
+    assert_equal BigDecimal("5466.90"), with_available.available_balance
+    assert_nil without_available.reload.available_balance, "a reading without it must not keep an old figure"
+  end
+
   # Only loans and credit cards: every other account type would cost a request
   # per sync for a field nothing reads.
   test "account details are not fetched when no linked account is a loan or credit card" do

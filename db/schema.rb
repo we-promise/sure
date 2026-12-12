@@ -2321,6 +2321,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "account_details_fetched_at"
     t.string "account_status"
     t.string "account_type"
+    t.decimal "available_balance", precision: 19, scale: 4
     t.string "connection_id"
     t.datetime "created_at", null: false
     t.string "currency", null: false
