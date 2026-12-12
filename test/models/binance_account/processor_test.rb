@@ -677,6 +677,145 @@ class BinanceAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal "2024-01-01T00:00:00Z", @ba.reload.raw_transactions_payload.dig("spot_scanned_from", "BTCUSDT")
   end
 
+  test "skips futures history when the futures snapshot is unavailable" do
+    @family.update!(currency: "USD")
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ], "futures" => nil })
+
+    provider = mock
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    provider.stubs(:get_all_p2p_trades).returns([])
+    provider.stubs(:get_spot_trades).returns([])
+    provider.expects(:get_futures_trades).never
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert_equal [ "BTC" ], @ba.reload.raw_transactions_payload["futures_pending"].keys
+  end
+
+  test "keeps the earliest start of futures history skipped across syncs" do
+    @family.update!(currency: "USD")
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ], "futures" => nil })
+    provider = stub(get_all_p2p_trades: [], get_spot_trades: [])
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+
+    first_start = nil
+    travel_to Time.utc(2026, 11, 1, 12) do
+      BinanceAccount::Processor.new(@ba).process
+      first_start = 7.days.ago.to_i * 1000
+    end
+    travel_to Time.utc(2026, 11, 2, 12) { BinanceAccount::Processor.new(@ba).process }
+
+    assert_equal({ "BTC" => first_start }, @ba.reload.raw_transactions_payload["futures_pending"])
+  end
+
+  test "records the futures window start from before the sync's requests" do
+    travel_to Time.utc(2026, 11, 1, 12) do
+      @family.update!(currency: "USD")
+      @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ], "futures" => nil })
+      skipped_start = 7.days.ago.to_i * 1000
+      provider = stub(get_all_p2p_trades: [])
+      provider.stubs(:get_spot_trades).with { travel(1.minute) || true }.returns([])
+      @item.stubs(:binance_provider).returns(provider)
+      @ba.stubs(:binance_item).returns(@item)
+
+      BinanceAccount::Processor.new(@ba).process
+
+      assert_equal({ "BTC" => skipped_start }, @ba.reload.raw_transactions_payload["futures_pending"])
+    end
+  end
+
+  test "keeps newly skipped futures history when processing the sync fails" do
+    travel_to Time.utc(2026, 11, 1, 12) do
+      @family.update!(currency: "USD")
+      @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ], "futures" => nil })
+      skipped_start = 7.days.ago.to_i * 1000
+      provider = stub(get_spot_trades: [], get_all_p2p_trades: [ { "orderNumber" => "1", "createTime" => Time.current.to_i * 1000 } ])
+      @item.stubs(:binance_provider).returns(provider)
+      @ba.stubs(:binance_item).returns(@item)
+      BinanceAccount::Processor.any_instance.stubs(:process_p2p_trades).raises(StandardError, "boom")
+
+      assert_raises(StandardError) { BinanceAccount::Processor.new(@ba).process }
+
+      assert_equal({ "BTC" => skipped_start }, @ba.reload.raw_transactions_payload["futures_pending"])
+    end
+  end
+
+  test "keeps pending futures history when processing its retry fails" do
+    @family.update!(currency: "USD")
+    @ba.update!(
+      raw_payload: { "assets" => [], "futures" => { "assets" => [] } },
+      raw_transactions_payload: { "futures_pending" => { "BTC" => 1_000 } }
+    )
+    provider = stub(get_spot_trades: [], get_futures_trades: [],
+                    get_all_p2p_trades: [ { "orderNumber" => "1", "createTime" => Time.current.to_i * 1000 } ])
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    BinanceAccount::Processor.any_instance.stubs(:process_p2p_trades).raises(StandardError, "boom")
+
+    assert_raises(StandardError) { BinanceAccount::Processor.new(@ba).process }
+
+    assert_equal({ "BTC" => 1_000 }, @ba.reload.raw_transactions_payload["futures_pending"])
+  end
+
+  test "fetches futures history when the futures snapshot has data" do
+    @family.update!(currency: "USD")
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ], "futures" => { "assets" => [] } })
+
+    provider = mock
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    provider.stubs(:get_all_p2p_trades).returns([])
+    provider.stubs(:get_spot_trades).returns([])
+    provider.expects(:get_futures_trades).at_least_once.returns([])
+
+    BinanceAccount::Processor.new(@ba).process
+  end
+
+  test "does not probe spot pairs of a symbol only pending futures history" do
+    @family.update!(currency: "USD")
+    @ba.update!(
+      raw_payload: { "assets" => [], "futures" => nil },
+      raw_transactions_payload: { "futures_pending" => { "SOL" => 1_000 } }
+    )
+    provider = mock
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+    provider.stubs(:get_all_p2p_trades).returns([])
+    provider.expects(:get_spot_trades).never
+    provider.expects(:get_futures_trades).never
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert_equal({ "SOL" => 1_000 }, @ba.reload.raw_transactions_payload["futures_pending"])
+  end
+
+  test "retries skipped futures history from where it was skipped" do
+    travel_to Time.utc(2026, 11, 2, 12) do
+      @family.update!(currency: "USD")
+      deferred_start = (Time.current - 8.days).to_i * 1000
+      @ba.update!(
+        raw_payload: { "assets" => [], "futures" => { "assets" => [] } },
+        raw_transactions_payload: { "futures_pending" => { "BTC" => deferred_start } }
+      )
+
+      provider = mock
+      @item.stubs(:binance_provider).returns(provider)
+      @ba.stubs(:binance_item).returns(@item)
+      provider.stubs(:get_all_p2p_trades).returns([])
+      provider.stubs(:get_spot_trades).returns([])
+      provider.stubs(:get_futures_trades).returns([])
+      provider.expects(:get_futures_trades)
+        .with { |pair, start_time:, **| pair == "BTCUSDT" && start_time == deferred_start }
+        .once.returns([])
+
+      BinanceAccount::Processor.new(@ba).process
+
+      assert_equal({}, @ba.reload.raw_transactions_payload["futures_pending"])
+    end
+  end
+
   test "repairs a cached trade with a legacy quoted security" do
     stub_securities_providers("binance_public")
     @family.update!(currency: "USD")
