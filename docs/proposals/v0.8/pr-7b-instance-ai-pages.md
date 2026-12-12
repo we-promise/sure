@@ -43,6 +43,8 @@ the pages are read-only, and the hostings AI sections are gone.
       the endpoint's paid models stop: a model counts as free only when its price is explicitly
       $0, and a model with no price stops. A feature left with nothing resolves
       `:cost_cap_reached`, and its notice names the limit and the reset day.
+- [ ] Changing an endpoint's base URL stops earlier reasoning and signatures reaching the new
+      gateway, and chats written before the change still load (closes #6389).
 - [ ] The hosting guides have changed (list below). Screenshots of every page are in the PR.
 
 ## Design
@@ -124,6 +126,7 @@ AI configuration, so `AI_CONFIG` mustn't lock them.
 | Endpoint from a preset (fields, models, default routes for features with none) | `AiEndpoint.from_preset`, using `Ai::Preset` |
 | A route entry's model must meet the feature's needs (`Ai::Routes.needs_for`, `requires:`) | `AiRoute#model_meets_feature_needs` |
 | Feature status for the page: no entries, or no capable entry | `Ai::Config#route_status(feature)` |
+| Chat identity includes the base URL (#6389): `chat_provider` = `sure_<name>_<8-character digest of the normalised base URL>` | `Ai::Config::Endpoint#chat_provider`, `docs/llm-guides/ai-pipeline.md` |
 | Endpoint limit: `monthly_cost_cap` on `AiEndpoint`, `Ai::Config::Endpoint` and `AI_CONFIG` | migration, `Ai::Config::Structure`, `Ai::ConfigFile` |
 | This month's spend per endpoint, and whether a limit is reached | `app/models/ai/spend.rb` (7c adds the family totals) |
 | Router `priced` line: drop paid entries on an endpoint over its limit; `:cost_cap_reached` with `detail` | `app/models/ai/router.rb`, `Ai::Availability`, `Ai::Route#paid?` |
@@ -227,6 +230,26 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
     - `AiRoute` and the config structure refuse a second `embed` entry. An `AI_CONFIG` with two
       fails to load, and the error names the rule.
     - With no entry, document search is off (`:not_configured`).
+- **An endpoint's chat identity includes its base URL** (closes #6389). Editing the URL is
+  routine once 7b makes endpoints editable.
+  - **Why.** Each endpoint chats as its own RubyLLM provider, so RubyLLM records which provider
+    wrote each message, and strips one provider's reasoning (`reasoning`, `reasoning_content`,
+    `reasoning_signature`) and thought signatures before another sees them. Today the slug is
+    `sure_<name>`, so a new URL under the same name receives the old gateway's reasoning.
+  - **The change.** `chat_provider` becomes `sure_<name>_<digest>`, where the digest is the first
+    8 hex characters of the SHA-256 of the normalised base URL: scheme, host, port and path, with
+    no trailing slash. An agent endpoint is covered too, because its `external_assistant_url` is
+    its base URL.
+  - **What follows from it.** `Ai::Config#apply_prices` keys prices by `chat_provider`, and
+    `Structure`'s twin check compares it, so both follow with no change. `CHAT_PROVIDERS` caches a
+    class per slug, so a new URL gets a new class.
+  - **Old chats.** A message's model row in `ruby_llm_models` keeps the old slug and still loads.
+    The first turn after the change sees a different provider, so RubyLLM drops the earlier
+    reasoning once, as when a chat moves to another model. The upgrade to 7b changes every slug,
+    so each existing chat loses its earlier reasoning once. Answers and tool results are kept.
+  - **The key isn't part of the identity.** A rotated key, or a family key in 7c, on the same
+    URL serves the same gateway. Old `ruby_llm_models` rows under earlier slugs are left in
+    place. They are small, and a message may point at them.
 - **Design decisions** (2026-12-12, from the sketch review):
   - Endpoints and Routes stay two pages, each linking to the other. One answers "where can AI
     run", the other "what does each feature use".
@@ -256,8 +279,10 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
   - Its routing paragraph loses the global ENV override and `ASSISTANT_TYPE`.
 - **`docs/hosting/docker.md`:** how to add an agent endpoint and a `chat` route before choosing
   External.
-- **`docs/llm-guides/ai-pipeline.md`:** "Adding a configuration field" adds the field to the
-  endpoint or model form.
+- **`docs/llm-guides/ai-pipeline.md`:**
+  - "Adding a configuration field" adds the field to the endpoint or model form.
+  - The chat paragraph says the slug carries the base URL's digest, and drops "keeps the earlier
+    reasoning (#6389)".
 
 ## Tests
 
@@ -272,6 +297,12 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
   - `AiRoute` refuses an incapable model, including `extract_pdf`'s `requires: :generation`.
   - `Ai::ConfigEdit` refuses under a non-`ui` source and refreshes the digest.
   - `from_preset` leaves existing routes alone.
+- **Chat identity (#6389):**
+  - A chat answered on one URL, then the endpoint's URL is edited: the next request carries none
+    of the first gateway's reasoning or signatures.
+  - A rename or key change that keeps the URL keeps the slug's digest.
+  - A chat written under the old `sure_<name>` slug loads and continues.
+  - Prices still resolve under the new slug.
 - **Spend and the router:**
   - An endpoint over its limit drops its paid entries and keeps its $0 ones.
   - A model with no price stops.
@@ -289,6 +320,7 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
 |---|---|
 | Controllers and `Ai::ConfigEdit`, `from_preset`, `route_status`, `adopt!` | ~550 |
 | Endpoint limit: column, config field, `Ai::Spend`, router line, `Availability` detail | ~150 |
+| Chat identity with the base URL's digest (#6389) | ~10 |
 | Views (endpoints, models, routes, options, features, categorization) and nav | ~1,050 |
 | Locale (en; de copied) | ~250 |
 | **New production lines** | **~2,000** |

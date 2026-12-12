@@ -3164,6 +3164,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      endpoints page shows each endpoint's spend against it. At the limit only paid models stop,
      and a model is free only when priced at $0 explicitly. This adds `Ai::Spend`, the router's
      `priced` line and `:cost_cap_reached` (call by @josh-sanders, 2026-12-12).
+     An endpoint's chat identity (`chat_provider`) gains a digest of its base URL, so an edited
+     URL never receives the old gateway's reasoning or signatures. This closes #6389.
      *Still on old code:* nothing at instance level; the family side is 7c's and 7d's.
      *Done when:* an admin sets up a cloud endpoint from a preset and a local Ollama endpoint,
      and routes each feature to an ordered list of models; a model without a capability a
