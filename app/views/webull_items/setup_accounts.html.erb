@@ -1,0 +1,11 @@
+<% content_for :title, t("webull_items.setup_accounts.title") %>
+
+<%= render ProviderItem::AccountSetupComponent.new(
+      item: @webull_item,
+      provider_accounts: @webull_accounts,
+      api_error: @api_error,
+      account_type_options: @account_type_options,
+      displayable_account_type_options: @displayable_account_type_options,
+      subtype_options: @subtype_options,
+      defaults: webull_account_setup_defaults(@webull_accounts)
+    ) %>

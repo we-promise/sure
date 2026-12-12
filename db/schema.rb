@@ -3250,6 +3250,55 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.check_constraint "sign_count >= 0", name: "chk_webauthn_credentials_sign_count_non_negative"
   end
 
+  create_table "webull_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "webull_item_id", null: false
+    t.string "name"
+    t.string "account_id"
+    t.string "account_number"
+    t.string "currency"
+    t.decimal "current_balance", precision: 19, scale: 4
+    t.string "account_status"
+    t.string "account_type"
+    t.string "provider"
+    t.jsonb "institution_metadata"
+    t.jsonb "raw_payload"
+    t.decimal "cash_balance", precision: 19, scale: 4, default: "0.0"
+    t.jsonb "raw_holdings_payload", default: []
+    t.jsonb "raw_activities_payload", default: []
+    t.datetime "last_holdings_sync"
+    t.datetime "last_activities_sync"
+    t.date "sync_start_date"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["webull_item_id", "account_id"], name: "index_webull_accounts_on_item_and_account_id", unique: true
+    t.index ["webull_item_id"], name: "index_webull_accounts_on_webull_item_id"
+  end
+
+  create_table "webull_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "name"
+    t.string "institution_id"
+    t.string "institution_name"
+    t.string "institution_domain"
+    t.string "institution_url"
+    t.string "institution_color"
+    t.string "status", default: "good"
+    t.boolean "scheduled_for_deletion", default: false
+    t.boolean "pending_account_setup", default: false
+    t.datetime "sync_start_date"
+    t.jsonb "raw_payload"
+    t.jsonb "raw_institution_payload"
+    t.string "app_key"
+    t.text "app_secret"
+    t.text "access_token"
+    t.string "access_token_status"
+    t.datetime "access_token_expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_webull_items_on_family_id"
+    t.index ["status"], name: "index_webull_items_on_status"
+  end
+
   create_table "weekly_cleanup_runs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.uuid "family_id", null: false
@@ -3515,6 +3564,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "web_push_subscriptions", "sessions", on_delete: :cascade
   add_foreign_key "web_push_subscriptions", "users"
   add_foreign_key "webauthn_credentials", "users"
+  add_foreign_key "webull_accounts", "webull_items"
+  add_foreign_key "webull_items", "families"
   add_foreign_key "weekly_cleanup_runs", "families", on_delete: :cascade
   add_foreign_key "weekly_cleanup_runs", "users", on_delete: :cascade
   add_foreign_key "wise_accounts", "wise_items", on_delete: :cascade

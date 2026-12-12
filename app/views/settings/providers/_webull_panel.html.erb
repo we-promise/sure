@@ -1,0 +1,14 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: local_assigns[:webull_items] || @webull_items || Current.family.webull_items.active.ordered,
+      new_item: Current.family.webull_items.build(name: t("webull_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("webull_items.provider_panel.instructions.step_1"),
+                 t("webull_items.provider_panel.instructions.step_2"),
+                 t("webull_items.provider_panel.instructions.step_3")
+               ] %>
+  <% end %>
+<% end %>

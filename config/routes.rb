@@ -19,6 +19,8 @@ Rails.application.routes.draw do
     end
   end
 
+  resources :webull_items, only: %i[create update destroy], concerns: :provider_items
+
   resources :web_push_subscriptions, only: [ :create, :show, :destroy ] do
     post :test_notification, on: :member
   end

@@ -1,0 +1,9 @@
+one:
+  webull_item: one
+  name: Webull Individual ••6789
+  account_id: "ACC123"
+  account_number: "5MV06789"
+  account_type: CASH
+  currency: USD
+  current_balance: 1500.00
+  cash_balance: 250.00

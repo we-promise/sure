@@ -828,5 +828,12 @@ class AccountsController < ApplicationController
         latest_sync = item.latest_sync_record
         @fio_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
       end
+
+      # Webull sync stats
+      @webull_sync_stats_map = {}
+      @webull_items.each do |item|
+        latest_sync = item.latest_sync_record
+        @webull_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
+      end
     end
 end
