@@ -52,22 +52,24 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
   end
 
   test "login-triggered sync does not request Plaid refresh by default" do
-    controller_class = Class.new do
-      def self.before_action(*) = nil
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      controller_class = Class.new do
+        def self.before_action(*) = nil
 
-      include AutoSync
+        include AutoSync
 
-      def run_sync_family
-        sync_family
+        def run_sync_family
+          sync_family
+        end
       end
-    end
 
-    Current.stubs(:family).returns(@family)
-    @family.expects(:request_plaid_transactions_refreshes_later).never
-    @family.expects(:sync_later).once
+      Current.stubs(:family).returns(@family)
+      @family.expects(:request_plaid_transactions_refreshes_later).never
+      @family.expects(:sync_later).once
 
-    assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
-      controller_class.new.run_sync_family
+      assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
+        controller_class.new.run_sync_family
+      end
     end
   end
 

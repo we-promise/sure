@@ -18,11 +18,13 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
   end
 
   test "a Plaid connection uses regular sync without provider refresh by default" do
-    due_schedule(@plaid_item)
-    PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).never
-    PlaidItem.any_instance.expects(:sync_later).once
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      due_schedule(@plaid_item)
+      PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).never
+      PlaidItem.any_instance.expects(:sync_later).once
 
-    SyncScheduledItemsJob.perform_now
+      SyncScheduledItemsJob.perform_now
+    end
   end
 
   test "a Plaid connection is asked to refresh when opted in" do

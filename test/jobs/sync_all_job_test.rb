@@ -2,13 +2,15 @@ require "test_helper"
 
 class SyncAllJobTest < ActiveJob::TestCase
   test "scheduled sync does not request Plaid transaction refreshes by default" do
-    family = families(:dylan_family)
-    Family.stubs(:find_each).yields(family)
-    family.expects(:request_plaid_transactions_refreshes_later).never
-    family.expects(:sync_later).once
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      family = families(:dylan_family)
+      Family.stubs(:find_each).yields(family)
+      family.expects(:request_plaid_transactions_refreshes_later).never
+      family.expects(:sync_later).once
 
-    assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
-      SyncAllJob.perform_now
+      assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
+        SyncAllJob.perform_now
+      end
     end
   end
 
