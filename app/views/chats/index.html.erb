@@ -31,9 +31,9 @@
           <% end %>
         </div>
       <% else %>
-        <div class="grow flex flex-col">
+        <div class="grow min-h-0 flex flex-col">
           <h1 class="sr-only"><%= t(".chats") %></h1>
-          <div class="mt-auto py-8">
+          <div class="mt-auto min-h-0 overflow-y-auto py-8">
             <%= render "chats/ai_greeting" %>
           </div>
           <%= render "chats/chat_composer" %>

@@ -17,10 +17,12 @@ export default class extends Controller {
     this.reportedUrls = new Set();
     this.inFlightUrls = new Set();
     this.#configureAutoScroll();
-    // Grow the box to fit a prefilled message (e.g. "Dig in with AI").
-    if (this.hasInputTarget) this.autoResize();
-    this.#updateSubmitState();
     this.#startUndeliveredWatchdog();
+  }
+
+  inputTargetConnected() {
+    // Size the composer when it arrives inside a Turbo Frame or has a draft.
+    this.autoResize();
   }
 
   disconnect() {
@@ -51,13 +53,19 @@ export default class extends Controller {
     this.#updateSubmitState();
   }
 
-  submitSampleQuestion(e) {
-    this.inputTarget.value = e.target.dataset.chatQuestionParam;
+  submitSampleQuestion(event) {
+    this.inputTarget.value = event.params.question;
     this.#updateSubmitState();
 
     setTimeout(() => {
       this.formTarget.requestSubmit();
     }, 200);
+  }
+
+  prefillSampleQuestion(event) {
+    this.inputTarget.value = event.params.question;
+    this.inputTarget.focus();
+    this.inputTarget.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   // Newlines require shift+enter, otherwise submit the form (same functionality as ChatGPT and others)

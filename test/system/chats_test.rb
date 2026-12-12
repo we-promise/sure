@@ -30,6 +30,39 @@ class ChatsTest < ApplicationSystemTestCase
     assert_selector "h3", text: "Enable AI Chats"
     assert_no_selector "textarea[name='chat[content]']"
     assert_no_selector "[data-action='chat#submitSampleQuestion']"
+    assert_no_selector "[data-action='chat#prefillSampleQuestion']"
+  end
+
+  test "assistant suggestions fill an editable draft and wait for send" do
+    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
+      @user.update!(ai_enabled: true, locale: "en")
+      visit new_chat_path
+
+      within "#main" do
+        input = find("textarea[name='chat[content]']")
+        assert_selector "#chat-form button[type='submit']:disabled"
+        prompts = %w[self_host_with_docker groceries_last_month uber_transport_rule]
+
+        assert_no_difference -> { @user.chats.count } do
+          prompts.each do |key|
+            prompt = I18n.t("chats.ai_greeting.#{key}", locale: :en)
+            click_button prompt
+            assert_field "chat[content]", with: /\A#{Regexp.escape(prompt)}\r?\n\r?\n\S/
+            assert_selector "textarea[name='chat[content]']:focus"
+          end
+          assert_equal new_chat_path, current_path
+        end
+
+        Chat.any_instance.expects(:ask_assistant_later).once
+
+        edited_prompt = "Preview an Uber rides rule without saving it."
+        input.set(edited_prompt)
+        find("#chat-form button[type='submit']").click
+
+        assert_text edited_prompt
+        assert_equal edited_prompt, @user.chats.order(:created_at).last.messages.find_by!(type: "UserMessage").content
+      end
+    end
   end
 
   test "sidebar shows index when enabled and chats are empty" do
