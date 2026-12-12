@@ -279,7 +279,17 @@ class RetirementPlan < ApplicationRecord
   # family's currency. An expense left out makes the plan look better than it
   # is, so the page should warn when this is above zero.
   def unconverted_stream_count(as_of:)
-    streams_as_of(as_of).unconverted_count
+    streams_as_of(as_of).left_out.size
+  end
+
+  # Whether spending left out for want of a rate would count from
+  # `retirement_year` on, once its rate arrives: what the plan waits on
+  # rather than has none of.
+  def unconverted_retirement_spending?(as_of:, retirement_year:)
+    return false if birth_year.nil?
+
+    last = RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).left_out, birth_year + end_age, first_year: as_of.year)
+    last.present? && last >= retirement_year
   end
 
   private
@@ -292,7 +302,8 @@ class RetirementPlan < ApplicationRecord
     end
 
     AssetTotal = Data.define(:total, :unconverted_count)
-    SimulationStreams = Data.define(:streams, :unconverted_count)
+    # `left_out`: the streams with no rate, by kind and years only.
+    SimulationStreams = Data.define(:streams, :left_out)
 
     # A plan runs from the reference year to the end-age year. With no years
     # to plan an empty table would read as a plan that lasts, and so would a
@@ -313,9 +324,11 @@ class RetirementPlan < ApplicationRecord
 
     # Two spending figures, on purpose. The contribution before retirement is
     # #projection's: income less the median month over all history, without
-    # contributions, loan payments in. Living costs after it are the seeded
-    # stream, from #annual_living_costs, the figure the FI number is built
-    # from (each loan seeds its own stream). Not a mismatch to reconcile.
+    # contributions, loan payments in. Spending after it is the streams. The
+    # living-costs stream is seeded once from #annual_living_costs, the
+    # figure the FI number is built from, but the user can change or delete
+    # it and the FI number keeps following the last 12 months' spending. The
+    # planner says so beside the streams.
     def simulation_inputs(as_of:)
       {
         as_of: as_of,
@@ -335,14 +348,15 @@ class RetirementPlan < ApplicationRecord
     def streams_as_of(as_of)
       @streams_as_of ||= {}
       @streams_as_of[as_of] ||= begin
-        unconverted = 0
+        left_out = []
         converted = streams.filter_map do |stream|
           stream.to_simulation_stream(currency: user.family.currency, date: as_of)
         rescue Money::ConversionError
-          unconverted += 1
+          left_out << RetirementPlan::Simulation::Stream.new(kind: stream.kind, annual_amount: stream.annual_amount,
+                                                             start_year: stream.start_year, end_year: stream.end_year)
           nil
         end
-        SimulationStreams.new(streams: converted, unconverted_count: unconverted)
+        SimulationStreams.new(streams: converted, left_out: left_out)
       end
     end
 

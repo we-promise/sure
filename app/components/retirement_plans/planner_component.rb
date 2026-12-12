@@ -4,15 +4,19 @@
 #
 # Formatting only: every figure comes from the RetirementPlan::Simulation
 # (and, in FIRE mode, the RetirementPlan::Solver result) the controller built
-# with its one reference date.
+# with its one reference date, `as_of`, and so does `spending`: :present, :missing
+# (nothing to fund from the retirement year on) or :unconverted (only spending
+# with no exchange rate yet).
 class RetirementPlans::PlannerComponent < ViewComponent::Base
-  attr_reader :plan, :simulation, :solution, :currency, :milestones
+  attr_reader :plan, :simulation, :solution, :currency, :milestones, :spending, :as_of
 
-  def initialize(plan:, simulation:, solution:, currency:, milestones: [])
+  def initialize(plan:, simulation:, solution:, currency:, as_of:, spending: :present, milestones: [])
     @plan = plan
+    @as_of = as_of
     @simulation = simulation
     @solution = solution
     @currency = currency
+    @spending = spending
     @milestones = milestones
   end
 
@@ -24,10 +28,19 @@ class RetirementPlans::PlannerComponent < ViewComponent::Base
   def missing_input
     return :birth_year if plan.birth_year.nil?
     return :retirement_date if !fire? && plan.retirement_date.nil?
-    # Born after this year, an end age already past, or retiring after it.
+    return :years unless years_to_plan?
+    return :spending_unconverted if spending == :unconverted
+    return :retirement_spending if spending == :missing
+    # Anything else that leaves nothing to show.
     return :years if fire? ? solution.nil? : simulation.nil?
 
     nil
+  end
+
+  # The plan's years, and for a traditional plan a retirement no later
+  # than the end age.
+  def years_to_plan?
+    plan.years_to_plan?(as_of: as_of) && (fire? || plan.retirement_date.year <= plan.birth_year + plan.end_age)
   end
 
   def rows
