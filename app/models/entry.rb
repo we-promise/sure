@@ -538,6 +538,7 @@ class Entry < ApplicationRecord
   #
   # @return [void]
   def sync_account_later
+    forget_unknown_cost_marks
     sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed?
     @earliest_saved_date = nil
     self.class.sync_account_from(account, sync_start_date)
@@ -546,6 +547,16 @@ class Entry < ApplicationRecord
     # time zone, and the app-zone check would skip entries that are still
     # tomorrow for the family.
     EntryScheduledSyncJob.schedule_for(self) unless destroyed?
+  end
+
+  # The marks on the holdings of a security describe the trades they were
+  # materialized from. A changed trade makes them stale until the sync that
+  # follows, and a stale mark answers "unknown" for a cost that is now known.
+  def forget_unknown_cost_marks
+    return unless entryable.is_a?(Trade)
+
+    security_ids = [ entryable.security_id, entryable.security_id_previously_was ].compact.uniq
+    Holding.forget_cost_basis_unknown!(account.holdings.where(security_id: security_ids))
   end
 
   # Whether the last save changed anything a sync depends on. Call it right
@@ -1062,6 +1073,7 @@ class Entry < ApplicationRecord
               lockable_change = attrs.except(:reconciled_status).present?
 
               if entry.saved_change_to_date?
+                entry.forget_unknown_cost_marks
                 window_start = entry.saved_change_to_date.compact.min
                 sync_windows[entry.account] = [ sync_windows[entry.account], window_start ].compact.min
                 rescheduled_ids << entry.id
@@ -1131,6 +1143,7 @@ class Entry < ApplicationRecord
   end
 
   private
+
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_auto_excluded_pending_mark
