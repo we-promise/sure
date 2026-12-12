@@ -107,6 +107,44 @@ class CashFlowTest < ApplicationSystemTestCase
     end
   end
 
+  test "a bar thinner than a pixel still takes the pointer in both charts" do
+    fees = @user.family.categories.create!(name: "Sankey Fees", color: "#345678")
+    create_transaction(account: @account, category: fees, amount: 0.1, date: @month)
+    sign_in @user
+    visit root_path(start_date: @month.iso8601, end_date: Date.current.iso8601)
+    assert_selector "#cashflow-preview svg .sankey-link"
+    assert_selector "#cashflow-sankey-chart svg .sankey-link"
+
+    # The point just below the bar is in the gap to its neighbour: it must
+    # belong to the thin bar, not to nothing.
+    points = [ "#cashflow-preview [data-controller='preview-sankey-chart']", "#cashflow-sankey-chart [data-controller='sankey-chart']" ].map do |chart|
+      page.evaluate_script(<<~JS)
+        (() => {
+          const bar = Array.from(document.querySelector("#{chart}").querySelectorAll("svg g > path:not(.sankey-link)"))
+            .find((path) => path.__data__?.name === "Sankey Fees");
+          bar.scrollIntoView({ block: "center" });
+          const box = bar.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          const y = box.bottom + 1.5;
+          return { height: box.height, x, y, hit: document.elementFromPoint(x, y)?.__data__?.name ?? null };
+        })()
+      JS
+    end
+    points.each do |point|
+      assert_operator point["height"], :<, 1
+      assert_equal "Sankey Fees", point["hit"]
+    end
+
+    # The legacy chart's bar opens its transactions, as the new chart's does.
+    legacy = points.last
+    page.driver.browser.action.move_to_location(legacy["x"].round, legacy["y"].floor).perform
+    assert_selector ".chart-tooltip", text: "Sankey Fees"
+    page.driver.browser.action.click.perform
+    assert_current_path(%r{/transactions\?})
+    query = Rack::Utils.parse_nested_query(URI.parse(page.current_url).query)
+    assert_equal [ "Sankey Fees" ], query.dig("q", "categories")
+  end
+
   test "closing the expanded chart returns focus to Expand after keyboard zoom" do
     sign_in @user
     [ :escape, :close_button ].each do |closing|

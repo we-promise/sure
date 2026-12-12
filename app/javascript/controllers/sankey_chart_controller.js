@@ -3,6 +3,7 @@ import * as d3 from "d3";
 import { sankey, sankeyCenter } from "d3-sankey";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import { sankeyLabelOnRight } from "utils/sankey_align";
+import { sankeyHitBands } from "utils/sankey_hit_areas";
 import { hiddenSankeyLabels } from "utils/sankey_labels";
 import { withoutSankeySubcategories } from "utils/sankey_subcategories";
 import { sankeyNodeHasChildren, zoomSankeyData } from "utils/sankey_zoom";
@@ -184,6 +185,7 @@ export default class extends Controller {
       svg,
       sankeyData.nodes,
       width,
+      effectivePadding,
     );
 
     this.#attachHoverEvents(linkPaths, nodeGroups, sankeyData, hiddenLabels);
@@ -241,6 +243,16 @@ export default class extends Controller {
     this.zoomRootId = node.id;
     this.#syncZoomControls();
     this.#draw({ animate: true });
+  }
+
+  // A bar zooms into its subcategories; a bar without any opens its
+  // transactions, as its label does.
+  #activateBar(d) {
+    if (sankeyNodeHasChildren(this.#drillableData(), d.id)) {
+      this.#zoomIn(d);
+    } else if (isNavigableCategoryNode(d.id)) {
+      this.#navigateToTransactions(d);
+    }
   }
 
   #navigateToTransactions(d) {
@@ -356,13 +368,26 @@ export default class extends Controller {
       .style("transition", "opacity 0.3s ease");
   }
 
-  #drawNodes(svg, nodes, width) {
+  #drawNodes(svg, nodes, width, nodePadding) {
     const nodeGroups = svg
       .append("g")
       .selectAll("g")
       .data(nodes)
       .join("g")
       .style("transition", "opacity 0.3s ease");
+
+    // Under the bar, so the bar itself still takes its own clicks.
+    const hitBands = sankeyHitBands(nodes, { edge: nodePadding / 2 });
+    nodeGroups
+      .append("rect")
+      .attr("class", "sankey-hit-area")
+      .attr("x", (d) => d.x0)
+      .attr("width", (d) => d.x1 - d.x0)
+      .attr("y", (d) => hitBands.get(d).y0)
+      .attr("height", (d) => hitBands.get(d).y1 - hitBands.get(d).y0)
+      // Stays under its bar while a resize stretches the drawing.
+      .attr("data-settled-resize-keep-width", "")
+      .attr("fill", "transparent");
 
     nodeGroups
       .append("path")
@@ -574,11 +599,13 @@ export default class extends Controller {
         this.#hideTooltip();
       });
 
-    // Hover on node rectangles (not just text)
+    // Hover on node bars (not just text), including the invisible band
+    // that makes a thin bar reachable.
     nodeGroups
-      .selectAll("path")
+      .selectAll("path, .sankey-hit-area")
       .style("cursor", (d) =>
-        sankeyNodeHasChildren(this.#drillableData(), d.id)
+        sankeyNodeHasChildren(this.#drillableData(), d.id) ||
+        isNavigableCategoryNode(d.id)
           ? "pointer"
           : "default",
       )
@@ -597,7 +624,7 @@ export default class extends Controller {
       .on("mousemove", (event) => this.#updateTooltipPosition(event))
       .on("click", (event, d) => {
         event.stopPropagation();
-        this.#zoomIn(d);
+        this.#activateBar(d);
       })
       .on("mouseleave", () => {
         resetHover();

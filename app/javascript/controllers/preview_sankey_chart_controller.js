@@ -4,6 +4,7 @@ import { sankey, sankeyCenter } from "d3-sankey";
 import { formatCashFlowCurrency } from "utils/cash_flow_chart_data";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import { sankeyLabelOnRight } from "utils/sankey_align";
+import { sankeyHitBands } from "utils/sankey_hit_areas";
 import { hiddenSankeyLabels } from "utils/sankey_labels";
 import { sankeyNodeHasChildren, zoomSankeyData } from "utils/sankey_zoom";
 import {
@@ -215,6 +216,7 @@ export default class extends Controller {
       svg,
       sankeyData.nodes,
       width,
+      effectivePadding,
     );
 
     this.#attachHoverEvents(linkPaths, nodeGroups, sankeyData, hiddenLabels);
@@ -397,13 +399,24 @@ export default class extends Controller {
       .style("transition", "opacity 0.3s ease");
   }
 
-  #drawNodes(svg, nodes, width) {
+  #drawNodes(svg, nodes, width, nodePadding) {
     const nodeGroups = svg
       .append("g")
       .selectAll("g")
       .data(nodes)
       .join("g")
       .style("transition", "opacity 0.3s ease");
+
+    // Under the bar, so the bar itself still takes its own clicks.
+    const hitBands = sankeyHitBands(nodes, { edge: nodePadding / 2 });
+    nodeGroups
+      .append("rect")
+      .attr("class", "sankey-hit-area")
+      .attr("x", (d) => d.x0)
+      .attr("width", (d) => d.x1 - d.x0)
+      .attr("y", (d) => hitBands.get(d).y0)
+      .attr("height", (d) => hitBands.get(d).y1 - hitBands.get(d).y0)
+      .attr("fill", "transparent");
 
     nodeGroups
       .append("path")
