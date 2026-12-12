@@ -3,7 +3,7 @@
 # app/models/ai/ builds a client anywhere else.
 #
 # Proxy coverage: RubyLLM's contexts, the ruby-openai clients built below (health
-# probes, Provider::Openai). The anthropic gem takes no proxy
+# probes). The anthropic gem takes no proxy
 # option (Net::HTTP reads only HTTP_PROXY, even for HTTPS), so Anthropic's own client goes
 # direct.
 module Ai::Transport::Http

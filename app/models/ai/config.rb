@@ -132,6 +132,20 @@ class Ai::Config
 
   def endpoint(name) = endpoints.find { _1.name == name.to_s }
 
+  # What the routes page says about a feature's list: :ok, :no_model (nothing listed), or
+  # :no_capable_model (nothing listed can do it; for PDF import, nothing that reads).
+  def route_status(feature)
+    list = routes_for(Ai::Routes.fetch(feature)[:route_of] || feature)
+    return :no_model if list.empty?
+
+    needs = Ai::Routes.needs_for(feature)
+    capable = list.select { _1.agent? || _1.model_capable?(needs) }
+    part = Ai::Routes.fetch(feature)[:requires]
+    return :no_capable_model if capable.empty? || (part && capable.none? { _1.model_capable?(needs[part]) })
+
+    :ok
+  end
+
   # The model pgvector and Qdrant embed with: the `embed` route's, or one no route uses yet
   # (pgvector without its extension). Nil when documents go to a vector store endpoint.
   def embedding_model

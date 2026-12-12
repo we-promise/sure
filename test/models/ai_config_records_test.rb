@@ -52,6 +52,52 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert route.errors.of_kind?(:reasoning_effort, :needs_thinking)
   end
 
+  test "documents use one embedding model" do
+    second = AiModel.create!(ai_endpoint: ai_endpoints(:embed), name: "bge-m3", capabilities: %w[embedding])
+
+    route = AiRoute.new(feature: "embed", position: 1, ai_model: second)
+    assert_not route.valid?
+    assert route.errors.of_kind?(:position, :one_embedding_model)
+
+    error = assert_raises(Ai::Config::Structure::Invalid) do
+      Ai::Config::Structure.to_config({ "endpoints" => [ { "name" => "e", "protocol" => "compatible", "base_url" => "http://e.local/v1", "location" => "local",
+                                                          "models" => [ { "name" => "a", "capabilities" => [ "embedding" ] }, { "name" => "b", "capabilities" => [ "embedding" ] } ] } ],
+                                        "routes" => { "embed" => %w[e/a e/b] } })
+    end
+    assert_match(/embed takes one model/, error.message)
+  end
+
+  test "on the settings pages a route entry's model must have what the feature needs" do
+    route = AiRoute.new(feature: "chat", position: 5, ai_model: ai_models(:nomic))
+    assert route.valid?, "a config file may list it; the router skips it"
+    assert_not route.valid?(:page)
+    assert route.errors.of_kind?(:ai_model, :incapable)
+
+    agent = AiRoute.new(feature: "categorize", position: 5, ai_model: ai_models(:openclaw))
+    assert_not agent.valid?(:page)
+    assert agent.errors.of_kind?(:ai_model, :agent_chat_only)
+  end
+
+  test "a PDF import entry needs to write or to transcribe, and a list of transcribers alone can't read PDFs" do
+    reader = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "ocr-only", capabilities: %w[ocr])
+    assert AiRoute.new(feature: "extract_pdf", position: 5, ai_model: reader).valid?(:page)
+    assert_not AiRoute.new(feature: "extract_pdf", position: 5, ai_model: ai_models(:nomic)).valid?(:page)
+
+    AiRoute.where(feature: "extract_pdf").delete_all
+    AiRoute.create!(feature: "extract_pdf", position: 0, ai_model: reader)
+    assert_equal :no_capable_model, Ai::Config.from_tables.route_status(:extract_pdf)
+  end
+
+  test "a preset fills a new endpoint, and its routes go only to features that have none" do
+    endpoint = AiEndpoint.from_preset(:openai, "name" => "openai2", "api_key" => "sk")
+    assert_equal %w[gpt-4.1 gpt-4.1-mini text-embedding-3-small], endpoint.ai_models.map(&:name)
+
+    AiRoute.where(feature: "bill_setup").destroy_all
+    endpoint.save!
+    assert_equal %w[bill_setup], endpoint.add_default_routes!
+    assert_equal %w[gpt-4.1-mini], AiRoute.where(feature: "chat", position: 0).map { _1.ai_model.name }
+  end
+
   test "a saved change tells every process its snapshot is out of date" do
     Ai::Config.expects(:expire).at_least_once
 

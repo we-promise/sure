@@ -40,10 +40,6 @@ Sure/NoAiEnv:
     - "app/models/ai/legacy_env_config.rb"
     - "db/migrate/**/*"
     # allowlist
-    - "app/controllers/settings/hostings_controller.rb"        # settings pages
-    - "app/models/provider/anthropic.rb"                        # chat
-    - "app/models/provider/openai.rb"                           # chat
-    - "app/models/provider/registry.rb"                         # chat
     - "app/models/setting.rb"                                   # settings pages
 
 Layout/IndentationWidth:

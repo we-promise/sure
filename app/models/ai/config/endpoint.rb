@@ -11,10 +11,12 @@
 #   fans out; nil uses its preset's default.
 # - streaming: chat streams its replies. Off, for a server that can't, each round is one plain
 #   request: no text until the reply is whole, and a turn that runs out of tool rounds fails.
+# - monthly_cost_cap: US dollars a calendar month (UTC) of everyone's calls on this endpoint's key
+#   may cost before its paid models stop (Ai::Spend); nil sets no limit.
 class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :api_key, :extra_headers, :location,
                                          :timeout_seconds, :max_retries, :responses_api, :probe_check, :vector_store,
                                          :agent, :agent_settings, :json_mode, :parallel_requests, :exact_base_url,
-                                         :streaming)
+                                         :streaming, :monthly_cost_cap)
   PROTOCOLS = %i[compatible anthropic jev].freeze
   LOCATIONS = %i[local cloud].freeze
   # What a health probe checks:
@@ -29,20 +31,25 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   def initialize(name:, protocol:, preset: nil, base_url: nil, api_key: nil, extra_headers: {}, location: :cloud,
                  timeout_seconds: 60, max_retries: 0, responses_api: false, probe_check: :models, vector_store: false,
                  agent: false, agent_settings: {}, json_mode: :auto, parallel_requests: nil,
-                 exact_base_url: false, streaming: true)
+                 exact_base_url: false, streaming: true, monthly_cost_cap: nil)
     protocol = one_of(PROTOCOLS, protocol, "protocol")
     location = one_of(LOCATIONS, location, "location")
     probe_check = one_of(PROBE_CHECKS, probe_check, "probe check")
     json_mode = one_of(JSON_MODES, json_mode, "JSON mode")
     parallel_requests = parallel_requests && Integer(parallel_requests)
     raise ArgumentError, "parallel_requests must be at least 1, got #{parallel_requests}" if parallel_requests&.< 1
+    monthly_cost_cap = monthly_cost_cap.presence && Float(monthly_cost_cap)
+    if monthly_cost_cap && !(monthly_cost_cap.finite? && monthly_cost_cap >= 0)
+      raise ArgumentError, "monthly_cost_cap must be zero or more, got #{monthly_cost_cap}"
+    end
 
     super(name: name.to_s, protocol:, preset: preset.presence&.to_s&.to_sym, base_url: base_url.presence, api_key: api_key.presence,
           extra_headers: extra_headers.to_h.transform_keys(&:to_s).freeze, location:, timeout_seconds: Integer(timeout_seconds),
           max_retries: Integer(max_retries), responses_api: responses_api ? true : false, probe_check:,
           vector_store: vector_store ? true : false, agent: agent ? true : false,
           agent_settings: agent_settings.to_h.transform_keys(&:to_sym).freeze, json_mode:,
-          parallel_requests:, exact_base_url: exact_base_url ? true : false, streaming: streaming ? true : false)
+          parallel_requests:, exact_base_url: exact_base_url ? true : false, streaming: streaming ? true : false,
+          monthly_cost_cap:)
   end
 
   # What the provider takes inline as a PDF ({ bytes:, pages: }), from its preset. A bigger file is
@@ -75,8 +82,17 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   def key = name.downcase.gsub(/[^a-z0-9]+/, "_")
 
   # The RubyLLM provider chat registers for this endpoint alone (Ai::Transport::RubyLlmAdapter),
-  # under which RubyLLM also looks up a chat's prices.
-  def chat_provider = :"sure_#{name.parameterize(separator: "_")}"
+  # under which RubyLLM also looks up a chat's prices. RubyLLM keeps one provider's reasoning and
+  # thought signatures from reaching another, so the slug carries the base URL's digest: a new URL
+  # is a new gateway and never receives the old one's. The key isn't part of it, since a rotated key
+  # reaches the same gateway.
+  def chat_provider = :"sure_#{name.parameterize(separator: "_")}_#{base_url_digest}"
+
+  # Eight hex characters of the SHA-256 of the base URL as scheme, host, port and path, without a
+  # trailing slash, so spelling the same URL differently keeps the slug.
+  def base_url_digest
+    Digest::SHA256.hexdigest(normalised_base_url).first(8)
+  end
 
   # The RubyLLM provider embeddings go through when the endpoint has static headers, which
   # RubyLLM's embed can't send per request (Ai::Transport::Compatible#embed_provider); nil without
@@ -105,6 +121,15 @@ class Ai::Config::Endpoint < Data.define(:name, :protocol, :preset, :base_url, :
   def to_event = { name:, protocol:, preset:, location: }.compact
 
   private
+    def normalised_base_url
+      uri = URI.parse(base_url.to_s)
+      return base_url.to_s unless uri.host
+
+      "#{uri.scheme.to_s.downcase}://#{uri.host.downcase}:#{uri.port}#{uri.path.sub(%r{/+\z}, "")}"
+    rescue URI::InvalidURIError
+      base_url.to_s
+    end
+
     def one_of(allowed, value, what)
       symbol = value.to_sym if value.is_a?(String) || value.is_a?(Symbol)
       raise ArgumentError, "unknown #{what} #{value.inspect}" unless allowed.include?(symbol)

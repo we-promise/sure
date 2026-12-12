@@ -48,10 +48,11 @@ class Ai::Transport::RubyLlmAdapterTest < ActiveSupport::TestCase
 
     slugs = [ local, cloud ].map { _1.send(:chat_provider) }
 
-    assert_equal %i[sure_gpu sure_openai], slugs
-    assert_equal %w[sure_gpu sure_openai], slugs.map { RubyLLM::Provider.providers.fetch(_1).slug }
-    assert_equal :chat_completions, local.send(:ruby_llm_context).config.sure_gpu_protocol
-    assert_equal :responses, cloud.send(:ruby_llm_context).config.sure_openai_protocol
+    assert_match(/\Asure_gpu_\h{8}\z/, slugs.first.to_s)
+    assert_match(/\Asure_openai_\h{8}\z/, slugs.last.to_s)
+    assert_equal slugs.map(&:to_s), slugs.map { RubyLLM::Provider.providers.fetch(_1).slug }
+    assert_equal :chat_completions, local.send(:ruby_llm_context).config.public_send(:"#{slugs.first}_protocol")
+    assert_equal :responses, cloud.send(:ruby_llm_context).config.public_send(:"#{slugs.last}_protocol")
   end
   test "a local endpoint chats over chat completions and OpenAI over the Responses API" do
     local = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1", streaming: false)
