@@ -45,6 +45,6 @@ class RetirementPlan::Solver
     end
 
     def last_year_to_try
-      RetirementPlan::Simulation.last_spending_year(@inputs.fetch(:streams), birth_year + @inputs.fetch(:end_age)) || (first_year - 1)
+      RetirementPlan::Simulation.last_spending_year(@inputs.fetch(:streams), birth_year + @inputs.fetch(:end_age), first_year: first_year) || (first_year - 1)
     end
 end

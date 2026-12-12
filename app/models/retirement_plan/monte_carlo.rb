@@ -99,7 +99,7 @@ class RetirementPlan::MonteCarlo
   # nothing to fund would last on every path.
   def confident_year(target)
     target = target.to_f
-    last_try = RetirementPlan::Simulation.last_spending_year(@inputs.fetch(:streams), last_year)
+    last_try = RetirementPlan::Simulation.last_spending_year(@inputs.fetch(:streams), last_year, first_year: first_year)
     return nil if last_try.nil?
 
     (first_year..last_try).detect { |year| success_rate(retirement_year: year) >= target }
