@@ -10,6 +10,8 @@ ca:
       apr_placeholder: '15.99'
       available_credit: Crèdit disponible
       available_credit_placeholder: '10000'
+      credit_limit: "Límit de crèdit"
+      credit_limit_placeholder: '10000'
       expiration_date: Data de caducitat
       minimum_payment: Pagament mínim
       minimum_payment_placeholder: '100'
@@ -20,5 +22,7 @@ ca:
       simplefin_balance_sign_label: Significat del saldo de SimpleFIN
       treat_balance_as_available_credit_description: Activa-ho si el teu banc informa del saldo d'aquesta targeta com a crèdit disponible restant en lloc de l'import degut. Aleshores el deute es calcula a partir del límit de crèdit que informa el teu banc o, si el banc no el proporciona, del camp Crèdit disponible.
       treat_balance_as_available_credit_label: El saldo és el crèdit disponible
+      treat_balance_as_available_credit_limit_note: "Si el teu banc no informa d'un límit, introdueix el límit total de la targeta al camp Crèdit disponible: el deute es calcula a partir d'aquest valor. El camp Límit de crèdit no canvia el deute; només indica quina part del límit es mostra com a utilitzada."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Introdueix el límit total de la targeta al camp Crèdit disponible: el deute es calcula a partir d'aquest valor. El camp Límit de crèdit no canvia el deute; només indica quina part del límit es mostra com a utilitzada."
     new:
       title: Introdueix les dades de la targeta de crèdit

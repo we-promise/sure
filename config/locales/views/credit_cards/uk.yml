@@ -10,11 +10,15 @@ uk:
       apr_placeholder: '15.99'
       available_credit: "Доступний кредит"
       available_credit_placeholder: '10000'
+      credit_limit: "Кредитний ліміт"
+      credit_limit_placeholder: '10000'
       expiration_date: "Дата закінчення терміну дії"
       minimum_payment: "Мінімальний платіж"
       minimum_payment_placeholder: '100'
       treat_balance_as_available_credit_description: "Увімкніть, якщо ваш банк повідомляє баланс цієї картки як залишок доступного кредиту, а не як суму боргу. Тоді борг розраховується з кредитного ліміту, повідомленого вашим банком, або з поля «Доступний кредит», якщо ваш банк його не надає."
       treat_balance_as_available_credit_label: "Баланс — це доступний кредит"
+      treat_balance_as_available_credit_limit_note: "Якщо ваш банк не повідомляє ліміт, введіть загальний ліміт картки в поле «Доступний кредит»: борг розраховується з нього. Поле «Кредитний ліміт» не змінює борг; воно лише визначає, яка частина ліміту показується як використана."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Введіть загальний ліміт картки в поле «Доступний кредит»: борг розраховується з нього. Поле «Кредитний ліміт» не змінює борг; воно лише визначає, яка частина ліміту показується як використана."
       simplefin_balance_sign_auto: Автоматично
       simplefin_balance_sign_credit: Кредитовий залишок (банк винен вам)
       simplefin_balance_sign_debt: Борг (ви винні банку)

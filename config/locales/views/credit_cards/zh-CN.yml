@@ -18,6 +18,8 @@ zh-CN:
       apr_placeholder: "15.99"
       available_credit: "可用额度"
       available_credit_placeholder: "10000"
+      credit_limit: "信用额度"
+      credit_limit_placeholder: '10000'
       due_day: "还款日"
       expiration_date: "到期日期"
       minimum_payment: "最低还款额"
@@ -36,6 +38,8 @@ zh-CN:
       simplefin_balance_sign_label: "SimpleFIN 余额含义"
       treat_balance_as_available_credit_description: "如果您的银行将此卡的余额报告为剩余可用信用额度而非欠款金额，请启用此项。欠款金额将根据银行报告的信用额度推导，若银行未提供则根据“可用额度”字段推导。"
       treat_balance_as_available_credit_label: "余额即为可用额度"
+      treat_balance_as_available_credit_limit_note: "如果银行未提供额度，请在“可用额度”字段中填写卡片的总额度：欠款据此计算。“信用额度”字段不会改变欠款，它只决定显示已使用了多少额度。"
+      treat_balance_as_available_credit_lunchflow_limit_note: "请在“可用额度”字段中填写卡片的总额度：欠款据此计算。“信用额度”字段不会改变欠款，它只决定显示已使用了多少额度。"
     tabs:
       overview:
         above_minimum: "此账单金额为 %{balance}，高于最低还款额 %{minimum}。仅偿还最低还款额将使卡内余额按此 APR 计息。"
@@ -67,6 +71,8 @@ zh-CN:
         scheduled_payment: "计划于 %{date} 还款 %{amount}"
         since_last_statement: "自上一期账单以来"
         statement_balance: "账单余额"
+        credit_limit: "信用额度"
+        utilization: "已使用额度的 %{percent}"
         status_paid: "已还清"
         status_partial: "部分还款"
         multi_currency_unavailable: "此账单汇总了以多种货币记录的条目，在没有所有货币汇率的情况下无法在此计算总额。余额将留空而非进行估算。"

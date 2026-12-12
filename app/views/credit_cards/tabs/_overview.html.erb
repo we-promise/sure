@@ -6,6 +6,20 @@
 <% today = as_of %>
 <% card = account.credit_card %>
 
+<%# The limit stands apart from the statement cycle: how much of it the
+    balance uses is known whether or not the cycle is set. The one figure that
+    does not follow as_of: utilization reads the live balance. %>
+<% if (utilization = card.utilization_percent) %>
+  <div class="mb-2">
+    <%= summary_card title: t(".credit_limit") do %>
+      <span class="privacy-sensitive"><%= format_money(card.credit_limit_money) %></span>
+      <span class="mt-2 block text-sm text-secondary privacy-sensitive">
+        <%= t(".utilization", percent: number_to_percentage(utilization, precision: 1, strip_insignificant_zeros: true)) %>
+      </span>
+    <% end %>
+  </div>
+<% end %>
+
 <% if (summary = card.statement_summary(as_of: today, viewer: Current.user)) %>
   <% due_for_last_balance = summary.due_date.present? && summary.due_date == summary.last_due_date %>
   <% show_apr = card.apr.present? %>

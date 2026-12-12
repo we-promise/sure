@@ -4,6 +4,7 @@ class CreditCardsController < ApplicationController
   permitted_accountable_attributes(
     :id,
     :available_credit,
+    :credit_limit,
     :minimum_payment,
     :apr,
     :annual_fee,

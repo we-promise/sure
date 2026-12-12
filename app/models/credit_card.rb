@@ -18,7 +18,13 @@ class CreditCard < ApplicationRecord
   # daily periodic rate.
   DAY_COUNT_BASES = { "actual_365" => 365, "actual_360" => 360 }.freeze
 
+  # credit_limit, available_credit, apr and annual_fee are decimal(10, 2),
+  # which holds values strictly between -10**8 and 10**8.
+  CREDIT_LIMIT_CEILING = 10**8
+
   validates :day_count_convention, inclusion: { in: DAY_COUNT_BASES.keys }
+  validates :credit_limit, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
+  validates :available_credit, :apr, :annual_fee, numericality: { greater_than: -CREDIT_LIMIT_CEILING, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
 
   validates :statement_close_day, :due_day,
             numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 31 },
@@ -52,6 +58,20 @@ class CreditCard < ApplicationRecord
 
   def available_credit_money
     available_credit ? Money.new(available_credit, account.currency) : nil
+  end
+
+  def credit_limit_money
+    credit_limit ? Money.new(credit_limit, account.currency) : nil
+  end
+
+  # The share of the credit limit the balance uses, in percent to one decimal
+  # place. A balance over the limit shows its true share; an overpaid card
+  # uses none of it. nil without a positive limit.
+  def utilization_percent
+    return nil unless credit_limit&.positive? && account&.balance
+
+    owed = [ account.balance, 0 ].max
+    (owed / credit_limit * 100).round(1)
   end
 
   def minimum_payment_money

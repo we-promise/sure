@@ -18,6 +18,8 @@ fr:
       apr_placeholder: '15.99'
       available_credit: Crédit disponible
       available_credit_placeholder: '10000'
+      credit_limit: "Limite de crédit"
+      credit_limit_placeholder: '10000'
       due_day: Jour d'échéance du paiement
       expiration_date: Date d'expiration
       minimum_payment: Paiement minimum
@@ -36,6 +38,8 @@ fr:
       statement_cycle_description: Le jour du mois où votre relevé est arrêté et le jour où le paiement est dû. Une fois ces jours renseignés, l'onglet Aperçu indique le montant de votre dernier relevé et ce qui s'accumule pour le prochain. Une carte liée les renseigne automatiquement et conserve ce que vous avez saisi à la main.
       treat_balance_as_available_credit_description: Activez cette option si votre banque communique le solde de cette carte sous forme de crédit disponible restant plutôt que de montant dû. La dette est alors déduite de la limite de crédit communiquée par votre banque, ou du champ Crédit disponible si votre banque n'en fournit pas.
       treat_balance_as_available_credit_label: Le solde correspond au crédit disponible
+      treat_balance_as_available_credit_limit_note: "Si votre banque ne communique pas de limite, saisissez la limite totale de la carte dans le champ Crédit disponible : la dette en est déduite. Le champ Limite de crédit ne modifie pas la dette ; il indique seulement la part de la limite affichée comme utilisée."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Saisissez la limite totale de la carte dans le champ Crédit disponible : la dette en est déduite. Le champ Limite de crédit ne modifie pas la dette ; il indique seulement la part de la limite affichée comme utilisée."
     new:
       title: Saisir les détails de la carte de crédit
     tabs:
@@ -74,6 +78,8 @@ fr:
         scheduled_payment: Paiement prévu de %{amount} le %{date}
         since_last_statement: Depuis le dernier relevé
         statement_balance: Solde du relevé
+        credit_limit: "Limite de crédit"
+        utilization: "%{percent} de la limite utilisée"
         status_paid: Payée
         status_partial: Partiellement payée
         unknown: Inconnu

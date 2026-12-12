@@ -10,6 +10,8 @@ vi:
       apr_placeholder: '15.99'
       available_credit: Hạn mức tín dụng còn lại
       available_credit_placeholder: '10000'
+      credit_limit: "Hạn mức tín dụng"
+      credit_limit_placeholder: '10000'
       expiration_date: Ngày hết hạn
       minimum_payment: Thanh toán tối thiểu
       minimum_payment_placeholder: '100'

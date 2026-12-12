@@ -47,7 +47,11 @@ class Family::DataImporter
     interest_rate rate_type term_months start_date down_payment initial_balance
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
   ].freeze
-  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit due_day statement_close_day expiration_date day_count_convention].freeze
+  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit credit_limit due_day statement_close_day expiration_date day_count_convention].freeze
+  # The card details its numericality validations check.
+  CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee].freeze
+  # The card's whole-day details and the range each is validated to.
+  CREDIT_CARD_DAY_RANGES = { "due_day" => 1..31, "statement_close_day" => 1..31 }.freeze
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
@@ -341,12 +345,52 @@ class Family::DataImporter
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
 
+      # A value the card would refuse is dropped, so it does not fail the whole
+      # import: an amount or rate that is not a number (an infinite one goes
+      # with the range checks below), a day that is not a whole number in its
+      # range, or an interest basis the card does not know.
+      if accountable.is_a?(CreditCard)
+        CREDIT_CARD_NUMERIC_ATTRIBUTES.each do |attribute|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          # Rails' numericality refuses a hex literal that Float would read.
+          accountable[attribute] = nil unless Float(raw.to_s, exception: false) && !raw.to_s.match?(/\A[+-]?0[xX]/)
+        end
+        CREDIT_CARD_DAY_RANGES.each do |attribute, range|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          accountable[attribute] = nil unless raw.to_s.match?(/\A[+-]?\d+\z/) && range.cover?(accountable[attribute])
+        end
+        unless CreditCard::DAY_COUNT_BASES.key?(accountable.day_count_convention)
+          accountable.day_count_convention = CreditCard.column_defaults["day_count_convention"]
+        end
+      end
+
+      # A value its column cannot hold is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard)
+        %w[available_credit apr annual_fee].each do |attribute|
+          accountable[attribute] = nil if credit_card_readings(accountable, attribute).any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING }
+        end
+      end
+
+      # A limit the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "credit_limit").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
+        accountable.credit_limit = nil
+      end
+
       # Through the form's own parser, so a schedule the loan could not read
       # back is rejected instead of stored.
       schedule = accountable_data["variable_rate_schedule"]
       if accountable.is_a?(Loan) && schedule.is_a?(Hash)
         accountable.rate_changes = schedule.map { |date, rate| { "effective_date" => date, "rate" => rate } }
       end
+    end
+
+    # A card detail as stored, and as its numericality validation reads it:
+    # the raw value through Float, rounded to two places. That reading can
+    # carry a string the decimal cast kept in range up to the bound.
+    def credit_card_readings(card, attribute)
+      return [] if card[attribute].nil?
+
+      [ card[attribute], Float(card.read_attribute_before_type_cast(attribute).to_s).round(2) ]
     end
 
     def import_accounts(records)

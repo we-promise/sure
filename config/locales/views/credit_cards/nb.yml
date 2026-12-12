@@ -10,6 +10,8 @@ nb:
       apr_placeholder: '15.99'
       available_credit: Tilgjengelig kreditt
       available_credit_placeholder: '10000'
+      credit_limit: "Kredittgrense"
+      credit_limit_placeholder: '10000'
       expiration_date: Utløpsdato
       minimum_payment: Minimumsbetaling
       minimum_payment_placeholder: '100'
@@ -20,6 +22,8 @@ nb:
       simplefin_balance_sign_label: Betydning av SimpleFIN-saldo
       treat_balance_as_available_credit_description: Slå på hvis banken din rapporterer saldoen på dette kortet som gjenværende tilgjengelig kreditt i stedet for skyldig beløp. Gjelden beregnes da ut fra kredittgrensen banken din rapporterer, eller fra feltet Tilgjengelig kreditt hvis banken ikke oppgir en.
       treat_balance_as_available_credit_label: Saldoen er tilgjengelig kreditt
+      treat_balance_as_available_credit_limit_note: "Hvis banken din ikke oppgir en grense, skriv inn kortets totale kredittgrense i feltet Tilgjengelig kreditt: gjelden beregnes ut fra den. Feltet Kredittgrense endrer ikke gjelden; det angir bare hvor mye av grensen som vises som brukt."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Skriv inn kortets totale kredittgrense i feltet Tilgjengelig kreditt: gjelden beregnes ut fra den. Feltet Kredittgrense endrer ikke gjelden; det angir bare hvor mye av grensen som vises som brukt."
       due_day: "Forfallsdag for betaling"
       statement_close_day: "Kontoutskriften avsluttes"
       statement_cycle_description: "Dagen i måneden kontoutskriften avsluttes, og dagen betalingen forfaller. Når disse er satt, viser Oversikt-fanen hva forrige kontoutskrift kom på, og hva som bygger seg opp mot den neste. Et tilkoblet kort fyller inn dette automatisk og beholder det du har satt manuelt."
@@ -69,6 +73,8 @@ nb:
         scheduled_payment: "Planlagt betaling %{amount} den %{date}"
         since_last_statement: "Siden forrige kontoutskrift"
         statement_balance: "Saldo på kontoutskriften"
+        credit_limit: "Kredittgrense"
+        utilization: "Bruker %{percent} av grensen"
         status_paid: "Betalt"
         status_partial: "Delvis betalt"
         multi_currency_unavailable: "Denne kontoutskriften summerer oppføringer i mer enn én valuta, og de kan ikke summeres her uten en kurs for hver av dem. Saldoene står tomme i stedet for å bli gjettet."

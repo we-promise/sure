@@ -18,6 +18,8 @@ en:
       apr_placeholder: '15.99'
       available_credit: Available credit
       available_credit_placeholder: '10000'
+      credit_limit: Credit limit
+      credit_limit_placeholder: '10000'
       day_count_convention: Interest basis
       day_count_convention_actual_360: Actual/360
       day_count_convention_actual_365: Actual/365
@@ -53,6 +55,14 @@ en:
         bank, or from the Available credit field if your bank does not provide
         one.
       treat_balance_as_available_credit_label: Balance is available credit
+      treat_balance_as_available_credit_limit_note: 'If your bank does not
+        report a limit, enter the card''s total limit in Available credit: the
+        debt is worked out from it. Credit limit does not change the debt; it
+        only sets how much of the limit is shown as used.'
+      treat_balance_as_available_credit_lunchflow_limit_note: 'Enter the card''s
+        total limit in Available credit: the debt is worked out from it. Credit
+        limit does not change the debt; it only sets how much of the limit is
+        shown as used.'
     tabs:
       overview:
         above_minimum: This statement came to %{balance}, above the %{minimum} minimum.
@@ -79,6 +89,7 @@ en:
           zero: Due %{date} (today)
           one: Due %{date} (1 day)
           other: Due %{date} (%{count} days)
+        credit_limit: Credit Limit
         credit_toward_next: Credit toward the next statement
         edit_card_details: Edit card details
         payments_applied: Payments applied
@@ -96,6 +107,7 @@ en:
           you.
         no_cycle_title: No statement cycle set
         unknown: Unknown
+        utilization: Using %{percent} of limit
     new:
       title: Enter credit card details
     update:

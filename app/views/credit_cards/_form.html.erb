@@ -10,6 +10,11 @@
                                         label: t("credit_cards.form.available_credit"),
                                         placeholder: t("credit_cards.form.available_credit_placeholder"),
                                         min: 0 %>
+        <%= credit_card_form.number_field :credit_limit,
+                                        label: t("credit_cards.form.credit_limit"),
+                                        placeholder: t("credit_cards.form.credit_limit_placeholder"),
+                                        min: 0,
+                                        step: 0.01 %>
       </div>
 
       <div class="flex items-center gap-2">
@@ -69,6 +74,7 @@
         <div class="space-y-1">
           <p class="text-sm" id="enable_banking_balance_toggle_label"><%= t("credit_cards.form.treat_balance_as_available_credit_label") %></p>
           <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_description") %></p>
+          <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_limit_note") %></p>
         </div>
         <%= form.fields_for :enable_banking, enable_banking_account do |eb_form| %>
           <%= eb_form.toggle :treat_balance_as_available_credit, "aria-labelledby": "enable_banking_balance_toggle_label" %>
@@ -82,6 +88,7 @@
         <div class="space-y-1">
           <p class="text-sm" id="lunchflow_balance_toggle_label"><%= t("credit_cards.form.treat_balance_as_available_credit_label") %></p>
           <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_description") %></p>
+          <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_lunchflow_limit_note") %></p>
         </div>
         <%= form.fields_for :lunchflow, lunchflow_account do |lf_form| %>
           <%= lf_form.toggle :treat_balance_as_available_credit, "aria-labelledby": "lunchflow_balance_toggle_label" %>

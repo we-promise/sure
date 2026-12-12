@@ -10,6 +10,8 @@ pt-PT:
       apr_placeholder: '15,99'
       available_credit: Crédito disponível
       available_credit_placeholder: '10000'
+      credit_limit: "Limite de crédito"
+      credit_limit_placeholder: '10000'
       expiration_date: Data de validade
       minimum_payment: Pagamento mínimo
       minimum_payment_placeholder: '100'
@@ -19,5 +21,7 @@ pt-PT:
         pelo seu banco, ou do campo Crédito disponível se o seu banco não fornecer
         um.
       treat_balance_as_available_credit_label: O saldo é crédito disponível
+      treat_balance_as_available_credit_limit_note: "Se o seu banco não indicar um limite, introduza o limite total do cartão no campo Crédito disponível: a dívida é calculada a partir dele. O campo Limite de crédito não altera a dívida; apenas define quanto do limite é mostrado como utilizado."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Introduza o limite total do cartão no campo Crédito disponível: a dívida é calculada a partir dele. O campo Limite de crédito não altera a dívida; apenas define quanto do limite é mostrado como utilizado."
     new:
       title: Introduza os detalhes do cartão de crédito
