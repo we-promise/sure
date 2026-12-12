@@ -108,13 +108,13 @@ class RetirementPlan < ApplicationRecord
 
   # --- The year-by-year planner ---------------------------------------------
 
-  # The year-by-year projection for a traditional plan, retiring in the year of
-  # the plan's date (or `retirement_year`, when given). Nil until the plan has
+  # The year-by-year projection for a traditional plan, retiring in the
+  # #planned_retirement_year (or `retirement_year`, when given). Nil until the plan has
   # a birth year and a retirement date: without them there is no end age and
   # no retirement to plan to. Nil too when retirement falls after the end age,
   # since there is then no retirement inside the plan to fund, and while the
   # plan has no spending from that year on (see #retirement_spending?).
-  def simulation(as_of:, retirement_year: retirement_date&.year)
+  def simulation(as_of:, retirement_year: planned_retirement_year(as_of: as_of))
     return nil if retirement_year.nil? || !plannable?(as_of)
     return nil if retirement_year > birth_year + end_age
     return nil unless retirement_spending?(as_of: as_of, retirement_year: retirement_year)
@@ -217,8 +217,15 @@ class RetirementPlan < ApplicationRecord
   def retirement_spending?(as_of:, retirement_year: as_of.year)
     return false if birth_year.nil?
 
-    last = RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).streams, birth_year + end_age)
+    last = RetirementPlan::Simulation.last_spending_year(streams_as_of(as_of).streams, birth_year + end_age, first_year: as_of.year)
     last.present? && last >= retirement_year
+  end
+
+  # The year a traditional plan retires in: the year of its retirement date,
+  # or the reference year when that date is already past, since the plan
+  # runs from the reference year. Nil without a retirement date.
+  def planned_retirement_year(as_of:)
+    [ retirement_date.year, as_of.year ].max if retirement_date
   end
 
   # Whether the plan has years to plan: its owner born by the reference year
