@@ -2626,6 +2626,20 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(1212.23, "USD"), summary.forecast
   end
 
+  # Without a provider balance the records never held the printed 1,000, so
+  # none of it is taken back out: 1,200 plus 12.23.
+  test "a linked card with no provider balance forecasts from the printed bill" do
+    travel_to Date.new(2026, 10, 16) do
+      card = linked_card_with_printed_gap(opening_on: Date.new(2026, 9, 20))
+      card.account.update!(balance: 200)
+      reverse_materialize(card.account)
+
+      summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+      assert_equal Money.new(1212.23, "USD"), summary.forecast
+    end
+  end
+
   # The update to 1,300 is the balance from 12 Oct: 1,300, plus
   # (1,200 + 1,300 x 30) x 12% / 365 = 13.22.
   test "the forecast after a balance update to a different figure starts from that figure" do
