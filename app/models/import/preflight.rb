@@ -100,6 +100,9 @@ class Import::Preflight
       content, filename, content_type = upload_attributes
       import = family.imports.build(import_config_params.merge(type: type, raw_file_str: content))
       import.account = preflight_account if params[:account_id].present?
+      if import.respond_to?(:lock_explicit_col_sep!) && params[:col_sep].present?
+        import.lock_explicit_col_sep!(params[:col_sep])
+      end
       apply_import_defaults(import)
 
       return unsupported_import_type_response unless import.requires_csv_workflow?
@@ -124,8 +127,7 @@ class Import::Preflight
         )
       end
 
-      csv_content = csv_content_for(import, content)
-      csv = Import.parse_csv_str(csv_content, col_sep: import.col_sep)
+      csv = csv_table_for(import, content)
       parsed_rows_count = csv.length
       csv_headers = Array(csv.headers).compact
       missing_required_headers = missing_required_headers(import, csv_headers)
@@ -263,10 +265,17 @@ class Import::Preflight
       }
     end
 
-    def csv_content_for(import, content)
-      return content unless import.rows_to_skip.to_i.positive?
+    def csv_table_for(import, content)
+      # Bank-statement importers own preamble stripping / separator detection.
+      if import.respond_to?(:parsed_csv_for_preflight)
+        return import.parsed_csv_for_preflight
+      end
 
-      content.lines.drop(import.rows_to_skip.to_i).join
+      csv_content = content
+      if import.rows_to_skip.to_i.positive?
+        csv_content = content.lines.drop(import.rows_to_skip.to_i).join
+      end
+      Import.parse_csv_str(csv_content, col_sep: import.col_sep)
     end
 
     def apply_import_defaults(import)
@@ -298,21 +307,40 @@ class Import::Preflight
     end
 
     def required_header_labels(import)
-      import.required_column_keys.filter_map do |key|
-        import.respond_to?("#{key}_col_label") ? import.public_send("#{key}_col_label").presence || key.to_s : key.to_s
-      end
+      import.required_column_keys.map { |key| primary_header_label(import, key) }
     end
 
     def missing_required_headers(import, headers)
       normalized_headers = Array(headers).compact.to_h { |header| [ normalized_header(header), header ] }
 
-      required_header_labels(import).reject do |header|
-        normalized_headers.key?(normalized_header(header))
+      import.required_column_keys.filter_map do |key|
+        candidates = header_candidates_for(import, key)
+        next if candidates.any? { |header| normalized_headers.key?(normalized_header(header)) }
+
+        primary_header_label(import, key)
       end
     end
 
+    def primary_header_label(import, key)
+      if import.respond_to?("#{key}_col_label")
+        import.public_send("#{key}_col_label").presence || key.to_s
+      else
+        key.to_s
+      end
+    end
+
+    def header_candidates_for(import, key)
+      aliases = import.respond_to?(:header_aliases_for) ? Array(import.header_aliases_for(key)) : []
+      # Bank generators ignore arbitrary mapped labels; only aliases count.
+      if aliases.any?
+        return aliases.map(&:to_s).reject(&:blank?).uniq
+      end
+
+      [ primary_header_label(import, key) ].map(&:to_s).reject(&:blank?)
+    end
+
     def normalized_header(header)
-      header.to_s.strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+      Import::BankStatementCsv.strip_bom(header.to_s).strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
     end
 
     def missing_csv_content_response

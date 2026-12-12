@@ -1,0 +1,12 @@
+﻿Nickname;IBAN;Saldo contabile;Saldo disponibile
+-;IT00X0000000000000000000000;1.100,00 €;1.100,00 €
+Numero del conto 001/00000000/00;;;Intestato a: TEST
+
+"
+"
+Operazione;Valuta;Tipologia Operazione;Descrizione;Uscite;Entrate
+31/07/2026;31/07/2026;Bonifici;BONIFICO - SEPA ISTANTANEO A VS FAVORE TEST NOTE: AUTO;;1.234,56 €
+
+31/07/2026;31/07/2026;Mutui - Prestiti;PAG. MUTUO/FIN. VARI NUM. 740/00136196;-109,60 €;
+28/07/2026;28/07/2026;Addebiti diretti;ADDEBITO DIRETTO CORE SKY - ABBONATO 12345678;-24,90 €;
+;;;

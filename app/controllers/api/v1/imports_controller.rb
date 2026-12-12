@@ -128,6 +128,8 @@ class Api::V1::ImportsController < Api::V1::BaseController
       # Generate rows if file content was provided
       if @import.uploaded?
         begin
+          @import.preset_for_uploaded_csv
+          @import.save! if @import.changed?
           @import.generate_rows_from_csv
           @import.reload
         rescue StandardError => e
