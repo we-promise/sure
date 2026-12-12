@@ -13,7 +13,7 @@
   <div class="mb-2">
     <%= summary_card title: t(".credit_limit") do %>
       <span class="privacy-sensitive"><%= format_money(card.credit_limit_money) %></span>
-      <span class="mt-2 block text-sm text-secondary">
+      <span class="mt-2 block text-sm text-secondary privacy-sensitive">
         <%= t(".utilization", percent: number_to_percentage(utilization, precision: 1, strip_insignificant_zeros: true)) %>
       </span>
     <% end %>
