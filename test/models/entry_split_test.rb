@@ -416,4 +416,32 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not Entry.exists?(@entry.id)
     assert_not Entry.exists?(part.id)
   end
+
+  test "deleting a split locks its transfers, then its transaction, then its entry, as resplitting does" do
+    @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
+
+    tables = locked_tables { @entry.reload.destroy_unless_split_part_transferred! }
+
+    assert_equal %w[transfers transactions entries], tables.first(3), tables.join(", ")
+    assert_not Entry.exists?(@entry.id)
+  end
+
+  test "deleting a confirmed transfer leg locks the transfer before the leg, as removing the transfer does" do
+    leg = create_transaction(account: accounts(:depository), amount: 100)
+    transfer = link_split_part_to_loan(leg)
+
+    tables = locked_tables { leg.destroy_unless_split_part_transferred! }
+
+    assert_equal %w[transfers transactions entries], tables.first(3), tables.join(", ")
+    assert_not Transfer.exists?(transfer.id)
+    assert_not Entry.exists?(leg.id)
+  end
+
+  private
+    def locked_tables(&block)
+      tables = []
+      record = ->(*, payload) { tables << payload[:sql][/FROM "(\w+)"/, 1] if payload[:sql].include?("FOR UPDATE") }
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record", &block)
+      tables
+    end
 end

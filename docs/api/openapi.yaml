@@ -2045,6 +2045,14 @@ components:
           type: boolean
           description: Whether the transaction has been split; its amount is then
             carried by its split children.
+        vest_entry_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: For a vest's income or tax, the entry_id of the vest's trade
+            (see Trade.entry_id). Such a row's amount, date, currency, account, exclusion,
+            kind and investment_activity_label change only with the vest, and it is
+            deleted with the trade. Null on every other transaction.
         investment_activity_label:
           type: string
           nullable: true
@@ -3295,6 +3303,7 @@ components:
       type: object
       required:
       - id
+      - entry_id
       - date
       - amount
       - currency
@@ -3308,6 +3317,11 @@ components:
         id:
           type: string
           format: uuid
+        entry_id:
+          type: string
+          format: uuid
+          description: Id of the trade's entry. A vest's income and tax transactions
+            name it in their vest_entry_id.
         date:
           type: string
           format: date
@@ -3327,6 +3341,13 @@ components:
         investment_activity_label:
           type: string
           nullable: true
+        units_withheld:
+          type: string
+          nullable: true
+          description: For a vest (investment_activity_label Vest), the shares the
+            stock plan kept back for its taxes, as a decimal string. They never reached
+            the account, so qty is the shares vested less these. Null on every other
+            trade.
         fee:
           type: string
           description: Fee charged on the trade, formatted like price
@@ -11044,8 +11065,9 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: qty or price is not a positive number, or nature is not inflow
-            or outflow
+          description: qty or price is not a positive number, nature is not inflow
+            or outflow, or the trade is a vest (a vest's qty, price, amount, date,
+            and label change only on its vest screen)
           content:
             application/json:
               schema:
@@ -11103,7 +11125,9 @@ paths:
       - apiKeyAuth: []
       responses:
         '200':
-          description: trade deleted
+          description: trade deleted. Deleting a vest (investment_activity_label Vest)
+            also deletes its income and tax transactions, the ones whose vest_entry_id
+            is the trade's entry_id
           content:
             application/json:
               schema:
@@ -11123,6 +11147,12 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: trade not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: a vest's sale for taxes, which is cleared on the vest's screen
           content:
             application/json:
               schema:
@@ -11481,10 +11511,22 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
           description: validation error - unknown nature, an amount or nature change
-            on a transfer, malformed tag_ids, or a tag, category or merchant id the
-            family cannot use
+            on a transfer, malformed tag_ids, a tag, category or merchant id the family
+            cannot use, or a change to the amount, date or nature of a vest's income
+            or tax (a transaction with a vest_entry_id), which change only with the
+            vest
           content:
             application/json:
+              examples:
+                vest_part:
+                  value:
+                    error: validation_failed
+                    message: Transaction could not be updated
+                    errors:
+                    - This entry is part of a vest. Edit it from the vest instead.
+                  summary: A vest's tax
+                  description: PATCH with an amount on a transaction whose vest_entry_id
+                    is set.
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
       requestBody:
@@ -11574,10 +11616,20 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: the transaction is split and a part is linked as a transfer;
-            remove that transfer first
+          description: 'the transaction is split and a part is linked as a transfer
+            (remove that transfer first), or it is a vest''s income or tax (a transaction
+            with a vest_entry_id), which is deleted only with its vest: DELETE /api/v1/trades/{id}
+            on the vest'
           content:
             application/json:
+              examples:
+                vest_part:
+                  value:
+                    error: validation_failed
+                    message: This transaction is a tax on a vest. Remove its line
+                      on the vest's screen, or delete the vest.
+                  summary: A vest's tax
+                  description: DELETE on a transaction whose vest_entry_id is set.
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
   "/api/v1/transfers":

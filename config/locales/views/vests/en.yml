@@ -1,0 +1,70 @@
+---
+en:
+  vests:
+    create:
+      success: Vest recorded
+    update:
+      success: Vest updated
+    destroy:
+      success: Vest deleted
+    new:
+      title: New vest
+    show:
+      title: "%{ticker} vest"
+      details: Details
+      notes: Notes
+      attachments: Attachments
+      settings: Settings
+      delete: Delete
+      delete_resource: vest
+      delete_title: Delete vest
+      delete_subtitle: Deletes the shares, the income, the taxes, and any sale for taxes recorded with it. This cannot be undone.
+    form:
+      ticker: Ticker symbol
+      date: Vest date
+      vested_qty: Shares vested
+      vested_qty_placeholder: "100"
+      units_withheld: Shares withheld for taxes
+      units_withheld_placeholder: "0"
+      price: Price per share at vest
+      income_category: Income category
+      no_category: No category
+      exclude: Exclude from cash flow
+      exclude_description: Keeps this vest's income and taxes out of budgets and reports, for when a paystub import already brings them in. The account's balance still counts them.
+      taxes: Taxes withheld
+      taxes_hint: One line per tax on your paystub. Left empty, the withheld shares and the sale's proceeds are recorded as one line. Leave out taxes taken from your salary instead, which your bank account already shows.
+      tax_name: Tax
+      tax_name_placeholder: Federal income tax
+      tax_category: Category
+      tax_amount: Amount
+      add_tax_line: Add tax line
+      remove_tax_line: Remove tax line
+      gross_pay: Gross pay
+      taxes_total: Taxes
+      cash_left: Cash left in the account
+      cash_left_hint: The taxes are less than the withheld shares' value plus what any shares sold for taxes brought in, so the rest is recorded as cash in this account. If your employer refunds it through payroll instead, record that refund as money leaving this account.
+      cash_short_hint: The taxes are more than the withheld shares' value plus what any shares sold for taxes brought in, so the rest is taken from this account's cash. Leave out taxes taken from your salary, which your bank account already shows.
+      create: Add vest
+      save: Save
+      investment_account_required: Vests can only be added to an investment account
+      security_required: A ticker is required for a vest
+      tax_amount_required: Each tax line needs an amount, in numbers
+      tax_amount_negative: A tax amount cannot be negative
+      tax_line_repeated: Each tax line can be saved only once
+      withheld_exceeds_vested: Shares withheld can't be more than the shares vested
+      vested_too_small: Too few shares vested to record
+      price_too_small: The price per share is too small to record
+      too_large: A number is too large to record
+      sold_too_small: The shares sold or their price is too small to record
+      sold_exceeds_received: Shares sold for taxes cannot be more than the shares received
+      sold_fee_exceeds_proceeds: The sale's fee cannot be more than what the shares sold for
+      sold_exceeds_lot: Other sales already take %{qty} of this vest's shares, so fewer are left to sell for taxes
+      sold: Shares sold for taxes
+      sold_qty: Shares sold
+      sold_qty_placeholder: "0"
+      sold_price: Sale price per share
+      sold_price_placeholder: Same as the vest price
+      sold_fee: Sale fee
+    entries:
+      income: "%{ticker} vest income"
+      taxes_withheld: Taxes withheld
