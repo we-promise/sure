@@ -1840,6 +1840,19 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "an excluded vest comes back excluded, and stays so when the file is imported again" do
+    ndjson = vest_export(excluded: true)
+    family = Family.create!(name: "Vest Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+
+    2.times do
+      Family::DataImporter.new(family, ndjson).import!
+
+      vest = family.entries.find_by!(entryable_type: "Trade")
+      assert_equal [ true, true ], Trade::VestForm.parts_of(vest).flatten.map(&:excluded)
+      assert Trade::VestForm.for(vest).excluded
+    end
+  end
+
   test "a file that lists one transaction under two vests is refused" do
     records = vest_export.split("\n").map { |line| JSON.parse(line) }
     vest = records.find { |record| record["type"] == "Trade" && record.dig("data", "vest_part_transaction_ids").present? }
@@ -4293,11 +4306,11 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       ndjson
     end
 
-    def vest_export
+    def vest_export(**attrs)
       source = Family.create!(name: "Vest Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
       account = source.accounts.create!(name: "Vest Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
       form = Trade::VestForm.new(account: account, date: 2.days.ago.to_date, manual_ticker: "VRT#{SecureRandom.hex(3).upcase}",
-                                 vested_qty: 100, units_withheld: 30, price: 10)
+                                 vested_qty: 100, units_withheld: 30, price: 10, **attrs)
       assert form.save, form.errors.full_messages.to_sentence
 
       ndjson = nil

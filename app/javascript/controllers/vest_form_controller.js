@@ -32,8 +32,7 @@ export default class extends Controller {
       this.nextRowIndex++,
     );
     this.rowsTarget.insertAdjacentHTML("beforeend", html);
-    // A new row's amount takes the currency picked since the page loaded.
-    this.#currencySelect?.dispatchEvent(new Event("change", { bubbles: true }));
+    this.#followPickedCurrency(this.rowTargets.at(-1));
     this.refresh();
   }
 
@@ -96,6 +95,22 @@ export default class extends Controller {
 
   #field(name) {
     return this.element.querySelector(`[name='${name}']`);
+  }
+
+  // The template's amount field is in the currency the page loaded with. When
+  // another has been picked since, only the new row's field switches to it:
+  // a change event on the picker would reformat every amount already typed.
+  #followPickedCurrency(row) {
+    const currency = this.#currencySelect?.value;
+    if (!row || !currency || currency === this.currencyValue) return;
+
+    const field = row.querySelector("[data-controller~='money-field']");
+    // Stimulus connects the new row's controller after this mutation settles.
+    requestAnimationFrame(() => {
+      this.application
+        .getControllerForElementAndIdentifier(field, "money-field")
+        ?.updateAmount(currency);
+    });
   }
 
   get #currencySelect() {

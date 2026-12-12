@@ -293,6 +293,18 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ false, false, false ], vest.reload.vest_parts.map(&:excluded)
   end
 
+  # 31 withheld at 10 is 310 of pay held back; taxes of 300 leave 10 as cash.
+  test "an excluded vest still moves the account's balance" do
+    cash = %w[0 1].map do |excluded|
+      account = @family.accounts.create!(name: "Plan #{excluded}", balance: 0, currency: "USD", accountable: Investment.new)
+      assert vest_form(account: account, vested_qty: 100, units_withheld: 31, price: 10, excluded: excluded,
+                       tax_lines: [ { name: "Federal", amount: 300 } ]).save
+      Balance::ForwardCalculator.new(account).calculate.find { |balance| balance.date == Date.current }.cash_balance
+    end
+
+    assert_equal [ 10, 10 ], cash
+  end
+
   test "the form offers one blank tax line, and none beside the lines a vest has" do
     assert_equal [ Trade::VestForm::TaxLine.new ], vest_form.tax_lines_for_form
 

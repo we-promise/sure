@@ -111,7 +111,7 @@ class Trade::VestForm
 
   # Keeps the income and every tax out of budgets and reports, as excluding a
   # transaction does, for a paystub import that already records them. They
-  # still move the account's balance and count in its returns.
+  # still move the account's balance.
   def excluded=(value)
     @excluded = ActiveModel::Type::Boolean.new.cast(value) || false
   end

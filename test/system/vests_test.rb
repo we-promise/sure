@@ -66,6 +66,22 @@ class VestsTest < ApplicationSystemTestCase
     assert_equal 1, tax_rows.size
     assert_summary gross_pay: "$1,000.00", taxes_total: "$80.00", cash_left: "$230.00"
 
+    # A row added after another currency is picked takes it, and the amounts
+    # already typed stay as typed.
+    first("select[name='vest[currency]']").select("EUR")
+    within(find_field("vest[price]").ancestor("[data-controller~='money-field']")) { assert_symbol "€" }
+    within(tax_rows.first) do
+      assert_symbol "€"
+      fill_in I18n.t("vests.form.tax_amount"), with: "80"
+    end
+    price = find_field("vest[price]").value
+    click_button I18n.t("vests.form.add_tax_line")
+    within(tax_rows.last) { assert_symbol "€" }
+    assert_equal "80", tax_rows.first.find_field(I18n.t("vests.form.tax_amount")).value
+    assert_equal price, find_field("vest[price]").value
+    within(tax_rows.last) { find("button[aria-label='#{I18n.t("vests.form.remove_tax_line")}']").click }
+    first("select[name='vest[currency]']").select("USD")
+
     click_button I18n.t("vests.form.create")
 
     assert_text I18n.t("vests.create.success")
@@ -81,6 +97,10 @@ class VestsTest < ApplicationSystemTestCase
     def fill_tax_line(name, amount)
       fill_in I18n.t("vests.form.tax_name"), with: name
       fill_in I18n.t("vests.form.tax_amount"), with: amount
+    end
+
+    def assert_symbol(symbol)
+      assert_selector "[data-money-field-target='symbol']", text: symbol
     end
 
     def assert_summary(**figures)
