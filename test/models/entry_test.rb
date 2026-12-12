@@ -48,6 +48,21 @@ class EntryTest < ActiveSupport::TestCase
     entry.sync_account_later
   end
 
+  test "a changed trade clears the unknown cost mark of its security's holdings until the sync" do
+    account = accounts(:investment)
+    security = securities(:aapl)
+    trade_entry = create_trade(security, account: account, qty: 1, date: 3.days.ago.to_date, price: 100)
+    marked = account.holdings.create!(security: security, date: 40.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD", cost_basis_unknown: true)
+    elsewhere = account.holdings.create!(security: securities(:msft), date: 40.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD", cost_basis_unknown: true)
+
+    trade_entry.entryable.update!(qty: 2)
+    trade_entry.account.stubs(:sync_later)
+    trade_entry.sync_account_later
+
+    assert_not marked.reload.cost_basis_unknown?
+    assert elsewhere.reload.cost_basis_unknown?, "another security's mark stays"
+  end
+
   # Flagging a running sync locks its row. Inside a caller's transaction that
   # lock would be held with the caller's own (a bulk update's entries, a
   # finalizing sync's row) and taken in no fixed order, so it waits for the
@@ -85,6 +100,17 @@ class EntryTest < ActiveSupport::TestCase
     Sentry.expects(:capture_exception).never
 
     assert_raises(ActiveRecord::Deadlocked) { Entry.sync_account_from(account, 3.days.ago.to_date) }
+  end
+
+  test "moving a trade's date in bulk clears the unknown cost mark of its security's holdings" do
+    account = accounts(:investment)
+    security = securities(:aapl)
+    trade_entry = create_trade(security, account: account, qty: 1, date: 3.days.ago.to_date, price: 100)
+    marked = account.holdings.create!(security: security, date: 40.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD", cost_basis_unknown: true)
+
+    Entry.where(id: trade_entry.id).bulk_update!({ date: 5.days.ago.to_date })
+
+    assert_not marked.reload.cost_basis_unknown?
   end
 
   test "bulk_update! flags each running sync after the bulk transaction commits" do

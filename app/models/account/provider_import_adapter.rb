@@ -642,7 +642,10 @@ class Account::ProviderImportAdapter
               qty: quantity,
               price: price,
               amount: amount,
-              price_at_parity: false
+              price_at_parity: false,
+              # update_columns skips Holding's callbacks: the provider's
+              # snapshot restates the row (Holding#restates_position?).
+              cost_basis_unknown: false
             }
 
             # Reconcile cost_basis to respect priority hierarchy

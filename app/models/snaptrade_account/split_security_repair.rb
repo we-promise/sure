@@ -327,6 +327,7 @@ class SnaptradeAccount::SplitSecurityRepair
       now = Time.current
       Holding.where(id: plan[:drops]).delete_all if plan[:drops].any?
       Holding.where(id: plan[:moves]).update_all(security_id: target_id, updated_at: now) if plan[:moves].any?
+      Holding.forget_cost_basis_unknown!(account.holdings.where(security_id: target_id))
 
       # Report caches key on the latest entry updated_at
       # (Family#entries_cache_version), and update_all bypasses that, so the

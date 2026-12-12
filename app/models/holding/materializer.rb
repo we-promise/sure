@@ -206,6 +206,12 @@ class Holding::Materializer
           "price" => holding.price,
           "amount" => holding.amount,
           "price_at_parity" => holding.price_at_parity,
+          # What the calculators found, written by every branch below, those
+          # that keep the stored figure included: Holding#avg_cost reads it
+          # only when the row has no known cost basis, and an older mark kept
+          # there would describe an older history. A row the calculators can
+          # cost again loses it.
+          "cost_basis_unknown" => holding.cost_basis_unknown ? true : false,
           "security_id" => holding.security_id,
           "account_id" => account.id,
           "updated_at" => current_time
