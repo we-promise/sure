@@ -52,18 +52,21 @@
       <% end %>
 
       <div class="space-y-6">
-        <%= entries_by_date(@transactions.map(&:entry), totals: true) do |entries| %>
+        <% list_entries = @transactions.map(&:entry) %>
+        <% grouped_parent_ids = Current.user.show_split_grouped? ? @split_parents&.keys&.to_set : nil %>
+        <% prefetch_transaction_rows(list_entries, view_ctx: "global", grouped_parent_ids: grouped_parent_ids) %>
+        <%= entries_by_date(list_entries, totals: true) do |entries| %>
           <% if Current.user.show_split_grouped? %>
             <% group_split_entries(entries, @split_parents).each do |item| %>
               <% if item.is_a?(EntriesHelper::SplitGroup) %>
                 <%= render "entries/split_group", split_group: item %>
               <% else %>
-                <%= render item %>
+                <%= render_entry_row(item) %>
               <% end %>
             <% end %>
           <% else %>
             <% entries.each do |entry| %>
-              <%= render entry %>
+              <%= render_entry_row(entry) %>
             <% end %>
           <% end %>
         <% end %>

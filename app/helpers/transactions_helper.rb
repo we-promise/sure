@@ -153,8 +153,6 @@ module TransactionsHelper
     counterpart = transfer && (outflow_leg ? transfer.to_account : transfer.from_account)
     other_leg = transfer && (outflow_leg ? transfer.inflow_transaction : transfer.outflow_transaction)
     split_parent = @split_parent_entry_ids ? @split_parent_entry_ids.include?(entry.id) : entry.split_parent?
-    account_key = ->(account) { account && [ account.id, account.name, account.accountable_type, account.supports_trades? ] }
-    category_key = ->(category) { category && [ category.id, category.name, category.color, category.lucide_icon ] }
 
     [
       "transaction_row",
@@ -174,20 +172,66 @@ module TransactionsHelper
       can_reconcile_account?(entry.account),
       (manual_account?(entry.account) if transfer.present?),
       counterpart.present? && @accessible_account_ids&.include?(counterpart.id),
-      Setting.brand_fetch_logo_size,
-      Setting.brand_fetch_client_id.presence&.then { |id| Digest::SHA256.hexdigest(id) },
+      transaction_row_brand_fetch_logo_size,
+      transaction_row_brand_fetch_client_id_digest,
       entry.cache_key_with_version,
       transaction.cache_key_with_version,
-      account_key.(entry.account),
-      category_key.(transaction.category),
+      transaction_row_account_cache_key(entry.account),
+      transaction_row_category_cache_key(transaction.category),
       transaction.merchant&.cache_key_with_version,
       transaction.tags.map(&:cache_key_with_version).sort,
       transfer&.cache_key_with_version,
       other_leg&.cache_key_with_version,
-      account_key.(counterpart),
-      (category_key.(other_leg.category) if transfer && !outflow_leg),
+      transaction_row_account_cache_key(counterpart),
+      (transaction_row_category_cache_key(other_leg.category) if transfer && !outflow_leg),
       transaction.activity_security&.cache_key_with_version
     ]
+  end
+
+  # Batch-reads cached transaction row fragments for a list page in one
+  # cache `read_multi` call instead of issuing one cache read and two partial
+  # renders per cached row. Pending transfer matches are skipped so their
+  # session-bound CSRF tokens are never cached or prefetched.
+  def prefetch_transaction_rows(entries, view_ctx: "global", grouped_parent_ids: nil)
+    @prefetched_transaction_rows = {}
+    return unless controller&.perform_caching && controller.cache_store
+
+    cacheable = entries.select do |entry|
+      entry.entryable_type == "Transaction" &&
+        entry.entryable.present? &&
+        !entry.entryable.transfer&.pending?
+    end
+    return if cacheable.empty?
+
+    transfer_accounts = cacheable.filter_map { |entry| entry.account if entry.entryable.transfer.present? }
+    preload_manual_accounts(transfer_accounts) if transfer_accounts.any?
+
+    key_by_slot = {}
+    cacheable.each do |entry|
+      in_split_group = grouped_parent_ids.present? && entry.split_child? && grouped_parent_ids.include?(entry.parent_entry_id)
+      raw_key = transaction_row_cache_key(entry, view_ctx: view_ctx, in_split_group: in_split_group)
+      full_key = controller.combined_fragment_cache_key(cache_fragment_name(raw_key, skip_digest: true))
+      key_by_slot[[ entry.id, view_ctx, in_split_group ]] = full_key
+    end
+
+    cached = controller.cache_store.read_multi(*key_by_slot.values.uniq)
+    return if cached.empty?
+
+    key_by_slot.each do |slot, full_key|
+      html = cached[full_key]
+      @prefetched_transaction_rows[slot] = html.html_safe if html
+    end
+  end
+
+  # Returns the prefetched cached HTML for a transaction row when available,
+  # falling back to normal partial rendering on a cache miss (which populates
+  # the fragment cache) or for non-transaction entries.
+  def render_entry_row(entry, view_ctx: "global", in_split_group: false)
+    if (cached = @prefetched_transaction_rows&.dig([ entry.id, view_ctx, in_split_group ]))
+      return cached
+    end
+
+    render entry, view_ctx: view_ctx, in_split_group: in_split_group
   end
 
   # Name of the category an automatic assignment recorded — falls back to a
@@ -230,6 +274,30 @@ module TransactionsHelper
     @manual_account_cache ||= {}
     @manual_account_cache.fetch(account.id) do
       @manual_account_cache[account.id] = account.manual?
+    end
+  end
+
+  # Pre-populates `@manual_account_cache` in one query so pages with transfers
+  # across multiple accounts do not run one `account_providers` existence query
+  # per account while computing row cache keys. Mirrors `Account#manual?`.
+  def preload_manual_accounts(accounts)
+    @manual_account_cache ||= {}
+    missing = accounts.compact.uniq(&:id).reject { |account| @manual_account_cache.key?(account.id) }
+    return if missing.empty?
+
+    candidates = []
+    missing.each do |account|
+      if account.plaid_account_id.present? || account.simplefin_account_id.present?
+        @manual_account_cache[account.id] = false
+      else
+        candidates << account
+      end
+    end
+    return if candidates.empty?
+
+    synced_ids = AccountProvider.where(account_id: candidates.map(&:id)).distinct.pluck(:account_id).to_set
+    candidates.each do |account|
+      @manual_account_cache[account.id] = !synced_ids.include?(account.id)
     end
   end
 
@@ -485,4 +553,26 @@ module TransactionsHelper
     @transfer_match_visible_account_ids ||= (@accessible_account_ids || accessible_accounts.pluck(:id)).to_set
     Transfer::PendingMatch.new(transaction, visible_account_ids: @transfer_match_visible_account_ids)
   end
+
+  private
+    def transaction_row_brand_fetch_logo_size
+      return @transaction_row_brand_fetch_logo_size if defined?(@transaction_row_brand_fetch_logo_size)
+
+      @transaction_row_brand_fetch_logo_size = Setting.brand_fetch_logo_size
+    end
+
+    def transaction_row_brand_fetch_client_id_digest
+      return @transaction_row_brand_fetch_client_id_digest if defined?(@transaction_row_brand_fetch_client_id_digest)
+
+      @transaction_row_brand_fetch_client_id_digest =
+        Setting.brand_fetch_client_id.presence&.then { |id| Digest::SHA256.hexdigest(id) }
+    end
+
+    def transaction_row_account_cache_key(account)
+      account && [ account.id, account.name, account.accountable_type, account.supports_trades? ]
+    end
+
+    def transaction_row_category_cache_key(category)
+      category && [ category.id, category.name, category.color, category.lucide_icon ]
+    end
 end

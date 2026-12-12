@@ -163,6 +163,8 @@
 
         <div>
           <div class="space-y-4">
+            <% grouped_parent_ids = Current.user&.show_split_grouped? ? feed_data.split_parents&.keys&.to_set : nil %>
+            <% helpers.prefetch_transaction_rows(feed_data.entries, view_ctx: "account", grouped_parent_ids: grouped_parent_ids) %>
             <% activity_dates.each do |activity_date_data| %>
               <%= render UI::Account::ActivityDate.new(
                     account: account,
