@@ -27,6 +27,7 @@ class LunchflowItem::Importer
         accounts_pruned: 0,
         transactions_imported: 0,
         transactions_failed: 0,
+        transaction_fetch_account_ids: [],
         balances_failed: 0
       }
     end
@@ -100,6 +101,7 @@ class LunchflowItem::Importer
 
     transactions_imported = 0
     transactions_failed = 0
+    transaction_fetch_account_ids = []
     balances_failed = 0
 
     lunchflow_item.lunchflow_accounts.joins(:account).includes(:account_provider).merge(Account.visible).each do |lunchflow_account|
@@ -107,6 +109,7 @@ class LunchflowItem::Importer
         result = fetch_and_store_transactions(lunchflow_account)
         if result[:success]
           transactions_imported += result[:transactions_count]
+          transaction_fetch_account_ids << lunchflow_account.id
         else
           transactions_failed += 1
         end
@@ -129,6 +132,7 @@ class LunchflowItem::Importer
       accounts_pruned: accounts_pruned,
       transactions_imported: transactions_imported,
       transactions_failed: transactions_failed,
+      transaction_fetch_account_ids: transaction_fetch_account_ids,
       balances_failed: balances_failed
     }
   end
@@ -330,8 +334,7 @@ class LunchflowItem::Importer
 
             pending_or_hold = lambda do |tx|
               next false unless tx.is_a?(Hash)
-              tx_ia = tx.with_indifferent_access
-              ActiveModel::Type::Boolean.new.cast(tx_ia[:isPending]) || LunchflowEntry::Processor.unidentified_hold?(tx_ia)
+              LunchflowEntry::Processor.pending_payload?(tx)
             end
 
             incoming_transactions = transactions_data[:transactions] || []

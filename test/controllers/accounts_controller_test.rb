@@ -366,6 +366,258 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Secret Txn 235"
   end
 
+  test "a sync summary shows posted dates only for currently accessible linked accounts" do
+    item = lunchflow_items(:one)
+    shared, unshared = link_two_accounts_to(item) do |provider, index|
+      provider.lunchflow_accounts.create!(account_id: "lf_activity_#{index}", name: "Synthetic", currency: "USD")
+    end
+    item.syncs.create!(status: "completed", sync_stats: { "posted_activity" => {
+      shared.id => { "provider" => "2025-01-03", "link_id" => shared.account_providers.find_by!(provider_type: "LunchflowAccount").id }, unshared.id => { "provider" => "2025-01-08" },
+      SecureRandom.uuid => { "provider" => "2025-01-10" }
+    } })
+
+    sign_in users(:family_member)
+    get accounts_url
+    assert_response :success
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 3), format: :long))
+    assert_select "##{dom_id(item)} dl dd", count: 2
+  end
+
+  test "a later unsuccessful attempt retains the previous bank date without repeating its discrepancy" do
+    item = @user.family.enable_banking_items.create!(name: "Bank", country_code: "DE", application_id: "app", client_certificate: "test")
+    link = item.enable_banking_accounts.create!(uid: "a", currency: "USD", name: "Checking",
+      raw_transactions_payload: [ { transaction_id: "unique", status: "BOOK", booking_date: "2025-01-08", transaction_amount: { amount: "12", currency: "USD" } } ])
+    account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)
+    AccountProvider.create!(provider: link, account: account)
+    previous = item.syncs.create!(status: "completed", completed_at: 1.day.ago, created_at: 1.day.ago)
+    EnableBankingItem::Syncer.new(item).collect_posted_activity(previous, provider_accounts: item.enable_banking_accounts, source: "enable_banking", family: @user.family, start_date: nil)
+    attempt = item.syncs.create!(status: "failed", error: "Synthetic fetch error", failed_at: Time.current)
+
+    get accounts_url
+    assert_response :success
+    assert_select "##{dom_id(item)} dl dd", text: /January 08, 2025/
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+    assert_includes response.body, "Synthetic fetch error"
+
+    attempt.update!(status: "syncing", error: nil, syncing_at: Time.current)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /January 08, 2025/
+
+    attempt.update!(status: "completed", completed_at: Time.current, sync_stats: { total_errors: 0 })
+    item.update!(status: :requires_update)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /January 08, 2025/
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
+  test "a posted warning follows the remaining missing bookings after a pending edit and merge" do
+    item = lunchflow_items(:one)
+    account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.lunchflow_accounts.first
+    AccountProvider.create!(provider: link, account: account)
+    link.update!(raw_transactions_payload: [
+      { id: "edited", date: "2025-01-10", amount: 10, isPending: false },
+      { id: "merged", date: "2025-01-09", amount: 10, isPending: false }
+    ])
+    posted = create_transaction(account: account, date: "2025-01-03", user_modified: true)
+    edited = create_transaction(account: account, source: "lunchflow", external_id: "lunchflow_edited", date: "2025-01-03",
+      entryable: Transaction.new(extra: { lunchflow: { pending: true } }))
+    merged = create_transaction(account: account, source: "lunchflow", external_id: "lunchflow_merged", date: "2025-01-03",
+      entryable: Transaction.new(extra: { lunchflow: { pending: true }, potential_posted_match: { entry_id: posted.id } }))
+    sync = item.syncs.create!(status: "completed", completed_at: Time.current)
+    LunchflowItem::Syncer.new(item).collect_posted_activity(sync, provider_accounts: item.lunchflow_accounts, source: "lunchflow", family: @user.family, start_date: nil)
+
+    displayed_warnings = -> {
+      get accounts_url
+      assert_response :success
+      assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 10), format: :long))
+      css_select("##{dom_id(item)} dl .text-warning").map { |node| node.text.strip }
+    }
+    initial = displayed_warnings.call
+    edited.update!(user_modified: true)
+    after_edit = displayed_warnings.call
+    assert merged.entryable.merge_with_duplicate!
+    after_merge = displayed_warnings.call
+    assert_equal Date.new(2025, 1, 3), posted.reload.date
+
+    warning = ->(day) { I18n.t("provider_sync_summary.posted_activity.missing", date: I18n.l(Date.new(2025, 1, day), format: :long)) }
+    assert_equal [ [ warning.call(10) ], [ warning.call(9) ], [] ], [ initial, after_edit, after_merge ]
+  end
+
+  test "Lunch Flow shows the last observed date only for the account whose transaction fetch failed" do
+    item = lunchflow_items(:one)
+    delayed, current = [ "Delayed checking", "Current checking" ].map do |name|
+      account = @user.family.accounts.create!(owner: @user, name: name, balance: 0, currency: "USD", accountable: Depository.new)
+      link = item.lunchflow_accounts.create!(account_id: name.parameterize, name: name, currency: "USD")
+      AccountProvider.create!(provider: link, account: account)
+      link
+    end
+    provider = mock("Lunch Flow")
+    item.stubs(:lunchflow_provider).returns(provider)
+    provider.stubs(:get_accounts).returns(accounts: [ delayed, current ].map { |link| { id: link.account_id, name: link.name } })
+    booking = { id: "first", date: "2025-01-08", amount: 10 }
+    provider.expects(:get_account_transactions).with(delayed.account_id, anything).times(3)
+      .returns({ transactions: [ booking ] }).then.raises(Provider::Lunchflow::LunchflowError.new("Rate limited", :rate_limited))
+      .then.returns({ transactions: [ booking.merge(id: "recovered", date: "2025-01-12") ] })
+    provider.expects(:get_account_transactions).with(current.account_id, anything).times(3)
+      .returns({ transactions: [ booking ] }).then.returns({ transactions: [] })
+    provider.stubs(:get_account_balance).with(delayed.account_id).returns(balance: { amount: 10, currency: "USD" })
+    provider.expects(:get_account_balance).with(current.account_id).times(3)
+      .returns({ balance: { amount: 10, currency: "USD" } }).then.raises(Provider::Lunchflow::LunchflowError.new("Balance unavailable", :server_error))
+      .then.returns({ balance: { amount: 10, currency: "USD" } })
+    # Leave the fetched bookings outstanding so a stale warning would be visible.
+    item.stubs(:process_accounts).returns([ { success: false } ])
+    item.stubs(:schedule_account_syncs).returns([])
+    previous = Sync.create!(syncable: item, created_at: 3.days.ago)
+    previous.perform
+    attempt = Sync.create!(syncable: item, created_at: 1.day.ago)
+    attempt.perform
+
+    get accounts_url
+    assert_response :success
+    observed = I18n.t("provider_sync_summary.posted_activity.observed", date: I18n.l(item.family.local_date(previous.created_at), format: :long))
+    january_8 = I18n.l(Date.new(2025, 1, 8), format: :long)
+    assert_select "##{dom_id(item)} dl > div", text: /Delayed checking/ do
+      assert_select "dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: january_8)
+      assert_select "dd", text: observed
+      assert_select ".text-warning", count: 0
+    end
+    assert_select "##{dom_id(item)} dl > div", text: /Current checking/ do
+      assert_select "dd", text: observed, count: 0
+      assert_select ".text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: january_8)
+    end
+
+    Sync.create!(syncable: item).perform
+    get accounts_url
+    assert_select "##{dom_id(item)} dl > div", text: /Delayed checking/ do
+      assert_select "dd", text: observed, count: 0
+      assert_select ".text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: I18n.l(Date.new(2025, 1, 12), format: :long))
+    end
+  end
+
+  test "Lunch Flow keeps a legacy booking date when account discovery fails before the transaction fetch" do
+    item = lunchflow_items(:one)
+    link = item.lunchflow_accounts.first
+    account = @user.family.accounts.create!(owner: @user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    AccountProvider.create!(provider: link, account: account)
+    link.update!(raw_transactions_payload: [ { id: "legacy", date: "2025-01-08", amount: 10 } ])
+    provider = mock("Lunch Flow")
+    item.stubs(:lunchflow_provider).returns(provider)
+    provider.expects(:get_accounts).raises(Provider::Lunchflow::LunchflowError.new("Bank unavailable", :server_error))
+    provider.expects(:get_account_transactions).never
+    item.stubs(:process_accounts).returns([])
+    item.stubs(:schedule_account_syncs).returns([])
+    sync = Sync.create!(syncable: item)
+    sync.perform
+
+    assert_empty sync.reload.sync_stats.fetch("posted_activity")
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 8), format: :long))
+    assert_select "##{dom_id(item)} dl dd", count: 2
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
+  test "Lunch Flow warnings follow each current item cutoff in the family time zone" do
+    family = @user.family
+    family.update!(timezone: "America/Los_Angeles")
+    first = lunchflow_items(:one)
+    second = family.lunchflow_items.create!(name: "Second connection", api_key: "synthetic-key")
+    [ first, second ].each do |item|
+      account = family.accounts.create!(owner: @user, name: item.name, balance: 0, currency: "USD", accountable: Depository.new)
+      link = item.lunchflow_accounts.create!(account_id: "synthetic-#{item.id}", name: "Checking", currency: "USD",
+        raw_transactions_payload: [ { id: "missing", date: "2025-01-08", amount: 10 } ])
+      AccountProvider.create!(provider: link, account: account)
+      sync = item.syncs.create!(status: "completed", completed_at: Time.current)
+      LunchflowItem::Syncer.new(item).collect_posted_activity(sync, provider_accounts: item.lunchflow_accounts, source: "lunchflow", family: family, start_date: nil)
+    end
+
+    # Both instants fall on January 9 in UTC, on opposite sides of local midnight.
+    first.update!(sync_start_date: Time.utc(2025, 1, 9, 7, 30))
+    second.update!(sync_start_date: Time.utc(2025, 1, 9, 8, 30))
+    get accounts_url
+    assert_response :success
+    [ first, second ].each do |item|
+      assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 8), format: :long))
+    end
+    assert_select "##{dom_id(first)} dl .text-warning", count: 1
+    assert_select "##{dom_id(second)} dl .text-warning", count: 0
+  end
+
+  test "Lunch Flow shows an explicit backfill's missing booking until the configured start date changes" do
+    item = lunchflow_items(:one)
+    item.update!(sync_start_date: Time.utc(2025, 1, 10, 12))
+    account = @user.family.accounts.create!(owner: @user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.lunchflow_accounts.first
+    AccountProvider.create!(provider: link, account: account)
+    link.update!(raw_transactions_payload: [ { id: "backfill", date: "2025-01-08", amount: 10 } ])
+    window_start = Date.new(2025, 1, 1)
+    sync = Sync.create!(syncable: item, window_start_date: window_start)
+    item.expects(:import_latest_lunchflow_data).with(sync_start_date: window_start).returns(success: true, transaction_fetch_account_ids: [ link.id ])
+    item.stubs(:process_accounts).returns([ { success: false } ])
+    item.stubs(:schedule_account_syncs).returns([])
+    sync.perform
+    assert_equal "2025-01-08", sync.reload.sync_stats.dig("posted_activity", account.id, "missing")
+
+    date = I18n.l(Date.new(2025, 1, 8), format: :long)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: date)
+
+    item.update!(sync_start_date: Time.utc(2025, 1, 11, 12))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: date)
+
+    item.update!(sync_start_date: Time.utc(2025, 1, 8, 12))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: date)
+  end
+
+  test "Enable Banking warnings compare the remaining missing booking to the current date cutoff" do
+    family = @user.family
+    family.update!(timezone: "America/Los_Angeles")
+    item = family.enable_banking_items.create!(name: "Bank", country_code: "DE", application_id: "app", client_certificate: "test")
+    account = family.accounts.create!(owner: @user, name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.enable_banking_accounts.create!(uid: "cutoff", name: "Checking", currency: "USD", raw_transactions_payload: [
+      { transaction_id: "older", booking_date: "2025-01-08", transaction_amount: { amount: "10", currency: "USD" } },
+      { transaction_id: "newer", booking_date: "2025-01-10", transaction_amount: { amount: "10", currency: "USD" } }
+    ])
+    AccountProvider.create!(provider: link, account: account)
+    sync = item.syncs.create!(status: "completed", completed_at: Time.current)
+    EnableBankingItem::Syncer.new(item).collect_posted_activity(sync, provider_accounts: item.enable_banking_accounts, source: "enable_banking", family: family, start_date: nil)
+    create_transaction(account: account, source: "enable_banking", external_id: "enable_banking_newer", date: "2025-01-03", user_modified: true)
+
+    item.update!(sync_start_date: Date.new(2025, 1, 8))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl .text-warning", text: I18n.t("provider_sync_summary.posted_activity.missing", date: I18n.l(Date.new(2025, 1, 8), format: :long))
+    item.update!(sync_start_date: Date.new(2025, 1, 9))
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: I18n.t("provider_sync_summary.posted_activity.provider", date: I18n.l(Date.new(2025, 1, 10), format: :long))
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
+  test "legacy stored bookings are readable and relinking the account discards the old observation" do
+    item = lunchflow_items(:one)
+    account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.lunchflow_accounts.first
+    link.update!(raw_transactions_payload: [ { id: "stored", date: "2025-01-03", amount: 10, isPending: false } ])
+    mapping = AccountProvider.create!(provider: link, account: account)
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /January 03, 2025/
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+
+    item.syncs.create!(status: "completed", completed_at: 1.day.ago, sync_stats: { "posted_activity" => {
+      account.id => { "provider" => "2025-01-03", "missing" => "2025-01-03", "link_id" => mapping.id }
+    } })
+    mapping.destroy!
+    another = item.lunchflow_accounts.create!(account_id: "new", name: "New", currency: "USD")
+    AccountProvider.create!(account: account, provider: another)
+
+    get accounts_url
+    assert_select "##{dom_id(item)} dl dd", text: /No confirmed date/
+    assert_select "##{dom_id(item)} dl dd", text: /January 03, 2025/, count: 0
+    assert_select "##{dom_id(item)} dl .text-warning", count: 0
+  end
+
   test "an admin still sees the account names in a card's sync summary" do
     item = plaid_items(:one)
     link_two_accounts_to(item) do |p_item, index|

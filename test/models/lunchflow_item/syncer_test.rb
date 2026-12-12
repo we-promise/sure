@@ -148,6 +148,7 @@ class LunchflowItem::SyncerTest < ActiveSupport::TestCase
 
     @syncer.perform_sync(sync)
 
+    assert_empty sync.reload.sync_stats.fetch("posted_activity"), "a successful item result alone cannot confirm an account fetch"
     assert_equal(
       [
         [ I18n.t("lunchflow_items.syncer.account_processing_failed", count: 1), "account_processing_error" ],

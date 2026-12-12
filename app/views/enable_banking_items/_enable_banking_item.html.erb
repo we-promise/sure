@@ -115,7 +115,7 @@
           ) %>
         <% end %>
         <%= render ProviderSyncSummary.new(
-          stats: stats,
+          stats: stats, visible_accounts: visible_accounts, posted_ledger_dates: @posted_ledger_dates,
           provider_item: enable_banking_item, show_account_details: visible_accounts.size == enable_banking_item.accounts.size
         ) %>
 

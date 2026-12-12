@@ -27,6 +27,34 @@ class AccountsSyncUiTest < ApplicationSystemTestCase
     end
   end
 
+  test "the sync summary distinguishes imported and missing posted activity" do
+    item = lunchflow_items(:one)
+    account = @user.family.accounts.create!(owner: @user, name: "Synthetic checking", balance: 0, currency: "USD", accountable: Depository.new)
+    link = item.lunchflow_accounts.first
+    AccountProvider.create!(provider: link, account: account)
+    account.entries.create!(source: "lunchflow", external_id: "lunchflow_first", name: "Synthetic booking",
+      date: "2025-01-03", amount: 10, currency: "USD", entryable: Transaction.new)
+    link.update!(raw_transactions_payload: [ { id: "second", date: "2025-01-08", amount: 11, isPending: false } ])
+
+    # The bank snapshot was stored, but processing did not materialize its row.
+    # Run the syncer's reporting path and read its persisted result through /accounts.
+    item.stubs(:import_latest_lunchflow_data).returns(success: true, transaction_fetch_account_ids: [ link.id ])
+    item.stubs(:process_accounts).returns([])
+    item.stubs(:schedule_account_syncs).returns([])
+    sync = item.syncs.create!(status: "completed", completed_at: Time.current)
+    LunchflowItem::Syncer.new(item).perform_sync(sync)
+
+    visit accounts_path
+    within "#lunchflow_item_#{item.id}" do
+      find("summary", text: I18n.t("provider_sync_summary.title")).click
+      within "dl" do
+        assert_text account.name
+        assert_text I18n.l(Date.new(2025, 1, 3), format: :long)
+        assert_text I18n.t("provider_sync_summary.posted_activity.missing", date: I18n.l(Date.new(2025, 1, 8), format: :long))
+      end
+    end
+  end
+
   test "an in-progress family sync shows a spinner and a matching Cancel sync button" do
     Sync.create!(syncable: @user.family, status: :syncing)
 

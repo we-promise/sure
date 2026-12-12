@@ -138,6 +138,15 @@ en:
       search_placeholder: Search icons...
   provider_sync_summary:
     title: Sync summary
+    posted_activity:
+      title: Latest posted transaction
+      ledger: "In this account: %{date}"
+      provider: "In saved provider data: %{date}"
+      none: None
+      unavailable: No confirmed date
+      observed: "Last recorded by a sync on %{date}"
+      coverage: A partial bank response can omit newer activity.
+      missing: "The provider reported a transaction posted on %{date}. It has not been imported as posted."
     last_sync: "Last sync: %{time_ago} ago"
     accounts:
       title: Accounts

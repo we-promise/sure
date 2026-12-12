@@ -46,6 +46,7 @@ class LunchflowItem::ImporterBalanceTest < ActiveSupport::TestCase
     result = @importer.import
 
     assert_equal 1, result[:transactions_failed]
+    assert_empty result.fetch(:transaction_fetch_account_ids)
     assert_equal 0, result[:balances_failed]
     assert_not result[:success]
     assert_equal BigDecimal("123.45"), @lunchflow_account.reload.current_balance
@@ -60,6 +61,7 @@ class LunchflowItem::ImporterBalanceTest < ActiveSupport::TestCase
     result = @importer.import
 
     assert_equal 0, result[:transactions_failed]
+    assert_equal [ @lunchflow_account.id ], result.fetch(:transaction_fetch_account_ids)
     assert_equal 1, result[:balances_failed]
     assert_not result[:success]
     assert_equal BigDecimal("10"), @account.reload.balance

@@ -513,7 +513,10 @@ class EnableBankingItemsController < ApplicationController
       }
       @enable_banking_items = Current.family.enable_banking_items.ordered.includes(:syncs)
       build_enable_banking_maps_for(@enable_banking_items)
+      @posted_ledger_dates = SyncStats::PostedActivity.ledger_dates(Current.user.accessible_accounts.where(id: item.accounts.select(:id)).ids)
 
+      SyncStats::PostedActivity.new(item.enable_banking_accounts, source: "enable_banking", family: item.family)
+        .prepare_for_display!(@enable_banking_sync_stats_map, @posted_ledger_dates, items: [ item ])
       flash[:notice] = t("enable_banking_items.link_existing_account.success")
       @account.reload
       manual_accounts_stream = if @manual_accounts.any?

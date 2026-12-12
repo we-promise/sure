@@ -141,40 +141,6 @@ class AccountsTest < ApplicationSystemTestCase
       end
     end
 
-    # The account page issues a Turbo morph refresh shortly after it loads
-    # (`turbo_refreshes_with method: :morph` reacting to a family-stream
-    # broadcast). Opening the menu while that refresh is in flight can detach the
-    # node mid-click ("Node with given id does not belong to the document") or
-    # wipe the just-opened edit form — neither of which Capybara auto-retries.
-    # Retry until the edit form is present so the test is deterministic instead
-    # of racing the broadcast (mirrors PropertyTest#open_account_edit_dialog).
-    def open_account_edit_dialog
-      3.times do
-        # A prior (slow) attempt may have already opened the edit form.
-        return if has_field?("Account name", wait: 0)
-
-        begin
-          within_testid("account-menu") do
-            # Open the menu only when it's closed. DS::Menu's trigger toggles
-            # (menu_controller#toggle), so blindly re-clicking an already-open
-            # menu would close it and hide "Edit", turning a slow-but-successful
-            # modal load into a fresh flake.
-            unless has_selector?("[role='menu']", visible: true, wait: 0)
-              find("button").click
-            end
-            click_on "Edit"
-          end
-        rescue Selenium::WebDriver::Error::WebDriverError => e
-          raise unless e.message.match?(
-            /does not belong to the document|stale element reference/i,
-          )
-          next
-        end
-        return if has_field?("Account name", wait: 2)
-      end
-      assert_field "Account name"
-    end
-
     def assert_account_created(accountable_type, &block)
       click_link Accountable.from_type(accountable_type).singular_display_name
       click_link "Enter account balance" if accountable_type.in?(%w[Depository Investment Crypto Loan CreditCard])
@@ -250,32 +216,39 @@ class AccountsTest < ApplicationSystemTestCase
       assert_text account_name
     end
 
-    # Fill + submit the account edit dialog, retrying when a Turbo morph
-    # detaches nodes mid-interaction (Chrome: "Node with given id does not
-    # belong to the document"). Mirrors open_account_edit_dialog.
     def update_account_details(name:, institution_name:, institution_domain:, notes:)
-      3.times do
+      page.execute_script("sessionStorage.removeItem('test-account-edit-submitted')")
+      3.times do |attempt|
+        open_account_edit_dialog
         begin
-          open_account_edit_dialog unless has_field?("Account name", wait: 0)
-
-          fill_in "Account name", with: name
-          unless has_field?("Institution name", wait: 0)
-            find("summary", text: "Additional details").click
+          within("dialog[open]") do
+            # A morph can detach the dialog during a click. Record dispatch
+            # before Turbo handles it so only an unsubmitted form is retried.
+            find("form").execute_script(<<~JS)
+              this.addEventListener("submit", () => sessionStorage.setItem("test-account-edit-submitted", "1"), { once: true, capture: true });
+            JS
+            fill_in "Account name", with: name
+            unless has_field?("Institution name", wait: 0)
+              find("summary", text: "Additional details").click
+            end
+            fill_in "Institution name", with: institution_name
+            fill_in "Institution domain", with: institution_domain
+            fill_in "Notes", with: notes
+            click_button "Update Account"
           end
-          fill_in "Institution name", with: institution_name
-          fill_in "Institution domain", with: institution_domain
-          fill_in "Notes", with: notes
-          click_button "Update Account"
-
-          return if has_selector?("h2", text: name, wait: 2)
-        rescue Selenium::WebDriver::Error::WebDriverError => e
-          raise unless e.message.match?(
-            /does not belong to the document|stale element reference/i,
-          )
+          break
+        rescue Capybara::ElementNotFound, Selenium::WebDriver::Error::WebDriverError => error
+          break if page.evaluate_script("sessionStorage.getItem('test-account-edit-submitted') === '1'")
+          raise if attempt == 2
+          if error.is_a?(Capybara::ElementNotFound)
+            raise if has_selector?("dialog[open]", wait: 0)
+          else
+            raise unless error.message.match?(/does not belong to the document|stale element reference/i)
+          end
         end
       end
 
-      assert_selector "h2", text: name
+      assert_selector "h2", exact_text: name
     end
 
     def humanized_accountable(accountable_type)
