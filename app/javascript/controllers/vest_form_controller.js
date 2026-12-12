@@ -87,8 +87,9 @@ export default class extends Controller {
     const qty = this.#number("vest[sold_qty]");
     if (qty <= 0) return 0;
     const priceField = this.#field("vest[sold_price]");
-    const price =
-      priceField?.value.trim() ? this.#amount(priceField) : vestPrice;
+    const price = priceField?.value.trim()
+      ? this.#amount(priceField)
+      : vestPrice;
     return qty * price - this.#amount(this.#field("vest[sold_fee]"));
   }
 
