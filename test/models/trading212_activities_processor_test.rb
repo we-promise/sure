@@ -480,6 +480,25 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-100"), entry.amount
   end
 
+  test "drops a stale cash currency when a later sync omits it" do
+    eur_item = {
+      "reference" => "txn_ccy_dropped",
+      "type" => "INTEREST_ON_FREE_CASH",
+      "amount" => "0.42",
+      "currency" => "EUR",
+      "dateTime" => "2026-09-09T01:13:26.766Z"
+    }
+    @trading212_account.update!(raw_transactions_payload: [ eur_item ])
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    @trading212_account.update!(raw_transactions_payload: [ eur_item.except("currency") ])
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+
+    entry = @account.entries.find_by(external_id: "trading212_transaction_txn_ccy_dropped")
+    assert_equal "USD", entry.currency
+    assert_not entry.entryable.extra["trading212"].key?("currency")
+  end
+
   test "processes LENDING_INTEREST as Interest" do
     @trading212_account.update!(
       raw_transactions_payload: [

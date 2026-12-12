@@ -183,7 +183,8 @@ class Trading212Account::ActivitiesProcessor
             amount: transaction[:amount],
             currency: transaction[:currency]
           }.compact
-        }
+        },
+        replace_extra_namespaces: [ "trading212" ]
       )
 
       true
