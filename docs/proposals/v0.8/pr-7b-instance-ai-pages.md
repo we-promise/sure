@@ -38,6 +38,11 @@ the pages are read-only, and the hostings AI sections are gone.
       threshold and shadow rate.
 - [ ] Boot under the `ui` source no longer rebuilds the tables from `Setting`, and
       `Ai::ConfigReloadJob` is deleted.
+- [ ] An endpoint can have an optional monthly spending limit, on spend on the operator's key.
+      The endpoints page shows each endpoint's spend this month against it. At the limit, only
+      the endpoint's paid models stop: a model counts as free only when its price is explicitly
+      $0, and a model with no price stops. A feature left with nothing resolves
+      `:cost_cap_reached`, and its notice names the limit and the reset day.
 - [ ] The hosting guides have changed (list below). Screenshots of every page are in the PR.
 
 ## Design
@@ -93,10 +98,10 @@ end
 
 | Page | Shows | Replaces |
 |---|---|---|
-| Endpoints (index) | Each endpoint, with its preset, location, URL host, model count and "key set" | `_llm_provider_selector`, `_openai_settings`, `_anthropic_settings`, `_jev_settings`, the external assistant's credential fields in `_assistant_settings` |
+| Endpoints (index) | Each endpoint, with its preset, location, URL host, model count, "key set", and this month's spend on its key against its limit ("$12.40 of $50.00") | `_llm_provider_selector`, `_openai_settings`, `_anthropic_settings`, `_jev_settings`, the external assistant's credential fields in `_assistant_settings` |
 | New endpoint | A preset picker (`Ai::Preset.all`, plus "Custom"), then the endpoint form filled from it | The provider selector |
-| Endpoint form | Name, URL, key (masked), location, timeout, JSON mode. Behind "Advanced" (`DS::Disclosure`): `responses_api`, `vector_store`, `streaming`, `exact_base_url`, `max_retries`, `parallel_requests`, `probe_check`, `extra_headers`, and for an agent `agent_settings` with "Load models". Keeps #4408's local-server help | `OPENAI_*`, `ANTHROPIC_*`, `JEV_*`, `EXTERNAL_ASSISTANT_*` fields |
-| Model form | Name, capabilities (checkboxes), context window, output tokens, batch size, embedding dimensions, OCR prompt, the four prices | `LLM_CONTEXT_WINDOW`, `LLM_MAX_RESPONSE_TOKENS`, `LLM_MAX_ITEMS_PER_CALL` fields |
+| Endpoint form | Name, URL, key (masked), location, timeout, JSON mode, monthly limit in US dollars (blank: none). Behind "Advanced" (`DS::Disclosure`): `responses_api`, `vector_store`, `streaming`, `exact_base_url`, `max_retries`, `parallel_requests`, `probe_check`, `extra_headers`, and for an agent `agent_settings` with "Load models". Keeps #4408's local-server help | `OPENAI_*`, `ANTHROPIC_*`, `JEV_*`, `EXTERNAL_ASSISTANT_*` fields |
+| Model form | Name, capabilities (checkboxes), context window, output tokens, batch size, embedding dimensions, OCR prompt, the four prices. A model with no price, here or in RubyLLM's registry, shows: "No price: this model's spend isn't counted, and it stops when a limit is reached." | `LLM_CONTEXT_WINDOW`, `LLM_MAX_RESPONSE_TOKENS`, `LLM_MAX_ITEMS_PER_CALL` fields |
 | Routes (index) | Each feature with its needs, its ordered entries and their status. Entries can be added (capable models only), removed or moved up and down. Each entry's overrides (JSON mode, prompt, reasoning effort, context window) sit behind "Advanced". The page ends with Options: vector store backend, tool rounds, response timeout, local chat first | `llm_provider`, `categorization_provider`, `_ai_local_chat_first_settings`, `ai_response_timeout` |
 | AI features (family) | The assistant type. "External" is offered only when the `chat` route lists an agent endpoint (§6's control table) | The assistant type select in `_assistant_settings` |
 | Categorization (family; preview-gated as today) | The confidence threshold, shown only when a `calibrated_confidence` model is in the `categorize` route (§6); the shadow rate; the shadow results | `_categorization_provider_selector`'s family forms and `_categorization_shadow_results` |
@@ -115,6 +120,9 @@ AI configuration, so `AI_CONFIG` mustn't lock them.
 | Endpoint from a preset (fields, models, default routes for features with none) | `AiEndpoint.from_preset`, using `Ai::Preset` |
 | A route entry's model must meet the feature's needs (`Ai::Routes.needs_for`, `requires:`) | `AiRoute#model_meets_feature_needs` |
 | Feature status for the page: no entries, or no capable entry | `Ai::Config#route_status(feature)` |
+| Endpoint limit: `monthly_cost_cap` on `AiEndpoint`, `Ai::Config::Endpoint` and `AI_CONFIG` | migration, `Ai::Config::Structure`, `Ai::ConfigFile` |
+| This month's spend per endpoint, and whether a limit is reached | `app/models/ai/spend.rb` (7c adds the family totals) |
+| Router `priced` line: drop paid entries on an endpoint over its limit; `:cost_cap_reached` with `detail` | `app/models/ai/router.rb`, `Ai::Availability`, `Ai::Route#paid?` |
 | Boot: neither file nor old ENV → adopt the rows as `ui` | `Ai::ConfigFile.boot!`, `Ai::ConfigLoader.adopt!` |
 | Settings nav: an "AI" group | `app/views/settings/_settings_nav.html.erb` |
 | Views | `app/views/settings/ai/**` |
@@ -145,6 +153,16 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
 
 ## User calls
 
+- **Spending limits** (@josh-sanders, 2026-12-12, while reworking 7c for per-family routes).
+  - An operator may set an optional monthly limit per endpoint, on everyone's spend on the
+    operator's key. 7c adds the operator's limit per family and the family's own limit.
+  - At a limit only paid models stop. A model is free only when priced at $0 explicitly. A model
+    with no price stops.
+  - The super admin sees the spend per endpoint. Spend isn't predicted: RubyLLM can't know a
+    reply's tokens before it arrives, so the router compares the month's recorded spend with the
+    limit.
+  - The endpoint limit is in 7b because it is an instance setting, and it is useful without
+    family keys.
 - **The family AI controls move in 7b** (@josh-sanders, 2026-12-12; asked whether they should
   stay on hostings until 7d/7e/8b). Assistant type goes to `/settings/ai/features`, which 7d
   grows into the AI features page rather than adding a page that is thrown away later. The
@@ -186,6 +204,14 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
   discovery", #3694).
 - **Presets fill default routes only for features with no route**, so adding a second endpoint
   never reorders what the admin built.
+- **How the endpoint limit is enforced.**
+  - The spend is a sum of `llm_usages.estimated_cost` this calendar month (UTC) where `provider`
+    is the endpoint's name. 7c narrows this to `family_key = false`.
+  - The limit is checked before each call, so it can overshoot by one call or batch.
+  - `monthly_cost_cap` is in the config structure, so it is in `AI_CONFIG`, the export and the
+    digest. The deprecated ENV has no limit.
+- **Paid or free comes from the price.** The model row's prices are used, else RubyLLM's registry
+  prices. A model is free only when both input and output are $0. No price at all means paid.
 
 ## Hosting guides (from §19 7b)
 
@@ -209,10 +235,16 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
   - Keys are masked, and a masked submit keeps the key.
   - The preset create fills models and default routes.
   - A route update reorders the entries.
+  - The endpoints page shows spend against the limit.
 - **Models:**
   - `AiRoute` refuses an incapable model, including `extract_pdf`'s `requires: :generation`.
   - `Ai::ConfigEdit` refuses under a non-`ui` source and refreshes the digest.
   - `from_preset` leaves existing routes alone.
+- **Spend and the router:**
+  - An endpoint over its limit drops its paid entries and keeps its $0 ones.
+  - A model with no price stops.
+  - When nothing is left: `:cost_cap_reached`, with the endpoint and the reset day.
+  - The month is UTC.
 - **Boot:** `adopt!` keeps the rows and switches the source; `ui` boot writes nothing.
 - **Guard:** a test that no view under `settings/ai` reads `ENV` or `Setting.openai_*` etc.
   (gaps 1–3).
@@ -224,9 +256,10 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
 | Part | Estimate |
 |---|---|
 | Controllers and `Ai::ConfigEdit`, `from_preset`, `route_status`, `adopt!` | ~550 |
-| Views (endpoints, models, routes, options, features, categorization) and nav | ~1,000 |
+| Endpoint limit: column, config field, `Ai::Spend`, router line, `Availability` detail | ~150 |
+| Views (endpoints, models, routes, options, features, categorization) and nav | ~1,050 |
 | Locale (en; de copied) | ~250 |
-| **New production lines** | **~1,800** |
+| **New production lines** | **~2,000** |
 | Deleted (hostings AI partials ~640, controller ~300, `Provider::Openai`/`Anthropic` ~200, reload job) | ~−1,200 |
 
 If it ends up above the budget, it is split only where a hostings section drops out whole
@@ -242,6 +275,8 @@ If it ends up above the budget, it is split only where a hostings section drops 
 | A preset's JSON-schema dialect | Kept from 7a; the form shows the preset, which can't be changed |
 | `reasoning_effort` only on `thinking` models (#3605) | The field shows only for those models; `AiRoute` validates it |
 | RubyLLM `config.price` (2.2.3), and #1929 on `main` changing its shape | Price fields write `ai_models`, and 7a's `apply_prices` passes them on. On the upgrade past 2.2.3, `apply_prices` must use `text_tokens: { standard: { input_per_million: … } }` |
+| Per-family cost caps (register; changed by the 2026-12-12 call) | The endpoint limit here; the family limits in 7c |
+| RubyLLM `Chat#count_tokens` (2.2.3) | Not used for limits: input only, not on every provider, and an extra request |
 | crmne/ruby_llm#1720 `request_headers` (on `main`, unreleased) | No change in 7b; #6278 removes the embed subclass when it ships |
 
 ## Known limits and follow-ups
@@ -250,4 +285,6 @@ If it ends up above the budget, it is split only where a hostings section drops 
   and 7c adds the queued probe for a family key.
 - **Old routes:** the hostings AI fields have no redirects. The page stays, and its AI section
   points to `/settings/ai/endpoints`.
+- **Endpoint limit:** an endpoint's spend restarts when the endpoint is renamed, because
+  `llm_usages.provider` holds the name. Spend on unpriced models isn't counted.
 - **Prompts and usage** stay at `/settings/ai_prompts` and `/settings/llm_usage` until 8b.

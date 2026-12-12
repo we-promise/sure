@@ -19,7 +19,7 @@ every AI call on one path:
 - **Chat first:** no model call on a web thread; one gate per local host, sized from its server,
   where chat interrupts background work.
 - **Consent per feature:** a family AI features page with each feature's data manifest, allowed
-  endpoints, the family's own keys with an optional cost cap, and a member switch.
+  endpoints, the family's own keys, models and routes, spending limits, and a member switch.
 
 Delivery is a RubyLLM spike (done, [`rubyllm-spike-report.md`](rubyllm-spike-report.md)) and then
 eight PRs, the first in five parts, each replacing code outright (section 19). Related documents and terms are in
@@ -149,7 +149,7 @@ below traces back to one of these needs.
 | M3 | No gate on cloud endpoints, 429 backoff, failover and escalation in the model list |
 | M4 | `llm_usages` per family and feature, with a correlation id (section 10) |
 | M6 | Section 18 |
-| M7 | `AiEndpointCredential`: a family's own key for one cloud endpoint, used for that family's calls, with down marks per key and an optional monthly cost cap (sections 4.2, 5.4) |
+| M7 | `AiEndpointCredential`: a family's own key for one cloud endpoint, used for that family's calls, with down marks per key; family routes; monthly spending limits per endpoint, per family and on a family's own keys (sections 4.2, 5.4) |
 
 ## 3. Target shape
 
@@ -376,44 +376,72 @@ class AiEndpointCredential < ApplicationRecord
   validate  :cloud_endpoint   # a local server's key belongs to the operator; agent endpoints too
 end
 
-# columns: family_id, ai_endpoint_id, api_key, monthly_cost_cap (decimal, nullable: no cap)
+# columns: family_id, ai_endpoint_id, api_key, check_result, checked_at
+# 7c also adds ai_family_models (on the credential), ai_family_routes and their entries, and
+# families.ai_operator_cost_cap / ai_own_cost_cap; 7b adds ai_endpoints.monthly_cost_cap
 ```
 
-**A family's own keys and models.** The super admin decides the endpoints and each feature's
-route. A family admin may add its own key for any cloud endpoint that isn't an agent, and its own
-models on those endpoints (call by @josh-sanders, 2026-12-08):
+**A family's own keys, models and routes.** The super admin decides the endpoints and each
+feature's default route. A family admin may add its own key for any cloud endpoint that isn't an
+agent, add its own models on those endpoints, and customise any feature's route (calls by
+@josh-sanders, 2026-12-08 and 2026-12-12; delivered in 7c):
 
-- **Which key a call uses.** The family's key if it has one, otherwise the endpoint's own key,
-  which a super admin may set or leave blank. A call with no key is still sent: some gateways'
-  free models and most local servers need none. A paid endpoint answers 401 or 402, and the down
-  mark on that key (section 5.4) skips it for every family without a key of its own, while a
-  family that brought one isn't affected. That's how an operator makes families pay for a paid
-  model: list it with no key.
-- **The family's models come first.** A family admin may list models on endpoints a super admin
-  set up, and they go in front of every feature's route where they have the capabilities the
-  feature needs. A family model must be in RubyLLM's registry with a price, so its capabilities
-  can be checked and its cost capped; only a super admin adds a local model.
-- **`families.ai_instance_models` decides what follows them.** On (the default), the super
-  admin's route follows the family's models, so a family's failed call moves on to it. Off, the
-  family gets only its own models: a failed call never reaches the instance's keys, which would
-  bill the operator, or a local server, which the family didn't pick, and the error stands with
-  the "AI unavailable" notice naming the key (call by @josh-sanders during development of PR #4440;
-  spike: `failover_test`). With the super admin's route `[anthropic/haiku, kilo/free,
-  openrouter/free]` and no key on haiku:
+- **Which route.**
+  - A feature the family hasn't customised uses the super admin's route.
+  - A customised route is the family's own ordered list, drawn from the operator's models and
+    the family's models. It is never saved empty.
+  - "Off" is an explicit choice, shown as "Not configured", with a warning that the AI features
+    page (section 6) is where features are turned off.
+  - `embed` and the shadow routes stay on the super admin's route until 7e (section 5.5).
+- **Which key a call uses.**
+  - A family model always runs on the family's own key, never on the operator's.
+  - An operator model runs on the family's key if the family has one on that endpoint, otherwise
+    on the endpoint's own key, which a super admin may set or leave blank.
+  - A call with no key is still sent: some gateways' free models and most local servers need
+    none. A paid endpoint answers 401 or 402, and the down mark on that key (section 5.4) skips it
+    for every family without a key of its own, while a family that brought one isn't affected.
+    That's how an operator makes families pay for a paid model: list it with no key.
+  - An entry is never retried on another key.
+- **The family's models.**
+  - A family chooses its models on its own keys, because it pays for them. A model may have no
+    price.
+  - Capabilities come from RubyLLM's registry where it lists the model, otherwise the family
+    admin ticks them, as a super admin does for a local model. Ticks are facts about the model,
+    not permissions.
+  - Only a super admin adds a local model.
+- **Families may use any of the operator's models.** No per-model switch decides which models a
+  family may route. The operator limits spend instead. An operator who wants an expensive model
+  held tighter puts it on a second endpoint with the same URL and key, and limits that endpoint.
+  With the super admin's route `[anthropic/haiku, kilo/free, openrouter/free]` and no key on
+  haiku:
 
-  | Family sets | `ai_instance_models` | The family's route |
-  |---|---|---|
-  | nothing | on | haiku (tried with no key, then marked down), kilo/free, openrouter/free |
-  | `kilo/openai-gpt` and a Kilo key | off | kilo/openai-gpt only |
-  | `openrouter/deepseek` and an OpenRouter key | on | openrouter/deepseek, haiku, kilo/free, openrouter/free |
-  | an Anthropic key only | on | haiku on the family's key, kilo/free, openrouter/free |
-- **A cost cap on each own key.** By bringing a key, the family admin takes responsibility for
-  that endpoint's configuration, including what it may spend (call by @josh-sanders during development of PR #4440). The key has an
-  optional monthly cap in US dollars, as `llm_usages.estimated_cost` records. Once the month's
-  cost of the family's calls on that key reaches it, the router drops the family's routes on that
-  key with `:cost_cap_reached`, never retrying them on the endpoint's own key, and the notice says
-  so. The cap is checked before a call, so it can overshoot by one call or batch, and it counts
-  only models with prices. Calls on the operator's key have no per-family cap.
+  | Family sets | The family's route for that feature |
+  |---|---|
+  | nothing | haiku (tried with no key, then marked down), kilo/free, openrouter/free |
+  | a Kilo key, its own `kilo/openai-gpt`, and the route `[kilo/openai-gpt]` | kilo/openai-gpt only, on the family's key |
+  | an OpenRouter key, its own `openrouter/deepseek`, and the route `[openrouter/deepseek, kilo/free]` | openrouter/deepseek on the family's key, then kilo/free on the operator's |
+  | an Anthropic key only | haiku on the family's key, kilo/free, openrouter/free |
+- **Spending limits** (call by @josh-sanders, 2026-12-12). There are three optional monthly limits
+  in US dollars, on `llm_usages.estimated_cost`:
+  - per endpoint, on everyone's spend on the operator's key (`ai_endpoints.monthly_cost_cap`,
+    7b);
+  - per family, on that family's spend on the operator's keys, one total across endpoints
+    (`families.ai_operator_cost_cap`, set by a super admin);
+  - the family's own limit, on its spend on its own keys (`families.ai_own_cost_cap`).
+
+  How they apply:
+  - Once a limit is reached, the router drops the paid entries it covers (`:cost_cap_reached`),
+    and free ones keep running.
+  - A model is free only when priced at $0 explicitly, on the model or in RubyLLM's registry. A
+    model with no price stops, because its spend can't be counted.
+  - A limit is checked before a call, so it can overshoot by one call or batch.
+  - Spend isn't predicted: RubyLLM's `count_tokens` covers only the input, only on some
+    providers, and costs a request.
+- **Who sees spend.**
+  - The super admin sees the spend per endpoint, and each family's spend on the operator's keys.
+    The super admin never sees a family's keys or its spend on them.
+  - The family sees both of its totals and every limit that applies to it, and gets the
+    limit-reached message, which names the limit and the reset day.
 - **Down marks per key.** A 429 or 401 on a family's key marks only that key (section 5.4), so
   one household's quota never blocks another.
 - **Usage.** `llm_usages` gains `family_key` (boolean), so the usage page shows which calls the
@@ -879,7 +907,7 @@ class Ai::Router
   # @return [Ai::Plan, Ai::Availability(unavailable)]
   def resolve(feature)
     spec   = Ai::Routes.fetch(feature)
-    listed = @family.ai_routes_for(spec[:route_of] || feature)   # the family's models, then the super admin's route if ai_instance_models (7c)
+    listed = @family.ai_routes_for(spec[:route_of] || feature)   # the family's route if customised, else the super admin's; each entry with its key (7c)
                                 .select { |route| route.agent? == agent_chat?(feature) && route.serves_user?(@user) }   # agent allowed emails
     return Ai::Availability.unavailable(:not_configured) if listed.empty?   # first: nothing to consent to
 
@@ -889,15 +917,15 @@ class Ai::Router
 
     capable = listed.select { |route| route.agent? || route.model_capable?(Ai::Routes.needs_for(feature)) }
     allowed = capable.select { |route| @family.ai_endpoint_allowed?(route.endpoint) }
-    keyed   = allowed.reject { |route| route.family_key_capped?(@family) }
-                     .map { |route| route.with_key_for(@family) }          # family key, else endpoint key, else none: sent anyway, a 401 marks it down
-    capped  = keyed.size < allowed.size
+    spend   = Ai::Spend.for(family: @family, endpoints: allowed.map(&:endpoint))
+    priced  = allowed.reject { |route| route.paid? && spend.limit_reached_for(route) }   # free ($0) entries always stay
+    capped  = priced.size < allowed.size
 
     return Ai::Availability.unavailable(:capability_missing)   if capable.empty?
     return Ai::Availability.unavailable(:endpoint_not_allowed) if allowed.empty?
-    return Ai::Availability.unavailable(:cost_cap_reached)     if keyed.empty? && capped
+    return Ai::Availability.unavailable(:cost_cap_reached, detail: spend.reached_limit) if priced.empty? && capped
 
-    Ai::Plan.new(feature:, lane: spec[:lane], routes: keyed)
+    Ai::Plan.new(feature:, lane: spec[:lane], routes: priced)
   end
 
   private
@@ -918,7 +946,7 @@ end
   `Assistant::Provided#get_model_provider` are deleted with their 87 test stubs: the non-chat
   ones in PR 2, the chat ones in PR 6.
 - The code above is the final shape. The family consent checks arrive in PR 7, and the
-  `keyed` line in 7c and the `allowed` line in PR 9 (section 6).
+  `priced` line in 7b (the endpoint limit) and 7c (the family limits), and the `allowed` line in PR 9 (section 6).
 - The router doesn't look at liveness. Down endpoints and busy hosts are the sequencer's concern
   at run time (section 11), so availability doesn't flicker when a worker restarts.
 
@@ -1122,8 +1150,8 @@ keys), lives in `Family::AiSettings`, a concern in `app/models/family/ai_setting
 **Delivery.** PR 2b ships `Ai::Consent` with the user switch, plus the
 threshold and prompt overrides; PR 6 adds chat mode. PR 7 creates the AI features page with chat
 mode and per-feature consent (`families.ai_consents`, the consent migration, member emails,
-`:no_family_consent`, `:consent_outdated`), which fixes drift bug 4. Its own keys with their
-cost caps come earlier, in 7c, on their own page that the AI features page then links to. PR 9
+`:no_family_consent`, `:consent_outdated`), which fixes drift bug 4. Its own keys, models, routes
+and spending come earlier, in 7c, on their own pages that the AI features page then links to. PR 9
 adds the family's allowed endpoints and the member switch as new sections of that page. Until each
 lands, the router has no line for it: before PR 7 background features run without family
 consent, as today. One rule is carried over rather than stubbed: today `mcp_only` turns chat
@@ -1181,8 +1209,10 @@ end
 | Chat mode: built-in or external | `families.chat_mode`, a string with a check constraint on `built_in`, `external` | From `assistant_type`: `builtin` → `built_in`, `external` → `external`, `mcp_only` → `built_in` with chat switched off |
 | Endpoints this family allows (PR 9) | `families.ai_blocked_endpoint_ids` | None blocked. A new endpoint is allowed at once. |
 | The family's own key per cloud endpoint (7c) | `ai_endpoint_credentials` (section 4.2) | None: the endpoint's own key is used |
-| The family's own models (7c) | `ai_family_models`: family, endpoint, model name, position | None |
-| The super admin's route after the family's models (7c) | `families.ai_instance_models` | `true` |
+| The family's own models (7c) | `ai_family_models`: on the family's credential; name, capabilities, prices (null: no price) | None |
+| The family's routes (7c) | `ai_family_routes` (feature, off) and `ai_family_route_entries` (an operator model or a family model, in order) | None: every feature uses the super admin's route |
+| The family's own spending limit (7c) | `families.ai_own_cost_cap` | None |
+| The operator's limit for the family (7c, set by a super admin) | `families.ai_operator_cost_cap` | None |
 | Members allowed to use AI (PR 9) | `users.ai_allowed` (boolean, set only by a family admin) | `true` for every member, guests included |
 | Categorization confidence threshold | `families.categorization_confidence_threshold` | 0.7, today's schema default. The code comment that says 0 is fixed. |
 | Prompt overrides, one per feature | `families.ai_prompt_overrides` | Migrated (section 8.3) |
@@ -1226,13 +1256,18 @@ end
   ticked by default. A tooltip says "Your super admin adds endpoints on the AI
   endpoints page or in the AI config file." Unticking every cloud endpoint is how a family keeps
   its data local.
-- **Own keys.** These are on the family keys page (`/settings/ai/keys`), which ships first
-  (7c) and which the endpoints section links to. A cloud endpoint has a "use our own key" field, masked like
-  every key, and a model picker listing the registry's priced models with the capabilities some
-  feature needs. A switch, "Use the instance's models after ours", sets `ai_instance_models`.
-  Saving a key enqueues a probe with that key (the web never calls a model), and the result
-  arrives by Turbo Stream. An endpoint whose key is marked down says "Add your own key to use
-  this endpoint".
+- **Own keys, models, routes and spending.** These ship first (7c), and the endpoints section
+  links to them:
+  - **The keys page** (`/settings/ai/keys`) opens with a Spending card: spend on the server's
+    keys against the operator's limit, and spend on the family's keys against its own limit,
+    with a banner when any limit that affects the family is reached.
+  - Each cloud endpoint has a "use our own key" field, masked like every key, and the family's
+    models on endpoints it holds a key for.
+  - Saving a key enqueues a probe with that key (the web never calls a model), and the result
+    arrives by Turbo Stream.
+  - An endpoint whose key is marked down says "Add your own key to use this endpoint".
+  - **The routes page** (`/settings/ai/family_routes`) shows each feature as "Instance default" or
+    "Customised", with "Customise", "Off" and "Reset to default".
 - **Members.** The members section of the AI features page lists every member with a switch,
   on by default. It shows when the family has more than one member. A family admin can turn a member off but never on: turning AI on stays the
   member's own consent (`users.ai_enabled`). A member who is off sees "Your family admin has
@@ -2447,7 +2482,8 @@ namespace :settings do
     resource  :features,        only: %i[show update]       # the AI features page: chat mode, each feature on/off with its manifest;
                                                             # from PR 9 also the endpoints the family allows,
                                                             # and a switch per member
-    resource  :keys,            only: %i[show update]       # the family's own key and monthly cost cap per cloud endpoint (7c)
+    resource  :keys,            only: %i[show update]       # spending, the family's own key per cloud endpoint, and its models (7c)
+    resources :family_routes,   only: %i[index update], param: :feature   # the family's customised routes, Off, reset (7c)
     resource  :categorization,  only: %i[show update]       # the categorization workflow: confidence threshold
     resource  :prompts,         only: %i[show update]       # was settings/ai_prompts; linked as "Advanced" from the AI features page
     resource  :usage,           only: :show                 # was settings/llm_usage
@@ -2457,6 +2493,7 @@ namespace :settings do
       resources :models, except: %i[index show]
     end
     resources :routes,      only: %i[index update], param: :feature   # ordered model list per feature, and shadow rates
+    resources :families,    only: %i[index update]          # each family's spend on the operator's keys, and its limit (7c)
     resource  :health,      only: %i[show create]           # create = enqueue probes
   end
 end
@@ -2556,9 +2593,10 @@ end
 - The router always returns an `Availability` with a reason: `:not_configured`,
   `:capability_missing`, `:endpoint_not_allowed`, `:no_family_consent`, `:consent_outdated`
   (the feature now sends more than the family agreed to), `:user_disabled`, `:blocked_by_admin`
-  (a family admin turned AI off for this member) or `:cost_cap_reached` (the
-  family's own key has reached its monthly cap). `:no_family_consent` and `:consent_outdated`
-  first appear with PR 7; `:cost_cap_reached` with 7c; `:endpoint_not_allowed`
+  (a family admin turned AI off for this member) or `:cost_cap_reached` (a
+  spending limit is reached: the endpoint's, the operator's for the family, or the family's own;
+  its `detail` names which and the reset day). `:no_family_consent` and `:consent_outdated`
+  first appear with PR 7; `:cost_cap_reached` with 7b; `:endpoint_not_allowed`
   and `:blocked_by_admin` with PR 9. Consent is per feature, so one feature can be unavailable while another works.
 - One view component, `Ai::AffordanceComponent.new(feature:)`, renders the AI button when the
   feature is available. Otherwise it renders nothing, or a quiet hint shown only to someone who
@@ -2631,8 +2669,10 @@ Agents fix failing checks reliably, so each rule here is a test or a cop rather 
   never sends a call to the next route; an interrupted request is sent again on the same route; cloud routes never wait; a 401 or 402 marks only the key
   that got it; other `Refused` errors aren't retried.
 - `ai_family_key_test.rb`: a family's key is used for its calls and the endpoint's key for
-  everyone else's; a failing family key never retries with the endpoint's key; the family's
-  models go first, and with `ai_instance_models` off a failed call stops there; a key-less
+  everyone else's; a failing family key never retries with the endpoint's key; a family
+  model never runs on the operator's key; a customised route is used in the family's order, and
+  one of own models only never reaches an operator key; each limit stops only the paid entries
+  it covers, and a model with no price stops; the super admin's pages never show own-key spend; a key-less
   endpoint is tried, and its 401 marks only the empty key down;
   family keys never appear in logs, Langfuse traces, the debug log, API responses or
   `ai:export_config`.
@@ -3110,6 +3150,10 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      assistant type to `/settings/ai/features`, which 7d grows into the AI features page, and the
      confidence threshold and shadow rate to `/settings/ai/categorization`, so the hostings page
      loses its AI section.
+     An endpoint may have an optional monthly spending limit on the operator's key, and the
+     endpoints page shows each endpoint's spend against it. At the limit only paid models stop,
+     and a model is free only when priced at $0 explicitly. This adds `Ai::Spend`, the router's
+     `priced` line and `:cost_cap_reached` (call by @josh-sanders, 2026-12-12).
      *Still on old code:* nothing at instance level; the family side is 7c's and 7d's.
      *Done when:* an admin sets up a cloud endpoint from a preset and a local Ollama endpoint,
      and routes each feature to an ordered list of models; a model without a capability a
@@ -3120,30 +3164,47 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      the model fields meanwhile: one setting in two places. If 7b, once built, is above the line
      budget, it's split only where a hostings section drops out whole (call by @josh-sanders,
      2026-12-08).
-   - **7c. A family's own keys and models** (delivery plan:
-     [`pr-7c-family-keys.md`](pr-7c-family-keys.md)). `ai_endpoint_credentials`, `ai_family_models` and
-     `families.ai_instance_models` (section 4.2), and the family keys page (`/settings/ai/keys`,
-     family admins): each cloud endpoint that isn't an agent has a "use our own key" field,
-     masked like every key, an optional monthly cost cap and a picker for the family's models.
+   - **7c. A family's own keys, models, routes and spending limits** (delivery plan:
+     [`pr-7c-family-keys.md`](pr-7c-family-keys.md)). `ai_endpoint_credentials`,
+     `ai_family_models`, `ai_family_routes` with their entries, and the two family limits
+     (section 4.2). It adds three pages:
+     - the family keys page (`/settings/ai/keys`, family admins): a Spending card; each cloud
+       endpoint that isn't an agent, with a "use our own key" field masked like every key; and
+       the family's models on its keys;
+     - the family routes page (`/settings/ai/family_routes`): each feature as "Instance default"
+       or "Customised", with "Off" shown as "Not configured";
+     - the families page (`/settings/ai/families`, super admins): each family's spend on the
+       operator's keys and the operator's limit for it.
+
      Saving a key enqueues a probe with it; the result arrives by Turbo Stream, and the web never
-     calls a model. The router builds the family's route (its models, then the super admin's
-     route if `ai_instance_models`) and gains its `keyed` line (section 5.3) with
-     `:cost_cap_reached`. A call with no key is sent anyway, and down marks, per key, skip a paid
-     endpoint that refuses it (section 5.4).
-     Family keys and models don't serve `embed` until 7e, which builds section 5.5's confirm and
-     the dimension check (call by @josh-sanders, 2026-12-12). Adds `llm_usages.family_key` and the
-     family key test. Needs 7b.
-     An endpoint deleted by a reload, or on 7b's page, deletes every family key and model on it,
-     as section 4.4 says; the loader logs and records how many families lost them, and 7b's delete
-     dialog names that count first. Retiring endpoints was rejected (call by @josh-sanders,
-     2026-12-12).
-     *What a user gets:* a household uses its own provider account, billed to it, with a spending
-     cap, without asking the super admin; this replaces #4776's family provider settings.
+     calls a model. The router builds the family's route, with each entry's key, and its `priced`
+     line gains the family limits. A call with no key is sent anyway, and down marks, per key,
+     skip a paid endpoint that refuses it (section 5.4).
+     Family keys, models and routes don't serve `embed` or the shadow routes until 7e, which
+     builds section 5.5's confirm and the dimension check (call by @josh-sanders, 2026-12-12).
+     It also adds `llm_usages.family_key` and the family key test, and needs 7b.
+     Per-family routes, family models without a price, no per-model switch, the operator's limit
+     per family, and who sees which spend are calls by @josh-sanders, 2026-12-12. They replace
+     "the family's models first" and `families.ai_instance_models`.
+     An endpoint deleted by a reload, or on 7b's page, deletes every family key, model and route
+     entry on it, as section 4.4 says. The loader logs and records how many families lost them,
+     and 7b's delete dialog names that count first. Retiring endpoints was rejected (call by
+     @josh-sanders, 2026-12-12).
+     *What a user gets:* a household picks the models each feature uses, from the operator's and
+     from its own provider account, and sees its spending against its limits, without asking the
+     super admin. The operator limits what each family spends on the operator's keys. This
+     replaces #4776's family provider settings.
      *Still on old code:* nothing; families can't yet block endpoints or members (PR 9).
-     *Done when:* a family's key is used for that family's calls only; the family's models come
-     first, and with `ai_instance_models` off a failed call never reaches the instance's keys;
-     a key-less paid endpoint is marked down once and then skipped; the monthly cost cap stops calls once reached; a
-     key is never shown back; one family's 429 doesn't mark another family's key down.
+     *Done when:*
+     - a family's key is used for that family's calls only, and a family model never runs on the
+       operator's key;
+     - a customised route is used in the family's order, and an uncustomised one uses the
+       instance route;
+     - a key-less paid endpoint is marked down once and then skipped;
+     - each limit stops only the paid entries it covers, and a $0 model keeps running;
+     - the super admin never sees a family's keys or own-key spend;
+     - a key is never shown back;
+     - one family's 429 doesn't mark another family's key down.
    - **7d. The family AI features page and consent.** The family AI features page with chat mode
      and each feature's switch and manifest: `families.ai_consents`, the consent migration (an
      `mcp_only` family gets chat switched off, and PR 6's `mcp_only` line goes), member emails,
@@ -3268,8 +3329,10 @@ queue latency and the model server's queue depth (for llama.cpp, its Prometheus 
   smart-fill and smart-configure are asynchronous; Anthropic goes through the proxy; consent is
   two-level; the "AI unavailable" notice appears; chat says when it failed over or escalated to
   another model; with more than one AI thread, each local model host takes as many calls at once as its
-  server has slots, chat first; a family can use its own key for a cloud endpoint, with an
-  optional monthly cap, and its calls on that key never move to the instance key; a chat answer
+  server has slots, chat first; a family can use its own key for a cloud endpoint, add its own
+  models and customise each feature's route, and its calls on that key never move to the instance
+  key; optional monthly limits per endpoint, per family and on a family's own keys stop paid
+  models only; a chat answer
   can be stopped; PDF import offers "Read as" (Auto, PDF, Images, OCR, Text), reads every page
   instead of the first five, and offers an extraction that fails its checks for review with the
   failed checks shown; the usage page opens each call to show its requests.
@@ -3289,9 +3352,9 @@ chat tables (for the chat storage line).
 - Suggestions instead of AI locks, and rule ordering (phases or an enrichment pipeline).
 - Rules that run only after an AI rule. The rule runner can add this later as its own PR,
   triggering the dependent rule from the generation completion hook (section 8.1).
-- Family-owned endpoints, models and routes (the rest of #3037: a household choosing its own
-  endpoint or model), and per-family cost caps on calls the operator pays for. A family's own key
-  for an instance endpoint, with a cost cap on it, is in scope (section 4.2). Family-owned endpoints would need protection against a family admin
+- Family-owned endpoints (the rest of #3037: a household adding its own base URL). A family's own
+  key, models and routes on the instance's endpoints, and spending limits on both kinds of key,
+  are in scope (section 4.2, call by @josh-sanders, 2026-12-12). Family-owned endpoints would need protection against a family admin
   pointing a base URL at internal services.
 - Keeping a member's private accounts out of background AI processing (section 6).
 - An `ai_calls` table replacing `llm_usages`.
