@@ -1,9 +1,10 @@
 <%# locals: (form_model:, editable: true) %>
 
-<% categories = Current.family.categories.alphabetically_by_hierarchy.map { |category| [ category.name, category.id ] } %>
+<% categories = Current.family.categories.alphabetically_by_hierarchy %>
 <% url = form_model.persisted? ? vest_path(form_model.entry) : vests_path(account_id: form_model.account.id) %>
 
-<%= styled_form_with model: form_model, scope: :vest, url: url, method: form_model.persisted? ? :patch : :post do |form| %>
+<%= styled_form_with model: form_model, scope: :vest, url: url, method: form_model.persisted? ? :patch : :post,
+      data: { controller: "vest-form", action: "input->vest-form#refresh change->vest-form#refresh", vest_form_currency_value: form_model.currency } do |form| %>
   <%# A user who can see the vest but not change it gets the fields read-only and no Save. %>
   <fieldset class="space-y-4" <%= "disabled" unless editable %>>
     <% if form_model.errors.any? %>
@@ -31,34 +32,48 @@
       <%= form.number_field :units_withheld, label: t("vests.form.units_withheld"), placeholder: t("vests.form.units_withheld_placeholder"), min: 0, step: "any" %>
       <%# A vest has one currency, picked here for a new vest, as on a buy. %>
       <%= form.money_field :price, label: t("vests.form.price"), step: "any", precision: 10, required: true, disable_currency: form_model.persisted? %>
-      <%= form.select :income_category_id, categories, { label: t("vests.form.income_category"), include_blank: t("vests.form.no_category") } %>
+      <div class="category-select-container min-w-0">
+        <%= form.collection_select :income_category_id, categories, :id, :display_name,
+              { label: t("vests.form.income_category"), include_blank: t("vests.form.no_category"), variant: :badge, searchable: true } %>
+      </div>
+      <div class="flex items-center justify-between gap-4 py-1">
+        <div class="text-sm space-y-1">
+          <h4 class="text-primary"><%= t("vests.form.exclude") %></h4>
+          <p class="text-secondary"><%= t("vests.form.exclude_description") %></p>
+        </div>
+        <%= form.toggle :excluded %>
+      </div>
     </div>
 
     <div class="space-y-2">
       <h4 class="text-sm font-medium text-primary"><%= t("vests.form.taxes") %></h4>
       <p class="text-xs text-secondary"><%= t("vests.form.taxes_hint") %></p>
       <%= form.hidden_field :generated_tax_id, value: form_model.generated_tax_id.presence || form_model.generated_tax&.id %>
-      <% form_model.tax_lines_for_form.each_with_index do |line, index| %>
-        <%= form.fields_for :tax_lines, line, index: index do |tax| %>
-          <%= tax.hidden_field :id %>
-          <div class="grid grid-cols-3 gap-2">
-            <%= tax.text_field :name, label: t("vests.form.tax_name"), placeholder: t("vests.form.tax_name_placeholder") %>
-            <%= tax.select :category_id, categories, { label: t("vests.form.tax_category"), include_blank: t("vests.form.no_category") } %>
-            <%= tax.money_field :amount, label: t("vests.form.tax_amount"), step: "any", precision: 4, min: 0, default_currency: form_model.currency,
-                  hide_currency: true, currency_source: "select[name='vest[currency]']",
-                  value: tax.object.amount_text %>
-          </div>
+      <div data-vest-form-target="rows" class="space-y-3">
+        <% form_model.tax_lines_for_form.each_with_index do |line, index| %>
+          <%= render "vests/tax_line", form: form, line: line, index: index, categories: categories, currency: form_model.currency, removable: editable %>
         <% end %>
+      </div>
+      <% if editable %>
+        <template data-vest-form-target="rowTemplate">
+          <%= render "vests/tax_line", form: form, line: Trade::VestForm::TaxLine.new, index: "ROW_IDX_PLACEHOLDER", categories: categories, currency: form_model.currency %>
+        </template>
+        <%= render DS::Button.new(text: t("vests.form.add_tax_line"), icon: "plus", variant: :outline, full_width: true, type: "button",
+                                  data: { action: "click->vest-form#addRow" }) %>
       <% end %>
     </div>
 
-    <% if form_model.persisted? %>
-      <dl class="text-sm space-y-1">
-        <div class="flex justify-between"><dt class="text-secondary"><%= t("vests.form.gross_pay") %></dt><dd class="text-primary privacy-sensitive"><%= format_money(Money.new(form_model.gross_pay, form_model.currency)) %></dd></div>
-        <div class="flex justify-between"><dt class="text-secondary"><%= t("vests.form.taxes_total") %></dt><dd class="text-primary privacy-sensitive"><%= format_money(Money.new(form_model.taxes_total, form_model.currency)) %></dd></div>
-        <div class="flex justify-between"><dt class="text-secondary"><%= t("vests.form.cash_left") %></dt><dd class="text-primary privacy-sensitive"><%= format_money(Money.new(form_model.cash_left, form_model.currency)) %></dd></div>
-      </dl>
-    <% end %>
+    <%# Worked out again as the fields change; the figures shown before that are the saved vest's. %>
+    <dl class="text-sm space-y-1">
+      <% [ [ :gross_pay, form_model.gross_pay ], [ :taxes_total, form_model.taxes_total ], [ :cash_left, form_model.cash_left ] ].each do |key, value| %>
+        <div class="flex justify-between">
+          <dt class="text-secondary"><%= t("vests.form.#{key}") %></dt>
+          <dd class="text-primary privacy-sensitive" data-vest-form-target="<%= key.to_s.camelize(:lower) %>"><%= format_money(Money.new(value, form_model.currency)) if form_model.persisted? && form_model.errors.none? %></dd>
+        </div>
+      <% end %>
+    </dl>
+    <p class="text-xs text-secondary hidden" data-vest-form-target="cashLeftHint"><%= t("vests.form.cash_left_hint") %></p>
+    <p class="text-xs text-secondary hidden" data-vest-form-target="cashShortHint"><%= t("vests.form.cash_short_hint") %></p>
 
     <% if editable %>
       <%= form.submit t(form_model.persisted? ? "vests.form.save" : "vests.form.create") %>

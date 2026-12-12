@@ -44,4 +44,48 @@ class VestsTest < ApplicationSystemTestCase
     assert_equal [ "EUR" ], [ income, *taxes ].map(&:currency).uniq
     assert_equal [ 300 ], taxes.map(&:amount)
   end
+
+  # 100 vest at 10 and 31 are withheld, worth 310: taxes of 300 leave 10 in the account.
+  test "tax lines are added and removed as needed, and the pay, taxes, and cash left follow what's typed" do
+    visit new_vest_path(account_id: @account.id)
+    fill_in I18n.t("vests.form.ticker"), with: "AAPL"
+    fill_in I18n.t("vests.form.vested_qty"), with: 100
+    fill_in I18n.t("vests.form.units_withheld"), with: 31
+    fill_in "vest[price]", with: 10
+    assert_summary gross_pay: "$1,000.00", taxes_total: "$310.00", cash_left: "$0.00"
+    assert_no_text I18n.t("vests.form.cash_left_hint")
+
+    within(tax_rows.first) { fill_tax_line("Federal", 220) }
+    click_button I18n.t("vests.form.add_tax_line")
+    assert_equal 2, tax_rows.size
+    within(tax_rows.last) { fill_tax_line("State", 80) }
+    assert_summary gross_pay: "$1,000.00", taxes_total: "$300.00", cash_left: "$10.00"
+    assert_text I18n.t("vests.form.cash_left_hint")
+
+    within(tax_rows.first) { find("button[aria-label='#{I18n.t("vests.form.remove_tax_line")}']").click }
+    assert_equal 1, tax_rows.size
+    assert_summary gross_pay: "$1,000.00", taxes_total: "$80.00", cash_left: "$230.00"
+
+    click_button I18n.t("vests.form.create")
+
+    assert_text I18n.t("vests.create.success")
+    vest = @account.entries.where(entryable_type: "Trade").order(:created_at).last
+    assert_equal [ [ "State", 80 ] ], Trade::VestForm.parts_of(vest).last.map { |tax| [ tax.name, tax.amount ] }
+  end
+
+  private
+    def tax_rows
+      all("[data-vest-form-target='row']")
+    end
+
+    def fill_tax_line(name, amount)
+      fill_in I18n.t("vests.form.tax_name"), with: name
+      fill_in I18n.t("vests.form.tax_amount"), with: amount
+    end
+
+    def assert_summary(**figures)
+      figures.each do |key, text|
+        assert_selector "[data-vest-form-target='#{key.to_s.camelize(:lower)}']", exact_text: text
+      end
+    end
 end

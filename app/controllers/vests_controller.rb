@@ -36,7 +36,9 @@ class VestsController < ApplicationController
     return unless require_account_permission!(@entry.account)
 
     @form = Trade::VestForm.for(@entry)
-    @form.assign_attributes(vest_params.except(:ticker, :manual_ticker).to_h.symbolize_keys)
+    # The form posts no tax lines once the user removed them all, which saves
+    # the withheld shares' value as the one tax.
+    @form.assign_attributes(tax_lines: [], **vest_params.except(:ticker, :manual_ticker).to_h.symbolize_keys)
 
     if @form.save
       respond_to do |format|
@@ -86,7 +88,7 @@ class VestsController < ApplicationController
 
     def vest_params
       params.require(:vest).permit(
-        :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price, :currency, :income_category_id, :generated_tax_id,
+        :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price, :currency, :income_category_id, :generated_tax_id, :excluded,
         tax_lines: [ :id, :name, :category_id, :amount ]
       )
     end

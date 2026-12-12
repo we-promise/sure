@@ -113,6 +113,24 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal part_ids, vest.vest_parts.pluck(:id).sort, "the same entries, updated in place"
   end
 
+  test "saving the vest screen with every tax line removed saves the withheld shares' value as the one tax" do
+    vest = create_vest(units_withheld: 30, tax_amount: 250)
+
+    patch vest_url(vest), params: { vest: vest_params(units_withheld: 30).except(:tax_lines) }
+
+    assert_equal [ 300 ], Trade::VestForm.parts_of(vest.reload).last.map(&:amount)
+  end
+
+  test "the vest screen's exclude switch keeps the income and taxes out of the cash flow" do
+    vest = create_vest
+
+    patch vest_url(vest), params: { vest: vest_params.merge(excluded: "1") }
+    assert vest.reload.vest_parts.all?(&:excluded?)
+
+    get vest_url(vest)
+    assert_select "input[type=checkbox][name='vest[excluded]'][checked]"
+  end
+
   test "deleting the vest deletes its income and taxes" do
     vest = create_vest
 

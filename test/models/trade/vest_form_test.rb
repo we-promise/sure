@@ -276,6 +276,31 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     end
   end
 
+  # A paystub import that already brought in the RSU pay would count it twice.
+  test "excluding a vest keeps its income and every tax out of the cash flow, until it's included again" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, excluded: "1",
+                     tax_lines: [ { name: "Federal", amount: 220 }, { name: "State", amount: 80 } ])
+    assert form.save, form.errors.full_messages.to_sentence
+
+    vest = form.entry.reload
+    assert_equal [ true, true, true ], vest.vest_parts.map(&:excluded)
+    assert_not vest.excluded?
+
+    reopened = Trade::VestForm.for(vest)
+    assert reopened.excluded
+    reopened.assign_attributes(excluded: "0")
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+    assert_equal [ false, false, false ], vest.reload.vest_parts.map(&:excluded)
+  end
+
+  test "the form offers one blank tax line, and none beside the lines a vest has" do
+    assert_equal [ Trade::VestForm::TaxLine.new ], vest_form.tax_lines_for_form
+
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 300 } ])
+    form.save
+    assert_equal [ "Federal" ], Trade::VestForm.for(form.entry.reload).tax_lines_for_form.map(&:name)
+  end
+
   test "more shares withheld than vested is refused" do
     form = vest_form(vested_qty: 30, units_withheld: 31, price: 10)
 
