@@ -7,6 +7,8 @@ module Api
       # every JSON request would look like a single-merchant create.
       wrap_parameters false
 
+      MERCHANT_FIELDS = %i[name color website_url].freeze
+
       before_action -> { authorize_scope!(:read) }, only: [ :index, :show, :logo ]
       before_action -> { authorize_scope!(:write) }, only: [ :create, :update, :destroy, :merge ]
       before_action :reject_guest_writes!, only: [ :create, :update, :destroy, :merge ]
@@ -140,7 +142,8 @@ module Api
         merchant =
           if @merchant.is_a?(ProviderMerchant)
             if @merchant.customized_by?(attributes)
-              return unless require_access_to_merchant_records!([ @merchant ])
+              # The family's bills on this merchant move with its transactions.
+              return unless require_access_to_merchant_records!([ @merchant ], series: true)
 
               @merchant.convert_to_family_merchant_for(family, attributes)
             else
@@ -154,6 +157,8 @@ module Api
         render json: merchant_json(merchant)
       rescue ActiveRecord::RecordInvalid => e
         render_record_errors(e.record)
+      rescue Merchant::RecurringSeriesConflictError => e
+        render json: { error: "recurring_series_conflict", message: e.message }, status: :unprocessable_entity
       rescue ActiveRecord::RecordNotUnique => e
         render_unique_violation(e, "Update")
       rescue ActionController::ParameterMissing => e
@@ -210,7 +215,7 @@ module Api
         merger.merge!
 
         render json: { merged_count: merger.merged_count, merchant: merchant_json(target.reload) }
-      rescue Merchant::Merger::RecurringSeriesConflictError => e
+      rescue Merchant::RecurringSeriesConflictError => e
         render json: { error: "recurring_series_conflict", message: e.message }, status: :unprocessable_entity
       rescue Merchant::Merger::SplitRuleConflictError => e
         render json: { error: "split_rule_conflict", message: e.message }, status: :unprocessable_entity
@@ -260,9 +265,15 @@ module Api
         end
 
         # A blank color is treated as omitted: FamilyMerchant would otherwise
-        # replace it with a random one.
+        # replace it with a random one. params.expect silently drops values of
+        # the wrong type (e.g. a color array), so those are rejected first.
         def merchant_attributes
-          params.expect(merchant: [ :name, :color, :website_url ]).tap do |attributes|
+          raw = params[:merchant]
+          if raw.is_a?(ActionController::Parameters) && MERCHANT_FIELDS.any? { |key| !raw[key].nil? && !raw[key].is_a?(String) }
+            raise ActionController::ParameterMissing.new(:merchant)
+          end
+
+          params.expect(merchant: MERCHANT_FIELDS).tap do |attributes|
             attributes.delete(:color) if attributes.key?(:color) && attributes[:color].blank?
           end
         end
@@ -283,6 +294,8 @@ module Api
           target_id = params[:target_id]
           source_ids = params[:source_ids]
           return [ nil, nil ] unless target_id.is_a?(String) && source_ids.is_a?(Array) && source_ids.all?(String)
+          # Rails drops nulls from JSON arrays, so check the body itself.
+          return [ nil, nil ] unless raw_json_param("source_ids", source_ids).all?(String)
 
           [ target_id, source_ids ]
         end
@@ -320,6 +333,15 @@ module Api
 
           Rails.logger.error("API Merchant #{context} Error: #{error.message}")
           render json: { error: "internal_server_error", message: "An unexpected error occurred" }, status: :internal_server_error
+        end
+
+        # The value as sent in a JSON body, before Rails' parameter munging (the
+        # body already parsed once, for params); the parsed parameter otherwise.
+        def raw_json_param(key, parsed)
+          return parsed unless request.media_type == "application/json"
+
+          body = JSON.parse(request.raw_post)
+          body.is_a?(Hash) && body.key?(key) ? body[key] : parsed
         end
 
         def render_not_found(message)

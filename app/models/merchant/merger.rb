@@ -1,8 +1,5 @@
 class Merchant::Merger
   class UnauthorizedMerchantError < StandardError; end
-  # A source's recurring series can't move because the target already has a
-  # series with the same account, amount and currency. Nothing is changed.
-  class RecurringSeriesConflictError < StandardError; end
   # A rule splits transactions to a source, but rule splits can only name
   # family merchants, so the split rows can't follow a provider merchant
   # target. Nothing is changed.
@@ -74,11 +71,11 @@ class Merchant::Merger
 
     true
   rescue ActiveRecord::RecordNotUnique => e
-    raise unless e.message.include?("idx_recurring_txns_")
+    raise unless Merchant::RecurringSeriesConflictError.from?(e)
 
     # The whole merge ran in one transaction, so it was rolled back.
     @merged_count = 0
-    raise RecurringSeriesConflictError,
+    raise Merchant::RecurringSeriesConflictError,
       "#{target_merchant.name} already has a recurring transaction (possibly ended or inactive) " \
       "with the same account, amount and currency as one being merged"
   end

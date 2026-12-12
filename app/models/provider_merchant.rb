@@ -87,7 +87,7 @@ class ProviderMerchant < Merchant
   # Only affects transactions belonging to that family.
   # Returns the newly created FamilyMerchant.
   def convert_to_family_merchant_for(family, attributes = {})
-    transaction do
+    transaction(requires_new: true) do
       # If the family already has a FamilyMerchant with this name, reuse it
       # instead of failing on the uniqueness validation.
       family_merchant, created = FamilyMerchant.find_or_create_with_name(
@@ -118,10 +118,21 @@ class ProviderMerchant < Merchant
 
       # Update only this family's transactions to point to new merchant
       scope.update_all(merchant_id: family_merchant.id)
+
+      # Bills detected on this merchant match transactions by merchant id, so
+      # they move with the transactions or they'd stop matching.
+      family.recurring_transactions.where(merchant_id: id).update_all(merchant_id: family_merchant.id, updated_at: Time.current)
+
       Rule.replace_merchant_references!(family, from: id, to: family_merchant.id)
 
       family_merchant
     end
+  rescue ActiveRecord::RecordNotUnique => e
+    raise unless Merchant::RecurringSeriesConflictError.from?(e)
+
+    raise Merchant::RecurringSeriesConflictError,
+      "The family's merchant named #{attributes[:name].presence || name} already has a recurring transaction " \
+      "(possibly ended or inactive) with the same account, amount and currency as one on this merchant"
   end
 
   # Generate logo URL from website_url using BrandFetch, if configured.
@@ -142,17 +153,20 @@ class ProviderMerchant < Merchant
   # Does NOT delete the ProviderMerchant since it may be used by other families.
   # Tracks the unlink in FamilyMerchantAssociation so it shows as "recently unlinked".
   def unlink_from_family(family)
-    scope = family.transactions.where(merchant_id: id)
+    # One transaction, so a failed marker write leaves the links in place to retry.
+    transaction do
+      scope = family.transactions.where(merchant_id: id)
 
-    # Protect the manual unlink from being reverted on the next provider sync
-    # (issue #1977). Must run before the merchant_id is nulled.
-    Entry.mark_user_modified_for_transactions!(scope)
+      # Protect the manual unlink from being reverted on the next provider sync
+      # (issue #1977). Must run before the merchant_id is nulled.
+      Entry.mark_user_modified_for_transactions!(scope)
 
-    scope.update_all(merchant_id: nil)
+      scope.update_all(merchant_id: nil)
 
-    # Track that this merchant was unlinked from this family
-    association = FamilyMerchantAssociation.find_or_initialize_by(family: family, merchant: self)
-    association.update!(unlinked_at: Time.current)
+      # Track that this merchant was unlinked from this family
+      association = FamilyMerchantAssociation.find_or_initialize_by(family: family, merchant: self)
+      association.update!(unlinked_at: Time.current)
+    end
   end
 
   private

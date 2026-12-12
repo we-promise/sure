@@ -222,13 +222,16 @@ class Rule < ApplicationRecord
       .update_all(value: to.to_s, updated_at: Time.current)
 
     # A split action keeps a merchant id inside each split row of its JSON value.
+    # Locked and re-read, so a concurrent edit of the rule isn't overwritten.
     Rule::Action.where(rule_id: rule_ids, action_type: "split_transaction").find_each do |action|
-      config = Rule::ActionExecutor::SplitTransaction.parse_config(action.value) or next
-      splits = config["splits"].select { |split| from_ids.include?(split["merchant_id"].to_s.downcase) }
-      next if splits.empty?
+      action.with_lock do
+        config = Rule::ActionExecutor::SplitTransaction.parse_config(action.value) or next
+        splits = config["splits"].select { |split| from_ids.include?(split["merchant_id"].to_s.downcase) }
+        next if splits.empty?
 
-      splits.each { |split| split["merchant_id"] = to.to_s }
-      action.update_columns(value: config.to_json, updated_at: Time.current)
+        splits.each { |split| split["merchant_id"] = to.to_s }
+        action.update_columns(value: config.to_json, updated_at: Time.current)
+      end
     end
 
     # update_all skips the callback that re-takes an email rule's baseline when

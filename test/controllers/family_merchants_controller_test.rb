@@ -95,6 +95,26 @@ class FamilyMerchantsControllerTest < ActionDispatch::IntegrationTest
     assert Merchant.exists?(merchants(:amazon).id)
   end
 
+  test "converting a provider merchant reports a bill conflict and changes nothing" do
+    provider_merchant = ProviderMerchant.create!(name: "Acme Synced", source: "plaid")
+    transactions(:one).update!(merchant: provider_merchant)
+    series = @user.family.recurring_transactions.create!(
+      account: accounts(:depository), merchant: provider_merchant, amount: 42, currency: "USD", expected_day_of_month: 3,
+      next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current, status: "active", occurrence_count: 2
+    )
+    @user.family.recurring_transactions.create!(
+      account: accounts(:depository), merchant: merchants(:netflix), amount: 42, currency: "USD", expected_day_of_month: 3,
+      next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current, status: "active", occurrence_count: 2
+    )
+
+    patch family_merchant_path(provider_merchant), params: { provider_merchant: { name: "Netflix" } }
+
+    assert_redirected_to family_merchants_path
+    assert_equal I18n.t("family_merchants.update.recurring_series_conflict"), flash[:alert]
+    assert_equal provider_merchant.id, transactions(:one).reload.merchant_id
+    assert_equal provider_merchant.id, series.reload.merchant_id
+  end
+
   test "new" do
     get new_family_merchant_path
     assert_response :success

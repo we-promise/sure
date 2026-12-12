@@ -779,6 +779,80 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_not Merchant.exists?(unused.id)
   end
 
+  test "converting a provider merchant moves the family's bills with its transactions" do
+    provider_merchant = provider_merchant_on_family_transaction
+    series = @user.family.recurring_transactions.create!(series_attributes(merchant: provider_merchant))
+
+    patch api_v1_merchant_url(provider_merchant), params: { merchant: { name: "Acme (ours)" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :success
+    assert_equal JSON.parse(response.body)["id"], series.reload.merchant_id
+  end
+
+  test "converting returns 422 and changes nothing when a bill would collide" do
+    provider_merchant = provider_merchant_on_family_transaction
+    series = @user.family.recurring_transactions.create!(series_attributes(merchant: provider_merchant))
+    @user.family.recurring_transactions.create!(series_attributes(merchant: merchants(:netflix)))
+
+    patch api_v1_merchant_url(provider_merchant), params: { merchant: { name: "Netflix" } }, headers: api_headers(read_write_api_key), as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "recurring_series_conflict", JSON.parse(response.body)["error"]
+    assert_equal provider_merchant.id, transactions(:one).reload.merchant_id
+    assert_equal provider_merchant.id, series.reload.merchant_id
+  end
+
+  test "converting needs write access to the accounts of the merchant's bills" do
+    account_shares(:credit_card_shared_with_member).update!(permission: "read_write")
+    provider_merchant = ProviderMerchant.create!(name: "Card Bill", source: "plaid")
+    create_transaction(account: accounts(:depository), merchant: provider_merchant)
+    @user.family.recurring_transactions.create!(series_attributes(merchant: provider_merchant).merge(account: accounts(:credit_card)))
+
+    patch api_v1_merchant_url(provider_merchant), params: { merchant: { name: "Card Bill (ours)" } }, headers: api_headers(member_api_key), as: :json
+
+    assert_response :forbidden
+  end
+
+  test "merchant attributes of the wrong type are rejected, not dropped" do
+    [ { name: "Arr", color: [ "#4da568" ] }, { name: { first: "x" } }, { name: "Web", website_url: 42 } ].each do |merchant|
+      assert_no_difference -> { @user.family.merchants.count } do
+        post api_v1_merchants_url, params: { merchant: merchant }, headers: api_headers(read_write_api_key), as: :json
+      end
+      assert_response :bad_request
+    end
+
+    patch api_v1_merchant_url(merchants(:netflix)), params: { merchant: { color: [ "#4da568" ] } }, headers: api_headers(read_write_api_key), as: :json
+    assert_response :bad_request
+    assert_equal "#fd7f6f", merchants(:netflix).reload.color
+  end
+
+  test "merge accepts form-encoded ids" do
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] },
+      headers: api_headers(read_write_api_key)
+
+    assert_response :success
+    assert_not Merchant.exists?(merchants(:amazon).id)
+  end
+
+  test "merge reads ids from the query string when a JSON body doesn't carry them" do
+    post merge_api_v1_merchants_url(target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ]),
+      params: "{}",
+      headers: api_headers(read_write_api_key).merge("Content-Type" => "application/json")
+
+    assert_response :success
+    assert_not Merchant.exists?(merchants(:amazon).id)
+  end
+
+  test "merge rejects a null among source_ids instead of merging the rest" do
+    post merge_api_v1_merchants_url,
+      params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id, nil ] }.to_json,
+      headers: api_headers(read_write_api_key).merge("Content-Type" => "application/json")
+
+    assert_response :bad_request
+    assert Merchant.exists?(merchants(:amazon).id)
+  end
+
   test "deleting or merging needs write access to accounts with recurring series, not just annotate" do
     account_shares(:credit_card_shared_with_member).update!(permission: "read_write") # annotate, but not write
     transactions(:one).update!(merchant: nil) # leave only amazon's series, on the card
@@ -970,6 +1044,13 @@ class Api::V1::MerchantsControllerTest < ActionDispatch::IntegrationTest
       ProviderMerchant.create!(name: "Acme Synced", source: "plaid").tap do |provider_merchant|
         transactions(:one).update!(merchant: provider_merchant)
       end
+    end
+
+    def series_attributes(merchant:)
+      {
+        account: accounts(:depository), merchant: merchant, amount: 42, currency: "USD", expected_day_of_month: 3,
+        next_expected_date: 1.month.from_now.to_date, last_occurrence_date: Date.current, status: "active", occurrence_count: 2
+      }
     end
 
     def member_api_key

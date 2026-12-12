@@ -99,6 +99,8 @@ class FamilyMerchantsController < ApplicationController
   rescue ActiveRecord::RecordInvalid => e
     @family_merchant = e.record
     render :edit, status: :unprocessable_entity
+  rescue Merchant::RecurringSeriesConflictError
+    redirect_to family_merchants_path, alert: t(".recurring_series_conflict")
   end
 
   def destroy
@@ -153,7 +155,7 @@ class FamilyMerchantsController < ApplicationController
     end
   rescue Merchant::Merger::UnauthorizedMerchantError => e
     redirect_to merge_family_merchants_path, alert: e.message
-  rescue Merchant::Merger::RecurringSeriesConflictError
+  rescue Merchant::RecurringSeriesConflictError
     redirect_to merge_family_merchants_path, alert: t(".recurring_series_conflict")
   rescue Merchant::Merger::SplitRuleConflictError
     redirect_to merge_family_merchants_path, alert: t(".split_rule_conflict")
