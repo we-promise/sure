@@ -170,6 +170,14 @@ class RecurringTransaction < ApplicationRecord
       .compact.map { |known| RecurringTransaction::Matcher.normalize_name(known) }.to_set
   end
 
+  # The other side of that comparison, normalised the same way: an entry is
+  # known by its bank text and by its merchant's name, which is the name the
+  # add-bill dialog gives a bill declared from it.
+  def self.names_of(entry)
+    [ entry.name, entry.entryable.try(:merchant)&.name ]
+      .compact_blank.map { |name| RecurringTransaction::Matcher.normalize_name(name) }
+  end
+
   # The name the detector matched on, kept apart from the user-facing name
   # so renaming a bill does not orphan it from its bank transactions.
   def matcher_name
@@ -840,7 +848,7 @@ class RecurringTransaction < ApplicationRecord
     return if entry.entryable.try(:transfer?)
 
     merchant = entry.entryable.try(:merchant)
-    names = [ entry.name, merchant&.name ].compact_blank.map { |name| Matcher.normalize_name(name) }
+    names = names_of(entry)
 
     scope.where(currency: entry.currency, account_id: [ entry.account_id, nil ], destination_account_id: nil)
          .where.not(id: RecurringMatchRejection.where(entry_id: entry.id).select(:recurring_transaction_id))

@@ -45,6 +45,42 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert occurrence.reload.paid?, "single in-tolerance charge IS the bill"
   end
 
+  # The add-bill dialog names a bill after the transaction's merchant, while
+  # the bank's own text on the charge reads differently.
+  test "a bill named after the merchant links a charge whose bank text differs" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    occurrence = first_occurrence(series)
+    entry = create_entry(amount: 15.99, date: Date.current, name: "NETFLIX.COM 866-579-7172 CA", merchant: merchants(:netflix))
+
+    assert_equal series, RecurringTransaction.covering(entry), "the dialog already says this bill covers the charge"
+    assert_equal 1, @matcher.run!
+
+    allocation = occurrence.allocations.sole
+    assert allocation.allocation_confirmed?
+    assert_equal entry.id, allocation.entry_id
+    assert allocation.match_signals.key?("name")
+    assert occurrence.reload.paid?
+  end
+
+  test "a named bill ignores a charge when neither its bank text nor its merchant is the bill's name" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    create_entry(amount: 15.99, date: Date.current, name: "AMZN MKTP US", merchant: merchants(:amazon))
+
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+  end
+
+  test "candidate collection looks up no merchant per charge" do
+    create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    3.times { |i| create_entry(amount: 15.99, date: Date.current - i, name: "charge #{i}", merchant: merchants(:amazon)) }
+
+    lookups = 0
+    count_lookups = ->(*, payload) { lookups += 1 if payload[:sql].match?(/FROM "merchants"/) }
+    ActiveSupport::Notifications.subscribed(count_lookups, "sql.active_record") { @matcher.run! }
+
+    assert_equal 1, lookups, "one preload answers every entry in the window"
+  end
+
   test "a weaker match lands in the review queue, not on the bill" do
     # A week overdue, paid today at the edge of the amount band: plausible,
     # not certain.
