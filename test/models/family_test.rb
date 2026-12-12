@@ -981,6 +981,31 @@ class FamilyTest < ActiveSupport::TestCase
     assert_equal({ "JPY" => 30.days.ago.to_date }, Family.find(family.id).stale_exchange_rate_dates)
   end
 
+  test "cached current holding currencies follow the date and exclude superseded rows" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    family = families(:empty)
+    account = family.accounts.create!(name: "Brokerage", balance: 1, currency: family.currency, accountable: Investment.new)
+    security = securities(:msft)
+    before_midnight = Time.zone.local(2026, 11, 25, 23, 59)
+    stale_date = before_midnight.to_date - 30.days
+
+    travel_to before_midnight do
+      account.holdings.create!(security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "JPY")
+      account.holdings.create!(security: security, date: Date.current, qty: 1, price: 100, amount: 100,
+                               currency: "SEK", materialized: true, superseded: true)
+      account.holdings.create!(security: security, date: Date.tomorrow, qty: 1, price: 100, amount: 100, currency: "CAD")
+      %w[JPY SEK CAD].each do |currency|
+        ExchangeRate.create!(from_currency: currency, to_currency: family.currency, date: stale_date, rate: 0.01)
+      end
+
+      assert_equal({ "JPY" => stale_date }, family.stale_exchange_rate_dates)
+    end
+
+    travel_to(before_midnight + 2.minutes) do
+      assert_equal({ "CAD" => stale_date }, Family.find(family.id).stale_exchange_rate_dates)
+    end
+  end
+
   test "cached exchange rate note currencies expire after a day without sync activity" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     family = families(:empty)
