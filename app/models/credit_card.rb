@@ -625,14 +625,14 @@ class CreditCard < ApplicationRecord
     # The first day of the cycle whose balance record already holds what a
     # later balance states, so the statement gap is not added to it. A linked
     # account's records are calculated back from the provider's balance, so
-    # when that was reported after the close every day of the cycle holds it;
-    # without one they are calculated back from the account's own balance,
-    # which does not.
+    # when that was reported after the close every day of the cycle holds it.
+    # Without a provider balance they are calculated back from the account's
+    # own balance, which current_anchor_date dates today, so they hold it too.
     # A manual account's records run forward from the close, so they hold a
     # balance only from the first balance update in the cycle. nil when no day
     # does.
     def statement_gap_replaced_on(last_close, first_day, last_day)
-      return first_day if account.linked? && account.has_current_anchor? && account.current_anchor_date > last_close
+      return first_day if account.linked? && account.current_anchor_date > last_close
 
       first_reconciliation_on(first_day, last_day)
     end

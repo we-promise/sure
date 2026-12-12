@@ -1175,14 +1175,17 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
   end
 
-  # Without a provider balance the records are calculated back from the
-  # account's own 200, which never held the printed 1,000 above it.
-  test "a linked card with no provider balance keeps the printed gap" do
+  # Without a provider balance a linked card's records are calculated back
+  # from the account's own balance dated today, here the printed 1,200, so
+  # 11-16 Oct already hold the printed bill: 1,200 x 6 x 12% / 365 = 2.37,
+  # not 4.34 with the gap added on top.
+  test "a linked card with no provider balance reads its own balance as one dated today" do
     travel_to Date.new(2026, 10, 16) do
-      card = linked_card_with_printed_gap(opening_on: Date.new(2026, 9, 20))
-      card.account.update!(balance: 200)
+      card = linked_card_with_printed_gap
+      card.account.update!(balance: 1200)
       reverse_materialize(card.account)
       assert_not card.account.has_current_anchor?
+      assert_equal [ 200, 1200 ], end_balances(card.account, Date.new(2026, 10, 10)..Date.new(2026, 10, 11))
 
       summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
       assert_equal Money.new(1000, "USD"), summary.statement_gap
