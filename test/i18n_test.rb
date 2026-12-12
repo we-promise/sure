@@ -258,7 +258,59 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # Each settings page keeps its strings in views/settings/<page>/<locale>.yml.
+  # The shared views/settings/<locale>.yml holds only what spans pages (the nav,
+  # search, avatar field), the same sections as en.yml, so a page's strings in
+  # one locale can't end up where its other locales aren't.
+  def test_shared_settings_locale_files_hold_only_shared_sections
+    settings_dir = File.expand_path("../config/locales/views/settings", __dir__)
+    shared_sections = YAML.load_file(File.join(settings_dir, "en.yml")).dig("en", "settings").keys
+
+    Dir[File.join(settings_dir, "*.yml")].sort.each do |file|
+      locale = File.basename(file, ".yml")
+      translations = YAML.load_file(file, aliases: true).fetch(locale)
+
+      assert_equal [ "settings" ], translations.keys, "#{file} must hold only settings.*"
+      assert_empty translations["settings"].keys - shared_sections,
+                   "#{file} holds page sections; move them to views/settings/<page>/#{locale}.yml"
+    end
+  end
+
+  # A provider card shows the plain "Synced ... ago" status when it has no
+  # summary to add. Fallbacks would show that line in English on a card whose
+  # summary line is translated, so a locale that translates one translates both.
+  def test_provider_card_status_exists_beside_status_with_summary
+    missing = []
+
+    Dir[File.expand_path("../config/locales/views/*_items/en.yml", __dir__)].sort.each do |en_file|
+      en_tree = YAML.load_file(en_file, aliases: true).fetch("en")
+      card_paths = hash_paths(en_tree).select { |path| en_tree.dig(*path).key?("status") && en_tree.dig(*path).key?("status_with_summary") }
+      next if card_paths.empty?
+
+      Dir[File.join(File.dirname(en_file), "*.yml")].sort.each do |file|
+        locale = File.basename(file, ".yml")
+        tree = YAML.load_file(file, aliases: true)&.fetch(locale, nil) || {}
+
+        card_paths.each do |path|
+          card = tree.dig(*path)
+          next unless card.is_a?(Hash) && card.key?("status_with_summary")
+
+          missing << "#{file}: #{path.join(".")}.status" unless card.key?("status")
+        end
+      end
+    end
+
+    assert_empty missing, "status_with_summary is translated but status is not:\n#{missing.join("\n")}"
+  end
+
   private
+    # Key paths of every nested hash in a locale tree.
+    def hash_paths(tree, prefix = [])
+      tree.flat_map do |key, value|
+        value.is_a?(Hash) ? [ prefix + [ key ] ] + hash_paths(value, prefix + [ key ]) : []
+      end
+    end
+
     # { "months_saved.one" => "...", ... } for UI.account.chart.loan in one locale.
     def loan_chart_leaves(locale)
       view_leaves("components", locale, "UI", "account", "chart", "loan")

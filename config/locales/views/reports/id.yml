@@ -13,6 +13,8 @@ id:
         ytd: Tahun Berjalan
         last_6_months: 6 Bulan Terakhir
         custom: Rentang Kustom
+        last_12_months: "12 Bulan Terakhir"
+        all_time: "Sepanjang Waktu"
       date_range:
         from: Dari
         to: Hingga
@@ -26,6 +28,8 @@ id:
         ytd: "YTD %{year}"
         past_year: "%{year}"
         last_6_months: "%{start} – %{end}"
+        last_12_months: "%{start} – %{end}"
+        all_time: "%{start} – %{end}"
       period_picker:
         quarter: "Kuartal %{quarter} %{year}"
         ytd: "YTD %{year}"
@@ -33,6 +37,17 @@ id:
       next_year: "Tahun berikutnya"
       previous_decade: "Dekade sebelumnya"
       next_decade: "Dekade berikutnya"
+      tag_filter:
+        all: "Semua tag"
+        selected:
+          one: "%{count} tag"
+          other: "%{count} tag"
+        search: "Cari tag"
+        apply: "Terapkan"
+      section_aria: "Bagian %{title}. Tekan Enter atau Spasi untuk mengambil guna mengurutkan ulang, lalu gunakan tombol panah untuk memindahkan."
+      built_at: "Diperbarui %{time} lalu"
+      updating: "memperbarui di latar belakang"
+      refresh: "Muat ulang"
     invalid_date_range: "Tanggal akhir tidak boleh sebelum tanggal mulai. Urutan tanggal telah ditukar."
     summary:
       total_income: Total Pemasukan
@@ -80,6 +95,25 @@ id:
       insight_higher_weekday: "Anda membelanjakan %{percent}% lebih banyak per transaksi pada hari kerja dibandingkan akhir pekan"
       insight_similar: "Pengeluaran per transaksi Anda relatif serupa antara hari kerja dan akhir pekan"
       no_spending_data: Tidak ada data pengeluaran yang tersedia untuk periode ini
+      category_trend:
+        title: "Tren kategori"
+        subtitle: "Total bulanan atau tahunan untuk kategori yang dipilih, bersih setelah pengembalian dana."
+        filtered_by_tags: "Difilter berdasarkan tag"
+        select: "Pilih kategori"
+        selected:
+          one: "%{count} kategori"
+          other: "%{count} kategori"
+        search: "Cari kategori"
+        apply: "Terapkan"
+        clear: "Hapus"
+        month: "Bulan"
+        year: "Tahun"
+        granularity_aria: "Granularitas tren"
+        data_table: "Tampilkan tabel data"
+        data_table_caption: "Nilai tren berdasarkan periode"
+        data_table_period: "Periode"
+        no_data: "Pilih periode yang lebih panjang untuk melihat tren."
+        prompt: "Pilih kategori untuk melihat trennya."
     empty_state:
       title: Data Tidak Tersedia
       description: Mulai lacak keuangan Anda dengan menambahkan transaksi atau menghubungkan rekening untuk melihat laporan komprehensif
@@ -195,6 +229,9 @@ id:
       holdings: Kepemilikan
       sell_trades: Transaksi Jual
       and_more: "+%{count} lainnya"
+      unconverted_note:
+        one: "%{count} keuntungan tidak disertakan: tidak ada nilai tukar ke %{currency}"
+        other: "%{count} keuntungan tidak disertakan: tidak ada nilai tukar ke %{currency}"
     investment_flows:
       title: Arus Investasi
       description: Lacak perputaran uang yang masuk dan keluar dari rekening investasi Anda melalui kontribusi dan penarikan.
@@ -270,3 +307,19 @@ id:
         amount: Jumlah
         percent: "%"
         more_categories: "+ %{count} kategori lainnya"
+      biggest_expenses:
+        title: "Pengeluaran Terbesar"
+        date: "Tanggal"
+        name: "Nama"
+        category: "Kategori"
+        account: "Rekening"
+        amount: "Jumlah"
+        one_time: "Sekali bayar"
+    biggest_expenses:
+      title: "Pengeluaran Terbesar"
+      one_time: "Sekali bayar"
+      limit_aria: "Jumlah pengeluaran yang ditampilkan"
+      table:
+        name: "Nama"
+        category: "Kategori"
+        amount: "Jumlah"

@@ -1,5 +1,7 @@
 <%# locals: (akahu_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(akahu_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(akahu_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -19,7 +21,7 @@
 
             <%# The institution belongs to every account on the connection, so it is
                 shown only to a viewer who can see them all (#3630). %>
-            <% if akahu_item.accounts.any? && visible_accounts.size == akahu_item.accounts.size %>
+            <% if akahu_item.accounts.any? && whole_connection_visible %>
               <p class="text-xs text-secondary"><%= akahu_item.institution_summary %></p>
             <% end %>
 
@@ -35,8 +37,10 @@
               </div>
             <% else %>
               <p class="text-secondary">
-                <% if akahu_item.last_synced_at %>
+                <% if akahu_item.last_synced_at && whole_connection_visible %>
                   <%= t(".status_with_summary", timestamp: time_ago_in_words(akahu_item.last_synced_at), summary: akahu_item.sync_status_summary) %>
+                <% elsif akahu_item.last_synced_at %>
+                  <%= t(".status", timestamp: time_ago_in_words(akahu_item.last_synced_at)) %>
                 <% else %>
                   <%= t(".status_never") %>
                 <% end %>
@@ -76,7 +80,8 @@
            end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
-          provider_item: akahu_item, show_account_details: visible_accounts.size == akahu_item.accounts.size,
+          provider_item: akahu_item, show_account_details: whole_connection_visible,
+          show_account_counts: whole_connection_visible,
           institutions_count: akahu_item.connected_institutions.size
         ) %>
 
@@ -84,10 +89,12 @@
         <% linked_count = akahu_item.linked_accounts_count %>
         <% total_count = akahu_item.total_accounts_count %>
 
-        <% if unlinked_count > 0 %>
+        <% if Current.user&.admin? && unlinked_count > 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
-            <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% if whole_connection_visible %>
+              <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% end %>
             <%= render DS::Link.new(
               text: t(".setup_action"),
               icon: "settings",
@@ -96,7 +103,7 @@
               frame: :modal
             ) %>
           </div>
-        <% elsif akahu_item.accounts.empty? && total_count == 0 %>
+        <% elsif Current.user&.admin? && akahu_item.accounts.empty? && total_count == 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>

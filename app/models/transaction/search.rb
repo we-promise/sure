@@ -2,6 +2,11 @@ class Transaction::Search
   include ActiveModel::Model
   include ActiveModel::Attributes
 
+  # One string, so a merchant filter and a merchant-name search share one
+  # join: ActiveRecord drops a repeated identical join.
+  MERCHANTS_JOIN = "LEFT JOIN merchants ON merchants.id = transactions.merchant_id".freeze
+  NATURE_CONDITIONS = { "inflow" => "entries.amount < 0", "outflow" => "entries.amount > 0" }.freeze
+
   class << self
     # Filter by category, supporting the synthetic "Uncategorized" bucket and
     # its budget-tracking exclusions. Shared with EntrySearch (see
@@ -93,7 +98,7 @@ class Transaction::Search
       include_no_merchant = merchants.include?(Merchant::NO_MERCHANT_FILTER_VALUE)
       real_merchants = merchants - [ Merchant::NO_MERCHANT_FILTER_VALUE ]
 
-      query = query.joins("LEFT JOIN merchants ON merchants.id = transactions.merchant_id")
+      query = query.joins(MERCHANTS_JOIN)
 
       if include_no_merchant
         # entries.entryable_type guards this branch specifically: without it,
@@ -191,12 +196,41 @@ class Transaction::Search
   attribute :attachment_status, array: true
   attribute :active_accounts_only, :boolean, default: true
 
-  attr_reader :family, :accessible_account_ids
+  # Filters the web list leaves at their defaults; the API sets them.
+  attribute :excluded, :boolean
+  # Exact ids. In category_ids, merchant_ids and tag_ids nil is no filter and
+  # an empty list matches nothing. The API's account list goes into the web
+  # form's account_ids above, where an empty list is no filter too; the API's
+  # list reader never returns []. A single id and its list (account_id with
+  # account_ids, category_id with category_ids...) must both match.
+  attribute :account_id, :string
+  attribute :category_id, :string
+  attribute :merchant_id, :string
+  attribute :category_ids # an Array; ActiveModel ignores `array: true`
+  attribute :merchant_ids # an Array
+  attribute :tag_ids # an Array
+  # Signed and inclusive.
+  attribute :min_amount, :decimal
+  attribute :max_amount, :decimal
+  # inflow (amount < 0) or outflow (amount > 0), transfers included, unlike `types`.
+  attribute :nature, :string
 
-  # Initialize a transaction search with optional filters and accessible accounts
-  def initialize(family, filters: {}, accessible_account_ids: nil)
+  attr_reader :family, :accessible_account_ids, :budget, :include_split_parents, :search_merchant_names
+
+  # The keywords are the caller's options, kept out of `filters` because
+  # callers pass user input there.
+  # `budget`, when given, keeps the rows its drill-down counts
+  # (Budget#reportable_transactions): the caller has checked it is viewable and
+  # set its current_user.
+  # `include_split_parents` lists split parents next to their children; the
+  # web list never does. `search_merchant_names` makes `search` match the
+  # merchant name too.
+  def initialize(family, filters: {}, accessible_account_ids: nil, budget: nil, include_split_parents: false, search_merchant_names: false)
     @family = family
     @accessible_account_ids = accessible_account_ids
+    @budget = budget
+    @include_split_parents = include_split_parents
+    @search_merchant_names = search_merchant_names
     super(filters)
   end
 
@@ -204,7 +238,8 @@ class Transaction::Search
   def transactions_scope
     @transactions_scope ||= begin
       # This already joins entries + accounts. To avoid expensive double-joins, don't join them again (causes full table scan)
-      query = family.transactions.merge(Entry.excluding_split_parents)
+      query = family.transactions
+      query = query.merge(Entry.excluding_split_parents) unless include_split_parents
 
       # Scope to accessible accounts when provided (including an empty array, which should yield no results)
       query = query.where(entries: { account_id: accessible_account_ids }) unless accessible_account_ids.nil?
@@ -218,10 +253,15 @@ class Transaction::Search
       query = self.class.apply_tag_filter(query, tags)
       query = apply_ai_status_filter(query, ai_status)
       query = apply_attachment_status_filter(query, attachment_status)
-      query = EntrySearch.apply_search_filter(query, search)
+      query = apply_search_filter(query)
       query = EntrySearch.apply_date_filters(query, start_date, end_date)
       query = EntrySearch.apply_amount_filter(query, amount, amount_operator)
       query = EntrySearch.apply_accounts_filter(query, accounts, account_ids)
+      query = apply_id_filters(query)
+      query = apply_signed_amount_filters(query)
+      query = query.where(entries: { excluded: }) unless excluded.nil?
+      query = query.where(NATURE_CONDITIONS.fetch(nature)) if NATURE_CONDITIONS.key?(nature)
+      query = query.where(id: budget.reportable_transactions.select(:id)) if budget
 
       query
     end
@@ -231,12 +271,17 @@ class Transaction::Search
   def totals
     @totals ||= begin
       # v3: bumped because the Uncategorized filter's exclusion set changed
-      # (see #2592) -- without a version bump, a totals entry cached under
-      # the old logic would keep being served (same cache_key_base) after
+      # (see #2592) -- without a version bump, a totals entry cached under the
+      # old logic would keep being served (same cache_key_base) after
       # deploy, disagreeing with the (uncached) transactions_scope list
       # until entries_cache_version next changes for that family.
       # v4: Totals gained excluded_scheduled_count.
-      Rails.cache.fetch("transaction_search_totals/v4/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v5: bumped because the sums now leave excluded entries out and Totals
+      # gained transfer_count and expense_count. A v4 entry written under the
+      # old logic (or by the merged-in branch) must not be loaded into the
+      # new Totals: the field sets differ, and a size mismatch makes
+      # Marshal.load raise a TypeError that the cache store does not rescue.
+      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         scope = transactions_scope
         excluded_scheduled_count = 0
 
@@ -267,22 +312,38 @@ class Transaction::Search
           on: "entries.date"
         )
 
+        # The list shows excluded entries; the sums leave them out, as the
+        # reports do. The counts ignore the excluded flag
+        # (so an excluded row still counts), but are taken after the scheduled
+        # and tax-advantaged exclusions above. transfer_count lets the summary
+        # tell a transfer-only result set from one whose sums are all zero
+        # because its entries are excluded, and expense_count counts the rows
+        # the expense sum covers, leaving out a row with no rate, so a
+        # per-purchase average divides by purchases rather than listed rows.
         result = scope
                   .select(
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
+                      "COUNT(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false AND #{rate} IS NOT NULL THEN entries.id END) as expense_count",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
+                      Transaction::TRANSFER_KINDS
+                    ]),
+                    ActiveRecord::Base.sanitize_sql_array([
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
+                      Transaction::TRANSFER_KINDS
+                    ]),
+                    ActiveRecord::Base.sanitize_sql_array([
+                      "COUNT(CASE WHEN transactions.kind IN (?) THEN entries.id END) as transfer_count",
                       Transaction::TRANSFER_KINDS
                     ]),
                     "COUNT(entries.id) as transactions_count"
@@ -292,6 +353,8 @@ class Transaction::Search
         Totals.new(
           count: result&.transactions_count.to_i,
           excluded_scheduled_count: excluded_scheduled_count,
+          transfer_count: result&.transfer_count.to_i,
+          expense_count: result&.expense_count.to_i,
           income_money: Money.new((result&.income_total || 0), family.currency),
           expense_money: Money.new((result&.expense_total || 0), family.currency),
           transfer_inflow_money: Money.new((result&.transfer_inflow_total || 0), family.currency),
@@ -311,12 +374,33 @@ class Transaction::Search
       ExchangeRate.updated_at_version, # a rate stored later can complete the totals
       Digest::SHA256.hexdigest(family.tax_advantaged_account_ids.sort.to_json), # stable across processes
       accessible_account_ids ? Digest::SHA256.hexdigest(accessible_account_ids.sort.to_json) : "all",
+      budget_cache_key,
+      include_split_parents,
+      search_merchant_names,
       Date.current # totals exclude scheduled entries as of "today" -- must roll over daily
     ].join("/")
   end
 
   private
-    Totals = Data.define(:count, :excluded_scheduled_count, :income_money, :expense_money, :transfer_inflow_money, :transfer_outflow_money)
+    Totals = Data.define(
+      :count,
+      :excluded_scheduled_count,
+      :transfer_count,
+      :expense_count,
+      :income_money,
+      :expense_money,
+      :transfer_inflow_money,
+      :transfer_outflow_money
+    )
+
+    # The budget's rows depend on the viewer: two members can see the same
+    # shared account while only one counts it in their finances.
+    def budget_cache_key
+      return unless budget
+
+      ids = budget.reporting_account_ids
+      [ budget.id, ids ? Digest::SHA256.hexdigest(ids.sort.to_json) : "all" ].join(":")
+    end
 
     def look_ahead?
       return true if end_date.present?
@@ -324,6 +408,29 @@ class Transaction::Search
       start_date.present? && Date.parse(start_date.to_s) > Date.current
     rescue Date::Error
       false
+    end
+
+    def apply_search_filter(query)
+      return EntrySearch.apply_search_filter(query, search) unless search_merchant_names && search.present?
+
+      EntrySearch.apply_search_filter(query.joins(MERCHANTS_JOIN), search,
+        columns: [ *EntrySearch::SEARCH_COLUMNS, "merchants.name" ])
+    end
+
+    def apply_id_filters(query)
+      query = query.where(entries: { account_id: }) unless account_id.nil?
+      query = query.where(category_id:) unless category_id.nil?
+      query = query.where(merchant_id:) unless merchant_id.nil?
+      query = query.where(category_id: category_ids) unless category_ids.nil?
+      query = query.where(merchant_id: merchant_ids) unless merchant_ids.nil?
+      query = query.with_any_tag(tag_ids) unless tag_ids.nil?
+      query
+    end
+
+    def apply_signed_amount_filters(query)
+      query = query.where("entries.amount >= ?", min_amount) unless min_amount.nil?
+      query = query.where("entries.amount <= ?", max_amount) unless max_amount.nil?
+      query
     end
 
     # Filter query to include only active accounts if requested
