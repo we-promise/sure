@@ -858,13 +858,7 @@ class Account < ApplicationRecord
 
   def current_holdings
     if holdings.where.not(account_provider_id: nil).exists?
-      closed_provider_ids = account_providers.where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
-        link.id if link.provider.raw_holdings_payload == []
-      end
-
-      eligible_holdings = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ])
-      eligible_holdings
-        .where(date: eligible_holdings.maximum(:date))
+      current_provider_holdings
         .where.not(qty: 0)
         .order(amount: :desc)
     else
@@ -880,8 +874,19 @@ class Account < ApplicationRecord
     end
   end
 
+  # The provider rows that stand for the account's positions now: the rows
+  # dated the latest snapshot among the providers still holding something.
+  # A provider that closed every position it held writes zero rows on the
+  # day it did, and left in, their date would be the latest and hide another
+  # provider's earlier positions (Holding::CLOSED_PROVIDER_IDS_SQL). When
+  # every provider is closed, those zero rows are what the account holds.
+  def current_provider_holdings
+    rows = open_provider_holdings
+    rows.where(date: rows.maximum(:date))
+  end
+
   def latest_provider_holdings_snapshot_date
-    holdings.where.not(account_provider_id: nil).maximum(:date)
+    open_provider_holdings.maximum(:date)
   end
 
   def start_date
@@ -1041,6 +1046,17 @@ class Account < ApplicationRecord
   end
 
   private
+    # The provider rows less those of the closed providers. When every
+    # provider is closed, the zero rows that closed them are what the account
+    # holds; a provider closed by an explicit [] whose zero row could not be
+    # written leaves nothing.
+    def open_provider_holdings
+      open_rows = holdings.from_open_providers([ id ])
+      return open_rows if open_rows.exists?
+
+      holdings.where.not(account_provider_id: nil).where(qty: 0, amount: 0)
+    end
+
     # [date, signed amount in account currency] for each scheduled entry that
     # contributes to the projection.
     def scheduled_entry_flows

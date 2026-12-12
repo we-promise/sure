@@ -6,14 +6,30 @@ class Holding::CurrentForInvestmentAccounts
   # subquery is limited to the requested accounts so its cost follows them,
   # not the whole table. Accounts without provider holdings likewise take each
   # security's latest row in one DISTINCT ON pass, not one lookup per row.
+  #
+  # A provider that closed every position it held is left out, rows and
+  # import day both: closed by its rows (Holding::CLOSED_PROVIDER_IDS_SQL)
+  # or, for a SimpleFIN link, by its stored payload, which is encrypted and
+  # read in Ruby (AccountProvider.closed_by_payload). Its zero rows would
+  # otherwise make the day it closed the account's latest import day and
+  # hide another provider's positions imported earlier, and a link whose
+  # zero row a calculated row kept out would still show what it held before.
+  CLOSED_PROVIDER_IDS_SQL = <<~SQL.squish.freeze
+    #{Holding::CLOSED_PROVIDER_IDS_SQL}
+    UNION ALL
+    SELECT account_providers.id FROM account_providers WHERE account_providers.id IN (:closed_by_payload)
+  SQL
+
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     (
       holdings.account_provider_id IS NOT NULL
+      AND holdings.account_provider_id NOT IN (#{CLOSED_PROVIDER_IDS_SQL})
       AND (holdings.account_id, holdings.updated_at::date) IN (
         SELECT provider_holdings.account_id, MAX(provider_holdings.updated_at::date)
         FROM holdings provider_holdings
         WHERE provider_holdings.account_id IN (:account_ids)
           AND provider_holdings.account_provider_id IS NOT NULL
+          AND provider_holdings.account_provider_id NOT IN (#{CLOSED_PROVIDER_IDS_SQL})
         GROUP BY provider_holdings.account_id
       )
     ) OR holdings.id IN (
@@ -43,7 +59,7 @@ class Holding::CurrentForInvestmentAccounts
     Holding
       .where(account_id: account_ids)
       .where.not(qty: 0)
-      .where(CURRENT_HOLDINGS_SQL, account_ids: account_ids)
+      .where(CURRENT_HOLDINGS_SQL, account_ids: account_ids, closed_by_payload: AccountProvider.closed_by_payload(account_ids))
   end
 
   private
