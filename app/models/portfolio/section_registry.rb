@@ -17,28 +17,33 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance index_chart value_chart holdings accounts].freeze
+  KEYS = %w[kpis performance index_chart value_chart holdings accounts allocation].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
 
-  attr_reader :statement, :period, :as_of, :user, :sort, :dir, :extra_sections
+  attr_reader :statement, :period, :as_of, :user, :sort, :dir, :by, :extra_sections
 
-  # `sort` and `dir` are the holdings table's query-string state, passed
-  # through as given: the statement whitelists them
-  # (InvestmentStatement::HOLDINGS_SORT_KEYS, HOLDINGS_SORT_DIRECTIONS) and
-  # falls back to its defaults for anything else.
+  # `sort`, `dir` and `by` are the query-string state of the holdings table
+  # and the allocation donut, passed through as given: the statement
+  # whitelists them (InvestmentStatement::HOLDINGS_SORT_KEYS,
+  # HOLDINGS_SORT_DIRECTIONS, ALLOCATION_GROUPINGS) and falls back to its
+  # defaults for anything else. The holdings headers carry `by` back into the
+  # URL as given, so the caller passes it already reduced to its whitelist, as
+  # PortfoliosController does; the grouping picker gets the requested sort
+  # reduced here (allocation_link_sort).
   #
   # `extra_sections` are appended after the built-ins, in the order given. It
   # is the seam that keeps this list open: a section can be added (or a test
   # can add one) without editing the built-in list.
-  def initialize(statement:, period:, as_of:, user:, sort: nil, dir: nil, extra_sections: [])
+  def initialize(statement:, period:, as_of:, user:, sort: nil, dir: nil, by: nil, extra_sections: [])
     @statement = statement
     @period = period
     @as_of = as_of
     @user = user
     @sort = sort
     @dir = dir
+    @by = by
     @extra_sections = extra_sections || []
   end
 
@@ -118,7 +123,7 @@ class Portfolio::SectionRegistry
           key: "holdings",
           title: "portfolios.sections.holdings",
           partial: "portfolios/holdings",
-          locals: shared_locals.merge(rows: holdings_rows, sort: holdings_sort.first, dir: holdings_sort.last),
+          locals: shared_locals.merge(rows: holdings_rows, sort: holdings_sort.first, dir: holdings_sort.last, by: by),
           visible: holdings_rows.any?,
           collapsible: true
         },
@@ -128,6 +133,14 @@ class Portfolio::SectionRegistry
           partial: "portfolios/accounts",
           locals: shared_locals.merge(accounts: accounts_for_cards),
           visible: accounts_for_cards.any?,
+          collapsible: true
+        },
+        {
+          key: "allocation",
+          title: "portfolios.sections.allocation",
+          partial: "portfolios/allocation",
+          locals: shared_locals.merge(segments: allocation_segments, by: by, sort: allocation_link_sort.first, dir: allocation_link_sort.last),
+          visible: allocation_segments.any?,
           collapsible: true
         }
       ]
@@ -244,6 +257,17 @@ class Portfolio::SectionRegistry
     # are ordered by even when the requested one fell back.
     def holdings_sort
       @holdings_sort ||= InvestmentStatement.holdings_sort(sort, dir)
+    end
+
+    def allocation_segments
+      @allocation_segments ||= statement.allocation_by(by)
+    end
+
+    # The requested holdings sort for the grouping picker's links: checked
+    # against the statement's whitelists, but not filled with its fallback, so
+    # a page with no sort requested links to none.
+    def allocation_link_sort
+      [ sort.presence_in(InvestmentStatement::HOLDINGS_SORT_KEYS), dir.presence_in(InvestmentStatement::HOLDINGS_SORT_DIRECTIONS) ]
     end
 
     # The accounts the cards show, in the viewing user's sidebar order (name,

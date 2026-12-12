@@ -20,13 +20,18 @@ class PortfoliosController < ApplicationController
     # (InvestmentStatement.holdings_sort).
     @sort = params[:sort]
     @dir = params[:dir]
+    # The allocation grouping, reduced to the statement's whitelist so the
+    # grouping picker and the other portfolio links never carry anything else
+    # back into the URL.
+    @by = params[:by].presence_in(InvestmentStatement::ALLOCATION_GROUPINGS)
     registry = Portfolio::SectionRegistry.new(
       statement: @statement,
       period: @period,
       as_of: @as_of,
       user: Current.user,
       sort: @sort,
-      dir: @dir
+      dir: @dir,
+      by: @by
     )
     @empty = registry.empty?
     @sections = @empty ? [] : registry.sections
