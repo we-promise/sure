@@ -72,7 +72,7 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     until enqueued_jobs.empty?
       job = enqueued_jobs.shift
       at = job[:at] || job["at"]
-      travel_to Time.at(at) if at && at > Time.now.to_f
+      travel_to Time.zone.at(at) if at && at > Time.now.to_f
       ActiveJob::Base.execute(job.stringify_keys)
     end
   end
