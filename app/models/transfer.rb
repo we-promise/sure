@@ -61,6 +61,16 @@ class Transfer < ApplicationRecord
         "funds_movement"
       end
     end
+
+    # The outflow kind a NEW transfer into this account starts with: the
+    # destination's kind, except that a contribution starts as a plain
+    # transfer when the family turned new_investment_transfers_as_spending off.
+    def initial_kind_for_account(account, from_account: nil)
+      kind = kind_for_account(account, from_account: from_account)
+      return "funds_movement" if kind == "investment_contribution" && !account.family.new_investment_transfers_as_spending?
+
+      kind
+    end
   end
 
   def has_source_fee?
@@ -182,6 +192,29 @@ class Transfer < ApplicationRecord
     true
   end
 
+  # A family can have new transfers into investment and crypto accounts start
+  # as plain transfers (Family#new_investment_transfers_as_spending). The
+  # default is applied once, as if the user switched the transfer, so changing
+  # the setting later, provider syncs and Transfer::InvestmentKindReconciler
+  # all leave it alone. Only the paths that create or confirm a transfer call
+  # this; imports restore the kinds they carry.
+  def apply_new_transfer_contribution_default!
+    return unless outflow_transaction.kind == "investment_contribution" && !outflow_transaction.locked?(:kind)
+    return if to_account.nil? || Transfer.initial_kind_for_account(to_account, from_account: from_account) == "investment_contribution"
+
+    update_investment_contribution!(false)
+  end
+
+  # The outflow kind confirm! leaves on this transfer once newly confirmed: the
+  # contribution choice locked on the outflow, otherwise the family's default
+  # for the destination (any other locked kind is replaced). Match previews
+  # report it; the Investment Contributions category follows the kind.
+  def initial_outflow_kind
+    return outflow_transaction.kind if investment_contribution_chosen?(outflow_transaction)
+
+    Transfer.initial_kind_for_account(to_account, from_account: from_account)
+  end
+
   # Based on the destination account rather than outflow_transaction.kind,
   # which can be stale on rows a provider sync overwrote before
   # Account::ProviderImportAdapter derived matched legs from their transfer
@@ -226,16 +259,39 @@ class Transfer < ApplicationRecord
   # The transfer kinds (and the Investment Contributions category) only apply
   # once the user confirms the match.
   def confirm!
+    # A pending pair saved as confirmed by this instance just before this call
+    # is still new; the persisted status can no longer show it.
+    saved_as_confirmed = previously_new_record? || saved_change_to_status?(to: "confirmed")
+
     Transfer.transaction do
       # Raises RecordNotFound when the transfer was removed in the meantime,
       # for example with an unsplit part, instead of giving its surviving leg a
       # transfer kind.
-      Transfer.lock.find(id)
-      update!(status: "confirmed")
+      persisted_status = Transfer.lock.find(id).status
+      # Read under the lock: a re-confirm of a transfer another instance (or a
+      # provider linker replaying its pairs) already confirmed must not apply
+      # the family default again.
+      newly_confirmed = persisted_status == "pending" || saved_as_confirmed
 
-      # The kind is determined by the DESTINATION account (inflow), matching Transfer::Creator logic
-      outflow_kind = Transfer.kind_for_account(to_account, from_account: from_account)
+      update!(status: "confirmed")
+      # Reload under lock: a kind lock or other locked attribute committed since
+      # the outflow was loaded must survive the locked_attributes written below.
+      outflow_transaction.lock!
+
+      # The kind is determined by the DESTINATION account (inflow), matching
+      # Transfer::Creator logic, unless the user (or the family default) already
+      # chose whether it is an investment contribution.
+      chosen = investment_contribution_chosen?(outflow_transaction)
+      outflow_kind = chosen ? outflow_transaction.kind : Transfer.kind_for_account(to_account, from_account: from_account)
       outflow_attrs = { kind: outflow_kind }
+
+      # Any other locked kind (e.g. one_time) is replaced, and its lock goes
+      # with it: a kind lock on a contribution leg means the user's choice, and
+      # the family default below must still apply, as initial_outflow_kind
+      # reports.
+      if !chosen && contribution_by_default? && outflow_transaction.locked?(:kind)
+        outflow_attrs[:locked_attributes] = outflow_transaction.locked_attributes.except("kind")
+      end
 
       if outflow_kind == "investment_contribution" && outflow_transaction.category_id.blank?
         category = to_account.family.investment_contributions_category
@@ -244,6 +300,7 @@ class Transfer < ApplicationRecord
 
       inflow_transaction.update!(kind: "funds_movement")
       outflow_transaction.update!(outflow_attrs)
+      apply_new_transfer_contribution_default! if newly_confirmed
     end
 
     # The legs just stopped being ordinary transactions, so a bill suggestion

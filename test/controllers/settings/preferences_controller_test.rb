@@ -29,6 +29,8 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[name='user[family_attributes][investment_contributions_as_spending]']"
     assert_match I18n.t("settings.preferences.show.investment_contributions_as_spending"), response.body
+    assert_select "input[name='user[family_attributes][new_investment_transfers_as_spending]']"
+    assert_match I18n.t("settings.preferences.show.new_investment_transfers_as_spending"), response.body
   end
 
   test "every user sees the synced balance updates toggle, off by default" do
@@ -46,6 +48,7 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[name='user[family_attributes][investment_contributions_as_spending]']", count: 0
+    assert_select "input[name='user[family_attributes][new_investment_transfers_as_spending]']", count: 0
   end
 
   test "group moniker uses group currencies copy and hides legacy currency field" do

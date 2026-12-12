@@ -887,6 +887,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "moniker", default: "Family", null: false
     t.integer "month_start_day", default: 1, null: false
     t.string "name"
+    t.boolean "new_investment_transfers_as_spending", default: true, null: false
     t.boolean "personal_budgets", default: false, null: false
     t.boolean "recurring_transactions_disabled", default: false, null: false
     t.string "stripe_customer_id"

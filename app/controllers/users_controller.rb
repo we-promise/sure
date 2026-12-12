@@ -121,7 +121,7 @@ class UsersController < ApplicationController
     def user_params
       family_attrs = [ :name, :currency, :country, :date_format, :timezone, :locale, :month_start_day, :id ]
       if Current.user.admin?
-        family_attrs.push(:personal_budgets, :household_budget_enabled, :investment_contributions_as_spending, :manual_reconciliation) # Needed for updating existing family
+        family_attrs.push(:personal_budgets, :household_budget_enabled, :investment_contributions_as_spending, :new_investment_transfers_as_spending, :manual_reconciliation) # Needed for updating existing family
         family_attrs.push(:moniker, :default_account_sharing)
         family_attrs << { enabled_currencies: [] }
       end
@@ -149,10 +149,11 @@ class UsersController < ApplicationController
       personal_budgets_changed = family_attrs.key?(:personal_budgets)
       household_budget_enabled_changed = family_attrs.key?(:household_budget_enabled)
       investment_contributions_as_spending_changed = family_attrs.key?(:investment_contributions_as_spending)
+      new_investment_transfers_as_spending_changed = family_attrs.key?(:new_investment_transfers_as_spending)
       manual_reconciliation_changed = family_attrs.key?(:manual_reconciliation)
 
       moniker_changed || sharing_changed || enabled_currencies_changed || personal_budgets_changed || household_budget_enabled_changed ||
-        investment_contributions_as_spending_changed || manual_reconciliation_changed
+        investment_contributions_as_spending_changed || new_investment_transfers_as_spending_changed || manual_reconciliation_changed
     end
 
     def ensure_admin
