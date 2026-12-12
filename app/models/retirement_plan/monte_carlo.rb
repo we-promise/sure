@@ -88,15 +88,21 @@ class RetirementPlan::MonteCarlo
   end
 
   # The first year whose success rate reaches `target`, or nil if none does
-  # before the end age.
+  # by the last year with spending.
   #
-  # Costly: a full run of every path for each candidate year, with no cap and
-  # no early exit, because lasting is not monotonic in the year (a later start
+  # Costly: a full run of every path for each candidate year, with no early
+  # exit, because lasting is not monotonic in the year (a later start
   # can fail where an earlier one lasts). Keep it out of a page's own render,
   # such as in a lazy frame, and cache the answer.
+  #
+  # No year after the last one with spending is tried: a retirement with
+  # nothing to fund would last on every path.
   def confident_year(target)
     target = target.to_f
-    (first_year..last_year).detect { |year| success_rate(retirement_year: year) >= target }
+    last_try = RetirementPlan::Simulation.last_spending_year(@inputs.fetch(:streams), last_year)
+    return nil if last_try.nil?
+
+    (first_year..last_try).detect { |year| success_rate(retirement_year: year) >= target }
   end
 
   # 5 x 5: rows step the expected return, columns the savings rate, both
