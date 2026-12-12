@@ -964,7 +964,7 @@ class CreditCardTest < ActiveSupport::TestCase
     end
   end
 
-  test "cycle interest ignores a sync that was cancelled or whose job was lost" do
+  test "cycle interest ignores a pending sync that was cancelled or whose job was lost" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 20), 1000)
     charge(card.account, Date.new(2026, 10, 15), 100)
@@ -977,12 +977,22 @@ class CreditCardTest < ActiveSupport::TestCase
     sync.update_columns(cancel_requested_at: Time.current)
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
 
-    # Past the window in which sync_later still reuses it, the sync's job is
-    # taken as lost: the next save queues a new one.
-    sync.update_columns(cancel_requested_at: nil, created_at: (Sync::VISIBLE_FOR + 1.minute).ago)
+    # A pending sync is taken as lost once the stale sweep would mark it so.
+    sync.update_columns(cancel_requested_at: nil, created_at: (Sync::STALE_AFTER + 1.minute).ago)
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
-    sync.update_columns(created_at: (Sync::VISIBLE_FOR - 1.minute).ago)
+    sync.update_columns(created_at: (Sync::STALE_AFTER - 1.minute).ago)
     assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+  end
+
+  test "cycle interest stays unknown while a long sync is still running" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+
+    sync = card.account.sync_later(window_start_date: Date.new(2026, 10, 12))
+    sync.update_columns(status: "syncing", created_at: (Sync::VISIBLE_FOR + 1.minute).ago)
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: Date.new(2026, 10, 16))
   end
 
   # A linked account's balances are calculated back from the provider's
