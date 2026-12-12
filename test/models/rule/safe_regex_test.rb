@@ -1,6 +1,12 @@
 require "test_helper"
 
 class Rule::SafeRegexTest < ActiveSupport::TestCase
+  test "recognises Postgres' invalid-pattern verdict without masking other errors" do
+    assert Rule::SafeRegex.invalid_pattern_error?(invalid_regex_error)
+    assert_not Rule::SafeRegex.invalid_pattern_error?(ActiveRecord::StatementInvalid.new("connection lost"))
+    assert_not Rule::SafeRegex.invalid_pattern_error?(Rule::SafeRegex::TimeoutError.new)
+  end
+
   test "an ordinary pattern is accepted" do
     assert_nil Rule::SafeRegex.error_for('^amzn\s+mktp')
     assert_nil Rule::SafeRegex.error_for("(coffee|tea) shop$")
@@ -53,10 +59,19 @@ class Rule::SafeRegexTest < ActiveSupport::TestCase
     end
   end
 
-  test "a pattern whose probe runs out of time is refused as too complex" do
-    Rule::SafeRegex.stubs(:with_timeout).raises(Rule::SafeRegex::TimeoutError)
+  test "a pattern whose probe times out is accepted after a retry" do
+    Rule::SafeRegex.expects(:with_timeout).with(Rule::SafeRegex::PROBE_TIMEOUT_MS)
+      .raises(Rule::SafeRegex::TimeoutError)
+    Rule::SafeRegex.expects(:with_timeout).with(Rule::SafeRegex::PROBE_TIMEOUT_MS * 3)
+      .yields
 
-    assert_equal :too_complex, Rule::SafeRegex.error_for("abc")
+    assert_nil Rule::SafeRegex.error_for("abc")
+  end
+
+  test "a pattern whose probe keeps timing out is still accepted" do
+    Rule::SafeRegex.expects(:with_timeout).twice.raises(Rule::SafeRegex::TimeoutError)
+
+    assert_nil Rule::SafeRegex.error_for("abc")
   end
 
   test "a database error that is not a regex error is not reported as an invalid pattern" do

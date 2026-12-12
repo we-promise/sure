@@ -238,6 +238,7 @@ class Rule::Action < ApplicationRecord
       return if keep_notification_baseline
       return if rule.notification_baseline_taken_in_this_save?
 
+      evaluated_criteria = rule.match_criteria
       NotificationDelivery.record_for(
         rule_id: rule_id,
         transaction_ids: rule.matching_transaction_ids
@@ -247,6 +248,10 @@ class Rule::Action < ApplicationRecord
       # email every past match on its next run, so it is switched off instead; the
       # user can turn it back on after changing the pattern. Through the rule, so
       # an update that saved this action reports the switch-off, not success.
-      rule.notification_baseline_timed_out!(e, source: self.class.name)
+      rule.notification_baseline_timed_out!(e, source: self.class.name, evaluated_criteria: evaluated_criteria)
+    rescue ActiveRecord::StatementInvalid => e
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+      rule.notification_baseline_failed!(e, source: self.class.name, reason: "rejected", evaluated_criteria: evaluated_criteria)
     end
 end

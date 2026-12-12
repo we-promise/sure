@@ -143,6 +143,20 @@ class Assistant::Function::UpdateRuleTest < ActiveSupport::TestCase
     assert_no_enqueued_jobs(only: RuleEmailNotificationJob) { Rule.find(@rule.id).apply }
   end
 
+  test "a pattern rejected when the save checks it again is reported and not updated" do
+    Rule::SafeRegex.stubs(:error_for).returns(nil, :invalid)
+    conditions_before = @rule.conditions.map(&:value)
+
+    result = @fn.call("rule_id" => @rule.id, "conditions" => [
+      { "condition_type" => "transaction_name", "operator" => "matches_regex", "value" => "(" }
+    ])
+
+    assert_equal "invalid_rule", result[:error]
+    assert_match "not updated", result[:message]
+    assert result[:problems].any?, result.inspect
+    assert_equal conditions_before, @rule.reload.conditions.map(&:value)
+  end
+
   test "a pattern that times out in the preview reports the updated rule with a regex_timeout error" do
     Rule.any_instance.stubs(:matching_scope).raises(Rule::SafeRegex::TimeoutError)
 
@@ -152,6 +166,20 @@ class Assistant::Function::UpdateRuleTest < ActiveSupport::TestCase
 
     assert_not result[:success]
     assert_equal "regex_timeout", result[:error]
+    assert_match "updated", result[:message]
+    assert_equal [ "zxq" ], @rule.reload.conditions.map(&:value)
+    assert_not result[:rule][:active]
+  end
+
+  test "a pattern Postgres rejects in the preview still reports the updated rule" do
+    Rule.any_instance.stubs(:matching_scope).raises(invalid_regex_error)
+
+    result = @fn.call("rule_id" => @rule.id, "conditions" => [
+      { "condition_type" => "transaction_name", "operator" => "matches_regex", "value" => "zxq" }
+    ])
+
+    assert_not result[:success]
+    assert_equal "regex_invalid", result[:error]
     assert_match "updated", result[:message]
     assert_equal [ "zxq" ], @rule.reload.conditions.map(&:value)
     assert_not result[:rule][:active]
