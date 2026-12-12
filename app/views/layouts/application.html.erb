@@ -158,7 +158,11 @@ end %>
         padding out of how far it scrolls, so an empty ::after spacer reaches
         down to the padding's end (its negative margin takes nothing from the
         layout) and keeps the end of the page reachable. %>
-    <%= tag.main id: "main", class: class_names("grow overflow-y-auto px-3 lg:px-10 w-full mx-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 after:block after:content-[''] after:h-[calc(5rem+env(safe-area-inset-bottom))] after:-mb-[calc(5rem+env(safe-area-inset-bottom))] lg:after:hidden"), data: { app_layout_target: "content", viewport_target: "content", notification_tray_target: "main" } do %>
+    <%= tag.main id: "main", class: class_names("grow overflow-y-auto px-3 lg:px-10 w-full mx-auto pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 after:block after:content-[''] after:h-[calc(5rem+env(safe-area-inset-bottom))] after:-mb-[calc(5rem+env(safe-area-inset-bottom))] lg:after:hidden"), data: { controller: "pull-to-refresh", app_layout_target: "content", viewport_target: "content", notification_tray_target: "main" } do %>
+      <%# Pull-to-refresh indicator; pull_to_refresh_controller.js moves it with the finger. %>
+      <div hidden aria-hidden="true" class="group lg:hidden fixed z-20 left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+1.5rem)] flex items-center justify-center w-10 h-10 rounded-full bg-container shadow-border-xs text-secondary data-[state=armed]:text-primary data-[state=refreshing]:text-primary" data-pull-to-refresh-target="indicator">
+        <%= icon("refresh-cw", size: "sm", color: "current", class: "group-data-[state=refreshing]:animate-spin") %>
+      </div>
       <% unless intro_mode %>
         <div class="hidden lg:flex gap-2 items-center justify-between mb-6 sticky top-0 z-10 -mx-3 lg:-mx-10 px-3 lg:px-10 py-4 bg-surface border-b border-tertiary">
           <div class="flex items-center gap-2">
