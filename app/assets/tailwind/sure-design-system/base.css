@@ -29,6 +29,18 @@
     }
   }
 
+  /* iOS Safari zooms the page in when a field under 16px takes focus. The
+     viewport allows pinch zoom, so on touch screens every field a user types
+     into or picks from is 16px. !important lets this base rule beat the
+     component and utility sizes (.form-field__input, text-sm) it overrides. */
+  @media (pointer: coarse) {
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="submit"], [type="reset"], [type="button"], [type="image"]),
+    select,
+    textarea {
+      font-size: var(--text-base) !important;
+    }
+  }
+
   hr {
     @apply text-gray-200;
   }

@@ -42,6 +42,15 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr [data-holding-value-note]", text: I18n.t("shared.holding_value.unvalued_positions", count: 1)
   end
 
+  test "viewport lets phones pinch-zoom while keeping the safe-area fit" do
+    get root_path
+
+    assert_response :ok
+    assert_select "meta[name='viewport']", count: 1 do |tags|
+      assert_equal "width=device-width, initial-scale=1, viewport-fit=cover", tags.first["content"]
+    end
+  end
+
   test "dashboard renders the net worth chart as drag-selectable, opting it out of card drag-and-drop" do
     get root_path
 
