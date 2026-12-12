@@ -1409,4 +1409,63 @@ class AppLocalizationsSv extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Det gick inte att kontrollera om transaktionen är uppdelad. Försök igen.';
+
+  @override
+  String get accountTypeDepository => 'Bankkonto';
+
+  @override
+  String get accountTypeCreditCard => 'Kreditkort';
+
+  @override
+  String get accountTypeInvestment => 'Investering';
+
+  @override
+  String get accountTypeLoan => 'Lån';
+
+  @override
+  String get accountTypeProperty => 'Fastighet';
+
+  @override
+  String get accountTypeVehicle => 'Fordon';
+
+  @override
+  String get accountTypeCrypto => 'Krypto';
+
+  @override
+  String get accountTypeOtherAsset => 'Övrig tillgång';
+
+  @override
+  String get accountTypeOtherLiability => 'Övrig skuld';
+
+  @override
+  String get netWorthTitle => 'Nettoförmögenhet';
+
+  @override
+  String get netWorthOutdated => 'Inaktuell';
+
+  @override
+  String get netWorthAssets => 'Tillgångar';
+
+  @override
+  String get netWorthLiabilities => 'Skulder';
+
+  @override
+  String get syncStatusPending => 'Väntar';
+
+  @override
+  String get syncStatusPendingSemantics =>
+      'Transaktionen väntar på synkronisering';
+
+  @override
+  String get syncStatusDeleting => 'Tas bort';
+
+  @override
+  String get syncStatusDeletingSemantics =>
+      'Transaktionen väntar på borttagning';
+
+  @override
+  String get syncStatusFailed => 'Misslyckades';
+
+  @override
+  String get syncStatusFailedSemantics => 'Synkroniseringen misslyckades';
 }

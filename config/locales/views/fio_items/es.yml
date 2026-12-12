@@ -127,6 +127,7 @@ es:
       syncing: Sincronizando
       requires_update: Hace falta un token nuevo
       error: Error
+      status: Sincronizado hace %{timestamp}
       status_with_summary: Sincronizado hace %{timestamp} · %{summary}
       status_never: Nunca sincronizado
       delete: Eliminar

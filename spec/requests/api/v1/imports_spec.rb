@@ -92,11 +92,10 @@ RSpec.describe 'API V1 Imports', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
-      parameter name: :status, in: :query, required: false,
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
+      parameter name: :status, getter: :status_filter, in: :query, required: false,
                 description: 'Filter by status',
-                schema: { type: :string, enum: %w[pending complete importing reverting revert_failed failed] }
+                schema: { type: :string, enum: %w[pending complete importing cancelled reverting revert_failed failed] }
       parameter name: :type, in: :query, required: false,
                 description: 'Filter by import type',
                 schema: { type: :string, enum: Import::TYPES }
@@ -110,7 +109,7 @@ RSpec.describe 'API V1 Imports', type: :request do
       response '200', 'imports filtered by status' do
         schema '$ref' => '#/components/schemas/ImportCollection'
 
-        let(:status) { 'pending' }
+        let(:status_filter) { 'pending' }
 
         run_test!
       end
@@ -119,6 +118,14 @@ RSpec.describe 'API V1 Imports', type: :request do
         schema '$ref' => '#/components/schemas/ImportCollection'
 
         let(:type) { 'TransactionImport' }
+
+        run_test!
+      end
+
+      response '422', 'invalid filter' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:status_filter) { 'done' }
 
         run_test!
       end
@@ -140,18 +147,18 @@ RSpec.describe 'API V1 Imports', type: :request do
           },
           type: {
             type: :string,
-            enum: Import::TYPES - %w[MonarchImport],
-            description: 'Import type (defaults to TransactionImport). MonarchImport imports are created in the web app; requesting one here returns 422 unsupported_type.'
+            enum: Import.api_creatable_types,
+            description: 'Import type (defaults to TransactionImport when omitted). MonarchImport is created in the web app and ' \
+                         'the API refuses it with 422 unsupported_type. Any other type outside this list returns 422 invalid_import_type.'
           },
           account_id: {
             type: :string,
             format: :uuid,
             description: 'Account ID to import into. Must be an account the API user can write to'
           },
-          publish: {
-            type: :string,
-            description: 'Set to "true" to automatically queue for processing if configuration is valid'
-          },
+          publish: API_STRICT_FLAG_SCHEMA.merge(
+            description: 'true to queue the import for processing if its configuration is valid: true or false (also 1 or 0, any case); null is the same as leaving it out. Any other value returns 422 and creates no import.'
+          ),
           date_col_label: {
             type: :string,
             description: 'CSV imports only. Header name for the date column'
@@ -271,7 +278,7 @@ RSpec.describe 'API V1 Imports', type: :request do
         run_test!
       end
 
-      response '422', 'validation error or publish rejection' do
+      response '422', 'validation error, publish rejection, invalid_import_type, or unsupported_type (MonarchImport)' do
         schema oneOf: [
           { '$ref' => '#/components/schemas/ErrorResponse' },
           { '$ref' => '#/components/schemas/ErrorResponseWithImportId' }
@@ -353,8 +360,7 @@ RSpec.describe 'API V1 Imports', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
 
       let(:id) { pending_import.id }
 

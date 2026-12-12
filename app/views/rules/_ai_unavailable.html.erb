@@ -1,0 +1,9 @@
+<% if availabilities.any? %>
+  <div class="mb-4">
+    <%= render DS::Alert.new(title: t(".title", features: availabilities.map(&:feature_name).to_sentence), variant: :warning) do %>
+      <% availabilities.each do |availability| %>
+        <p><%= availability.message_for(Current.user) %></p>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
