@@ -110,15 +110,18 @@ class MobileReleaseWorkflowTest < ActiveSupport::TestCase
         end
         commands = File.readlines(env.fetch("COMMAND_LOG"), chomp: true)
         mode = signed == "true" ? "release" : "debug"
-        assert_equal [ "build apk --#{mode} --build-name=2026.11.3-alpha --build-number=216000001",
-                       "build appbundle --release --build-name=2026.11.3-alpha --build-number=216000001" ], commands
+        # Obfuscation + symbol splitting only applies to release builds, not the
+        # unsigned debug APK fallback.
+        obfuscate = signed == "true" ? " --obfuscate --split-debug-info=build/symbols" : ""
+        assert_equal [ "build apk --#{mode}#{obfuscate} --build-name=2026.11.3-alpha --build-number=216000001",
+                       "build appbundle --release --obfuscate --split-debug-info=build/symbols --build-name=2026.11.3-alpha --build-number=216000001" ], commands
       end
     end
   end
 
   test "Android release bundle steps require a keystore" do
     steps = workflow("flutter-build").fetch("jobs").fetch("build-android").fetch("steps")
-    [ "Build App Bundle (Release)", "Upload AAB artifact" ].each do |name|
+    [ "Build App Bundle (Release)", "Upload AAB artifact", "Upload Android debug symbols" ].each do |name|
       step = steps.find { |candidate| candidate["name"] == name }
       assert_equal "steps.check_secrets.outputs.has_keystore == 'true'", step.fetch("if")
     end
@@ -133,7 +136,7 @@ class MobileReleaseWorkflowTest < ActiveSupport::TestCase
       %w[0.0.0 2026.11.4].each do |name|
         output, status = Open3.capture2e({ "PATH" => "#{dir}:#{ENV.fetch('PATH')}", "SURE_BUILD_NAME" => name }, "bash", "-e", "-c", script)
         assert status.success?, output
-        assert_equal "build ios --release --no-codesign --build-name=#{name} --build-number=1\n", output
+        assert_equal "build ios --release --no-codesign --obfuscate --split-debug-info=build/symbols --build-name=#{name} --build-number=1\n", output
       end
     end
   end
