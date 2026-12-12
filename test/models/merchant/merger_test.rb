@@ -43,7 +43,7 @@ class Merchant::MergerTest < ActiveSupport::TestCase
     entry = create_transaction(merchant: @source)
     merger = Merchant::Merger.new(family: @family, target_merchant: @target, source_merchants: [ @source ])
 
-    assert_raises(Merchant::Merger::RecurringSeriesConflictError) { merger.merge! }
+    assert_raises(Merchant::RecurringSeriesConflictError) { merger.merge! }
 
     assert_equal 0, merger.merged_count
     assert Merchant.exists?(@source.id)

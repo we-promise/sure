@@ -116,7 +116,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '400', 'merchant object empty or malformed' do
+      response '400', 'merchant object empty or malformed, or a field that is not a string' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:body) { { merchant: 'Corner Cafe' } }
         run_test!
@@ -175,8 +175,11 @@ RSpec.describe 'API V1 Merchants', type: :request do
       description 'Updates a family merchant in place. Renaming a provider (synced) merchant, ' \
                   'or changing its website, moves your transactions to a family merchant of ' \
                   'that name (reusing one you already have, with any color or website sent ' \
-                  'applied to it) and the response describes it. That needs permission to change ' \
-                  'merchants in every account whose transactions use it (403 otherwise). Other ' \
+                  'applied to it) and the response describes it. Your recurring series on the ' \
+                  'provider merchant move along, so bills keep matching; if one collides with a ' \
+                  "series the family merchant already has, nothing changes (422 recurring_series_conflict). " \
+                  'That needs permission to change merchants in every account whose transactions ' \
+                  'use it, and write access to accounts with its series (403 otherwise). Other ' \
                   'changes, such as color, leave a provider merchant as is, as in the web UI.'
       security [ { apiKeyAuth: [] } ]
       consumes 'application/json'
@@ -211,7 +214,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '400', 'merchant object missing or malformed' do
+      response '400', 'merchant object missing or malformed, or a field that is not a string' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:body) { { merchant: 'Corner Coffee' } }
         run_test!
@@ -236,7 +239,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
         run_test!
       end
 
-      response '422', 'validation failed (blank or taken name, invalid color)' do
+      response '422', 'validation failed (blank or taken name, invalid color) or a recurring series conflict' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:body) { { merchant: { name: '' } } }
         run_test!

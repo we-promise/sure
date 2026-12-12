@@ -9307,7 +9307,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '400':
-          description: merchant object empty or malformed
+          description: merchant object empty or malformed, or a field that is not
+            a string
           content:
             application/json:
               schema:
@@ -9358,8 +9359,11 @@ paths:
       description: Updates a family merchant in place. Renaming a provider (synced)
         merchant, or changing its website, moves your transactions to a family merchant
         of that name (reusing one you already have, with any color or website sent
-        applied to it) and the response describes it. That needs permission to change
-        merchants in every account whose transactions use it (403 otherwise). Other
+        applied to it) and the response describes it. Your recurring series on the
+        provider merchant move along, so bills keep matching; if one collides with
+        a series the family merchant already has, nothing changes (422 recurring_series_conflict).
+        That needs permission to change merchants in every account whose transactions
+        use it, and write access to accounts with its series (403 otherwise). Other
         changes, such as color, leave a provider merchant as is, as in the web UI.
       security:
       - apiKeyAuth: []
@@ -9378,7 +9382,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '400':
-          description: merchant object missing or malformed
+          description: merchant object missing or malformed, or a field that is not
+            a string
           content:
             application/json:
               schema:
@@ -9397,7 +9402,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: validation failed (blank or taken name, invalid color)
+          description: validation failed (blank or taken name, invalid color) or a
+            recurring series conflict
           content:
             application/json:
               schema:
