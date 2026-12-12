@@ -67,7 +67,6 @@ pl:
         produkcyjnym.
       empty_filter: Żaden dostawca nie pasuje do Twojego filtra.
       enable_banking_panel:
-        add_connection: Dodaj połączenie
         application_id_label: ID aplikacji
         application_id_placeholder_new: Wpisz ID aplikacji
         application_id_placeholder_update: Wpisz nowe ID, aby zaktualizować

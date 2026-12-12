@@ -5,8 +5,7 @@
         <% items = local_assigns[:enable_banking_items] || @enable_banking_items || Current.family.enable_banking_items.where.not(client_certificate: nil) %>
         <% if items&.any? %>
             <%
-            # Find the first item with valid session to use for "Add Connection" button
-            item_for_new_connection = items.find(&:session_valid?)
+            item_for_new_connection = EnableBankingItem.connection_source(items)
             # Check if any item needs initial connection (configured but no session yet)
             item_needing_connection = items.find { |i| !i.session_valid? && !i.session_expired? }
             %>
@@ -72,18 +71,7 @@
                 </div>
             <% end %>
 
-            <%# Add Connection button below the list - only show if we have a valid session to copy credentials from %>
-            <% if item_for_new_connection %>
-                <div class="flex justify-center pt-2">
-                <%= render DS::Button.new(
-                  text: t(".add_connection"),
-                  icon: "plus",
-                  href: new_connection_enable_banking_item_path(item_for_new_connection),
-                  variant: :primary,
-                  data: { turbo_method: :post, turbo_frame: "modal" }
-                ) %>
-                </div>
-            <% end %>
+            <%= render "enable_banking_items/connection_actions", item_for_new_connection: item_for_new_connection %>
             </div>
         <% else %>
             <div class="space-y-4">

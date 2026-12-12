@@ -163,7 +163,6 @@ vi:
         connect_bank: "Kết nối ngân hàng"
         remove: "Xóa"
         remove_confirm: "Bạn có chắc muốn xóa kết nối này?"
-        add_connection: "Thêm kết nối"
         syncing: "Đang đồng bộ"
         select_country: "Chọn quốc gia..."
         country_label: "Quốc gia"

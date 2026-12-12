@@ -92,6 +92,21 @@ en:
       psd2_savings_notice: "Note: Some regulated French savings accounts (Livret A, PEL, LEP, LDDS) may have limited or no access over Open Banking (PSD2). If a savings account is missing, you can add it manually."
       select_subtype: Select subtype
       select_type: Select type
+    new_application:
+      title: Add another Enable Banking application
+      description: Enter the Application ID and certificate of a different Enable Banking application, for example one linked to a card account. The new connection will always use these credentials.
+      callback_hint: "In that application's settings on Enable Banking, the redirect URL must be %{callback_url}."
+    application_form:
+      country_label: Country
+      select_country: Select country...
+      application_id_label: Application ID
+      application_id_placeholder: Enter application ID
+      client_certificate_label: Client Certificate (with Private Key)
+      client_certificate_placeholder: Paste the private key followed by the certificate (PEM format)
+      submit: Add application
+    connection_actions:
+      use_other_application: "Use another application"
+      add_connection_hint: "Add Connection uses the application already configured (App %{id})."
     new:
       link_enable_banking_title: Link Enable Banking
       session_expired: Session expired - re-authorization required
@@ -119,6 +134,7 @@ en:
       invalid_redirect: The authorization URL received is invalid. Please try again.
       reauthorization_failed: Reauthorization failed
     select_bank:
+      auth_method_label: "Access: %{method}"
       beta_label: Beta
       cancel: Cancel
       check_country: Please check your country code settings.

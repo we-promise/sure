@@ -682,6 +682,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   create_table "enable_banking_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "application_id"
     t.string "aspsp_auth_approach"
+    t.string "aspsp_auth_method"
     t.string "aspsp_id"
     t.integer "aspsp_maximum_consent_validity"
     t.string "aspsp_name"

@@ -196,7 +196,6 @@ zh-CN:
         connect_bank: 连接银行
         remove: 移除
         remove_confirm: 确定要移除此连接吗？
-        add_connection: 添加连接
         syncing: 正在同步
         select_country: 选择国家/地区...
         country_label: 国家/地区

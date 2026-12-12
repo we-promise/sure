@@ -176,7 +176,6 @@ uk:
         connect_bank: "Підключити банк"
         remove: "Видалити"
         remove_confirm: "Ви впевнені, що хочете видалити це з'єднання?"
-        add_connection: "Додати з'єднання"
         syncing: "Синхронізація"
         select_country: "Вибрати країну..."
         country_label: "Країна"
