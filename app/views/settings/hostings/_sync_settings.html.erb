@@ -20,25 +20,22 @@
 
   <div class="flex items-center justify-between gap-4">
     <div class="space-y-1">
-      <p class="text-sm"><%= t(".plaid_transactions_refresh_mode_label") %></p>
+      <label for="plaid_transactions_refresh_mode_trigger" class="block text-sm"><%= t(".plaid_transactions_refresh_mode_label") %></label>
       <p class="text-secondary text-sm"><%= t(".plaid_transactions_refresh_mode_description") %></p>
     </div>
 
-    <%= styled_form_with model: Setting.new,
-                         url: settings_hosting_path,
-                         method: :patch,
-                         data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
-      <div class="form-field w-fit shrink-0">
-        <%= form.select :plaid_transactions_refresh_mode,
-                        options_for_select(
-                          Setting::PLAID_TRANSACTIONS_REFRESH_MODES.map { |mode| [ t(".plaid_transactions_refresh_modes.#{mode}"), mode ] },
-                          Setting.plaid_transactions_refresh_mode_in_effect
-                        ),
-                        { label: false },
-                        { disabled: plaid_refresh_mode_env_configured,
-                          aria: { label: t(".plaid_transactions_refresh_mode_label") },
-                          data: { auto_submit_form_target: "auto" } } %>
-      </div>
+    <%= form_with model: Setting.new,
+                  url: settings_hosting_path,
+                  method: :patch,
+                  class: "w-56 shrink-0",
+                  data: { controller: "auto-submit-form" } do |form| %>
+      <%= render DS::Select.new(
+            form: form,
+            method: :plaid_transactions_refresh_mode,
+            selected: Setting.plaid_transactions_refresh_mode_in_effect,
+            disabled: plaid_refresh_mode_env_configured,
+            items: Setting::PLAID_TRANSACTIONS_REFRESH_MODES.map { |mode| { value: mode, label: t(".plaid_transactions_refresh_modes.#{mode}") } }
+          ) %>
     <% end %>
   </div>
 

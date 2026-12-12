@@ -6,6 +6,16 @@ class PlaidTransactionsRefreshJobTest < ActiveJob::TestCase
     @plaid_item.update!(next_cursor: "saved-cursor")
     @provider = mock
     PlaidItem.any_instance.stubs(:plaid_provider).returns(@provider)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
+  end
+
+  test "skips refresh and cursor polling when refresh mode is never" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
+    @provider.expects(:refresh_transactions).never
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshPollJob do
+      PlaidTransactionsRefreshJob.perform_now(@plaid_item)
+    end
   end
 
   test "requests refresh and schedules cursor polling" do

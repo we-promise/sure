@@ -2,6 +2,8 @@ class PlaidTransactionsRefreshJob < ApplicationJob
   queue_as :high_priority
 
   def perform(plaid_item)
+    return unless Setting.plaid_manual_refresh_transactions_enabled?
+
     cursor = plaid_item.next_cursor
 
     begin
