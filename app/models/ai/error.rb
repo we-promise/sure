@@ -34,6 +34,7 @@ module Ai::Error
   ModelMissing   = Class.new(Base)   # the endpoint doesn't have the model
   ContextTooLong = Class.new(Base)   # 400 saying the input is too long
   InvalidOutput  = Class.new(Base)   # parse or schema failure after the transport's fallbacks
+  NotJson        = Class.new(InvalidOutput)   # no JSON object or list (prose, or a bare value): not halved
   OutputCut      = Class.new(ContextTooLong)   # the answer stopped at the output limit: split the batch
   Refused        = Class.new(Base)   # any other 4xx: not retried anywhere
   # The model can't take this input (an image to a model without vision): the next route may.

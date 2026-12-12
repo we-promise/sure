@@ -10,7 +10,8 @@
 #      answers the same batch instead.
 #   4. On a failover error (Ai::DownMarks::FAILOVER), mark it down and take the next route. On
 #      InvalidOutput, escalate to the next route; when no route answers it, halve the batch on
-#      the route that found it unusable (BISECT_DEPTH times at most) and skip what still fails. On ContextTooLong
+#      the first route that answered in JSON (BISECT_DEPTH times at most) and skip what still
+#      fails. An answer that isn't JSON at all (NotJson) isn't halved. On ContextTooLong
 #      or an answer cut at the output limit, halve the batch on the same route; a single item
 #      that still can't fit escalates. A route with a smaller batch_size takes the batch in
 #      pieces. A batch no route can use is skipped, unless its answers were unusable before any
@@ -279,7 +280,8 @@ class Ai::Generation
         last_error = error
         if error.is_a?(Ai::Error::InvalidOutput)
           unusable ||= error
-          unusable_on ||= route
+          # An answer that isn't JSON at all comes back the same in halves.
+          unusable_on ||= route unless error.is_a?(Ai::Error::NotJson)
         elsif Ai::DownMarks::FAILOVER.any? { error.is_a?(_1) }
           fail_over(route, error)
           transient = true
@@ -452,6 +454,8 @@ class Ai::Generation
     def bisect(route, items, depth = 1, offset = 0)
       each_piece(Ai::Batch.halves(items), offset) do |half, at|
         split_on(route, half, at)
+      rescue Ai::Error::NotJson
+        [ [], half ]
       rescue Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput
         depth < BISECT_DEPTH && half.size > 1 ? bisect(route, half, depth + 1, at) : [ [], half ]
       rescue Ai::Error::ContextTooLong
@@ -475,7 +479,7 @@ class Ai::Generation
         left.concat(rest)
       rescue Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput => error
         left.concat(piece)
-        unusable ||= error
+        unusable = worse_unusable(unusable, error)
       rescue Interrupted => partial
         unless partial.error.is_a?(Ai::Error::InvalidOutput) || partial.error.is_a?(Ai::Error::UnsupportedInput)
           raise Interrupted.new(values + partial.values, left + partial.pending + pieces.drop(i + 1).flatten(1), partial.error)
@@ -483,7 +487,7 @@ class Ai::Generation
 
         values.concat(partial.values)
         left.concat(partial.pending)
-        unusable ||= partial.error
+        unusable = worse_unusable(unusable, partial.error)
       rescue *Ai::DownMarks::FAILOVER => error
         raise if values.empty?
 
@@ -493,6 +497,23 @@ class Ai::Generation
       raise Interrupted.new(values, left, unusable) if unusable
 
       [ values, left ]
+    end
+
+    # Which unusable answer a split slice reports: the one whose fix is nearest to hand, the first
+    # on a tie. A wrong-shape answer may come right in halves, so it keeps the route eligible for
+    # halving; an input the model can't take needs another model; prose comes back the same.
+    def worse_unusable(current, error)
+      return error if current.nil? || unusable_rank(error) > unusable_rank(current)
+
+      current
+    end
+
+    def unusable_rank(error)
+      case error
+      when Ai::Error::NotJson then 0
+      when Ai::Error::UnsupportedInput then 1
+      else 2
+      end
     end
 
     def run(route, slice)
