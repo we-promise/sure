@@ -36,6 +36,7 @@ class RetirementPlans::PlannerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "[data-planner-needs='years']"
+    assert_select "#retirement-plan-monte-carlo-frame", count: 0
   end
 
   # With nothing to spend in retirement every year would last, so the page
