@@ -4,13 +4,16 @@ import '../models/chat.dart';
 import '../models/message.dart';
 import '../services/chat_service.dart';
 import '../services/log_service.dart';
+import '../services/session_guard.dart';
 
 class ChatProvider with ChangeNotifier {
-  ChatProvider({ChatService? chatService})
+  ChatProvider({ChatService? chatService, SessionGuard? sessionGuard})
       : _chatService = chatService ?? ChatService(),
+        _sessionGuard = sessionGuard ?? SessionGuard(),
         _ownsChatService = chatService == null;
 
   final ChatService _chatService;
+  final SessionGuard _sessionGuard;
 
   /// Whether this provider created [_chatService] itself. An injected service
   /// is owned by the caller and must not be closed on dispose.
@@ -26,6 +29,11 @@ class ChatProvider with ChangeNotifier {
   Timer? _pollingTimer;
   DateTime? _pollingStartTime;
   bool _isPollingRequestInFlight = false;
+
+  /// Identifies the current polling run. Bumped on every [_startPolling] so an
+  /// in-flight poll from a superseded run never clears the in-flight flag that
+  /// a newer run now owns.
+  int _pollingGeneration = 0;
 
   static const _pollingTimeout = Duration(seconds: 20);
 
@@ -69,6 +77,7 @@ class ChatProvider with ChangeNotifier {
     int page = 1,
     int perPage = 25,
   }) async {
+    final session = _sessionGuard.current;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -81,6 +90,7 @@ class ChatProvider with ChangeNotifier {
         page: page,
         perPage: perPage,
       );
+      if (!_sessionGuard.isCurrent(session)) return;
 
       if (result['success'] == true) {
         final loaded = await _loadRemainingChatPages(
@@ -88,7 +98,9 @@ class ChatProvider with ChangeNotifier {
           perPage: perPage,
           page: page,
           firstPage: result,
+          session: session,
         );
+        if (!_sessionGuard.isCurrent(session)) return;
         _hasIncompleteChatList = !loaded.complete;
         // A failed later page returns null chats: keep the list already on
         // screen rather than replacing it with a truncated one.
@@ -103,12 +115,15 @@ class ChatProvider with ChangeNotifier {
         _errorMessage = result['error'] ?? 'Failed to fetch chats';
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return;
       _log.warning('ChatProvider', 'fetchChats failed: ${e.runtimeType}');
       _errorMessage = 'Something went wrong. Please try again.';
     } finally {
-      _deletedDuringChatListFetches.remove(deletedDuringFetch);
-      _isLoading = false;
-      notifyListeners();
+      if (_sessionGuard.isCurrent(session)) {
+        _deletedDuringChatListFetches.remove(deletedDuringFetch);
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -127,11 +142,13 @@ class ChatProvider with ChangeNotifier {
     required int perPage,
     required int page,
     required Map<String, dynamic> firstPage,
+    required int session,
   }) async {
     final chats = <Chat>[...(firstPage['chats'] as List<Chat>)];
     final pagination = firstPage['pagination'] as Map<String, dynamic>?;
     final totalPages = (pagination?['total_pages'] as int?) ?? 1;
-    final lastPage = totalPages < _maxChatListPages ? totalPages : _maxChatListPages;
+    final lastPage =
+        totalPages < _maxChatListPages ? totalPages : _maxChatListPages;
     final seen = chats.map((c) => c.id).toSet();
 
     for (var next = page + 1; next <= lastPage; next++) {
@@ -140,6 +157,9 @@ class ChatProvider with ChangeNotifier {
         page: next,
         perPage: perPage,
       );
+      if (!_sessionGuard.isCurrent(session)) {
+        return (chats: null, complete: false);
+      }
 
       if (pageResult['success'] != true) {
         _log.warning('ChatProvider', 'fetchChats page $next failed; stopping');
@@ -158,6 +178,7 @@ class ChatProvider with ChangeNotifier {
     required String accessToken,
     required String chatId,
   }) async {
+    final session = _sessionGuard.current;
     // Stop any in-progress polling — the server response is the source of truth
     // when explicitly fetching a chat. This prevents a stale poll from
     // overwriting the freshly fetched data and ensures the message filter lifts.
@@ -171,13 +192,16 @@ class ChatProvider with ChangeNotifier {
         accessToken: accessToken,
         chatId: chatId,
       );
+      if (!_sessionGuard.isCurrent(session)) return;
 
       if (result['success'] == true) {
         final loaded = await _loadRemainingPages(
           accessToken: accessToken,
           chatId: chatId,
           firstPage: result,
+          session: session,
         );
+        if (!_sessionGuard.isCurrent(session)) return;
         _currentChat = loaded.chat;
         _hasIncompleteHistory = !loaded.complete;
         _errorMessage = null;
@@ -185,11 +209,14 @@ class ChatProvider with ChangeNotifier {
         _errorMessage = result['error'] ?? 'Failed to fetch chat';
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return;
       _log.warning('ChatProvider', 'fetchChat failed: ${e.runtimeType}');
       _errorMessage = 'Something went wrong. Please try again.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_sessionGuard.isCurrent(session)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -208,6 +235,8 @@ class ChatProvider with ChangeNotifier {
     required String accessToken,
     required String chatId,
     required Map<String, dynamic> firstPage,
+    required int session,
+    int? pollGeneration,
   }) async {
     final chat = firstPage['chat'] as Chat;
     final pagination = firstPage['pagination'] as Map<String, dynamic>?;
@@ -224,6 +253,9 @@ class ChatProvider with ChangeNotifier {
         chatId: chatId,
         page: page,
       );
+      if (!_isCurrentPoll(session, pollGeneration)) {
+        return (chat: chat, complete: false);
+      }
 
       if (pageResult['success'] == true) {
         allMessages.addAll((pageResult['chat'] as Chat).messages);
@@ -237,7 +269,10 @@ class ChatProvider with ChangeNotifier {
       }
     }
 
-    return (chat: chat.copyWith(messages: _dedupeById(allMessages)), complete: complete);
+    return (
+      chat: chat.copyWith(messages: _dedupeById(allMessages)),
+      complete: complete
+    );
   }
 
   /// Returns the messages with duplicate ids removed, preserving first-seen order.
@@ -256,6 +291,7 @@ class ChatProvider with ChangeNotifier {
     String? title,
     String? initialMessage,
   }) async {
+    final session = _sessionGuard.current;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -266,6 +302,7 @@ class ChatProvider with ChangeNotifier {
         title: title,
         initialMessage: initialMessage,
       );
+      if (!_sessionGuard.isCurrent(session)) return null;
 
       if (result['success'] == true) {
         final chat = result['chat'] as Chat;
@@ -285,7 +322,7 @@ class ChatProvider with ChangeNotifier {
           );
           _currentChat = chat.copyWith(messages: [userMessage]);
           _chats.insert(0, _currentChat!);
-          _startPolling(accessToken, chat.id);
+          _startPolling(accessToken, chat.id, session);
         } else {
           _currentChat = chat;
           _chats.insert(0, chat);
@@ -301,6 +338,7 @@ class ChatProvider with ChangeNotifier {
         return null;
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return null;
       _log.warning('ChatProvider', 'createChat failed: ${e.runtimeType}');
       _errorMessage = 'Something went wrong. Please try again.';
       _isLoading = false;
@@ -326,6 +364,7 @@ class ChatProvider with ChangeNotifier {
     required String chatId,
     required String content,
   }) async {
+    final session = _sessionGuard.current;
     _isSendingMessage = true;
     _errorMessage = null;
 
@@ -356,6 +395,7 @@ class ChatProvider with ChangeNotifier {
         chatId: chatId,
         content: content,
       );
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       if (result['success'] == true) {
         final message = result['message'] as Message;
@@ -372,7 +412,7 @@ class ChatProvider with ChangeNotifier {
         _errorMessage = null;
 
         // Start polling for AI response
-        _startPolling(accessToken, chatId);
+        _startPolling(accessToken, chatId, session);
         return true;
       } else {
         // Roll back the optimistic message on failure.
@@ -381,14 +421,17 @@ class ChatProvider with ChangeNotifier {
         return false;
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       // Roll back the optimistic message on error.
       _rollbackOptimisticMessage(optimisticId, chatId);
       _log.warning('ChatProvider', 'sendMessage failed: ${e.runtimeType}');
       _errorMessage = 'Something went wrong. Please try again.';
       return false;
     } finally {
-      _isSendingMessage = false;
-      notifyListeners();
+      if (_sessionGuard.isCurrent(session)) {
+        _isSendingMessage = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -398,12 +441,14 @@ class ChatProvider with ChangeNotifier {
     required String chatId,
     required String title,
   }) async {
+    final session = _sessionGuard.current;
     try {
       final result = await _chatService.updateChat(
         accessToken: accessToken,
         chatId: chatId,
         title: title,
       );
+      if (!_sessionGuard.isCurrent(session)) return;
 
       if (result['success'] == true) {
         final updatedChat = result['chat'] as Chat;
@@ -429,6 +474,7 @@ class ChatProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return;
       _log.warning('ChatProvider', 'updateChatTitle failed: ${e.runtimeType}');
       _errorMessage = 'Something went wrong. Please try again.';
       notifyListeners();
@@ -440,11 +486,13 @@ class ChatProvider with ChangeNotifier {
     required String accessToken,
     required String chatId,
   }) async {
+    final session = _sessionGuard.current;
     try {
       final result = await _chatService.deleteChat(
         accessToken: accessToken,
         chatId: chatId,
       );
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       if (result['success'] == true) {
         _chats.removeWhere((c) => c.id == chatId);
@@ -464,6 +512,7 @@ class ChatProvider with ChangeNotifier {
         return false;
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.warning('ChatProvider', 'deleteChat failed: ${e.runtimeType}');
       _errorMessage = 'Something went wrong. Please try again.';
       notifyListeners();
@@ -476,11 +525,13 @@ class ChatProvider with ChangeNotifier {
     required String accessToken,
     required List<String> chatIds,
   }) async {
+    final session = _sessionGuard.current;
     try {
       final result = await _chatService.deleteMultipleChats(
         accessToken: accessToken,
         chatIds: chatIds,
       );
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       final deletedCount = (result['deletedCount'] as int?) ?? 0;
       if (result['success'] == true || deletedCount > 0) {
@@ -504,6 +555,7 @@ class ChatProvider with ChangeNotifier {
       notifyListeners();
       return false;
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.warning(
         'ChatProvider',
         'deleteMultipleChats failed: ${e.runtimeType}',
@@ -515,8 +567,13 @@ class ChatProvider with ChangeNotifier {
   }
 
   /// Start polling for new messages (AI responses)
-  void _startPolling(String accessToken, String chatId) {
+  void _startPolling(String accessToken, String chatId, int session) {
     _pollingTimer?.cancel();
+    // Supersede any poll still in flight: take a fresh generation and release
+    // the in-flight flag so this run can start, while the old poll's release is
+    // gated on generation so it cannot clear this run's flag.
+    final pollGeneration = ++_pollingGeneration;
+    _isPollingRequestInFlight = false;
     _lastAssistantContentLength = null;
     _stablePollingCount = 0;
     _isWaitingForResponse = true;
@@ -524,18 +581,33 @@ class ChatProvider with ChangeNotifier {
     notifyListeners();
 
     _pollingTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (!_sessionGuard.isCurrent(session)) {
+        timer.cancel();
+        return;
+      }
       if (_isPollingRequestInFlight) return;
       _isPollingRequestInFlight = true;
       try {
-        await _pollForUpdates(accessToken, chatId);
+        await _pollForUpdates(
+          accessToken,
+          chatId,
+          session,
+          pollGeneration,
+        );
       } finally {
-        _isPollingRequestInFlight = false;
+        // Only release the flag if this poll still owns it: a newer run (same
+        // or later session) may have taken over while the request was awaiting.
+        if (_sessionGuard.isCurrent(session) &&
+            _pollingGeneration == pollGeneration) {
+          _isPollingRequestInFlight = false;
+        }
       }
     });
   }
 
   /// Stop polling
   void _stopPolling() {
+    _pollingGeneration++;
     _pollingTimer?.cancel();
     _pollingTimer = null;
     _pollingStartTime = null;
@@ -546,12 +618,18 @@ class ChatProvider with ChangeNotifier {
   }
 
   /// Poll for updates
-  Future<void> _pollForUpdates(String accessToken, String chatId) async {
+  Future<void> _pollForUpdates(
+    String accessToken,
+    String chatId,
+    int session,
+    int pollGeneration,
+  ) async {
     try {
       final result = await _chatService.getChat(
         accessToken: accessToken,
         chatId: chatId,
       );
+      if (!_isCurrentPoll(session, pollGeneration)) return;
 
       if (result['success'] == true) {
         // Load every page before comparing. A long chat spans multiple server
@@ -562,7 +640,10 @@ class ChatProvider with ChangeNotifier {
           accessToken: accessToken,
           chatId: chatId,
           firstPage: result,
+          session: session,
+          pollGeneration: pollGeneration,
         );
+        if (!_isCurrentPoll(session, pollGeneration)) return;
         final updatedChat = loaded.chat;
         _hasIncompleteHistory = !loaded.complete;
 
@@ -642,13 +723,15 @@ class ChatProvider with ChangeNotifier {
         }
       }
     } catch (e) {
+      if (!_isCurrentPoll(session, pollGeneration)) return;
       // Network error — allow polling to continue; timeout check below will
       // stop it if the deadline has passed.
       _log.warning('ChatProvider', 'Polling failed: ${e.runtimeType}');
     }
 
     // Evaluate timeout only after the attempt, and only when no progress was made.
-    if (_pollingStartTime != null &&
+    if (_isCurrentPoll(session, pollGeneration) &&
+        _pollingStartTime != null &&
         DateTime.now().difference(_pollingStartTime!) >= _pollingTimeout) {
       _stopPolling();
       _errorMessage =
@@ -657,10 +740,34 @@ class ChatProvider with ChangeNotifier {
     }
   }
 
+  bool _isCurrentPoll(int session, int? pollGeneration) {
+    return _sessionGuard.isCurrent(session) &&
+        (pollGeneration == null || _pollingGeneration == pollGeneration);
+  }
+
   /// Clear current chat
   void clearCurrentChat() {
     _currentChat = null;
     _stopPolling();
+    notifyListeners();
+  }
+
+  /// Clears all chat data retained for the authenticated user.
+  void clearSessionData() {
+    _stopPolling();
+    _chats = [];
+    _currentChat = null;
+    _isLoading = false;
+    _isSendingMessage = false;
+    _isWaitingForResponse = false;
+    _errorMessage = null;
+    _pollingStartTime = null;
+    _isPollingRequestInFlight = false;
+    _lastAssistantContentLength = null;
+    _stablePollingCount = 0;
+    _deletedDuringChatListFetches.clear();
+    _hasIncompleteHistory = false;
+    _hasIncompleteChatList = false;
     notifyListeners();
   }
 

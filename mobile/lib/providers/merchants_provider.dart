@@ -2,10 +2,15 @@ import 'package:flutter/foundation.dart';
 import '../models/merchant.dart';
 import '../services/log_service.dart';
 import '../services/merchants_service.dart';
+import '../services/session_guard.dart';
 
 class MerchantsProvider with ChangeNotifier {
+  MerchantsProvider({SessionGuard? sessionGuard})
+      : _sessionGuard = sessionGuard ?? SessionGuard();
+
   final MerchantsService _merchantsService = MerchantsService();
   final LogService _log = LogService.instance;
+  final SessionGuard _sessionGuard;
 
   List<Merchant> _merchants = [];
   bool _isLoading = false;
@@ -22,6 +27,7 @@ class MerchantsProvider with ChangeNotifier {
     bool forceRefresh = false,
   }) async {
     if (_isLoading || (_hasFetched && !forceRefresh)) return;
+    final session = _sessionGuard.current;
 
     _isLoading = true;
     _error = null;
@@ -31,6 +37,7 @@ class MerchantsProvider with ChangeNotifier {
       final result = await _merchantsService.getMerchants(
         accessToken: accessToken,
       );
+      if (!_sessionGuard.isCurrent(session)) return;
 
       if (result['success'] == true) {
         _merchants =
@@ -45,16 +52,20 @@ class MerchantsProvider with ChangeNotifier {
         _log.error('MerchantsProvider', 'Failed to fetch merchants: $_error');
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return;
       _error = 'Failed to load merchants';
       _log.error('MerchantsProvider', 'Exception fetching merchants: $e');
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_sessionGuard.isCurrent(session)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   void clear() {
     _merchants = [];
+    _isLoading = false;
     _hasFetched = false;
     _error = null;
     notifyListeners();

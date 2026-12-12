@@ -6,36 +6,62 @@ import 'transactions_service.dart';
 import 'accounts_service.dart';
 import 'connectivity_service.dart';
 import 'log_service.dart';
+import 'session_guard.dart';
 import 'telemetry_service.dart';
 
 class SyncService with ChangeNotifier {
   final OfflineStorageService _offlineStorage = OfflineStorageService();
   SyncService(
       {TransactionsService? transactionsService,
-      AccountsService? accountsService})
+      AccountsService? accountsService,
+      SessionGuard? sessionGuard})
       : _transactionsService = transactionsService ?? TransactionsService(),
-        _accountsService = accountsService ?? AccountsService();
+        _accountsService = accountsService ?? AccountsService(),
+        _sessionGuard = sessionGuard ?? SessionGuard();
 
   final TransactionsService _transactionsService;
   final AccountsService _accountsService;
+  final SessionGuard _sessionGuard;
   final LogService _log = LogService.instance;
 
-  bool _isSyncing = false;
+  // The session that currently holds the sync lock, or null when idle. Scoping
+  // the lock to a session (rather than a bare bool) lets a completing sync
+  // release it only if it still owns it: a sync that spans logout/invalidation
+  // must not clear a newer session's lock, and a new session must not be
+  // blocked by a stale lock the superseded session never got to release.
+  int? _syncingSession;
   String? _syncError;
   DateTime? _lastSyncTime;
 
-  bool get isSyncing => _isSyncing;
+  bool get isSyncing =>
+      _syncingSession != null && _sessionGuard.isCurrent(_syncingSession!);
   String? get syncError => _syncError;
   DateTime? get lastSyncTime => _lastSyncTime;
 
+  /// Releases the sync lock only if [session] still owns it. A stale sync whose
+  /// lock was already reclaimed by a newer session is a no-op, so it can never
+  /// clear the newer session's in-flight flag.
+  void _releaseSyncLock(int session) {
+    if (_syncingSession == session) {
+      _syncingSession = null;
+    }
+  }
+
   /// Sync pending deletes to server (internal method without sync lock check)
-  Future<SyncResult> _syncPendingDeletesInternal(String accessToken) async {
+  SyncResult _cancelledResult() =>
+      SyncResult(success: false, error: 'Session changed');
+
+  Future<SyncResult> _syncPendingDeletesInternal(
+    String accessToken,
+    int session,
+  ) async {
     int successCount = 0;
     int failureCount = 0;
     String? lastError;
 
     try {
       final pendingDeletes = await _offlineStorage.getPendingDeletes();
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService',
           'Found ${pendingDeletes.length} pending deletes to process');
       TelemetryService.instance.addBreadcrumb(
@@ -57,6 +83,7 @@ class SyncService with ChangeNotifier {
       }
 
       for (final transaction in pendingDeletes) {
+        if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
         try {
           // Only attempt to delete on server if the transaction has a server ID
           if (transaction.id != null && transaction.id!.isNotEmpty) {
@@ -66,6 +93,7 @@ class SyncService with ChangeNotifier {
               accessToken: accessToken,
               transactionId: transaction.id!,
             );
+            if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
 
             // A previous DELETE can succeed even if its response never arrived.
             final alreadyGone =
@@ -75,6 +103,9 @@ class SyncService with ChangeNotifier {
                   'SyncService', 'Delete success! Removing from local storage');
               // Delete from local storage completely
               await _offlineStorage.deleteTransaction(transaction.localId);
+              if (!_sessionGuard.isCurrent(session)) {
+                return _cancelledResult();
+              }
               successCount++;
             } else {
               _log.error('SyncService', 'Delete failed: ${result['error']}');
@@ -88,6 +119,7 @@ class SyncService with ChangeNotifier {
               'Pending delete has no server ID, deleting locally only',
             );
             await _offlineStorage.deleteTransaction(transaction.localId);
+            if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
             successCount++;
           }
         } catch (e) {
@@ -118,6 +150,7 @@ class SyncService with ChangeNotifier {
         error: failureCount > 0 ? lastError : null,
       );
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.error(
         'SyncService',
         'Sync pending deletes failed with ${e.runtimeType}',
@@ -133,7 +166,9 @@ class SyncService with ChangeNotifier {
 
   /// Sync pending transactions to server (internal method without sync lock check)
   Future<SyncResult> _syncPendingTransactionsInternal(
-      String accessToken) async {
+    String accessToken,
+    int session,
+  ) async {
     int successCount = 0;
     int failureCount = 0;
     String? lastError;
@@ -141,6 +176,7 @@ class SyncService with ChangeNotifier {
     try {
       final pendingTransactions =
           await _offlineStorage.getPendingTransactions();
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService',
           'Found ${pendingTransactions.length} pending transactions to upload');
       TelemetryService.instance.addBreadcrumb(
@@ -162,6 +198,7 @@ class SyncService with ChangeNotifier {
       }
 
       for (final transaction in pendingTransactions) {
+        if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
         try {
           _log.info('SyncService', 'Uploading pending transaction');
           // Upload transaction to server
@@ -180,6 +217,7 @@ class SyncService with ChangeNotifier {
             externalId: transaction.localId,
             source: TransactionsService.mobileIdempotencySource,
           );
+          if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
 
           if (result['success'] == true) {
             // Update local transaction with server ID and mark as synced
@@ -190,6 +228,7 @@ class SyncService with ChangeNotifier {
               localId: transaction.localId,
               serverId: serverTransaction.id!,
             );
+            if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
             successCount++;
           } else {
             _log.error('SyncService', 'Upload failed: ${result['error']}');
@@ -224,6 +263,7 @@ class SyncService with ChangeNotifier {
         error: failureCount > 0 ? lastError : null,
       );
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.error(
         'SyncService',
         'Sync pending transactions failed with ${e.runtimeType}',
@@ -239,30 +279,34 @@ class SyncService with ChangeNotifier {
 
   /// Sync pending transactions to server
   Future<SyncResult> syncPendingTransactions(String accessToken) async {
-    if (_isSyncing) {
+    final session = _sessionGuard.current;
+    if (isSyncing) {
       return SyncResult(success: false, error: 'Sync already in progress');
     }
 
     _log.info('SyncService', 'syncPendingTransactions started');
-    _isSyncing = true;
+    _syncingSession = session;
     _syncError = null;
     notifyListeners();
 
     try {
-      final result = await _syncPendingTransactionsInternal(accessToken);
+      final result =
+          await _syncPendingTransactionsInternal(accessToken, session);
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
 
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _lastSyncTime = DateTime.now();
       _syncError = result.success ? null : result.error;
       notifyListeners();
 
       return result;
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.error(
         'SyncService',
         'syncPendingTransactions failed with ${e.runtimeType}',
       );
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _syncError = e.toString();
       notifyListeners();
 
@@ -270,6 +314,10 @@ class SyncService with ChangeNotifier {
         success: false,
         error: _syncError,
       );
+    } finally {
+      // Release unconditionally; the helper no-ops unless this session still
+      // owns the lock, covering the stale-session early returns above.
+      _releaseSyncLock(session);
     }
   }
 
@@ -278,6 +326,7 @@ class SyncService with ChangeNotifier {
     required String accessToken,
     String? accountId,
   }) async {
+    final session = _sessionGuard.current;
     final telemetrySpan = TelemetryService.instance.startSpan(
       'sync.transactions_fetch',
       'Mobile transaction fetch',
@@ -340,6 +389,7 @@ class SyncService with ChangeNotifier {
           page: currentPage,
           perPage: perPage,
         );
+        if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
 
         _log.debug('SyncService',
             'API call completed for page $currentPage, success: ${result['success']}');
@@ -408,12 +458,14 @@ class SyncService with ChangeNotifier {
           '>>> Received total of ${allTransactions.length} transactions from server');
 
       // Update local cache with server data
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService', '========== UPDATING LOCAL CACHE ==========');
       if (accountId == null) {
         _log.info('SyncService',
             'Full sync - clearing and replacing all transactions');
         // Full sync - replace all transactions
         await _offlineStorage.syncTransactionsFromServer(allTransactions);
+        if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       } else {
         _log.info(
           'SyncService',
@@ -422,10 +474,12 @@ class SyncService with ChangeNotifier {
         // Partial sync - upsert transactions
         int upsertCount = 0;
         for (final transaction in allTransactions) {
+          if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
           await _offlineStorage.upsertTransactionFromServer(
             transaction,
             accountId: accountId,
           );
+          if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
           upsertCount++;
           if (upsertCount % 50 == 0) {
             _log.info('SyncService',
@@ -455,6 +509,7 @@ class SyncService with ChangeNotifier {
         syncedCount: allTransactions.length,
       );
     } catch (e, stackTrace) {
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.error(
         'SyncService',
         'syncFromServer failed with ${e.runtimeType}',
@@ -479,19 +534,24 @@ class SyncService with ChangeNotifier {
 
   /// Sync accounts from server and update local cache
   Future<SyncResult> syncAccounts(String accessToken) async {
+    final session = _sessionGuard.current;
     try {
       final result =
           await _accountsService.getAllAccounts(accessToken: accessToken);
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
 
       if (result['success'] == true) {
         final accountsList = result['accounts'] as List<dynamic>? ?? [];
 
         // Clear and update local account cache
         await _offlineStorage.clearAccounts();
+        if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
 
         // The accounts list contains Account objects, not raw JSON
         for (final account in accountsList) {
+          if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
           await _offlineStorage.saveAccount(account);
+          if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
         }
 
         notifyListeners();
@@ -507,6 +567,7 @@ class SyncService with ChangeNotifier {
         );
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       return SyncResult(
         success: false,
         error: e.toString(),
@@ -516,41 +577,48 @@ class SyncService with ChangeNotifier {
 
   /// Full sync - upload pending transactions, process pending deletes, and download from server
   Future<SyncResult> performFullSync(String accessToken) async {
-    if (_isSyncing) {
+    final session = _sessionGuard.current;
+    if (isSyncing) {
       return SyncResult(success: false, error: 'Sync already in progress');
     }
 
     _log.info('SyncService', '==== Full Sync Started ====');
     TelemetryService.instance.addBreadcrumb('sync', 'full_sync_started');
-    _isSyncing = true;
+    _syncingSession = session;
     _syncError = null;
     notifyListeners();
 
     try {
       // Step 1: Process pending deletes (do this first to free up resources)
       _log.info('SyncService', 'Step 1: Processing pending deletes');
-      final deleteResult = await _syncPendingDeletesInternal(accessToken);
+      final deleteResult =
+          await _syncPendingDeletesInternal(accessToken, session);
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService',
           'Step 1 complete: ${deleteResult.syncedCount ?? 0} deleted, ${deleteResult.failedCount ?? 0} failed');
 
       // Step 2: Upload pending transactions
       _log.info('SyncService', 'Step 2: Uploading pending transactions');
-      final uploadResult = await _syncPendingTransactionsInternal(accessToken);
+      final uploadResult =
+          await _syncPendingTransactionsInternal(accessToken, session);
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService',
           'Step 2 complete: ${uploadResult.syncedCount ?? 0} uploaded, ${uploadResult.failedCount ?? 0} failed');
 
       // Step 3: Download transactions from server
       _log.info('SyncService', 'Step 3: Downloading transactions from server');
       final downloadResult = await syncFromServer(accessToken: accessToken);
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService',
           'Step 3 complete: ${downloadResult.syncedCount ?? 0} downloaded');
 
       // Step 4: Sync accounts
       _log.info('SyncService', 'Step 4: Syncing accounts');
       final accountsResult = await syncAccounts(accessToken);
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.info('SyncService', 'Step 4 complete');
 
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _lastSyncTime = DateTime.now();
 
       final allSuccess = deleteResult.success &&
@@ -589,13 +657,14 @@ class SyncService with ChangeNotifier {
         error: _syncError,
       );
     } catch (e, stackTrace) {
+      if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       _log.error('SyncService', 'Full sync failed with ${e.runtimeType}');
       await TelemetryService.instance.captureHandledException(
         e,
         stackTrace,
         operation: 'sync.full',
       );
-      _isSyncing = false;
+      _releaseSyncLock(session);
       _syncError = e.toString();
       notifyListeners();
 
@@ -603,19 +672,30 @@ class SyncService with ChangeNotifier {
         success: false,
         error: _syncError,
       );
+    } finally {
+      // Release unconditionally; the helper no-ops unless this session still
+      // owns the lock, covering the stale-session early returns above.
+      _releaseSyncLock(session);
     }
   }
 
   /// Auto sync if online - to be called when app regains connectivity
   Future<void> autoSync(
       String accessToken, ConnectivityService connectivityService) async {
-    if (connectivityService.isOnline && !_isSyncing) {
+    if (connectivityService.isOnline && !isSyncing) {
       await performFullSync(accessToken);
     }
   }
 
   void clearSyncError() {
     _syncError = null;
+    notifyListeners();
+  }
+
+  void clearSessionData() {
+    _syncingSession = null;
+    _syncError = null;
+    _lastSyncTime = null;
     notifyListeners();
   }
 }
