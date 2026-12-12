@@ -525,7 +525,9 @@ module Family::AutoTransferMatchable
     # (`candidate_iban_confirmed`, an SQL condition), a same-currency guess that
     # isn't IBAN-confirmed itself may go too: it rests on amount and date only,
     # and a guess made before the other side synced would otherwise hold the
-    # leg for good.
+    # leg for good. As in #iban_confirmed?, a guess whose inflow names a
+    # different payer is not confirmed; the last-four fallback is not checked
+    # here (the account identifier is encrypted), so such a guess stays.
     def displaceable_transfer_sql(transfers_alias, candidate_iban_confirmed: "FALSE")
       <<~SQL.squish
         (
@@ -552,7 +554,8 @@ module Family::AutoTransferMatchable
                   #{candidate_iban_confirmed} AND
                   (
                     displaced_outflows.counterparty_own_account_id IS NULL OR
-                    displaced_outflows.counterparty_own_account_id <> displaced_inflow_entries.account_id
+                    displaced_outflows.counterparty_own_account_id <> displaced_inflow_entries.account_id OR
+                    displaced_inflows.counterparty_own_account_id <> displaced_outflow_entries.account_id
                   )
                 )
               )
