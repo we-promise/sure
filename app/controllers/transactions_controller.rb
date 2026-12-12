@@ -742,13 +742,28 @@ class TransactionsController < ApplicationController
       @new_transaction_idempotency_key ||= submitted_idempotency_key || SecureRandom.uuid
     end
 
+    # Goes back to the page the dialog opened over. Opened as a page of its own
+    # (the installed app's New transaction shortcut), the form is that page, so
+    # it goes to the account instead of opening a blank form again.
     def respond_with_created_entry(entry)
       flash[:notice] = t(".created")
+      fallback = account_path(entry.account)
 
       respond_to do |format|
-        format.html { redirect_back_or_to account_path(entry.account) }
-        format.turbo_stream { stream_redirect_back_or_to(account_path(entry.account)) }
+        if referred_by_new_transaction_page?
+          format.html { redirect_to fallback }
+          format.turbo_stream { stream_redirect_to(fallback) }
+        else
+          format.html { redirect_back_or_to fallback }
+          format.turbo_stream { stream_redirect_back_or_to(fallback) }
+        end
       end
+    end
+
+    def referred_by_new_transaction_page?
+      URI.parse(request.referer.to_s).path == new_transaction_path
+    rescue URI::InvalidURIError
+      false
     end
 
     def tag_ids_param

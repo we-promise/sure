@@ -82,6 +82,21 @@
   <link rel="apple-touch-icon" sizes="512x512" href="/logo-pwa.png">
   <link rel="icon" sizes="192x192" type="image/png" href="/android-chrome-192x192.png">
 
+  <%# iOS shows a launch image only when its pixel size matches the screen exactly,
+      so each portrait iPhone size (iPhone 11 and SE 2nd gen onwards) gets its own.
+      The unscoped light set comes first so the dark set after it wins in dark mode.
+      Images in public/splash are the public/logo-offline.svg artwork, 128pt wide,
+      on the theme-color background. %>
+  <% ios_screens = [ [ 440, 956, 3 ], [ 430, 932, 3 ], [ 428, 926, 3 ], [ 420, 912, 3 ], [ 414, 896, 3 ], [ 414, 896, 2 ],
+                     [ 402, 874, 3 ], [ 393, 852, 3 ], [ 390, 844, 3 ], [ 375, 812, 3 ], [ 375, 667, 2 ], [ 360, 780, 3 ] ] %>
+  <% [ [ "light", nil ], [ "dark", "(prefers-color-scheme: dark)" ] ].each do |scheme, color_media| %>
+    <% ios_screens.each do |width, height, ratio| %>
+      <%= tag.link rel: "apple-touch-startup-image",
+                   href: "/splash/#{scheme}-#{width * ratio}x#{height * ratio}.png",
+                   media: [ "screen and (device-width: #{width}px) and (device-height: #{height}px) and (-webkit-device-pixel-ratio: #{ratio}) and (orientation: portrait)", color_media ].compact.join(" and ") %>
+    <% end %>
+  <% end %>
+
   <% if posthog_enabled? && (posthog_config = Rails.configuration.x.posthog).try(:enabled) %>
     <%= render "shared/posthog", posthog_api_key: posthog_config.api_key, posthog_host: posthog_config.host %>
   <% end %>

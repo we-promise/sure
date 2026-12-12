@@ -90,7 +90,7 @@ class TransactionNameSuggestionsTest < ApplicationSystemTestCase
   private
     def open_new_transaction
       # Open the modal from its real parent page so submission returns to the
-      # account activity, rather than refreshing the standalone /new dialog.
+      # account activity.
       visit account_url(accounts(:depository), tab: "activity")
       within "[data-testid='activity-menu']" do
         click_on "New"
