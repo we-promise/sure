@@ -754,19 +754,36 @@ EOF
   for f in compose.override.yml compose.override.yaml docker-compose.override.yml docker-compose.override.yaml; do
     [ -f "${target}/${f}" ] && compose_files="${compose_files}:${f}"
   done
+  # A backup of an instance that runs Sidekiq inside web (SIDEKIQ_EMBEDDED, see
+  # docs/hosting/docker.md) may have no worker service: there is then none to
+  # pin or start, and web is the one that runs the background jobs.
+  has_worker=yes
+  if services=$(cd "$target" && COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$compose_files" docker compose config --services 2>/dev/null); then
+    case " $(echo $services) " in *" worker "*) ;; *) has_worker=no ;; esac
+  fi
   compose_files="${compose_files}:compose.restore.yml"
+
+  # Without the worker, web must not run the jobs either.
+  web_env=""
+  [ "$worker" = yes ] || web_env='
+    environment:
+      SIDEKIQ_EMBEDDED: "false"'
+  worker_service=""
+  [ "$has_worker" = no ] || worker_service="
+  worker:
+    image: ${image}"
 
   cat > "${target}/compose.restore.yml" <<EOF
 # Written by \`sure-backup recover\` from backup ${version}/${name}.
 # Pins web and worker to the backed-up version and adds the sure-backup
-# service; COMPOSE_FILE in .env loads it with the main compose file.
+# service; COMPOSE_FILE in .env loads it with the main compose file. When
+# restored without the worker, SIDEKIQ_EMBEDDED: "false" also keeps web from
+# running the background jobs; remove it to start them in web.
 # To upgrade later, change the image here (or remove it to follow the
 # compose file's tag) and run: docker compose pull && docker compose up -d
 services:
   web:
-    image: ${image}
-  worker:
-    image: ${image}
+    image: ${image}${web_env}${worker_service}
   sure-backup:
     profiles: [sure-backup]
     image: ${image}
@@ -833,7 +850,7 @@ EOF
 
   if [ "$start" != true ]; then
     log "Prepared ${target}. Start it with:"
-    services="web worker"; [ "$worker" = yes ] || services="web"
+    services="web worker"; [ "$worker" = yes ] && [ "$has_worker" = yes ] || services="web"
     log "  cd ${target}"
     log "  export COMPOSE_PROJECT_NAME=${project} COMPOSE_FILE=${compose_files}"
     log "  docker compose up -d db redis && ${restore_cmd} && docker compose up -d ${services}"
@@ -844,9 +861,12 @@ EOF
   docker compose up -d db redis
   log "Restoring the backup..."
   docker compose run --rm -e SURE_RECOVER=1 sure-backup restore "${version}/${name}" --yes
-  if [ "$worker" = yes ]; then
+  if [ "$worker" = yes ] && [ "$has_worker" = yes ]; then
     log "Starting web and worker..."
     docker compose up -d web worker
+  elif [ "$worker" = yes ]; then
+    log "Starting web, which runs the background jobs (no worker service)..."
+    docker compose up -d web
   else
     log "Starting web only (no worker)..."
     docker compose up -d web
@@ -867,7 +887,11 @@ EOF
   log "Restored Sure ${version} is running at ${url}"
   log "  Folder:  ${target}"
   log "  Manage:  cd ${target} && docker compose ps | logs web | down"
-  [ "$worker" = yes ] || log "  Worker:  not started; start it with 'docker compose up -d worker' once the original instance is stopped"
+  if [ "$worker" != yes ] && [ "$has_worker" = yes ]; then
+    log "  Worker:  not started; start it with 'docker compose up -d worker' once the original instance is stopped"
+  elif [ "$worker" != yes ]; then
+    log "  Jobs:    not running; once the original instance is stopped, remove SIDEKIQ_EMBEDDED from compose.restore.yml and run 'docker compose up -d web'"
+  fi
   log "  Remove:  cd ${target} && docker compose down -v   (deletes this copy's data)"
 }
 

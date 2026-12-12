@@ -504,6 +504,7 @@ Things to know:
 - **The database pool doubles** in `web` (`RAILS_MAX_THREADS` x 2) so jobs and requests don't wait on each other for a connection. The default PostgreSQL limit of 100 connections leaves plenty of room. As for the worker, `web`'s `RAILS_MAX_THREADS` must then be `2` or more.
 - **Jobs and pages share one process.** A heavy job, such as a large import or the sample-data generator, can make pages slower while it runs, and its memory now counts against the `web` container. Size that container's memory limit for both.
 - **Everything the worker did now happens in `web`**, including sending email, so look for job output in `docker compose logs web`.
+- **Restoring a backup** of such an instance (see [Restore into a new folder or onto a new machine](#restore-into-a-new-folder-or-onto-a-new-machine)) starts only `web`. Restoring without the worker (`--without-worker`, or answering no) also keeps `web` from running the jobs.
 
 To go back, remove `SIDEKIQ_EMBEDDED` and restore the `worker` service from `compose.example.yml`.
 
