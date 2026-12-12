@@ -442,11 +442,12 @@ class SimplefinItemsController < ApplicationController
           # sfa_old (dead card) to sfa_new (replacement). An account holds one
           # SimpleFIN link at most, and the old sfa's data must stop flowing in.
           #
-          # Read again under the locks, past the query cache, which still holds
-          # the read above: since then another relink may have moved the old link
-          # to a different account, which keeps it, or linked @account to another
-          # SimpleFIN account. That one is locked too, which can take rows out of
-          # id order; a deadlock that follows is answered below.
+          # Read again under the locks: since the read above another relink may
+          # have moved the old link to a different account, which keeps it, or
+          # linked @account to another SimpleFIN account. That one is locked too,
+          # which can take rows out of id order; a deadlock that follows is
+          # answered below. relinking's lock! reloads, which already clears the
+          # query cache; reading uncached keeps this from depending on that.
           late_ids = AccountProvider.uncached { outgoing_links.pluck(:provider_id) } - outgoing_ids
           lock_simplefin_accounts!(late_ids)
           outgoing_links.find_each(&:destroy)

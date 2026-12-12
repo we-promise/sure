@@ -920,8 +920,9 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     sfa_added = @simplefin_item.simplefin_accounts.create!(name: "Citi Card-ADDED", account_id: "sf_added_late", currency: "USD",
                                                            account_type: "credit", current_balance: 0)
 
-    # Another connection's insert leaves this one's query cache alone, and
-    # with lock! stubbed nothing reloads a record, which would clear it.
+    # An insert on the raw connection is the same session, but it bypasses
+    # ActiveRecord's query cache invalidation; with lock! stubbed nothing
+    # reloads a record, which would clear the cache.
     add_link_elsewhere = lambda do
       ActiveRecord::Base.lease_connection.raw_connection.exec_params(
         "INSERT INTO account_providers (account_id, provider_type, provider_id, created_at, updated_at) " \
