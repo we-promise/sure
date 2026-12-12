@@ -115,6 +115,31 @@ class FamilyMerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_equal provider_merchant.id, series.reload.merchant_id
   end
 
+  test "merge needs write access to the accounts of the sources' bills" do
+    sign_in users(:family_member) # amazon's bill is on the card, read-only for this member
+
+    post perform_merge_family_merchants_path, params: { target_id: merchants(:netflix).id, source_ids: [ merchants(:amazon).id ] }
+
+    assert_redirected_to merge_family_merchants_path
+    assert_equal I18n.t("family_merchants.perform_merge.account_access_denied"), flash[:alert]
+    assert Merchant.exists?(merchants(:amazon).id)
+    assert_equal merchants(:amazon).id, recurring_transactions(:inactive_subscription).reload.merchant_id
+  end
+
+  test "converting a provider merchant needs access to every account it's used in" do
+    provider_merchant = ProviderMerchant.create!(name: "Card Shop", source: "plaid")
+    transactions(:one).update!(merchant: provider_merchant)
+    Entry.create!(account: accounts(:credit_card), name: "Card Shop", date: Date.current, currency: "USD", amount: 5,
+                  entryable: Transaction.new(merchant: provider_merchant))
+    sign_in users(:family_member) # the card is read-only for this member
+
+    patch family_merchant_path(provider_merchant), params: { provider_merchant: { name: "Card Shop (ours)" } }
+
+    assert_redirected_to family_merchants_path
+    assert_equal I18n.t("family_merchants.update.account_access_denied"), flash[:alert]
+    assert_equal provider_merchant.id, transactions(:one).reload.merchant_id
+  end
+
   test "new" do
     get new_family_merchant_path
     assert_response :success
