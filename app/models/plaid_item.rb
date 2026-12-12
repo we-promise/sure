@@ -86,6 +86,7 @@ class PlaidItem < ApplicationRecord
   def request_transactions_refresh_later
     return unless supports_product?("transactions")
     return unless shared_transactions_refresh_cache?
+    return unless Setting.plaid_manual_refresh_transactions_enabled?
 
     refresh_requested = Rails.cache.write(
       transactions_refresh_cache_key,

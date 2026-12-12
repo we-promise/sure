@@ -273,25 +273,36 @@ class Setting < RailsSettings::Base
     simplefin && plaid
   end
   field :syncs_include_pending, type: :boolean, default: SYNCS_INCLUDE_PENDING_DEFAULT
-  # Opt-in for triggering Plaid's billable `/transactions/refresh` endpoint on
-  # automatic and scheduled syncs. Disabled by default so unattended syncs use
-  # cursor-based `/transactions/sync` ($0/call) and avoid per-request Plaid fees.
-  # PLAID_AUTO_REFRESH_TRANSACTIONS overrides this setting when present.
-  field :plaid_auto_refresh_transactions, type: :boolean, default: false
-  TRUTHY_ENV_VALUES = %w[1 true yes on].freeze
+  # Controls when Plaid's billable `/transactions/refresh` endpoint is called:
+  # - "never": never call `/transactions/refresh` (rely solely on `/transactions/sync`, $0/call)
+  # - "manual" (default): only call `/transactions/refresh` on explicit user-triggered syncs
+  # - "all": also call `/transactions/refresh` on automatic and scheduled syncs
+  # PLAID_TRANSACTIONS_REFRESH_MODE overrides this setting when set to a valid mode.
+  PLAID_TRANSACTIONS_REFRESH_MODES = %w[never manual all].freeze
+  DEFAULT_PLAID_TRANSACTIONS_REFRESH_MODE = "manual"
+  field :plaid_transactions_refresh_mode, type: :string, default: DEFAULT_PLAID_TRANSACTIONS_REFRESH_MODE
 
-  def self.plaid_auto_refresh_transactions_env_value
-    raw = ENV["PLAID_AUTO_REFRESH_TRANSACTIONS"].to_s.strip.downcase
-    return nil if raw.blank?
+  def self.plaid_transactions_refresh_mode_env_value
+    raw = ENV["PLAID_TRANSACTIONS_REFRESH_MODE"].to_s.strip.downcase
+    return nil unless PLAID_TRANSACTIONS_REFRESH_MODES.include?(raw)
 
-    TRUTHY_ENV_VALUES.include?(raw)
+    raw
+  end
+
+  def self.plaid_transactions_refresh_mode_in_effect
+    env_value = plaid_transactions_refresh_mode_env_value
+    return env_value if env_value
+
+    stored = plaid_transactions_refresh_mode.to_s.strip.downcase
+    PLAID_TRANSACTIONS_REFRESH_MODES.include?(stored) ? stored : DEFAULT_PLAID_TRANSACTIONS_REFRESH_MODE
+  end
+
+  def self.plaid_manual_refresh_transactions_enabled?
+    plaid_transactions_refresh_mode_in_effect != "never"
   end
 
   def self.plaid_auto_refresh_transactions_enabled?
-    env_value = plaid_auto_refresh_transactions_env_value
-    return env_value unless env_value.nil?
-
-    plaid_auto_refresh_transactions
+    plaid_transactions_refresh_mode_in_effect == "all"
   end
 
   field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "1") == "1"
