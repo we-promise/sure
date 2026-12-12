@@ -1190,14 +1190,17 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
   end
 
-  # Without a provider balance the records are calculated back from the
-  # account's own 200, which never held the printed 1,000 above it.
-  test "a linked card with no provider balance keeps the printed gap" do
+  # Without a provider balance a linked card's records are calculated back
+  # from the account's own balance dated today, here the printed 1,200, so
+  # 11-16 Oct already hold the printed bill: 1,200 x 6 x 12% / 365 = 2.37,
+  # not 4.34 with the gap added on top.
+  test "a linked card with no provider balance reads its own balance as one dated today" do
     travel_to Date.new(2026, 10, 16) do
-      card = linked_card_with_printed_gap(opening_on: Date.new(2026, 9, 20))
-      card.account.update!(balance: 200)
+      card = linked_card_with_printed_gap
+      card.account.update!(balance: 1200)
       reverse_materialize(card.account)
       assert_not card.account.has_current_anchor?
+      assert_equal [ 200, 1200 ], end_balances(card.account, Date.new(2026, 10, 10)..Date.new(2026, 10, 11))
 
       summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
       assert_equal Money.new(1000, "USD"), summary.statement_gap
@@ -1352,7 +1355,7 @@ class CreditCardTest < ActiveSupport::TestCase
     end
   end
 
-  test "cycle interest ignores a sync that was cancelled or whose job was lost" do
+  test "cycle interest ignores a pending sync that was cancelled or whose job was lost" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 20), 1000)
     charge(card.account, Date.new(2026, 10, 15), 100)
@@ -1365,12 +1368,22 @@ class CreditCardTest < ActiveSupport::TestCase
     sync.update_columns(cancel_requested_at: Time.current)
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
 
-    # Past the window in which sync_later still reuses it, the sync's job is
-    # taken as lost: the next save queues a new one.
-    sync.update_columns(cancel_requested_at: nil, created_at: (Sync::VISIBLE_FOR + 1.minute).ago)
+    # A pending sync is taken as lost once the stale sweep would mark it so.
+    sync.update_columns(cancel_requested_at: nil, created_at: (Sync::STALE_AFTER + 1.minute).ago)
     assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
-    sync.update_columns(created_at: (Sync::VISIBLE_FOR - 1.minute).ago)
+    sync.update_columns(created_at: (Sync::STALE_AFTER - 1.minute).ago)
     assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+  end
+
+  test "cycle interest stays unknown while a long sync is still running" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+
+    sync = card.account.sync_later(window_start_date: Date.new(2026, 10, 12))
+    sync.update_columns(status: "syncing", created_at: (Sync::VISIBLE_FOR + 1.minute).ago)
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 10, 10), as_of: Date.new(2026, 10, 16))
   end
 
   # A linked account's balances are calculated back from the provider's
