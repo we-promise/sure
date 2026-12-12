@@ -1245,7 +1245,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "currency", null: false
     t.date "date", null: false
     t.string "external_id"
-    t.decimal "price", precision: 19, scale: 4, null: false
+    t.decimal "price", precision: 25, scale: 10, null: false
     t.boolean "price_at_parity", default: false, null: false
     t.uuid "provider_security_id"
     t.decimal "qty", precision: 34, scale: 18, null: false
@@ -2538,7 +2538,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "created_at", null: false
     t.string "currency", default: "USD", null: false
     t.date "date", null: false
-    t.decimal "price", precision: 19, scale: 4, null: false
+    t.decimal "price", precision: 25, scale: 10, null: false
     t.boolean "provisional", default: false, null: false
     t.uuid "security_id"
     t.datetime "updated_at", null: false
