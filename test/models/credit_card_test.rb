@@ -1402,11 +1402,11 @@ class CreditCardTest < ActiveSupport::TestCase
     orphan.update_columns(status: "syncing", created_at: 10.minutes.ago)
     earlier = card.account.syncs.create!
     earlier.update_columns(status: "completed", created_at: 20.minutes.ago)
-    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+    assert_nil card.cycle_interest(last_close: last_close, as_of: as_of)
 
     newer = card.account.syncs.create!
     newer.update_columns(status: "completed", created_at: 5.minutes.ago)
-    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+    assert_equal BigDecimal("3.06"), card.cycle_interest(last_close: last_close, as_of: as_of).first.amount
   end
 
   # A linked account's balances are calculated back from the provider's
