@@ -15,6 +15,12 @@ default: &default
     # as a second factor only.
     enabled: <%= ENV.fetch("AUTH_PASSKEY_LOGIN_ENABLED", "true") == "true" %>
 
+  sso_auto_redirect:
+    # When true, the sign-in page starts the SSO flow by itself if it has no
+    # local login form and exactly one SSO provider. It still shows the page
+    # after a logout or a failed sign-in, so users can stay signed out.
+    enabled: <%= ENV.fetch("AUTH_SSO_AUTO_REDIRECT", "false") == "true" %>
+
   jit:
     # Controls behavior when a user signs in via SSO and no OIDC identity exists.
     # - "create_and_link" (default): create a new user + family when no match exists
