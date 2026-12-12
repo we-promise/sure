@@ -71,6 +71,27 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("24000"), @plan.streams.find_by!(source: "seeded_living_costs").annual_amount
   end
 
+  # The medians read stored rates only. February spends 1,000 USD and 1,000
+  # EUR, with no EUR rate stored: converting the assets first fetches 1.1, so
+  # the month is 2,100 (25,200 a year). Without that, the EUR spending drops
+  # out and the stream is seeded at 12,000.
+  test "seeded living costs take in spending converted at the rate the asset conversion fetched" do
+    usd = own_account(amount: 1_000)
+    eur = own_account(amount: 1_000, currency: "EUR")
+    create_transaction(account: usd, date: Date.new(2026, 2, 10), amount: 1_000)
+    create_transaction(account: eur, date: Date.new(2026, 2, 10), amount: 1_000, currency: "EUR")
+    provider = mock
+    provider.stubs(:fetch_exchange_rate).returns(Provider::Response.new(
+      success?: true, error: nil,
+      data: Provider::ExchangeRateConcept::Rate.new(date: AS_OF, from: "EUR", to: "USD", rate: 1.1)
+    ))
+    ExchangeRate.stubs(:provider).returns(provider)
+
+    @plan.seed_streams!(as_of: AS_OF)
+
+    assert_equal BigDecimal("25200"), @plan.streams.find_by!(source: "seeded_living_costs").annual_amount
+  end
+
   # with_lock reloads the row, which a new record does not have: it would
   # either fail on streams.create! or save the plan as a side effect.
   test "an unsaved plan refuses to seed and saves nothing" do
