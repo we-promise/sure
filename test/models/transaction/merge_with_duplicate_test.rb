@@ -440,6 +440,15 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal accounts(:connected), posted_tx.counterparty_own_account
   end
 
+  test "keeps a dismissed transfer suggestion from the pending transaction" do
+    @pending_entry.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3201", counterparty_own_account_id: accounts(:connected).id)
+    @pending_entry.transaction.dismiss_counterparty_transfer_suggestion!
+
+    @pending_entry.transaction.merge_with_duplicate!
+
+    assert_equal true, @posted_entry.transaction.reload.extra["counterparty_transfer_suggestion_dismissed"]
+  end
+
   test "keeps the posted transaction's own counterparty iban on merge" do
     @pending_entry.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3201", counterparty_own_account_id: accounts(:connected).id)
     @posted_entry.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000")

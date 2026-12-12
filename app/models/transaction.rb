@@ -539,6 +539,17 @@ class Transaction < ApplicationRecord
     transfer ? transfer.payment? : kind == "cc_payment"
   end
 
+  # Stops the counterpart-transfer suggestion (and its automatic counterpart,
+  # see Family::AutoTransferMatchable) for this outflow. A single atomic jsonb
+  # merge, so a concurrent write to other extra keys (e.g. provider metadata)
+  # isn't lost.
+  def dismiss_counterparty_transfer_suggestion!
+    flag = { "counterparty_transfer_suggestion_dismissed" => true }
+    self.class.where(id: id).update_all([ "extra = COALESCE(extra, '{}'::jsonb) || ?::jsonb, updated_at = ?", flag.to_json, Time.current ])
+    self.extra = (extra || {}).merge(flag)
+    clear_attribute_change(:extra)
+  end
+
   # Automatic-categorization provenance for the UI, or nil when no
   # ai/bayes enrichment was ever recorded for this transaction.
   def category_provenance
@@ -786,6 +797,12 @@ class Transaction < ApplicationRecord
             if posted_tx[attribute].blank? && pending_transaction[attribute].present?
               tx_attrs[attribute] = pending_transaction[attribute]
             end
+          end
+
+          # A transfer suggestion the user dismissed on the pending row stays
+          # dismissed, or the next sync would fabricate it again.
+          if pending_transaction.extra&.dig("counterparty_transfer_suggestion_dismissed") == true
+            tx_attrs[:extra] = (tx_attrs[:extra] || posted_tx.extra || {}).merge("counterparty_transfer_suggestion_dismissed" => true)
           end
         end
 
