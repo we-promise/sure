@@ -6,8 +6,10 @@ class ImportsTest < ApplicationSystemTestCase
   setup do
     sign_in @user = users(:family_admin)
 
-    # Trade securities will be imported as "offline" tickers
+    # Trade securities will be imported as "offline" tickers, and the security
+    # mapping step offers a plain ticker field instead of a provider search.
     Security.stubs(:provider).returns(nil)
+    Security.stubs(:providers).returns([])
   end
 
   test "transaction import" do
@@ -85,6 +87,18 @@ class ImportsTest < ApplicationSystemTestCase
     click_on "Next step"
 
     assert_selector "h1", text: "Assign your accounts"
+    click_on "Next"
+
+    # AAPL and MSFT match fixture securities; every other ticker has to be mapped.
+    assert_selector "h1", text: "Assign your securities"
+
+    %w[AMZN GOOGL META NVDA TSLA].each do |ticker|
+      form = find(:xpath, "//form[.//span[normalize-space()='#{ticker}']]")
+      form.fill_in "import_mapping[value]", with: ticker
+      form.find_field("import_mapping[value]").send_keys(:tab)
+      assert_selector :xpath, "//form[.//span[normalize-space()='#{ticker}']]//input[@name='import_mapping[value]'][@value='#{ticker}']"
+    end
+
     click_on "Next"
 
     click_on "Publish import"

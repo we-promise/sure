@@ -1,6 +1,7 @@
 <%# locals: (import:, mapping_class:, step_idx:) %>
 
-<% mappings = mapping_class.for_import(import) %>
+<%# Through the association, so every mapping shares this import and its memoized row counts. %>
+<% mappings = import.mappings.where(type: mapping_class.name) %>
 <% is_last_step = step_idx == import.mapping_steps.count - 1 %>
 
 <div class="w-full max-w-full">
@@ -38,8 +39,9 @@
   <% end %>
 
   <div class="space-y-4 w-full max-w-full">
-    <div class="w-full max-w-full overflow-hidden">
-      <div class="overflow-x-auto">
+    <%# Overflow stays visible where the table fits, so a security search's results are not clipped. Below md the security combobox opens a dialog instead. %>
+    <div class="w-full max-w-full overflow-hidden md:overflow-visible">
+      <div class="overflow-x-auto md:overflow-visible">
         <div class="bg-container-inset rounded-xl p-1 space-y-1 w-[650px] min-w-0 mx-auto">
           <div class="grid grid-cols-3 gap-2 text-xs font-medium text-secondary uppercase px-5 py-3">
             <p><%= t(".csv_mapping_label", mapping: mapping_label(mapping_class)) %></p>
