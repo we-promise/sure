@@ -62,7 +62,7 @@ en:
         years: There is nothing to plan yet. Check your year of birth, the age you plan to and your retirement date, and that your plan has spending to fund in retirement.
       outcome:
         fire: "On expected returns, you could retire in %{year}, at %{age}, and the money lasts to the end of the plan."
-        fire_unreachable: "On expected returns, no retirement year lasts to %{end_age}. Retiring at the last possible year, the money runs out at %{age}."
+        fire_unreachable: "On expected returns, no retirement year lasts to %{end_age}. Retiring in the last year with spending to fund, the money runs out at %{age}."
         lasts: "On expected returns, the money lasts to %{end_age}."
         runs_out: "On expected returns, the money runs out at %{age}."
       assumptions: Expected returns, not a forecast. Before tax. Growth is a single yearly rate across all your funding accounts.
