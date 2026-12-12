@@ -486,11 +486,13 @@ class CreditCard < ApplicationRecord
 
     # The closes before `last_close` whose due date falls on or after it,
     # oldest first, with those due dates. A 60-day offset can leave two open.
-    # A statement that fell due after the close following it stays open past
-    # later closes for as long as payments since its close have not covered
-    # it, so an unpaid bill keeps its passed deadline. A due date before the
-    # following close never stays open: that statement's bill rolls into the
-    # next one.
+    # The statement just before the oldest of them, when it too fell due after
+    # the close following it, stays open while payments since its close have
+    # not covered it, so an unpaid bill keeps its passed deadline through the
+    # next close. Only that one: a balance that keeps rolling over is held
+    # against its latest passed deadline, not ever older ones. A due date
+    # before the following close never stays open: that statement's bill
+    # rolls into the next one.
     def open_earlier_closes(last_close, as_of)
       open = []
       following = last_close
@@ -498,7 +500,11 @@ class CreditCard < ApplicationRecord
         close = previous_statement_close_date(as_of: following)
         due = payment_due_date_for(close)
         break if due.nil? || due < following
-        break if due < last_close && !statement_unpaid?(close, as_of)
+
+        if due < last_close
+          open.unshift([ close, due ]) if statement_unpaid?(close, as_of)
+          break
+        end
 
         open.unshift([ close, due ])
         following = close
@@ -617,12 +623,14 @@ class CreditCard < ApplicationRecord
     # The first day of the cycle whose balance record already holds what a
     # later balance states, so the statement gap is not added to it. A linked
     # account's records are calculated back from the provider's balance, so
-    # when that was reported after the close every day of the cycle holds it.
+    # when that was reported after the close every day of the cycle holds it;
+    # without one they are calculated back from the account's own balance,
+    # which does not.
     # A manual account's records run forward from the close, so they hold a
     # balance only from the first balance update in the cycle. nil when no day
     # does.
     def statement_gap_replaced_on(last_close, first_day, last_day)
-      return first_day if account.linked? && account.current_anchor_date > last_close
+      return first_day if account.linked? && account.has_current_anchor? && account.current_anchor_date > last_close
 
       first_reconciliation_on(first_day, last_day)
     end

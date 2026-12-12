@@ -950,15 +950,32 @@ class CreditCardTest < ActiveSupport::TestCase
 
     # The 10 Sep bill is due 25 Oct. The 10 Nov close opens a cycle whose
     # previous bill (10 Oct, due 24 Nov) is not yet due, but September's is
-    # still unpaid on either side of it, and a month later.
-    [ Date.new(2026, 11, 9), Date.new(2026, 11, 10), Date.new(2026, 12, 10) ].each do |as_of|
-      assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: as_of), "deadline on #{as_of}"
+    # still unpaid on either side of it. By the 10 Dec close October's bill,
+    # which holds September's 100, is overdue too and is the one held.
+    {
+      Date.new(2026, 11, 9) => Date.new(2026, 10, 25),
+      Date.new(2026, 11, 10) => Date.new(2026, 10, 25),
+      Date.new(2026, 12, 10) => Date.new(2026, 11, 24)
+    }.each do |as_of, deadline|
+      assert_equal deadline, card.next_payment_due_date(as_of: as_of), "deadline on #{as_of}"
 
       summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
-      assert_equal Date.new(2026, 10, 25), summary.due_date, "due date on #{as_of}"
+      assert_equal deadline, summary.due_date, "due date on #{as_of}"
       assert_equal :overdue, summary.status, "status on #{as_of}"
       assert_equal Money.new(100, "USD"), summary.earlier_bill_remaining, "earlier bill on #{as_of}"
     end
+  end
+
+  # A balance kept current with balance updates and no payments reads as
+  # unpaid at every close. Only the statement before the open ones is held,
+  # so the deadline is weeks old, not the first statement's.
+  test "a rolling balance with no payments is held against the last passed deadline, not the first" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    balance_update(card.account, Date.new(2025, 1, 5), 1000)
+    balance_update(card.account, Date.new(2026, 6, 5), 1000)
+
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: Date.new(2026, 12, 10))
   end
 
   test "an earlier statement paid after its deadline stops holding the bill once a later close passes" do
@@ -1144,6 +1161,33 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal [ 200, 1200 ], end_balances(card.account, Date.new(2026, 10, 10)..Date.new(2026, 10, 11))
     summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
     assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+  end
+
+  # A provider balance dated on the close day is the records' balance at the
+  # close, which the printed 1,000 above it is measured against.
+  test "a provider balance on the close day leaves the printed gap on a linked card" do
+    card = linked_card_with_printed_gap(opening_on: Date.new(2026, 9, 20))
+    card.account.set_current_balance(200, date: Date.new(2026, 10, 10), schedule_sync: false)
+    reverse_materialize(card.account)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_equal Money.new(1000, "USD"), summary.statement_gap
+    assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+  end
+
+  # Without a provider balance the records are calculated back from the
+  # account's own 200, which never held the printed 1,000 above it.
+  test "a linked card with no provider balance keeps the printed gap" do
+    travel_to Date.new(2026, 10, 16) do
+      card = linked_card_with_printed_gap(opening_on: Date.new(2026, 9, 20))
+      card.account.update!(balance: 200)
+      reverse_materialize(card.account)
+      assert_not card.account.has_current_anchor?
+
+      summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+      assert_equal Money.new(1000, "USD"), summary.statement_gap
+      assert_equal BigDecimal("2.37"), summary.estimated_interest.amount
+    end
   end
 
   # The provider last reported before the close, so the records carry its 200
