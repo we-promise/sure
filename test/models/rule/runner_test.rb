@@ -4,6 +4,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
   include EntriesTestHelper, ActiveJob::TestHelper
 
   setup do
+    use_ai_routes
     @family = families(:empty)
     @account = @family.accounts.create!(name: "Runner test", balance: 1000, currency: "USD", accountable: Depository.new)
     @groceries = @family.categories.create!(name: "Groceries")
@@ -321,6 +322,17 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal 1, runs.last.transactions_queued
   end
 
+  test "a rule with an AI action ends as a success with nothing changed when AI isn't set up" do
+    use_no_ai
+    rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "scheduled").run.first.reload
+
+    assert_equal "success", run.status
+    assert_equal 0, run.transactions_modified
+    assert_equal 0, run.pending_jobs_count
+  end
+
   test "a rule with an AI action records its other actions' changes as modified" do
     Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
     @whole_foods.tags << @tag_a
@@ -569,6 +581,47 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     other&.close
   end
 
+  test "the rule higher up wins the notes field" do
+    create_rule("Top", "Whole Foods", notes: "Groceries run")
+    create_rule("Bottom", "Whole Foods", append_notes: "Check receipt")
+
+    run_active_rules
+
+    assert_equal "Groceries run", @whole_foods.reload.entry.notes
+  end
+
+  test "lines from several appending rules add up" do
+    create_rule("Top", "Whole Foods", append_notes: "Check receipt")
+    create_rule("Bottom", "Whole", append_notes: "Reimbursable")
+
+    run_active_rules
+    run_active_rules
+
+    assert_equal "Check receipt\nReimbursable", @whole_foods.reload.entry.notes
+  end
+
+  test "a blank note action above does not claim the notes" do
+    top = create_rule("Top", "Whole Foods", notes: "Placeholder")
+    top.actions.first.update_column(:value, " ")
+    blank_append = create_rule("Middle", "Whole Foods", append_notes: "Placeholder")
+    blank_append.actions.first.update_column(:value, "\n")
+    create_rule("Bottom", "Whole", notes: "Groceries run")
+
+    run_active_rules
+
+    assert_equal "Groceries run", @whole_foods.reload.entry.notes
+  end
+
+  test "an appended note keeps a rule further down from replacing the notes" do
+    create_rule("Top", "Whole Foods", append_notes: "Check receipt")
+    create_rule("Bottom", "Whole Foods", notes: "Groceries run")
+
+    run_active_rules
+    run_active_rules
+
+    assert_equal "Check receipt", @whole_foods.reload.entry.notes
+  end
+
   private
     def ai_rule(name, match, *action_types)
       @family.rules.create!(
@@ -587,6 +640,8 @@ class Rule::RunnerTest < ActiveSupport::TestCase
       actions << Rule::Action.new(action_type: "set_transaction_category", value: category.id) if category
       actions << Rule::Action.new(action_type: "set_transaction_tags", value: tags.map(&:id)) if tags
       actions << Rule::Action.new(action_type: "set_transaction_name", value: options[:name]) if options[:name]
+      actions << Rule::Action.new(action_type: "set_transaction_notes", value: options[:notes]) if options[:notes]
+      actions << Rule::Action.new(action_type: "append_transaction_notes", value: options[:append_notes]) if options[:append_notes]
 
       @family.rules.create!(
         name: name,

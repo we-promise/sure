@@ -123,6 +123,63 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
     assert_nil Ai::Generations::ExtractBankStatement.statement(ambiguous)[:transactions].sole[:date]
   end
 
+  test "a month and day as --MM-DD, from a batch that shows no year, takes its year from the period" do
+    extraction = value([ [ "--02-14", -24.5 ] ])   # 14 February, the form the prompt asks for
+    assert_equal "2019-02-14", Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].sole[:date]
+
+    extraction = value([ [ "--01-05", -24.5 ], [ "--12-28", -10.0 ] ])
+    extraction[:statement_period] = { start_date: "2025-12-20", end_date: "2026-01-19" }
+    assert_equal %w[2026-01-05 2025-12-28], Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].map { _1[:date] }
+
+    without_dashes = value([ [ "02-14", -24.5 ] ])   # a model's answer seen live, once read as 2 December
+    assert_equal "2019-02-14", Ai::Generations::ExtractBankStatement.statement(without_dashes)[:transactions].sole[:date]
+
+    placeholders = value([ [ "XXXX-02-14", -24.5 ], [ "????-02-20", -10.0 ], [ "YYYY-02-27", -5.0 ], [ "0000-02-28", -1.0 ] ])   # answers seen on the old prompt
+    placeholders[:statement_period] = { start_date: "#{Date.current.year}-02-01", end_date: "#{Date.current.year}-02-28" }   # where the year guard can't help
+    assert_equal %w[02-14 02-20 02-27 02-28].map { "#{Date.current.year}-#{_1}" }, Ai::Generations::ExtractBankStatement.statement(placeholders)[:transactions].map { _1[:date] }
+  end
+
+  test "a yearless date that parses into another year is left unresolved, not stored" do
+    extraction = value([ [ "14-02-xx", -24.5 ] ])
+    assert_nil Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].sole[:date]
+  end
+
+  test "a yearless date must fall within a week of the statement period" do
+    year = Date.current.year   # Date.parse misreads "14-02-xx" into this year, where the year check can't see it
+    extraction = value([ [ "14-02-xx", -1.0 ], [ "--03-05", -2.0 ], [ "--03-20", -3.0 ] ])
+    extraction[:statement_period] = { start_date: "#{year}-02-01", end_date: "#{year}-02-28" }
+
+    assert_equal [ nil, "#{year}-03-05", nil ], Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].map { _1[:date] }
+
+    early = value([ [ "--12-18", -1.0 ] ])   # posted two days before a December-to-January period
+    early[:statement_period] = { start_date: "2025-12-20", end_date: "2026-01-19" }
+    assert_equal "2025-12-18", Ai::Generations::ExtractBankStatement.statement(early)[:transactions].sole[:date]
+  end
+
+  test "a yearless date in the week beside a single-year period takes the neighbouring year" do
+    january = value([ [ "--12-28", -1.0 ] ])
+    january[:statement_period] = { start_date: "2026-01-01", end_date: "2026-01-31" }
+    assert_equal "2025-12-28", Ai::Generations::ExtractBankStatement.statement(january)[:transactions].sole[:date]
+
+    malformed = value([ [ "14-02-xx", -1.0 ] ])   # Date.parse would fill in the current month
+    malformed[:statement_period] = { start_date: "2026-12-20", end_date: "2027-01-10" }
+    assert_nil Ai::Generations::ExtractBankStatement.statement(malformed)[:transactions].sole[:date]
+
+    december = value([ [ "--01-03", -1.0 ], [ "--01-20", -2.0 ] ])
+    december[:statement_period] = { start_date: "2026-12-01", end_date: "2026-12-31" }
+    assert_equal [ "2027-01-03", nil ], Ai::Generations::ExtractBankStatement.statement(december)[:transactions].map { _1[:date] }
+  end
+
+  test "a row cut at a boundary is dropped when only one side printed its year" do
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: families(:dylan_family))
+    first = { statement_period: { start_date: "2025-12-20", end_date: "2026-01-19" }, transactions: [ row("2026-01-05", -20.0) ] }
+    second = { statement_period: nil, transactions: [ row("--01-05", -20.0), row("--01-06", 30.0) ] }
+
+    merged = generation.merge_values([ first, second ])
+
+    assert_equal [ -20.0, 30.0 ], merged[:transactions].map { _1[:amount] }
+  end
+
   test "batches merge in order, dropping a row repeated at a boundary but not within a batch" do
     generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: families(:dylan_family))
     first = { bank_name: "YourBank", opening_balance: 40_000.0, closing_balance: 41_000.0, statement_period: { start_date: "2019-02-01", end_date: nil },

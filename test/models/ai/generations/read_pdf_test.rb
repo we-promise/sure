@@ -21,6 +21,24 @@ class Ai::Generations::ReadPdfTest < ActiveSupport::TestCase
     assert_equal "bank_statement", result.value[:document_type]
     assert_match "You are a financial document analysis assistant", requests.sole.instructions
     assert_match "--- Page 1 ---\npage one", requests.sole.input
+    assert_match "(page 1 of 2, part of the document)", requests.sole.input, "so a count of page 1 isn't saved as the statement's"
+  end
+
+  test "a batch that holds every page says it is the whole document" do
+    requests = stub_ai(:extract_pdf, returns: { document_type: "bank_statement", summary: "A statement", extracted_data: nil })
+
+    generation([ Ai::PdfReading::Unit.text("page one", page: 1), Ai::PdfReading::Unit.text("page two", page: 2) ]).call(batches: 1)
+
+    assert_match "(pages 1-2, the whole document)", requests.sole.input
+  end
+
+  test "a batch that holds every unit but not every page says it is part of the document" do
+    requests = stub_ai(:extract_pdf, returns: { document_type: "bank_statement", summary: "A statement", extracted_data: nil })
+    units = [ Ai::PdfReading::Unit.text("page one", page: 1), Ai::PdfReading::Unit.text("page three", page: 3) ]
+
+    generation(units, all_pages: false).call(batches: 1)
+
+    assert_match "(pages 1-3, part of the document)", requests.sole.input, "so a count of the rows read isn't saved as the statement's"
   end
 
   test "page images are rendered and sent for the batch's own pages only, even when they aren't contiguous" do
@@ -58,5 +76,5 @@ class Ai::Generations::ReadPdfTest < ActiveSupport::TestCase
   end
 
   private
-    def generation(units) = Ai::Generations::ReadPdf.new(units:, file: DocumentFile.new("%PDF"), family: @family)
+    def generation(units, **options) = Ai::Generations::ReadPdf.new(units:, file: DocumentFile.new("%PDF"), family: @family, **options)
 end

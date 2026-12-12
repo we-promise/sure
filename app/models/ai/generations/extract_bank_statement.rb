@@ -27,6 +27,8 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
 
   DATE_WINDOW = 120
   MIN_DATES_ANCHORED = 0.5
+  # A yearless date may resolve this far outside the printed period: rows post a few days either side.
+  PERIOD_SLACK = 7.days
   DATE_FORMATS = %w[%m/%d %-m/%-d %d/%m %-d/%-m %d.%m %-d.%-m %-d%B %-d%b %B%-d %b%-d %Y-%m-%d].freeze
   # strftime's %B/%b are English; statements use whichever locale the bank prints. Build the
   # month names once from Rails' locale data instead of keeping an English-only list.
@@ -60,7 +62,7 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
         items: {
           type: "object",
           properties: {
-            date: { type: "string", description: "YYYY-MM-DD" },
+            date: { type: "string", description: "YYYY-MM-DD, or --MM-DD when the part given shows no year" },
             description: { type: "string" },
             amount: { type: "number", description: "Negative for money out, positive for money in." },
             reference: NULLABLE_STRING,
@@ -115,25 +117,30 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
     # so Auto can try another, and keep an explicit empty transactions list from a real answer.
     raise Ai::Error::InvalidOutput, "no extraction answered" if values.empty?
 
+    periods = values.filter_map { _1[:statement_period] }
+    period = { start_date: periods.lazy.map { _1[:start_date] }.find(&:present?),
+               end_date: periods.reverse.lazy.map { _1[:end_date] }.find(&:present?) }
     batches = values.map { Array(_1[:transactions]) }
     kept = batches.each_with_index.flat_map do |rows, i|
       previous = i.positive? ? batches[i - 1].last : nil
-      rows.first && previous && same_row?(rows.first, previous) ? rows.drop(1) : rows
+      rows.first && previous && same_row?(rows.first, previous, period:) ? rows.drop(1) : rows
     end
 
     first = ->(key) { values.lazy.map { _1[key] }.find(&:present?) }
     last = ->(key) { values.reverse.lazy.map { _1[key] }.find(&:present?) }
-    periods = values.filter_map { _1[:statement_period] }
     {
       bank_name: first.(:bank_name), account_holder: first.(:account_holder), account_number: first.(:account_number),
       currency: first.(:currency), opening_balance: first.(:opening_balance), closing_balance: last.(:closing_balance),
-      statement_period: { start_date: periods.lazy.map { _1[:start_date] }.find(&:present?),
-                          end_date: periods.reverse.lazy.map { _1[:end_date] }.find(&:present?) },
-      transactions: kept
+      statement_period: period, transactions: kept
     }
   end
 
-  def same_row?(row, other) = row.values_at(:date, :amount, :description, :reference) == other.values_at(:date, :amount, :description, :reference)
+  # The cut row can carry its year on one side only ("2026-01-05" and "--01-05"), so dates
+  # compare as resolved against the statement period.
+  def same_row?(row, other, period:)
+    key = ->(r) { [ self.class.normal_date(r[:date], period:) || r[:date], *r.values_at(:amount, :description, :reference) ] }
+    key.(row) == key.(other)
+  end
 
   # source: the text the model read, or nil for images and the PDF. balances: the opening and
   # closing balances read from the text layer (AccountStatement::TextMetadataParser), when found.
@@ -178,32 +185,59 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
   def self.transactions(value) = Array(value[:transactions]).reject { _1[:amount]&.zero? }
 
   class << self
+    # A batch can print "1 February" or "02/01" without the year, and the prompt asks for --MM-DD
+    # then. Resolve it against the whole statement period: for a December-to-January statement,
+    # "1 January" belongs to the closing year, not the opening one. When the period doesn't
+    # identify a single year for the date, or the date falls outside the period, leave it
+    # unresolved so the checks flag it rather than guessing.
+    def normal_date(text, period: nil)
+      string = text.to_s.strip.sub(/\A0000-/, "--")   # a placeholder year, not year 0
+      return if string.blank?
+      return Date.parse(string).iso8601 if string.match?(/(?<!\d)\d{4}(?!\d)/)
+
+      bounds = period_bounds(period)
+      window = period_window(bounds)
+      date = year_for(string, bounds, window)&.then { in_year(string, _1) }
+      date&.iso8601 if window.nil? || window.cover?(date)
+    rescue ArgumentError
+      nil
+    end
+
     private
-      # A batch can print "1 February" or "02/01" without the year. Resolve it against the whole
-      # statement period: for a December-to-January statement, "1 January" belongs to the closing
-      # year, not the opening one. When the period doesn't identify a single year for the date,
-      # leave it unresolved so the checks flag it rather than guessing.
-      def normal_date(text, period: nil)
-        string = text.to_s.strip
-        return if string.blank?
-        return Date.parse(string).iso8601 if string.match?(/(?<!\d)\d{4}(?!\d)/)
-
-        year = year_for(string, period)
-        return if year.nil?
-
-        Date.parse("#{string} #{year}").iso8601
-      rescue ArgumentError
-        nil
+      # Date.parse ignores a year after --MM-DD and reads "02-14 2023" or "XXXX-02-14 2023" as
+      # 2 December of this year, so a month and day, with or without a placeholder year (XXXX,
+      # YYYY), is built from its parts. Any other parse that lands outside the year is left
+      # unresolved; inside the year, the period window catches it.
+      def in_year(string, year)
+        month_day = string.match(/\A(?:--|[XY?]{4}-)?(\d\d)-(\d\d)\z/i)
+        date = month_day ? Date.new(year, month_day[1].to_i, month_day[2].to_i) : parse_month_day(string, year)
+        date if date&.year == year
       end
 
-      def year_for(string, period)
-        bounds = [ period&.[](:start_date), period&.[](:end_date) ].filter_map { normal_date(_1) }.map { Date.iso8601(_1) }.uniq
-        years = bounds.map(&:year).uniq
-        return years.first if years.size == 1
-        return if bounds.size != 2
+      # "14-02-xx" parses as the 14th of the current month: a parse that found no month or no
+      # day didn't read what was printed.
+      def parse_month_day(string, year)
+        text = "#{string} #{year}"
+        Date.parse(text) if Date._parse(text).values_at(:mon, :mday).all?
+      end
 
-        matches = years.filter_map { |year| Date.parse("#{string} #{year}") rescue nil }
-                       .select { |date| date.between?(*bounds.minmax) }.uniq
+      def period_bounds(period) = [ period&.[](:start_date), period&.[](:end_date) ].filter_map { normal_date(_1) }.map { Date.iso8601(_1) }
+
+      # The dates a yearless date may resolve to, when the period has both ends; nil otherwise.
+      def period_window(bounds)
+        (bounds.min - PERIOD_SLACK)..(bounds.max + PERIOD_SLACK) if bounds.size == 2
+      end
+
+      # With both ends, any year the window reaches: "--12-28" in a January period is the
+      # December before, inside the slack. Without, the one year the ends share, if they do.
+      def year_for(string, bounds, window)
+        if window.nil?
+          years = bounds.map(&:year).uniq
+          return years.first if years.size == 1
+          return
+        end
+
+        matches = (window.begin.year..window.end.year).filter_map { |year| in_year(string, year) rescue nil }.select { window.cover?(_1) }.uniq
         matches.first.year if matches.size == 1
       end
 
