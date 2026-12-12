@@ -107,7 +107,7 @@
                 <%= format_money(occurrence.remaining_amount_money) %>
                 <span class="text-xs font-normal text-secondary"><%= t("bills.remaining_label") %></span>
               <% else %>
-                <%= "~" if occurrence_amount_estimated?(occurrence) %><%= format_money(occurrence.resolved_expected_amount_money) %>
+                <%= format_money(occurrence.resolved_expected_amount_money, prefix: ("~" if occurrence_amount_estimated?(occurrence))) %>
               <% end %>
             </p>
           <% end %>

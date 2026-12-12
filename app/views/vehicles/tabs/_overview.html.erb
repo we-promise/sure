@@ -27,7 +27,7 @@
         <%= account.vehicle.trend.value %>
       </p>
 
-      <p>(<%= account.vehicle.trend.percent %>%)</p>
+      <p>(<%= Money.bidi_isolate("#{account.vehicle.trend.percent}%") %>)</p>
     </div>
   <% end %>
 </div>

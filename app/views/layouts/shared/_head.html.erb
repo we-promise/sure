@@ -6,6 +6,10 @@
 
   <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
 
+  <%# Turbo carries <html lang> across visits but not `dir`, so a change of
+      direction (a new language) needs a full load. %>
+  <meta name="text-direction" content="<%= TextDirection.of %>" data-turbo-track="reload">
+
   <%= combobox_style_tag %>
 
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">

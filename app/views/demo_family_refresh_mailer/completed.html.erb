@@ -1,4 +1,5 @@
-<div style="text-align: left;">
+<%# Physical, as in the layout: some email clients lack `start`. %>
+<div style="text-align: <%= TextDirection.rtl? ? "right" : "left" %>;">
   <h1><%= t(".subject") %></h1>
 
   <h2 style="font-size: 1em;"><%= t(".activity_heading") %></h2>

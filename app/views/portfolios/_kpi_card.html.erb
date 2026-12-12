@@ -25,7 +25,7 @@
     </p>
   <% elsif !rate.nil? %>
     <p class="text-xl font-semibold text-primary privacy-sensitive">
-      <%= number_to_percentage(rate * 100, precision: 2) %>
+      <%= Money.bidi_isolate(number_to_percentage(rate * 100, precision: 2)) %>
     </p>
   <% elsif !trend.nil? %>
     <p class="text-xl font-semibold privacy-sensitive" style="color: <%= trend.color %>">

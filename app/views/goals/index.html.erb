@@ -19,7 +19,7 @@
       <div class="bg-container rounded-xl shadow-border-xs px-5 py-5">
         <p class="text-[11px] font-medium uppercase tracking-wide text-secondary"><%= t(".kpi.contributed_label") %></p>
         <p class="text-3xl font-medium text-primary tabular-nums mt-2 privacy-sensitive">
-          <%= @kpi[:velocity_30d_sign] %><%= @kpi[:velocity_30d_money].format %>
+          <%= @kpi[:velocity_30d_money].format(prefix: @kpi[:velocity_30d_sign]) %>
         </p>
         <% if @kpi[:velocity_direction] == :flat %>
           <p class="text-xs text-secondary mt-1 tabular-nums">
@@ -186,7 +186,7 @@
         <%= render DS::Disclosure.new(variant: :inline) do |disclosure| %>
           <% disclosure.with_summary_content do %>
             <span class="inline-flex items-center gap-1.5 mb-4 text-[11px] font-medium uppercase tracking-wide text-secondary">
-              <span class="text-subdued group-open:rotate-90 motion-safe:transition-transform"><%= icon("chevron-right", size: "sm") %></span>
+              <span class="text-subdued group-open:rotate-90 rtl:group-open:-rotate-90 motion-safe:transition-transform"><%= icon("chevron-right", size: "sm") %></span>
               <span><%= t(".archived_section.heading") %></span>
               <span class="text-subdued" aria-hidden="true"><%= t("shared.dot_separator") %></span>
               <span class="tabular-nums"><%= @archived_goals.size %></span>

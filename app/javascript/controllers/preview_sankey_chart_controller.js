@@ -6,6 +6,7 @@ import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import { sankeyLabelOnRight } from "utils/sankey_align";
 import { hiddenSankeyLabels } from "utils/sankey_labels";
 import { sankeyNodeHasChildren, zoomSankeyData } from "utils/sankey_zoom";
+import { CHART_DIRECTION, isolate } from "utils/text_direction";
 import {
   buildCategoryTransactionsUrl,
   isNavigableCategoryNode,
@@ -193,6 +194,7 @@ export default class extends Controller {
 
     const svg = chart
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       // Marks which order this drawing uses (a redraw fades the old one out).
@@ -602,8 +604,10 @@ export default class extends Controller {
           event,
           d.value,
           d.percentage,
+          // Left to right like the diagram, each name keeping its own order.
           this.#tooltipContext(
-            `${this.#esc(d.source.name)} → ${this.#esc(d.target.name)}`,
+            `<bdi>${this.#esc(d.source.name)}</bdi> → <bdi>${this.#esc(d.target.name)}</bdi>`,
+            { ltr: true },
           ),
         );
       })
@@ -696,10 +700,12 @@ export default class extends Controller {
   // Context line shared by node and link tooltips: the (escaped) name(s) of
   // what's hovered. No color swatch — the hover highlight on the diagram
   // itself already says which ribbon the card belongs to.
-  #tooltipContext(label) {
+  #tooltipContext(label, { ltr = false } = {}) {
     // max-w-64 gives truncate a constraint to fire against — an absolute
-    // tooltip otherwise grows to fit and never ellipsizes deep flows.
-    return `<div class="max-w-64 text-xs text-secondary mb-1 truncate">${label}</div>`;
+    // tooltip otherwise grows to fit and never ellipsizes deep flows. `dir`
+    // sits on the truncating element so that the end of a flow is what's cut.
+    const dir = ltr ? ' dir="ltr"' : "";
+    return `<div class="max-w-64 text-xs text-secondary mb-1 truncate rtl:text-right"${dir}>${label}</div>`;
   }
 
   #showTooltip(event, value, percentage, contextHtml = null) {
@@ -745,6 +751,6 @@ export default class extends Controller {
   }
 
   #formatCurrency(value) {
-    return formatCashFlowCurrency(value, this.currencyValue);
+    return isolate(formatCashFlowCurrency(value, this.currencyValue));
   }
 }

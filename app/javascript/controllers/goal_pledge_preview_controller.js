@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import evaluateAmountExpression, {
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
+import { isolate, ltrIsolate } from "utils/text_direction";
 
 // Live impact preview for the record-pledge modal. Reads current balance +
 // target amount from values and updates a preview sentence each keystroke.
@@ -88,12 +89,14 @@ export default class extends Controller {
       // USD/EUR previews show cents while JPY/KRW stay whole-unit. The
       // server saves the user-entered amount verbatim; the preview must
       // not silently round it.
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: this.currencyValue || "USD",
-      }).format(value);
+      return isolate(
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: this.currencyValue || "USD",
+        }).format(value),
+      );
     } catch {
-      return `${this.currencyValue || "$"}${value.toLocaleString()}`;
+      return ltrIsolate(`${this.currencyValue || "$"}${value.toLocaleString()}`);
     }
   }
 }

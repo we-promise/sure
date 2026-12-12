@@ -31,6 +31,19 @@ class RuleNotificationMailerTest < ActionMailer::TestCase
     assert_match %r{/transactions}, text
   end
 
+  test "digest reads right-to-left in a right-to-left locale" do
+    rule = rules(:one)
+    account = rule.family.accounts.create!(name: "Mailer test", balance: 100, currency: "USD", accountable: Depository.new)
+    txn = create_transaction(date: Date.current, account: account, amount: 100, name: "Coffee").transaction
+
+    I18n.with_locale(:he) do
+      mail = RuleNotificationMailer.digest(rule: rule, transactions: [ txn ])
+
+      assert_match 'dir="rtl"', mail.html_part.decoded
+      assert_includes mail.text_part.decoded, "\u2066$100.00\u2069"
+    end
+  end
+
   test "digest is delivered to the super_admin owner when there is no plain admin" do
     # A self-hosted family is commonly a single super_admin (the owner) with no
     # :admin user. The owner must still receive the digest.

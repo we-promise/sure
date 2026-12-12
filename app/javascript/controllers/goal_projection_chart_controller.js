@@ -5,6 +5,7 @@ import {
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
+import { CHART_DIRECTION, isolate, ltrIsolate } from "utils/text_direction";
 
 // Projection chart for a goal. Renders:
 //   - Saved area + line from goal creation → today (solid)
@@ -245,6 +246,7 @@ export default class extends Controller {
     const svg = d3
       .select(root)
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", width)
       .attr("height", height)
       .attr("viewBox", `0 0 ${width} ${height}`);
@@ -735,15 +737,17 @@ export default class extends Controller {
 
   _fmtMoney(amount, currency) {
     try {
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: currency || "USD",
-        maximumFractionDigits: 0,
-      }).format(amount);
+      return isolate(
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: currency || "USD",
+          maximumFractionDigits: 0,
+        }).format(amount),
+      );
     } catch {
       // Same server-shipped symbol path as `_fmtMoneyShort`.
       const symbol = this.dataValue?.currency_symbol || "$";
-      return `${symbol}${Math.round(amount).toLocaleString()}`;
+      return ltrIsolate(`${symbol}${Math.round(amount).toLocaleString()}`);
     }
   }
 

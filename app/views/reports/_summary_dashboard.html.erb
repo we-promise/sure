@@ -20,12 +20,12 @@
           <% if metrics[:income_change] >= 0 %>
             <%= icon("arrow-up", size: "sm") %>
             <span class="text-sm font-medium text-success">
-              +<%= metrics[:income_change] %>%
+              <%= Money.bidi_isolate("+#{metrics[:income_change]}%") %>
             </span>
           <% else %>
             <%= icon("arrow-down", size: "sm") %>
             <span class="text-sm font-medium text-destructive">
-              <%= metrics[:income_change] %>%
+              <%= Money.bidi_isolate("#{metrics[:income_change]}%") %>
             </span>
           <% end %>
           <span class="text-sm text-subdued">
@@ -57,12 +57,12 @@
           <% if metrics[:expense_change] >= 0 %>
             <%= icon("arrow-up", class: "w-4 h-4 text-destructive") %>
             <span class="text-sm font-medium text-destructive">
-              +<%= metrics[:expense_change] %>%
+              <%= Money.bidi_isolate("+#{metrics[:expense_change]}%") %>
             </span>
           <% else %>
             <%= icon("arrow-down", class: "w-4 h-4 text-success") %>
             <span class="text-sm font-medium text-success">
-              <%= metrics[:expense_change] %>%
+              <%= Money.bidi_isolate("#{metrics[:expense_change]}%") %>
             </span>
           <% end %>
           <span class="text-sm text-subdued">

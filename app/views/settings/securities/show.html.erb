@@ -19,8 +19,11 @@
   <div class="mb-4">
     <%= render DS::Alert.new(variant: :warning, title: t(".compromised_secret_warning.title")) do %>
       <p><%= t(".compromised_secret_warning.intro") %></p>
-      <p><%= t(".compromised_secret_warning.generate") %></p>
-      <p><%= t(".compromised_secret_warning.settings_secrets") %></p>
+      <%# Commands inside these sentences stay left to right through markup, so
+          that an operator never copies invisible direction characters. %>
+      <% commands = [ 'bin/rails "security:backfill_encryption[100,0]"', 'bin/rails "security:rotate_setting_secrets[0]"', "ACTIVE_RECORD_ENCRYPTION_*" ] %>
+      <p><%= highlight(t(".compromised_secret_warning.generate"), commands, highlighter: '<bdi dir="ltr">\1</bdi>') %></p>
+      <p><%= highlight(t(".compromised_secret_warning.settings_secrets"), commands, highlighter: '<bdi dir="ltr">\1</bdi>') %></p>
     <% end %>
   </div>
 <% end %>

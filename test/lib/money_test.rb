@@ -354,4 +354,44 @@ class MoneyTest < ActiveSupport::TestCase
     Money.new(1000).exchange_to(:jpy, custom_rate: -1)
   end
 end
+
+  test "amounts are isolated only for display in right-to-left locales" do
+    money = Money.new(-1234.56, :ils)
+
+    I18n.with_locale(:he) do
+      assert_equal "-₪1,234.56", money.format
+
+      Money.with_bidi_isolation do
+        assert_equal "\u2066-₪1,234.56\u2069", money.format
+        assert_equal "\u2066-₪1,234.56\u2069", money.to_s
+
+        Money.with_bidi_isolation(false) do
+          assert_equal "-₪1,234.56", money.format
+        end
+      end
+
+      assert_equal "-₪1,234.56", money.format
+    end
+
+    Money.with_bidi_isolation do
+      assert_equal "-₪1,234.56", money.format
+    end
+  end
+
+  test "euro amounts use a comma delimiter and a dot separator in Hebrew" do
+    I18n.with_locale(:he) do
+      assert_equal "€30,034.00", Money.new(30034, :eur).format
+    end
+  end
+
+  test "prefix is part of the formatted amount" do
+    assert_equal "+$5.00", Money.new(5, :usd).format(prefix: "+")
+    assert_equal "$5.00", Money.new(5, :usd).format(prefix: nil)
+
+    I18n.with_locale(:he) do
+      Money.with_bidi_isolation do
+        assert_equal "\u2066+$5.00\u2069", Money.new(5, :usd).format(prefix: "+")
+      end
+    end
+  end
 end

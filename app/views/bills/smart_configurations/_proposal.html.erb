@@ -6,7 +6,7 @@
   <span class="min-w-0 text-sm">
     <span class="block text-primary"><%= label %></span>
     <span class="block text-xs text-secondary">
-      <%= current %> <span aria-hidden="true">&rarr;</span> <span class="text-primary"><%= proposed %></span>
+      <bdi><%= current %></bdi> <span aria-hidden="true"><%= flow_arrow %></span> <bdi class="text-primary"><%= proposed %></bdi>
     </span>
   </span>
 </label>

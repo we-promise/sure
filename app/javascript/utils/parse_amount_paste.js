@@ -24,6 +24,10 @@ const GROUPED_NUMBER = /^([+-]?)(\d[\d.,\u0020\u00a0\u202f]*)$/
 // is grouping), while this marks every shape a hint should settle.
 const AMBIGUOUS_SEPARATOR = /^[^.,]*[.,]\d{3}$/
 
+// Invisible direction marks and isolates, which an amount copied from a
+// right-to-left page carries.
+const DIRECTION_CONTROLS = /[\u061c\u200e\u200f\u2066-\u2069]/g
+
 const stripCurrency = (value) =>
   value
     .replace(new RegExp(`^${CURRENCY_SYMBOL}\\s*`), "")
@@ -45,7 +49,8 @@ const stripCurrency = (value) =>
 // wrapped in parentheses are negative, the convention used by most statement
 // exports, and the symbol may sit outside them ("$(1,200.00)").
 export default function parseAmountPaste(text, options = {}) {
-  const trimmed = typeof text === "string" ? text.trim() : ""
+  const trimmed =
+    typeof text === "string" ? text.replace(DIRECTION_CONTROLS, "").trim() : ""
   if (trimmed === "") return null
 
   let rest = trimmed

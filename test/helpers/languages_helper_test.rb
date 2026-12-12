@@ -44,6 +44,12 @@ class LanguagesHelperTest < ActionView::TestCase
     assert_includes timezone_options, [ "(-05:00) America/New York", "America/New_York" ]
   end
 
+  test "timezone labels keep their left-to-right order in right-to-left locales" do
+    I18n.with_locale(:he) do
+      assert_includes timezone_options, [ "\u200E(-05:00) America/New York", "America/New_York" ]
+    end
+  end
+
   test "timezone labels show the standard offset during daylight saving time too" do
     travel_to Time.utc(2024, 7, 1, 12) do
       LanguagesHelper.instance_variable_set(:@timezone_option_rows, nil)

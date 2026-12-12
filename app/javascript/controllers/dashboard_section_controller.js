@@ -33,7 +33,8 @@ export default class extends Controller {
 
   collapse(persist = true) {
     this.contentTarget.classList.add("hidden");
-    this.chevronTarget.classList.add("-rotate-90");
+    // Closed, the chevron points toward the end of the line.
+    this.chevronTarget.classList.add("-rotate-90", "rtl:rotate-90");
     this.collapsedValue = true;
     if (this.hasButtonTarget) {
       this.buttonTarget.setAttribute("aria-expanded", "false");
@@ -45,7 +46,7 @@ export default class extends Controller {
 
   expand() {
     this.contentTarget.classList.remove("hidden");
-    this.chevronTarget.classList.remove("-rotate-90");
+    this.chevronTarget.classList.remove("-rotate-90", "rtl:rotate-90");
     this.collapsedValue = false;
     if (this.hasButtonTarget) {
       this.buttonTarget.setAttribute("aria-expanded", "true");

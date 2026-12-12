@@ -26,7 +26,15 @@ module Localize
   private
     def switch_locale(&action)
       locale = locale_from_param || locale_from_user || locale_from_accept_language || locale_from_family || I18n.default_locale
-      I18n.with_locale(locale, &action)
+      I18n.with_locale(locale) do
+        Money.with_bidi_isolation(display_response?, &action)
+      end
+    end
+
+    # Whether a person reads the response. CSV, calendar and JSON requests are
+    # not; controllers that serve programs override this.
+    def display_response?
+      request.format.html? || request.format.turbo_stream?
     end
 
     def locale_from_user

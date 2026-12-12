@@ -154,18 +154,20 @@
 }
 
 .tufte-table thead th {
-  text-align: left;
+  text-align: start;
   font-weight: 600;
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--color-gray-600);
-  padding: 8px 12px 8px 0;
+  padding-block: 8px;
+  padding-inline: 0 12px;
   border-bottom: 2px solid var(--color-gray-900);
 }
 
 .tufte-table tbody td {
-  padding: 6px 12px 6px 0;
+  padding-block: 6px;
+  padding-inline: 0 12px;
   border-bottom: 1px solid var(--color-gray-200);
   vertical-align: middle;
 }
@@ -175,22 +177,25 @@
 }
 
 .tufte-table tfoot td {
-  padding: 8px 12px 6px 0;
+  padding-block: 8px 6px;
+  padding-inline: 0 12px;
   border-top: 2px solid var(--color-gray-900);
   font-weight: 600;
 }
 
 .tufte-table.tufte-compact thead th {
-  padding: 6px 8px 6px 0;
+  padding-block: 6px;
+  padding-inline: 0 8px;
 }
 
 .tufte-table.tufte-compact tbody td {
-  padding: 5px 8px 5px 0;
+  padding-block: 5px;
+  padding-inline: 0 8px;
 }
 
 .tufte-right {
-  text-align: right;
-  padding-right: 0 !important;
+  text-align: end;
+  padding-inline-end: 0 !important;
 }
 
 .tufte-highlight {
@@ -207,7 +212,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  margin-right: 6px;
+  margin-inline-end: 6px;
   vertical-align: middle;
 }
 

@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
+import { isRtl } from "utils/text_direction"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -387,8 +388,9 @@ export default class extends Controller {
     const placement = this.placementMode()
     const shouldOpenUp = placement === "up" || (placement === "auto" && spaceBelow < menuHeight && spaceAbove > spaceBelow)
 
-    this.menuTarget.style.left = "0"
-    this.menuTarget.style.right = ""
+    const rtl = isRtl()
+    this.menuTarget.style.left = rtl ? "" : "0"
+    this.menuTarget.style.right = rtl ? "0" : ""
     this.menuTarget.style.top = ""
     this.menuTarget.style.bottom = ""
     this.menuTarget.style.overflowY = "auto"
@@ -402,12 +404,13 @@ export default class extends Controller {
     }
 
     // A menu wider than its anchor (e.g. the split dialog's category select)
-    // can spill past the scroll container's right edge and force a horizontal
-    // scrollbar; anchor it to the right edge of the button instead.
+    // can spill past the scroll container's far edge and force a horizontal
+    // scrollbar; anchor it to the other edge of the button instead.
     const menuRect = this.menuTarget.getBoundingClientRect()
-    if (menuRect.right > containerRect.right) {
-      this.menuTarget.style.left = "auto"
-      this.menuTarget.style.right = "0"
+    const spills = rtl ? menuRect.left < containerRect.left : menuRect.right > containerRect.right
+    if (spills) {
+      this.menuTarget.style.left = rtl ? "0" : "auto"
+      this.menuTarget.style.right = rtl ? "auto" : "0"
     }
   }
 }

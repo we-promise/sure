@@ -414,6 +414,6 @@ class UI::Account::Chart < ApplicationComponent
     def signed_format(money)
       return money.format unless view == "gains" && money.amount.positive?
 
-      "+#{money.format}"
+      money.format(prefix: "+")
     end
 end

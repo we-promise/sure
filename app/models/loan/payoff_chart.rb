@@ -82,8 +82,7 @@ class Loan
 
       {
         today: as_of.iso8601,
-        # The tooltip formats dates and money in this locale. The layout
-        # hard-codes `lang="en"`, so the document cannot tell the chart.
+        # The chart formats its dates and money in this locale.
         locale: I18n.locale.to_s,
         currency: currency,
         # The split is shown to the currency's own precision, as the Schedule

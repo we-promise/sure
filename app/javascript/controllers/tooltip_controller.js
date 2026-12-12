@@ -6,6 +6,7 @@ import {
   shift,
 } from "@floating-ui/dom";
 import { Controller } from "@hotwired/stimulus";
+import { logicalPlacement } from "utils/text_direction";
 
 export default class extends Controller {
   static targets = ["tooltip"];
@@ -67,7 +68,7 @@ export default class extends Controller {
   update() {
     // Update position even if not visible, to ensure correct positioning when shown
     computePosition(this.element, this.tooltipTarget, {
-      placement: this.placementValue,
+      placement: logicalPlacement(this.placementValue),
       middleware: [
         offset({
           mainAxis: this.offsetValue,

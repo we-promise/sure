@@ -56,6 +56,11 @@ class McpController < ApplicationController
 
   private
 
+    # Programs read MCP responses, whatever the Accept header asked for.
+    def display_response?
+      false
+    end
+
     def parse_request_body
       JSON.parse(request.raw_post)
     rescue JSON::ParserError

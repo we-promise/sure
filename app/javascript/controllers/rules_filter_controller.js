@@ -187,7 +187,9 @@ export default class extends Controller {
       rule.contains(target),
     );
     toggle?.setAttribute("aria-expanded", String(open));
+    // Closed, the chevron points toward the end of the line.
     toggle?.classList.toggle("-rotate-90", !open);
+    toggle?.classList.toggle("rtl:rotate-90", !open);
     rule.querySelectorAll("[data-rule-details]").forEach((details) => {
       details.classList.toggle("hidden", !open);
     });

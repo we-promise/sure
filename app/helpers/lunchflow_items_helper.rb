@@ -7,7 +7,7 @@ module LunchflowItemsHelper
   def lunchflow_account_options(accounts)
     accounts.map do |account|
       metadata = "#{account[:institution_name]} • #{account[:currency]} • #{account[:status]}"
-      metadata = "•#{account[:iban].last(4)} • #{metadata}" if account[:iban].present?
+      metadata = "#{Money.bidi_isolate("•#{account[:iban].last(4)}")} • #{metadata}" if account[:iban].present?
 
       ProviderItem::AccountSelectionComponent::Option.new(id: account[:id], name: account[:name], metadata: metadata)
     end

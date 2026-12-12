@@ -414,7 +414,7 @@ module LanguagesHelper
         .sort_by { |row| [ row[:offset], row[:identifier] ] }
     end
 
-    rows.map { |row| [ row[:label], row[:identifier] ] }
+    rows.map { |row| [ "#{TextDirection.ltr_mark}#{row[:label]}", row[:identifier] ] }
   end
 
   # Labels use each zone's standard (base) offset, which daylight saving time

@@ -220,10 +220,9 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
   end
 
   # The tooltip formats its date and its money in the request's locale, which
-  # the payload carries because the layout hard-codes `lang="en"`. Asserted
-  # against what the browser's own Intl produces for German, so the expected
-  # strings are not guessed; and against the English forms, so a formatter
-  # that ignored the locale would fail here.
+  # the payload carries. Asserted against what the browser's own Intl produces
+  # for German, so the expected strings are not guessed; and against the
+  # English forms, so a formatter that ignored the locale would fail here.
   test "the tooltip is formatted in the user's locale" do
     @user.update!(locale: "de")
 

@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
 import evaluateAmountExpression, { fixedAmountText, precisionFromStep } from "utils/evaluate_amount_expression";
+import { isolate, ltrIsolate } from "utils/text_direction";
 
 // Single-form controller for the goal create / edit modal.
 //
@@ -221,13 +222,15 @@ export default class extends Controller {
 
   #money(value) {
     try {
-      return new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: this.currencyValue || "USD",
-        maximumFractionDigits: 0,
-      }).format(value);
+      return isolate(
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: this.currencyValue || "USD",
+          maximumFractionDigits: 0,
+        }).format(value),
+      );
     } catch {
-      return `${this.currencyValue || "$"}${Math.round(value).toLocaleString()}`;
+      return ltrIsolate(`${this.currencyValue || "$"}${Math.round(value).toLocaleString()}`);
     }
   }
 

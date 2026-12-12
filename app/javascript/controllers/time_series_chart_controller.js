@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import * as d3 from "d3";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import SettledResize from "utils/settled_resize";
+import { CHART_DIRECTION } from "utils/text_direction";
 
 const parseLocalDate = d3.timeParse("%Y-%m-%d");
 
@@ -959,7 +960,7 @@ export default class extends Controller {
           this._extractNumericValue(datum.trend.value) === 0
             ? `<span class="w-20"></span>`
             : `
-          <span class="tabular-nums" style="color: ${datum.trend.color};">
+          <span class="tabular-nums" dir="ltr" style="color: ${datum.trend.color};">
             ${this._extractFormattedValue(datum.trend.value)}${
               datum.trend.percent === null
                 ? ""
@@ -1018,6 +1019,8 @@ export default class extends Controller {
     differenceRow
       .append("span")
       .attr("class", "tabular-nums")
+      // The sign leads the amount in right-to-left pages too.
+      .attr("dir", "ltr")
       .style("color", difference.color)
       .text(
         `${sign}${this._extractFormattedValue(difference.value)}${percent}`,
@@ -1062,6 +1065,7 @@ export default class extends Controller {
   _createMainSvg() {
     return this._d3Container
       .append("svg")
+      .attr("direction", CHART_DIRECTION)
       .attr("width", this._d3InitialContainerWidth)
       .attr("height", this._d3InitialContainerHeight)
       .attr("viewBox", [

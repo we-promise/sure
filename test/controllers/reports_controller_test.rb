@@ -1585,6 +1585,18 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/130000/, @response.body)
   end
 
+  test "the export carries no direction isolates when requested without .csv" do
+    category = @family.categories.create!(name: "Direction Export Rent", color: "#111111")
+    create_transaction(account: accounts(:depository), name: "Rent", amount: 100, category: category)
+
+    get export_transactions_reports_path(period_type: :monthly, locale: "he"), headers: { "Accept" => "*/*" }
+
+    assert_response :ok
+    assert_equal "text/csv", @response.media_type
+    assert_includes @response.body, %("Direction Export Rent","$100.00","$100.00")
+    assert_no_match(/[\u2066\u2069]/, @response.body)
+  end
+
   # The summary uses the latest stored rate however old; the breakdown used
   # Money#exchange_to, which looks back five days and then converts at 1.
   test "the activity breakdown converts at a stored rate older than five days" do

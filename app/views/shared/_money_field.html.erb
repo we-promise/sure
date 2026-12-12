@@ -75,7 +75,9 @@
     <% end %>
 
     <div class="flex flex-wrap items-center gap-1">
-      <div class="flex items-center flex-1 gap-1 min-w-0">
+      <%# Symbol then amount, left to right in every locale, so the amount stays
+          left-aligned beside its symbol. %>
+      <div class="flex items-center flex-1 gap-1 min-w-0" dir="ltr">
         <span class="text-subdued text-sm" data-money-field-target="symbol">
           <%= currency.symbol %>
         </span>
@@ -110,6 +112,7 @@
           takes its own line instead, so a long expression keeps the full
           width of the row. %>
       <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:basis-full @max-sm:empty:hidden"
+            dir="ltr"
             data-money-field-target="preview"></span>
 
       <%# Rendered (disabled) for a disabled field too, so a form that enables

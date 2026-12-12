@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
 import replaceUrl from "utils/replace_url";
+import { isRtl } from "utils/text_direction";
 
 // Connects to data-controller="tabs--components"
 export default class extends Controller {
@@ -55,12 +56,17 @@ export default class extends Controller {
     const currentIndex = navBtns.indexOf(e.target);
     if (currentIndex === -1) return;
 
+    // The tabs run in the reading direction, and the arrows follow them.
+    const [previousKey, nextKey] = isRtl()
+      ? ["ArrowRight", "ArrowLeft"]
+      : ["ArrowLeft", "ArrowRight"];
+
     let nextIndex = null;
     switch (e.key) {
-      case "ArrowRight":
+      case nextKey:
         nextIndex = (currentIndex + 1) % navBtns.length;
         break;
-      case "ArrowLeft":
+      case previousKey:
         nextIndex = (currentIndex - 1 + navBtns.length) % navBtns.length;
         break;
       case "Home":

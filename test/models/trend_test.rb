@@ -55,4 +55,20 @@ class TrendTest < ActiveSupport::TestCase
     assert_equal(-Float::INFINITY, Trend.new(current: -100, previous: 0).percent)
     assert_equal Float::INFINITY, Trend.new(current: 100, previous: 0).percent
   end
+
+  test "the formatted percentage is isolated only for display in right-to-left" do
+    trend = Trend.new(current: 150, previous: 100)
+
+    I18n.with_locale(:he) do
+      assert_equal "+50.0%", trend.percent_formatted(prefix: "+")
+
+      Money.with_bidi_isolation do
+        assert_equal "\u2066+50.0%\u2069", trend.percent_formatted(prefix: "+")
+      end
+    end
+
+    Money.with_bidi_isolation do
+      assert_equal "50.0%", trend.percent_formatted
+    end
+  end
 end

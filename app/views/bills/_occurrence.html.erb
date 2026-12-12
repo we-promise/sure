@@ -67,7 +67,7 @@
         <% elsif occurrence.partially_paid? %>
           <%= format_money(occurrence.remaining_amount_money) %>
         <% else %>
-          <%= "~" if occurrence_amount_estimated?(occurrence) %><%= format_money(expected) %>
+          <%= format_money(expected, prefix: ("~" if occurrence_amount_estimated?(occurrence))) %>
         <% end %>
       </p>
       <% if occurrence.paid? %>

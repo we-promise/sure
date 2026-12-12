@@ -3,6 +3,7 @@ import {
   parseGroupedWholeNumber,
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
+import { isolate, ltrIsolate } from "utils/text_direction";
 
 // Tells the user what each funding account still has room for, as they type.
 //
@@ -132,13 +133,15 @@ export default class extends Controller {
 
   #money(value, currency = this.currencyValue || "USD") {
     try {
-      return new Intl.NumberFormat(this.localeValue || undefined, {
-        style: "currency",
-        currency,
-        maximumFractionDigits: 0,
-      }).format(value);
+      return isolate(
+        new Intl.NumberFormat(this.localeValue || undefined, {
+          style: "currency",
+          currency,
+          maximumFractionDigits: 0,
+        }).format(value),
+      );
     } catch {
-      return `${currency}${Math.round(value).toLocaleString()}`;
+      return ltrIsolate(`${currency}${Math.round(value).toLocaleString()}`);
     }
   }
 }

@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html>
+<%# Physical alignment from the direction: some email clients lack `start`/`end`. %>
+<% align_start, align_end = TextDirection.rtl? ? %w[right left] : %w[left right] %>
+<html lang="<%= I18n.locale %>" dir="<%= TextDirection.of %>">
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -48,7 +50,7 @@
       }
       .email-table {
         border-collapse: collapse;
-        text-align: left;
+        text-align: <%= align_start %>;
         width: 100%;
       }
       .email-table th {
@@ -60,7 +62,7 @@
         padding: 8px;
       }
       .email-table .text-right {
-        text-align: right;
+        text-align: <%= align_end %>;
       }
     </style>
   </head>

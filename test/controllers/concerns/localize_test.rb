@@ -1,6 +1,8 @@
 require "test_helper"
 
 class LocalizeTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
   test "uses Accept-Language top locale on login when supported" do
     get new_session_url, headers: { "Accept-Language" => "fr-CA,fr;q=0.9" }
     assert_response :success
@@ -54,6 +56,40 @@ class LocalizeTest < ActionDispatch::IntegrationTest
     get preferences_onboarding_url(locale: "invalid_locale")
     assert_response :success
     assert_select "h1", text: /Configure your preferences/i
+  end
+
+  test "marks the document right-to-left for a right-to-left locale" do
+    get new_session_url(locale: "he")
+
+    assert_response :success
+    assert_select "html[lang='he'][dir='rtl']"
+    assert_select "meta[name='text-direction'][content='rtl']"
+  end
+
+  test "marks the document left-to-right for a left-to-right locale" do
+    get new_session_url(locale: "en")
+
+    assert_response :success
+    assert_select "html[lang='en'][dir='ltr']"
+    assert_select "meta[name='text-direction'][content='ltr']"
+  end
+
+  test "isolates amounts in right-to-left pages but not in API responses" do
+    user = users(:family_admin)
+    entry = create_transaction(account: accounts(:depository), amount: 1234.56)
+    user.api_keys.active.destroy_all
+    api_key = ApiKey.create!(user: user, name: "Read key", scopes: [ "read" ], source: "web", display_key: "test_#{SecureRandom.hex(8)}")
+    sign_in user
+
+    get transactions_url(locale: "he")
+    assert_includes response.body, "\u2066-$1,234.56\u2069"
+
+    get transactions_url(locale: "en")
+    assert_includes response.body, "-$1,234.56"
+    assert_no_match(/[\u2066\u2069]/, response.body)
+
+    get api_v1_transaction_url(entry.entryable, locale: "he"), headers: api_headers(api_key)
+    assert_equal "$1,234.56", response.parsed_body["amount"]
   end
 
   test "falls back to default timezone and logs a warning when family timezone is unrecognized" do

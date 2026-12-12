@@ -72,6 +72,11 @@ class Api::V1::BaseController < ApplicationController
       request.format = :json
     end
 
+    # Programs read API responses, whatever the Accept header asked for.
+    def display_response?
+      false
+    end
+
     # Authenticate using either OAuth or API key
     def authenticate_request!
       return if authenticate_oauth

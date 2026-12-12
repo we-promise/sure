@@ -120,7 +120,7 @@ module ReportsHelper
       {
         row: row,
         width: (row.change.abs / max_change * 100).round(1),
-        amount_label: "#{row.change.negative? ? "−" : "+"}#{spending_money(row.change.abs, precision: 0)}",
+        amount_label: spending_money(row.change.abs, precision: 0, prefix: row.change.negative? ? "−" : "+"),
         href: spending_category_href(row.category, start_date:, end_date:)
       }
     end
@@ -162,8 +162,8 @@ module ReportsHelper
       lines
     end
 
-    def spending_money(amount, precision: 2)
-      Money.new(amount, Current.family.currency).format(precision: precision)
+    def spending_money(amount, precision: 2, prefix: nil)
+      Money.new(amount, Current.family.currency).format(precision: precision, prefix: prefix)
     end
 
     def spending_category_href(category, start_date:, end_date:)
