@@ -16,7 +16,7 @@ class RetirementPlans::PlannerComponentTest < ViewComponent::TestCase
   def render_planner(solution:, fi_100:)
     milestones = [ Milestone.new(key: "fi_50", year: 2028, age: 43, reached_already: false), fi_100 ]
     render_inline(RetirementPlans::PlannerComponent.new(plan: @plan, simulation: @simulation, solution: solution,
-                                                        currency: "USD", milestones: milestones))
+                                                        currency: "USD", as_of: Date.new(2026, 11, 23), milestones: milestones))
   end
 
   def solved(year)

@@ -5,6 +5,7 @@ class RetirementPlansController < ApplicationController
   # One reference date for every figure on the page.
   def show
     @as_of = Date.current
+    @streams = @retirement_plan.persisted? ? @retirement_plan.streams.order(:kind, :start_year, :name) : RetirementPlan::Stream.none
 
     if @retirement_plan.mode == "fire"
       @solution = @retirement_plan.solve(as_of: @as_of)
@@ -21,6 +22,7 @@ class RetirementPlansController < ApplicationController
       streams: @retirement_plan.unconverted_stream_count(as_of: @as_of),
       accounts: @retirement_plan.unconverted_account_count(as_of: @as_of)
     }.select { |_, count| count.positive? }
+    @spending = planner_spending
   end
 
   def edit
@@ -45,6 +47,20 @@ class RetirementPlansController < ApplicationController
   end
 
   private
+    # Whether the retirement the page shows has spending to fund. Spending
+    # left out for want of a rate that would count from the retirement year
+    # on is not missing: the page says it waits on the rate instead of asking
+    # for spending the user already has.
+    def planner_spending
+      return :present if @retirement_plan.birth_year.nil?
+      return :present if @retirement_plan.mode != "fire" && @retirement_plan.retirement_date.nil?
+
+      retirement_year = @retirement_plan.mode == "fire" ? @as_of.year : @retirement_plan.planned_retirement_year(as_of: @as_of)
+      return :present if @retirement_plan.retirement_spending?(as_of: @as_of, retirement_year: retirement_year)
+
+      @retirement_plan.unconverted_retirement_spending?(as_of: @as_of, retirement_year: retirement_year) ? :unconverted : :missing
+    end
+
     # Always the signed-in user's own plan: there is no id to tamper with, and
     # `user_id` is not a permitted parameter.
     def set_retirement_plan

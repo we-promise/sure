@@ -2,10 +2,17 @@
   <% if missing_input %>
     <div data-planner-needs="<%= missing_input %>">
       <p class="text-sm text-secondary"><%= t("retirement_plans.planner.needs.#{missing_input}") %></p>
-      <div class="mt-3">
-        <%= render DS::Link.new(text: t("retirement_plans.planner.settings"), variant: "secondary", size: "sm",
-                                icon: "settings-2", href: helpers.edit_retirement_plan_path, frame: :modal) %>
-      </div>
+      <% if missing_input == :retirement_spending %>
+        <div class="mt-3">
+          <%= render DS::Link.new(text: t("retirement_plans.planner.add_spending"), variant: "secondary", size: "sm",
+                                  icon: "plus", href: helpers.new_retirement_plan_stream_path, frame: :modal) %>
+        </div>
+      <% elsif missing_input != :spending_unconverted %>
+        <div class="mt-3">
+          <%= render DS::Link.new(text: t("retirement_plans.planner.settings"), variant: "secondary", size: "sm",
+                                  icon: "settings-2", href: helpers.edit_retirement_plan_path, frame: :modal) %>
+        </div>
+      <% end %>
     </div>
   <% else %>
     <% if fire? && solution.retirement_year %>
