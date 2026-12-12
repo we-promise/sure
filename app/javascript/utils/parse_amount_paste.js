@@ -1,5 +1,10 @@
-import { parseGroupedWholeNumber } from "utils/evaluate_amount_expression"
-import parseLocaleFloat from "utils/parse_locale_float"
+import {
+  exceedsAmountLimit,
+  isGroupedWholeNumberText,
+  normalizeOperators,
+  parseGroupedWholeNumber,
+  readTypedAmount,
+} from "utils/evaluate_amount_expression"
 
 // The currency symbols carried by config/currencies.yml, restricted to the
 // ones that contain no letters. A letter-bearing marker ("kr", "R$", "USD")
@@ -30,23 +35,76 @@ const stripCurrency = (value) =>
     .replace(new RegExp(`\\s*${CURRENCY_SYMBOL}$`), "")
     .trim()
 
+const SPACE = /[\u0020\u00a0\u202f]/
+
+// Reads a number whose shape already says which separator groups and which
+// is the decimal point, with the same grouping rule as typing
+// (isGroupedWholeNumberText): one separator repeated is grouping in any
+// currency ("1.500.000", "1,00,000"); with both, the last is the decimal
+// point and comes once ("1.234,56", "12,34,567.89"); spaces only group
+// ("1 234,56", "1 234 567"). Returns the number as plain dot text, null when
+// such a shape does not group properly ("1.50.000", "1,5.25", "1 2 3"), and
+// undefined for a shape this does not settle: no separator, or one separator
+// once ("12,50", "1,234").
+function readGroupedText(number) {
+  const separators = number.match(/[.,]/g) ?? []
+  const kinds = new Set(separators)
+  const spaced = SPACE.test(number)
+  if (!spaced && separators.length <= 1) return undefined
+
+  if (kinds.size === 1 && separators.length > 1) {
+    const whole = parseGroupedWholeNumber(number)
+    return whole === null ? null : String(whole)
+  }
+
+  // The decimal point is the last separator, if any; what precedes it is the
+  // whole part, grouped by the other separator or by spaces.
+  const decimalAt = Math.max(number.lastIndexOf("."), number.lastIndexOf(","))
+  const whole = decimalAt === -1 ? number : number.slice(0, decimalAt)
+  const fraction = decimalAt === -1 ? "" : number.slice(decimalAt + 1)
+  if (decimalAt !== -1) {
+    if (!/^\d+$/.test(fraction) || whole.includes(number[decimalAt])) return null
+  }
+  if (!isGroupedWholeNumberText(whole)) return null
+
+  return `${whole.replace(/[^\d]/g, "")}${fraction ? `.${fraction}` : ""}`
+}
+
 // Parses text pasted into a money field, or returns null when the text is not
-// an amount at all.
+// an amount at all. readAmountPaste returns the value with its exact dot text,
+// so the field rounds the pasted digits themselves (a literal longer than a
+// JS number keeps, "0.00499999999999999999999999999999999", still rounds to
+// 0.00); the default export returns the value alone.
 //
-// parseLocaleFloat coerces anything it cannot read to 0, which is unsafe for a
-// paste: "$1,234.56", "USD 500" and "abc" would all silently overwrite the
-// field with 0. So the text is matched against a strict grammar first — an
-// optional sign, an optional currency symbol on either side, and a number —
-// and anything else returns null so the browser handles the paste.
+// Pasting gives what typing gives: text typing reads, with no operator in it,
+// is read exactly as typed, with the field's typed options (`read`). That
+// covers groups and signs ("(25)", "-(-25)" is 25, "(0,125)"), and a
+// whole-number field's grouping ("(1,200)" or "(1500.00)" in JPY). An
+// expression ("12+4") is left to the browser, so the field reads it as typed.
 //
-// The sign is read before the currency is stripped, because it can sit on
-// either side of the symbol ("-$500", "$-500"), and because a negative that is
-// only recognised after stripping would post a debit as a credit. Amounts
-// wrapped in parentheses are negative, the convention used by most statement
-// exports, and the symbol may sit outside them ("$(1,200.00)").
+// Only text typing cannot read is a statement amount: an optional sign, an
+// optional currency symbol on either side, and a number with thousands
+// grouping. parseLocaleFloat coerces anything it cannot read to 0, which is
+// unsafe for a paste ("USD 500" and "abc" would overwrite the field with 0),
+// so the text is matched against that grammar first and anything else
+// returns null for the browser to handle. There parentheses are the
+// accounting negative of statement exports ("$(25)", "(1,200.00)"). The sign
+// is read before the currency is stripped, because it can sit on either side
+// of the symbol ("-$500", "$-500").
 export default function parseAmountPaste(text, options = {}) {
+  return readAmountPaste(text, options)?.value ?? null
+}
+
+export function readAmountPaste(text, options = {}) {
   const trimmed = typeof text === "string" ? text.trim() : ""
   if (trimmed === "") return null
+
+  const { separator, precision } = options
+  if (hasBinaryOperator(trimmed)) return null
+  if (!readsAsGrouping(trimmed, options)) {
+    const typed = readTypedAmount(trimmed, options.read ?? { precision })
+    if (typed) return { ...typed, decimal: trimmed.includes(",") ? "," : "." }
+  }
 
   let rest = trimmed
   let negative = false
@@ -72,18 +130,80 @@ export default function parseAmountPaste(text, options = {}) {
   // A whole-number field (precision 0) reads a dot or comma as grouping, the
   // same rule as typing there: "150.000.000" is 150000000, and any other shape
   // is left to the browser instead of being rounded.
-  const { separator, precision } = options
+  let plain
   if (precision === 0 && /[.,]/.test(match[2])) {
     const whole = parseGroupedWholeNumber(match[2])
     if (whole === null) return null
-    return negative ? -whole : whole
+    plain = String(whole)
+  } else {
+    const grouped = readGroupedText(match[2])
+    if (grouped === null) return null
+    plain = grouped ?? statementDecimalText(match[2], separator)
+    if (plain === null) return null
   }
 
-  const parsed = parseLocaleFloat(
-    match[2],
-    AMBIGUOUS_SEPARATOR.test(match[2]) ? { separator } : {},
-  )
-  if (!Number.isFinite(parsed)) return null
+  // Past the largest amount the field reads, the written text would not read
+  // again; such a paste is left to the browser, which shows it as invalid.
+  const value = Number(plain)
+  if (!Number.isFinite(value) || exceedsAmountLimit(plain)) return null
+  return negative && value !== 0
+    ? { value: -value, text: `-${plain}`, decimal: statementDecimal(match[2], plain) }
+    : { value: value === 0 ? 0 : value, text: plain, decimal: statementDecimal(match[2], plain) }
+}
 
-  return negative ? -Math.abs(parsed) : parsed
+// The decimal point a statement number was written with ("," in "1.234,56"),
+// so the field can show the amount with it, as it keeps a typed comma.
+function statementDecimal(number, plain) {
+  if (!plain.includes(".")) return null
+  const fraction = plain.split(".")[1]
+  return number.endsWith(`,${fraction}`) ? "," : "."
+}
+
+// The one shape typing and the currency read differently: a single separator
+// after a leading 1-9 and before exactly three digits ("1,234", "20,000") in
+// a field with decimals. Typing takes it as the decimal point; a statement
+// written in the currency groups thousands with it, and so does a paste, as
+// "20,000" from a US statement is 20000, not 20. A leading 0 ("0,125") is
+// never grouping, and the currency's own decimal point is read as typed.
+function readsAsGrouping(text, { separator, precision } = {}) {
+  if (precision === 0) return false
+  return (text.match(/\d+[.,]\d+/g) || []).some((number) => {
+    if (!/^[1-9]\d{0,2}[.,]\d{3}$/.test(number)) return false
+    const char = number.match(/[.,]/)[0]
+    return separator ? char !== separator : char === ","
+  })
+}
+
+// A binary operator: one that follows an operand, as the evaluator reads
+// one: a digit, a trailing decimal separator ("12.+4") or a closing
+// parenthesis. A sign ("-25", "-(-25)") is not one.
+function hasBinaryOperator(text) {
+  return /[\d.,)]\s*[+\-*/]/.test(normalizeOperators(text))
+}
+
+// A statement number as plain dot text, read like parseLocaleFloat, or null
+// when it is not one number. A single separator before three digits is
+// settled by the currency's separator, except after a leading 0: nobody
+// groups 125 as "0,125", so that is always the decimal point.
+function statementDecimalText(number, separator) {
+  const cleaned = number.replace(/[\u0020\u00a0\u202f]/g, "")
+  const single = AMBIGUOUS_SEPARATOR.test(cleaned) ? cleaned.match(/[.,]/)[0] : null
+  const decimal = single && /^0[.,]/.test(cleaned) ? single : single ? separator : undefined
+
+  let plain
+  if (decimal === ",") {
+    plain = cleaned.replace(/\./g, "").replace(",", ".")
+  } else if (decimal === ".") {
+    plain = cleaned.replace(/,/g, "")
+  } else {
+    const lastComma = cleaned.lastIndexOf(",")
+    const lastDot = cleaned.lastIndexOf(".")
+    const commaIsDecimal =
+      lastComma > lastDot && !(lastDot === -1 && cleaned.length - lastComma - 1 === 3)
+    plain = commaIsDecimal
+      ? cleaned.replace(/\./g, "").replace(",", ".")
+      : cleaned.replace(/,/g, "")
+  }
+  plain = plain.replace(/\.$/, "")
+  return /^\d+(\.\d+)?$/.test(plain) ? plain : null
 }

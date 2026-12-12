@@ -6,6 +6,8 @@ require "application_system_test_case"
 # after a currency switch instead of taking the new currency's reading.
 class MoneyFieldWholeNumberTest < ApplicationSystemTestCase
   AMOUNT = "entry[amount]".freeze
+  HINT = "[data-money-field-target='hint']".freeze
+  PREVIEW = "[data-money-field-target='preview']".freeze
 
   setup do
     sign_in @user = users(:family_admin)
@@ -102,6 +104,53 @@ class MoneyFieldWholeNumberTest < ApplicationSystemTestCase
     choose_currency "USD"
     assert_selector "[data-money-field-target='symbol']", text: "$"
     assert_equal "", validation_message
+  end
+
+  test "text left unread after a switch says so, through every further switch, until it is edited" do
+    type_amount "150.000*12"
+    choose_currency "USD"
+    assert_selector "[data-money-field-target='symbol']", text: "$"
+    assert_selector HINT, exact_text: "Re-enter the amount for this currency"
+    assert_selector PREVIEW, text: "", exact_text: true, visible: :all
+
+    choose_currency "EUR"
+    assert_selector "[data-money-field-target='symbol']", text: "€"
+    assert_selector HINT, exact_text: "Re-enter the amount for this currency"
+
+    amount_field.click
+    amount_field.send_keys(:end, :backspace, "3")
+    assert_selector HINT, text: "", exact_text: true, visible: :all
+    assert_selector PREVIEW, text: /\A= /
+  end
+
+  test "a switch renders the hint again for the new reading" do
+    type_amount "25.50"
+    assert_selector HINT, exact_text: "Not a valid amount"
+
+    choose_currency "USD"
+    assert_selector "[data-money-field-target='symbol']", text: "$"
+    assert_selector HINT, text: "", exact_text: true, visible: :all
+
+    choose_currency "PYG"
+    assert_selector "[data-money-field-target='symbol']", text: "₲"
+    assert_selector HINT, text: "", exact_text: true, visible: :all
+  end
+
+  test "a switch whose currency cannot be fetched renders the field again for its reading" do
+    type_amount "150.000*12"
+    assert_selector HINT, exact_text: "Not a valid amount"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.fetch = (url, ...rest) =>
+        String(url).includes("/currencies/") ? Promise.reject(new TypeError("offline")) : fetch(url, ...rest)
+    JS
+
+    find("select[name='entry[currency]']").find("option[value='USD']").select_option
+    # The text keeps PYG's reading, and so do its hint and its validity.
+    assert_selector "[data-money-field-separator-currency-value='PYG']"
+    assert_selector HINT, exact_text: "Not a valid amount"
+    assert_selector "[name='#{AMOUNT}']:invalid"
+    assert_equal "150.000*12", amount_field.value
   end
 
   private

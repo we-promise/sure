@@ -1,15 +1,17 @@
 import { Controller } from "@hotwired/stimulus";
 import { CurrenciesService } from "services/currencies_service";
-import parseAmountPaste from "utils/parse_amount_paste";
+import { readAmountPaste } from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
+  decimalOutputText,
+  fitsTypedNumber,
   formatAmountForDisplay,
-  fixedAmountText,
-  formatUnroundedAmount,
+  submittedAmountText,
   hasWholeNumberGrouping,
   isAmountExpression,
   normalizeOperators,
   precisionFromStep,
+  unroundedDecimalText,
 } from "utils/evaluate_amount_expression";
 
 // Whether the operator row was left open, per device. Shared by every money
@@ -46,13 +48,19 @@ let operatorsIdCount = 0;
 // Connects to data-controller="money-field"
 // when currency select change, update the input value with the correct placeholder and step
 export default class extends Controller {
-  static targets = ["amount", "currency", "symbol", "preview", "toggle", "operators"];
+  static targets = ["amount", "currency", "symbol", "preview", "hint", "toggle", "operators"];
   static values = {
     precision: Number,
     step: String,
     min: Number,
     max: Number,
     invalidMessage: String,
+    rejectedCharacterHint: String,
+    secondSeparatorHint: String,
+    invalidExpressionHint: String,
+    closeGroupHint: String,
+    finishExpressionHint: String,
+    reenterAmountHint: String,
     minMessage: String,
     maxMessage: String,
     separator: String,
@@ -105,8 +113,15 @@ export default class extends Controller {
     // Enter in the field, which unlike a submit-button click doesn't blur
     // it first.
     this.updateValidity = this.updateValidity.bind(this);
+    this.normalizeDroppedGlyphs = this.normalizeDroppedGlyphs.bind(this);
+    this.amountTarget.addEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.addEventListener("input", this.updateValidity);
     this.updateValidity();
+
+    // Enter asks for the result, like "=" and leaving the field: the text is
+    // then read as finished (see #renderPreview).
+    this.settleOnEnter = this.settleOnEnter.bind(this);
+    this.amountTarget.addEventListener("keydown", this.settleOnEnter);
 
     this.updatePreview();
     this.focused = this.element.contains(document.activeElement);
@@ -116,8 +131,11 @@ export default class extends Controller {
   disconnect() {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
+    this.amountTarget.removeEventListener("input", this.normalizeDroppedGlyphs);
     this.amountTarget.removeEventListener("input", this.updateValidity);
+    this.amountTarget.removeEventListener("keydown", this.settleOnEnter);
     this.#cancelPendingCollapse();
+    clearTimeout(this.hintTimer);
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -132,7 +150,10 @@ export default class extends Controller {
     // An input event is an edit, even one that leaves the same text (select
     // all and paste it again): the text is then the user's for the selected
     // currency.
-    if (event?.type === "input") this.unreadText = undefined;
+    if (event?.type === "input") {
+      this.unreadText = undefined;
+      this.settled = false;
+    }
 
     const raw = this.amountTarget.value.trim();
     if (raw === "") {
@@ -154,6 +175,8 @@ export default class extends Controller {
       min: this.hasMinValue ? this.minValue : undefined,
       max: this.hasMaxValue ? this.maxValue : undefined,
       precision: this.#fieldPrecision(),
+      raw,
+      read: this.#readOptions(),
     });
     const messages = { min: this.minMessageValue, max: this.maxMessageValue };
     this.amountTarget.setCustomValidity(
@@ -179,15 +202,34 @@ export default class extends Controller {
     // expression; anything else typed or dropped in is not entered at all.
     // The operator glyphs (×, ÷, −) and the letter x are entered as the
     // operator they mean, never dropped: dropping the × or x from "12×4" or
-    // "12x4" would leave the amount 124.
+    // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)").
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
+    // A dropped amount is read as the same text pasted would be ("$1,234.56"
+    // is 1234.56): the browser puts it where it was dropped, and its reading
+    // replaces it there once it is in (normalizeDroppedGlyphs).
+    this.droppedAmount = undefined;
+    if (event.inputType === "insertFromDrop") {
+      const reading = this.#pasteReading(raw);
+      if (reading) {
+        this.droppedAmount = {
+          raw,
+          before: event.target.value,
+          atCaret: this.#pastedNumber(reading, raw, false),
+          whole: this.#pastedNumber(reading, raw, true),
+        };
+        return;
+      }
+    }
     const inserted = normalizeOperators(raw);
-    if (typedOrDropped && /[^\d.,+\-*/\s]/.test(inserted)) {
+    if (typedOrDropped && /[^\d.,+\-*/\s()]/.test(inserted)) {
       event.preventDefault();
+      this.#showHint(this.rejectedCharacterHintValue);
       return;
     }
-    if (typedOrDropped && inserted !== raw) {
+    // A drop is left to the browser, which puts the text where it was
+    // dropped; its glyphs are mapped once it is in (normalizeDroppedGlyphs).
+    if (event.inputType === "insertText" && inserted !== raw) {
       event.preventDefault();
       const input = event.target;
       const start = input.selectionStart ?? input.value.length;
@@ -201,9 +243,9 @@ export default class extends Controller {
 
     const { selectionStart, selectionEnd, value } = event.target;
     let tokenStart = selectionStart;
-    while (tokenStart > 0 && !/[+\-*/]/.test(value[tokenStart - 1])) tokenStart--;
+    while (tokenStart > 0 && !/[+\-*/()]/.test(value[tokenStart - 1])) tokenStart--;
     let tokenEnd = selectionEnd;
-    while (tokenEnd < value.length && !/[+\-*/]/.test(value[tokenEnd])) tokenEnd++;
+    while (tokenEnd < value.length && !/[+\-*/()]/.test(value[tokenEnd])) tokenEnd++;
 
     const existingOffset = value.slice(tokenStart, tokenEnd).search(/[.,]/);
     if (existingOffset === -1) return;
@@ -211,6 +253,25 @@ export default class extends Controller {
     if (selectionStart <= existingIndex && existingIndex < selectionEnd) return;
 
     event.preventDefault();
+    this.#showHint(this.secondSeparatorHintValue);
+  }
+
+  // Dropped text went in where it was dropped (see guardSeparator). An
+  // amount is replaced there by its reading as a paste, as pasteAmount
+  // inserts it at the cursor; other text has its operator glyphs (×, ÷, −,
+  // x) mapped to the operators they mean. Each glyph is one character, so
+  // the cursor stays where it was.
+  normalizeDroppedGlyphs(event) {
+    if (event.inputType !== "insertFromDrop") return;
+    const input = this.amountTarget;
+    const dropped = this.droppedAmount;
+    this.droppedAmount = undefined;
+    if (dropped && this.#replaceDroppedAmount(dropped)) return;
+    const normalized = normalizeOperators(input.value);
+    if (normalized === input.value) return;
+    const { selectionStart, selectionEnd } = input;
+    input.value = normalized;
+    input.setSelectionRange(selectionStart, selectionEnd);
   }
 
   handleCurrencyChange(e) {
@@ -264,15 +325,13 @@ export default class extends Controller {
             ? this.amountTarget.value
             : undefined;
         if (parsedAmount !== null) {
-          const precision =
-            this.hasPrecisionValue && Number.isInteger(this.precisionValue)
-              ? this.precisionValue
-              : currencyData.default_precision;
-          this.amountTarget.value = formatAmountForDisplay(
-            parsedAmount,
-            precision,
-            rawValue,
-          );
+          // The field's own rule, with the new step set above: an unrounded
+          // (step="any") field stays unrounded through a switch.
+          const precision = this.#fieldPrecision();
+          this.amountTarget.value = formatAmountForDisplay(parsedAmount, precision, rawValue, {
+            precision: typedPrecision,
+            delimiter: this.delimiterValue,
+          });
         }
       }
 
@@ -283,11 +342,15 @@ export default class extends Controller {
       // The new currency's step can change the rounding the bounds are
       // checked against, and assigning .value above fires no "input".
       this.updateValidity();
-      this.updatePreview();
+      this.#rerenderAfterSwitch();
       this.#renderCalculator();
     }).catch(() => {
       // Catch prevents Unhandled Promise Rejection for network failures.
-      // Silently ignored as they are unactionable by the user.
+      // The text keeps the previous currency's reading; render it again so
+      // the preview and hint still match what the field will submit.
+      if (requestId !== this.requestSequence) return;
+      this.updateValidity();
+      this.#rerenderAfterSwitch();
     });
   }
 
@@ -299,22 +362,40 @@ export default class extends Controller {
   // that read both ways, so "1,234" in a euro field is 1.234, not 1234.
   pasteAmount(event) {
     const text = (event.clipboardData || window.clipboardData)?.getData("text") ?? "";
-    const precision = this.#fieldPrecision();
-    const parsed = parseAmountPaste(text, {
-      separator: this.#pasteSeparator(),
-      precision,
-    });
-    if (parsed === null) return;
+    const reading = this.#pasteReading(text);
+    if (reading === null) return;
+    const { pasted, precision, read } = reading;
 
     event.preventDefault();
-    this.amountTarget.value =
-      precision === null ? formatUnroundedAmount(parsed) : fixedAmountText(parsed, precision, text);
+    const input = this.amountTarget;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    // A field holding an expression ("12.50+4.30", "2*(3+", "(25)") takes a
+    // paste at the cursor or over the selection, wherever that is, the way
+    // typing it would, and so does a paste right after a sign, an operator
+    // or an opening bracket ("-|" + "25" is -25). Only a plain amount with
+    // nothing such before the cursor, or the whole text selected, is replaced.
+    const afterOperator = /[+\-*/×÷−–(]\s*$/.test(input.value.slice(0, start));
+    const replacesAll =
+      (start === 0 && end === input.value.length) ||
+      (!this.#holdsExpression(input.value) && !afterOperator);
+    if (!replacesAll) {
+      const number = this.#caretText(this.#pastedNumber(reading, text, false), text, input.value, start, end);
+      if (number === null) {
+        this.#showHint(this.invalidExpressionHintValue);
+        return;
+      }
+      input.setRangeText(number, start, end, "end");
+    } else {
+      input.value = this.#pastedNumber(reading, text, true);
+    }
 
-    // auto_submit_form listens for "change" on number inputs while validation
-    // and the goal form's suggestion listen for "input", and assigning .value
-    // emits neither.
+    // Validation and the goal form's suggestion listen for "input", and
+    // assigning .value emits none. The "change" an auto-submitting field saves
+    // on comes when the field is left (normalizeAmount), as after typing, so
+    // an amount still being edited after the paste is not saved half-done.
     this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
-    this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    this.pastedSinceChange = true;
   }
 
   // The amount field is a plain text input (not type="number"), so it accepts
@@ -334,10 +415,16 @@ export default class extends Controller {
 
     const precision = this.#fieldPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
-    if (result === null) return;
+    if (result === null) {
+      // Left unread: the preview shows what is missing (see #renderPreview),
+      // also when focus moved to the calculator button inside the field.
+      this.updatePreview();
+      return;
+    }
 
-    this.amountTarget.value = formatAmountForDisplay(result, precision, raw);
+    this.amountTarget.value = formatAmountForDisplay(result, precision, raw, this.#readOptions());
 
+    this.pastedSinceChange = false;
     this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
     this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -388,13 +475,41 @@ export default class extends Controller {
     if (this.amountTarget.disabled) return;
     this.amountTarget.focus();
     this.normalizeAmount();
+    this.#settle();
   }
 
-  // Shows the result of a typed expression next to the amount ("= 16.80").
-  // A single amount, an empty field or text that does not evaluate shows
-  // nothing; the invalid case is reported by updateValidity on submit.
+  // Enter submits the form (or is blocked by the validity above), so the text
+  // is left as typed and only read as finished; rewriting it here would fire
+  // a "change" an auto-submitting form submits on, a second time.
+  settleOnEnter(event) {
+    if (event.key !== "Enter" || event.isComposing) return;
+    this.#settle();
+  }
+
+  // Reads the text as finished: an unfinished one ("2*(3+4", "12+") shows
+  // what is missing instead of a preview, until it is edited.
+  #settle() {
+    this.settled = true;
+    this.#clearHint();
+    this.#renderPreview();
+  }
+
+  // After a currency switch the text may read differently (another
+  // precision), not at all, or not yet (unread). The switch fires no "input",
+  // and a pointer press on the picker must not hold the render back the way
+  // it does for leaving the field (see updatePreview).
+  #rerenderAfterSwitch() {
+    this.#clearHint();
+    this.#renderPreview();
+  }
+
+  // Shows the result of a typed expression next to the amount ("= 16.80"),
+  // and a hint under the amount when the text cannot be read: typed text
+  // should never be ignored or rejected without the user seeing why. A
+  // single amount or an empty field shows nothing.
   updatePreview() {
     if (!this.hasPreviewTarget) return;
+    this.#clearHint();
     // Leaving the field by a press evaluates the amount (see normalizeAmount),
     // which would empty the preview and, in a narrow field, remove its line.
     // Keep it until the press's click has landed; the collapse updates it.
@@ -406,17 +521,79 @@ export default class extends Controller {
   #renderPreview() {
     if (!this.hasPreviewTarget) return;
 
-    // An expression still being typed ("12+4+", "12+4,") shows the result of
-    // its finished part, so the result does not blink out at each operator.
-    const raw = this.amountTarget.value.replace(/[\s+\-*/.,]+$/, "");
+    const typed = this.amountTarget.value;
     let text = "";
-    if (isAmountExpression(raw) && !this.#isUnreadAfterCurrencySwitch()) {
-      const result = evaluateAmountExpression(raw, this.#readOptions());
-      if (result !== null) {
-        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
+    let hint = this.hint || "";
+    if (typed.trim() === "") {
+      // Nothing to read.
+    } else if (this.#isUnreadAfterCurrencySwitch()) {
+      // Typed for the previous currency and not read with the new one's rules.
+      hint ||= this.reenterAmountHintValue;
+    } else if (this.settled || document.activeElement !== this.amountTarget) {
+      // Left, "=" or Enter: the text is finished, so it is previewed only as
+      // it will be submitted, never completed. What is missing is named.
+      const result = evaluateAmountExpression(typed, this.#readOptions());
+      if (result === null) {
+        hint ||= this.#unfinishedHint(typed) || this.invalidExpressionHintValue;
+      } else if (isAmountExpression(typed)) {
+        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), typed, this.#readOptions())}`;
+      }
+    } else {
+      // An expression still being typed ("12+4+", "12+4,", "2*(3+4") shows the
+      // result of its finished part, so the result does not blink out at each
+      // operator or open parenthesis.
+      const raw = this.#closeOpenGroups(typed.replace(/[\s+\-*/.,(]+$/, ""));
+      const result = raw === "" ? undefined : evaluateAmountExpression(raw, this.#readOptions());
+      if (result === null) {
+        hint ||= this.invalidExpressionHintValue;
+      } else if (result !== undefined && isAmountExpression(raw)) {
+        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw, this.#readOptions())}`;
       }
     }
-    this.previewTarget.textContent = text;
+    // Both are live regions: written only when they change, so a screen
+    // reader does not announce the same hint again on every keystroke.
+    if (this.previewTarget.textContent !== text) this.previewTarget.textContent = text;
+    if (this.hasHintTarget && this.hintTarget.textContent !== hint) this.hintTarget.textContent = hint;
+  }
+
+  // What a finished text that does not read still needs, when only its end is
+  // missing: an operator or separator to finish, or a bracket to close. Text
+  // that stays unreadable with those added gets the general hint.
+  #unfinishedHint(typed) {
+    const trimmed = normalizeOperators(typed).trim();
+    const finished = trimmed.replace(/[\s+\-*/.,(]+$/, "");
+    const closed = this.#closeOpenGroups(finished);
+    if (finished === "" || evaluateAmountExpression(closed, this.#readOptions()) === null) return null;
+    if (finished !== trimmed) return this.finishExpressionHintValue;
+    if (closed !== finished) return this.closeGroupHintValue;
+    return null;
+  }
+
+  // Appends the closing parentheses an expression is still missing, so
+  // "2*(3+4" previews as 2*(3+4). More closing than opening ones stay as
+  // typed (and invalid).
+  #closeOpenGroups(text) {
+    const open = (text.match(/\(/g) || []).length - (text.match(/\)/g) || []).length;
+    return open > 0 ? `${text}${")".repeat(open)}` : text;
+  }
+
+  // A keystroke the field does not take (a letter, a second decimal point in
+  // one number) shows why for a moment under the amount, instead of nothing
+  // happening at all.
+  #showHint(message) {
+    if (!this.hasHintTarget || !message) return;
+    clearTimeout(this.hintTimer);
+    this.hint = message;
+    this.#renderPreview();
+    this.hintTimer = setTimeout(() => {
+      this.hint = null;
+      this.#renderPreview();
+    }, 2500);
+  }
+
+  #clearHint() {
+    clearTimeout(this.hintTimer);
+    this.hint = null;
   }
 
   // Fades the input's left edge while the start of a long expression is
@@ -451,7 +628,9 @@ export default class extends Controller {
     this.#renderCalculator();
   }
 
-  handleFocusIn() {
+  handleFocusIn(event) {
+    // Back in the amount, the text is being typed again (see #renderPreview).
+    if (event?.target === this.amountTarget) this.settled = false;
     this.#cancelPendingCollapse();
     this.focused = true;
     this.#renderCalculator();
@@ -561,8 +740,8 @@ export default class extends Controller {
     const result = evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) return;
 
-    const canonical =
-      precision === null ? formatUnroundedAmount(result) : fixedAmountText(result, precision, raw);
+    // The same text the bound check and the preview use (submittedAmountText).
+    const canonical = submittedAmountText(result, precision, raw, this.#readOptions());
     event.formData.set(this.amountTarget.name, canonical);
   }
 
@@ -660,6 +839,95 @@ export default class extends Controller {
   // being truncated to a default or display precision that would drop a
   // sub-cent price to "0.00". step="any" wins over the precision value for that
   // reason.
+  // An operator after a number or bracket ("12+", "12.50+4.30") or any
+  // bracket: text that is more than one plain amount.
+  #holdsExpression(text) {
+    const normalized = normalizeOperators(text);
+    // An operator after an operand, as the evaluator reads one: a digit, a
+    // trailing decimal separator ("12.+4") or a closing bracket.
+    return /[()]/.test(normalized) || /[\d.,)]\s*[+\-*/]/.test(normalized);
+  }
+
+  // How pasted (or dropped) text reads as an amount in this field, or null
+  // when it is not one.
+  #pasteReading(text) {
+    const precision = this.#fieldPrecision();
+    const read = this.#readOptions();
+    const pasted = readAmountPaste(text, { separator: this.#pasteSeparator(), precision, read });
+    return pasted === null ? null : { pasted, precision, read };
+  }
+
+  // The text a paste puts in: at the cursor its plain number; as the whole
+  // amount rounded on the pasted digits themselves, so the field holds
+  // exactly what it submits and checks against its bounds. Either way with
+  // the decimal point the amount was pasted with, as a typed comma is kept.
+  #pastedNumber({ pasted, precision, read }, text, whole) {
+    if (!whole) {
+      // Digits past what one typed number holds are rounded off, as the
+      // field rounds its own unrounded output (unroundedDecimalText).
+      const number = pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read);
+      return this.#withDecimal(fitsTypedNumber(number) ? number : unroundedDecimalText(number), pasted.decimal);
+    }
+    return this.#withDecimal(
+      pasted.text === null
+        ? submittedAmountText(pasted.value, precision, text.trim(), read)
+        : decimalOutputText(pasted.text, precision),
+      pasted.decimal,
+    );
+  }
+
+  // The number a paste or drop puts in at `start`..`end` of `value`, as
+  // typing it there would read: an explicit "+" stays where it is the
+  // operator ("12+4|" + "+5" is 12+4+5, not 12+45), and null when the
+  // number it joins ("1+2|" + a long one) would be longer than one typed
+  // number, which the field could not read.
+  #caretText(number, text, value, start, end) {
+    const before = value.slice(0, start);
+    const after = value.slice(end);
+    const plus = /^\s*\+/.test(text) && !/^[+-]/.test(number) && /[\d.,)]\s*$/.test(before);
+    const inserted = plus ? `+${number}` : number;
+    const joinedBefore = /^[+-]/.test(inserted) ? "" : before.match(/[\d.,]*$/)[0];
+    const joined = `${joinedBefore}${inserted}${after.match(/^[\d.,]*/)[0]}`;
+    return fitsTypedNumber(joined) ? inserted : null;
+  }
+
+  // Finds the text a drop put in by comparing the field with its text before
+  // the drop, and replaces it with its reading. False when the drop is not
+  // found as dropped (the browser changed it, or moved text within the field).
+  #replaceDroppedAmount({ raw, before, atCaret, whole: wholeText }) {
+    const input = this.amountTarget;
+    const after = input.value;
+    if (after.length !== before.length + raw.length) return false;
+    // The browser leaves the dropped text selected or the cursor after it;
+    // any other place it fits is the same text.
+    const fits = (at) =>
+      at >= 0 && after.slice(at, at + raw.length) === raw && after.slice(0, at) + after.slice(at + raw.length) === before;
+    const caret = (input.selectionEnd ?? after.length) - raw.length;
+    const start = fits(caret) ? caret : [...Array(before.length + 1).keys()].find(fits);
+    if (start === undefined) return false;
+    // Into an empty field the drop is the whole amount, as a paste there is.
+    if (before.trim() === "") {
+      input.value = wholeText;
+    } else {
+      const number = this.#caretText(atCaret, raw, before, start, start);
+      if (number === null) {
+        // Too long to read where it landed: the field is left as it was.
+        input.value = before;
+        input.setSelectionRange(start, start);
+        this.#showHint(this.invalidExpressionHintValue);
+      } else {
+        input.setRangeText(number, start, start + raw.length, "end");
+      }
+    }
+    // Listeners that ran on the drop's own "input" saw the raw text.
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+
+  #withDecimal(text, decimal) {
+    return decimal === "," ? text.replace(".", ",") : text;
+  }
+
   #fieldPrecision() {
     if (this.amountTarget.step === "any") return null;
 

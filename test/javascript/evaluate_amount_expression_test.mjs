@@ -17,6 +17,12 @@ const {
   hasWholeNumberGrouping,
   isAmountExpression,
   precisionFromStep,
+  exactAmountText,
+  unroundedAmountText,
+  decimalOutputText,
+  submittedAmountText,
+  unroundedDecimalText,
+  readTypedAmount,
 } = await import(MODULE_URL)
 
 describe("evaluateAmountExpression", () => {
@@ -237,6 +243,63 @@ describe("evaluateAmountExpression", () => {
     it("evaluates a chain starting with multiplication", () => {
       // 3*4/2+1 = 12/2+1 = 6+1 = 7
       assert.equal(evaluateAmountExpression("3*4/2+1"), 7)
+    })
+  })
+
+  describe("parentheses", () => {
+    it("evaluates a group first", () => {
+      assert.equal(evaluateAmountExpression("2*(3+4)"), 14)
+      assert.equal(evaluateAmountExpression("(10-4)/(1+2)"), 2)
+      assert.equal(evaluateAmountExpression("(1,5+2,5)*3"), 12)
+    })
+
+    it("nests groups", () => {
+      assert.equal(evaluateAmountExpression("2*((1+2)*(3+1))"), 24)
+      assert.equal(evaluateAmountExpression("((7))"), 7)
+    })
+
+    it("takes a sign in front of a group", () => {
+      assert.equal(evaluateAmountExpression("-(3+4)"), -7)
+      assert.equal(evaluateAmountExpression("2*-(3+4)"), -14)
+    })
+
+    it("keeps a group's exact decimals for the rest of the expression", () => {
+      assert.equal(evaluateAmountExpression("(1.005+0.2)*1"), 1.205)
+      assert.equal(evaluateAmountExpression("(5/2)+1", { precision: 0 }), 3.5)
+      assert.equal(evaluateAmountExpression("(100/3)*3"), 100)
+    })
+
+    it("rejects unbalanced, empty or implicit-multiplication groups", () => {
+      assert.equal(evaluateAmountExpression("2*(3+4"), null)
+      assert.equal(evaluateAmountExpression("2*3)"), null)
+      assert.equal(evaluateAmountExpression(")("), null)
+      assert.equal(evaluateAmountExpression("()"), null)
+      assert.equal(evaluateAmountExpression("2(3)"), null)
+      assert.equal(evaluateAmountExpression("(2)(3)"), null)
+      assert.equal(evaluateAmountExpression("(1/0)+1"), null)
+      assert.equal(evaluateAmountExpression("(2)0"), null)
+      assert.equal(evaluateAmountExpression("(2)1+(3)"), null)
+      assert.equal(evaluateAmountExpression("-(3)"), -3)
+    })
+
+    it("reads the numbers of a factor group as multipliers in a whole-number field", () => {
+      const options = { precision: 0, delimiter: "," }
+      assert.equal(evaluateAmountExpression("100*(0.5)", options), 50)
+      assert.equal(evaluateAmountExpression("(0.5)*100", options), 50)
+      assert.equal(evaluateAmountExpression("100*-(0.5)", options), -50)
+      assert.equal(evaluateAmountExpression("100*((0.25+0.25))", options), 50)
+      assert.equal(evaluateAmountExpression("100/(0.5)", options), 200)
+      // An added group is still an amount: "1,000" is whole-number grouping.
+      assert.equal(evaluateAmountExpression("(1,000)+1", options), 1001)
+    })
+
+    it("never reads the placeholder used for a group as typed input", () => {
+      assert.equal(evaluateAmountExpression("§0"), null)
+      assert.equal(evaluateAmountExpression("(1)+§0§"), null)
+    })
+
+    it("counts a grouped expression as an expression", () => {
+      assert.equal(isAmountExpression("2*(3+4)"), true)
     })
   })
 
@@ -645,6 +708,16 @@ describe("amountBoundViolation", () => {
     assert.equal(amountBoundViolation(-5, { min: undefined, max: Number.NaN }), null)
   })
 
+  it("rounds a typed plain number on its own digits, as it is submitted", () => {
+    const raw = "0.0049999999999999999999"
+    const amount = evaluateAmountExpression(raw)
+    // As a JS number this is 0.005, which rounds to 0.01 ...
+    assert.equal(amountBoundViolation(amount, { min: 0.01, precision: 2 }), null)
+    // ... but the field submits the typed digits rounded: 0.00.
+    assert.equal(amountBoundViolation(amount, { min: 0.01, precision: 2, raw }), "min")
+    assert.equal(amountBoundViolation(1.005, { max: 1, precision: 2, raw: "1.005" }), "max")
+  })
+
   it("checks the amount as rounded to the field's precision", () => {
     // "0.001" on a 2-decimal field is submitted as "0.00", below a 0.01 min.
     assert.equal(amountBoundViolation(0.001, { min: 0.01, precision: 2 }), "min")
@@ -665,6 +738,35 @@ describe("amountBoundViolation", () => {
 })
 
 describe("hasWholeNumberGrouping", () => {
+  // Every shape a grouped number can take in an expression: signs,
+  // operators and their glyphs, spaces, single, nested and spaced brackets.
+  // A grouped number is flagged in each well-formed shape; malformed text
+  // (unbalanced brackets, a number glued to a bracket) is invalid in every
+  // currency and is not.
+  const WELL_FORMED = [
+    (x) => x, (x) => `${x}*12`, (x) => `12*${x}`, (x) => `-${x}`, (x) => `+${x}`, (x) => ` ${x} `,
+    (x) => `(${x})`, (x) => `((${x}))`, (x) => `( (${x}) )`, (x) => `(${x})*12`, (x) => `2*(${x}+3)`,
+    (x) => `-(${x})`, (x) => `(-${x})`, (x) => `${x} *  2`, (x) => `${x}×2`, (x) => `${x}−1`,
+  ]
+  const MALFORMED = [
+    (x) => `(${x}`, (x) => `${x})`, (x) => `(${x}))*2`, (x) => `1(${x})`, (x) => `(${x})(2)`, (x) => `( )${x}`,
+  ]
+
+  it("flags a grouped number in every well-formed shape and no malformed one", () => {
+    for (const grouped of ["150.000", "1.500", "1,500", "1.500,00", "1.500.000"]) {
+      for (const shape of WELL_FORMED) assert.equal(hasWholeNumberGrouping(shape(grouped)), true, shape(grouped))
+      for (const shape of MALFORMED) assert.equal(hasWholeNumberGrouping(shape(grouped)), false, shape(grouped))
+    }
+  })
+
+  it("flags no plain decimal or zero cents in any shape", () => {
+    for (const plain of ["25.50", "150.00", "1500,00"]) {
+      for (const shape of [...WELL_FORMED, ...MALFORMED]) {
+        assert.equal(hasWholeNumberGrouping(shape(plain)), false, shape(plain))
+      }
+    }
+  })
+
   // Decides whether text a whole-number currency rejected still has a
   // grouping reading that a switch to a currency with decimals would change.
   it("is true when a number reads as thousands grouping", () => {
@@ -672,6 +774,19 @@ describe("hasWholeNumberGrouping", () => {
     assert.equal(hasWholeNumberGrouping("12*-1.500"), true)
     assert.equal(hasWholeNumberGrouping("1,500/3"), true)
     assert.equal(hasWholeNumberGrouping("1.500,00*2"), true)
+  })
+
+  it("sees grouping inside parentheses", () => {
+    assert.equal(hasWholeNumberGrouping("(150.000)*12"), true)
+    assert.equal(hasWholeNumberGrouping("2*(1.500+3)"), true)
+    assert.equal(hasWholeNumberGrouping("( (150.000) )*12"), true)
+    assert.equal(hasWholeNumberGrouping("(25.50)*2"), false)
+    // Invalid in every currency, so nothing for a switch to change.
+    assert.equal(hasWholeNumberGrouping("1(50.000)"), false)
+    assert.equal(hasWholeNumberGrouping("150 .000*2"), false)
+    assert.equal(hasWholeNumberGrouping("(150.000))*12"), false)
+    assert.equal(hasWholeNumberGrouping("( )150.000*2"), false)
+    assert.equal(hasWholeNumberGrouping("(150.000)(2)"), false)
   })
 
   it("is false for text that is only invalid", () => {
@@ -803,5 +918,205 @@ describe("fixedAmountText", () => {
   it("rounds an expression or a grouped amount through its value", () => {
     assert.equal(fixedAmountText(16.805, 2, "12.505+4.3"), "16.81")
     assert.equal(fixedAmountText(150000, 0, "150.000"), "150000")
+  })
+})
+
+describe("exact decimal arithmetic", () => {
+  const tiny = "0.0049999999999999999999"
+
+  it("never rounds a tiny intermediate value to zero", () => {
+    const t = "0.000000000000000000000000000001"
+    const f = "10000000000000"
+    // t*t*0.1 is 1e-61, past the 60 decimals kept; five factors of 1e13
+    // bring it back to 10000.
+    const raw = `${t}*${t}*0.1*${f}*${f}*${f}*${f}*${f}`
+    assert.equal(evaluateAmountExpression(raw, { precision: 2 }), 10000)
+    assert.equal(fixedAmountText(evaluateAmountExpression(raw), 2, raw), "10000.00")
+    // A value next to a cent boundary still rounds on its exact digits.
+    assert.equal(fixedAmountText(evaluateAmountExpression(`${tiny}*1`), 2, `${tiny}*1`), "0.00")
+  })
+
+  it("rounds an expression or a group like the bare literal", () => {
+    for (const raw of [tiny, `(${tiny})`, `${tiny}+0`, `${tiny}*1`, `(${tiny})*1`, `0+(${tiny})`, `${tiny}-0`, `${tiny}/1`, `((${tiny}))`]) {
+      const amount = evaluateAmountExpression(raw)
+      assert.equal(fixedAmountText(amount, 2, raw), "0.00", raw)
+      assert.equal(formatAmountForDisplay(amount, 2, raw), "0.00", raw)
+      assert.equal(exactAmountText(raw), tiny, raw)
+    }
+  })
+
+  it("keeps a negated group exact", () => {
+    assert.equal(exactAmountText(`-(${tiny})`), `-${tiny}`)
+    assert.equal(fixedAmountText(evaluateAmountExpression(`-(${tiny})`), 2, `-(${tiny})`), "0.00")
+    assert.equal(exactAmountText("10-(2.005+0.2)"), "7.795")
+  })
+
+  it("keeps every operator exact, and a terminating quotient", () => {
+    assert.equal(exactAmountText("1.005+0.2"), "1.205")
+    assert.equal(exactAmountText("1.2-0.005"), "1.195")
+    assert.equal(exactAmountText("0.335*3"), "1.005")
+    assert.equal(exactAmountText("0.35/10"), "0.035")
+    assert.equal(exactAmountText("(1+2)*0.005"), "0.015")
+    assert.equal(fixedAmountText(0.015, 2, "(1+2)*0.005"), "0.02")
+  })
+
+  it("leaves a repeating quotient as a float", () => {
+    assert.equal(exactAmountText("100/3"), null)
+    assert.equal(exactAmountText("(100/3)*3"), null)
+    assert.equal(fixedAmountText(evaluateAmountExpression("100/3"), 2, "100/3"), "33.33")
+  })
+
+  it("checks a bound on the same exact value it shows and submits", () => {
+    for (const raw of [`(${tiny})`, `${tiny}+0`, `${tiny}*1`]) {
+      const amount = evaluateAmountExpression(raw)
+      // Rounds to 0.00, so a positive minimum of 0.01 is not met.
+      assert.equal(amountBoundViolation(amount, { min: 0.01, precision: 2, raw }), "min", raw)
+      assert.equal(amountBoundViolation(amount, { max: 0, precision: 2, raw }), null, raw)
+    }
+  })
+
+  it("shows the exact digits when the field has no precision", () => {
+    assert.equal(unroundedAmountText(evaluateAmountExpression(`${tiny}*1`), `${tiny}*1`), tiny)
+    assert.equal(unroundedAmountText(1.205, "1.005+0.2"), "1.205")
+    assert.equal(unroundedAmountText(0.3, "0.10+0.20"), "0.3")
+  })
+
+  it("reads a comma or a grouped amount the way the field does", () => {
+    assert.equal(exactAmountText("1,005+0,2", { delimiter: "." }), "1.205")
+    assert.equal(exactAmountText("(150.000)+0", { precision: 0 }), "150000")
+    assert.equal(fixedAmountText(150000, 0, "(150.000)+0", { precision: 0 }), "150000")
+  })
+})
+
+// One exact value everywhere: the bound check compares the text the field
+// submits, as decimals, never through a JS number.
+describe("bounds on the submitted text", () => {
+  const MAX = 99999999999999
+  const check = (raw, bounds, precision) => {
+    const amount = evaluateAmountExpression(raw)
+    return amountBoundViolation(amount, { ...bounds, precision, raw })
+  }
+
+  it("catches an unrounded amount just past the maximum or minimum", () => {
+    assert.equal(check("99999999999999.001", { max: MAX }, null), "max")
+    assert.equal(check("99999999999999.0000001", { max: MAX }, null), "max")
+    assert.equal(check("99999999999999", { max: MAX }, null), null)
+    assert.equal(check("99999999999998.999", { max: MAX }, null), null)
+    assert.equal(check("-99999999999999.001", { min: -MAX }, null), "min")
+    assert.equal(check("-99999999999999", { min: -MAX }, null), null)
+    assert.equal(check("99999999999999.001", { max: MAX }, null), "max")
+  })
+
+  it("checks a rounded amount after its own rounding, on both sides", () => {
+    assert.equal(check("99999999999999.004", { max: MAX }, 2), null)
+    assert.equal(check("99999999999999.005", { max: MAX }, 2), "max")
+    assert.equal(check("-99999999999999.005", { min: -MAX }, 2), "min")
+    assert.equal(check("0.005", { min: 0.01 }, 2), null)
+    assert.equal(check("0.0049999999999999999999", { min: 0.01 }, 2), "min")
+    assert.equal(check("(0.0049999999999999999999)*1", { min: 0.01 }, 2), "min")
+    assert.equal(check("0.0050000000000000000001", { min: 0.01 }, 2), null)
+  })
+
+  it("submits and checks the same text", () => {
+    for (const [raw, precision] of [["99999999999999.001", null], ["1/8589934592", null], ["0.125", 2], ["100/3", 2]]) {
+      const amount = evaluateAmountExpression(raw)
+      const submitted = submittedAmountText(amount, precision, raw)
+      assert.equal(evaluateAmountExpression(submitted), Number(submitted), raw)
+    }
+  })
+})
+
+describe("long literals round on their digits", () => {
+  const twentyOne = "0.004999999999999999999" // 21 decimals
+  const thirtyFive = "0.00499999999999999999999999999999999"
+  const sixtyPlus = `0.00${"4".padEnd(1, "4")}${"9".repeat(62)}`
+
+  it("rounds a literal of any length exactly", () => {
+    for (const text of [twentyOne, thirtyFive, sixtyPlus]) {
+      assert.equal(decimalOutputText(text, 2), "0.00", text)
+      assert.equal(decimalOutputText(`-${text}`, 2), "0.00", text)
+      assert.equal(decimalOutputText(text.replace("0.004", "0.005"), 2), "0.01", text)
+    }
+    assert.equal(decimalOutputText("99999999999999.995", 2), "100000000000000.00")
+  })
+
+  it("keeps an expression exact past 60 decimals instead of a float", () => {
+    const tiny = "0.0049999999999999999999"
+    const raw = `${tiny}*${tiny}*${tiny}*1000000*1000000`
+    // 66 decimals exactly, kept to 60: just under 125000.
+    const exact = exactAmountText(raw)
+    assert.match(exact, /^124999\.99999999999999/)
+    assert.ok(exact.split(".")[1].length <= 60)
+    const amount = evaluateAmountExpression(raw)
+    assert.equal(fixedAmountText(amount, 2, raw), "125000.00")
+    // At 20 decimals the exact digits show; a float would give 125000.
+    assert.equal(fixedAmountText(amount, 20, raw), decimalOutputText(exact, 20))
+    assert.match(fixedAmountText(amount, 20, raw), /^124999\.9{14}/)
+  })
+})
+
+// What the field writes back (blur, "=", a paste, a currency switch) must be
+// text it reads again as the same value, within the length of one typed
+// number: rounding it twice changes nothing.
+describe("the field's own output is valid input", () => {
+  let seed = 20261205
+  const random = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  }
+  const number = () => {
+    const whole = String(Math.floor(random() * 10 ** Math.floor(random() * 12)))
+    const decimals = Math.floor(random() * 12)
+    const fraction = Array.from({ length: decimals }, () => Math.floor(random() * 10)).join("")
+    return decimals ? `${whole}.${fraction}` : whole
+  }
+  const expression = () => {
+    const parts = [number()]
+    const terms = Math.floor(random() * 4)
+    for (let i = 0; i < terms; i++) parts.push("+-*/"[Math.floor(random() * 4)], number())
+    const text = parts.join("")
+    return random() < 0.3 ? `(${text})` : random() < 0.1 ? `-(${text})` : text
+  }
+
+  it("round-trips 2000 random expressions at every precision", () => {
+    let checked = 0
+    for (let i = 0; i < 2000; i++) {
+      const raw = expression()
+      const amount = evaluateAmountExpression(raw)
+      if (amount === null) continue
+      for (const precision of [null, 0, 2, 3, 8]) {
+        const written = formatAmountForDisplay(amount, precision, raw)
+        assert.ok(written.length <= 32, `${raw} at ${precision} wrote ${written}`)
+        const again = evaluateAmountExpression(written)
+        if (Math.abs(Number(written)) > 99999999999999) continue
+        assert.notEqual(again, null, `${raw} at ${precision} wrote ${written}, which does not read`)
+        assert.equal(formatAmountForDisplay(again, precision, written), written, `${raw} at ${precision}`)
+        checked++
+      }
+    }
+    assert.ok(checked > 3000, `checked ${checked}`)
+  })
+
+  it("writes a long exact quotient rounded to fit one typed number", () => {
+    const raw = "1/8589934592"
+    const written = unroundedAmountText(evaluateAmountExpression(raw), raw)
+    assert.equal(written, "0.000000000116415321826934814453")
+    assert.equal(evaluateAmountExpression(written), Number(written))
+    assert.equal(unroundedDecimalText("-0.00000000000000000000000000000001"), "0")
+    assert.equal(unroundedDecimalText("12.50"), "12.5")
+  })
+
+  it("does not count leading zeros against the decimals that fit", () => {
+    const padded = `${"0".repeat(32)}1.25`
+    assert.equal(unroundedDecimalText(padded), "1.25")
+    assert.equal(unroundedDecimalText(`-${padded}`), "-1.25")
+    assert.equal(decimalOutputText(padded, null), "1.25")
+    assert.equal(unroundedDecimalText("0.5"), "0.5")
+  })
+
+  it("reads typed text to the same exact digits the paste uses", () => {
+    assert.deepEqual(readTypedAmount("-(-25)"), { value: 25, text: "25" })
+    assert.deepEqual(readTypedAmount("100/3"), { value: 100 / 3, text: null })
+    assert.equal(readTypedAmount("12+"), null)
   })
 })

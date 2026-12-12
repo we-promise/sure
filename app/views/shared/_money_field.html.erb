@@ -43,6 +43,12 @@
      data-money-field-show-label-value="<%= t(".calculator_show") %>"
      data-money-field-hide-label-value="<%= t(".calculator_hide") %>"
      data-money-field-invalid-message-value="<%= t(".invalid_amount") %>"
+     data-money-field-rejected-character-hint-value="<%= t(".hint_rejected_character") %>"
+     data-money-field-second-separator-hint-value="<%= t(".hint_second_separator") %>"
+     data-money-field-invalid-expression-hint-value="<%= t(".hint_invalid_expression") %>"
+     data-money-field-close-group-hint-value="<%= t(".hint_close_group") %>"
+     data-money-field-finish-expression-hint-value="<%= t(".hint_finish_expression") %>"
+     data-money-field-reenter-amount-hint-value="<%= t(".hint_reenter_amount") %>"
      data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
      data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>">
   <% if options[:label_tooltip] %>
@@ -104,12 +110,22 @@
           **options.slice(:name) %>
       </div>
 
+      <%# Why the text cannot be read, or why a keystroke was not taken. Always
+          on its own line under the amount, so neither the hint nor the amount
+          is squeezed, even in a narrow column. It takes no space while
+          empty, but stays in the accessibility tree (sr-only, not hidden),
+          so a screen reader announces a hint when it appears. %>
+      <p class="peer order-last basis-full text-xs text-destructive empty:sr-only"
+         aria-live="polite"
+         data-money-field-target="hint"></p>
+
       <%# The result of a typed expression ("= 16.80"). Its width stays
           reserved while empty so the toggle and currency don't move when a
           result appears. In a narrow field (a phone, or a narrow column) it
-          takes its own line instead, so a long expression keeps the full
-          width of the row. %>
-      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:basis-full @max-sm:empty:hidden"
+          moves to the line under the amount (under any hint), so a long
+          expression keeps the full width of the row. %>
+      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:sr-only"
+            aria-live="polite"
             data-money-field-target="preview"></span>
 
       <%# Rendered (disabled) for a disabled field too, so a form that enables
@@ -166,7 +182,7 @@
          inert>
       <div class="overflow-hidden">
         <div class="flex items-center gap-1 pt-3">
-          <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ] ].each do |label, operator, aria_label| %>
+          <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ], [ "(", "(", t(".operator_open_group") ], [ ")", ")", t(".operator_close_group") ] ].each do |label, operator, aria_label| %>
             <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
                   data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator click->money-field#insertOperator", "money-field-operator-param": operator },
                   aria: { label: aria_label }) %>

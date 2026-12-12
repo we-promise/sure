@@ -30,4 +30,20 @@ class GoalsFormTest < ApplicationSystemTestCase
     assert swapped.has_css?("span", text: "*"),
            "the label swap deleted the required marker"
   end
+
+  # The minimum is checked against the amount the field submits. Typed with
+  # more digits than a JS number keeps, "0.0049999999999999999999" reads as
+  # about 0.005, which would round to 0.01, but it is sent as 0.00.
+  test "a consumption below the minimum is blocked when submitted with Enter" do
+    goal = goals(:vacation_italy)
+    consumed = goal.consumed_amount
+    visit consume_goal_path(goal)
+
+    amount = find("input[name='amount']")
+    amount.send_keys "0.0049999999999999999999", :enter
+
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+    assert_equal "0.0049999999999999999999", amount.value
+    assert_equal consumed, goal.reload.consumed_amount
+  end
 end
