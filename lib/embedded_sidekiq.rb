@@ -9,12 +9,20 @@ module EmbeddedSidekiq
   class << self
     def build(config_path = CONFIG_PATH)
       opts = load_options(config_path)
-      Sidekiq.configure_embed { |config| apply(config, opts) }
+      Sidekiq.configure_embed do |config|
+        config[:embedded] = true
+        apply(config, opts)
+      end
     end
+
+    # True in a process that runs Sidekiq embedded, as Sidekiq.server? is in the CLI worker. Kept
+    # on Sidekiq's config, which code reloading leaves alone.
+    def running? = Sidekiq.default_configuration[:embedded] == true
 
     def apply(config, opts)
       config.concurrency = opts[:concurrency]
-      config.queues = opts[:queues].map { |name, weight| [ name.to_s, weight.to_s ] }
+      # As given: Sidekiq parses both [name, weight] pairs and "name,weight" strings.
+      config.queues = opts[:queues]
       opts[:capsules]&.each do |name, capsule_opts|
         config.capsule(name.to_s) do |capsule|
           capsule.concurrency = capsule_opts[:concurrency]

@@ -52,6 +52,9 @@ plugin :tmp_restart
 
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 
+# SIDEKIQ_EMBEDDED=true runs the background jobs inside this process instead of a
+# separate worker, so a small deploy loads the app once. Meant for single mode
+# (WEB_CONCURRENCY unset or 1). See docs/hosting/docker.md.
 if ENV["SIDEKIQ_EMBEDDED"] == "true"
   embedded_sidekiq = nil
 
@@ -61,6 +64,9 @@ if ENV["SIDEKIQ_EMBEDDED"] == "true"
     embedded_sidekiq.run
   end
 
+  # A restart (bin/rails restart, tmp/restart.txt) replaces the process without
+  # firing after_stopped, so stop Sidekiq there too: it finishes or requeues its jobs.
+  before_restart { embedded_sidekiq&.stop }
   after_stopped { embedded_sidekiq&.stop }
 end
 

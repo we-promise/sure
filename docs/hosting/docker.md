@@ -477,6 +477,36 @@ If you run your own process supervisor instead of the official image, set those 
 
 The worker splits `RAILS_MAX_THREADS` between its default and AI lanes (`RAILS_AI_MAX_THREADS`, default `1`), so keep the worker's value at `2` or more; see [Where AI jobs run](ai.md#where-ai-jobs-run-sidekiq-lanes).
 
+### Running background jobs inside the web process
+
+By default Sure runs two copies of the app: `web` (Puma) and `worker` (Sidekiq). Each loads all of Rails, so the worker costs a second full boot of memory even when it is idle. On a single-user or small instance you can run the background jobs inside the `web` process instead and drop the `worker` service.
+
+1. In your `compose.yml`, add `SIDEKIQ_EMBEDDED: "true"` to the `web` service's `environment` (not to the shared `x-rails-env` anchor):
+
+   ```yaml
+   web:
+     environment:
+       <<: *rails_env
+       SIDEKIQ_EMBEDDED: "true"
+   ```
+
+2. Delete the `worker` service, then apply the change:
+
+   ```bash
+   docker compose up -d --remove-orphans
+   ```
+
+`web` then starts Sidekiq after Puma boots, with the same queues, weights and AI lane as the worker (from `config/sidekiq.yml`), and the same scheduled jobs. It stops Sidekiq on shutdown and on restart, so running jobs finish or go back on the queue.
+
+Things to know:
+
+- **Puma must run in single mode**, which is the default (`WEB_CONCURRENCY` unset or `1`). Don't combine it with several Puma workers.
+- **The database pool doubles** in `web` (`RAILS_MAX_THREADS` x 2) so jobs and requests don't wait on each other for a connection. The default PostgreSQL limit of 100 connections leaves plenty of room. As for the worker, `web`'s `RAILS_MAX_THREADS` must then be `2` or more.
+- **Jobs and pages share one process.** A heavy job, such as a large import or the sample-data generator, can make pages slower while it runs, and its memory now counts against the `web` container. Size that container's memory limit for both.
+- **Everything the worker did now happens in `web`**, including sending email, so look for job output in `docker compose logs web`.
+
+To go back, remove `SIDEKIQ_EMBEDDED` and restore the `worker` service from `compose.example.yml`.
+
 ### Operational note for the sample-data button
 
 If you want to load sample/demo data on a small host:

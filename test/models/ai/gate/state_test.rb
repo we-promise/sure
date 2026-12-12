@@ -117,6 +117,13 @@ class Ai::Gate::StateTest < ActiveSupport::TestCase
     @gate.hold(:prompt) { assert_nil state }
   end
 
+  test "a web process running Sidekiq embedded publishes, being the worker" do
+    Sidekiq.stubs(:server?).returns(false)
+    EmbeddedSidekiq.stubs(:running?).returns(true)
+
+    @gate.hold(:prompt) { assert_equal 1, state.holders.size }
+  end
+
   test "a request isn't failed by a store that can't be written, and the web reads no gate from it" do
     Ai::SharedState.store = stub.tap do |store|
       store.stubs(:write).raises(RedisClient::ConnectionError)
