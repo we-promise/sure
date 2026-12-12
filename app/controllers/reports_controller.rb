@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup changes, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 6
+  REPORT_BODY_CACHE_VERSION = 7
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -566,13 +566,17 @@ class ReportsController < ApplicationController
     end
 
     def calculate_budget_performance
-      # Only calculate if we're looking at current month
-      return nil unless @period_type == :monthly && @start_date.beginning_of_month.to_date == Date.current.beginning_of_month.to_date
+      # Budget spending ignores tags, so it can't match a tag-filtered summary.
+      return nil unless @period_type == :monthly && filter_tags.none?
 
       # Read only: bootstrapping the budget here would change the data
       # report_body_version is drawn from, leaving every new build stale.
-      budget = Budget.find_existing(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
-      return 0 if budget.nil? || budget.allocated_spending.zero?
+      budget = Budget.find_existing(Current.family, start_date: @start_date, user: Current.user)
+      # Compare only when the report covers exactly the budget's period: not a
+      # partial or multi-month range, nor a calendar month against a custom one.
+      return nil unless budget && budget.start_date == @start_date && budget.end_date == @end_date
+      # No category budgets that month: "no budget data", not a misleading 0%.
+      return nil if budget.allocated_spending.zero?
 
       (budget.actual_spending / budget.allocated_spending * 100).round(1)
     rescue StandardError
