@@ -649,7 +649,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     get confirm_rule_url(rule)
 
     assert_response :success
-    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
@@ -660,7 +660,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     get confirm_all_rules_url
 
     assert_response :success
-    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_no_match I18n.t("rules.apply_all.ai_cost_title"), response.body
   end
 
@@ -674,8 +674,59 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
 
     get confirm_rule_url(rule)
 
-    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm and confirm_all still open when a saved action has an unknown type" do
+    rule = rules(:one)
+    rule.actions.build(action_type: "removed_action").save!(validate: false)
+    rule.actions.create!(action_type: "auto_categorize")
+    use_no_ai
+
+    get confirm_rule_url(rule)
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+
+    get confirm_all_rules_url
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+  end
+
+  test "confirm names only the AI feature that will not run" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    rule.actions.create!(action_type: "auto_detect_merchants")
+    use_ai_routes(categorize: [])
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+    assert_no_match "Merchants is unavailable", response.body
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "Categories and Merchants"), response.body
+  end
+
+  test "confirm loads the action types of the rules above in one query" do
+    family = @user.family
+    family.rules.destroy_all
+    build = ->(name) do
+      family.rules.create!(name:, resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    end
+    build.call("Above 1")
+    rule = build.call("Applied")
+    action_queries = ->(rule_to_confirm) do
+      count = 0
+      counter = ->(*, payload) { count += 1 if payload[:sql].match?(/FROM "rule_actions"/) }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { get confirm_rule_url(rule_to_confirm) }
+      count
+    end
+    few = action_queries.call(rule)
+
+    10.times { |i| build.call("More above #{i}") }
+    rule = family.rules.create!(name: "Applied last", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+
+    assert_equal few, action_queries.call(rule)
   end
 
   test "confirm doesn't warn about an AI action that will run" do
@@ -685,7 +736,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
 
     get confirm_rule_url(rule)
 
-    assert_no_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
@@ -724,6 +775,45 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
   test "should get confirm_all" do
     get confirm_all_rules_url
     assert_response :success
+  end
+
+  test "update destroys a condition group marked for destruction with its sub-conditions" do
+    rule = @user.family.rules.create!(
+      name: "Grouped rule",
+      resource_type: "transaction",
+      conditions: [
+        Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Groceries"),
+        Rule::Condition.new(
+          condition_type: "compound", operator: "or",
+          sub_conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Coffee") ]
+        )
+      ],
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
+    )
+    plain = rule.conditions.find_by!(condition_type: "transaction_name")
+    group = rule.conditions.find_by!(condition_type: "compound")
+    sub = group.sub_conditions.sole
+
+    assert_difference -> { Rule::Condition.count }, -2 do
+      patch rule_url(rule), params: {
+        rule: {
+          conditions_attributes: {
+            "0" => { id: plain.id, condition_type: "transaction_name", operator: "like", value: "Groceries", _destroy: "false" },
+            "1" => {
+              id: group.id, condition_type: "compound", operator: "or", _destroy: "1",
+              sub_conditions_attributes: {
+                "0" => { id: sub.id, condition_type: "transaction_name", operator: "like", value: "Coffee", _destroy: "false" }
+              }
+            }
+          }
+        }
+      }
+    end
+
+    assert_redirected_to rules_url
+    assert_not Rule::Condition.exists?(group.id)
+    assert_not Rule::Condition.exists?(sub.id)
+    assert_equal [ plain.id ], rule.reload.conditions.pluck(:id)
   end
 
   test "update saves apply immediately" do

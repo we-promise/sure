@@ -112,6 +112,120 @@ class KrakenAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_nil @account.holdings.find_by(external_id: "kraken_BTC_spot_#{Date.current}")
   end
 
+  test "drops a past snapshot taken before a trade later that day" do
+    yesterday = Date.current - 1
+    overtaken = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours)
+    untouched_day = snapshot_holding(date: yesterday - 1, taken_at: (yesterday - 1).in_time_zone + 2.hours)
+    @kraken_account.update!(raw_transactions_payload: { "ledgers" => {
+      "L1" => ledger("receive", "XXBT", yesterday.in_time_zone + 15.hours),
+      "L2" => ledger("spend", "ZEUR", yesterday.in_time_zone + 15.hours)
+    } })
+    trade_entry("kraken_ledger_L1", yesterday)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert_not Holding.exists?(overtaken.id)
+    assert Holding.exists?(untouched_day.id)
+  end
+
+  test "drops a past snapshot taken before a trade from the trades history" do
+    yesterday = Date.current - 1
+    overtaken = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours)
+    @kraken_account.update!(raw_transactions_payload: { "trades" => {
+      "T1" => { "type" => "buy", "pair" => "XXBTZEUR", "time" => (yesterday.in_time_zone + 9.hours).to_f }
+    } })
+    trade_entry("kraken_trade_T1", yesterday)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert_not Holding.exists?(overtaken.id)
+  end
+
+  test "reads the ledger type regardless of case" do
+    yesterday = Date.current - 1
+    overtaken = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours)
+    @kraken_account.update!(raw_transactions_payload: { "ledgers" => {
+      "L1" => ledger("Receive", "XXBT", yesterday.in_time_zone + 15.hours)
+    } })
+    trade_entry("kraken_ledger_L1", yesterday)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert_not Holding.exists?(overtaken.id)
+  end
+
+  test "keeps another security's snapshot on the day one security traded" do
+    yesterday = Date.current - 1
+    eth = Security.create!(ticker: "CRYPTO:ETH", name: "ETH", exchange_operating_mic: "XKRA", offline: true)
+    overtaken = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours)
+    unmoved = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours, security: eth)
+    @kraken_account.update!(raw_transactions_payload: { "trades" => {
+      "T1" => { "type" => "buy", "pair" => "XXBTZEUR", "time" => (yesterday.in_time_zone + 9.hours).to_f }
+    } })
+    trade_entry("kraken_trade_T1", yesterday)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert_not Holding.exists?(overtaken.id)
+    assert Holding.exists?(unmoved.id)
+  end
+
+  test "keeps a past snapshot whose later trade is not imported" do
+    yesterday = Date.current - 1
+    snapshot = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours)
+    @kraken_account.update!(raw_transactions_payload: { "trades" => {
+      "T1" => { "type" => "buy", "pair" => "XXBTZEUR", "time" => (yesterday.in_time_zone + 9.hours).to_f }
+    } })
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert Holding.exists?(snapshot.id)
+  end
+
+  test "keeps a past snapshot taken after that day's last trade" do
+    yesterday = Date.current - 1
+    current = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 20.hours)
+    @kraken_account.update!(raw_transactions_payload: {
+      "trades" => { "T1" => { "type" => "buy", "pair" => "XXBTZEUR", "time" => (yesterday.in_time_zone + 15.hours).to_f } },
+      "ledgers" => { "L1" => ledger("receive", "XXBT", yesterday.in_time_zone + 16.hours) }
+    })
+    trade_entry("kraken_trade_T1", yesterday)
+    trade_entry("kraken_ledger_L1", yesterday)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert Holding.exists?(current.id)
+  end
+
+  test "keeps a past snapshot when only staking rewards or transfers moved after it" do
+    yesterday = Date.current - 1
+    snapshot = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours)
+    @kraken_account.update!(raw_transactions_payload: { "ledgers" => {
+      "L1" => ledger("staking", "XXBT", yesterday.in_time_zone + 15.hours),
+      "L2" => ledger("transfer", "XXBT", yesterday.in_time_zone + 16.hours)
+    } })
+    trade_entry("kraken_ledger_L1", yesterday)
+    trade_entry("kraken_ledger_L2", yesterday)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert Holding.exists?(snapshot.id)
+  end
+
+  test "keeps a past snapshot the user locked" do
+    yesterday = Date.current - 1
+    locked = snapshot_holding(date: yesterday, taken_at: yesterday.in_time_zone + 2.hours)
+    locked.update_columns(security_locked: true, updated_at: yesterday.in_time_zone + 2.hours)
+    @kraken_account.update!(raw_transactions_payload: { "ledgers" => {
+      "L1" => ledger("receive", "XXBT", yesterday.in_time_zone + 15.hours)
+    } })
+    trade_entry("kraken_ledger_L1", yesterday)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account).discard_overtaken_snapshots
+
+    assert Holding.exists?(locked.id)
+  end
+
   test "does not log raw asset payloads when holding import fails" do
     raw_asset = {
       "symbol" => "BTC",
@@ -131,4 +245,37 @@ class KrakenAccount::HoldingsProcessorTest < ActiveSupport::TestCase
 
     KrakenAccount::HoldingsProcessor.new(@kraken_account).process
   end
+
+  private
+
+    def snapshot_holding(date:, taken_at:, security: @security)
+      holding = @account.holdings.create!(
+        security: security,
+        qty: 0.5,
+        amount: 30_000,
+        currency: "USD",
+        date: date,
+        price: 60_000,
+        external_id: "kraken_#{security.ticker.delete_prefix("CRYPTO:")}_spot_#{date}",
+        account_provider_id: @account_provider.id
+      )
+      holding.update_columns(updated_at: taken_at)
+      holding
+    end
+
+    def trade_entry(external_id, date, security: @security)
+      @account.entries.create!(
+        date: date,
+        name: "Buy BTC",
+        amount: 100,
+        currency: "USD",
+        external_id: external_id,
+        source: "kraken",
+        entryable: Trade.new(security: security, qty: 0.01, price: 10_000, currency: "USD")
+      )
+    end
+
+    def ledger(type, asset, time)
+      { "type" => type, "asset" => asset, "amount" => "1.0", "fee" => "0", "time" => time.to_f }
+    end
 end
