@@ -25,8 +25,8 @@ require "rails/generators/active_record"
 #   - Models for items, accounts, and provided concern
 #   - Adapter class
 #   - Manual panel view for provider settings
-#   - Simple controller for CRUD operations
-#   - Routes
+#   - A ProviderItemsController subclass naming its permitted params
+#   - Routes, through the provider_items concern
 class Provider::FamilyGenerator < Rails::Generators::NamedBase
   include Rails::Generators::Migration
 
@@ -58,7 +58,7 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
 
   class_option :skip_migration, type: :boolean, default: false, desc: "Skip generating migration"
   class_option :skip_routes, type: :boolean, default: false, desc: "Skip adding routes"
-  class_option :skip_view, type: :boolean, default: false, desc: "Skip generating view"
+  class_option :skip_view, type: :boolean, default: false, desc: "Skip generating the item views (the settings panel is always generated)"
   class_option :skip_controller, type: :boolean, default: false, desc: "Skip generating controller"
   class_option :skip_adapter, type: :boolean, default: false, desc: "Skip generating adapter"
   class_option :type, type: :string, default: "investment",
@@ -247,46 +247,43 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     end
   end
 
+  # Every account provider has a settings panel, so the partial its declared panel
+  # renders, and the credential fields ProviderItem::PanelComponent renders inside
+  # each of its forms, are written even with --skip-view.
   def create_panel_view
-    return if options[:skip_view]
-
-    # Create a simple manual panel view
     template "panel.html.erb.tt",
              "app/views/settings/providers/_#{file_name}_panel.html.erb"
+    template "credential_fields.html.erb.tt",
+             "app/views/#{file_name}_items/_credential_fields.html.erb"
   end
 
+  # Each view renders a provider kit component; the helper turns the provider's
+  # API payloads into what the selection and setup components take.
   def create_item_views
     return if options[:skip_view]
 
-    # Create views directory
-    view_dir = "app/views/#{file_name}_items"
-    FileUtils.mkdir_p(view_dir) unless options[:pretend]
-
-    # Setup accounts dialog
-    setup_accounts_path = "#{view_dir}/setup_accounts.html.erb"
-    if File.exist?(setup_accounts_path)
-      say "Setup accounts view already exists: #{setup_accounts_path}", :skip
-    else
-      template "setup_accounts.html.erb.tt", setup_accounts_path
-      say "Created setup_accounts view: #{setup_accounts_path}", :green
+    views = {
+      "select_accounts.html.erb.tt" => "select_accounts.html.erb",
+      "select_existing_account.html.erb.tt" => "select_existing_account.html.erb",
+      "setup_accounts.html.erb.tt" => "setup_accounts.html.erb",
+      "api_error.html.erb.tt" => "_api_error.html.erb",
+      "setup_required.html.erb.tt" => "_setup_required.html.erb",
+      "item_partial.html.erb.tt" => "_#{file_name}_item.html.erb"
+    }
+    views.each do |source, name|
+      path = "app/views/#{file_name}_items/#{name}"
+      if File.exist?(path)
+        say "View already exists: #{path}", :skip
+      else
+        template source, path
+      end
     end
 
-    # Select existing account dialog
-    select_existing_path = "#{view_dir}/select_existing_account.html.erb"
-    if File.exist?(select_existing_path)
-      say "Select existing account view already exists: #{select_existing_path}", :skip
+    helper_path = "app/helpers/#{file_name}_items_helper.rb"
+    if File.exist?(helper_path)
+      say "Helper already exists: #{helper_path}", :skip
     else
-      template "select_existing_account.html.erb.tt", select_existing_path
-      say "Created select_existing_account view: #{select_existing_path}", :green
-    end
-
-    # Item partial for accounts index
-    item_partial_path = "#{view_dir}/_#{file_name}_item.html.erb"
-    if File.exist?(item_partial_path)
-      say "Item partial already exists: #{item_partial_path}", :skip
-    else
-      template "item_partial.html.erb.tt", item_partial_path
-      say "Created item partial: #{item_partial_path}", :green
+      template "items_helper.rb.tt", helper_path
     end
   end
 
@@ -304,131 +301,58 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     end
   end
 
+  # The routes use the provider_items concern, so they go straight after its
+  # definition: `route` would put them at the top of the block, before it.
   def add_routes
     return if options[:skip_routes]
 
-    route_content = <<~RUBY.strip
-          resources :#{file_name}_items, only: [:index, :new, :create, :show, :edit, :update, :destroy] do
-            collection do
-              get :preload_accounts
-              get :select_accounts
-              post :link_accounts
-              get :select_existing_account
-              post :link_existing_account
-            end
-
-            member do
-              post :sync
-              get :setup_accounts
-              post :complete_account_setup
-            end
-          end
-        RUBY
-
-    # Check if routes already exist
     routes_file = "config/routes.rb"
-    if File.read(routes_file).include?("resources :#{file_name}_items")
+    content = File.read(routes_file)
+    if content.include?("resources :#{file_name}_items")
       say "Routes already exist for :#{file_name}_items", :skip
-    else
-      route route_content
-      say "Added routes for :#{file_name}_items", :green
+      return
     end
+
+    concern = content.match(/^  concern :provider_items do\n.*?^  end\n/m)
+    unless concern
+      say "Could not find the provider_items route concern in #{routes_file}; add: " \
+          "resources :#{file_name}_items, only: %i[create update destroy], concerns: :provider_items", :yellow
+      return
+    end
+
+    line = "  resources :#{file_name}_items, only: %i[create update destroy], concerns: :provider_items\n"
+    write_file(routes_file, content.dup.insert(concern.end(0), "\n#{line}"))
+    say "Added routes for :#{file_name}_items", :green
   end
 
-  def update_settings_controller
-    controller_path = "app/controllers/settings/providers_controller.rb"
-    return unless File.exist?(controller_path)
-
-    content = File.read(controller_path)
-
-    # Add instance variable for items
-    items_var = "@#{file_name}_items"
-    unless content.include?(items_var)
-      # Find the last @*_items assignment line and insert after it
-      lines = content.lines
-      last_items_index = nil
-
-      lines.each_with_index do |line, index|
-        if line =~ /@\w+_items = Current\.family\.\w+_items/
-          last_items_index = index
-        end
-      end
-
-      if last_items_index
-        # Get indentation from the found line
-        indentation = lines[last_items_index][/^\s*/]
-        new_line = "#{indentation}#{items_var} = Current.family.#{file_name}_items.ordered.select(:id)\n"
-        lines.insert(last_items_index + 1, new_line)
-        write_file(controller_path, lines.join)
-        say "Added #{items_var} instance variable", :green
-      else
-        say "Could not find existing @*_items assignments, please add manually: #{items_var} = Current.family.#{file_name}_items.ordered.select(:id)", :yellow
-      end
-    end
-  end
-
-  # Bank sync renders a provider's connection row and drawer from FAMILY_PANELS, and
-  # FAMILY_PANEL_KEYS keeps it out of the global provider forms. A connected provider
-  # moves under Your connections through its provider_summary case, and the row's sync
-  # status and Sync button read PANEL_SYNCABLE_TYPES and family_panel_items. The row
-  # renders the panel partial, so --skip-view skips all four.
+  # Bank sync lists a provider, with its connection row, summary and sync status, from
+  # the adapter's declares_connection panel:, which the adapter template always writes.
   def add_bank_sync_entries
-    return if options[:skip_view]
-
-    controller_path = "app/controllers/settings/providers_controller.rb"
-    add_bank_sync_entry(controller_path, "FAMILY_PANELS", "key: \"#{file_name}\"") do |content|
-      self.class.append_family_panel_entry(content, key: file_name, title: class_name.titleize)
-    end
-    add_bank_sync_entry(controller_path, "PANEL_SYNCABLE_TYPES", "=> \"#{class_name}Item\"") do |content|
-      self.class.append_panel_syncable_type(content, key: file_name, class_name: class_name)
-    end
-    add_bank_sync_entry(controller_path, "family_panel_items", "=> @#{file_name}_items") do |content|
-      self.class.append_family_panel_item(content, key: file_name)
-    end
-    add_bank_sync_entry("app/helpers/settings_helper.rb", "provider_summary", "when \"#{file_name}\"") do |content|
-      self.class.append_provider_summary_case(content, key: file_name)
-    end
+    warn_unless_panel_declared
   end
 
+  # /accounts loads the provider's connections through its adapter's declaration
+  # (the accounts_index list), so only the sync stats map is added here. An adapter
+  # without the declaration leaves @<key>_items unset, so the added code reads it
+  # nil-safe, here and in the index section.
   def update_accounts_controller
     controller_path = "app/controllers/accounts_controller.rb"
     return unless File.exist?(controller_path)
 
-    content = File.read(controller_path)
-    items_var = "@#{file_name}_items"
-
-    # Check if already added
-    if content.include?(items_var)
-      say "Accounts controller already has #{items_var}", :skip
-      return
-    end
-
-    # Add to index action - find the last @*_items line and insert after it
-    lines = content.lines
-    last_items_index = nil
-    lines.each_with_index do |line, index|
-      if line =~ /@\w+_items = family\.\w+_items\.ordered/
-        last_items_index = index
-      end
-    end
-
-    if last_items_index
-      indentation = lines[last_items_index][/^\s*/]
-      new_line = "#{indentation}#{items_var} = family.#{file_name}_items.ordered.includes(:syncs, :#{file_name}_accounts)\n"
-      lines.insert(last_items_index + 1, new_line)
-      write_file(controller_path, lines.join)
-      say "Added #{items_var} to accounts controller index", :green
-    else
-      say "Could not find @*_items assignments in accounts controller", :yellow
-    end
-
-    # Add sync stats map
     add_accounts_controller_sync_stats_map(controller_path)
   end
 
+  # The section renders the item partial, which --skip-view does not write, so it is
+  # left for the developer to add with that partial.
   def update_accounts_index_view
     view_path = "app/views/accounts/index.html.erb"
     return unless File.exist?(view_path)
+
+    if options[:skip_view]
+      say "Skipped the /accounts section (--skip-view): write app/views/#{file_name}_items/_#{file_name}_item.html.erb, " \
+          "then render @#{file_name}_items in #{view_path}", :yellow
+      return
+    end
 
     content = File.read(view_path)
     items_var = "@#{file_name}_items"
@@ -438,16 +362,11 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
       return
     end
 
-    # Add to empty check - find the existing pattern and append our check
-    content = content.gsub(
-      /@coinstats_items\.empty\? %>/,
-      "@coinstats_items.empty? && #{items_var}.empty? %>"
-    )
-
-    # Add provider section before manual_accounts
+    # The empty state (accounts_index_empty?) already counts the provider through its
+    # adapter's declaration, so only its section is added, before manual_accounts.
     section = <<~ERB
 
-    <% if #{items_var}.any? %>
+    <% if #{items_var}&.any? %>
       <% #{items_var}.sort_by(&:created_at).each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>
       <% end %>
@@ -496,8 +415,7 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     say "     - app/models/#{file_name}_item.rb"
     say "     - app/models/#{file_name}_account.rb"
     say "     - app/models/#{file_name}_item/provided.rb"
-    say "     - app/models/#{file_name}_item/unlinking.rb"
-    say "     - app/models/#{file_name}_item/syncer.rb"
+    say "     - app/models/#{file_name}_item/account_flow.rb"
     say "     - app/models/#{file_name}_item/importer.rb"
     say "     - app/models/#{file_name}_account/data_helpers.rb"
     say "     - app/models/#{file_name}_account/processor.rb"
@@ -515,9 +433,8 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     say "  🎮 Controller: app/controllers/#{file_name}_items_controller.rb"
     say "  🖼️  Views:"
     say "     - app/views/settings/providers/_#{file_name}_panel.html.erb"
-    say "     - app/views/#{file_name}_items/setup_accounts.html.erb"
-    say "     - app/views/#{file_name}_items/select_existing_account.html.erb"
-    say "     - app/views/#{file_name}_items/_#{file_name}_item.html.erb"
+    say "     - app/views/#{file_name}_items/ (credential fields, card, selection, error and setup views)"
+    say "     - app/helpers/#{file_name}_items_helper.rb"
     say "  ⚡ Jobs:"
     if investment_provider?
       say "     - app/jobs/#{file_name}_activities_fetch_job.rb"
@@ -528,7 +445,7 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     say "     - test/models/#{file_name}_account/processor_test.rb"
     say "  🛣️  Routes: Updated config/routes.rb"
     say "  🌐 Locale: config/locales/views/#{file_name}_items/en.yml"
-    say "  ⚙️  Settings: Updated controllers, settings helper and Family model"
+    say "  ⚙️  Settings: Updated the accounts controller and Family model"
 
     if parsed_fields.any?
       say "\nCredential fields:", :cyan
@@ -564,7 +481,11 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     say "     app/models/#{file_name}_item/importer.rb"
     say "     - Map API response fields to account fields"
     say ""
-    say "  4. Customize the Processors:"
+    say "  4. Implement the account flow:"
+    say "     app/models/#{file_name}_item/account_flow.rb"
+    say "     - Implement each private hook; they raise NotImplementedError until then"
+    say ""
+    say "  5. Customize the Processors:"
     if investment_provider?
       say "     app/models/#{file_name}_account/holdings_processor.rb"
       say "     app/models/#{file_name}_account/activities_processor.rb"
@@ -575,7 +496,7 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
       say "     - Map provider transaction format to Sure entries"
     end
     say ""
-    say "  5. Test the integration:"
+    say "  6. Test the integration:"
     say "     Visit /settings/providers and configure credentials"
     say ""
     say "  📚 See docs/PER_FAMILY_PROVIDER_GUIDE.md for detailed documentation"
@@ -586,8 +507,9 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     ActiveRecord::Generators::Base.next_migration_number(dirname)
   end
 
-  # Appends `name` as the final entry of the `enum :source, { ... }` hash in `content`.
-  # Returns the updated source, or nil when no such hash is present.
+  # Adds `name` to the `enum :source, { ... }` hash in `content`, before the first entry
+  # that sorts after it, so the alphabetical list stays sorted; after the last entry
+  # when none does. Returns the updated source, or nil when no such hash is present.
   #
   # Pure string transformation, extracted from the generator so the comma and
   # indentation handling can be tested directly. Both are easy to get wrong and fail as
@@ -607,20 +529,40 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     trailing = body[/\s*\z/] || ""
     core = body[0...(body.length - trailing.length)]
     entry = "#{name}: \"#{name}\""
+    # The body with its comments blanked out, at the same offsets: text after a `#` is
+    # not an entry however much it looks like one, and a comma placed there is swallowed.
+    code = core.gsub(/#[^\n]*/) { |comment| " " * comment.length }
+
+    following = code.to_enum(:scan, /(\w+):/).map { Regexp.last_match }.find { |key| key[1] > name }
+    if following
+      at = following.begin(0)
+      # A comment on the lines above the following entry belongs to it, so insert above it.
+      while (comment = core[0...at].match(/\n[ \t]*(#[^\n]*\n[ \t]*)\z/))
+        at = comment.begin(1)
+      end
+      # Multi-line, the entry takes a line of its own at the following entry's indentation.
+      line_start = core[0...at][/\n[ \t]*\z/]
+      separator = line_start ? ",#{line_start}" : ", "
+      new_body = "#{core[0...at]}#{entry}#{separator}#{core[at..]}#{trailing}"
+      return content.sub(/(enum :source, \{)([^}]*)(\})/m) { prefix + new_body + suffix }
+    end
 
     # A hash written with a trailing comma already supplies the separator, and an empty
     # hash needs none at all. Emitting one regardless yields `redbark: "redbark",,` or
     # `{, gocardless: "gocardless"}`: the same class of syntax error this method exists
     # to prevent.
-    separator = (core.empty? || core.end_with?(",")) ? "" : ","
+    code_end = code.rstrip.length
+    separator = (code_end.zero? || code[code_end - 1] == ",") ? "" : ","
+    # The separator goes straight after the last entry, ahead of any comment that follows it.
+    core = core.dup.insert(code_end, separator)
 
     new_body =
       if trailing.include?("\n")
         # Multi-line: indent to match the last entry, not the closing brace.
         indent = core[/\n([ \t]*)[^\n]*\z/, 1] || "    "
-        "#{core}#{separator}\n#{indent}#{entry}#{trailing}"
+        "#{core}\n#{indent}#{entry}#{trailing}"
       else
-        "#{core}#{separator} #{entry}#{trailing}"
+        "#{core} #{entry}#{trailing}"
       end
 
     # Block form: a string replacement would interpret any backslash sequence in the
@@ -628,78 +570,25 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     content.sub(/(enum :source, \{)([^}]*)(\})/m) { prefix + new_body + suffix }
   end
 
-  # Appends a panel to Settings::ProvidersController::FAMILY_PANELS.
-  def self.append_family_panel_entry(content, key:, title:)
-    append_last_entry(content, /(FAMILY_PANELS = \[\n)(.*?)(\n[ \t]*\]\.freeze)/m,
-                      %({ key: "#{key}", title: "#{title}", turbo_id: "#{key}", partial: "#{key}_panel" }))
-  end
-
-  # Maps the panel key to its item model in PANEL_SYNCABLE_TYPES, which the row's sync
-  # status and Settings::ProvidersController#sync read.
-  def self.append_panel_syncable_type(content, key:, class_name:)
-    append_hash_entry(content, /(PANEL_SYNCABLE_TYPES = \{\n)(.*?)(\n[ \t]*\}\.freeze)/m, key, %("#{class_name}Item"))
-  end
-
-  # Hands the loaded items to the row's sync status through family_panel_items.
-  def self.append_family_panel_item(content, key:)
-    append_hash_entry(content, /(def family_panel_items\n[ \t]*\{\n)(.*?)(\n[ \t]*\}\n)/m, key, "@#{key}_items")
-  end
-
-  # Adds a `when "<key>"` branch to SettingsHelper#provider_summary, just before the
-  # `else` that leaves unknown keys under Available.
-  def self.append_provider_summary_case(content, key:)
-    pattern = /(def provider_summary\b.*?\n)([ \t]*)(else\n[ \t]*\{ status: :off \}\n)/m
-    match = content.match(pattern)
-    return nil unless match
-
-    indent = match[2]
-    branch = <<~RUBY.gsub(/^/, indent)
-      when "#{key}"
-        return { status: :off } unless @#{key}_items&.any?
-        sync_based_summary(key)
-    RUBY
-
-    content.sub(pattern) { match[1] + branch + indent + match[3] }
-  end
-
-  # Appends `"key" => value` to a multi-line hash, lining its arrow up with the last entry's.
-  def self.append_hash_entry(content, pattern, key, value)
-    last = content[pattern, 2]&.rstrip&.lines&.last
-    return nil unless last&.include?("=>")
-
-    width = last.index("=>") - last[/\A[ \t]*/].length
-    append_last_entry(content, pattern, %("#{key}").ljust(width - 1) + " => #{value}")
-  end
-
-  # Appends `entry` to the multi-line literal whose (opening)(body)(closing) `pattern`
-  # captures, indented like the last entry, which has no trailing comma and gets one.
-  def self.append_last_entry(content, pattern, entry)
-    match = content.match(pattern)
-    return nil unless match
-
-    body = match[2].rstrip
-    indent = body.lines.last[/\A[ \t]*/]
-    separator = body.end_with?(",") ? "" : ","
-
-    content.sub(pattern) { match[1] + "#{body}#{separator}\n#{indent}#{entry}" + match[3] }
+  # True when an adapter's source declares the connection with a settings panel,
+  # which is what lists the provider in Bank sync.
+  def self.panel_declared?(adapter_source, key:)
+    adapter_source.match?(/^\s*declares_connection key: "#{Regexp.escape(key)}"[^\n]*\bpanel:/)
   end
 
   private
 
-    # Writes the block's result to `path` unless `marker` shows the entry is already there.
-    def add_bank_sync_entry(path, name, marker)
-      return unless File.exist?(path)
+    # An adapter that already existed, or was skipped, never got the template's
+    # declaration, so the derived Bank sync lists would leave the provider out.
+    def warn_unless_panel_declared
+      adapter_path = "app/models/provider/#{file_name}_adapter.rb"
+      source = File.exist?(adapter_path) ? File.read(adapter_path) : ""
+      return if self.class.panel_declared?(source, key: file_name)
 
-      content = File.read(path)
-
-      if content.include?(marker)
-        say "#{name} already lists #{file_name}", :skip
-      elsif (updated = yield(content))
-        write_file(path, updated)
-        say "Added #{file_name} to #{name}", :green
-      else
-        say "Could not find #{name} in #{path}", :yellow
-      end
+      kinds = investment_provider? ? "Investment" : "Bank"
+      say "Bank sync will not list #{file_name} until #{adapter_path} declares " \
+          "`declares_connection key: \"#{file_name}\", name: \"#{class_name.titleize}\", panel: true, " \
+          "metadata: { region: \"Global\", kinds: %w[#{kinds}], maturity: :alpha, logo_text: \"#{class_name.first(2).upcase}\" }`", :yellow
     end
 
     def update_source_enum(model_path)
@@ -738,7 +627,7 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
 
       # #{class_name} sync stats
       #{stats_var} = {}
-      @#{file_name}_items.each do |item|
+      @#{file_name}_items&.each do |item|
         latest_sync = item.syncs.ordered.first
         #{stats_var}[item.id] = latest_sync&.sync_stats || {}
       end
@@ -782,22 +671,13 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
         say "Created Provided concern: #{provided_concern_path}", :green
       end
 
-      # Unlinking concern
-      unlinking_concern_path = "#{item_dir}/unlinking.rb"
-      if File.exist?(unlinking_concern_path)
-        say "Unlinking concern already exists: #{unlinking_concern_path}", :skip
+      # Account flow: the hooks ProviderItem::AccountFlow needs to list and link accounts
+      account_flow_path = "#{item_dir}/account_flow.rb"
+      if File.exist?(account_flow_path)
+        say "Account flow already exists: #{account_flow_path}", :skip
       else
-        template "unlinking_concern.rb.tt", unlinking_concern_path
-        say "Created Unlinking concern: #{unlinking_concern_path}", :green
-      end
-
-      # Syncer class
-      syncer_path = "#{item_dir}/syncer.rb"
-      if File.exist?(syncer_path)
-        say "Syncer class already exists: #{syncer_path}", :skip
-      else
-        template "syncer.rb.tt", syncer_path
-        say "Created Syncer class: #{syncer_path}", :green
+        template "account_flow.rb.tt", account_flow_path
+        say "Created account flow: #{account_flow_path}", :green
       end
 
       # Importer class

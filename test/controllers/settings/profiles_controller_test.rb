@@ -26,6 +26,18 @@ class Settings::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-action='app-layout#toggleRightSidebar']", count: 0
   end
 
+  test "invitation delete dialog shows the email as stored" do
+    invitation = invitations(:one)
+    sign_in @admin
+    get settings_profile_path
+
+    assert_select "form[action=?] button[data-turbo-confirm]", invitation_path(invitation) do |buttons|
+      confirm = JSON.parse(buttons.first["data-turbo-confirm"])
+      assert_equal "Delete #{invitation.email}?", confirm["title"]
+      assert_equal "Delete #{invitation.email}", confirm["confirmText"]
+    end
+  end
+
   test "admin can remove a family member" do
     sign_in @admin
     assert_difference("User.count", -1) do
@@ -79,12 +91,13 @@ class Settings::ProfilesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "admin removing a family member also destroys their invitation" do
-    # Create an invitation for the member
+    # The member joined through this invitation before their account existed
     invitation = @admin.family.invitations.create!(
-      email: @member.email,
+      email: "member-before-signup@example.com",
       role: "member",
       inviter: @admin
     )
+    invitation.update_columns(email: @member.email, accepted_at: Time.current)
 
     sign_in @admin
 

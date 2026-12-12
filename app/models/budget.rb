@@ -26,6 +26,20 @@ class Budget < ApplicationRecord
            :total_rolled_over
 
   class << self
+    # The owners whose budgets `user` can read, as `user_id` values: nil (the
+    # household budget), the user's own personal budget and every owner who
+    # granted them a BudgetShare, read-only or read-write. viewable_by? is the
+    # same rule for one budget.
+    def visible_owner_ids(user)
+      [ nil, user.id, *BudgetShare.where(viewer_id: user.id).pluck(:owner_id) ]
+    end
+
+    # The family budget with this id that `user` can read, set to scope its rows
+    # by what they can see; nil when there is none.
+    def find_viewable(id, user:)
+      user.family.budgets.where(user_id: visible_owner_ids(user)).find_by(id:)&.tap { |budget| budget.current_user = user }
+    end
+
     def date_to_param(date)
       date.strftime(PARAM_DATE_FORMAT).downcase
     end
@@ -68,8 +82,7 @@ class Budget < ApplicationRecord
 
       Budget.transaction do
         budget_start, budget_end = period_for(start_date, family: family)
-
-        owner = (household || !family.personal_budgets?) ? nil : user
+        owner = owner_for(family, user: user, household: household)
 
         budget = Budget.find_or_create_by!(
           family: family,
@@ -89,7 +102,23 @@ class Budget < ApplicationRecord
       end
     end
 
+    # The budget find_or_bootstrap would return, if it already exists, read
+    # without writing a budget, budget line or rollover: for pages that only
+    # read one, like Reports. Read as `user`, as find_or_bootstrap does, so a
+    # household budget never falls back to every account when Current.user is
+    # unset (the assistant runs in a job).
+    def find_existing(family, start_date:, user: nil)
+      budget_start, budget_end = period_for(start_date, family: family)
+      family.budgets
+        .find_by(start_date: budget_start, end_date: budget_end, user: owner_for(family, user: user, household: false))
+        &.tap { |budget| budget.current_user = user }
+    end
+
     private
+      def owner_for(family, user:, household:)
+        (household || !family.personal_budgets?) ? nil : user
+      end
+
       def oldest_valid_budget_date(family)
         two_years_ago = 2.years.ago.beginning_of_month
         oldest_entry_date = family.oldest_entry_date.beginning_of_month
@@ -176,6 +205,16 @@ class Budget < ApplicationRecord
     end
 
     scope
+  end
+
+  # Drill-down rows use the same eligibility and account scope as the totals.
+  def reportable_transactions
+    income_statement.reportable_transactions(period:)
+  end
+
+  # The accounts reportable_transactions counts for this viewer; nil means all.
+  def reporting_account_ids
+    income_statement.included_account_ids
   end
 
   # --- Cash on hand, next to the plan ---
@@ -269,7 +308,7 @@ class Budget < ApplicationRecord
   # The household budget (user_id nil) is visible/editable by every family
   # member, matching pre-personal_budgets behavior. A personal budget is
   # only visible/editable by its owner, or by someone the owner shared it
-  # with via BudgetShare.
+  # with via BudgetShare. Budget.visible_owner_ids is the same rule as a list.
   def viewable_by?(user)
     return true if user_id.nil?
     return true if user_id == user.id
@@ -416,10 +455,22 @@ class Budget < ApplicationRecord
   end
 
   def budget_category_actual_spending(budget_category)
-    key = budget_category.category_id || stable_synthetic_key(budget_category.category)
-    expense = expense_totals_by_category[key]&.total || 0
-    refund = income_totals_by_category[key]&.total || 0
-    [ expense - refund, 0 ].max
+    actual_spending_for(category_key(budget_category))
+  end
+
+  # The part of budget_category_actual_spending that paid bills. Gross of
+  # refunds, which actual spending nets: a refund lowers the spending outside
+  # bills, which errs towards fewer warnings.
+  def budget_category_bills_paid(budget_category)
+    bills_paid_for(category_key(budget_category))
+  end
+
+  # Open bill occurrences due in this period, by category id, loaded once so
+  # each BudgetCategory#bills_reserved reads its slice instead of querying.
+  def open_bill_occurrences_by_category_id
+    @open_bill_occurrences_by_category_id ||= RecurringOccurrence
+      .open_bills_due(family, start_date..end_date)
+      .group_by { |occurrence| occurrence.recurring_transaction.category_id }
   end
 
   def category_median_monthly_expense(category)
@@ -438,6 +489,21 @@ class Budget < ApplicationRecord
     return 0 unless budgeted_spending > 0
 
     (actual_spending / budgeted_spending.to_f) * 100
+  end
+
+  # The part of actual_spending that paid bills, line by line: a line's
+  # refunds can bring its spending below its bills, and actual_spending only
+  # counts what is left. Uncategorized spending is in actual_spending, so its
+  # synthetic line is counted too.
+  def bills_paid
+    keys = budget_categories.reject(&:subcategory?).map { |bc| category_key(bc) } + [ :uncategorized ]
+    keys.uniq.sum { |key| [ bills_paid_for(key), actual_spending_for(key) ].min }
+  end
+
+  # The rule each line follows (BudgetCategory#near_limit?), for the whole budget.
+  def near_limit?
+    !available_to_spend.negative? && percent_of_budget_spent >= BudgetCategory::NEAR_LIMIT_PERCENT &&
+      BudgetCategory.near_limit_outside_bills?(spent: actual_spending, bills_paid: bills_paid, available: available_to_spend)
   end
 
   def overage_percent
@@ -555,6 +621,22 @@ class Budget < ApplicationRecord
 
     def income_totals_by_category
       @income_totals_by_category ||= income_totals.category_totals.index_by { |ct| ct.category.id || stable_synthetic_key(ct.category) }
+    end
+
+    def category_key(budget_category)
+      budget_category.category_id || stable_synthetic_key(budget_category.category)
+    end
+
+    def actual_spending_for(key)
+      expense = expense_totals_by_category[key]&.total || 0
+      refund = income_totals_by_category[key]&.total || 0
+      [ expense - refund, 0 ].max
+    end
+
+    def bills_paid_for(key)
+      @bill_expense_totals_by_category ||= income_statement.bill_expense_totals(period: period)
+                                                           .category_totals.index_by { |ct| ct.category.id || stable_synthetic_key(ct.category) }
+      @bill_expense_totals_by_category[key]&.total || 0
     end
 
     def stable_synthetic_key(category)

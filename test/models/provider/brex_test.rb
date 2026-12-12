@@ -49,6 +49,21 @@ class Provider::BrexTest < ActiveSupport::TestCase
     end
   end
 
+  # HTTParty resends caller-supplied headers on a redirect; its host-change
+  # protection only covers basic_auth. The credential lives in a custom header
+  # here, so a redirect off the allow-listed host would carry it along.
+  test "does not follow a redirect off the allow-listed host with the credential" do
+    # Pagination appends ?limit=…, so match the path rather than the exact URL:
+    # an unmatched stub would make WebMock raise, Brex would wrap that as a
+    # BrexError, and this test would pass without a redirect ever happening.
+    stub_request(:get, %r{\Ahttps://api\.brex\.com/v2/accounts/cash})
+      .to_return(status: 302, headers: { "Location" => "https://evil.example/collect" })
+    leak = stub_request(:get, "https://evil.example/collect").to_return(status: 200, body: "{}")
+
+    assert_raises(Provider::Brex::BrexError) { Provider::Brex.new("test_token").get_accounts }
+    assert_not_requested leak
+  end
+
   test "BrexError includes error_type" do
     error = Provider::Brex::BrexError.new("Test error", :unauthorized)
     assert_equal "Test error", error.message
@@ -209,7 +224,7 @@ class Provider::BrexTest < ActiveSupport::TestCase
     assert_includes error.message, "exceeded 25 pages"
   end
 
-  test "sends posted_at_start as RFC3339 date time" do
+  test "sends posted_at_start as a zone-less UTC date time" do
     response = OpenStruct.new(
       code: 200,
       body: { items: [] }.to_json,
@@ -218,7 +233,7 @@ class Provider::BrexTest < ActiveSupport::TestCase
 
     Provider::Brex.expects(:get)
       .with(
-        "https://api.brex.com/v2/transactions/card/primary?posted_at_start=2026-01-02T00%3A00%3A00Z&limit=1000",
+        "https://api.brex.com/v2/transactions/card/primary?posted_at_start=2026-01-02T00%3A00%3A00&limit=1000",
         headers: {
           "Authorization" => "Bearer test_token",
           "Content-Type" => "application/json",
@@ -227,7 +242,33 @@ class Provider::BrexTest < ActiveSupport::TestCase
       )
       .returns(response)
 
-    Provider::Brex.new("test_token").get_primary_card_transactions(start_date: Date.new(2026, 1, 2))
+    result = Provider::Brex.new("test_token").get_primary_card_transactions(start_date: Date.new(2026, 1, 2))
+
+    assert_empty result[:transactions]
+  end
+
+  test "sends cash posted_at_start in UTC without a zone designator" do
+    response = OpenStruct.new(
+      code: 200,
+      body: { items: [] }.to_json,
+      headers: {}
+    )
+    start = Time.find_zone!("America/New_York").local(2026, 1, 2, 19, 30, 0)
+
+    Provider::Brex.expects(:get)
+      .with(
+        "https://api.brex.com/v2/transactions/cash/cash_1?posted_at_start=2026-01-03T00%3A30%3A00&limit=1000",
+        headers: {
+          "Authorization" => "Bearer test_token",
+          "Content-Type" => "application/json",
+          "Accept" => "application/json"
+        }
+      )
+      .returns(response)
+
+    result = Provider::Brex.new("test_token").get_cash_transactions("cash_1", start_date: start)
+
+    assert_empty result[:transactions]
   end
 
   test "raises clear error for invalid start date" do

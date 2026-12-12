@@ -1,6 +1,17 @@
 require "test_helper"
 
 class DS::TooltipTest < ViewComponent::TestCase
+  test "uses custom trigger content when provided" do
+    trigger = '<span class="reconciliation-indicator"></span>'.html_safe
+
+    render_inline(DS::Tooltip.new(text: "Matched", as: :span, trigger_content: trigger))
+
+    assert_selector "span.reconciliation-indicator"
+    assert_no_selector "svg"
+    assert_selector "[aria-describedby^='tooltip-']"
+    assert_selector "[role='tooltip']", text: "Matched"
+  end
+
   test "defaults to the inverse surface with an icon trigger" do
     render_inline(DS::Tooltip.new(text: "Helpful hint"))
 
@@ -25,6 +36,14 @@ class DS::TooltipTest < ViewComponent::TestCase
     assert_selector "span[aria-describedby]", text: "Trigger pill"
     assert_no_selector "button"
     assert_selector "[role=tooltip]", visible: :all, text: "Full name"
+  end
+
+  test "panel wraps its copy even inside a truncated ancestor" do
+    render_inline(DS::Tooltip.new(text: "A long hint that has to wrap", as: :span))
+    assert_selector "[role=tooltip].whitespace-normal", visible: :all
+
+    render_inline(DS::Tooltip.new(text: "Card content", variant: :surface))
+    assert_selector "[role=tooltip].whitespace-normal", visible: :all
   end
 
   test "rejects unknown variants" do

@@ -1,0 +1,24 @@
+---
+nb:
+  settings:
+    payments:
+      show:
+        page_title: "Betaling"
+        subscription_subtitle: "Oppdater abonnementet og betalingsdetaljene dine"
+        subscription_title: "Administrer abonnement"
+        currently_on_plan: "Nåværende nivå:"
+        trialing: "Du bruker for øyeblikket den åpne demoen av %{product_name}"
+        trial_days_left:
+          one: "Dataene slettes om %{count} dag"
+          other: "Dataene slettes om %{count} dager"
+        not_contributing_prefix: "Du"
+        not_contributing_emphasis: "bidrar ikke for øyeblikket"
+        contributions_note: "Bidrag til %{product_name} vises her."
+        manage: "Administrer"
+        choose_level: "Velg nivå"
+        payment_via_stripe: "Betaling via Stripe"
+  views:
+    settings:
+      payments:
+        renewal: "Bidraget ditt fortsetter den %{date}."
+        cancellation: "Bidraget ditt avsluttes %{date}."

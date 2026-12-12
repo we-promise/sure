@@ -9,6 +9,7 @@ whole, fraction = security_price.price.to_d.round(10).to_s("F").split(".")
 json.price_amount "#{whole}.#{fraction.to_s.ljust(4, "0")}"
 json.currency security_price.currency
 json.provisional security_price.provisional
+json.carried_forward security_price.carried_forward
 
 json.security do
   json.id security_price.security.id

@@ -1,5 +1,6 @@
 class CustomProxyHeader {
-  static final RegExp _headerNamePattern = RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");
+  static final RegExp _headerNamePattern =
+      RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");
   // Reject ASCII control bytes in values to block CR/LF header injection.
   static final RegExp _headerValueControlChars = RegExp(r'[\x00-\x1F\x7F]');
   static const Set<String> _reservedNames = {
@@ -7,6 +8,7 @@ class CustomProxyHeader {
     'authorization',
     'content-type',
     'x-api-key',
+    'x-sure-client',
   };
 
   final String name;
