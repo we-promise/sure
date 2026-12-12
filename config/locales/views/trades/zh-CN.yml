@@ -70,6 +70,7 @@ zh-CN:
       lot_label: 卖出所属批次
       lot_oldest_first: 最早批次优先
       lot_option: "%{date} · %{qty}，价格 %{price}"
+      lot_option_left: "%{date} · 剩余 %{left}/%{size}，价格 %{price}"
       sell: 卖出
       settings: 设置
       type_label: 类型
