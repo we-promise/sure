@@ -36,7 +36,7 @@ class SyncScheduledItemsJob < ApplicationJob
     # `/transactions/sync` via `sync_later`.
     def sync(item)
       if item.respond_to?(:sync_later_with_provider_refresh) && Setting.plaid_auto_refresh_transactions_enabled?
-        item.sync_later_with_provider_refresh
+        item.sync_later_with_provider_refresh(automatic: true)
       else
         item.sync_later
       end

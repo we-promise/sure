@@ -6,7 +6,7 @@ class SyncAllJob < ApplicationJob
     Rails.logger.info("Starting sync for all families")
     Family.find_each do |family|
       if Setting.plaid_auto_refresh_transactions_enabled?
-        family.request_plaid_transactions_refreshes_later(source: self.class.name)
+        family.request_plaid_transactions_refreshes_later(source: self.class.name, automatic: true)
       end
       family.sync_later
     rescue => e

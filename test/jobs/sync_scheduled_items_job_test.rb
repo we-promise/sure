@@ -28,7 +28,7 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
   test "a Plaid connection is asked to refresh when opted in" do
     Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     due_schedule(@plaid_item)
-    PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).once
+    PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).with(automatic: true).once
 
     SyncScheduledItemsJob.perform_now
   end

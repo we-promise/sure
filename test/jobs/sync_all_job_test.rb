@@ -17,7 +17,7 @@ class SyncAllJobTest < ActiveJob::TestCase
     Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     Family.stubs(:find_each).yields(family)
     sequence = sequence("scheduled sync")
-    family.expects(:request_plaid_transactions_refreshes_later).with(source: "SyncAllJob").in_sequence(sequence)
+    family.expects(:request_plaid_transactions_refreshes_later).with(source: "SyncAllJob", automatic: true).in_sequence(sequence)
     family.expects(:sync_later).in_sequence(sequence)
 
     SyncAllJob.perform_now

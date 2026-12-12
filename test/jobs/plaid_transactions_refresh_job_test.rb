@@ -19,6 +19,16 @@ class PlaidTransactionsRefreshJobTest < ActiveJob::TestCase
     end
   end
 
+  test "skips queued automatic refresh and releases cooldown lease when refresh mode is manual" do
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(false)
+    @provider.expects(:refresh_transactions).never
+    @plaid_item.expects(:release_transactions_refresh_cooldown).once
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshPollJob do
+      PlaidTransactionsRefreshJob.perform_now(@plaid_item, automatic: true)
+    end
+  end
+
   test "requests refresh and schedules cursor polling" do
     @provider.expects(:refresh_transactions).with(@plaid_item.access_token)
 

@@ -305,6 +305,10 @@ class Setting < RailsSettings::Base
     plaid_transactions_refresh_mode_in_effect == "all"
   end
 
+  def self.plaid_transactions_refresh_enabled?(automatic: false)
+    automatic ? plaid_auto_refresh_transactions_enabled? : plaid_manual_refresh_transactions_enabled?
+  end
+
   field :auto_sync_enabled, type: :boolean, default: ENV.fetch("AUTO_SYNC_ENABLED", "1") == "1"
   field :auto_sync_time, type: :string, default: ENV.fetch("AUTO_SYNC_TIME", "02:22")
   field :auto_sync_timezone, type: :string, default: ENV.fetch("AUTO_SYNC_TIMEZONE", "UTC")

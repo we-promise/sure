@@ -2469,21 +2469,23 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "updates plaid_transactions_refresh_mode setting and ignores invalid modes" do
-    with_self_hosting do
-      assert_equal "manual", Setting.plaid_transactions_refresh_mode_in_effect
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      with_self_hosting do
+        assert_equal "manual", Setting.plaid_transactions_refresh_mode_in_effect
 
-      patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "never" } }
-      assert_redirected_to settings_hosting_path
-      assert_equal "never", Setting.plaid_transactions_refresh_mode
+        patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "never" } }
+        assert_redirected_to settings_hosting_path
+        assert_equal "never", Setting.plaid_transactions_refresh_mode
 
-      patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "all" } }
-      assert_redirected_to settings_hosting_path
-      assert_equal "all", Setting.plaid_transactions_refresh_mode
+        patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "all" } }
+        assert_redirected_to settings_hosting_path
+        assert_equal "all", Setting.plaid_transactions_refresh_mode
 
-      patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "bogus" } }
-      assert_redirected_to settings_hosting_path
-      assert_equal I18n.t("settings.hostings.update.invalid_plaid_refresh_mode"), flash[:alert]
-      assert_equal "all", Setting.plaid_transactions_refresh_mode
+        patch settings_hosting_url, params: { setting: { plaid_transactions_refresh_mode: "bogus" } }
+        assert_redirected_to settings_hosting_path
+        assert_equal I18n.t("settings.hostings.update.invalid_plaid_refresh_mode"), flash[:alert]
+        assert_equal "all", Setting.plaid_transactions_refresh_mode
+      end
     end
   end
 

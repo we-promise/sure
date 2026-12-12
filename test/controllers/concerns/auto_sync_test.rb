@@ -85,7 +85,7 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
     Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     Current.stubs(:family).returns(@family)
     sequence = sequence("login-triggered sync")
-    @family.expects(:request_plaid_transactions_refreshes_later).with(source: "AutoSync").in_sequence(sequence)
+    @family.expects(:request_plaid_transactions_refreshes_later).with(source: "AutoSync", automatic: true).in_sequence(sequence)
     @family.expects(:sync_later).in_sequence(sequence)
 
     controller_class.new.run_sync_family
