@@ -90,8 +90,11 @@ namespace :settings do
       resources :models, except: %i[index show]
       get :agent_models, on: :member                     # an agent endpoint's /models, using its stored key
     end
-    resources :routes, only: %i[index update], param: :feature
-    resource  :options, only: :update                    # the four Setting values, shown on the routes page
+    resources :routes, only: %i[index update], param: :feature do
+      post :copy_chat, on: :member                       # replace this feature's list with chat's capable entries
+    end
+    resource  :documents, only: %i[show update]          # the embed route and the vector store backend
+    resource  :options, only: :update                    # tool rounds, response timeout, local chat first
   end
 end
 ```
@@ -102,7 +105,8 @@ end
 | New endpoint | A preset picker (`Ai::Preset.all`, plus "Custom"), then the endpoint form filled from it | The provider selector |
 | Endpoint form | Name, URL, key (masked), location, timeout, JSON mode, monthly limit in US dollars (blank: none). Behind "Advanced" (`DS::Disclosure`): `responses_api`, `vector_store`, `streaming`, `exact_base_url`, `max_retries`, `parallel_requests`, `probe_check`, `extra_headers`, and for an agent `agent_settings` with "Load models". Keeps #4408's local-server help | `OPENAI_*`, `ANTHROPIC_*`, `JEV_*`, `EXTERNAL_ASSISTANT_*` fields |
 | Model form | Name, capabilities (checkboxes), context window, output tokens, batch size, embedding dimensions, OCR prompt, the four prices. A model with no price, here or in RubyLLM's registry, shows: "No price: this model's spend isn't counted, and it stops when a limit is reached." | `LLM_CONTEXT_WINDOW`, `LLM_MAX_RESPONSE_TOKENS`, `LLM_MAX_ITEMS_PER_CALL` fields |
-| Routes (index) | Each feature with its needs, its ordered entries and their status. Entries can be added (capable models only), removed or moved up and down. Each entry's overrides (JSON mode, prompt, reasoning effort, context window) sit behind "Advanced". The page ends with Options: vector store backend, tool rounds, response timeout, local chat first | `llm_provider`, `categorization_provider`, `_ai_local_chat_first_settings`, `ai_response_timeout` |
+| Routes (index) | Each feature except `embed`, chat first, then categorize, merchant detection, bill setup and PDF import (one display order, shared with 7c's family routes page). Every feature but chat has "Copy chat route". Each feature shows its needs, its ordered entries and their status. Entries can be added (capable models only), removed or moved up and down. Each entry's overrides (JSON mode, prompt, reasoning effort, context window) sit behind "Advanced". The page ends with Options: tool rounds, response timeout, local chat first |
+| Documents | The `embed` route (embedding models, in order) and the store: pgvector (with the column's dimensions and how many chunks it holds), Qdrant, or the endpoint's vector store when the route's first endpoint has one | The vector store option, and `QDRANT_URL`/`QDRANT_API_KEY` if they move into the config (open question below) | `llm_provider`, `categorization_provider`, `_ai_local_chat_first_settings`, `ai_response_timeout` |
 | AI features (family) | The assistant type. "External" is offered only when the `chat` route lists an agent endpoint (§6's control table) | The assistant type select in `_assistant_settings` |
 | Categorization (family; preview-gated as today) | The confidence threshold, shown only when a `calibrated_confidence` model is in the `categorize` route (§6); the shadow rate; the shadow results | `_categorization_provider_selector`'s family forms and `_categorization_shadow_results` |
 
@@ -202,6 +206,21 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
   stored endpoint's URL and key through `Ai::Transport::Http`, never the web's ENV (gap 1). It
   lists models; it never calls one. Other endpoints have no discovery (register: "no model
   discovery", #3694).
+- **"Copy chat route" copies models, not settings.**
+  - It replaces the feature's list with chat's entries whose models have what the feature needs,
+    in chat's order. Agent entries are dropped, and so are chat's per-entry overrides (prompt,
+    JSON mode, reasoning effort), which belong to chat.
+  - The page says what was skipped. It is one transaction through `Ai::ConfigEdit`, like any
+    route save.
+- **Documents has its own page** (@josh-sanders, 2026-12-12). The embed route and the store
+  choose where document data goes and what re-indexing costs, so they don't sit among the
+  per-feature routes.
+  - 7b moves the route and `vector_store_backend` there.
+  - 7e adds each model's score threshold, the dimension check and the confirm before moving or
+    deleting indexed copies.
+  - **Open question:** Qdrant's URL and key are ENV today, outside `AI_CONFIG`. Showing them here
+    means adding them to the config structure (key masked, like endpoint keys), which §4.7's "no
+    new AI ENV" favours. Otherwise the page shows them read-only.
 - **Presets fill default routes only for features with no route**, so adding a second endpoint
   never reorders what the admin built.
 - **How the endpoint limit is enforced.**

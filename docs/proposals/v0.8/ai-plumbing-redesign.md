@@ -2494,6 +2494,7 @@ namespace :settings do
     end
     resources :routes,      only: %i[index update], param: :feature   # ordered model list per feature, and shadow rates
     resources :families,    only: %i[index update]          # each family's spend on the operator's keys, and its limit (7c)
+    resource  :documents,   only: %i[show update]           # the embed route and the vector store (7b); thresholds and the re-index confirm (7e)
     resource  :health,      only: %i[show create]           # create = enqueue probes
   end
 end
