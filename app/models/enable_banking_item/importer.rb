@@ -1146,12 +1146,14 @@ class EnableBankingItem::Importer
       # only under OTHR until the monthly statement closes; BOOK and PDNG
       # return none of them. The card owes them from the purchase date on (its
       # ITAV counts them), so they are stored as booked rows, with or without
-      # pending sync. Asked for credit cards only, to spare other accounts a
-      # request against the PSD2 daily access limit.
+      # pending sync. Asked for French credit cards only (STET is the French
+      # PSD2 API standard), to spare other accounts a request against the PSD2
+      # daily access limit.
       othr_transactions = []
       othr_start_date = nil
       othr_complete = false
-      if enable_banking_account.current_account&.accountable_type == "CreditCard"
+      if enable_banking_account.current_account&.accountable_type == "CreditCard" &&
+          enable_banking_item.country_code.to_s.casecmp?("FR")
         othr_start_date = deferred_debit_start_date
         begin
           othr_transactions, othr_truncated = fetch_paginated_transactions(
@@ -1160,6 +1162,7 @@ class EnableBankingItem::Importer
             transaction_status: "OTHR",
             psu_headers: enable_banking_item.build_psu_headers
           )
+          othr_transactions = othr_transactions.select { |tx| deferred_debit_purchase?(tx) }
           othr_complete = !othr_truncated
         rescue Provider::EnableBanking::EnableBankingError => e
           # Unlike PDNG, this window is not the BOOK fetch's, so a rejected
@@ -1696,6 +1699,16 @@ class EnableBankingItem::Importer
       tx = transaction.with_indifferent_access
       pending = tx.dig(:extra, :enable_banking, :pending) || tx[:_pending] || EnableBankingEntry::Processor.unidentified_hold?(tx)
       pending ? true : false
+    end
+
+    # A STET deferred-debit purchase: not booked yet, with its purchase date and
+    # the statement's settlement date. OTHR is a catch-all status, so rows of
+    # any other shape are left out, as they were before OTHR was fetched.
+    def deferred_debit_purchase?(transaction)
+      tx = transaction.with_indifferent_access
+      purchase = parse_reference_date(tx[:transaction_date])
+      settlement = parse_reference_date(tx[:value_date])
+      tx[:status] == "OTHR" && tx[:booking_date].blank? && purchase.present? && settlement.present? && settlement >= purchase
     end
 
     def tag_as_deferred_debit(transactions)

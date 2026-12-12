@@ -473,6 +473,35 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     assert stored.all? { |tx| tx["_deferred_debit"] }
   end
 
+  test "fetch_and_store_transactions leaves out OTHR rows that are not deferred-debit purchases" do
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+    purchase = othr_purchase("20260302-00000000013", 5.days.ago.to_date.iso8601)
+    others = [
+      purchase.merge(entry_reference: "booked", booking_date: 4.days.ago.to_date.iso8601),
+      purchase.merge(entry_reference: "no_settlement", value_date: nil),
+      purchase.merge(entry_reference: "settled_before", value_date: 6.days.ago.to_date.iso8601)
+    ]
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ others + [ purchase ], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    assert_equal [ "20260302-00000000013" ], card.reload.raw_transactions_payload.map { |tx| tx["entry_reference"] }
+  end
+
+  test "fetch_and_store_transactions does not ask for OTHR outside France" do
+    @enable_banking_item.update!(country_code: "PL")
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.expects(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).never
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+  end
+
   test "fetch_and_store_transactions does not tag a card without OTHR purchases" do
     @importer.stubs(:include_pending?).returns(false)
     card = link_credit_card
@@ -667,7 +696,7 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
         status: "OTHR",
         booking_date: nil,
         transaction_date: transaction_date,
-        value_date: "2026-03-31",
+        value_date: Date.parse(transaction_date).end_of_month.iso8601,
         transaction_amount: { amount: "4.50", currency: "EUR" },
         credit_debit_indicator: "DBIT",
         creditor: { name: "BOULANGERIE" },
