@@ -82,8 +82,7 @@ RSpec.describe 'API V1 Rule Runs', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
       parameter name: :rule_id, in: :query, required: false,
                 description: 'Filter by rule ID',
                 schema: { type: :string, format: :uuid }
@@ -102,6 +101,10 @@ RSpec.describe 'API V1 Rule Runs', type: :request do
 
       response '200', 'rule runs listed' do
         schema '$ref' => '#/components/schemas/RuleRunCollection'
+
+        # Without it rswag sends `status=` (the integration session's own
+        # #status is nil), which the API rejects as an empty filter.
+        let(:status) { 'success' }
 
         run_test!
       end
@@ -170,6 +173,51 @@ RSpec.describe 'API V1 Rule Runs', type: :request do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { SecureRandom.uuid }
+
+        run_test!
+      end
+    end
+  end
+
+  path '/api/v1/rule_runs/{rule_run_id}/progress' do
+    parameter name: :rule_run_id, in: :path, required: true, description: 'Rule run ID',
+              schema: { type: :string, format: :uuid }
+
+    get 'Retrieve a rule run\'s progress' do
+      description 'Poll a rule run while its AI actions work: transactions_awaiting_ai counts down to 0 ' \
+                  'as each batch is applied, and finished turns true once the run ends and none of its jobs is still running.'
+      tags 'Rule Runs'
+      security [ { apiKeyAuth: [] } ]
+      produces 'application/json'
+
+      let(:rule_run_id) { rule_run.id }
+
+      response '200', 'progress retrieved' do
+        schema '$ref' => '#/components/schemas/RuleRunProgress'
+
+        run_test!
+      end
+
+      response '401', 'unauthorized' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:'X-Api-Key') { nil }
+
+        run_test!
+      end
+
+      response '403', 'insufficient scope' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:'X-Api-Key') { api_key_without_read_scope.plain_key }
+
+        run_test!
+      end
+
+      response '404', 'rule run not found' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:rule_run_id) { SecureRandom.uuid }
 
         run_test!
       end

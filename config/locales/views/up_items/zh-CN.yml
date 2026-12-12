@@ -106,6 +106,7 @@ zh-CN:
       deletion_in_progress: 正在删除中
       syncing: 同步中
       error: 错误
+      status: 上次同步于 %{timestamp} 前
       status_with_summary: 上次同步于 %{timestamp} 前 · %{summary}
       status_never: 从未同步
       delete: 删除

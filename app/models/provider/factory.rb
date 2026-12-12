@@ -96,12 +96,40 @@ class Provider::Factory
       end
     end
 
+    # Connection declarations of every adapter that makes one, sorted by key.
+    # Reads the adapter files rather than the registry, which tests may clear.
+    # @return [Array<Hash>] Declarations as built by Provider::Base.declares_connection
+    def connection_declarations
+      declarations(:connection_declaration)
+    end
+
+    # Settings panel declarations of every adapter that declares one, sorted by key.
+    # @return [Array<Hash>] { key:, title:, turbo_id:, partial:, auto_open: }
+    def panel_declarations
+      declarations(:panel_declaration)
+    end
+
+    # Provider::Metadata attributes of every adapter that declares them, sorted by key.
+    # @return [Array<Hash>] the declared metadata plus key: and name:
+    def metadata_declarations
+      declarations(:metadata_declaration)
+    end
+
     # Clear all registered adapters (useful for testing)
     def clear_registry!
       @registry = {}
     end
 
     private
+
+      # One adapter that fails to load must not hide every other provider's
+      # declaration (ensure_adapters_loaded skips it the same way).
+      def declaration_for(adapter_name, kind)
+        "Provider::#{adapter_name}".constantize.try(kind)
+      rescue NameError => e
+        Rails.logger.warn("Failed to load adapter: Provider::#{adapter_name} - #{e.message}")
+        nil
+      end
 
       def registry
         @registry ||= {}
@@ -118,6 +146,11 @@ class Provider::Factory
 
         # Check registry again after loading
         registry[provider_type]
+      end
+
+      def declarations(kind)
+        adapter_files.filter_map { |adapter_name| declaration_for(adapter_name, kind) }
+                     .sort_by { |declaration| declaration[:key] }
       end
 
       # Discover all adapter files in the provider directory
