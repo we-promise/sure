@@ -1189,9 +1189,10 @@ local machine, such as `ip6-localhost` or an alias in `/etc/hosts`, goes through
 `127.0.1.1` too; IPv6 entries such as `::1` never match. If you upgrade with a proxy set and call a
 local service by such a name, add that name to `NO_PROXY`.
 
-For agent discovery, Langfuse exports and Trade Republic login and session calls, `localhost.`
-(with the trailing root dot) is loopback too, and a proxy value without a scheme
-(`proxy.internal:8888`) is read as `http://`. A proxy value Sure can't read is
+For agent discovery, Langfuse exports, Trade Republic login and session calls, and the bank,
+brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), `localhost.` (with
+the trailing root dot) is loopback too, and a proxy value without a scheme (`proxy.internal:8888`)
+is read as `http://`. A proxy value Sure can't read is
 logged as a warning (`Invalid proxy URL ignored`) and ignored, so the call goes direct, outside
 the proxy. An `https://` proxy value is not supported for these calls, because Ruby's Net::HTTP
 can't tunnel HTTPS requests through it: it is logged as a warning and ignored the same way, so use
@@ -1200,10 +1201,12 @@ changing the value. The external assistant's chat calls need the scheme: give
 `http://proxy.internal:8888`. Without it, they go direct without a warning.
 
 This covers the OpenAI and OpenAI-compatible clients, the external assistant and its agent
-discovery, the AI health probes, Langfuse exports, and Trade Republic login and session calls.
-Trade Republic's WebSocket connection opens its own socket and is not proxied yet. Anthropic's
-client library takes no proxy setting, so native Anthropic calls that don't use the transports
-go direct, unless `HTTP_PROXY` is set (the only variable that library reads).
+discovery, the AI health probes, Langfuse exports, Trade Republic login and session calls, and
+the bank, brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), so
+provider syncs honour `HTTPS_PROXY` and `NO_PROXY` too. Trade Republic's WebSocket connection
+opens its own socket and is not proxied yet. Anthropic's client library takes no proxy setting,
+so native Anthropic calls that don't use the transports go direct, unless `HTTP_PROXY` is set
+(the only variable that library reads).
 
 ## Testing and Evaluation
 
