@@ -79,6 +79,66 @@ class UI::Account::Chart < ApplicationComponent
     "border-color: #{colour}; #{fill}"
   end
 
+  # The share of a card's credit limit from which the chart tints the band
+  # between it and the limit line.
+  CARD_LIMIT_ALERT_SHARE = BigDecimal("0.8")
+
+  # The colour of the limit line and its band. Warning, not destructive: the
+  # balance line itself turns red as debt grows, and the two must stay apart.
+  CARD_LIMIT_TOKEN = "--color-warning".freeze
+
+  # How strongly the band is tinted, on the chart and in its legend swatch.
+  CARD_LIMIT_BAND_OPACITY = 0.12
+
+  # One legend entry for a line: a short stroke in its colour, dashed for a
+  # forecast, beside its label.
+  def legend_line_item(label, colour:, dashed: false)
+    tag.li(class: "flex items-center gap-1.5") do
+      tag.span(class: [ "inline-block w-4 h-0 border-t-2", ("border-dashed" if dashed) ], style: "border-color: #{colour};", aria: { hidden: true }) + label
+    end
+  end
+
+  # One legend entry for a shaded area: a square swatch styled like the area.
+  def legend_swatch_item(label, style:)
+    tag.li(class: "flex items-center gap-1.5") do
+      tag.span(class: "inline-block w-3 h-3 rounded-sm border", style: style, aria: { hidden: true }) + label
+    end
+  end
+
+  # Bordered like the limit line, filled like the band.
+  def card_limit_band_swatch_style
+    colour = "var(#{CARD_LIMIT_TOKEN})"
+    "border-color: #{colour}; background: color-mix(in srgb, #{colour} #{(CARD_LIMIT_BAND_OPACITY * 100).round}%, transparent);"
+  end
+
+  def card_limit_alert_percentage
+    number_to_percentage(CARD_LIMIT_ALERT_SHARE * 100, precision: 0)
+  end
+
+  # What the time-series chart draws: the balance series and, on a card with a
+  # positive credit limit, the limit as a reference line. Every other account,
+  # and a card without a limit, gets the series exactly as before.
+  def chart_data
+    card_limit_reference ? series.as_json.merge(reference_line: card_limit_reference) : series.as_json
+  end
+
+  def card_limit_reference
+    return @card_limit_reference if defined?(@card_limit_reference)
+
+    limit = account.credit_card&.credit_limit if account.accountable_type == "CreditCard"
+    @card_limit_reference = if limit&.positive?
+      threshold = limit * CARD_LIMIT_ALERT_SHARE
+      last_balance = series.values.last&.value&.amount
+      {
+        value: limit.to_f,
+        threshold: threshold.to_f,
+        tinted: last_balance.present? && last_balance >= threshold,
+        token: CARD_LIMIT_TOKEN,
+        band_opacity: CARD_LIMIT_BAND_OPACITY
+      }
+    end
+  end
+
   def loan_projected_payoff_date
     loan_chart[:projected_payoff_date] && Date.iso8601(loan_chart[:projected_payoff_date])
   end
@@ -248,7 +308,7 @@ class UI::Account::Chart < ApplicationComponent
   # line's percentage beside the difference's, so both are written in the
   # page's locale (#localized_percent).
   def chart_data_json
-    data = series.as_json
+    data = chart_data
     return data.to_json unless show_net_contributions?
 
     data.merge(values: data[:values].map { |value| value.merge(trend: localized_trend(value[:trend])) }).to_json

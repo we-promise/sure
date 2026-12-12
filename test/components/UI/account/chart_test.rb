@@ -66,6 +66,100 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector "[data-controller='loan-payoff-chart']"
   end
 
+  test "a card with a credit limit draws the limit as a reference line, with a legend" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    render_inline(card_chart_plotting(card_account, 300, 533.10))
+
+    reference = mounted_chart_data["reference_line"]
+    assert_equal 6000.0, reference["value"]
+    assert_equal 4800.0, reference["threshold"]
+    assert_equal false, reference["tinted"]
+    limit_entry = page.find("ul[aria-label='#{I18n.t("UI.account.chart.credit_card.legend")}'] li", text: I18n.t("UI.account.chart.credit_card.credit_limit"))
+    assert_equal "border-color: var(#{reference["token"]});", limit_entry.find("span")[:style]
+  end
+
+  test "the band above 80% of the limit is tinted from exactly 80%" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    render_inline(card_chart_plotting(card_account, 3000, 4800))
+    assert_equal true, mounted_chart_data["reference_line"]["tinted"]
+    assert_selector "ul[aria-label='#{I18n.t("UI.account.chart.credit_card.legend")}'] li", exact_text: I18n.t("UI.account.chart.credit_card.near_limit", share: "80%")
+
+    # 79.9998% rounds to 80.0 as a percentage; the band must not.
+    render_inline(card_chart_plotting(card_account, 3000, 4799.99))
+    assert_equal false, mounted_chart_data["reference_line"]["tinted"]
+  end
+
+  # The legend names the share the band is tinted from, so the two cannot drift.
+  test "the band legend names the alert share it is tinted from" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    with_card_limit_alert_share(BigDecimal("0.9")) do
+      render_inline(card_chart_plotting(card_account, 3000, 5400))
+    end
+
+    assert_equal true, mounted_chart_data["reference_line"]["tinted"]
+    legend = "ul[aria-label='#{I18n.t("UI.account.chart.credit_card.legend")}'] li"
+    assert_selector legend, exact_text: I18n.t("UI.account.chart.credit_card.near_limit", share: "90%")
+    assert_no_selector legend, text: "80%"
+  end
+
+  # The band sits behind the balance line, so it follows the balance the chart
+  # plots, not the account's stored balance.
+  test "the band is tinted from the last plotted balance, not the account balance" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    card_account.update!(balance: 5000)
+    render_inline(card_chart_plotting(card_account.reload, 1000, 3000))
+    assert_equal false, mounted_chart_data["reference_line"]["tinted"]
+
+    card_account.update!(balance: 3000)
+    render_inline(card_chart_plotting(card_account.reload, 1000, 5000))
+    assert_equal true, mounted_chart_data["reference_line"]["tinted"]
+  end
+
+  # The chart draws fewer than two points as its empty state, with no limit
+  # line, so the legend must not name one.
+  test "a card whose series has one point shows no limit legend" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    render_inline(card_chart_plotting(card_account, 5000))
+
+    assert_selector "[data-controller='time-series-chart']"
+    assert_no_selector "ul[aria-label='#{I18n.t("UI.account.chart.credit_card.legend")}']"
+  end
+
+  test "a card with a limit and no balance points is not tinted" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    assert_equal false, card_chart_plotting(card_account).card_limit_reference[:tinted]
+  end
+
+  test "a card without a credit limit and every other account draw no reference line" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: nil)
+
+    render_inline(UI::Account::Chart.new(account: card_account))
+    assert_not mounted_chart_data.key?("reference_line")
+    assert_no_selector "ul[aria-label='#{I18n.t("UI.account.chart.credit_card.legend")}']"
+
+    card_account.credit_card.update!(credit_limit: 0)
+    render_inline(UI::Account::Chart.new(account: card_account.reload))
+    assert_not mounted_chart_data.key?("reference_line")
+
+    depository = accounts(:depository)
+    component = UI::Account::Chart.new(account: depository)
+    render_inline(component)
+    assert_equal component.series.as_json.to_json, page.find("[data-controller='time-series-chart']")["data-time-series-chart-data-value"]
+  end
+
   # The balance a loan's chart plots is what is still owed, and the title says
   # so without "principal". Only the loan chart: a loan without a schedule
   # keeps the title every loan had.
@@ -110,6 +204,9 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector legend, text: payload[:labels][:projected]
     assert_selector legend, text: payload[:labels][:interest_share]
     assert_selector legend, text: payload[:labels][:principal_share]
+    # Solid is fact, dashed is forecast.
+    assert_not_includes page.find(legend, text: payload[:labels][:actual]).find("span")[:class], "border-dashed"
+    assert_includes page.find(legend, text: payload[:labels][:scheduled]).find("span")[:class], "border-dashed"
 
     # Interest is told apart by its hatching as well as its colour.
     interest = page.find(legend, text: payload[:labels][:interest_share]).find("span")[:style]
@@ -680,6 +777,32 @@ class UI::Account::ChartTest < ViewComponent::TestCase
   end
 
   private
+    # A card chart whose balance series plots `amounts`, one a day up to today.
+    def card_chart_plotting(account, *amounts)
+      dates = amounts.each_index.map { |i| Date.current - (amounts.size - 1 - i) }
+      component = UI::Account::Chart.new(account: account)
+      component.stubs(:series).returns(Series.new(
+        start_date: dates.first, end_date: dates.last, interval: "1 day",
+        values: amounts.zip(dates).map { |amount, date| Series::Value.new(date: date, date_formatted: "", value: Money.new(amount, account.currency)) }
+      ))
+      component
+    end
+
+    def with_card_limit_alert_share(share)
+      previous_share = UI::Account::Chart::CARD_LIMIT_ALERT_SHARE
+      UI::Account::Chart.send(:remove_const, :CARD_LIMIT_ALERT_SHARE)
+      UI::Account::Chart.const_set(:CARD_LIMIT_ALERT_SHARE, share)
+
+      yield
+    ensure
+      UI::Account::Chart.send(:remove_const, :CARD_LIMIT_ALERT_SHARE)
+      UI::Account::Chart.const_set(:CARD_LIMIT_ALERT_SHARE, previous_share)
+    end
+
+    def mounted_chart_data
+      JSON.parse(page.find("[data-controller='time-series-chart']")["data-time-series-chart-data-value"])
+    end
+
     # The activity `q` each period link carries: one per preset, and the
     # custom row's when a custom range is shown.
     def period_links(period, activity_filters)
