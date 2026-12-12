@@ -220,6 +220,14 @@ class RetirementPlan < ApplicationRecord
     finance_accounts.where(accountable_type: LIQUID_AND_INVESTMENT_TYPES)
   end
 
+  # Converts the asset balances into the family's currency, which can fetch
+  # and store a missing exchange rate from the provider. A caller about to
+  # lock the plan's row calls this first, so that call is not made under the
+  # lock; #seed_streams! and #projection reuse the result.
+  def convert_assets(as_of:)
+    assets_as_of(as_of)
+  end
+
   # Seeds the plan's streams from the user's spending and loans, once. Called
   # by the controller after a save, never on a page view, with the page's
   # reference date. The row lock reloads the plan, so two saves that race
@@ -233,6 +241,7 @@ class RetirementPlan < ApplicationRecord
     # As in #projection, converting the assets first can fetch and store a
     # missing rate the living-costs median then reads. Done before with_lock
     # rather than inside it, so the provider call does not run under that lock.
+    # A caller that takes the lock earlier calls #convert_assets first.
     assets_as_of(as_of)
 
     with_lock do
