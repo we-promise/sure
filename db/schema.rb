@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1241,6 +1241,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.decimal "cost_basis_locked_qty", precision: 34, scale: 18
     t.decimal "cost_basis_locked_unit_cost", precision: 19, scale: 4
     t.string "cost_basis_source"
+    t.boolean "cost_basis_unknown", default: false, null: false
     t.datetime "created_at", null: false
     t.string "currency", null: false
     t.date "date", null: false

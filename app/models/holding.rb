@@ -34,6 +34,13 @@ class Holding < ApplicationRecord
   # as on #reload: `changed?` is false again by then and cannot tell.
   after_save :forget_derived_answers
 
+  # `cost_basis_unknown` is what the last materialization found: the position
+  # holds units of a cost nothing here knows. A save that restates what the
+  # row holds or what it cost is no longer that row, so the mark goes and
+  # #avg_cost works the cost out again.
+  RESTATING_ATTRIBUTES = %w[qty security_id date currency cost_basis cost_basis_source account_provider_id].freeze
+  before_save :forget_cost_basis_unknown, if: :restates_position?
+
   def name
     security.name || ticker
   end
@@ -66,6 +73,12 @@ class Holding < ApplicationRecord
   def avg_cost
     # Use stored cost_basis if available (eliminates N+1 queries)
     return stored_avg_cost if known_cost_basis
+
+    # The last materialization found the cost unknown, which is what the
+    # replay below would find after walking every trade: a position that still
+    # holds transferred-in units has nothing else to answer, however long its
+    # history. A holding changed since answers for itself.
+    return nil if cost_basis_unknown? && !changed?
 
     # A caller that has many holdings can compute the fallback for all of
     # them in one query and hand each its answer (.preload_avg_costs), so a
@@ -184,13 +197,14 @@ class Holding < ApplicationRecord
   # .fifo_avg_costs), so the batch cannot answer differently from the
   # holding on its own. The trades of every holding come back in one query and
   # the splits in another, however many holdings there are. Holdings with a
-  # stored cost basis are skipped, since #avg_cost never reaches the fallback
-  # for them. So are holdings with unsaved changes, unsaved ones included: the
-  # query reads the stored row, which is not what they hold. A caller that
-  # has read the holdings' open lots (.open_lots_for) passes them as
-  # `open_lots`, so they are not read again.
+  # stored cost basis, or one the materialization found unknown, are
+  # skipped, since #avg_cost never reaches the fallback for them. So are
+  # holdings with unsaved changes, unsaved ones included: the query reads the
+  # stored row, which is not what they hold. A caller that has read the
+  # holdings' open lots (.open_lots_for) passes them as `open_lots`, so they
+  # are not read again.
   def self.preload_avg_costs(holdings, open_lots: nil)
-    pending = holdings.reject { |holding| holding.known_cost_basis || holding.changed? }
+    pending = holdings.reject { |holding| holding.known_cost_basis || holding.cost_basis_unknown? || holding.changed? }
     return if pending.empty?
 
     unit_cost, internal_movement = avg_cost_row_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
@@ -447,7 +461,8 @@ class Holding < ApplicationRecord
       next_lock = position.where(cost_basis_carried: false).where("date > ?", date).minimum(:date)
       carried = position.where(cost_basis_carried: true)
       carried = carried.where("date < ?", next_lock) if next_lock
-      carried.update_all(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, updated_at: Time.current, **RELEASED_LOCK)
+      carried.update_all(cost_basis_locked: false, cost_basis_carried: false, cost_basis: nil, cost_basis_source: nil, cost_basis_unknown: false,
+                         updated_at: Time.current, **RELEASED_LOCK)
       position.where(cost_basis_carried: false).where("date < ?", date).update_all(cost_basis_locked: false, updated_at: Time.current, **RELEASED_LOCK)
     end
   end
@@ -524,6 +539,7 @@ class Holding < ApplicationRecord
           merge_attrs[:provider_security_id] ||= holding.provider_security_id || old_security.id if existing.provider_security_id.blank?
           merge_attrs[:account_provider_id] ||= holding.account_provider_id if existing.account_provider_id.blank? && holding.account_provider_id.present?
           merge_attrs[:security_locked] = true # Lock merged holding to prevent provider overwrites
+          merge_attrs[:cost_basis_unknown] = false # update_columns skips #restates_position?
 
           # Holdings are derived rows the materializer rebuilds (with
           # upsert_all, skipping validations), and a merged qty or amount can
@@ -546,6 +562,7 @@ class Holding < ApplicationRecord
             security_id: new_security.id,
             security_locked: true,
             provider_security_id: holding.provider_security_id || old_security.id,
+            cost_basis_unknown: false,
             updated_at: Time.current
           )
           raise ActiveRecord::RecordNotSaved.new("Holding #{holding.id} was deleted during remap", holding) unless moved
@@ -593,6 +610,7 @@ class Holding < ApplicationRecord
           security_id: original_security.id,
           security_locked: false,
           provider_security_id: nil,
+          cost_basis_unknown: false,
           updated_at: Time.current
         )
         # As in remap_security!: should the write miss, fail and roll back
@@ -779,6 +797,15 @@ class Holding < ApplicationRecord
       return locks.first.slice(*RELEASED_LOCK.keys).symbolize_keys if locks.one?
 
       { cost_basis_locked_qty: locks.sum(&:qty), cost_basis_locked_unit_cost: blend, cost_basis_locked_at: Time.current }
+    end
+
+    def restates_position?
+      cost_basis_unknown? && !will_save_change_to_cost_basis_unknown? &&
+        RESTATING_ATTRIBUTES.any? { |attribute| will_save_change_to_attribute?(attribute) }
+    end
+
+    def forget_cost_basis_unknown
+      self.cost_basis_unknown = false
     end
 
     def forget_derived_answers
