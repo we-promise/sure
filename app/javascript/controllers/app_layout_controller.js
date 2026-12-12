@@ -12,12 +12,46 @@ export default class extends Controller {
     "collapsedTransition",
   ];
 
+  #closeWatcher = null;
+
+  // Turbo caches the page as it leaves it. Closed first, the sheet doesn't
+  // come back open on Back with no watcher to close it.
+  #closeBeforeCache = () => this.closeMobileSidebar();
+
+  // A broadcast refresh morphs the page without caching it, and the server's
+  // markup hides the sheet again.
+  #releaseIfHidden = () => {
+    if (this.mobileSidebarTarget.classList.contains("hidden")) {
+      this.#releaseCloseWatcher();
+    }
+  };
+
+  connect() {
+    document.addEventListener("turbo:before-cache", this.#closeBeforeCache);
+    document.addEventListener("turbo:morph", this.#releaseIfHidden);
+  }
+
+  disconnect() {
+    document.removeEventListener("turbo:before-cache", this.#closeBeforeCache);
+    document.removeEventListener("turbo:morph", this.#releaseIfHidden);
+    this.#releaseCloseWatcher();
+  }
+
   openMobileSidebar() {
     this.mobileSidebarTarget.classList.remove("hidden");
+
+    // Android Back (and Escape) closes the sheet, as it already closes a
+    // modal <dialog>, instead of leaving the page. Without CloseWatcher the
+    // sheet keeps only its X.
+    if (typeof CloseWatcher === "function" && !this.#closeWatcher) {
+      this.#closeWatcher = new CloseWatcher();
+      this.#closeWatcher.onclose = () => this.closeMobileSidebar();
+    }
   }
 
   closeMobileSidebar() {
     this.mobileSidebarTarget.classList.add("hidden");
+    this.#releaseCloseWatcher();
   }
 
   toggleLeftSidebar() {
@@ -57,6 +91,12 @@ export default class extends Controller {
       el.classList.remove(...collapsedClasses);
       el.inert = false;
     }
+  }
+
+  // A watcher left active after the sheet is gone would swallow the next Back.
+  #releaseCloseWatcher() {
+    this.#closeWatcher?.destroy();
+    this.#closeWatcher = null;
   }
 
   #updateUserPreference(field, value) {
