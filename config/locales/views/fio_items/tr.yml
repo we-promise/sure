@@ -127,6 +127,7 @@ tr:
       syncing: Senkronize ediliyor
       requires_update: Yeni token gerekli
       error: Hata
+      status: '%{timestamp} önce senkronize edildi'
       status_with_summary: '%{timestamp} önce senkronize edildi · %{summary}'
       status_never: Hiç senkronize edilmedi
       delete: Sil

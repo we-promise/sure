@@ -426,6 +426,7 @@ Rails.application.routes.draw do
       delete :clear_cache, on: :collection
       delete :reset_market_data, on: :collection
       delete :disconnect_external_assistant, on: :collection
+      post :generate_web_push_keys, on: :collection
     end
     resource :payment, only: :show
     resource :security, only: :show
@@ -848,13 +849,15 @@ Rails.application.routes.draw do
       patch "auth/enable_ai", to: "auth#enable_ai"
 
       # Production API endpoints
-      resources :accounts, only: [ :index, :show ]
+      resources :accounts, only: [ :index, :show, :update ]
       resources :account_statements, only: [ :index, :show, :create ]
       resources :balances, only: [ :index, :show ]
       resources :budgets, only: [ :index, :show ]
       resources :budget_categories, only: [ :index, :show ]
       resources :categories, only: [ :index, :show, :create ]
-      resources :merchants, only: [ :index, :show, :create ]
+      resources :merchants, only: [ :index, :show, :create ] do
+        get :logo, on: :member
+      end
       resources :rules, only: [ :index, :show ]
       resources :rule_runs, only: [ :index, :show ] do
         resource :progress, only: :show, module: :rule_runs

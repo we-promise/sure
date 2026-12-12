@@ -3,6 +3,11 @@ zh-CN:
   rules:
     no_action: 无操作
     no_condition: 无条件
+    ai_unavailable:
+      title: "以下功能不会运行 AI：%{features}"
+    action_executors:
+      append_transaction_notes: 向交易备注追加一行
+      set_transaction_notes: 设置交易备注
     notification_baseline_timed_out: 此规则仍处于关闭状态。检查它已匹配的历史交易耗时过长，若不进行检查，将会就所有这些匹配交易发送通知邮件。请简化其条件，然后重新开启。
     category_rule_cta:
       close: 关闭

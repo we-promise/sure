@@ -210,6 +210,7 @@ class RuleTest < ActiveSupport::TestCase
   end
 
   test "apply with an AI action counts only the other actions' changes as modified" do
+    use_ai_routes
     Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
     tag = @family.tags.create!(name: "Groceries tag")
     create_transaction(date: Date.current, account: @account, name: "Whole Foods 1").transaction.tags << tag
