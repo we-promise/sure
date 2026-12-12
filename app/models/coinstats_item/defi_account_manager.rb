@@ -23,8 +23,27 @@ class CoinstatsItem::DefiAccountManager
       return false
     end
 
-    defi_data = response.data.to_h.with_indifferent_access
-    protocols = Array(defi_data[:protocols])
+    # A payload without a `protocols` array is invalid, not an empty wallet:
+    # treating it as empty would zero out every existing DeFi position.
+    defi_data = response.data.respond_to?(:to_h) ? response.data.to_h.with_indifferent_access : {}
+    unless defi_data[:protocols].is_a?(Array)
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "CoinStats DeFi response has no protocols array; existing positions preserved",
+        source: self.class.name,
+        provider_key: "coinstats",
+        family: coinstats_item.family,
+        metadata: {
+          coinstats_item_id: coinstats_item.id,
+          blockchain: normalized_blockchain,
+          response_keys: defi_data.keys.first(10),
+          response_excerpt: Ai::Instrumentation::Redactor.scrub(response.data.to_json, secrets: [ coinstats_item.api_key ]).truncate(1_000)
+        }
+      )
+      return false
+    end
+    protocols = defi_data[:protocols]
     active_defi_ids = []
     had_upsert_failures = false
 

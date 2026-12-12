@@ -16,7 +16,7 @@ class Ai::Generations::SuggestBillSetup < Ai::Generation
       amount:        { type: %w[number null] },
       frequency:     { type: %w[string null], enum: RecurringTransaction::FrequencyPreset::PRESETS + [ nil ] },
       day_of_month:  { type: %w[integer null], minimum: 1, maximum: 31 },
-      weekday:       { type: %w[integer null], minimum: 0, maximum: 6 },
+      weekday:       { type: %w[integer null], minimum: 0, maximum: 6, description: "0 = Sunday; weekly and biweekly cadences only" },
       month_of_year: { type: %w[integer null], minimum: 1, maximum: 12 },
       category_name: { type: %w[string null] },
       bill_type:     { type: %w[string null], enum: [ "bill", "subscription", "installment", nil ] },

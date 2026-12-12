@@ -78,7 +78,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-4">
-                <% if self_hosted? %>
+                <% if self_hosted? && Current.user.admin? %>
                   <div class="flex items-center gap-2" data-controller="clipboard">
                     <p class="text-secondary text-sm"><%= t(".invitation_link") %></p>
                     <span data-clipboard-target="source" class="hidden"><%= accept_invitation_url(invitation.token) %></span>
