@@ -141,6 +141,12 @@ class Setting < RailsSettings::Base
   field :chimnie_api_key, type: :string, default: ENV["CHIMNIE_API_KEY"]
   field :terrascoutx_api_key, type: :string, default: ENV["TERRASCOUTX_API_KEY"]
 
+  # Browser push (VAPID). WebPush::Client prefers the environment variables and
+  # falls back to these, so self-hosters can configure push without a console.
+  field :web_push_vapid_public_key, type: :string, default: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"]
+  field :web_push_vapid_private_key, type: :string, default: ENV["WEB_PUSH_VAPID_PRIVATE_KEY"]
+  field :web_push_vapid_subject, type: :string, default: ENV["WEB_PUSH_VAPID_SUBJECT"]
+
   # Instance-wide Plaid credentials; provider configuration handles ENV fallback.
   field :plaid_secret, type: :string
   field :plaid_eu_secret, type: :string
@@ -170,6 +176,7 @@ class Setting < RailsSettings::Base
       external_assistant_token
       plaid_secret
       plaid_eu_secret
+      web_push_vapid_private_key
     ].freeze
 
     ENCRYPTED_FIELDS.each do |field_name|
