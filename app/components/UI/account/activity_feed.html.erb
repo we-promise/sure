@@ -53,6 +53,13 @@
               method: :get,
               data: { controller: "auto-submit-form" } do |form| %>
         <%= hidden_field_tag :tab, "activity" %>
+        <%# The chart's range and view, so the badges' clear links (built from
+            this search's query string) keep a range dragged on the chart. %>
+        <% %w[start_date end_date chart_view].each do |chart_param| %>
+          <% if helpers.params[chart_param].present? %>
+            <%= hidden_field_tag chart_param, helpers.params[chart_param], id: nil %>
+          <% end %>
+        <% end %>
         <div class="flex gap-2 mb-4">
           <div class="grow">
             <div class="flex items-center px-3 py-2 gap-2 border border-secondary rounded-lg focus-within:border-primary">
@@ -78,10 +85,15 @@
             ) %>
 
             <% popover.with_custom_content do %>
-              <%= render "transactions/searches/menu",
-                    form: form,
-                    exclude: [ "account_filter", "ai_filter" ],
-                    clear_filters_path: helpers.account_path(account, tab: "activity") %>
+              <%# The menu loads when the popover opens, and focus then moves into it
+                  as it does for a panel rendered with the page. %>
+              <%= turbo_frame_tag "account-activity-filter-menu", src: helpers.activity_filters_account_path(account, q: q.to_h), loading: :lazy,
+                    data: { action: "turbo:frame-load->DS--popover#focusFirstElement" } do %>
+                <% active_filter_fields.each do |name, value| %>
+                  <%= hidden_field_tag name, value, id: nil %>
+                <% end %>
+                <%= render "transactions/searches/menu_loading" %>
+              <% end %>
             <% end %>
           <% end %>
       <% end %>
@@ -119,6 +131,7 @@
           <% end %>
         <% end %>
       </ul>
+
     </div>
 
     <% if activity_dates.empty? %>

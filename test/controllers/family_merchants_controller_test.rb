@@ -189,10 +189,61 @@ class FamilyMerchantsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "enhance enqueues job and redirects" do
-    assert_enqueued_with(job: EnhanceProviderMerchantsJob) do
+    use_ai_routes
+
+    assert_enqueued_jobs 1, only: Ai::GenerationJob do
+      post enhance_family_merchants_path
+    end
+    feature, args = ActiveJob::Arguments.deserialize(enqueued_jobs.last["arguments"])
+    assert_equal :enhance_merchants, feature
+    assert_equal @user.family.id, Ai::GenerationRun.find(args[:run_id]).family_id
+
+    assert_redirected_to family_merchants_path
+  end
+
+  test "enhance that can't be started says so instead of failing" do
+    use_ai_routes
+    Ai::GenerationRun.stubs(:start!).raises(ActiveRecord::StatementInvalid, "connection lost")
+
+    post enhance_family_merchants_path
+
+    assert_redirected_to family_merchants_path
+    assert_equal I18n.t("family_merchants.enhance.enqueue_failed"), flash[:alert]
+  end
+
+  test "enhance is refused with the reason when no model can enhance merchants" do
+    use_no_ai
+
+    assert_no_enqueued_jobs(only: Ai::GenerationJob) do
       post enhance_family_merchants_path
     end
 
-    assert_redirected_to family_merchants_path
+    assert_redirected_to root_path
+    assert flash[:alert].present?
+  end
+
+  test "enhance is refused while no family admin has turned AI on" do
+    use_ai_routes
+    families(:dylan_family).users.update_all(ai_enabled: false)
+
+    assert_no_enqueued_jobs(only: Ai::GenerationJob) do
+      post enhance_family_merchants_path
+    end
+
+    assert_equal Ai::Availability.unavailable(:enhance_merchants, :no_family_consent).message_for(users(:family_admin)), flash[:alert]
+  end
+
+  test "the Enhance button shows whenever enhance_merchants has a model, Anthropic included" do
+    merchant = ProviderMerchant.create!(name: "Enhanceable Shop", source: "plaid")
+    transactions(:one).update_columns(merchant_id: merchant.id)
+
+    with_env_overrides("ANTHROPIC_API_KEY" => "test-key", "LLM_PROVIDER" => "anthropic", "OPENAI_ACCESS_TOKEN" => nil) do
+      get family_merchants_path
+    end
+    assert_includes response.body, enhance_family_merchants_path
+
+    use_no_ai
+    get family_merchants_path
+    assert_not_includes response.body, enhance_family_merchants_path
   end
 end

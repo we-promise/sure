@@ -27,6 +27,26 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert @entry.split_parent?
   end
 
+  test "split! gives each part the parent's activity label" do
+    @entry.transaction.update!(investment_activity_label: "Dividend")
+
+    children = @entry.split!([
+      { name: "Net", amount: 70 },
+      { name: "Withholding", amount: 30 }
+    ])
+
+    assert_equal %w[Dividend Dividend], children.map { |child| child.transaction.investment_activity_label }
+  end
+
+  test "split! leaves the parts unlabelled when the parent has no activity label" do
+    children = @entry.split!([
+      { name: "Groceries", amount: 70 },
+      { name: "Household", amount: 30 }
+    ])
+
+    assert children.all? { |child| child.transaction.investment_activity_label.nil? }
+  end
+
   test "split! locks only the fields a split sets when asked to" do
     merchant = @entry.account.family.merchants.create!(name: "Lock merchant", type: "FamilyMerchant")
     splits = [
@@ -339,5 +359,61 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert @entry.unsplit_once!
     assert_not stale.unsplit_once!
     assert_not @entry.reload.split_parent?
+  end
+
+  test "unsplit_once! refuses while a part is a confirmed transfer leg" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+
+    assert_raises(Entry::SplitPartTransferredError) { @entry.unsplit_once! }
+    assert @entry.reload.split_parent?
+    assert part.reload.transaction.transfer.present?
+  end
+
+  test "resplit! refuses while a part is a confirmed transfer leg" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+
+    assert_raises(Entry::SplitPartTransferredError) do
+      @entry.resplit!([ { name: "C", amount: 30 }, { name: "D", amount: 70 } ])
+    end
+    assert_equal %w[Interest Principal], @entry.reload.child_entries.order(:name).pluck(:name)
+  end
+
+  test "unsplit_once! refuses while a part is the receiving leg of a confirmed transfer" do
+    income = create_transaction(amount: -100, name: "Refund", account: accounts(:depository))
+    part = income.split!([ { name: "A", amount: -60 }, { name: "B", amount: -40 } ]).first
+    savings_entry = create_transaction(account: accounts(:investment), amount: 60, name: "Transfer out")
+    Transfer.create!(inflow_transaction: part.transaction, outflow_transaction: savings_entry.transaction, status: "confirmed", amount: 60)
+
+    assert_raises(Entry::SplitPartTransferredError) { income.unsplit_once! }
+    assert income.reload.split_parent?
+  end
+
+  test "a pending transfer suggestion on a part does not block unsplitting" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part, status: "pending")
+
+    assert @entry.unsplit_once!
+    assert_not @entry.reload.split_parent?
+  end
+
+  test "deleting a split is refused while a part is a confirmed transfer leg" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    transfer = link_split_part_to_loan(part)
+
+    assert_raises(Entry::SplitPartTransferredError) { @entry.destroy_unless_split_part_transferred! }
+    assert Entry.exists?(@entry.id)
+    assert Transfer.exists?(transfer.id)
+  end
+
+  test "deleting a split with only a pending transfer suggestion on a part removes it" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part, status: "pending")
+
+    @entry.destroy_unless_split_part_transferred!
+
+    assert_not Entry.exists?(@entry.id)
+    assert_not Entry.exists?(part.id)
   end
 end

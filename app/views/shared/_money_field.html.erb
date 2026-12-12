@@ -10,17 +10,38 @@
    # number_field enforced (the caller's, or these defaults) are handed to
    # money_field_controller, which checks the evaluated amount against them.
    amount_min = options[:min] || -99999999999999
-   amount_max = options[:max] || 99999999999999 %>
+   amount_max = options[:max] || 99999999999999
+   amount_placeholder = options[:placeholder] || "100"
+   # A caller's own placeholder can carry meaning (e.g. "blank: whole
+   # balance"), so the example expression only replaces the default one.
+   # Focus, pointer and Turbo morph events drive the calculator row; see
+   # money_field_controller.
+   root_actions = [
+     "focusin->money-field#handleFocusIn",
+     "focusout->money-field#handleFocusOut",
+     "pointerdown@document->money-field#pointerPressed:capture",
+     "pointerup@document->money-field#pointerReleased:capture",
+     "pointercancel@document->money-field#pointerReleased:capture",
+     "blur@window->money-field#resetPointer",
+     "turbo:morph-element->money-field#refresh",
+     ("change@document->money-field#followCurrencySource" if options[:currency_source].present?)
+   ].compact.join(" ") %>
 
-<div class="form-field group/money-field <%= options[:container_class] %>"
+<div class="form-field @container <%= options[:container_class] %>"
      data-controller="money-field"
      data-money-field-separator-value="<%= currency.separator %>"
+     data-money-field-delimiter-value="<%= currency.delimiter %>"
      data-money-field-separator-currency-value="<%= currency.iso_code %>"
      <% if options[:precision].present? %> data-money-field-precision-value="<%= options[:precision] %>"<% end %>
      <% if options[:step].present? %> data-money-field-step-value="<%= options[:step] %>"<% end %>
-     <% if options[:currency_source].present? %> data-money-field-currency-source-value="<%= options[:currency_source] %>" data-action="change@document->money-field#followCurrencySource"<% end %>
+     <% if options[:currency_source].present? %> data-money-field-currency-source-value="<%= options[:currency_source] %>"<% end %>
+     data-action="<%= root_actions %>"
      data-money-field-min-value="<%= amount_min %>"
      data-money-field-max-value="<%= amount_max %>"
+     data-money-field-placeholder-value="<%= amount_placeholder %>"
+     <% if options[:placeholder].nil? %> data-money-field-example-placeholder-value="<%= t(".expression_placeholder", example: "%{example}") %>"<% end %>
+     data-money-field-show-label-value="<%= t(".calculator_show") %>"
+     data-money-field-hide-label-value="<%= t(".calculator_hide") %>"
      data-money-field-invalid-message-value="<%= t(".invalid_amount") %>"
      data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
      data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>">
@@ -29,7 +50,7 @@
       <%= form.label amount_method, class: class_names("form-field__label", options[:label_class]) do %>
         <%= options[:label] || t(".label") %>
         <% if options[:required] %>
-          <span class="text-red-500 ml-0.5">*</span>
+          <span class="text-destructive ml-0.5">*</span>
         <% end %>
       <% end %>
       <div class="form-field__actions">
@@ -48,21 +69,21 @@
       <%= form.label amount_method, class: class_names("form-field__label", options[:label_class]) do %>
         <%= options[:label] || t(".label") %>
         <% if options[:required] %>
-          <span class="text-red-500 ml-0.5">*</span>
+          <span class="text-destructive ml-0.5">*</span>
         <% end %>
       <% end %>
     <% end %>
 
-    <div class="flex items-center gap-1">
-      <div class="flex items-center grow gap-1">
+    <div class="flex flex-wrap items-center gap-1">
+      <div class="flex items-center flex-1 gap-1 min-w-0">
         <span class="text-subdued text-sm" data-money-field-target="symbol">
           <%= currency.symbol %>
         </span>
 
         <%= form.text_field amount_method,
-          class: class_names("form-field__input", options[:input_class]),
+          class: class_names("form-field__input min-w-0 data-[clipped]:[mask-image:linear-gradient(to_right,transparent,black_calc(var(--spacing)*7))]", options[:input_class]),
           inline: true,
-          placeholder: options[:placeholder] || "100",
+          placeholder: amount_placeholder,
           inputmode: "decimal",
           value: if options[:value]
             sprintf("%.#{options[:precision].presence || currency.default_precision}f", options[:value])
@@ -76,12 +97,29 @@
           data: (options[:amount_data] || {}).merge({
             "money-field-target": "amount",
             "auto-submit-form-target": ("auto" if options[:auto_submit]),
-            action: [ options.dig(:amount_data, :action), "paste->money-field#pasteAmount", "blur->money-field#normalizeAmount" ].compact.join(" ")
+            action: [ options.dig(:amount_data, :action), "paste->money-field#pasteAmount", "blur->money-field#normalizeAmount", "input->money-field#updatePreview", "input->money-field#updateOverflow", "scroll->money-field#updateOverflow", "keyup->money-field#updateOverflow", "click->money-field#updateOverflow" ].compact.join(" ")
           }.compact),
           required: options[:required],
           aria: options[:aria],
           **options.slice(:name) %>
       </div>
+
+      <%# The result of a typed expression ("= 16.80"). Its width stays
+          reserved while empty so the toggle and currency don't move when a
+          result appears. In a narrow field (a phone, or a narrow column) it
+          takes its own line instead, so a long expression keeps the full
+          width of the row. %>
+      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:basis-full @max-sm:empty:hidden"
+            data-money-field-target="preview"></span>
+
+      <%# Rendered (disabled) for a disabled field too, so a form that enables
+          the field later gets the button back with it. %>
+      <%# Negative margins: the button (28px, 44px on touch screens) is taller
+          than the text line, and the field should keep the height it has
+          without the button. %>
+      <%= render DS::Button.new(disabled: options[:disabled], variant: :icon, icon: "calculator", size: :sm, class: "-my-1 pointer-coarse:-my-3",
+            data: { "money-field-target": "toggle", action: "mousedown->money-field#keepFocus click->money-field#toggleCalculator" },
+            aria: { label: t(".calculator_show"), expanded: "false" }) %>
 
       <% unless options[:hide_currency] %>
         <div>
@@ -111,47 +149,33 @@
 
     <%# The decimal keypad (inputmode="decimal") iOS/Android show for this
         field has no +/-×÷ keys, so an expression can only be typed with a
-        physical keyboard. This row gives touch users the same four
-        operators; hidden until the field has focus so it doesn't clutter
-        every money field on the page. The group is named: an unnamed
-        `group-focus-within` matches any `.group` ancestor, and every
-        DS::Disclosure (so every DS::Dialog section) is one, so focusing
-        e.g. the transaction's name showed the row too. Focus on the
-        currency select still counts, since Tab from the amount reaches
-        these buttons through it. Bound to "mousedown"/"touchstart"
-        (not "click") so preventDefault in the controller stops the tap from
-        blurring the input, which would otherwise dismiss the on-screen
-        keyboard — touchstart matters on touch devices where the synthetic
-        mousedown following a tap can lag, and preventDefault on touchstart
-        also suppresses that synthetic mousedown, so there's no double
-        insert. Also bound to "keydown.enter"/"keydown.space" (DS::Button
-        renders type="button", so it never submits the form and needs no
-        preventDefault guard against that): mousedown/touchstart alone never
-        fire for keyboard activation (Tab to the button, then Enter/Space),
-        which would otherwise make these buttons pointer/touch-only.
-        Absolutely positioned (against .form-field, which is
-        already `position: relative`) rather than a normal flow sibling:
-        toggling a flow element's display shifts everything below it at the
-        exact moment the field blurs — i.e. exactly when a user clicks past
-        it to the next field — which was intermittently swallowing that
-        click in a system test. Styled flush against the field's own bottom
-        edge (full width, no top border, matching background/border/radius)
-        rather than as a separate floating card with its own border and
-        gap, so out-of-flow positioning doesn't read as visually detached
-        from the field it belongs to. %>
-    <div class="hidden group-focus-within/money-field:flex items-center gap-1 absolute left-0 right-0 top-full -mt-px z-10 bg-container border border-t-0 border-secondary rounded-b-md p-1">
-      <%= render DS::Button.new(text: "+", variant: :outline, size: :sm,
-            data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator", "money-field-operator-param": "+" },
-            aria: { label: t(".operator_add") }) %>
-      <%= render DS::Button.new(text: "−", variant: :outline, size: :sm,
-            data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator", "money-field-operator-param": "-" },
-            aria: { label: t(".operator_subtract") }) %>
-      <%= render DS::Button.new(text: "×", variant: :outline, size: :sm,
-            data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator", "money-field-operator-param": "*" },
-            aria: { label: t(".operator_multiply") }) %>
-      <%= render DS::Button.new(text: "÷", variant: :outline, size: :sm,
-            data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator", "money-field-operator-param": "/" },
-            aria: { label: t(".operator_divide") }) %>
+        physical keyboard. This row gives touch users the operators. It
+        opens from the calculator button only while the field has focus,
+        and money_field_controller remembers per device whether it was
+        left open. It sits in the flow of the field (no overlap with the
+        next field) and is `inert` while closed, so its buttons are not in
+        the Tab order. The operator buttons are bound to
+        "mousedown"/"touchstart" (not "click") so preventDefault in the
+        controller keeps focus in the input, which would otherwise dismiss
+        the on-screen keyboard; "keydown.enter"/"keydown.space" cover
+        keyboard activation, and "click" (detail 0 only) assistive
+        technology that activates a button with a click alone. %>
+    <%# -mt-1 takes back the field body's gap, so the closed row adds no height. %>
+    <div class="-mt-1 grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 motion-reduce:transition-none data-[expanded]:grid-rows-[1fr]"
+         data-money-field-target="operators"
+         inert>
+      <div class="overflow-hidden">
+        <div class="flex items-center gap-1 pt-3">
+          <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ] ].each do |label, operator, aria_label| %>
+            <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
+                  data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator click->money-field#insertOperator", "money-field-operator-param": operator },
+                  aria: { label: aria_label }) %>
+          <% end %>
+          <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
+                data: { action: "mousedown->money-field#evaluateNow touchstart->money-field#evaluateNow keydown.enter->money-field#evaluateNow keydown.space->money-field#evaluateNow click->money-field#evaluateNow" },
+                aria: { label: t(".operator_equals") }) %>
+        </div>
+      </div>
     </div>
   </div>
 </div>

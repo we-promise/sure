@@ -5,9 +5,36 @@ class DataCleanerJob < ApplicationJob
     clean_old_merchant_associations
     clean_expired_archived_exports
     clean_stale_enable_banking_psu_ips
+    clean_abandoned_ai_generation_runs
+    clean_old_ai_suggestions
+    clean_old_ai_comparisons
   end
 
   private
+    # A run is deleted when its last job finishes or gives up; one still here a week on is given
+    # up, so its requester hears.
+    def clean_abandoned_ai_generation_runs
+      ended_count = Ai::GenerationRun.sweep
+
+      Rails.logger.info("DataCleanerJob: Ended #{ended_count} abandoned AI generation runs") if ended_count > 0
+    end
+
+    # Nothing reads a suggestion once its dialog is closed; the row is only the
+    # job's hand-off to the browser, so a week is plenty.
+    def clean_old_ai_suggestions
+      deleted_count = RecurringTransaction::Suggestion.where(created_at: ...7.days.ago).delete_all
+
+      Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} old AI bill suggestions") if deleted_count > 0
+    end
+
+    # Shadow-mode results are a diagnostic, kept a fixed 90 days whatever DEBUG_LOG_RETENTION_DAYS
+    # says, so the agreement rate follows the routes as they are now, not every route ever shadowed.
+    def clean_old_ai_comparisons
+      deleted_count = Ai::Comparison.where(created_at: ...90.days.ago).delete_all
+
+      Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} old AI shadow comparisons") if deleted_count > 0
+    end
+
     def clean_old_merchant_associations
       # Delete FamilyMerchantAssociation records older than 30 days
       deleted_count = FamilyMerchantAssociation

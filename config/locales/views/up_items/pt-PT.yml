@@ -106,6 +106,7 @@ pt-PT:
       deletion_in_progress: Eliminação em curso
       syncing: A sincronizar
       error: Erro
+      status: "Sincronizada há %{timestamp}"
       status_with_summary: "Sincronizada há %{timestamp} · %{summary}"
       status_never: Nunca sincronizada
       delete: Eliminar

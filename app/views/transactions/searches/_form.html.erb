@@ -4,6 +4,7 @@
               method: :get,
               data: { controller: "auto-submit-form" } do |form| %>
   <%= hidden_field_tag :per_page, params[:per_page] %>
+  <%= form.hidden_field :budget_id, value: @q[:budget_id] if @q[:budget_id] %>
 
   <div class="flex gap-2 mb-4">
     <div class="grow">
@@ -27,7 +28,18 @@
       ) %>
 
       <% popover.with_custom_content do %>
-        <%= render "transactions/searches/menu", form: form %>
+        <%= turbo_frame_tag "transaction-filters", src: filters_transactions_path(q: @q), loading: :lazy,
+              data: { action: "turbo:frame-load->DS--popover#focusFirstElement" } do %>
+          <%# Keeps the active filters in a search submitted before the frame loads;
+              the frame's editable inputs replace these. The fields above
+              already submit :search and :budget_id. %>
+          <% @q.except(:search, :budget_id).each do |key, value| %>
+            <% Array.wrap(value).each do |item| %>
+              <%= hidden_field_tag value.is_a?(Array) ? "q[#{key}][]" : "q[#{key}]", item, id: nil %>
+            <% end %>
+          <% end %>
+          <%= render "transactions/searches/menu_loading" %>
+        <% end %>
       <% end %>
     <% end %>
 

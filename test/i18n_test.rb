@@ -42,6 +42,19 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # The insights page, the card's "Dig in with AI" button and the push
+  # notification all read this tree, so a gap shows Spanish users English
+  # copy, and for the dig-in prompt, an English message in their chat box.
+  def test_spanish_insights_keys_and_placeholders_match_english
+    en = view_leaves("insights", "en")
+    es = view_leaves("insights", "es")
+
+    assert_equal en.keys.sort, es.keys.sort, "insights in views/insights/es.yml must carry every key en.yml does"
+    en.each do |key, value|
+      assert_equal value.scan(/%\{\w+\}/).sort, es.fetch(key).to_s.scan(/%\{\w+\}/).sort, "placeholders differ for #{key}"
+    end
+  end
+
   def test_no_missing_keys
     skip "Skipping missing keys test"
     missing_keys = @i18n.missing_keys(locales: [ :en ])
@@ -132,6 +145,40 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty missing, "bills.index.notices_heading is missing for: #{missing.join(", ")}"
   end
 
+  # The Auto Matches date cell adds "N days apart" under the date. Fallbacks
+  # would show it in English inside an otherwise translated table.
+  def test_auto_matches_days_apart_exists_for_each_auto_matches_locale
+    locales = Dir[File.expand_path("../config/locales/views/auto_matches/*.yml", __dir__)].map { |file| File.basename(file, ".yml") }
+    missing = locales.sort.reject do |locale|
+      I18n.t("auto_matches.table.days_apart", locale: locale, count: 3, fallback: false, default: nil)
+    end
+
+    assert_empty missing, "auto_matches.table.days_apart is missing for: #{missing.join(", ")}"
+  end
+
+  # The account status speaks wherever the holdings tab is translated.
+  def test_account_health_status_keys_exist_wherever_the_holdings_tab_is_translated
+    {
+      "holdings.index.new_holding" => %w[
+        accounts.health_status.negative_positions.detail
+        accounts.health_status.negative_positions.hint
+        accounts.health_status.negative_positions.link
+        accounts.health_status.negative_positions.message
+        accounts.health_status.sync_failed.message
+        accounts.health_status.sync_hint
+        accounts.health_status.sync_stale.message
+      ]
+    }.each do |sibling, keys|
+      locales = I18n.available_locales.select { |locale| I18n.t(sibling, locale: locale, fallback: false, default: nil) }
+      assert_includes locales, :de
+
+      locales.each do |locale|
+        missing = keys.reject { |key| I18n.t(key, locale: locale, fallback: false, default: nil) }
+        assert_empty missing, "#{locale} translates #{sibling} but is missing #{missing.join(", ")}"
+      end
+    end
+  end
+
   # The All bills default status option. Every bills locale must translate it,
   # or the default filter falls back to English.
   def test_bills_current_bills_label_exists_for_each_bills_locale
@@ -181,6 +228,17 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty extra, "nl placeholders missing from en:\n#{extra.join("\n")}"
   end
 
+  # The depository, investment and loan forms label their subtype select with
+  # the accountable's attribute name. A missing entry humanizes to "Subtype".
+  def test_accountable_subtype_labels_are_translated
+    [ Depository, Investment, Loan ].each do |model|
+      %i[en de].each do |locale|
+        key = "activerecord.attributes.#{model.model_name.i18n_key}.subtype"
+        assert I18n.t(key, locale: locale, fallback: false, default: nil).present?, "#{key} is missing in #{locale}"
+      end
+    end
+  end
+
   def test_trade_republic_activity_labels_exist_for_each_locale
     required_labels = %w[
       contribution withdrawal interest dividend card_payment cash_withdrawal
@@ -200,11 +258,68 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # Each settings page keeps its strings in views/settings/<page>/<locale>.yml.
+  # The shared views/settings/<locale>.yml holds only what spans pages (the nav,
+  # search, avatar field), the same sections as en.yml, so a page's strings in
+  # one locale can't end up where its other locales aren't.
+  def test_shared_settings_locale_files_hold_only_shared_sections
+    settings_dir = File.expand_path("../config/locales/views/settings", __dir__)
+    shared_sections = YAML.load_file(File.join(settings_dir, "en.yml")).dig("en", "settings").keys
+
+    Dir[File.join(settings_dir, "*.yml")].sort.each do |file|
+      locale = File.basename(file, ".yml")
+      translations = YAML.load_file(file, aliases: true).fetch(locale)
+
+      assert_equal [ "settings" ], translations.keys, "#{file} must hold only settings.*"
+      assert_empty translations["settings"].keys - shared_sections,
+                   "#{file} holds page sections; move them to views/settings/<page>/#{locale}.yml"
+    end
+  end
+
+  # A provider card shows the plain "Synced ... ago" status when it has no
+  # summary to add. Fallbacks would show that line in English on a card whose
+  # summary line is translated, so a locale that translates one translates both.
+  def test_provider_card_status_exists_beside_status_with_summary
+    missing = []
+
+    Dir[File.expand_path("../config/locales/views/*_items/en.yml", __dir__)].sort.each do |en_file|
+      en_tree = YAML.load_file(en_file, aliases: true).fetch("en")
+      card_paths = hash_paths(en_tree).select { |path| en_tree.dig(*path).key?("status") && en_tree.dig(*path).key?("status_with_summary") }
+      next if card_paths.empty?
+
+      Dir[File.join(File.dirname(en_file), "*.yml")].sort.each do |file|
+        locale = File.basename(file, ".yml")
+        tree = YAML.load_file(file, aliases: true)&.fetch(locale, nil) || {}
+
+        card_paths.each do |path|
+          card = tree.dig(*path)
+          next unless card.is_a?(Hash) && card.key?("status_with_summary")
+
+          missing << "#{file}: #{path.join(".")}.status" unless card.key?("status")
+        end
+      end
+    end
+
+    assert_empty missing, "status_with_summary is translated but status is not:\n#{missing.join("\n")}"
+  end
+
   private
+    # Key paths of every nested hash in a locale tree.
+    def hash_paths(tree, prefix = [])
+      tree.flat_map do |key, value|
+        value.is_a?(Hash) ? [ prefix + [ key ] ] + hash_paths(value, prefix + [ key ]) : []
+      end
+    end
+
     # { "months_saved.one" => "...", ... } for UI.account.chart.loan in one locale.
     def loan_chart_leaves(locale)
-      tree = YAML.load_file(Pathname.pwd.join("config/locales/views/components/#{locale}.yml"), aliases: true)
-        .dig(locale, "UI", "account", "chart", "loan") || {}
+      view_leaves("components", locale, "UI", "account", "chart", "loan")
+    end
+
+    # Leaves of config/locales/views/<dir>/<locale>.yml under the given keys.
+    def view_leaves(dir, locale, *keys)
+      tree = YAML.load_file(Pathname.pwd.join("config/locales/views/#{dir}/#{locale}.yml"), aliases: true)
+        .dig(locale, *keys) || {}
       flatten_leaves(tree)
     end
 

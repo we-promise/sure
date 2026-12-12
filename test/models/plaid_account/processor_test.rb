@@ -91,6 +91,22 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal @plaid_account.current_balance, @plaid_account.current_account.balance # Overriden by processor
   end
 
+  test "keeps a rename committed after the sync loaded the account" do
+    expect_default_subprocessor_calls
+
+    account_provider = AccountProvider.create!(account: @plaid_account.current_account, provider: @plaid_account)
+    stale = account_provider.account
+    renamed = Account.find(stale.id)
+    renamed.update!(name: "User updated name")
+    renamed.lock_attr!(:name)
+    AccountProvider.stubs(:find_by).with(provider: @plaid_account).returns(account_provider)
+    @plaid_account.update!(name: "Plaid renamed")
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    assert_equal "User updated name", renamed.reload.name
+  end
+
   test "account processing failure halts further processing" do
     Account.any_instance.stubs(:save!).raises(StandardError.new("Test error"))
 
@@ -333,6 +349,71 @@ class PlaidAccount::ProcessorTest < ActiveSupport::TestCase
 
     current_anchor = @plaid_account.current_account.valuations.current_anchor.first
     assert_equal Date.current, current_anchor.entry.date
+  end
+
+  test "an investment's holdings are written on its balance anchor's date" do
+    PlaidAccount::Investments::TransactionsProcessor.any_instance.stubs(:process)
+    PlaidAccount::Transactions::Processor.any_instance.stubs(:process)
+    expect_no_liability_processor_calls
+    PlaidAccount::Investments::BalanceCalculator.any_instance.stubs(:balance).returns(1000)
+    PlaidAccount::Investments::BalanceCalculator.any_instance.stubs(:cash_balance).returns(100)
+
+    snapshot_date = Date.current - 1
+    securities_by_plaid_id = {
+      "a" => securities(:aapl),
+      "b" => securities(:msft),
+      "c" => Security.create!(ticker: "GOOGL", name: "Google", exchange_operating_mic: "XNAS", country_code: "US"),
+      "e" => Security.create!(ticker: "AMZN", name: "Amazon", exchange_operating_mic: "XNAS", country_code: "US")
+    }
+    securities_by_plaid_id.each do |plaid_security_id, security|
+      PlaidAccount::Investments::SecurityResolver.any_instance.stubs(:resolve)
+        .with(plaid_security_id: plaid_security_id)
+        .returns(OpenStruct.new(security: security))
+    end
+
+    @plaid_account.update!(
+      plaid_type: "investment",
+      raw_holdings_payload: { "holdings" => [
+        { "security_id" => "a", "quantity" => "10", "institution_price" => "90", "iso_currency_code" => "USD", "institution_price_as_of" => snapshot_date.to_s },
+        { "security_id" => "b", "quantity" => "5", "institution_price" => "20", "iso_currency_code" => "USD", "institution_price_as_of" => (snapshot_date - 3).to_s },
+        { "security_id" => "c", "quantity" => "2", "institution_price" => "30", "iso_currency_code" => "USD", "institution_price_as_of" => (Date.current + 1).to_s },
+        { "security_id" => "e", "quantity" => "1", "institution_price" => "40", "iso_currency_code" => "USD" }
+      ] }
+    )
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    account = @plaid_account.current_account
+    anchor_date = account.valuations.current_anchor.first.entry.date
+    assert_equal snapshot_date, anchor_date
+    assert_equal securities_by_plaid_id.values.map(&:id).sort, account.holdings.pluck(:security_id).sort
+    assert_equal [ anchor_date ], account.holdings.distinct.pluck(:date)
+  end
+
+  test "the anchor and the holdings both take the account's holdings snapshot date" do
+    PlaidAccount::Investments::TransactionsProcessor.any_instance.stubs(:process)
+    PlaidAccount::Transactions::Processor.any_instance.stubs(:process)
+    expect_no_liability_processor_calls
+    PlaidAccount::Investments::BalanceCalculator.any_instance.stubs(:balance).returns(1000)
+    PlaidAccount::Investments::BalanceCalculator.any_instance.stubs(:cash_balance).returns(100)
+    PlaidAccount::Investments::SecurityResolver.any_instance.stubs(:resolve).returns(OpenStruct.new(security: securities(:aapl)))
+
+    @plaid_account.update!(
+      plaid_type: "investment",
+      raw_holdings_payload: { "holdings" => [
+        { "security_id" => "a", "quantity" => "10", "institution_price" => "90", "iso_currency_code" => "USD", "institution_price_as_of" => (Date.current - 1).to_s }
+      ] }
+    )
+    # A date no rule over this payload would produce, so both readers can
+    # only arrive at it through the one method.
+    snapshot_date = Date.current - 7
+    @plaid_account.stubs(:holdings_snapshot_date).returns(snapshot_date)
+
+    PlaidAccount::Processor.new(@plaid_account).process
+
+    account = @plaid_account.current_account
+    assert_equal snapshot_date, account.valuations.current_anchor.first.entry.date
+    assert_equal [ snapshot_date ], account.holdings.pluck(:date)
   end
 
   test "an investment snapshot dated behind the anchor is recorded on its own date and leaves the anchor alone" do

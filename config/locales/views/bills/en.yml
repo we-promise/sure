@@ -17,10 +17,18 @@ en:
       monthly_subscriptions: What am I paying monthly for subscriptions?
       safe_to_spend: How much is safe to spend this period?
     smart_configurations:
+      create:
+        title: "AI suggestions for %{name}"
+        waiting: Reading this bill's payment history to check its configuration.
+        worker_unhealthy: The background worker that runs AI work may be down or backed up.
+        failed: Could not start the analysis. This bill's configuration is untouched.
       show:
+        stop: Stop
         trigger: Let AI configure
         title: "AI suggestions for %{name}"
         intro: Check the changes to apply. Unchecked ones are left exactly as they are.
+        stopped: Stopped. The model may still finish this request; nothing here will change.
+        back: Back to the bill
         no_changes: This bill already matches its payment history. Nothing to change.
         failed: Could not analyze this bill right now. Its configuration is untouched.
         field_name: Name
@@ -39,8 +47,11 @@ en:
       around: "around %{date}"
       overview: Overview
       rules: How this bill is matched
+      once_kind_hint: Mark the transaction as one-time to keep it out of your averages.
       rule_named: "%{name}"
       rule_amount_range: "from %{min} to %{max}"
+      rule_reference: "Payments with \"%{reference}\" in the note match this bill, whatever the amount or date"
+      rule_reference_only: "Only payments with \"%{reference}\" in the note match this bill, whatever the amount or date"
       rule_aliases: "Also matches %{names}"
       rule_detected: "Matches transactions named %{name}"
       rule_learned_tolerance: "Amounts within %{percent} of the usual amount match this bill"
@@ -100,6 +111,7 @@ en:
       same_merchant: Same merchant
       name_matches: Name matches
       same_transfer: Transfer to the same account
+      reference: Payment note contains "%{reference}"
       exact_amount: Exact amount
       amount_off: "%{amount} off"
       due_date: Due-date match

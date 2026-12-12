@@ -1,6 +1,39 @@
 ---
 zh-CN:
   lunchflow_items:
+    default_connection_name: Lunch Flow 连接
+    errors:
+      unexpected_error: 发生意外错误，请稍后再试。
+    provider_connection:
+      default_description: 通过 Lunch Flow 连接到您的银行
+      default_name: Lunch Flow
+      description: "使用 %{name} 连接"
+      name: "Lunch Flow - %{name}"
+    syncer:
+      account_processing_failed:
+        one: "%{count} 个 Lunch Flow 账户处理失败。"
+        other: "%{count} 个 Lunch Flow 账户处理失败。"
+      account_sync_failed:
+        one: "%{count} 个 Lunch Flow 账户同步无法安排。"
+        other: "%{count} 个 Lunch Flow 账户同步无法安排。"
+      accounts_need_setup:
+        one: "%{count} 个账户需要设置..."
+        other: "%{count} 个账户需要设置..."
+      balances_failed: "余额更新失败的账户数：%{count}"
+      calculating_balances: 正在计算余额...
+      checking_account_configuration: 正在检查账户配置...
+      credentials_invalid: Lunch Flow API 密钥或账户权限无效
+      failed: 同步失败。请重试或联系支持。
+      import_failed: Lunch Flow 导入失败。
+      importing_accounts: 正在从 Lunchflow 导入账户...
+      processing_transactions: 正在处理交易和持仓...
+      accounts_failed:
+        one: Lunchflow 导入：%{count} 个账户更新失败
+        other: Lunchflow 导入：%{count} 个账户更新失败
+      import_failed_with_error: Lunchflow 导入：%{error}
+      transactions_failed:
+        one: Lunchflow 导入：%{count} 个账户的交易获取失败
+        other: Lunchflow 导入：%{count} 个账户的交易获取失败
     api_error:
       title: Lunch Flow 连接错误
       unable_to_connect: 无法连接到 Lunch Flow
@@ -14,6 +47,7 @@ zh-CN:
       service_down_label: 服务不可用
       service_down_desc: Lunch Flow API 可能暂时不可用
       check_provider_settings: 检查提供商设置
+      unexpected_error: 发生意外错误，请稍后再试。
     setup_required:
       title: 需要设置 Lunch Flow
       api_key_not_configured: 未配置 API 密钥
@@ -41,14 +75,16 @@ zh-CN:
       invalid_account_names:
         one: 无法连接空名称账户
         other: 无法连接 %{count} 个空名称账户
+      invalid_account_type: 不支持的 Lunch Flow 账户类型
       link_failed: 连接账户失败
       no_accounts_selected: 请至少选择一个账户
+      no_api_token: 缺少 Lunch Flow API 密钥。
       partial_invalid: 成功连接 %{created_count} 个账户，%{already_linked_count} 个已连接，%{invalid_count} 个账户名称无效
       partial_success: 成功连接 %{created_count} 个账户。%{already_linked_count} 个账户已连接：%{already_linked_names}
+      select_connection: 在关联账户之前请选择一个 Lunch Flow 连接。
       success:
         one: 成功连接 %{count} 个账户
         other: 成功连接 %{count} 个账户
-      no_api_key: 缺少 Lunch Flow API 密钥。
     lunchflow_item:
       accounts_need_setup: 账户需要设置
       delete: 删除连接
@@ -57,6 +93,14 @@ zh-CN:
       no_accounts_description: 此连接尚未链接任何账户。
       no_accounts_title: 无账户
       setup_action: 设置新账户
+      sync_status:
+        no_accounts: 未找到账户
+        synced:
+          one: 已同步 %{count} 个账户
+          other: 已同步 %{count} 个账户
+        partial_setup:
+          one: 已同步 %{linked} 个，%{unlinked} 个需要设置
+          other: 已同步 %{linked} 个，%{unlinked} 个需要设置
       setup_description: 已连接 %{linked} / %{total} 个账户。请为您新导入的 Lunch Flow 账户选择账户类型。
       setup_needed: 新账户已准备好设置
       status: 上次同步于 %{timestamp} 前
@@ -73,10 +117,12 @@ zh-CN:
       description: 选择您想链接到 %{product_name} 账户的账户。
       link_accounts: 链接所选账户
       no_accounts_found: 未找到账户。请检查您的 API 密钥配置。
-      no_api_key: 未配置 Lunch Flow API 密钥。请在设置中配置。
-      no_name_placeholder: （无名称）
-      title: 选择 Lunch Flow 账户
+      no_api_token: 未配置 Lunch Flow API 密钥。请在设置中配置。
       no_credentials_configured: 请先配置 Lunch Flow 凭据。
+      no_name_placeholder: （无名称）
+      select_connection: 请在提供商设置中选择一个 Lunch Flow 连接。
+      title: 选择 Lunch Flow 账户
+      unexpected_error: 发生意外错误，请稍后再试。
     select_existing_account:
       account_already_linked: 此账户已连接到某个提供商
       all_accounts_already_linked: 所有 Lunch Flow 账户都已连接
@@ -86,27 +132,35 @@ zh-CN:
       description: 选择一个 Lunch Flow 账户与此账户关联。交易将自动同步并去重。
       link_account: 连接账户
       no_account_specified: 未指定账户
-      no_accounts_found: 未找到 Lunch Flow 账户。请检查您的 API 密钥配置。
-      no_api_key: 未配置 Lunch Flow API 密钥。请在设置中配置。
-      no_name_placeholder: （无名称）
-      title: 将 %{account_name} 与 Lunch Flow 关联
+      no_api_token: 未配置 Lunch Flow API 密钥。请在设置中配置。
       no_credentials_configured: 请先配置 Lunch Flow 凭据。
+      no_name_placeholder: （无名称）
+      select_connection: 请在提供商设置中选择一个 Lunch Flow 连接。
+      title: 将 %{account_name} 与 Lunch Flow 关联
+      unexpected_error: 发生意外错误，请稍后再试。
     link_existing_account:
       account_already_linked: 此账户已连接到某个提供商
       api_error: API 错误：%{message}
       invalid_account_name: 无法连接空名称账户
-      lunchflow_account_already_linked: 该 Lunch Flow 账户已连接到其他账户
-      lunchflow_account_not_found: 未找到 Lunch Flow 账户
       missing_parameters: 缺少必需参数
+      no_account_specified: 未指定账户
+      no_api_token: 缺少 Lunch Flow API 密钥。
+      provider_account_already_linked: 该 Lunch Flow 账户已连接到其他账户
+      provider_account_not_found: 未找到 Lunch Flow 账户
+      select_connection: 在关联账户之前请选择一个 Lunch Flow 连接。
       success: 已成功将 %{account_name} 与 Lunch Flow 关联
-      no_api_key: 缺少 Lunch Flow API 密钥。
+    subtype_select:
+      placeholder:
+        subtype: 选择子类型
+        type: 选择类型
     setup_accounts:
+      page_title: 设置 Lunch Flow 账户
       account_type_label: 账户类型：
       all_accounts_linked: 您的所有 Lunch Flow 账户都已设置完成。
       api_error: API 错误：%{message}
       fetch_failed: 获取账户失败
       no_accounts_to_setup: 没有需要设置的账户
-      no_api_key: 未配置 Lunch Flow API 密钥。请检查您的连接设置。
+      no_api_token: 未配置 Lunch Flow API 密钥。请检查您的连接设置。
       account_types:
         skip: 跳过此账户
         depository: 支票账户或储蓄账户
@@ -162,8 +216,12 @@ zh-CN:
     complete_account_setup:
       all_skipped: 所有账户都已跳过。未创建任何账户。
       creation_failed: 创建账户失败：%{error}
+      creation_failed_count: "%{count} 个账户创建失败。"
       no_accounts: 没有需要设置的账户。
+      partial_skipped: 已成功创建 %{created_count} 个账户；已跳过 %{skipped_count} 个账户。
+      partial_success: 已成功创建 %{created_count} 个账户，但 %{failed_count} 个账户失败。
       success: 成功创建 %{count} 个账户。
+      unexpected_error: 发生意外错误
     sync:
       success: 已开始同步
     update:

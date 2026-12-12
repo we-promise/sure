@@ -8,6 +8,186 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:loan)
   end
 
+  test "old forms without a schedule snapshot cannot overwrite provider rows or account fields" do
+    @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
+                          variable_rate_schedule: { "2026-01-01" => "6" })
+    @account.loan.enrich_attributes(
+      { variable_rate_schedule: { "2026-01-01" => "6", "2026-02-01" => "7" } }, source: "redbark"
+    )
+    original_name = @account.name
+    original_balance = @account.balance
+    [ nil, "" ].each do |snapshot|
+      attrs = { rate_changes: [ { effective_date: "2026-01-01", rate: "6" } ] }
+      attrs[:rate_schedule_snapshot] = snapshot unless snapshot.nil?
+
+      assert_no_difference [ "Entry.count", "DataEnrichment.count" ] do
+        patch loan_path(@account), params: { account: {
+          name: "Outdated edit", balance: original_balance - 1000, accountable_attributes: attrs
+        } }
+      end
+
+      assert_response :unprocessable_entity
+      assert_match I18n.t("loans.edit.stale_rate_schedule"), response.body
+      assert_select "input[name='account[accountable_attributes][rate_changes][][effective_date]'][value='2026-02-01']", count: 1
+      assert_equal original_name, @account.reload.name
+      assert_equal original_balance, @account.balance
+      assert_equal({ "2026-01-01" => "6", "2026-02-01" => "7" }, @account.loan.variable_rate_schedule)
+    end
+  end
+
+  test "an old form cannot clear the schedule without a snapshot" do
+    @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
+                          variable_rate_schedule: { "2026-01-01" => "6" })
+
+    patch loan_path(@account), params: { account: { accountable_attributes: { rate_changes: [ "" ] } } }
+
+    assert_response :unprocessable_entity
+    assert_equal({ "2026-01-01" => "6" }, @account.loan.reload.variable_rate_schedule)
+  end
+
+  test "a stale form preserves provider dates while deleting and adding its own rows" do
+    @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
+                          variable_rate_schedule: { "2026-01-01" => "6" })
+    get edit_loan_path(@account)
+    assert_response :success
+    snapshot = css_select("input[name='account[accountable_attributes][rate_schedule_snapshot]']").first["value"]
+
+    @account.loan.enrich_attributes(
+      { variable_rate_schedule: { "2026-01-01" => "6", "2026-02-01" => "7" } }, source: "redbark"
+    )
+    patch loan_path(@account), params: { account: { accountable_attributes: {
+      rate_schedule_snapshot: snapshot,
+      rate_changes: [ { effective_date: "2026-03-01", rate: "8" } ]
+    } } }
+
+    assert_response :redirect
+    assert_equal({ "2026-02-01" => "7", "2026-03-01" => "8.0" }, @account.loan.reload.variable_rate_schedule)
+  end
+
+  {
+    "deleting" => [ [ "" ], { "2026-01-01" => "7" } ],
+    "moving" => [ [ "", { effective_date: "2026-01-15", rate: "6" } ], { "2026-01-01" => "7", "2026-01-15" => "6.0" } ]
+  }.each do |action, (rate_changes, expected)|
+    test "a stale form #{action} a rendered row keeps the provider's correction of it" do
+      @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
+                            variable_rate_schedule: { "2026-01-01" => "6" })
+      get edit_loan_path(@account)
+      assert_response :success
+      snapshot = css_select("input[name='account[accountable_attributes][rate_schedule_snapshot]']").first["value"]
+
+      @account.loan.enrich_attributes({ variable_rate_schedule: { "2026-01-01" => "7" } }, source: "redbark")
+      patch loan_path(@account), params: { account: { accountable_attributes: {
+        rate_schedule_snapshot: snapshot, rate_changes: rate_changes
+      } } }
+
+      assert_response :redirect
+      assert_equal expected, @account.loan.reload.variable_rate_schedule
+    end
+  end
+
+  test "an invalid schedule snapshot is rejected even with no changed rate rows" do
+    @account.loan.update!(rate_type: "variable", variable_rate_schedule: {})
+    patch loan_path(@account), params: { account: { accountable_attributes: {
+      rate_schedule_snapshot: "[]", rate_changes: []
+    } } }
+
+    assert_response :unprocessable_entity
+    assert_match I18n.t("activerecord.errors.models.loan.invalid_rate_schedule_snapshot"), response.body
+    assert_empty @account.loan.reload.variable_rate_schedule
+  end
+
+  test "malformed snapshots redisplay persisted provider rows and cannot delete them on retry" do
+    @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
+                          variable_rate_schedule: { "2026-01-01" => "6", "2026-02-01" => "7" })
+    [ "{broken", "[]", "null", "5" ].each do |invalid_snapshot|
+      patch loan_path(@account), params: { account: { accountable_attributes: {
+        rate_schedule_snapshot: invalid_snapshot, rate_changes: [ { effective_date: "2026-01-01", rate: "6" } ]
+      } } }
+
+      assert_response :unprocessable_entity
+      assert_match I18n.t("activerecord.errors.models.loan.invalid_rate_schedule_snapshot"), response.body
+      assert_no_match I18n.t("activerecord.errors.models.loan.invalid_rate_change"), response.body
+      assert_select "input[name='account[accountable_attributes][rate_changes][][effective_date]'][value='2026-02-01']", count: 1
+      snapshot = css_select("input[name='account[accountable_attributes][rate_schedule_snapshot]']").first["value"]
+      rows = css_select("[data-rate-change-row]").filter_map do |row|
+        date = row.at_css("input[name$='[effective_date]']")["value"]
+        rate = row.at_css("input[name$='[rate]']")["value"]
+        { effective_date: date, rate: rate } if date.present?
+      end
+
+      patch loan_path(@account), params: { account: { accountable_attributes: {
+        rate_schedule_snapshot: snapshot, rate_changes: rows
+      } } }
+      assert_response :redirect
+      assert_equal({ "2026-01-01" => "6", "2026-02-01" => "7" }, @account.loan.reload.variable_rate_schedule)
+    end
+  end
+
+  test "an unchanged form row does not overwrite a provider correction on the same date" do
+    @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
+                          variable_rate_schedule: { "2026-01-01" => "0.6e1" })
+    snapshot = @account.loan.rate_schedule_snapshot
+    @account.loan.enrich_attributes({ variable_rate_schedule: { "2026-01-01" => "7" } }, source: "redbark")
+
+    patch loan_path(@account), params: { account: { name: "Reviewed", accountable_attributes: {
+      rate_schedule_snapshot: snapshot, rate_changes: [ { effective_date: "2026-01-01", rate: "6.0" } ]
+    } } }
+
+    assert_response :redirect
+    assert_equal({ "2026-01-01" => "7" }, @account.loan.reload.variable_rate_schedule)
+  end
+
+  test "rows shown after a validation error can be removed on resubmission" do
+    @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1), variable_rate_schedule: {})
+    snapshot = @account.loan.rate_schedule_snapshot
+    @account.loan.enrich_attributes({ variable_rate_schedule: { "2026-01-01" => "7" } }, source: "redbark")
+
+    patch loan_path(@account), params: { account: { accountable_attributes: {
+      rate_schedule_snapshot: snapshot, rate_changes: [ { effective_date: "", rate: "8" } ]
+    } } }
+    assert_response :unprocessable_entity
+    snapshot = css_select("input[name='account[accountable_attributes][rate_schedule_snapshot]']").first["value"]
+    assert_equal({ "2026-01-01" => "7" }, JSON.parse(snapshot))
+
+    patch loan_path(@account), params: { account: { accountable_attributes: {
+      rate_schedule_snapshot: snapshot, rate_changes: []
+    } } }
+    assert_response :redirect
+    assert_empty @account.loan.reload.variable_rate_schedule
+  end
+
+  test "a failed balance update preserves provider rows through the rendered form and retry" do
+    @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
+                          variable_rate_schedule: { "2026-01-01" => "6" })
+    snapshot = @account.loan.rate_schedule_snapshot
+    @account.loan.enrich_attributes(
+      { variable_rate_schedule: { "2026-01-01" => "6", "2026-02-01" => "7" } }, source: "redbark"
+    )
+    failure = Account::CurrentBalanceManager::Result.new(success?: false, changes_made?: false, error: "Balance update failed")
+    Account.any_instance.stubs(:set_current_balance).returns(failure)
+
+    patch loan_path(@account), params: { account: { balance: @account.balance - 1000, accountable_attributes: {
+      rate_schedule_snapshot: snapshot,
+      rate_changes: [ { effective_date: "2026-03-01", rate: "8" }, { effective_date: "", rate: "9" } ]
+    } } }
+    assert_response :unprocessable_entity
+    assert_select "input[name='account[accountable_attributes][rate_changes][][effective_date]'][value='2026-02-01']", count: 1
+    assert_select "input[name='account[accountable_attributes][rate_changes][][rate]'][value='9']", count: 1
+    snapshot = css_select("input[name='account[accountable_attributes][rate_schedule_snapshot]']").first["value"]
+    rows = css_select("[data-rate-change-row]").filter_map do |row|
+      date = row.at_css("input[name$='[effective_date]']")["value"]
+      rate = row.at_css("input[name$='[rate]']")["value"]
+      { effective_date: date, rate: rate } if date.present?
+    end
+    Account.any_instance.unstub(:set_current_balance)
+
+    patch loan_path(@account), params: { account: { balance: @account.balance - 1000, accountable_attributes: {
+      rate_schedule_snapshot: snapshot, rate_changes: rows
+    } } }
+    assert_response :redirect
+    assert_equal({ "2026-02-01" => "7", "2026-03-01" => "8.0" }, @account.loan.reload.variable_rate_schedule)
+  end
+
   # The overview only shows what the loan actually records: a leverage figure
   # needs a down payment, and an insurance card needs a premium. A loan with
   # neither must not grow cards reading zero, which would say the borrower has
@@ -117,6 +297,15 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_equal "level_term", loan.insurance_rate_type
   end
 
+  # The select passes `label: true`, so its text comes from the Loan model's
+  # attribute name. Without a translation Rails humanizes it to "Subtype" in
+  # every locale.
+  test "the loan type select is labelled from the locale" do
+    get new_loan_url
+    assert_response :success
+    assert_select "label[for=account_accountable_attributes_subtype]", text: "Loan type"
+  end
+
   # The type select's blank option is the form's "None": no type recorded, read
   # as decreasing. It submits an empty string, which must clear the type rather
   # than fail validation (and the column's check constraint, which admits NULL
@@ -220,6 +409,26 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "actual_365", @account.loan.reload.day_count_convention,
                  "the controller filtered out the convention the user chose"
+  end
+
+  test "saving principal_only_transfers queues a balance sync" do
+    patch loan_path(@account), params: {
+      account: {
+        accountable_attributes: {
+          id: @account.accountable_id,
+          principal_only_transfers: "1"
+        }
+      }
+    }
+
+    assert @account.loan.reload.principal_only_transfers?
+    assert_enqueued_jobs 1, only: SyncJob
+  end
+
+  test "saving an unrelated loan field does not queue a balance sync" do
+    assert_no_enqueued_jobs(only: SyncJob) do
+      patch loan_path(@account), params: { account: { name: "Renamed Loan" } }
+    end
   end
 
   # #3383: the opening anchor holds the original principal, so
@@ -363,6 +572,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
           id: @account.loan.id,
           rate_type: "variable",
           start_date: "2024-03-15",
+          rate_schedule_snapshot: @account.loan.rate_schedule_snapshot,
           rate_changes: [
             { effective_date: "2026-04-01", rate: "7.25" },
             { effective_date: "2026-10-01", rate: "6.5" },
@@ -442,6 +652,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     patch loan_path(@account), params: {
       account: { accountable_attributes: {
         id: @account.loan.id, rate_type: "variable",
+        rate_schedule_snapshot: @account.loan.rate_schedule_snapshot,
         rate_changes: [ { effective_date: "", rate: "9" } ]
       } }
     }
@@ -466,7 +677,8 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     # as "" and strong parameters drop, so the writer receives an empty array.
     patch loan_path(@account), params: {
       account: { accountable_attributes: {
-        id: @account.loan.id, rate_type: "variable", rate_changes: [ "" ]
+        id: @account.loan.id, rate_type: "variable", rate_schedule_snapshot: @account.loan.rate_schedule_snapshot,
+        rate_changes: [ "" ]
       } }
     }
 
@@ -561,6 +773,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
 
     patch loan_path(@account), params: { account: { accountable_attributes: {
       id: @account.loan.id, rate_type: "variable",
+      rate_schedule_snapshot: @account.loan.rate_schedule_snapshot,
       rate_changes: [ "", { effective_date: "2026-04-01", rate: "7.25" }, { effective_date: "", rate: "9" } ]
     } } }
 
@@ -589,6 +802,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     # inputs are enabled: the sentinel and the row it rendered.
     patch loan_path(@account), params: { account: { accountable_attributes: {
       id: @account.loan.id, rate_type: "variable",
+      rate_schedule_snapshot: @account.loan.rate_schedule_snapshot,
       rate_changes: [ "", { effective_date: "2026-04-01", rate: "7.25" } ]
     } } }
 
@@ -844,6 +1058,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
         balance: balance_before - 10_000,
         accountable_attributes: {
           id: @account.loan.id, rate_type: "variable",
+          rate_schedule_snapshot: @account.loan.rate_schedule_snapshot,
           rate_changes: [ "", { effective_date: "2026-04-01", rate: "7.25" }, { effective_date: "", rate: "9" } ]
         }
       } }
@@ -1103,6 +1318,47 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='extra-dated-note']", text: I18n.t("loans.tabs.extra_repayments.dated_note")
   end
 
+  # Under the form, once an extra applies: the extra projection as the
+  # Schedule tab's table, with an Extra column holding each period's own sum.
+  # Weekly from Fri 16 Oct 2026, so the first extra is Sat 17 Oct and one
+  # falls every 7 days after. Repayments are due on the 16th, so the periods
+  # to 16 Nov and to 16 Jan hold five extras each (16 Jan itself is one),
+  # and the others hold four. The figures are counted by hand, not read
+  # from the model, so the page cannot agree with a model that averages.
+  test "an applied extra adds the revised schedule, with each period's extra beside its repayment" do
+    travel_to Time.zone.local(2026, 10, 16, 12) do
+      get account_path(@account, tab: "extra_repayments")
+      assert_select "[data-testid='revised-schedule']", count: 0
+
+      get account_path(@account, tab: "extra_repayments", extra_payment: { amount: "100", frequency: "weekly" })
+
+      assert_response :success
+      weekly = @account.loan.reload.payoff_projection(as_of: Date.current, extra: 100, extra_frequency: "weekly")
+      rows = weekly.revised_schedule
+      assert_equal schedule_headers.insert(3, I18n.t("loans.tabs.extra_repayments.extra")),
+        css_select("[data-testid='revised-schedule'] thead th").map { |cell| cell.text.strip }
+      cells = css_select("[data-testid='revised-schedule'] tbody tr").map { |tr| tr.css("td").first(4).map { |cell| cell.text.strip } }
+      assert_equal rows.length, cells.length
+      assert_equal [ 500, 400, 500, 400, 400, 400 ].map { |amount| format_money(Money.new(amount, @account.currency)) },
+        cells.first(6).map(&:last)
+      assert_operator cells[0..-2].map(&:last).uniq.size, :>, 1, "periods before the last must differ in length"
+      assert_equal rows.map { |row| [ row.number.to_s, I18n.l(row.date, format: :long), format_money(row.payment), format_money(row.extra) ] }, cells
+    end
+  end
+
+  # The revised schedule is a second table under the Extra repayments form;
+  # the Schedule tab's own table keeps its columns and its rows. The page
+  # renders every tab (UI::AccountPage only marks one active), so the
+  # Schedule table is on this response beside the revised one.
+  test "the schedule tab's table is unchanged when an extra applies" do
+    get account_path(@account, tab: "extra_repayments", extra_payment: { amount: "100", frequency: "weekly" })
+
+    assert_response :success
+    schedule = "[role='region'][aria-label='#{I18n.t('accounts.show.tabs.schedule')}']"
+    assert_equal schedule_headers, css_select("#{schedule} thead th").map { |cell| cell.text.strip }
+    assert_select "#{schedule} tbody tr", count: @account.loan.term_months
+  end
+
   test "a frequency the form does not offer shows a message and no extra" do
     get account_path(@account, tab: "extra_repayments", extra_payment: { amount: "100", frequency: "daily" })
 
@@ -1181,6 +1437,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[data-testid='extra-payoff-date']", count: 0
     assert_select "[data-testid='extra-not-cleared']", text: I18n.t("loans.tabs.extra_repayments.extra_not_cleared")
+    assert_select "[data-testid='revised-schedule']", { count: 0 }, "no payoff date for the revised schedule to end at"
   end
 
   # The design system's form actions: one action is the form's full-width
@@ -1292,6 +1549,11 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
       account = Account.order(:created_at).last
       assert_redirected_to account
       account
+    end
+
+    # The Schedule tab's column headers, in order.
+    def schedule_headers
+      %w[number date payment principal interest remaining_balance].map { |key| I18n.t("loans.tabs.schedule.#{key}") }
     end
 
     # The payment cells of the Schedule tab's table, the only table on the page.

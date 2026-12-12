@@ -14,8 +14,10 @@ zh-CN:
     remap_security:
       success: 证券更新成功。
       security_not_found: 找不到所选证券。
+      failed: 无法更新证券。未作任何更改，请重试。
     reset_security:
       success: 已重置为提供商值。
+      failed: 无法重置证券。未作任何更改，请重试。
     sync_prices:
       success: 市场数据同步成功。
       unavailable: 离线证券无法同步市场数据。
@@ -101,3 +103,14 @@ zh-CN:
       last_price_update: 最后价格更新
       syncing: 正在同步...
       never: 从未
+    lots:
+      title: 持仓批次
+      opening: 首次交易前已持有
+      unknown: 单价未知
+      per_unit: "每单位 %{amount}"
+      total_cost_label: 此批次总成本
+      total_cost_hint: 您获得该批次时的总花费。删除其对应交易将移除此批次及您设置的成本。
+      save: 保存
+      unlock: 清除手动成本
+      provider_cost_hint: 您的提供商已提供此持仓的成本，因此无法手动设置其批次成本。
+      provider_cost_clear_hint: 您此前设置的成本仍可清除。

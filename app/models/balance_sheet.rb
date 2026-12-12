@@ -64,34 +64,7 @@ class BalanceSheet
     end
 
     def sorted(accounts)
-      account_order = user&.account_order
-      order_key = account_order&.key || "name_asc"
-
-      case order_key
-      when "name_asc"
-        accounts.sort_by(&:name)
-      when "name_desc"
-        accounts.sort_by(&:name).reverse
-      when "balance_asc"
-        accounts.sort_by(&:balance)
-      when "balance_desc"
-        accounts.sort_by(&:balance).reverse
-      when "manual"
-        sort_manually(accounts)
-      else
-        accounts
-      end
-    end
-
-    # Accounts the user has dragged into place come first, in their saved
-    # position within their group; accounts added since then follow
-    # alphabetically.
-    def sort_manually(accounts)
-      positions = user.manual_account_order.values.flat_map { |ids| ids.each_with_index.to_a }.to_h
-
-      accounts.sort_by do |account|
-        position = positions[account.id]
-        [ position ? 0 : 1, position || 0, account.name.to_s.downcase, account.id.to_s ]
-      end
+      order = user&.account_order || AccountOrder.default
+      order.sort(accounts, manual_order: user&.manual_account_order || {})
     end
 end

@@ -124,6 +124,7 @@ tr:
       deletion_in_progress: Silme işlemi devam ediyor
       syncing: Senkronize ediliyor
       error: Hata
+      status: '%{timestamp} önce senkronize edildi'
       status_with_summary: '%{timestamp} önce senkronize edildi · %{summary}'
       status_never: Hiç senkronize edilmedi
       delete: Sil

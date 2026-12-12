@@ -34,8 +34,10 @@ On-chain data sources report **quantities, not values**. Prices come from Sure's
 market data providers, and the only provider that can quote bare crypto symbols
 is **Binance public** (keyless).
 
-If no crypto-capable market data provider is enabled, every on-chain wallet is
-tracked by quantity and **valued at zero**. This is by far the most common
+If no crypto-capable market data provider is enabled, on-chain wallets are
+tracked by quantity and **valued at zero**, except EVM tokens priced from the
+indexer as a fallback (see "Limitations"); native coins, other tokens and
+transfer cost basis still need the provider. This is by far the most common
 support report for this feature, and it is a settings issue rather than a sync
 failure.
 
@@ -76,6 +78,7 @@ listed, so the cause is visible without having to reproduce it.
 | Optimism | Blockscout (`optimism.blockscout.com`) | No | `BLOCKSCOUT_OPTIMISM_URL` |
 | Polygon | Blockscout (`polygon.blockscout.com`) | No | `BLOCKSCOUT_POLYGON_URL` |
 | Gnosis | Blockscout (`gnosis.blockscout.com`) | No | `BLOCKSCOUT_GNOSIS_URL` |
+| Avalanche C-Chain | Routescan (`api.routescan.io`) | No | `ROUTESCAN_AVALANCHE_URL` |
 | Solana | Public JSON-RPC (`api.mainnet-beta.solana.com`) | No | `SOLANA_RPC_URL` |
 | Solana token names | Jupiter token search (`lite-api.jup.ag`) | No | `SOLANA_TOKEN_LIST_URL` |
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
@@ -110,16 +113,17 @@ address, the cost is roughly:
 |---|---|
 | Bitcoin | 1 + up to 10 history pages |
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
-| Solana | ~2 + up to 25 transaction reads |
-| Cosmos Hub | 3, plus a page per extra 200 validators staked with |
+| Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
+| Solana | ~4 + up to 25 transaction reads |
+| Cosmos Hub | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
-Bitcoin, 10 pages per EVM collection — and at 25 transactions for Solana, which
-spends one request per transaction rather than per page. Wallets with more
-history than that keep their **current balance correct** — balances come from an
-address summary, never from history — but their oldest transfers are not
-imported.
+Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
+25 transactions for Solana, which spends one request per transaction rather than
+per page. Wallets with more history than that keep their **current balance
+correct** — balances come from an address summary, never from history — but
+their oldest transfers are not imported.
 
 Raise both caps with `ONCHAIN_HISTORY_MAX_PAGES` (default 10, maximum 200); the
 Solana budget scales with it proportionally. The request cost in the table above
@@ -146,14 +150,19 @@ surfaces at most **200 tokens** per address, settable with
 
 The native coin is never affected, and anything already tracked keeps syncing
 regardless. On EVM networks the tokens kept are ranked by the market cap the
-indexer reports, so real assets survive the cap and airdrops fall off the end.
-Solana RPC offers no such signal, so there the order is by mint address —
-arbitrary, but identical between syncs, which is what stops the cap from
-reshuffling a wallet every night. The cap is stated in the review screen and in
+indexer reports, then by holding value where it reports a price but no market
+cap (Routescan, on Avalanche), so real assets survive the cap and airdrops fall
+off the end. Avalanche's token list is itself paginated: when it stops on the
+page cap, a tracked token missing from the pages read keeps its last known
+balance rather than being zeroed. Solana RPC offers no such signal, so there
+the order is by mint address — arbitrary, but identical between syncs, which is
+what stops the cap from reshuffling a wallet every night. The cap is stated in the review screen and in
 Manage wallets whenever it applies.
 
-Detecting which network an address belongs to costs **exactly one request per
-candidate network**, and never reads history. If an explorer is down during
+Detecting which network an address belongs to costs **one request per candidate
+network**, and never reads history. Avalanche is the exception: when the address
+holds no AVAX, a second request asks whether it holds tokens, because Routescan
+has no single endpoint that answers both. If an explorer is down during
 detection, that network simply reports "nothing found" instead of failing the
 whole flow; you can still pick it by hand.
 
@@ -199,8 +208,9 @@ tracked, use Review tokens rather than adding the address again.
 
 ## Limitations
 
-**Only tokens the crypto price provider quotes get a value, and it quotes by
-symbol.** This is the largest limitation of the feature, so read it before
+**Tokens are valued from the crypto price provider, which quotes by symbol; on
+EVM networks a token it has never quoted can fall back to the indexer's price
+(see below).** This is the largest limitation of the feature, so read it before
 judging a number you disagree with. Valuation goes through a `CRYPTO:<SYMBOL>`
 ticker, and a symbol is not a token's identity — its contract is. In practice the
 provider covers major assets and little else: measured on a real Ethereum
@@ -211,18 +221,41 @@ of zero while their quantities were tracked correctly.
 So: **a zero next to a token you know is worth something almost always means the
 provider does not list that token, not that the balance is wrong.** Check the
 quantity, which is read straight from the chain. Native coins (BTC, ETH, SOL,
-POL, XDAI) and large-cap tokens are the well-covered case.
+POL, XDAI, AVAX) and large-cap tokens are the well-covered case.
 
-Pricing by contract address instead of by symbol would close most of the gap, and
-the data is already close at hand — the EVM indexer returns an exchange rate per
-token and Jupiter returns a USD price per mint, neither of which this version
-uses for valuation. That change belongs to how crypto enters Sure's price
-pipeline rather than to this feature, so it is not something you can configure
-your way out of today.
+**Fallback on EVM networks: the indexer's own price.** The EVM indexer
+(Blockscout, or Routescan on Avalanche) reports a USD price per token. When
+neither the crypto price provider nor an imported price has ever quoted a token
+(stETH on Binance, for example), that price is stored as today's
+**provisional** price for the token and used to value the holding. Provider
+quotes always take precedence: provisional prices are the ones the price
+importer replaces as soon as the provider returns a real quote, so a token the
+provider starts listing switches to provider prices on its own, and a token it
+quoted once (even one it has since stopped quoting) keeps its last provider
+price rather than the indexer's. A few caveats:
 
-**DeFi positions are not seen at all.** Staked ETH, liquidity-pool tokens,
-lending positions and Solana stake accounts are invisible: only natively-held
-coins and fungible tokens sitting at the address are read. A wallet holding most
+- only today's price is known, so the value history of such a token starts the
+  day it was first synced (earlier days stay at zero rather than being guessed);
+- while the wallet does not change, the price is read once a day, on the first
+  sync of the day; a sync that sees the wallet change stores the latest price
+  with it; a day the indexer could not be read keeps the last known price
+  instead of restamping it;
+- transfers are still priced only from provider data, so their cost basis stays
+  display-only;
+- the indexer's price is rounded to 4 decimal places, the precision prices are
+  stored at; a token whose price rounds to zero (below 0.00005 USD), or is too
+  large to store (10^15 USD or more), stays unpriced;
+- securities are shared by symbol across networks and families, like every
+  on-chain asset: two different tokens with the same symbol share one price;
+- Solana mints are not covered: Jupiter's per-mint price is not used yet.
+
+The indexer's price moves on every read, so it is kept out of the change digest:
+an idle wallet stores it at most once a day per token, and assets valued this
+way are revalued when it changes.
+
+**DeFi positions are not seen at all.** Staked ETH, liquidity-pool tokens and
+lending positions are invisible: only natively-held coins and fungible tokens
+sitting at the address are read. A wallet holding most
 of its value in a staking or lending protocol will report a fraction of it. This
 is a scope limit, not a bug — nothing in the UI claims those positions were
 checked.
@@ -244,10 +277,25 @@ only, rather than being handed the real asset's price. A handful of major mints
 resolve without the list, so they keep working if it is unreachable. Names are
 cached for 24 hours per mint, misses included.
 
+**Solana native staking counts towards the SOL balance.** Every stake account
+the address can withdraw from is added in full — activating, active,
+deactivating or inactive, with the rewards the network compounds into it and
+its rent reserve. Staking, unstaking and withdrawing back to the wallet are not
+recorded as transfers, since the SOL never leaves the holder; withdrawing stake
+to another address is. Stake accounts whose withdraw authority is another
+address (a custodian, for instance) are not counted, so SOL staked into one is
+recorded as sent. Handing a stake account's withdraw authority to someone else,
+or receiving one, changes the balance without a transfer in the history.
+Liquid staking tokens (JitoSOL, mSOL…) are ordinary SPL tokens and are read as
+such. Stake accounts are found with `getProgramAccounts`; on a `SOLANA_RPC_URL`
+node that does not serve it, the SOL at the address is still synced, staked SOL
+is left out, and the gap is written to the debug log.
+
 **Cosmos Hub has no transfer history.** Public nodes do not index
-transactions, so only the ATOM balance is read: spendable, staked and unbonding,
-but not unclaimed rewards or IBC tokens. Past transfers are not
-imported.
+transactions, so only the ATOM balance is read: spendable, staked, unbonding and
+unclaimed staking rewards (whole uatom only), but not IBC tokens. Past transfers
+are not imported, so claimed rewards and staking changes appear as balance
+changes rather than as entries.
 
 **Polkadot has no transfer history.** No keyless source indexes transfers, so
 only the DOT balance on Asset Hub is read, staked DOT included. Other Asset Hub
@@ -273,12 +321,14 @@ never mistaken for a balance of one fungible token.
 **Every wallet shows a value of zero.** Either no crypto-capable market data
 provider is enabled, or your family currency is not USD and no exchange rate
 provider is configured. Both are covered above, and the linking UI says which one
-applies.
+applies. Without a crypto provider, only EVM tokens priced from the indexer (see
+"Limitations") can still show a value.
 
 **One token shows zero while the others in the same wallet are fine.** Different
 cause: the price provider does not quote that token. Pricing is by symbol and
-covers major assets, so long-tail tokens are tracked by quantity and valued at
-zero. See "Limitations" — there is no setting that changes this.
+covers major assets. On EVM networks the indexer's own price is used as a
+fallback when it has one (see "Limitations"); a token neither of them prices is
+tracked by quantity and valued at zero.
 
 **A Bitcoin balance is much lower than my wallet app shows.** You are tracking one
 address of an HD wallet. See "Limitations".

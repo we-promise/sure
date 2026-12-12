@@ -310,13 +310,84 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     family = @user.family
     newest = family.rules.create!(resource_type: "transaction",
       actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
-    ordered_ids = [ newest.id ] + (family.rules.ordered.pluck(:id) - [ newest.id ])
-    Rule.update_positions!(family, ordered_ids)
+    ordered_keys = [ "rule:#{newest.id}" ] + (family.rules.ordered.pluck(:id) - [ newest.id ]).map { |id| "rule:#{id}" }
+    Rule::Layout.new(family).reorder!(ordered_keys)
 
     get rules_url
 
     assert_response :success
-    assert_equal ordered_ids, css_select("[data-sortable-list-target='item']").map { |item| item["data-sortable-list-id"] }
+    assert_equal ordered_keys, css_select("[data-sortable-list-target='item']").map { |item| item["data-sortable-list-id"] }
+  end
+
+  test "index shows groups with their rules in run order" do
+    family = @user.family
+    group = family.rule_groups.create!(name: "Groceries")
+    grouped = family.rules.create!(resource_type: "transaction", name: "Grouped rule", rule_group: group,
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+
+    get rules_url
+
+    assert_response :success
+    assert_select "[data-sortable-list-id='group:#{group.id}']" do
+      assert_select "[data-sortable-list-id='#{grouped.id}'][data-rule-group='#{group.id}']"
+    end
+    assert_select "input[type='radio'][name='group'][value='#{group.id}'][data-filter-label='Groceries']"
+  end
+
+  test "index keeps the filters of the URL and ignores values it does not offer" do
+    get rules_url(q: "rent", status: "inactive")
+
+    assert_response :success
+    assert_select "input[name='q'][value='rent']"
+    assert_select "input[type='radio'][name='status'][value='inactive'][checked]"
+    assert_select "label[for='rule_filter_status_inactive']", text: "Inactive"
+    assert_select "[data-rules-filter-target='badge'][data-filter-param='status']:not(.hidden) [data-badge-value]", text: "Inactive"
+
+    get rules_url(status: "bogus")
+
+    assert_select "input[type='radio'][name='status'][value=''][checked]"
+    assert_select "input[type='radio'][name='status'][checked]", count: 1
+    assert_select "[data-rules-filter-target='badges'].hidden"
+  end
+
+  test "index renders search and filter data for each rule" do
+    family = @user.family
+    category = family.categories.first
+    3.times do |index|
+      family.rules.create!(resource_type: "transaction", name: "Rule #{index}",
+        conditions: [ Rule::Condition.new(condition_type: "transaction_category", operator: "=", value: category.id) ],
+        actions: [ Rule::Action.new(action_type: "set_transaction_category", value: category.id) ])
+    end
+
+    get rules_url
+
+    assert_response :success
+    assert_select "[data-rule-search*='#{category.name}']", minimum: 3
+    assert_select "input[type='radio'][name='action_type'][value='set_transaction_category'][data-filter-param='action_type']"
+    assert_select "[data-rules-filter-target='badge'][data-filter-param='action_type']"
+  end
+
+  test "index runs the same number of queries for more rules" do
+    family = @user.family
+    category = family.categories.first
+    add_rule = lambda do |index|
+      family.rules.create!(resource_type: "transaction", name: "Rule #{index}",
+        conditions: [ Rule::Condition.new(condition_type: "transaction_category", operator: "=", value: category.id) ],
+        actions: [ Rule::Action.new(action_type: "set_transaction_category", value: category.id), Rule::Action.new(action_type: "exclude_transaction") ])
+    end
+    count_queries = lambda do
+      count = 0
+      counter = ->(*, payload) { count += 1 unless payload[:name] == "SCHEMA" || payload[:sql].match?(/SAVEPOINT|BEGIN|COMMIT/) }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { get rules_url }
+      count
+    end
+
+    add_rule.call(1)
+    get rules_url
+    few = count_queries.call
+    3.times { |index| add_rule.call(index + 2) }
+
+    assert_equal few, count_queries.call
   end
 
   test "index runs the same number of queries however many rules it lists" do
@@ -347,7 +418,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
       actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
     ordered_ids = family.rules.ordered.pluck(:id).reverse
 
-    patch reorder_rules_url, params: { rule_ids: ordered_ids }, as: :json
+    patch reorder_rules_url, params: { items: ordered_ids.map { |id| "rule:#{id}" } }, as: :json
 
     assert_response :no_content
     assert_equal ordered_ids, family.rules.ordered.pluck(:id)
@@ -360,11 +431,91 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
       actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
     before = family.rules.ordered.pluck(:id, :position)
 
-    patch reorder_rules_url, params: { rule_ids: family.rules.pluck(:id) + [ other_rule.id ] }, as: :json
+    patch reorder_rules_url, params: { items: (family.rules.pluck(:id) + [ other_rule.id ]).map { |id| "rule:#{id}" } }, as: :json
 
     assert_response :unprocessable_entity
     assert_equal before, family.rules.ordered.pluck(:id, :position)
     assert_equal 1, other_rule.reload.position
+  end
+
+  test "creates a rule in a new group" do
+    assert_difference [ "Rule.count", "RuleGroup.count" ], 1 do
+      post rules_url, params: { rule: {
+        resource_type: "transaction",
+        new_rule_group_name: "  Subscriptions ",
+        conditions_attributes: { "0" => { condition_type: "transaction_name", operator: "like", value: "netflix" } },
+        actions_attributes: { "0" => { action_type: "exclude_transaction" } }
+      } }
+    end
+
+    assert_equal "Subscriptions", Rule.order(:created_at).last.rule_group.name
+  end
+
+  test "saves the rule again when its new group's insert hits the unique index" do
+    family = @user.family
+    conflicted = false
+    # Inserts the same group right before the rule's own insert of it, as a
+    # parallel request would. The rollback also removes this row, so the
+    # retry creates the group; with a committed row it finds it instead.
+    RuleGroup.any_instance.stubs(:assign_next_position).with do
+      unless conflicted
+        conflicted = true
+        RuleGroup.insert!({ family_id: family.id, name: "Bills", position: 0 })
+      end
+      true
+    end
+
+    assert_difference "Rule.count", 1 do
+      post rules_url, params: { rule: {
+        resource_type: "transaction",
+        new_rule_group_name: "Bills",
+        conditions_attributes: { "0" => { condition_type: "transaction_name", operator: "like", value: "power" } },
+        actions_attributes: { "0" => { action_type: "exclude_transaction" } }
+      } }
+    end
+
+    assert conflicted
+    assert_equal "Bills", Rule.order(:created_at).last.rule_group.name
+  end
+
+  test "shows the error of an invalid new group name" do
+    rule = rules(:one)
+
+    patch rule_url(rule), params: { rule: { new_rule_group_name: "x" * 101 } }
+
+    assert_response :unprocessable_entity
+    assert_nil rule.reload.rule_group_id
+    assert_match "New group", response.body
+  end
+
+  test "rejects a group id that does not exist" do
+    rule = rules(:one)
+
+    patch rule_url(rule), params: { rule: { rule_group_id: SecureRandom.uuid } }
+
+    assert_response :unprocessable_entity
+    assert_nil rule.reload.rule_group_id
+  end
+
+  test "deleting all rules deletes their groups too" do
+    family = @user.family
+    family.rule_groups.create!(name: "Bills")
+
+    delete destroy_all_rules_url
+
+    assert_redirected_to rules_url
+    assert_empty family.rules.reload
+    assert_empty family.rule_groups.reload
+  end
+
+  test "rejects a group of another family" do
+    rule = rules(:one)
+    foreign_group = families(:empty).rule_groups.create!(name: "Foreign")
+
+    patch rule_url(rule), params: { rule: { rule_group_id: foreign_group.id } }
+
+    assert_response :unprocessable_entity
+    assert_nil rule.reload.rule_group_id
   end
 
   test "can destroy conditions and actions while editing" do
@@ -461,23 +612,132 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: "10 / 7 / 4 / 3"
   end
 
+  test "index renders recent run execution types with design-system tones" do
+    RuleRun.create!(rule: rules(:one), execution_type: "manual", status: "success", transactions_queued: 1,
+                    transactions_processed: 1, transactions_modified: 1, pending_jobs_count: 0, executed_at: Time.current)
+    RuleRun.create!(rule: rules(:one), execution_type: "scheduled", status: "success", transactions_queued: 1,
+                    transactions_processed: 1, transactions_modified: 1, pending_jobs_count: 0, executed_at: 1.minute.ago)
+
+    get rules_url
+
+    assert_response :success
+    assert_select "span.rounded-full[style*='--color-indigo-50']", text: I18n.t("rules.recent_runs.execution_types.manual")
+    assert_select "span.rounded-full[style*='--color-violet-50']", text: I18n.t("rules.recent_runs.execution_types.scheduled")
+    assert_no_match(/\bbg-(blue|purple)-50\b/, response.body)
+  end
+
   # The confirmation screen used to hardcode :openai, so it quoted a provider
-  # that would not run — an Anthropic install saw the OpenAI model, and a family
-  # on Jev saw whichever LLM model happened to be configured.
-  test "confirm names the provider that will actually categorize" do
+  # that would not run: an Anthropic install saw the OpenAI model, and an
+  # install on Jev saw whichever LLM model happened to be configured.
+  test "confirm names the model that will actually categorize" do
     rule = rules(:one)
     rule.actions.create!(action_type: "auto_categorize")
-    @user.family.update!(categorization_provider: "jev")
-    # The general stub catches the :openai lookup preferred_llm_provider makes;
-    # the specific one wins for :jev.
-    Provider::Registry.stubs(:get_provider).returns(nil)
-    Provider::Registry.stubs(:get_provider).with(:jev).returns(Provider::Jev.allocate)
-    Provider::Jev.stubs(:effective_model).returns("~typesafe/jev-latest")
+    use_ai_routes(categorize: %w[jev/jev-latest])
 
     get confirm_rule_url(rule)
 
     assert_response :success
-    assert_match "~typesafe/jev-latest", response.body
+    assert_match "jev-latest", response.body
+  end
+
+  test "confirm says an AI action will not run, and quotes no cost, when AI isn't set up" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    rule.actions.create!(action_type: "auto_detect_merchants")
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm_all says an AI action will not run when AI isn't set up" do
+    rules(:one).actions.create!(action_type: "auto_categorize")
+    use_no_ai
+
+    get confirm_all_rules_url
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_no_match I18n.t("rules.apply_all.ai_cost_title"), response.body
+  end
+
+  test "confirm warns about an AI action in an active rule above, which runs first" do
+    family = @user.family
+    family.rules.destroy_all
+    above = family.rules.create!(name: "Above", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "auto_detect_merchants") ])
+    rule = family.rules.create!(name: "Applied", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    assert_equal [ above ], rule.active_rules_above.to_a
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm and confirm_all still open when a saved action has an unknown type" do
+    rule = rules(:one)
+    rule.actions.build(action_type: "removed_action").save!(validate: false)
+    rule.actions.create!(action_type: "auto_categorize")
+    use_no_ai
+
+    get confirm_rule_url(rule)
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+
+    get confirm_all_rules_url
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+  end
+
+  test "confirm names only the AI feature that will not run" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    rule.actions.create!(action_type: "auto_detect_merchants")
+    use_ai_routes(categorize: [])
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+    assert_no_match "Merchants is unavailable", response.body
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "Categories and Merchants"), response.body
+  end
+
+  test "confirm loads the action types of the rules above in one query" do
+    family = @user.family
+    family.rules.destroy_all
+    build = ->(name) do
+      family.rules.create!(name:, resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    end
+    build.call("Above 1")
+    rule = build.call("Applied")
+    action_queries = ->(rule_to_confirm) do
+      count = 0
+      counter = ->(*, payload) { count += 1 if payload[:sql].match?(/FROM "rule_actions"/) }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { get confirm_rule_url(rule_to_confirm) }
+      count
+    end
+    few = action_queries.call(rule)
+
+    10.times { |i| build.call("More above #{i}") }
+    rule = family.rules.create!(name: "Applied last", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+
+    assert_equal few, action_queries.call(rule)
+  end
+
+  test "confirm doesn't warn about an AI action that will run" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    use_ai_routes
+
+    get confirm_rule_url(rule)
+
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
+    assert_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
   test "confirm says the active rules above run first" do
@@ -501,20 +761,67 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "run first", response.body
   end
 
-  test "confirm does not name Jev when the family has not selected it" do
+  test "confirm does not name Jev when the categorize route doesn't list it" do
     rule = rules(:one)
     rule.actions.create!(action_type: "auto_categorize")
-    assert_equal "llm", @user.family.categorization_provider
+    use_ai_routes
 
     get confirm_rule_url(rule)
 
     assert_response :success
-    assert_no_match "~typesafe/jev-latest", response.body
+    assert_no_match "jev-latest", response.body
   end
 
   test "should get confirm_all" do
     get confirm_all_rules_url
     assert_response :success
+  end
+
+  test "update destroys a condition group marked for destruction with its sub-conditions" do
+    rule = @user.family.rules.create!(
+      name: "Grouped rule",
+      resource_type: "transaction",
+      conditions: [
+        Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Groceries"),
+        Rule::Condition.new(
+          condition_type: "compound", operator: "or",
+          sub_conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Coffee") ]
+        )
+      ],
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
+    )
+    plain = rule.conditions.find_by!(condition_type: "transaction_name")
+    group = rule.conditions.find_by!(condition_type: "compound")
+    sub = group.sub_conditions.sole
+
+    assert_difference -> { Rule::Condition.count }, -2 do
+      patch rule_url(rule), params: {
+        rule: {
+          conditions_attributes: {
+            "0" => { id: plain.id, condition_type: "transaction_name", operator: "like", value: "Groceries", _destroy: "false" },
+            "1" => {
+              id: group.id, condition_type: "compound", operator: "or", _destroy: "1",
+              sub_conditions_attributes: {
+                "0" => { id: sub.id, condition_type: "transaction_name", operator: "like", value: "Coffee", _destroy: "false" }
+              }
+            }
+          }
+        }
+      }
+    end
+
+    assert_redirected_to rules_url
+    assert_not Rule::Condition.exists?(group.id)
+    assert_not Rule::Condition.exists?(sub.id)
+    assert_equal [ plain.id ], rule.reload.conditions.pluck(:id)
+  end
+
+  test "update saves apply immediately" do
+    rule = create_category_rule("Groceries")
+
+    patch rule_url(rule), params: { rule: { apply_immediately: "1" } }
+
+    assert rule.reload.apply_immediately?
   end
 
   test "apply_all enqueues job and redirects" do
@@ -864,6 +1171,14 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def create_category_rule(name)
+      @user.family.rules.create!(
+        name: name, resource_type: "transaction", active: true,
+        conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: entries(:transaction).name) ],
+        actions: [ Rule::Action.new(action_type: "set_transaction_category", value: categories(:food_and_drink).id) ]
+      )
+    end
+
     # A regex condition, so a stubbed timeout reaches the baseline query, and one
     # matching transaction, so a recorded baseline is visible as a delivery.
     # An active regex rule with one match and no email action yet.
