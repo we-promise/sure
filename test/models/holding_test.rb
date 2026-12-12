@@ -636,6 +636,32 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal Money.new(100), holding.avg_cost
   end
 
+  # A materialization's "unknown" describes the row it wrote. A save that
+  # restates the row, or a remap that moves it to another security's trades,
+  # leaves the cost to be worked out again.
+  test "a holding restated after materialization forgets that its cost was unknown" do
+    create_trade(@amzn.security, account: @account, qty: 10, price: 100, date: 3.days.ago.to_date)
+    holding = Holding.find(@amzn.id)
+    holding.update_columns(cost_basis_unknown: true)
+    assert_nil holding.avg_cost, "precondition: the mark answers unknown"
+
+    holding.update!(date: 2.days.ago.to_date)
+
+    assert_not holding.reload.cost_basis_unknown?
+    assert_equal Money.new(100), holding.avg_cost
+
+    holding.update_columns(cost_basis_unknown: true)
+    target = create_security("REMAPPED", prices: [ { date: 5.days.ago.to_date, price: 10 }, { date: Date.current, price: 10 } ])
+    # A row the target already had on a day the remap does not touch: the
+    # trades moved onto it change its history too.
+    untouched = @account.holdings.create!(security: target, date: 5.days.ago.to_date, qty: 1, price: 10, amount: 10,
+                                          currency: "USD", cost_basis_unknown: true)
+    holding.remap_security!(target)
+
+    assert_not holding.reload.cost_basis_unknown?
+    assert_not untouched.reload.cost_basis_unknown?
+  end
+
   # The lot rules #calculate_avg_cost applies, which the batch must apply too:
   # a lot the user has costed counts at that cost (an internal movement
   # included), and a clamped position has no cost at all. The expected

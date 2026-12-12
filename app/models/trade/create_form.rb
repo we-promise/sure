@@ -191,6 +191,7 @@ class Trade::CreateForm
       return unless entry.persisted?
 
       entry.lock_saved_attributes!
+      entry.forget_unknown_cost_marks
       account.sync_later
     end
 
