@@ -806,6 +806,49 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not summary.residual_interest
   end
 
+  # A linked card's balances are calculated back from the provider's, so with
+  # no entry on or before the close, what was owed there comes from the
+  # balance record, not from an empty scope read as nothing owed.
+  test "a linked card's closed bill with no earlier entry is read from its balance record" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    charge(card.account, Date.new(2026, 10, 14), 100)
+    card.account.balances.create!(date: Date.new(2026, 10, 10), balance: 1000, start_cash_balance: 1000, cash_balance: 1000, currency: "USD")
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1000, "USD"), summary.balance
+    assert_equal :unpaid, summary.status
+    assert summary.estimated_interest.positive?
+  end
+
+  # Without that record the closed bill is unknown, so neither the status
+  # nor the interest claims it was paid.
+  test "a linked card's closed bill with no earlier entry or record is unknown" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    charge(card.account, Date.new(2026, 10, 14), 100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_nil summary.balance
+    assert_nil summary.status
+    assert_nil summary.estimated_interest
+  end
+
+  # The other side: a manual card's balances start from zero, so no entry by
+  # the close means nothing was owed.
+  test "a manual card with no entry by the close owed nothing at it" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 10, 14), 100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(0, "USD"), summary.balance
+    assert_equal :no_balance, summary.status
+    assert_equal Money.new(0, "USD"), summary.estimated_interest
+  end
+
   test "cycle interest is unknown while a backdated entry waits for its sync" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 20), 1000)

@@ -269,10 +269,13 @@ class CreditCard < ApplicationRecord
     end
 
     # The balance the account had on the given date, or on the nearest earlier
-    # date that has one. Nothing in the scope means nothing was owed, so zero.
-    # nil when the scope has entries but no balance record covers them yet.
+    # date that has one. On a manual account nothing in the scope means nothing
+    # was owed, so zero: its balances are built forward from zero. A linked
+    # account's are calculated back from the provider's balance, so before its
+    # first entry only a balance record says what was owed. nil when no
+    # balance record covers the date yet.
     def balance_record_on_or_before(date, scope)
-      return Money.new(0, account.currency) if scope.none?
+      return Money.new(0, account.currency) if scope.none? && !account.linked?
 
       amount = account.balances
         .where(currency: account.currency, date: ..date)
