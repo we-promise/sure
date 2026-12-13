@@ -6,6 +6,7 @@ class EntrySearch
   attribute :amount, :string
   attribute :amount_operator, :string
   attribute :types, array: true
+  attribute :activity_types, array: true
   attribute :status, array: true
   attribute :reconcile_status, array: true
   attribute :accounts, array: true
@@ -116,6 +117,12 @@ class EntrySearch
     query = self.class.apply_amount_filter(query, amount, amount_operator)
     query = self.class.apply_accounts_filter(query, accounts, account_ids)
     query = self.class.apply_status_filter(query, status)
+    if activity_types.present?
+      transactions = Transaction.where(investment_activity_label: activity_types)
+      trades = Trade.where(investment_activity_label: activity_types)
+      query = query.where(entryable_type: "Transaction", entryable_id: transactions.select(:id))
+                   .or(query.where(entryable_type: "Trade", entryable_id: trades.select(:id)))
+    end
 
     if transaction_specific_filters?
       # Only Transaction entries have a category/merchant/type/tags, so this
