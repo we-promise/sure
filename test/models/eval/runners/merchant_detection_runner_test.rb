@@ -19,4 +19,25 @@ class Eval::Runners::MerchantDetectionRunnerTest < ActiveSupport::TestCase
     assert_equal "no answer for this sample", result.actual_output["error"]
     assert_not result.null_expected
   end
+
+  test "an AI error raised by the call records the batch as errored, anything else fails the run" do
+    dataset = Eval::Dataset.create!(name: "test_merchant_errors_#{SecureRandom.hex(4)}", eval_type: "merchant_detection", version: "1.0")
+    sample = dataset.samples.create!(
+      input_data: { "id" => "txn_1", "amount" => 12, "classification" => "expense", "description" => "NETFLIX.COM" },
+      expected_output: { "business_name" => "Netflix", "business_url" => "netflix.com" }, context_data: { "merchants" => [] }, difficulty: "easy"
+    )
+    new_run = -> { Eval::Run.create!(dataset:, provider: "openai", model: "gpt-4.1", name: "test_run",
+                                     provider_config: { "access_token" => "test-token" }, status: "pending") }
+
+    Eval::GenerationClient.any_instance.stubs(:auto_detect_merchants).raises(Ai::Error::Timeout, "timed out")
+    recorded = new_run.call
+    Eval::Runners::MerchantDetectionRunner.new(recorded).run
+    assert_equal "timed out", recorded.results.find_by!(eval_sample_id: sample.id).actual_output["error"]
+
+    Eval::GenerationClient.any_instance.stubs(:auto_detect_merchants).raises(NoMethodError, "undefined method 'business_name'")
+    failed = new_run.call
+    assert_raises(NoMethodError) { Eval::Runners::MerchantDetectionRunner.new(failed).run }
+    assert_equal "failed", failed.reload.status
+    assert_equal 0, failed.results.count
+  end
 end

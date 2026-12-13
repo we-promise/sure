@@ -27,7 +27,7 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
     end
   end
 
-  def ai_feature
+  def self.ai_feature
     :categorize
   end
 
