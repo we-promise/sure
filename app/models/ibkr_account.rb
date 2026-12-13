@@ -47,18 +47,20 @@ class IbkrAccount < ApplicationRecord
 
   def upsert_from_ibkr_statement!(account_data)
     data = account_data.with_indifferent_access
+    currency = parse_currency(data[:currency]) || "USD"
+    equity_summary = merged_equity_summary(data[:equity_summary_in_base])
 
     update!(
       ibkr_account_id: data[:ibkr_account_id],
       name: data[:name],
-      currency: parse_currency(data[:currency]) || "USD",
+      currency: currency,
       current_balance: data[:current_balance],
       cash_balance: data[:cash_balance],
       institution_metadata: {
         provider_name: "Interactive Brokers",
         statement_from_date: data.dig(:statement, :from_date),
         statement_to_date: data.dig(:statement, :to_date)
-      }.compact.merge(institution_metadata.to_h.slice("history")),
+      }.compact.merge(institution_metadata.to_h.slice("history")).merge(equity_summary_metadata(equity_summary, currency)).compact,
       report_date: data[:report_date],
       raw_holdings_payload: data[:open_positions] || [],
       raw_activities_payload: {
@@ -66,13 +68,68 @@ class IbkrAccount < ApplicationRecord
         cash_transactions: data[:cash_transactions] || []
       },
       raw_cash_report_payload: data[:cash_report] || [],
-      raw_equity_summary_payload: data[:equity_summary_in_base] || [],
+      raw_equity_summary_payload: equity_summary,
       last_holdings_sync: Time.current,
       last_activities_sync: Time.current
     )
   end
 
+  # Adds a statement's daily NAV rows (EquitySummaryByReportDateInBase) to
+  # the stored ones, as #upsert_from_ibkr_statement! does for the current
+  # statement. Used for the older windows the history walk fetches.
+  def merge_equity_summary!(rows)
+    return if Array(rows).empty?
+
+    equity_summary = merged_equity_summary(rows)
+    update!(
+      raw_equity_summary_payload: equity_summary,
+      institution_metadata: institution_metadata.to_h.merge(equity_summary_metadata(equity_summary, currency)).compact
+    )
+  end
+
+  # The first day IBKR reports a non-zero NAV for in the base currency. Kept
+  # in the metadata so charts can read it without decrypting the payload.
+  def equity_summary_start_date
+    institution_metadata.to_h["equity_summary_from"]&.to_date
+  end
+
   def ibkr_provider
     ibkr_item.ibkr_provider
   end
+
+  private
+
+    # A Flex statement covers at most 365 days, so the daily NAV is kept
+    # across statements rather than replaced by the latest one. A statement's
+    # rows win on the days it reports (IBKR restates recent days), and stored
+    # rows for every other day are kept. Rows without a date are dropped.
+    def merged_equity_summary(incoming_rows)
+      (Array(raw_equity_summary_payload) + Array(incoming_rows))
+        .filter_map do |row|
+          next unless row.is_a?(Hash)
+
+          data = row.with_indifferent_access
+          date = parse_date(data[:report_date])
+          [ [ date, data[:currency].presence&.upcase ], row ] if date
+        end
+        .to_h
+        .sort_by { |(date, _currency), _row| date }
+        .map(&:last)
+    end
+
+    # Matches the rows IbkrAccount::HistoricalBalancesSync applies: the base
+    # currency's, or rows with no currency, never BASE_SUMMARY.
+    def equity_summary_metadata(rows, base_currency)
+      first_row = rows.find do |row|
+        data = row.with_indifferent_access
+        row_currency = data[:currency].presence&.upcase
+        next false if row_currency == "BASE_SUMMARY"
+        next false if row_currency.present? && row_currency != base_currency.to_s.upcase
+
+        total = parse_decimal(data[:total])
+        total.present? && !total.zero?
+      end
+
+      { "equity_summary_from" => first_row && parse_date(first_row.with_indifferent_access[:report_date])&.iso8601 }
+    end
 end

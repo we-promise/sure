@@ -1,6 +1,11 @@
 class IbkrAccount::HistoricalBalancesSync
   include IbkrAccount::DataHelpers
 
+  # Longest run of missing days the last IBKR total is carried over: weekends
+  # and market holidays. A longer hole is a history window that was never
+  # imported, and is left to the materializer rather than drawn flat.
+  MAX_CARRIED_DAYS = 7
+
   attr_reader :ibkr_account
 
   def initialize(ibkr_account)
@@ -82,8 +87,9 @@ class IbkrAccount::HistoricalBalancesSync
     # calculator fills those dates using only imported holdings — which only
     # cover the current snapshot — so it cannot reconstruct the correct
     # non-cash value for historical gap dates. We carry the most recent
-    # IBKR total forward to every missing calendar day and pair it with the
-    # materializer's already-correct cash for that date.
+    # IBKR total forward to every missing calendar day, up to
+    # MAX_CARRIED_DAYS, and pair it with the materializer's already-correct
+    # cash for that date.
     #
     # The range is extended to the account's current anchor date so that days
     # after the last equity summary row (e.g. a Saturday sync where the payload
@@ -92,21 +98,21 @@ class IbkrAccount::HistoricalBalancesSync
     def fill_gaps(rows, existing_balances)
       return [] if rows.empty?
 
-      by_date    = rows.index_by { |r| r[:date] }
-      first_date = rows.first[:date]
+      rows = rows.index_by { |r| r[:date] }.values
       anchor_date = [ account.current_anchor_date || Date.current, Date.current ].min
       last_date   = [ rows.last[:date], anchor_date ].max
 
-      last_total = nil
-      (first_date..last_date).filter_map do |date|
-        if by_date[date]
-          last_total = by_date[date][:total]
-          by_date[date]
-        else
-          next unless last_total
+      rows.each_with_index.flat_map do |row, index|
+        next_row = rows[index + 1]
+        gap = (row[:date] + 1.day)..(next_row ? next_row[:date] - 1.day : last_date)
+        gap = [] if next_row && gap.count > MAX_CARRIED_DAYS
+
+        carried = gap.map do |date|
           cash = existing_balances[date]&.cash_balance || BigDecimal("0")
-          { date: date, total: last_total, cash: cash, non_cash: last_total - cash }
+          { date: date, total: row[:total], cash: cash, non_cash: row[:total] - cash }
         end
+
+        [ row, *carried ]
       end
     end
 
@@ -117,6 +123,8 @@ class IbkrAccount::HistoricalBalancesSync
       normalized_rows.each_with_index.filter_map do |row, index|
         next if @failed_fx_dates.include?(row[:date])
         previous_row = index.zero? ? nil : normalized_rows[index - 1]
+        # The first row after a hole has no prior day to diff against either.
+        previous_row = nil unless previous_row && previous_row[:date] == row[:date].prev_day
         start_cash_balance     = previous_row ? previous_row[:cash]     : row[:cash]
         start_non_cash_balance = previous_row ? previous_row[:non_cash] : row[:non_cash]
 
@@ -135,8 +143,9 @@ class IbkrAccount::HistoricalBalancesSync
           nmf          = row[:non_cash] - start_non_cash_balance - net_buy_sell
           non_cash_adj = net_buy_sell
         else
-          # First-day row has no prior period to diff against, so both values are
-          # intentionally zero — not a bug, just an unavoidable bootstrap constraint.
+          # The first row, or the first after a hole, has no prior period to diff
+          # against, so both values are intentionally zero — not a bug, just an
+          # unavoidable bootstrap constraint.
           nmf          = 0
           non_cash_adj = 0
         end

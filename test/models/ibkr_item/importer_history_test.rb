@@ -85,6 +85,42 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert_in_delta 0, balances[Date.new(2023, 6, 1)].start_balance, 0.01, "the day of the deposit starts from zero"
   end
 
+  test "each window's daily NAV is kept, and later syncs do not drop it" do
+    import(history_provider(WINDOW_3 => window_xml(*WINDOW_3, nav_date: "2022-06-01", total: "800.00")))
+    import(FakeFlex.new(CURRENT => @current))
+
+    @ibkr_account.reload
+    assert_equal %w[2022-06-01 2024-06-03 2026-05-07 2026-05-08],
+                 @ibkr_account.raw_equity_summary_payload.map { |row| row["report_date"].to_s.to_date.iso8601 }
+    assert_equal Date.new(2022, 6, 1), @ibkr_account.equity_summary_start_date
+  end
+
+  test "a walk finished before NAV was kept is walked again for NAV only" do
+    save_legacy_history("from" => WINDOW_4.first.iso8601, "done" => true)
+    provider = history_provider(WINDOW_2 => window_xml(*WINDOW_2, trade_id: "801", nav_date: "2023-06-01"))
+
+    import(provider)
+
+    assert_equal [ CURRENT, WINDOW_1, WINDOW_2, WINDOW_3, WINDOW_4 ], provider.calls
+    assert_equal Date.new(2023, 6, 1), @ibkr_account.reload.equity_summary_start_date
+    assert_not @account.entries.exists?(external_id: "ibkr_trade_801"), "rows the earlier walk imported are not processed again"
+
+    import(provider)
+    assert_equal [ CURRENT ], provider.calls.drop(5)
+  end
+
+  test "a walk cut short before NAV was kept imports the windows it never reached in full" do
+    save_legacy_history("from" => WINDOW_1.first.iso8601)
+    provider = history_provider(WINDOW_2 => window_xml(*WINDOW_2, trade_id: "801", nav_date: "2023-06-01"))
+
+    import(provider)
+
+    assert_equal [ CURRENT, WINDOW_1, WINDOW_2, WINDOW_3, WINDOW_4 ], provider.calls
+    assert_not @account.entries.exists?(external_id: "ibkr_trade_901"), "WINDOW_1 was imported by the earlier walk"
+    assert @account.entries.exists?(external_id: "ibkr_trade_801")
+    assert_equal Date.new(2023, 6, 1), @ibkr_account.reload.equity_summary_start_date
+  end
+
   # Progress is recorded only once the window's rows are imported, not when it is fetched.
   test "a window is imported in the sync that fetched it, even if that sync stops before processing" do
     import(history_provider)
@@ -253,6 +289,13 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     def new_account(name: "IBKR Investment")
       families(:dylan_family).accounts.create!(name: name, balance: 0, cash_balance: 0, currency: "CHF",
                                                accountable: Investment.new(subtype: "brokerage"))
+    end
+
+    # History state as the walk recorded it before it kept the windows' NAV.
+    def save_legacy_history(state)
+      @ibkr_account.update!(institution_metadata: @ibkr_account.institution_metadata.to_h.merge(
+        "statement_from_date" => "2025-05-08", "history" => { "account_id" => @account.id }.merge(state)
+      ))
     end
 
     def history_provider(overrides = {})

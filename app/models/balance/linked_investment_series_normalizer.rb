@@ -87,6 +87,17 @@ class Balance::LinkedInvestmentSeriesNormalizer
       end
     end
 
+    # { account_id => first day of the daily NAV its IBKR account reports }.
+    # A broker's NAV is supported history even before its first imported
+    # trade or cash row, such as for an account funded by a share transfer.
+    def provider_nav_start_dates(account_ids)
+      IbkrAccount.joins(:account_provider)
+        .where(account_providers: { account_id: account_ids })
+        .where("ibkr_accounts.institution_metadata ->> 'equity_summary_from' IS NOT NULL")
+        .pluck("account_providers.account_id", Arel.sql("ibkr_accounts.institution_metadata ->> 'equity_summary_from'"))
+        .to_h { |account_id, date| [ account_id, date.to_date ] }
+    end
+
     private
       def common_supported_history_start_date(account_ids)
         supported_history_start_by_account(account_ids).values.max
@@ -120,9 +131,10 @@ class Balance::LinkedInvestmentSeriesNormalizer
           .minimum(:date)
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
+        nav_dates = provider_nav_start_dates(account_ids)
 
         account_ids.each_with_object({}) do |account_id, starts|
-          start = [ activity_dates[account_id], stable_holding_dates[account_id] ].compact.min
+          start = [ activity_dates[account_id], stable_holding_dates[account_id], nav_dates[account_id] ].compact.min
           starts[account_id] = start if start
         end
       end
@@ -206,7 +218,11 @@ class Balance::LinkedInvestmentSeriesNormalizer
   def supported_history_start_date
     return @supported_history_start_date if defined?(@supported_history_start_date)
 
-    @supported_history_start_date = [ first_provider_activity_date, stable_provider_holding_start_date ].compact.min
+    @supported_history_start_date = [
+      first_provider_activity_date,
+      stable_provider_holding_start_date,
+      self.class.provider_nav_start_dates([ account.id ])[account.id]
+    ].compact.min
   end
 
   # True when a point the balance query sampled on `date` is replaced by the

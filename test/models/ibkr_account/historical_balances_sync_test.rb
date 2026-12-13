@@ -195,6 +195,29 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2450.50"), sunday.end_non_cash_balance
   end
 
+  # A history window that was skipped leaves a hole in the merged NAV series.
+  test "leaves a hole longer than a holiday to the materializer and diffs nothing across it" do
+    @ibkr_account.update!(
+      raw_equity_summary_payload: [
+        { report_date: "2026-03-02", total: "1000.00" },
+        { report_date: "2026-05-07", total: "3201.00" },
+        { report_date: "2026-05-08", total: "3351.00" }
+      ]
+    )
+    seed_balance(date: Date.new(2026, 3, 3), balance: 40.00, cash_balance: 40.00)
+
+    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+    assert_equal BigDecimal("40.00"), @account.balances.find_by!(date: Date.new(2026, 3, 3), currency: "CHF").end_balance,
+      "the materializer's balance inside the hole is left alone"
+    assert_not @account.balances.exists?(date: Date.new(2026, 4, 1)), "nothing is carried across the hole"
+
+    after_hole = @account.balances.find_by!(date: Date.new(2026, 5, 7), currency: "CHF")
+    assert_equal BigDecimal("3201.00"), after_hole.end_balance
+    assert_equal BigDecimal("0"), after_hole.net_market_flows, "the change across the hole is not booked as one day's gain"
+    assert_equal BigDecimal("150"), @account.balances.find_by!(date: Date.new(2026, 5, 8), currency: "CHF").net_market_flows
+  end
+
   test "skips rows with missing or unparseable total" do
     @ibkr_account.update!(
       raw_equity_summary_payload: [

@@ -742,4 +742,24 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     assert resets.call(holdings_start_date), "supported history now starts at the first activity"
     refute resets.call(activity_date)
   end
+
+  test "an IBKR account's history starts at its first reported NAV, before its first imported entry" do
+    account = families(:empty).accounts.create!(name: "IBKR Transferred In", balance: 0, currency: "CHF", accountable: Investment.new)
+    ibkr_account = families(:empty).ibkr_items.create!(name: "IBKR", query_id: "QUERY123", token: "TOKEN123")
+      .ibkr_accounts.create!(name: "Main", ibkr_account_id: "U1234567", currency: "CHF")
+    ibkr_account.ensure_account_provider!(account)
+    nav_start = 400.days.ago.to_date
+    trade_date = 30.days.ago.to_date
+    account.entries.create!(date: trade_date, name: "Dividend", amount: -10, currency: "CHF", source: "ibkr",
+                            entryable: Transaction.new(kind: "standard"))
+
+    assert_equal trade_date, Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_date(account)
+
+    ibkr_account.merge_equity_summary!([ { "currency" => "CHF", "report_date" => nav_start.iso8601, "total" => "5000.00" } ])
+
+    assert_equal nav_start, Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_date(account)
+    assert_equal nav_start, Balance::LinkedInvestmentSeriesNormalizer.send(:common_supported_history_start_date, [ account.id ])
+    refute Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: nil).resets_point_on?(nav_start),
+      "the first NAV point is genuine history, not an opening balance"
+  end
 end
