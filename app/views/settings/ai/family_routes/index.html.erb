@@ -1,0 +1,14 @@
+<%= content_for :page_title, t(".title") %>
+
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="flex items-center justify-between gap-2 text-sm">
+    <p class="text-secondary"><%= t(".key_help") %></p>
+    <%= render DS::Link.new(text: t(".keys_link"), href: settings_ai_keys_path, variant: :default) %>
+  </div>
+<% end %>
+
+<% Ai::Routes::PAGE_FEATURES.each do |feature| %>
+  <%= render "settings/ai/family_routes/feature", feature:, family_route: @routes[feature.to_s],
+                                                  instance_models: @instance_models.fetch(feature.to_s, []), models: @models,
+                                                  own_models: @own_models, keyed_endpoints: @keyed_endpoints %>
+<% end %>

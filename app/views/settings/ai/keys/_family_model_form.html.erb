@@ -1,0 +1,18 @@
+<%# locals: (credentials:) %>
+<%= styled_form_with scope: :ai_family_model, url: settings_ai_family_models_path, class: "space-y-4 pt-2" do |form| %>
+  <%= form.select :ai_endpoint_id, credentials.map { [ _1.ai_endpoint.name, _1.ai_endpoint_id ] }, { label: t(".endpoint") } %>
+  <%= form.text_field :name, label: t(".name"), required: true, list: "family_model_suggestions", help_text: t(".name_help") %>
+  <datalist id="family_model_suggestions">
+    <% credentials.flat_map { Ai::ModelRegistry.models_for(_1.endpoint_config) }.map(&:name).uniq.each do |name| %>
+      <option value="<%= name %>"></option>
+    <% end %>
+  </datalist>
+  <%= render "settings/ai/capabilities_fieldset", scope: "ai_family_model", selected: [], help: t(".capabilities_help") %>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <% AiFamilyModel::PRICES.each do |kind, column| %>
+      <%= form.number_field column, label: t("settings.ai.models.form.price_#{kind}"), min: 0, step: "any", placeholder: t(".registry_price") %>
+    <% end %>
+  </div>
+  <p class="text-xs text-secondary"><%= t("settings.ai.models.form.no_price") %></p>
+  <div class="flex justify-end"><%= form.submit t(".add") %></div>
+<% end %>

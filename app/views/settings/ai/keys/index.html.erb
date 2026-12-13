@@ -1,0 +1,63 @@
+<%= content_for :page_title, t(".title") %>
+<%= turbo_stream_from Current.family, :ai_keys %>
+
+<%= settings_section title: t(".spending"), subtitle: t(".spending_subtitle") do %>
+  <div id="spending" class="space-y-4">
+    <% @limits_reached.each do |limit| %>
+      <%= render DS::Alert.new(message: ai_limit_message(limit), variant: :warning) %>
+    <% end %>
+    <div class="space-y-1 text-sm">
+      <p class="font-medium text-primary"><%= t(".on_server_keys") %></p>
+      <p><%= render "settings/ai/spend", spent: @spend[:operator], cap: Current.family.ai_operator_cost_cap %></p>
+      <p class="text-xs text-secondary"><%= t(".server_limit_help") %></p>
+    </div>
+    <div class="space-y-2 text-sm">
+      <p class="font-medium text-primary"><%= t(".on_our_keys") %></p>
+      <p><%= render "settings/ai/spend", spent: @spend[:own], cap: Current.family.ai_own_cost_cap %></p>
+      <%= styled_form_with model: Current.family, url: limit_settings_ai_keys_path, method: :patch, class: "flex items-end gap-2 max-w-md" do |form| %>
+        <%= form.number_field :ai_own_cost_cap, label: t(".own_limit"), min: 0, step: "0.01", placeholder: t(".no_limit"), container_class: "grow" %>
+        <%= form.submit t(".save_limit") %>
+      <% end %>
+      <p class="text-xs text-secondary"><%= t(".own_limit_help") %></p>
+    </div>
+  </div>
+<% end %>
+
+<%= settings_section title: t(".keys"), subtitle: t(".keys_subtitle") do %>
+  <% if @endpoints.empty? %>
+    <p class="text-sm text-secondary"><%= t(".no_endpoints") %></p>
+  <% else %>
+    <%= render DS::List.new do %>
+      <% @endpoints.each do |endpoint| %>
+        <%= render "settings/ai/keys/endpoint", endpoint:, credential: @credentials[endpoint.id], needs_own_key: @needs_own_key.include?(endpoint.id) %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<%= settings_section title: t(".our_models"), subtitle: t(".our_models_subtitle") do %>
+  <div id="models" class="space-y-4">
+    <% credentials = @credentials.values.sort_by { _1.ai_endpoint.name } %>
+    <% if credentials.empty? %>
+      <p class="text-sm text-secondary"><%= t(".models_need_key") %></p>
+    <% else %>
+      <% credentials.each do |credential| %>
+        <div class="space-y-2">
+          <p class="text-sm font-medium text-primary"><%= credential.ai_endpoint.name %></p>
+          <% if credential.ai_family_models.empty? %>
+            <p class="text-xs text-secondary"><%= t(".no_models") %></p>
+          <% else %>
+            <%= render DS::List.new do %>
+              <% credential.ai_family_models.sort_by(&:name).each do |model| %>
+                <%= render "settings/ai/keys/family_model", model: %>
+              <% end %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+      <%= render DS::Disclosure.new(title: t(".add_model")) do %>
+        <%= render "settings/ai/keys/family_model_form", credentials: %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

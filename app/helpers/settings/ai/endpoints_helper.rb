@@ -9,4 +9,11 @@ module Settings::Ai::EndpointsHelper
     end
     presets << { key: "custom", name: t("settings.ai.endpoints.presets.custom"), description: t("settings.ai.endpoints.presets.custom_description") }
   end
+
+  # A delete dialog's body, with what households lose (Ai::FamilyData.counts) when they lose any.
+  def delete_body_with_family_loss(body, lost)
+    return body if lost.none?
+
+    "#{body} #{t("settings.ai.endpoints.family_loss", families: lost.families, keys: lost.keys, models: lost.models, entries: lost.entries)}"
+  end
 end
