@@ -388,6 +388,27 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_nil allocation.reload.entry_id
   end
 
+  test "repair leaves a charge naming another bill's reference to that bill" do
+    series = create_series(name: "Netflix", amount: 15.99, day_offset: 0)
+    other = create_series(name: "Family Plan", amount: 15.99, day_offset: 0, dedup_scope: "sam", hints: { "bank_reference" => "Family Plan Sam" })
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 15.99, date: Date.current, name: "CARD 123 NFLX", merchant: merchants(:netflix))
+    allocation = occurrence.allocations.create!(
+      entry: original, allocated_amount: 15.99, currency: "USD", state: "confirmed", source: "user_confirmed", paid_on: original.date
+    )
+
+    original.destroy!
+    foreign = create_entry(amount: 15.99, date: allocation.paid_on, name: "CARD 123 NFLX", merchant: merchants(:netflix), notes: "Family Plan Sam")
+    @matcher.repair_orphans!
+
+    assert_nil allocation.reload.entry_id
+
+    @matcher.run!
+
+    assert_nil allocation.reload.entry_id
+    assert_equal foreign.id, first_occurrence(other).allocations.sole.entry_id
+  end
+
   test "repair gives the replacement transaction the bill's category" do
     category = @family.categories.create!(name: "Utilities", color: "#e99537", lucide_icon: "zap")
     series = create_series(name: "POWER CO", amount: 60, day_offset: 2)

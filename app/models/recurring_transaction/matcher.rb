@@ -704,7 +704,8 @@ class RecurringTransaction
           return entry.entryable.merchant_id == series.merchant_id
         end
 
-        return true if named_on?(series, entry)
+        # As in score: a payment naming another bill's reference is that bill's.
+        return true if named_on?(series, entry) && !conflicting_reference?(series, entry)
 
         candidate = normalize_name(entry.name)
         known_names(series).any? do |known|

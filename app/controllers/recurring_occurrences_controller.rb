@@ -158,9 +158,12 @@ class RecurringOccurrencesController < ApplicationController
         if patterns.empty?
           scope.none
         else
-          scope.where(
-            "entries.name ILIKE ANY (ARRAY[:patterns]) OR transactions.merchant_id IN (:merchants)",
-            patterns: patterns, merchants: merchants_named(series)
+          # RecurringTransaction#named_on? for a merchant, with
+          # Matcher.normalize_name written in SQL so the stored name is
+          # normalised too. Joined, so only candidates' merchants are read.
+          scope.joins("LEFT JOIN merchants ON merchants.id = transactions.merchant_id").where(
+            "entries.name ILIKE ANY (ARRAY[:patterns]) OR LOWER(TRIM(REGEXP_REPLACE(merchants.name, '\\s+', ' ', 'g'))) IN (:names)",
+            patterns: patterns, names: series.own_names.to_a
           )
         end
       end
@@ -185,12 +188,6 @@ class RecurringOccurrencesController < ApplicationController
       nearest_first = Arel.sql(ActiveRecord::Base.sanitize_sql_array([ "ABS(entries.date - ?) ASC", @occurrence.due_on ]))
       scope = eligible.where("entries.date <= ?", Date.current).order(nearest_first).limit(RANKED_SCAN_LIMIT)
       RecurringTransaction::Matcher.with_note_patterns(scope, [ pattern ]).to_a
-    end
-
-    # RecurringTransaction#named_on? for a merchant, with Matcher.normalize_name
-    # written in SQL so the stored name is normalised too.
-    def merchants_named(series)
-      Merchant.where("LOWER(TRIM(REGEXP_REPLACE(name, '\\s+', ' ', 'g'))) IN (?)", series.own_names.to_a).select(:id)
     end
 
     # The names the matcher itself would recognize: the series' own name plus

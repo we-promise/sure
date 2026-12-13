@@ -235,6 +235,9 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     by_name = accounts(:depository).entries.create!(
       date: Date.current - 1, amount: 15.99, currency: "USD", name: "Netflix", entryable: Transaction.new(merchant: merchants(:amazon))
     )
+    unbranded = accounts(:depository).entries.create!(
+      date: Date.current - 2, amount: 15.99, currency: "USD", name: "Netflix", entryable: Transaction.new
+    )
 
     merchant_queries = []
     counter = ->(*, payload) { merchant_queries << payload[:sql] if payload[:sql].match?(/\ASELECT "merchants"/) }
@@ -245,6 +248,7 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     ranked = @controller.view_assigns["ranked_candidates"].map { |entry, _| entry.id }
     assert_includes ranked, by_merchant.id
     assert_includes ranked, by_name.id
+    assert_includes ranked, unbranded.id
     assert_equal 1, merchant_queries.size
   end
 
