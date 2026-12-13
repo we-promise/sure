@@ -354,15 +354,35 @@ module IbkrAccount::DataHelpers
     end
 
     # A holding the new row already has for the date and currency is the
-    # fresher import and is kept. Holdings keep the time they were written,
-    # which decides which provider snapshot is the latest.
+    # same position: of two IBKR snapshots the later write is kept (holdings
+    # keep the time they were written, which decides the latest snapshot), a
+    # provider snapshot is kept over a calculated holding, which it shadows,
+    # and a holding facing another provider's snapshot stays where it is.
     def move_holdings_onto(holdings, security)
-      holdings.where(<<~SQL.squish, security.id).delete_all
-        EXISTS (SELECT 1 FROM holdings kept WHERE kept.security_id = ? AND kept.account_id = holdings.account_id
-          AND kept.date = holdings.date AND kept.currency = holdings.currency)
-      SQL
+      collisions = holdings
+        .joins(Holding.sanitize_sql_array([ <<~SQL.squish, security.id ]))
+          INNER JOIN holdings kept ON kept.security_id = ? AND kept.account_id = holdings.account_id
+            AND kept.date = holdings.date AND kept.currency = holdings.currency
+        SQL
+        .pluck("holdings.id", "holdings.account_provider_id", "holdings.updated_at", "kept.id", "kept.account_provider_id", "kept.updated_at")
+
+      stale_ids = []
+      staying_ids = []
+      collisions.each do |id, provider_id, updated_at, kept_id, kept_provider_id, kept_updated_at|
+        if provider_id == kept_provider_id
+          stale_ids << (updated_at > kept_updated_at ? kept_id : id)
+        elsif provider_id.nil?
+          stale_ids << id
+        elsif kept_provider_id.nil?
+          stale_ids << kept_id
+        else
+          staying_ids << id
+        end
+      end
+      Holding.where(id: stale_ids).delete_all
+
       previous_ids = holdings.distinct.pluck(:security_id)
-      holdings.update_all([ <<~SQL.squish, security.id, previous_ids, security.id ])
+      holdings.where.not(id: staying_ids).update_all([ <<~SQL.squish, security.id, previous_ids, security.id ])
         security_id = ?,
         provider_security_id = CASE WHEN provider_security_id IN (?) THEN ? ELSE provider_security_id END
       SQL

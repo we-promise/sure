@@ -388,18 +388,17 @@ class IbkrAccount::ActivitiesProcessor
       security_row_for_conid(conid)&.dig(:symbol)
     end
 
+    # The position's row before a trade's, but a row that names its listing
+    # before one that does not, so a query that reports the listing in one
+    # section only still resolves the contract to its listing.
     def security_row_for_conid(conid)
       return nil if conid.blank?
 
-      holding = Array(@ibkr_account.raw_holdings_payload).map(&:with_indifferent_access).find do |row|
-        row[:conid].to_s == conid.to_s && row[:symbol].present?
-      end
-      return holding if holding
-
       activities = (@ibkr_account.raw_activities_payload || {}).with_indifferent_access
-      Array(activities[:trades]).map(&:with_indifferent_access).find do |row|
-        row[:conid].to_s == conid.to_s && row[:symbol].present?
-      end
+      rows = (Array(@ibkr_account.raw_holdings_payload) + Array(activities[:trades]))
+        .map(&:with_indifferent_access)
+        .select { |row| row[:conid].to_s == conid.to_s && row[:symbol].present? }
+      rows.find { |row| listing_exchange_mic(row) } || rows.first
     end
 
     def fx_rate_available?(row)

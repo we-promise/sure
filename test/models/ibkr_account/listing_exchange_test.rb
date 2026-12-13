@@ -271,6 +271,64 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal listed, kept.reload.security
   end
 
+  test "of two IBKR snapshots for the date the later write is kept" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    fresh = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    older = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: nil)
+    older.update_columns(updated_at: 2.days.ago)
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_not Holding.exists?(older.id)
+    assert_equal listed, fresh.reload.security
+  end
+
+  test "a moved holding facing another provider's snapshot stays where it is" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    held = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider = AccountProvider.new(account: @account, provider_type: "SnaptradeAccount", provider_id: SecureRandom.uuid)
+    other_provider.save!(validate: false)
+    other = @account.holdings.create!(
+      security: listed, account_provider_id: other_provider.id,
+      date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD"
+    )
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, held.reload.security
+    assert_equal listed, other.reload.security
+  end
+
+  test "a moved snapshot replaces a calculated holding on the listed row" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    held = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    calculated = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal listed, held.reload.security
+    assert_not Holding.exists?(calculated.id)
+  end
+
+  test "a dividend takes its contract's listing from the trades when the positions leave it out" do
+    @ibkr_account.update!(
+      raw_holdings_payload: [ position("ASML", "117902840", nil, currency: "EUR") ],
+      raw_activities_payload: { "trades" => [
+        { "asset_category" => "STK", "symbol" => "ASML", "conid" => "117902840", "listing_exchange" => "AEB", "currency" => "EUR" }
+      ] }
+    )
+
+    security = IbkrAccount::ActivitiesProcessor.new(@ibkr_account).send(:resolve_security_for_cash_transaction, { conid: "117902840" }.with_indifferent_access)
+
+    assert_equal "XAMS", security.exchange_operating_mic
+  end
+
   test "each listing takes the history in its own currency" do
     old_row = Security.create!(ticker: "ASML", name: "ASML")
     eur_trade = ibkr_trade_on(old_row, "ibkr_trade_eur", currency: "EUR")
