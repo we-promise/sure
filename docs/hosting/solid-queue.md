@@ -2,7 +2,9 @@
 
 Sure defaults to Sidekiq. Set `JOB_QUEUE_ADAPTER=solid_queue` on every Rails producer and worker to store Active Job work in the primary PostgreSQL database. Run the worker with `bin/jobs`. It starts the selected backend and handles termination signals. Keep Redis configured for the cache, rate limits, enqueue guards and shared AI state. Action Cable has its own `CABLE_ADAPTER` setting.
 
-Both Compose examples pass the adapter to web and worker. For an older Compose file, add `JOB_QUEUE_ADAPTER: ${JOB_QUEUE_ADAPTER:-sidekiq}` and `JOB_SCHEDULES_PAUSED: ${JOB_SCHEDULES_PAUSED:-false}` to the shared Rails environment and set the worker command to `bin/jobs`. Custom process managers should pass the same environment to every instance. Apply the normal Rails migrations before enabling the adapter. New databases can load the checked-in schema. Backups of the primary now include queue payloads and failures.
+Both Compose examples pass the adapter to web and worker. For an older Compose file, add `JOB_QUEUE_ADAPTER: ${JOB_QUEUE_ADAPTER:-sidekiq}` and `JOB_SCHEDULES_PAUSED: ${JOB_SCHEDULES_PAUSED:-false}` to the shared Rails environment and set the worker command to `bin/jobs`. Custom process managers should pass the same environment to every instance. Apply the normal Rails migrations before enabling the adapter. New databases can load the checked-in schema. On a fresh database the worker restarts a few times (`relation "solid_queue_recurring_tasks" does not exist`) until web has run the migrations, then settles.
+
+Backups of the primary now include queue payloads and failures, so a restore rewinds the queue along with your data. Jobs that were queued or scheduled when the backup was taken run again after the restore, even if they finished in the meantime. Jobs that were running come back as failed executions (`SolidQueue::Processes::ProcessPrunedError`) and are not retried. After a restore, check the failed jobs (see [Inspection](#inspection)) and retry or discard each one.
 
 ## Cutover and rollback
 
@@ -30,6 +32,15 @@ SolidQueue::FailedExecution.includes(:job).order(id: :desc).limit(20).map do |fa
   [failure.job_id, failure.job.active_job_id, failure.job.class_name, failure.exception_class, failure.created_at]
 end
 SolidQueue::RecurringTask.order(:key).pluck(:key, :schedule, :queue_name)
+```
+
+Settings shows how many jobs failed but not which ones, and it can't retry or discard them. Do that from the console, using a `job_id` from the failure summary above. Retrying runs the job again with its original arguments. Check first that the work it does hasn't already happened.
+
+```ruby
+SolidQueue::Job.find(job_id).retry
+SolidQueue::Job.find(job_id).discard
+SolidQueue::FailedExecution.retry_all(SolidQueue::Job.failed)
+SolidQueue::FailedExecution.discard_all_in_batches
 ```
 
 ## Execution differences

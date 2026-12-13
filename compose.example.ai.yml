@@ -375,7 +375,8 @@ services:
 
   worker:
     image: ghcr.io/we-promise/sure:${SURE_IMAGE_TAG:-stable}
-    command: bin/jobs
+    # Images released before bin/jobs existed start Sidekiq directly
+    command: sh -c 'if [ -x bin/jobs ]; then exec bin/jobs; else exec bundle exec sidekiq; fi'
     volumes:
       - app-storage:/rails/storage
     restart: unless-stopped

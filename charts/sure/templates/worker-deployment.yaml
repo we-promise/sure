@@ -49,9 +49,10 @@ spec:
           args:
             {{- toYaml .Values.worker.args | nindent 12 }}
           {{- else }}
+          # Images released before bin/jobs existed start Sidekiq directly
           args:
             - |
-              exec bin/jobs
+              if [ -x bin/jobs ]; then exec bin/jobs; else exec bundle exec sidekiq -C config/sidekiq.yml; fi
           {{- end }}
           env:
             {{- include "sure.env" (dict "ctx" . "includeDatabase" true "includeRedis" true "extraEnv" .Values.worker.extraEnv) | nindent 12 }}

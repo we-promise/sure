@@ -740,7 +740,7 @@ docker compose run --rm backup restore 0.7.4/2026-10-01_080524-manual   # or "la
 docker compose up -d
 ```
 
-`restore` replaces the database and all uploaded files (`--database-only` leaves the files alone). It refuses while other clients are connected to the database, and asks you to type `restore` to confirm (pass `--yes` to skip in scripts).
+`restore` replaces the database and all uploaded files (`--database-only` leaves the files alone). It refuses while other clients are connected to the database, and asks you to type `restore` to confirm (pass `--yes` to skip in scripts). With `JOB_QUEUE_ADAPTER=solid_queue` the job queue is in the database too, so a restore rewinds it as well; see [Running Solid Queue](solid-queue.md).
 
 ### Restore into a new folder or onto a new machine
 
