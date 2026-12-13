@@ -112,7 +112,15 @@ class Setting < RailsSettings::Base
   end
 
   # Provider selection
-  field :exchange_rate_provider, type: :string, default: ENV.fetch("EXCHANGE_RATE_PROVIDER", "twelve_data")
+  # A Proc default is read on every call, so a blank variable (VAR= in compose) means unset
+  DEFAULT_EXCHANGE_RATE_PROVIDER = "twelve_data"
+
+  # Registry names are lowercase, so " Frankfurter " in compose means frankfurter
+  def self.exchange_rate_provider_from_env
+    ENV["EXCHANGE_RATE_PROVIDER"].to_s.strip.downcase.presence
+  end
+
+  field :exchange_rate_provider, type: :string, default: -> { exchange_rate_provider_from_env || DEFAULT_EXCHANGE_RATE_PROVIDER }
   field :securities_provider, type: :string, default: ENV.fetch("SECURITIES_PROVIDER", "twelve_data")
 
   # Multi-provider: comma-separated list of enabled securities providers
@@ -132,6 +140,12 @@ class Setting < RailsSettings::Base
   field :realie_api_key, type: :string, default: ENV["REALIE_API_KEY"]
   field :chimnie_api_key, type: :string, default: ENV["CHIMNIE_API_KEY"]
   field :terrascoutx_api_key, type: :string, default: ENV["TERRASCOUTX_API_KEY"]
+
+  # Browser push (VAPID). WebPush::Client prefers the environment variables and
+  # falls back to these, so self-hosters can configure push without a console.
+  field :web_push_vapid_public_key, type: :string, default: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"]
+  field :web_push_vapid_private_key, type: :string, default: ENV["WEB_PUSH_VAPID_PRIVATE_KEY"]
+  field :web_push_vapid_subject, type: :string, default: ENV["WEB_PUSH_VAPID_SUBJECT"]
 
   # Instance-wide Plaid credentials; provider configuration handles ENV fallback.
   field :plaid_secret, type: :string
@@ -162,6 +176,7 @@ class Setting < RailsSettings::Base
       external_assistant_token
       plaid_secret
       plaid_eu_secret
+      web_push_vapid_private_key
     ].freeze
 
     ENCRYPTED_FIELDS.each do |field_name|

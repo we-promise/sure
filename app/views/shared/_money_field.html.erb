@@ -9,7 +9,6 @@
    # A text input has no native min/max constraint, so the bounds the old
    # number_field enforced (the caller's, or these defaults) are handed to
    # money_field_controller, which checks the evaluated amount against them.
-   display_precision = money_field_display_precision(currency, precision: options[:precision], min_precision: options[:min_precision])
    amount_min = options[:min] || -99999999999999
    amount_max = options[:max] || 99999999999999
    label_options = { class: class_names("form-field__label", options[:label_class]) }
@@ -96,12 +95,11 @@
           inline: true,
           placeholder: amount_placeholder,
           inputmode: "decimal",
-          value: if options[:value]
-            money_field_text(options[:value], precision: display_precision)
-          elsif form.object && form.object.respond_to?(amount_method)
-            val = form.object.public_send(amount_method)
-            money_field_text(val, precision: display_precision) if val.present?
-          end,
+          value: form.money_field_text(
+            options[:value] || (form.object.public_send(amount_method) if form.object.respond_to?(amount_method)),
+            currency,
+            **options.slice(:precision, :min_precision, :step, :blank_zero)
+          ),
           step: options[:step] || currency.step,
           disabled: options[:disabled],
           autofocus: options[:autofocus],

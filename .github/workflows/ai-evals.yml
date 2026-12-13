@@ -31,9 +31,10 @@ env:
   EVAL_RECORDED: "1"
   # A missing cassette fails here rather than skipping, so the gate can't pass without replaying.
   EVAL_REQUIRE_RECORDING: "1"
-  # Recorded against Claude Haiku 5.5 through the Kilo gateway. Replay matches each request by
-  # method and URL, so the URL and the batching settings must be the ones the cassettes were
-  # recorded with. Replayed answers need no key; the client only needs one to build the endpoint.
+  # Most cassettes were recorded against Claude Haiku 5.5 through the Kilo gateway; a matrix entry
+  # can set its own model and endpoint. Replay matches each request by method and URL, so the URL
+  # and the batching settings must be the ones the cassettes were recorded with. Replayed answers
+  # need no key; the client only needs one to build the endpoint.
   EVAL_MODEL: anthropic/claude-haiku-5.5
   OPENAI_MODEL: anthropic/claude-haiku-5.5
   OPENAI_URI_BASE: https://api.kilo.ai/api/gateway
@@ -66,12 +67,18 @@ jobs:
       fail-fast: false
       matrix:
         # Replay is deterministic, so each floor is the recorded accuracy less one sample:
-        # 96.0% of 50, and 94.44% of 90.
+        # 96.0% of 50, 94.44% of 90, and 93.48% of 92.
         include:
           - dataset: categorization_golden_v1_light
             threshold: "94"
           - dataset: merchant_detection_golden_v1
             threshold: "93.3"
+          # Recorded on native OpenAI, so it measures the standard prompt production uses there:
+          # no gateway URL and no context window, as on OpenAI.
+          - dataset: merchant_enhancement_golden_v1
+            threshold: "92.3"
+            model: gpt-4.1
+            native_openai: true
 
     steps:
       - name: Checkout code
@@ -80,7 +87,14 @@ jobs:
           persist-credentials: false
 
       - name: Install packages
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libvips
+        timeout-minutes: 5
+        # The runner image's unused Microsoft source intermittently answers 403
+        # and fails the whole step; remove it before updating.
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list \
+            /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install --no-install-recommends -y libvips
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
@@ -102,4 +116,8 @@ jobs:
         env:
           EVAL_DATASET: ${{ matrix.dataset }}
           EVAL_THRESHOLD: ${{ matrix.threshold }}
+          EVAL_MODEL: ${{ matrix.model || env.EVAL_MODEL }}
+          OPENAI_MODEL: ${{ matrix.model || env.OPENAI_MODEL }}
+          OPENAI_URI_BASE: ${{ !matrix.native_openai && env.OPENAI_URI_BASE || '' }}
+          LLM_CONTEXT_WINDOW: ${{ !matrix.native_openai && env.LLM_CONTEXT_WINDOW || '' }}
         run: bundle exec rake evals:ci_regression

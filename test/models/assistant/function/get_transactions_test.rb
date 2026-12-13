@@ -194,6 +194,21 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     assert_not settled.key?(:pending), "an absent key must mean not pending"
   end
 
+  test "reports the investment activity label only when one is set" do
+    @transaction.update!(investment_activity_label: "Dividend")
+
+    row = @function.call("search" => @transaction.entry.name)
+      .fetch(:transactions).find { |item| item[:id] == @transaction.id }
+
+    assert_equal "Dividend", row[:investment_activity_label]
+
+    @transaction.update!(investment_activity_label: nil)
+    unlabeled = @function.call("search" => @transaction.entry.name)
+      .fetch(:transactions).find { |item| item[:id] == @transaction.id }
+
+    assert_not unlabeled.key?(:investment_activity_label), "an absent key must mean no label"
+  end
+
   test "names the account on the other side of a transfer" do
     outflow_entry = Entry.create!(
       account: accounts(:depository),

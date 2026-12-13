@@ -13,6 +13,39 @@ class Settings::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "self-hosted members see pending invitations without their tokens" do
+    with_self_hosting do
+      sign_in @member
+      get settings_profile_path
+
+      assert_response :success
+      invitations(:one, :two).each do |invitation|
+        assert_includes response.body, invitation.email
+        assert_not_includes response.body, invitation.token
+      end
+    end
+  end
+
+  test "self-hosted admins can copy pending invitation links for their family" do
+    with_self_hosting do
+      sign_in @admin
+      get settings_profile_path
+
+      assert_response :success
+      assert_select "input[readonly][value=?]", accept_invitation_url(invitations(:two).token)
+      assert_not_includes response.body, invitations(:other_family).token
+    end
+  end
+
+  test "managed admins do not receive pending invitation tokens" do
+    Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
+    sign_in @admin
+    get settings_profile_path
+
+    assert_response :success
+    assert_not_includes response.body, invitations(:two).token
+  end
+
   test "intro user sees profile without settings navigation" do
     sign_in @intro_user
     get settings_profile_path
