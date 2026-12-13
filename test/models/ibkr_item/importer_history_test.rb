@@ -121,6 +121,35 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert_equal Date.new(2023, 6, 1), @ibkr_account.reload.equity_summary_start_date
   end
 
+  test "a walk given up after refused windows imports the windows it never reached in full" do
+    save_legacy_history("from" => WINDOW_2.first.iso8601, "done" => true, "failures" => IbkrItem::Importer::MAX_HISTORY_FAILURES)
+    provider = history_provider(WINDOW_2 => window_xml(*WINDOW_2, trade_id: "801", nav_date: "2023-06-01"),
+                                WINDOW_3 => window_xml(*WINDOW_3, trade_id: "701", nav_date: "2022-06-01"))
+
+    import(provider)
+
+    assert_not @account.entries.exists?(external_id: "ibkr_trade_801"), "WINDOW_2 was imported by the earlier walk"
+    assert @account.entries.exists?(external_id: "ibkr_trade_701")
+  end
+
+  test "a window crossing where the earlier walk stopped is cut there" do
+    save_legacy_history("from" => "2024-01-01")
+    cut = [ Date.new(2024, 1, 1), Date.new(2024, 5, 7) ]
+    older = [ Date.new(2023, 1, 1), Date.new(2023, 12, 31) ]
+    oldest = [ Date.new(2022, 1, 1), Date.new(2022, 12, 31) ]
+    provider = FakeFlex.new(CURRENT => @current, WINDOW_1 => window_xml(*WINDOW_1),
+                            cut => window_xml(*cut, trade_id: "601", nav_date: "2024-03-01"),
+                            older => window_xml(*older, trade_id: "501", nav_date: "2023-06-01"),
+                            oldest => window_xml(*oldest))
+
+    import(provider)
+
+    assert_equal [ CURRENT, WINDOW_1, cut, older, oldest ], provider.calls
+    assert_not @account.entries.exists?(external_id: "ibkr_trade_601"), "rows the earlier walk imported are not processed again"
+    assert @account.entries.exists?(external_id: "ibkr_trade_501")
+    assert_equal Date.new(2023, 6, 1), @ibkr_account.reload.equity_summary_start_date
+  end
+
   # Progress is recorded only once the window's rows are imported, not when it is fetched.
   test "a window is imported in the sync that fetched it, even if that sync stops before processing" do
     import(history_provider)

@@ -65,6 +65,7 @@ class IbkrItem::Importer
       to_date = pending.map { |_, state| state["from"].to_date }.max - 1.day
       from_date = [ to_date - 364.days, oldest_available_date ].max
       pending.select! { |_, state| state["from"].to_date > to_date }
+      from_date = [ from_date, *equity_summary_frontiers_within(pending, from_date, to_date) ].max
       statements = IbkrItem::ReportParser.new(ibkr_provider.download_statement(from_date: from_date, to_date: to_date)).parse[:accounts]
 
       complete = true
@@ -167,12 +168,22 @@ class IbkrItem::Importer
 
     # A walk recorded before the windows' daily NAV was kept starts over from
     # the current statement to collect it. Windows that walk already imported
-    # only have their NAV merged, so their trades and cash rows are not
-    # processed again; older ones it never reached are imported in full.
+    # (from its saved `from` on) only have their NAV merged, so their trades
+    # and cash rows are not processed again; older ones it never reached are
+    # imported in full. That includes a walk marked done after IBKR kept
+    # refusing a window, which does not mean the older windows were imported.
     def equity_summary_backfill_state(state, metadata)
-      equity_summary_only_from = state["done"] ? oldest_available_date.iso8601 : state["from"]
       { "account_id" => state["account_id"], "from" => metadata["statement_from_date"], "equity_summary" => true,
-        "equity_summary_only_from" => equity_summary_only_from }.compact
+        "equity_summary_only_from" => state["from"] }.compact
+    end
+
+    # A window that would cross where an earlier walk stopped is cut there,
+    # so it is merged for NAV only and the next window is imported in full.
+    def equity_summary_frontiers_within(pending, from_date, to_date)
+      pending.filter_map do |_, state|
+        frontier = state["equity_summary_only_from"]&.to_date
+        frontier if frontier && frontier > from_date && frontier <= to_date
+      end
     end
 
     def equity_summary_only?(state, from_date)
