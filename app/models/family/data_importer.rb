@@ -1060,13 +1060,18 @@ class Family::DataImporter
         # A label is restored on a new entry only, so a re-import keeps one
         # the user has changed since.
         transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
+        # A replayed split keeps its currency, so it keeps its rate too. Set
+        # before extra, so a rate the source system kept there wins, while a
+        # blank one there leaves this one alone.
+        import_exchange_rate(transaction, data, "Transaction") unless replayed_split
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
-        # A replayed split keeps its currency, so it keeps its rate too. Set
-        # before extra, so a rate the source system kept there still wins.
-        import_exchange_rate(transaction, data, "Transaction") unless replayed_split
-        transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
+        if data["extra"].is_a?(Hash)
+          extra = data["extra"]
+          extra = extra.except("exchange_rate") if extra["exchange_rate"].blank?
+          transaction.extra = transaction.extra.merge(extra)
+        end
 
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
@@ -1356,9 +1361,11 @@ class Family::DataImporter
       return unless data.key?("fee")
 
       raw = data["fee"]
-      # Rounded to the column's 4 places first, as the save would round it.
-      fee = raw.blank? ? 0.to_d : BigDecimal(raw.to_s, exception: false)&.round(4)
-      return invalid_record!("Trade", "fee", raw) unless fee&.finite? && !fee.negative? && fee < TRADE_FEE_LIMIT
+      parsed = raw.blank? ? 0.to_d : BigDecimal(raw.to_s, exception: false)
+      # The sign is checked before rounding (-0.00001 rounds to -0.0, which
+      # is not negative?), the size after, as the save rounds to 4 places.
+      fee = parsed&.round(4)
+      return invalid_record!("Trade", "fee", raw) unless parsed&.finite? && !parsed.negative? && fee < TRADE_FEE_LIMIT
 
       trade.fee = fee
     end

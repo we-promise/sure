@@ -4496,10 +4496,25 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a blank rate in extra leaves the top-level rate alone" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "EUR", exchange_rate: 1.2, extra: { "exchange_rate" => nil, "source" => "kept" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    transaction = @family.entries.find_by!(name: "Deposit").transaction
+    assert_in_delta 1.2, transaction.numeric_exchange_rate
+    assert_equal "kept", transaction.extra["source"]
+  end
+
   test "an unusable fee or exchange rate is dropped and counted, and the record still imports" do
     cases = {
       "a non-numeric fee" => [ "Trade", { fee: "abc" } ],
       "a negative fee" => [ "Trade", { fee: "-1" } ],
+      "a negative fee that rounds to zero" => [ "Trade", { fee: "-0.00001" } ],
       "a fee the column cannot hold" => [ "Trade", { fee: "1e15" } ],
       "a fee that rounds past the column" => [ "Trade", { fee: "999999999999999.99999" } ],
       "an infinite fee" => [ "Trade", { fee: "Infinity" } ],
