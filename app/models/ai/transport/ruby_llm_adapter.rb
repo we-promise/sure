@@ -124,6 +124,11 @@ module Ai::Transport::RubyLlmAdapter
       json = parse_json(text)
       return json if json
 
+      # More than one answer in one reply is a wrong shape, not prose: halving can recover it.
+      if multiple_json_values?(text)
+        raise Ai::Error::InvalidOutput, "the answer has more than one JSON object or list (#{json_mode})"
+      end
+
       raise Ai::Error::NotJson, "the answer has no JSON object or list (#{json_mode})"
     end
 
