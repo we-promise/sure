@@ -4,7 +4,7 @@
 keys, models and routes"), §5.3, §5.4, §5.5, §6 and §19 item 7c, and
 [`pr-7b-instance-ai-pages.md`](pr-7b-instance-ai-pages.md). Register rows: "A family's own key"
 and "Per-family cost caps" in [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
-**Status** (2026-12-12): planned, not started. Reworked the same day for per-family routes and
+**Status** (2026-12-13): built, draft PR on stack #6292 (see the PR list there). Reworked the same day for per-family routes and
 operator spending limits. Branch `feat/ai-family-keys`, worktree `~/src/sure-ai-7c`, test database
 `sure_test_ai_7c`. It is stacked on 7b (`feat/ai-instance-pages`), at the top of stack #6292.
 Issues #3037, #4776 and #5837 ask for it. Code references are to RubyLLM 2.2.3.
@@ -330,6 +330,26 @@ calls).
   - So the router compares the month's recorded spend with the limit.
 - **One family can't use another's key, models or routes.** They are reached only through
   `Current.family`, and the router reads only `@family`'s.
+- **Calls made during the build** (2026-12-13):
+  - **Who paid is derived from the key, not carried on `Ai::Route`.** `Ai::Config#family_key?`
+    says a call's endpoint carries a key that is set and isn't the instance endpoint's.
+    `Ai::CallContext` records it, `UsageSubscriber` writes `llm_usages.family_key`, and `Ai::Spend`
+    picks the limits with it. No member is added to `Ai::Route` or `Ai::Config::Endpoint`, so
+    transports, the config structure and its digest are untouched. A household that enters the
+    server's own key is counted as server spend.
+  - **Streaming from the registry.** RubyLLM 2.2.3's registry has no streaming capability, so a
+    suggested model with text output gets `streaming`; without it no suggestion could serve chat.
+  - **Registry facts are filled on save, not in the browser.** A family model whose name the
+    registry lists takes its capabilities and prices when the admin leaves them blank. No
+    JavaScript.
+  - **Deletion counts live in `Ai::FamilyData`**, used by the loader and the endpoint and model
+    delete actions inside `Ai::ConfigEdit`, and by 7b's delete dialogs.
+  - **The key check's broadcast replaces only the key's status**, since a broadcast has no
+    `Current.user` to render the whole row with.
+  - **The Families page isn't paginated.** A large hosted instance will want paging or a search;
+    follow-up if needed.
+  - **7b's move helper fixed.** A move past either end of a list built a wrong list (hidden behind
+    disabled buttons); both routes pages now share `Settings::Ai::RoutesHelper.moved`.
 
 ## Tests
 

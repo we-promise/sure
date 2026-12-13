@@ -3,7 +3,7 @@
 **Companion to:** [`ai-plumbing-redesign.md`](ai-plumbing-redesign.md) §4.1–4.6, §6, §15 and §19
 item 7b, [`pr-7a-config-tables.md`](pr-7a-config-tables.md) and
 [`rubyllm-spike-report.md`](rubyllm-spike-report.md) (decisions register).
-**Status** (2026-12-12): planned, not started. Branch `feat/ai-instance-pages`, worktree
+**Status** (2026-12-13): built, draft PR #6421 on stack #6292. Branch `feat/ai-instance-pages`, worktree
 `~/src/sure-ai-7b`, test database `sure_test_ai_7b`. It is stacked on #6356
 (`fix/eval-6330-follow-up`, the 7a eval follow-up), which is the top of stack #6292. 7c
 ([`pr-7c-family-keys.md`](pr-7c-family-keys.md)) goes on top of it. Code references are to
@@ -267,6 +267,32 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
     digest. The deprecated ENV has no limit.
 - **Paid or free comes from the price.** The model row's prices are used, else RubyLLM's registry
   prices. A model is free only when both input and output are $0. No price at all means paid.
+- **Calls made during the build** (2026-12-12):
+  - **Merchants is one row for two features.** The row saves its list to `detect_merchants` and
+    `enhance_merchants` alike (`Ai::Routes.saved_with`); a per-entry prompt stays on the first.
+  - **Capability and URL checks are page rules.** `AiRoute#model_meets_feature_needs` and
+    `AiEndpoint`'s URL-or-preset check run in the `:page` validation context only, so a config
+    file or the old ENV that lists an incapable model still boots (the router skips it).
+  - **A PDF import entry may serve either part.** An OCR-only model is a valid entry; a list
+    with no model that can write shows "No model can read PDFs" (`route_status`), rather than
+    refusing the save.
+  - **"Free" for an embedding model.** An embedding model has no output price, so a model is free
+    when input is $0 and output is $0, or when it is an embedding model with input $0.
+  - **A tuning variable alone doesn't make the ENV the source.** Boot picks the deprecated ENV
+    only when a variable that names a provider is set; `AI_LOCAL_CHAT_FIRST` alone is ignored and
+    named in the warning.
+  - **`Setting.validate_openai_config!` is gone, not moved.** A route always names a model, and
+    `AiEndpoint`'s page validation needs a URL or a preset, so its rule has nothing left to check.
+  - **The old provider resolvers moved to `Ai::LegacyEnvConfig::Openai` and `::Anthropic`**, used
+    by the deprecated ENV path, the health checks and the eval's provider factory.
+    `Provider::Registry` lost its `:llm` concept, and the unused `Assistant.builtin_provider` went
+    with it.
+  - **A refused write is plain text with 403.** The pages show no forms when read-only, so only a
+    stale page or a crafted request gets one.
+  - **The AI check timeout stays on the Self-Hosting page** (General). It bounds the System health
+    checks only, isn't part of the AI configuration, and can be changed whatever the source is.
+  - **The Jev helpers of the hostings page are deleted**; their two ENV tests moved to
+    `Ai::LegacyEnvConfig::Jev`, and the shadow summary to `Settings::Ai::CategorizationsHelper`.
 
 ## Hosting guides (from §19 7b)
 
