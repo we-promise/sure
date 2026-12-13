@@ -15,6 +15,29 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 900, @statement.holdings_value
   end
 
+  test "account_ids narrows the accounts, the performance scope and the value" do
+    kept = create_investment_account(balance: 1000, cash_balance: 100)
+    create_investment_account(balance: 5000, cash_balance: 500)
+
+    scoped = InvestmentStatement.new(@family, user: nil, account_ids: [ kept.id ])
+
+    assert_equal [ kept.id ], scoped.investment_accounts.pluck(:id)
+    assert_equal [ kept.id ], scoped.performance.account_ids
+    assert_equal 1000, scoped.portfolio_value
+    assert_equal 6000, @statement.portfolio_value
+  end
+
+  # The series cache is shared across requests: a narrowed statement reading
+  # the family-wide key would show, or store, every account's history.
+  test "a narrowed statement caches its series apart from the family-wide one" do
+    kept = create_investment_account(balance: 1000)
+    create_investment_account(balance: 5000)
+    period = Period.from_key("last_30_days")
+    scoped = InvestmentStatement.new(@family, user: nil, account_ids: [ kept.id ])
+
+    assert_not_equal @statement.send(:series_cache_key, :value, period), scoped.send(:series_cache_key, :value, period)
+  end
+
   test "portfolio_value converts foreign-currency accounts to family currency" do
     create_investment_account(balance: 1921.92, cash_balance: -162, currency: "USD")
     create_investment_account(balance: 1000, cash_balance: 1000, currency: "EUR")
@@ -1787,6 +1810,36 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "EUR"), totals.withdrawals
     assert_equal Money.new(800, "EUR"), totals.buys
     assert_equal Money.new(12.5, "EUR"), totals.dividends
+  end
+
+  # Narrowed to one account, the Cash account goes with the Portfolio account,
+  # which owns its deposits and income. The Crypto account alone receives its
+  # buys from the Cash account, so each is a contribution.
+  test "narrowed by account, a Trade Republic Cash account is read with the Portfolio account, not the Crypto one" do
+    portfolio, cash, crypto = create_split_trade_republic_connection(%w[portfolio cash crypto])
+    bank = @family.accounts.create!(name: "Bank", balance: 5000, currency: "EUR", accountable: Depository.new)
+    bank_leg = create_labelled_transaction(account: bank, label: nil, amount: 2000, date: Date.new(2026, 7, 10))
+    sync_trade_republic(portfolio, [
+      trade_republic_order(id: "evt_buy", quantity: "2.0", signed_amount: -800, date: "2026-07-15"),
+      trade_republic_order(id: "evt_crypto", quantity: "0.01", signed_amount: -300, date: "2026-07-16", isin: "XF000BTC0017")
+    ])
+    sync_trade_republic(crypto, [])
+    sync_trade_republic(cash, [
+      { id: "evt_deposit", timestamp: "2026-07-10T10:00:00Z", category: "PAYMENT_RECEIVED", detail: { amount: "2000.00", currency: "EUR" } },
+      { id: "evt_dividend", timestamp: "2026-07-18T10:00:00Z", category: "DIVIDEND", detail: { amount: "12.50", currency: "EUR" } }
+    ])
+    assert_equal 2, Transfer.confirmed.count, "precondition: both settlements are linked"
+    deposit = cash.current_account.entries.find_by!(external_id: "trade_republic_event_evt_deposit")
+    Transfer.create!(inflow_transaction: deposit.entryable, outflow_transaction: bank_leg.entryable).confirm!
+
+    # [account picked, contributions, dividends]
+    [ [ nil, 2000, 12.5 ], [ portfolio, 2000, 12.5 ], [ crypto, 300, 0 ] ].each do |picked, contributions, dividends|
+      account_ids = picked && [ picked.current_account.id ]
+      totals = InvestmentStatement.new(@family.reload, account_ids: account_ids).totals(period: july_2026)
+
+      assert_equal Money.new(contributions, "EUR"), totals.contributions, "contributions, #{picked&.kind || "all"}"
+      assert_equal Money.new(dividends, "EUR"), totals.dividends, "dividends, #{picked&.kind || "all"}"
+    end
   end
 
   # Only a broker that settles trades on a cash account of its own is read
@@ -3625,6 +3678,60 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal [ [ "USD", 100.0 ] ], @statement.allocation_by(:currency).map { |s| [ s.name, s.weight ] }
   end
 
+  # Weight is value over one total, rounded to two places, so two values that
+  # round to the same weight still sort by value.
+  test "holdings_table_rows sorts by weight in value order when weights round equal" do
+    account = create_investment_account(balance: 10_000_000)
+    smaller = Security.create!(ticker: "AAA", name: "Alpha")
+    larger = Security.create!(ticker: "ZZZ", name: "Zeta")
+    Holding.create!(account: account, security: smaller, date: Date.current, qty: 1, price: 1000.10, amount: 1000.10, currency: "USD")
+    Holding.create!(account: account, security: larger, date: Date.current, qty: 1, price: 1000.40, amount: 1000.40, currency: "USD")
+
+    rows = @statement.holdings_table_rows(sort: "weight", dir: "desc")
+
+    assert_equal 1, rows.map(&:weight).uniq.size, "precondition: the weights round to the same figure"
+    # Zeta, the larger value, has the later name, so a name tiebreak would put
+    # it last when descending and first when ascending: value decides both.
+    assert_equal %w[ZZZ AAA], rows.map(&:ticker)
+    assert_equal %w[AAA ZZZ], @statement.holdings_table_rows(sort: "weight", dir: "asc").map(&:ticker)
+  end
+
+  # Names sort with accents and case set aside, so an accented name sits with
+  # its letter, in the Security column and in the tiebreak.
+  test "holdings_table_rows sorts an accented name with its letter" do
+    account = create_investment_account(balance: 10_000)
+    { "ZEB" => "Zebra Corp", "EPA" => "Épargne Fund", "APL" => "apple Inc" }.each do |ticker, name|
+      security = Security.create!(ticker: ticker, name: name)
+      Holding.create!(account: account, security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    end
+
+    assert_equal %w[APL EPA ZEB], @statement.holdings_table_rows(sort: "name", dir: "asc").map(&:ticker)
+    assert_equal %w[APL EPA ZEB], @statement.holdings_table_rows(sort: "value", dir: "desc").map(&:ticker), "equal values tie by name"
+  end
+
+  # A row's positions are listed largest first, in the family's currency.
+  test "holdings_table_rows lists a row's positions by value, largest first" do
+    first = create_investment_account(balance: 10_000)
+    second = create_investment_account(balance: 10_000)
+    security = Security.create!(ticker: "SPLIT", name: "Held twice")
+    # The larger position by value holds fewer units, so ordering by quantity
+    # would list it second.
+    small = Holding.create!(account: first, security: security, date: Date.current, qty: 5, price: 20, amount: 100, currency: "USD")
+    large = Holding.create!(account: second, security: security, date: Date.current, qty: 2, price: 250, amount: 500, currency: "USD")
+    # A euro position: 400 is the smallest raw amount, but 800 in the family's
+    # dollars, so ordering by raw amount would list it last.
+    third = create_investment_account(balance: 10_000, currency: "EUR")
+    euro = Holding.create!(account: third, security: security, date: Date.current, qty: 4, price: 100, amount: 400, currency: "EUR")
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 2)
+
+    [ [ small, euro, large ], [ large, euro, small ] ].each do |order|
+      statement = InvestmentStatement.new(@family, user: nil)
+      statement.stubs(:holdings_with_avg_costs).returns(order)
+      row = statement.holdings_table_rows.find { |r| r.security == security }
+      assert_equal [ euro.id, large.id, small.id ], row.positions.map(&:id)
+    end
+  end
+
   test "holdings_table_rows issues no query per holding" do
     account = create_investment_account(balance: 10_000)
     5.times do |i|
@@ -4406,11 +4513,12 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     end
 
     # A Trade Republic connection with its Portfolio and Cash accounts both
-    # linked, as account setup creates them. Returns the provider accounts.
-    def create_split_trade_republic_connection
+    # linked, as account setup creates them, or the `kinds` given. Returns the
+    # provider accounts.
+    def create_split_trade_republic_connection(kinds = %w[portfolio cash])
       @family.update!(currency: "EUR")
       item = TradeRepublicItem.create!(family: @family, name: "Trade Republic", currency: "EUR", phone_number: "+4917000#{rand(10**6)}")
-      %w[portfolio cash].map do |kind|
+      kinds.map do |kind|
         provider_account = item.trade_republic_accounts.create!(
           name: kind, kind: kind, trade_republic_account_id: "#{kind}:DESTMT", currency: "EUR", raw_timeline_payload: []
         )
@@ -4426,14 +4534,14 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       TradeRepublicAccount::ActivitiesProcessor.new(provider_account.reload).process
     end
 
-    def trade_republic_order(id:, quantity:, signed_amount:, date:)
+    def trade_republic_order(id:, quantity:, signed_amount:, date:, isin: "IE00B5BMR087")
       {
         id: id,
         timestamp: "#{date}T09:30:00Z",
         category: "orderExecution",
         title: "Core S&P 500 USD (Acc)",
         detail: {
-          isin: "IE00B5BMR087", name: "Core S&P 500 USD (Acc)", quantity: quantity,
+          isin: isin, name: "Core S&P 500 USD (Acc)", quantity: quantity,
           amount: signed_amount.abs.to_s, signed_amount: signed_amount, currency: "EUR"
         }
       }

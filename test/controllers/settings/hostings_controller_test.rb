@@ -37,7 +37,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
     %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
-       market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes].each do |key|
+       web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes].each do |key|
       Setting.public_send("#{key}=", nil)
     end
   end
@@ -549,6 +549,505 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
 
         assert_includes response.body, "Yahoo Finance is temporarily rate limiting requests."
         assert_not_includes response.body, "translation missing"
+      end
+    end
+  end
+
+  test "generates a browser push key pair that makes web push configured" do
+    with_self_hosting do
+      assert_not WebPush::Client.configured?
+
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_redirected_to settings_hosting_url
+      assert Setting.web_push_vapid_public_key.present?
+      assert Setting.web_push_vapid_private_key.present?
+      assert Setting.web_push_vapid_subject.present?
+      assert WebPush::Client.configured?
+    end
+  end
+
+  test "generating push keys keeps an existing subject" do
+    with_self_hosting do
+      Setting.web_push_vapid_subject = "mailto:ops@example.test"
+
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
+    end
+  end
+
+  test "generating push keys is refused when environment variables hold the keys" do
+    with_self_hosting do
+      ClimateControl.modify(WEB_PUSH_VAPID_PUBLIC_KEY: "env-public") do
+        post generate_web_push_keys_settings_hosting_url
+
+        assert_redirected_to settings_hosting_url
+        assert_equal I18n.t("settings.hostings.generate_web_push_keys.env_configured"), flash[:alert]
+        assert_nil Setting.web_push_vapid_private_key
+      end
+    end
+  end
+
+  test "generating push keys requires self hosting" do
+    post generate_web_push_keys_settings_hosting_url
+    assert_response :forbidden
+    assert_nil Setting.web_push_vapid_public_key
+  end
+
+  test "can save pasted push keys and encrypts the private key" do
+    with_self_hosting do
+      key = WebPush.generate_key
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key.public_key,
+        web_push_vapid_private_key: key.private_key,
+        web_push_vapid_subject: "mailto:ops@example.test"
+      } }
+
+      assert_equal key.private_key, Setting.web_push_vapid_private_key
+      # .value strips the YAML encoding, so this fails unless the stored value
+      # is actual ciphertext rather than the plaintext key.
+      assert_not_equal key.private_key, Setting.find_by(var: "web_push_vapid_private_key").value
+      assert WebPush::Client.configured?
+
+      patch settings_hosting_url, params: { setting: { web_push_vapid_private_key: "********" } }
+      assert_equal key.private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "generating push keys requires an instance settings manager" do
+    with_self_hosting do
+      User.any_instance.stubs(:manages_instance_settings?).returns(false)
+
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_redirected_to settings_hosting_url
+      assert_equal I18n.t("settings.hostings.not_authorized"), flash[:alert]
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a stale form does not overwrite a regenerated public key" do
+    with_self_hosting do
+      old_key = WebPush.generate_key
+      Setting.web_push_vapid_public_key = old_key.public_key
+      Setting.web_push_vapid_private_key = old_key.private_key
+
+      post generate_web_push_keys_settings_hosting_url
+      new_public = Setting.web_push_vapid_public_key
+      assert_not_equal old_key.public_key, new_public
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: old_key.public_key,
+        web_push_vapid_public_key_rendered: old_key.public_key,
+        web_push_vapid_private_key: "********",
+        web_push_vapid_subject: "mailto:ops@example.test"
+      } }
+
+      assert_equal new_public, Setting.web_push_vapid_public_key
+      assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
+    end
+  end
+
+  test "an edited public key is saved even when the rendered key is echoed" do
+    with_self_hosting do
+      key = WebPush.generate_key
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key.public_key,
+        web_push_vapid_public_key_rendered: ""
+      } }
+
+      assert_equal key.public_key, Setting.web_push_vapid_public_key
+    end
+  end
+
+  test "a stale blank private key does not clear a generated key" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      generated = Setting.web_push_vapid_private_key
+      assert generated.present?
+
+      # A tab rendered before setup echoes the blank its private key field showed.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: "",
+        web_push_vapid_private_key_rendered: ""
+      } }
+
+      assert_equal generated, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "an admin can still clear a stored private key intentionally" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      assert Setting.web_push_vapid_private_key.present?
+
+      # The field rendered the "********" placeholder; clearing it is an edit.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: "",
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a pasted pair whose keys do not match is rejected" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_private_key: key_b.private_key
+      } }
+
+      assert_response :unprocessable_entity
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "web push pair validation ignores a stale shared settings cache" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+      Setting.web_push_vapid_public_key = key_a.public_key
+      Setting.web_push_vapid_private_key = key_a.private_key
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key # Warm shared settings cache.
+
+      # Simulate another worker committing a new public key while this process
+      # still holds the old rails-settings-cached snapshot. update_columns
+      # bypasses the model's after_commit cache invalidation, while the stub
+      # represents this worker's stale cached getter.
+      Setting.unscoped.find_by!(var: "web_push_vapid_public_key")
+        .update_columns(value: key_b.public_key)
+      Setting.stubs(:web_push_vapid_public_key).returns(key_a.public_key)
+      assert_equal key_b.public_key, Setting.unscoped.find_by!(var: "web_push_vapid_public_key").value
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: key_a.private_key,
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal key_b.public_key, Setting.unscoped.find_by!(var: "web_push_vapid_public_key").value
+      private_value = Setting.unscoped.find_by!(var: "web_push_vapid_private_key").value
+      assert_equal key_a.private_key, Setting.send(:decrypt_setting, private_value)
+    end
+  end
+
+  test "a private key from a stale form cannot be paired with a key saved since" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      # Admin A pastes a public key; each blur saves in its own request.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_public_key_rendered: ""
+      } }
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key
+
+      # Another tab regenerates the pair before A's private key blur lands.
+      post generate_web_push_keys_settings_hosting_url
+      new_public = Setting.web_push_vapid_public_key
+      new_private = Setting.web_push_vapid_private_key
+      assert_not_equal key_a.public_key, new_public
+
+      # A's stale form submits its edited private key; its unchanged public
+      # key is skipped by the rendered-value guard, so only the pair check
+      # can stop the mismatch.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_public_key_rendered: key_a.public_key,
+        web_push_vapid_private_key: key_a.private_key,
+        web_push_vapid_private_key_rendered: ""
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal new_public, Setting.web_push_vapid_public_key
+      assert_equal new_private, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a malformed private key is rejected" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      stored_private = Setting.web_push_vapid_private_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: "not-a-real-key",
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal stored_private, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a malformed private key is rejected when no public key is configured" do
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { web_push_vapid_private_key: "not-a-real-key" } }
+
+      assert_response :unprocessable_entity
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+      assert_select "input[name='setting[web_push_vapid_private_key]'][value='']"
+    end
+  end
+
+  test "an environment public key takes precedence when validating a saved private key" do
+    with_self_hosting do
+      stored_pair = WebPush.generate_key
+      env_pair = WebPush.generate_key
+      Setting.web_push_vapid_public_key = stored_pair.public_key
+      Setting.web_push_vapid_private_key = stored_pair.private_key
+
+      ClimateControl.modify(WEB_PUSH_VAPID_PUBLIC_KEY: env_pair.public_key) do
+        patch settings_hosting_url, params: { setting: {
+          web_push_vapid_private_key: env_pair.private_key,
+          web_push_vapid_private_key_rendered: "********"
+        } }
+      end
+
+      assert_response :redirect
+      assert_equal stored_pair.public_key, Setting.web_push_vapid_public_key
+      assert_equal env_pair.private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "an unrelated update does not validate an unchanged mismatched push pair" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+      Setting.web_push_vapid_public_key = key_a.public_key
+      Setting.web_push_vapid_private_key = key_b.private_key
+
+      patch settings_hosting_url, params: { setting: { twelve_data_api_key: "new-provider-token" } }
+
+      assert_response :redirect
+      assert_equal "new-provider-token", Setting.twelve_data_api_key
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key
+      assert_equal key_b.private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a mismatched replacement key remains in the form until the matching key is submitted" do
+    with_self_hosting do
+      old_pair = WebPush.generate_key
+      new_pair = WebPush.generate_key
+      Setting.web_push_vapid_public_key = old_pair.public_key
+      Setting.web_push_vapid_private_key = old_pair.private_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: new_pair.public_key,
+        web_push_vapid_public_key_rendered: old_pair.public_key,
+        web_push_vapid_private_key: "********",
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal old_pair.public_key, Setting.web_push_vapid_public_key
+      assert_equal old_pair.private_key, Setting.web_push_vapid_private_key
+      assert_select "input[name='setting[web_push_vapid_public_key]'][value='#{new_pair.public_key}']"
+      assert_select "input[name='setting[web_push_vapid_private_key]'][value='********']"
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: new_pair.public_key,
+        web_push_vapid_public_key_rendered: old_pair.public_key,
+        web_push_vapid_private_key: new_pair.private_key,
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :redirect
+      assert_equal new_pair.public_key, Setting.web_push_vapid_public_key
+      assert_equal new_pair.private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a mismatched key submission preserves the contact URI for correction" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_private_key: key_b.private_key,
+        web_push_vapid_subject: "mailto:ops@example.test"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_select "input[name='setting[web_push_vapid_subject]'][value='mailto:ops@example.test']"
+      assert_nil Setting.web_push_vapid_subject
+    end
+  end
+
+  test "a one-byte private scalar is accepted by the derivation helper" do
+    controller = Settings::HostingsController.new
+    group = OpenSSL::PKey::EC::Group.new("prime256v1")
+    scalar = OpenSSL::BN.new("\x01".b, 2)
+    private_key = Base64.urlsafe_encode64("\x01".b, padding: false)
+    public_point = group.generator.mul(scalar).to_octet_string(:uncompressed)
+    expected = Base64.urlsafe_encode64(public_point, padding: false)
+
+    assert_equal expected, controller.send(:web_push_derived_public_key, private_key)
+  end
+
+  test "a valid private scalar shorter than 32 bytes can be saved with its public key" do
+    with_self_hosting do
+      group = OpenSSL::PKey::EC::Group.new("prime256v1")
+      scalar_bytes = "\x01".b
+      scalar = OpenSSL::BN.new(scalar_bytes, 2)
+      public_point = group.generator.mul(scalar).to_octet_string(:uncompressed)
+      public_key = Base64.urlsafe_encode64(public_point, padding: false)
+      private_key = Base64.urlsafe_encode64(scalar_bytes, padding: false)
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: public_key,
+        web_push_vapid_private_key: private_key
+      } }
+
+      assert_response :redirect
+      assert_equal public_key, Setting.web_push_vapid_public_key
+      assert_equal private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "key updates and generation share a transaction-scoped lock" do
+    with_self_hosting do
+      lock_sql = "SELECT pg_advisory_xact_lock(hashtext('sure:web-push-vapid-settings'))"
+      Setting.connection.expects(:select_value).with(lock_sql).twice.returns(nil)
+
+      patch settings_hosting_url, params: { setting: { web_push_vapid_subject: "mailto:ops@example.test" } }
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_response :redirect
+    end
+  end
+
+  test "a stale blank subject does not clear a generated subject" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      generated_subject = Setting.web_push_vapid_subject
+      assert generated_subject.present?
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_subject: "",
+        web_push_vapid_subject_rendered: ""
+      } }
+
+      assert_equal generated_subject, Setting.web_push_vapid_subject
+    end
+  end
+
+  test "an admin can still edit and clear the subject" do
+    with_self_hosting do
+      Setting.web_push_vapid_subject = "mailto:stored@example.test"
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_subject: "mailto:ops@example.test",
+        web_push_vapid_subject_rendered: "mailto:stored@example.test"
+      } }
+      assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_subject: "",
+        web_push_vapid_subject_rendered: "mailto:ops@example.test"
+      } }
+      assert_nil Setting.web_push_vapid_subject
+    end
+  end
+
+  test "settings page renders push settings and env vars override stored values" do
+    with_self_hosting do
+      get settings_hosting_url
+      assert_select "input[name='setting[web_push_vapid_private_key]']"
+
+      Setting.web_push_vapid_subject = "mailto:stored@example.test"
+      ClimateControl.modify(WEB_PUSH_VAPID_SUBJECT: "mailto:env@example.test") do
+        assert_equal "mailto:env@example.test", WebPush::Client.vapid[:subject]
+      end
+      assert_equal "mailto:stored@example.test", WebPush::Client.vapid[:subject]
+    end
+  end
+
+  test "an invalid browser push contact URI is rejected and preserved for correction" do
+    with_self_hosting do
+      Setting.web_push_vapid_subject = "mailto:ops@example.test"
+
+      [ "ops@example.test", "http://sure.example.test", "https://user:pass@sure.example.test" ].each do |invalid|
+        patch settings_hosting_url, params: { setting: {
+          web_push_vapid_subject: invalid,
+          web_push_vapid_subject_rendered: "mailto:ops@example.test"
+        } }
+
+        assert_response :unprocessable_entity
+        assert_equal I18n.t("settings.hostings.update.web_push_subject_invalid"), flash[:alert]
+        assert_select "input[name='setting[web_push_vapid_subject]'][value='#{invalid}']"
+        assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
+      end
+    end
+  end
+
+  test "bogus padding on a pasted public key is rejected" do
+    with_self_hosting do
+      key = WebPush.generate_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: "#{key.public_key}====",
+        web_push_vapid_private_key: key.private_key
+      } }
+
+      assert_response :unprocessable_entity
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "unrelated hosting updates do not acquire the web push advisory lock" do
+    with_self_hosting do
+      lock_sql = "SELECT pg_advisory_xact_lock(hashtext('sure:web-push-vapid-settings'))"
+      Setting.connection.expects(:select_value).with(lock_sql).never
+
+      patch settings_hosting_url, params: { setting: { twelve_data_api_key: "1234567890" } }
+
+      assert_response :redirect
+    end
+  end
+
+  test "generating push keys preserves a newly committed subject even when cache is stale" do
+    with_self_hosting do
+      Setting.web_push_vapid_subject = "mailto:stale@example.test"
+      Setting.unscoped.find_by!(var: "web_push_vapid_subject")
+        .update_columns(value: "mailto:db-fresh@example.test")
+      Setting.stubs(:web_push_vapid_subject).returns(nil)
+
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_response :redirect
+      assert_equal "mailto:db-fresh@example.test", Setting.unscoped.find_by!(var: "web_push_vapid_subject").value
+    end
+  end
+
+  test "web push form arms replacement confirmation only when keys are stored and hides submit when all env vars are set" do
+    with_self_hosting do
+      get settings_hosting_url
+      assert_select "form[data-controller='web-push-settings']", count: 0
+      assert_select "button[type='submit']", text: I18n.t("settings.hostings.web_push_settings.save_keys")
+
+      post generate_web_push_keys_settings_hosting_url
+      get settings_hosting_url
+      assert_select "form[data-controller='web-push-settings'][data-web-push-settings-confirm-value]"
+
+      ClimateControl.modify(
+        WEB_PUSH_VAPID_PUBLIC_KEY: "env-public",
+        WEB_PUSH_VAPID_PRIVATE_KEY: "env-private",
+        WEB_PUSH_VAPID_SUBJECT: "mailto:env@example.test"
+      ) do
+        get settings_hosting_url
+        assert_select "form[data-controller='web-push-settings']", count: 0
+        assert_select "button[type='submit']", text: I18n.t("settings.hostings.web_push_settings.save_keys"), count: 0
       end
     end
   end

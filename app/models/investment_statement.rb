@@ -5,11 +5,16 @@ class InvestmentStatement
 
   monetize :total_contributions, :total_dividends, :total_interest, :unrealized_gains
 
-  attr_reader :family, :user
+  attr_reader :family, :user, :account_scope
 
-  def initialize(family, user: nil)
+  # `account_ids` narrows every figure to those investment accounts, as the
+  # portfolio page's account filter does; nil keeps every account the user
+  # counts. A settlement account stays in #totals with the accounts it serves
+  # (see #totals_account_ids for the one Trade Republic shares).
+  def initialize(family, user: nil, account_ids: nil)
     @family = family
     @user = user || Current.user
+    @account_scope = account_ids&.map(&:to_s)&.sort
   end
 
   # Get totals for a specific period
@@ -510,7 +515,7 @@ class InvestmentStatement
   end
 
   def historical_scope
-    @historical_scope ||= HistoricalScope.new(family, user: user)
+    @historical_scope ||= HistoricalScope.new(family, user: user, account_ids: account_scope)
   end
 
   # The snapshot before each current holding, keyed by the current holding's
@@ -638,7 +643,13 @@ class InvestmentStatement
 
   # Investment accounts
   def investment_accounts
-    @investment_accounts ||= report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
+    @investment_accounts ||= account_scope ? all_investment_accounts.where(id: account_scope) : all_investment_accounts
+  end
+
+  # An account's balance in the family's currency, at today's rate, as the
+  # sidebar's balance order reads it; 0 when the currency has no rate.
+  def family_balance(account)
+    convert_to_family_currency(account.balance, account.currency)
   end
 
   private
@@ -735,6 +746,7 @@ class InvestmentStatement
         # marks the empty series for a period before any history, which was
         # cached as zeros.
         "start-#{series_history_start}-own-history-empty-before",
+        ("accounts-#{Digest::MD5.hexdigest(account_scope.join(","))}" if account_scope),
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,
         ExchangeRate.updated_at_version,
@@ -1104,6 +1116,7 @@ class InvestmentStatement
     # the positions whose basis is known, and its weight against the caller's
     # `total` -- which is chosen by #weight_denominator, not here.
     def build_holdings_table_row(security, value, positions, total)
+      positions = positions.sort_by { |holding| [ -convert_to_family_currency(holding.amount, holding.currency), holding.id.to_s ] }
       qty = positions.sum(&:qty)
 
       # Same rule as combined_holding_trend: the return covers the positions
@@ -1177,25 +1190,29 @@ class InvestmentStatement
       # Ties break by name, then security id, in both directions, so rows with
       # the same figure keep their order between requests.
       present, absent = rows.partition { |row| sort_key_present?(row, sort) }
-      present = present.sort do |a, b|
-        order = sort_value(a, sort) <=> sort_value(b, sort)
+      # Each row's keys are computed once, not once per comparison.
+      keyed = present.map { |row| [ row, sort_value(row, sort), tiebreak(row) ] }
+      present = keyed.sort do |(_, a_value, a_tie), (_, b_value, b_tie)|
+        order = a_value <=> b_value
         order = -order if dir == "desc"
-        order.nonzero? || (tiebreak(a) <=> tiebreak(b))
-      end
+        order.nonzero? || (a_tie <=> b_tie)
+      end.map(&:first)
       present + absent.sort_by { |row| tiebreak(row) }
     end
 
     def tiebreak(row)
-      [ row.name.downcase, row.security.id.to_s ]
+      [ NameSortKey.for(row.name), row.security.id.to_s ]
     end
 
     def sort_value(row, sort)
       case sort
       when "value" then row.amount.amount
-      when "weight" then row.weight
+      # Weight is value over one total, rounded for display, so value orders
+      # it without the rounding's ties.
+      when "weight" then row.amount.amount
       when "return" then row.unrealized.value.amount
       when "day_change" then row.day_change.value.amount
-      when "name" then row.name.downcase
+      when "name" then NameSortKey.for(row.name)
       end
     end
 
@@ -1473,6 +1490,11 @@ class InvestmentStatement
       user ? scope.included_in_finances_for(user) : scope
     end
 
+    # The investment accounts before account_ids narrows them.
+    def all_investment_accounts
+      report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
+    end
+
     # The accounts #totals reads: the investment accounts, plus the cash
     # account a broker settles their trades on when it keeps the cash in an
     # account of its own. Trade Republic does: its Cash account is a
@@ -1493,6 +1515,12 @@ class InvestmentStatement
     # the investment accounts alone, on which each settlement counts as a
     # contribution or a withdrawal again.
     #
+    # Narrowed by account_ids, the statement reads the Cash account with its
+    # connection's Portfolio account, whose deposits and income it holds, and
+    # with the Crypto account only while the Portfolio account is not on the
+    # page: a Crypto account only trades. On the Crypto account alone, each of
+    # its settlements counts as a contribution or a withdrawal.
+    #
     # Only a provider that books trade settlements this way is followed, not
     # every account of the same connection: a bank connection with a checking
     # and a brokerage account would otherwise make every deposit from that
@@ -1505,7 +1533,12 @@ class InvestmentStatement
       @settlement_account_ids ||= if investment_account_ids.empty?
         []
       else
-        report_accounts.where(id: TradeRepublicAccount.settlement_account_ids_for(investment_account_ids)).pluck(:id)
+        ids = TradeRepublicAccount.settlement_account_ids_for(investment_account_ids)
+        if account_scope
+          left_out = all_investment_accounts.where.not(id: account_scope).select(:id)
+          ids = ids.where.not(account_id: TradeRepublicAccount.settlement_account_ids_for(left_out, kinds: %w[portfolio]))
+        end
+        report_accounts.where(id: ids).pluck(:id)
       end
     end
 
