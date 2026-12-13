@@ -159,6 +159,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         # read must not be overwritten with stale values, such as the old
         # magnitude for a type-only change, or slip past the checks.
         entry.lock!
+        # The reload drops the loaded entryable. Without this, the nested update
+        # would lock attributes on another copy of the transaction, and the tag
+        # lock saved on this one below would overwrite them.
+        entry.entryable = transaction
         financial_attrs = financial_attributes(params, entry)
         ineligible = if error_response?(financial_attrs)
           financial_attrs

@@ -527,6 +527,17 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_nil entry.notes
   end
 
+  test "keeps the category lock when the amount, category and tags change in one call" do
+    result = @function.call("id" => @transaction.id, "amount" => 12, "category_id" => categories(:subcategory).id,
+                            "tag_ids" => [ tags(:one).id ])
+
+    assert_equal true, result[:success]
+    @transaction.reload
+    assert @transaction.locked?(:category_id)
+    assert @transaction.locked?(:tag_ids)
+    assert @transaction.entry.locked?(:amount)
+  end
+
   test "does not let read-write collaborators change the date or amount" do
     @transaction.entry.account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
     function = Assistant::Function::UpdateTransaction.new(users(:family_member))
