@@ -1,0 +1,30 @@
+---
+de:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: Modell
+        position: Position
+      ai_endpoint:
+        base_url: URL
+        extra_headers: Zusätzliche Header
+        monthly_cost_cap: Monatliches Ausgabenlimit
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: "muss für einen Cloud-Endpunkt https verwenden; ein Server im eigenen Netz kann als lokal markiert werden"
+            extra_headers:
+              invalid_json: "muss ein JSON-Objekt sein, etwa {\"X-Title\": \"Sure\"}"
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: "kann diese Funktion nicht: Sie braucht %{needs}"
+              agent_chat_only: ist ein Agent, der nur den Chat beantwortet
+            position:
+              one_embedding_model: "ist vergeben: Dokumente nutzen ein einziges Einbettungsmodell"
+            prompt:
+              missing_prompt: nennt keinen Ordner in app/prompts
+            reasoning_effort:
+              needs_thinking: braucht ein Modell mit der Fähigkeit „Thinking“

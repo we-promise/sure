@@ -19,53 +19,6 @@ pl:
           i odbierz darmowy klucz API.
         step_2: Skopiuj klucz API i wklej go poniżej.
         title: Alpha Vantage
-      anthropic_settings:
-        access_token_label: Klucz API
-        access_token_placeholder: Wprowadź swój klucz API Anthropic
-        base_url_label: Bazowy URL (opcjonalnie)
-        base_url_placeholder: https://api.anthropic.com (domyślnie)
-        description: Wprowadź swój klucz API Anthropic. Opcjonalnie wskaż bazowy URL
-          na AWS Bedrock lub GCP Vertex.
-        env_configured_message: Skonfigurowano przez zmienne środowiskowe.
-        model_help: Używany do czatu i przetwarzania PDF. Operacje wsadowe (kategoryzacja,
-          wykrywanie kontrahenta) domyślnie korzystają z Haiku ze względu na koszt.
-        model_label: Domyślny model (opcjonalnie)
-        model_placeholder: claude-sonnet-4-6 (domyślnie)
-        title: Anthropic (Claude)
-      assistant_settings:
-        agent_id_help: Kieruje do konkretnego agenta, gdy dostawca hostuje ich wiele.
-          Pozostaw puste, aby użyć domyślnego.
-        agent_id_label: ID agenta (opcjonalne)
-        agent_id_placeholder: main (domyślnie)
-        confirm_disconnect:
-          body: To usunie zapisany URL, token i ID agenta oraz przełączy na asystenta
-            wbudowanego. Możesz połączyć ponownie później, podając nowe dane.
-          title: Rozłączyć zewnętrznego asystenta?
-        description: Wybierz, jak odpowiada asystent czatu. Wbudowany asystent korzysta
-          bezpośrednio ze skonfigurowanego dostawcy LLM. Zewnętrzny deleguje zapytania
-          do zdalnego agenta AI, który może korzystać z narzędzi finansowych Sure
-          przez MCP.
-        disconnect_button: Rozłącz
-        disconnect_description: Usuń połączenie z zewnętrznym asystentem i przełącz
-          z powrotem na asystenta wbudowanego.
-        disconnect_title: Połączenie zewnętrzne
-        env_configured_external: Pomyślnie skonfigurowano przez zmienne środowiskowe.
-        external_configured: Skonfigurowany
-        external_not_configured: Nieskonfigurowany. Wprowadź poniżej URL i token albo
-          ustaw zmienne środowiskowe EXTERNAL_ASSISTANT_URL i EXTERNAL_ASSISTANT_TOKEN.
-        external_status: Endpoint zewnętrznego asystenta
-        title: Asystent AI
-        token_help: Token uwierzytelniający dostarczony przez zewnętrznego agenta.
-          Jest wysyłany jako token Bearer z każdym żądaniem.
-        token_label: Token API
-        token_placeholder: Wprowadź token od dostawcy agenta
-        type_builtin: Wbudowany (bezpośredni LLM)
-        type_external: Zewnętrzny (zdalny agent)
-        type_label: Typ asystenta
-        url_help: Pełny URL endpointu API Twojego agenta. Otrzymasz go od dostawcy
-          agenta.
-        url_label: URL endpointu
-        url_placeholder: https://your-agent-host/v1/chat
       brand_fetch_settings:
         description: Wprowadź Client ID otrzymany od Brandfetch
         env_configured_message: Skonfigurowano identyfikator klienta Brandfetch przez
@@ -88,8 +41,6 @@ pl:
       clear_cache:
         cache_cleared: Pamięć podręczna danych została wyczyszczona. Zakończenie operacji
           może zająć chwilę.
-      disconnect_external_assistant:
-        external_assistant_disconnected: Zewnętrzny asystent został rozłączony
       ensure_admin:
         not_authorized: Nie masz uprawnień do wykonania tej akcji
       ensure_super_admin_for_onboarding:
@@ -162,78 +113,7 @@ pl:
           invite_only: Tylko na zaproszenie
           open: Otwarty
         title: Onboarding
-      llm_provider_selector:
-        data_retention: Dane wejściowe API domyślnie nie są używane do trenowania
-          modeli. Hostowane API dostawców przechowują dane przez około 30 dni w celach
-          bezpieczeństwa. Własne lub samodzielnie hostowane endpointy podlegają Twojej
-          własnej polityce.
-        data_retention_heading: Obsługa danych
-        description: Wybierz, który LLM napędza czat AI. Operacje wsadowe (kategoryzacja
-          transakcji, wykrywanie kontrahenta i przetwarzanie PDF) obecnie zawsze korzystają
-          z OpenAI.
-        env_configured_message: Skonfigurowano przez zmienną środowiskową LLM_PROVIDER.
-        max_items_per_call_help: "Górny limit dla wsadów auto-kategoryzacji / wykrywania kontrahenta. Domyślnie: 25. W przypadku dostawców zgodnych z OpenAI większe wsady są automatycznie dzielone, aby zmieścić się w oknie kontekstu."
-        max_items_per_call_label: Maks. elementów na wsad (opcjonalnie)
-        not_configured_hint: Dodaj poniżej klucz API %{provider}, aby go aktywować.
-        provider_anthropic: Anthropic (Claude)
-        provider_help: Zmiana dostawcy zacznie obowiązywać przy następnym czacie.
-          Skonfiguruj poniżej dane uwierzytelniające aktywnego dostawcy.
-        provider_label: Aktywny dostawca LLM
-        provider_openai: OpenAI
-        title: Dostawca AI
       not_authorized: Nie masz uprawnień do wykonania tej akcji
-      openai_settings:
-        access_token_label: Token dostępu
-        access_token_placeholder: Wprowadź tutaj token dostępu
-        ai_response_timeout_help: 'Domyślnie: 90. Obejmuje całą turę, więc licz to
-          jako sumę: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT,
-          plus czas wykonania narzędzi i czas w kolejce. Obniżenie ASSISTANT_MAX_TOOL_CALL_ITERATIONS
-          zmniejsza potrzebną wartość i często jest lepszą dźwignią na wolnym sprzęcie.'
-        ai_response_timeout_label: Limit czasu odpowiedzi w sekundach (opcjonalnie)
-        budget_description: Dotyczy wywołań kompatybilnych z OpenAI (czat, auto-kategoryzacja,
-          wykrywanie kontrahenta i przetwarzanie PDF). Wartości domyślne są ostrożne
-          dla lokalnych modeli z małym oknem kontekstu. Zwiększ dla modeli chmurowych
-          z większym oknem kontekstu.
-        budget_heading: Budżet tokenów
-        context_window_help: 'Łączna liczba tokenów akceptowana przez model. Domyślnie:
-          2048, zwiększ do 8192 lub więcej dla chmurowego OpenAI albo lokalnych modeli
-          z dużym kontekstem.'
-        context_window_label: Okno kontekstu (opcjonalnie)
-        description: Wprowadź token dostępu i opcjonalnie skonfiguruj niestandardowego
-          dostawcę zgodnego z OpenAI
-        env_configured_message: Pomyślnie skonfigurowano przez zmienne środowiskowe.
-        json_mode_auto: Auto (zalecane)
-        json_mode_help: Tryb ścisły najlepiej działa z modelami rozumującymi (qwen-thinking,
-          deepseek-reasoner). Tryb brak najlepiej działa z modelami standardowymi
-          (llama, mistral, gpt-oss).
-        json_mode_json_object: Obiekt JSON
-        json_mode_label: Tryb JSON
-        json_mode_none: Brak (najlepszy dla modeli standardowych)
-        json_mode_strict: Ścisły (najlepszy dla modeli rozumujących)
-        max_response_tokens_help: 'Tokeny zarezerwowane na odpowiedź modelu. Domyślnie:
-          512. Zmniejsz, aby zwolnić miejsce na dłuższą historię.'
-        max_response_tokens_label: Maks. tokenów odpowiedzi (opcjonalnie)
-        model_function_calling_help: Asystent AI odczytuje Twoje dane przez wywołania
-          funkcji, więc wybierz model, który Twój dostawca dokumentuje jako obsługujący
-          narzędzia/wywoływanie funkcji. Modele bez tej funkcji powodują niejasny
-          błąd dostawcy w czacie.
-        model_function_calling_link: Sprawdź skonfigurowany model
-        model_label: Model (opcjonalne)
-        model_placeholder: gpt-4.1 (domyślnie)
-        model_required_help: "Wymagane, gdy ustawiasz bazowy URL API: wpisz nazwę modelu używaną przez twój serwer, np. llama3.1 dla Ollamy."
-        openai_request_timeout_help: 'Domyślnie: 60. Dotyczy każdego żądania HTTP
-          zgodnego z OpenAI, w tym automatycznej kategoryzacji, wykrywania sprzedawcy,
-          czatu, przetwarzania PDF oraz wywołań magazynu wektorów. OPENAI_REQUEST_TIMEOUT
-          nadpisuje to pole.'
-        openai_request_timeout_label: Limit czasu żądania w sekundach (opcjonalnie)
-        timeout_description: Określa, jak długo mogą trwać wywołania modeli zgodnych
-          z OpenAI, zanim Sure zrezygnuje. Zwiększ te wartości, jeśli uruchamiasz
-          lokalny model na wolnym sprzęcie.
-        timeout_heading: Limity czasu
-        title: OpenAI
-        uri_base_label: Bazowy URL API (opcjonalne)
-        uri_base_placeholder: https://api.openai.com/v1 (domyślnie)
-        uri_base_local_help: "Dla modelu na własnym komputerze wpisz jego endpoint zgodny z OpenAI, na przykład Ollama pod http://localhost:11434/v1 albo http://ollama:11434/v1, gdy Sure i Ollama działają jako usługi Docker Compose."
       provider_selection:
         binance_public_hint: za darmo, bez klucza API - tylko kryptowaluty (BTC, ETH
           itd.)
@@ -296,7 +176,6 @@ pl:
         title: RentCast
         usage: Wykorzystano %{used} z %{limit} miesięcznych zapytań
       show:
-        ai_assistant: Asystent AI
         clear_cache: Wyczyść pamięć podręczną danych
         clear_cache_warning: "Wyczyszczenie pamięci podręcznej danych przelicza ponownie salda i pozycje kont Twojej rodziny oraz ponownie pobiera używane przez nie kursy walut i ceny papierów wartościowych. Usuwane są tylko salda i pozycje Twojej rodziny; kursy walut i ceny papierów wartościowych są wspólne dla wszystkich rodzin w tej instancji i zostaną zaktualizowane także dla nich. Nie usunie to kont, transakcji, kategorii ani innych danych użytkowników."
         clear_cache_warning_without_provider: "Wyczyszczenie pamięci podręcznej danych przelicza ponownie salda i pozycje kont Twojej rodziny. Nie skonfigurowano dostawcy kursów walut ani cen papierów wartościowych, więc zapisane kursy walut i ceny pozostają bez zmian. Nie usunie to kont, transakcji, kategorii ani innych danych użytkowników."
@@ -382,11 +261,7 @@ pl:
         title: Twelve Data
         view_pricing: Zobacz cennik Twelve Data
       update:
-        anthropic_model_required_for_base_url: Model Anthropic jest wymagany, gdy
-          ustawiono niestandardowy URL bazowy.
         failure: Nieprawidłowa wartość ustawienia
-        invalid_anthropic_base_url: URL bazowy Anthropic musi być adresem http(s).
-        invalid_llm_budget: "%{field} musi być liczbą całkowitą ≥ %{minimum}."
         invalid_onboarding_state: Nieprawidłowy stan onboardingu
         invalid_sync_time: Nieprawidłowy format czasu synchronizacji. Użyj formatu
           HH:MM (np. 02:30).

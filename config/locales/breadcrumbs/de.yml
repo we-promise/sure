@@ -8,6 +8,11 @@ de:
     account_statements: Auszugsarchiv
     accounts: Konten
     ai_prompts: KI-Prompts
+    ai_endpoints: KI-Endpunkte
+    ai_routes: KI-Routen
+    ai_documents: Dokumente
+    ai_features: KI-Funktionen
+    ai_categorization: Kategorisierung
     api_key: API-Key
     api_keys: API-Keys
     appearance: Darstellung
