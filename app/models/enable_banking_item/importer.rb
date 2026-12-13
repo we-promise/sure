@@ -326,14 +326,18 @@ class EnableBankingItem::Importer
     # Account UIDs belong to the session that authorized them, so the session this
     # importer guards for must be the one the UIDs were read under. Reauthorization
     # can swap both between reads; retry until the session is stable across the load.
+    # Uncached, because jobs run with the query cache on and the repeated reads
+    # would otherwise return the first result.
     def load_linked_accounts
-      accounts = nil
-      3.times do
-        @session_id = current_session_id
-        accounts = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible).to_a
-        break if current_session_id == @session_id
+      EnableBankingItem.uncached do
+        accounts = nil
+        3.times do
+          @session_id = current_session_id
+          accounts = enable_banking_item.enable_banking_accounts.joins(:account_provider).joins(:account).merge(Account.visible).to_a
+          break if current_session_id == @session_id
+        end
+        accounts
       end
-      accounts
     end
 
     def current_session_id
