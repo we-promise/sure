@@ -300,6 +300,8 @@ tr:
         tooltip_projected: 'Öngörülen: %{amount}'
         tooltip_saved: 'Biriktirilen: %{amount}'
         tooltip_target_relation: "%{target} hedefinin %{percent}%'i"
+        target_label: "Hedef · %{amount}"
+        shortfall_label: "%{amount} eksik"
         reserve: Rezerv bir hedef bakiyesini korur, bu nedenle öngörülecek bir bitiş çizgisi yoktur.
       record_pledge_cta: Taahhüt kaydet
       reopen: Hedefi yeniden aç

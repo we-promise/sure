@@ -2,6 +2,7 @@ require "test_helper"
 
 class StyledFormBuilderTest < ActionView::TestCase
   include ApplicationHelper
+
   setup do
     @builder = StyledFormBuilder.new(:account_statement, nil, self, {})
   end
@@ -128,5 +129,40 @@ class StyledFormBuilderTest < ActionView::TestCase
 
     assert_equal "12.50", field.at("input[name='entry[amount]']")["value"]
     assert_equal ",", field.at("[data-controller~='money-field']")["data-money-field-separator-value"]
+  end
+
+  test "a money field rounds to the currency's precision by default" do
+    usd = Money::Currency.new("USD")
+
+    assert_equal "3.22", @builder.money_field_text(BigDecimal("3.224201"), usd)
+    assert_equal "3.2242", @builder.money_field_text(BigDecimal("3.224201"), usd, precision: 4)
+    assert_equal "0.00", @builder.money_field_text(0, usd)
+    assert_nil @builder.money_field_text(nil, usd)
+  end
+
+  test "a step any money field keeps every stored decimal" do
+    usd = Money::Currency.new("USD")
+
+    assert_equal "3.224201", @builder.money_field_text(BigDecimal("3.224201"), usd, step: "any")
+    assert_equal "150.00", @builder.money_field_text(BigDecimal("150"), usd, step: "any")
+    assert_equal "-0.000002891", @builder.money_field_text(BigDecimal("-0.000002891"), usd, step: "any")
+    assert_equal "1500", @builder.money_field_text(BigDecimal("1500"), Money::Currency.new("JPY"), step: "any")
+    assert_equal "12.50", @builder.money_field_text(Money.new(12.5, "USD"), usd, step: "any")
+    assert_equal "1.23", @builder.money_field_text(BigDecimal("1.23456"), usd, step: "any", precision: 2)
+  end
+
+  test "money_field_text rounds a fixed precision as a decimal and keeps min_precision" do
+    usd = Money::Currency.new("USD")
+
+    assert_equal "99999999999999.99", @builder.money_field_text(BigDecimal("99999999999999.99"), usd)
+    assert_equal "0.13", @builder.money_field_text(BigDecimal("0.125"), usd)
+    assert_equal "1.2346", @builder.money_field_text(BigDecimal("1.23456"), usd, min_precision: 4)
+  end
+
+  test "blank_zero leaves a zero money field empty" do
+    usd = Money::Currency.new("USD")
+
+    assert_nil @builder.money_field_text(BigDecimal("0"), usd, step: "any", blank_zero: true)
+    assert_equal "9.95", @builder.money_field_text(BigDecimal("9.95"), usd, step: "any", blank_zero: true)
   end
 end
