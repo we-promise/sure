@@ -1183,7 +1183,10 @@ changing the value. The external assistant's chat calls need the scheme: give
 This covers the OpenAI and OpenAI-compatible clients, the external assistant and its agent
 discovery, the AI health probes, Langfuse exports, Trade Republic login and session calls, and
 the bank, brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), so
-provider syncs honour `HTTPS_PROXY` and `NO_PROXY` too. Trade Republic's WebSocket connection
+provider syncs honour `HTTPS_PROXY` and `NO_PROXY` too. A self-hosted SimpleFIN bridge on plain
+`http://` is the exception: Sure pins those requests to the address it checked, so they connect
+directly even with `HTTPS_PROXY` or `HTTP_PROXY` set, and no warning is logged. Trade Republic's
+WebSocket connection
 opens its own socket and is not proxied yet. Anthropic's client library takes no proxy setting,
 so native Anthropic calls that don't use the transports go direct, unless `HTTP_PROXY` is set
 (the only variable that library reads).
