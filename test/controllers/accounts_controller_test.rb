@@ -1931,6 +1931,35 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview shows an overdue earlier statement as overdue when the latest one is covered" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    [ [ Date.new(2026, 9, 10), 1000 ], [ Date.new(2026, 10, 10), 100 ] ].each do |close, printed|
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: close - 28, period_end_on: close,
+        closing_balance: printed, currency: "USD", upload_status: "stored"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+    end
+    account.entries.create!(
+      name: "Payment", date: Date.new(2026, 10, 20), amount: -200, currency: "USD",
+      entryable: Transaction.new
+    )
+    materialize_balances(account)
+
+    # September's 1,000 bill was due 25 Oct and only 200 has been paid; the
+    # October bill of 100 being covered does not make it paid.
+    travel_to Date.new(2026, 10, 26) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
+        text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+    end
+  end
+
   test "credit card overview reads a negative since-statement balance as a credit" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)

@@ -256,6 +256,8 @@ class CreditCard < ApplicationRecord
     remaining = statement_remaining(balance, credits)
     last_due_date = payment_due_date_for(last_close)
     earlier_bill = earlier_unpaid_bill(last_close, as_of)
+    # The bill whose deadline the cardholder has to meet first decides the status.
+    status_bill = earlier_bill || { balance: balance, remaining: remaining, due: last_due_date }
 
     StatementSummary.new(
       balance: balance,
@@ -269,7 +271,7 @@ class CreditCard < ApplicationRecord
       due_date: earlier_bill&.dig(:due) || statement_due_date(last_due_date, remaining, as_of),
       last_due_date: last_due_date,
       next_close: next_statement_close_date(as_of: as_of),
-      status: statement_status(balance: balance, remaining: remaining, due_date: earlier_bill&.dig(:due) || last_due_date, as_of: as_of),
+      status: statement_status(balance: status_bill[:balance], remaining: status_bill[:remaining], due_date: status_bill[:due], as_of: as_of),
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
       residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
@@ -467,8 +469,8 @@ class CreditCard < ApplicationRecord
     # A due offset as long as the cycle or longer leaves statements before the
     # last one due on or after the last close. While payments since its close
     # have not covered the oldest of them, its deadline, passed or not, is the
-    # one the cardholder has to meet first. Returns that deadline and what is
-    # still owed on that statement, or nil.
+    # one the cardholder has to meet first. Returns that deadline, that
+    # statement's balance and what is still owed on it, or nil.
     def earlier_unpaid_bill(last_close, as_of)
       scoped = account.entries.excluding_pending.excluding_split_parents
       open_earlier_closes(last_close, as_of).each do |earlier_close, due|
@@ -479,7 +481,7 @@ class CreditCard < ApplicationRecord
         return nil unless all_in_currency?(credits, account.currency)
 
         paid = credits.sum(:amount).abs
-        return { due: due, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
+        return { due: due, balance: balance, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
       end
       nil
     end

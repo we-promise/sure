@@ -966,6 +966,37 @@ class CreditCardTest < ActiveSupport::TestCase
     end
   end
 
+  # The earlier bill sets the deadline, so its own balance and what is still
+  # owed on it decide the status: the October bill being covered does not make
+  # September's 800 paid.
+  test "an overdue earlier statement decides the status when the latest one is covered" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+
+    assert_equal Money.new(800, "USD"), summary.earlier_bill_remaining
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert_equal :overdue, summary.status
+  end
+
+  # The other side: before the earlier bill's deadline it is partly paid.
+  test "an earlier statement not yet due reads as partly paid when the latest one is covered" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 24), viewer: users(:family_admin))
+
+    assert_equal Money.new(800, "USD"), summary.earlier_bill_remaining
+    assert_equal :partial, summary.status
+  end
+
   # A balance kept current with balance updates and no payments reads as
   # unpaid at every close. Only the statement before the open ones is held,
   # so the deadline is weeks old, not the first statement's.
