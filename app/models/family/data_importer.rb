@@ -1335,7 +1335,9 @@ class Family::DataImporter
           date: Date.parse(data["date"].to_s),
           amount: data["amount"].to_d,
           name: "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
-          currency: data["currency"] || account.currency
+          # The cash moves in the entry's currency, which can differ from the
+          # trade's; the export writes it as amount_currency.
+          currency: data["amount_currency"].presence || data["currency"] || account.currency
         )
         if @import_session
           entry.external_id = session_entry_external_id("Trade", old_id)
@@ -1361,7 +1363,7 @@ class Family::DataImporter
       return unless data.key?("fee")
 
       raw = data["fee"]
-      parsed = raw.blank? ? 0.to_d : BigDecimal(raw.to_s, exception: false)
+      parsed = missing_import_value?(raw) ? 0.to_d : BigDecimal(raw.to_s, exception: false)
       # The sign is checked before rounding (-0.00001 rounds to -0.0, which
       # is not negative?), the size after, as the save rounds to 4 places.
       fee = parsed&.round(4)
@@ -1376,7 +1378,7 @@ class Family::DataImporter
       return false unless data.is_a?(Hash) && data.key?("exchange_rate")
 
       raw = data["exchange_rate"]
-      if raw.blank?
+      if missing_import_value?(raw)
         return false if record.exchange_rate.blank?
 
         record.exchange_rate = nil
@@ -1406,7 +1408,7 @@ class Family::DataImporter
       # and indexed, with no chunk-wide load.
       lot = trade.qty.positive? ? HoldingLot.find_by(account_id: entry.account_id, source_entry_id: entry.id) : nil
 
-      if raw.blank?
+      if missing_import_value?(raw)
         lot.unlock_cost! if lot&.manual_cost?
         return
       end
@@ -2016,6 +2018,12 @@ class Family::DataImporter
 
     def truthy?(value)
       ActiveModel::Type::Boolean.new.cast(value)
+    end
+
+    # No value: nil or an empty string. blank? also takes false, [] and {},
+    # which are malformed values to refuse, not missing ones to skip.
+    def missing_import_value?(value)
+      value.nil? || (value.is_a?(String) && value.strip.empty?)
     end
 
     def find_or_create_security(ticker, currency, old_security_id: nil, **attributes)

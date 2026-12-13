@@ -4480,8 +4480,9 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
   # As for a lot cost, a session import is strict: it refuses the file rather
   # than drop a value.
-  test "a session import raises on an unusable fee or exchange rate" do
-    { "fee" => "abc", "exchange_rate" => 0 }.each do |field, value|
+  test "a session import raises on an unusable fee, exchange rate or lot cost, false and empty arrays included" do
+    [ [ "fee", "abc" ], [ "exchange_rate", 0 ], [ "fee", false ], [ "fee", [] ], [ "exchange_rate", false ], [ "exchange_rate", {} ],
+      [ "lot_total_cost", false ] ].each do |field, value|
       session = @family.import_sessions.create!(expected_chunks: 1)
       ndjson = build_ndjson([
         { type: "Account", data: { id: "brokerage", name: "Strict #{field}", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
@@ -4489,11 +4490,45 @@ class Family::DataImporterTest < ActiveSupport::TestCase
                                  ticker: "STR", qty: "2", price: "50", field => value } }
       ])
 
-      error = assert_raises(Family::DataImporter::InvalidRecordError, field) do
+      error = assert_raises(Family::DataImporter::InvalidRecordError, "#{field}: #{value.inspect}") do
         Family::DataImporter.new(@family, ndjson, import_session: session).import!
       end
       assert_match field, error.message
     end
+  end
+
+  # A trade's cost basis converts from the trade's currency, its cash from the
+  # entry's, which can differ; each keeps its own on a round trip.
+  test "a round trip keeps a trade's cash in its own currency, apart from the trade's" do
+    source = Family.create!(name: "Cash Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Cash Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    security = Security.create!(ticker: "CSH#{SecureRandom.hex(3).upcase}", name: "Cash Round Trip")
+    day = 3.days.ago.to_date
+    Security::Price.insert_all((day..Date.current).map { |date| { security_id: security.id, date: date, price: 100, currency: "USD" } })
+    # A EUR trade paid in USD: only the cost basis applies the rate.
+    account.entries.create!(date: day, amount: 100, name: "Buy", currency: "USD",
+                            entryable: Trade.new(security: security, qty: 1, price: 100, currency: "EUR", investment_activity_label: "Buy",
+                                                 extra: { "exchange_rate" => 1.1 }))
+    # A USD trade whose cash came in EUR: only the cash balance applies it.
+    account.entries.create!(date: day, amount: -5, name: "Dividend", currency: "EUR",
+                            entryable: Trade.new(security: security, qty: 0, price: 0, currency: "USD", investment_activity_label: "Dividend",
+                                                 extra: { "exchange_rate" => 1.2 }))
+
+    target = Family.create!(name: "Cash Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(target, full_export_ndjson(source)).import!
+
+    imported = target.accounts.find_by!(name: "Cash Round Trip")
+    restored = imported.entries.where(entryable_type: "Trade").includes(:entryable).index_by { |entry| entry.trade.investment_activity_label }
+    assert_equal [ "USD", "EUR" ], [ restored["Buy"].currency, restored["Buy"].trade.currency ]
+    assert_equal [ "EUR", "USD" ], [ restored["Dividend"].currency, restored["Dividend"].trade.currency ]
+
+    cash = lambda do |acct|
+      Balance::Materializer.new(acct, strategy: :forward).materialize_balances
+      acct.balances.where(currency: "USD").order(:date).last.cash_balance
+    end
+    # -100 for the buy, +6 for the EUR 5 dividend at 1.2.
+    assert_equal(-94, cash.call(account))
+    assert_equal cash.call(account), cash.call(imported)
   end
 
   test "a blank rate in extra leaves the top-level rate alone" do
@@ -4515,6 +4550,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       "a non-numeric fee" => [ "Trade", { fee: "abc" } ],
       "a negative fee" => [ "Trade", { fee: "-1" } ],
       "a negative fee that rounds to zero" => [ "Trade", { fee: "-0.00001" } ],
+      "a fee of false" => [ "Trade", { fee: false } ],
+      "a rate of false" => [ "Transaction", { exchange_rate: false } ],
       "a fee the column cannot hold" => [ "Trade", { fee: "1e15" } ],
       "a fee that rounds past the column" => [ "Trade", { fee: "999999999999999.99999" } ],
       "an infinite fee" => [ "Trade", { fee: "Infinity" } ],
