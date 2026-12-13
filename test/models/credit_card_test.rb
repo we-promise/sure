@@ -745,6 +745,18 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("30"), interest.amount
   end
 
+  test "cycle interest rounds once when the daily rate repeats" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.update!(apr: BigDecimal("19.02"), day_count_convention: "actual_360")
+    charge(card.account, Date.new(2026, 8, 20), 100)
+
+    # 100 x 30 days x 19.02% / 360 = 1.585 exactly, so 1.59. Truncating the
+    # daily rate (0.05283...%) first leaves 1.58499..., which rounds to 1.58.
+    interest = card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+
+    assert_equal BigDecimal("1.59"), interest.amount
+  end
+
   test "the statement summary has no interest estimate without an APR" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: nil)
