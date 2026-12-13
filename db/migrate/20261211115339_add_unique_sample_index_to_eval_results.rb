@@ -9,7 +9,8 @@ class AddUniqueSampleIndexToEvalResults < ActiveRecord::Migration[8.1]
   # the duplicates; otherwise the migration (and the web process's db:prepare)
   # would abort on an affected database.
   def up
-    remove_duplicate_results
+    affected_run_ids = remove_duplicate_results
+    refresh_metrics(affected_run_ids) if affected_run_ids.any?
     add_valid_index
   end
 
@@ -19,9 +20,8 @@ class AddUniqueSampleIndexToEvalResults < ActiveRecord::Migration[8.1]
 
   private
     def remove_duplicate_results
-      execute <<~SQL.squish
-        DELETE FROM eval_results
-        WHERE id IN (
+      select_values(<<~SQL.squish)
+        WITH duplicates AS (
           SELECT id
           FROM (
             SELECT id, ROW_NUMBER() OVER (
@@ -31,8 +31,28 @@ class AddUniqueSampleIndexToEvalResults < ActiveRecord::Migration[8.1]
             FROM eval_results
           ) ranked
           WHERE position > 1
+        ), deleted AS (
+          DELETE FROM eval_results
+          USING duplicates
+          WHERE eval_results.id = duplicates.id
+          RETURNING eval_results.eval_run_id
         )
+        SELECT DISTINCT eval_run_id FROM deleted
       SQL
+    end
+
+    # Deleting the duplicate rows changes the metrics stored when the run
+    # completed, so recompute them from the results that remain.
+    def refresh_metrics(run_ids)
+      Eval::Run.where(id: run_ids, status: "completed").find_each do |run|
+        results = run.results
+        run.update_columns(
+          metrics: run.dataset.metrics_class.new(run).calculate,
+          total_prompt_tokens: results.sum(:prompt_tokens),
+          total_completion_tokens: results.sum(:completion_tokens),
+          total_cost: (results.sum(:cost) if results.where.not(cost: nil).exists?)
+        )
+      end
     end
 
     # CREATE INDEX CONCURRENTLY leaves an INVALID index behind when it is
