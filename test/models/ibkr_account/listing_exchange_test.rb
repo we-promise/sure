@@ -144,6 +144,17 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert Security.exists?(ticker: "ASML", exchange_operating_mic: "XAMS")
   end
 
+  test "calculated holdings in the account's currency do not block adoption" do
+    process_holdings(position("ASML", "117902840", nil, currency: "EUR"))
+    security = Security.find_by!(ticker: "ASML")
+    @account.holdings.create!(security: security, date: Date.new(2026, 5, 7), qty: 10, price: 250, amount: 2500, currency: "USD")
+
+    process_holdings(position("ASML", "117902840", "AEB", currency: "EUR"))
+
+    assert_equal "XAMS", security.reload.exchange_operating_mic
+    assert_equal 1, Security.where(ticker: "ASML").count
+  end
+
   test "a row another account starts using before the lock is not adopted" do
     process_holdings(position("ADSK", "265681", nil))
     security = Security.find_by!(ticker: "ADSK")
