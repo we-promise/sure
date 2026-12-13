@@ -144,6 +144,21 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert Security.exists?(ticker: "ASML", exchange_operating_mic: "XAMS")
   end
 
+  test "a row IBKR traded in another currency is not adopted" do
+    process_holdings(position("ASML", "117902840", nil, currency: "EUR"))
+    security = Security.find_by!(ticker: "ASML")
+    @account.entries.create!(
+      date: Date.new(2026, 3, 2), amount: 700, currency: "USD", name: "Buy 1 ASML",
+      source: "ibkr", external_id: "ibkr_trade_4652",
+      entryable: Trade.new(security: security, qty: 1, price: 700, currency: "USD")
+    )
+
+    process_holdings(position("ASML", "117902840", "AEB", currency: "EUR"))
+
+    assert_nil security.reload.exchange_operating_mic
+    assert Security.exists?(ticker: "ASML", exchange_operating_mic: "XAMS")
+  end
+
   test "calculated holdings in the account's currency do not block adoption" do
     process_holdings(position("ASML", "117902840", nil, currency: "EUR"))
     security = Security.find_by!(ticker: "ASML")

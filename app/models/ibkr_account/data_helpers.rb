@@ -215,16 +215,21 @@ module IbkrAccount::DataHelpers
 
     # A row IBKR reported in more than one currency for this account carries
     # several listings' history, even once the report shows only one of them.
-    # Only IBKR's own holdings count: calculated holdings are valued in the
-    # account's currency, which says nothing about the listing.
+    # The evidence is IBKR's own holdings and trades, both in the listing's
+    # currency. Calculated holdings are valued in the account's currency, which
+    # says nothing about the listing, so they don't count.
     def held_in_several_currencies?(security)
-      ibkr_linked_account.holdings
+      account = ibkr_linked_account
+      holding_currencies = account.holdings
         .where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id)
         .distinct
         .pluck(:currency)
-        .map(&:upcase)
-        .uniq
-        .size > 1
+      trade_currencies = account.entries
+        .where(source: "ibkr", entryable_type: "Trade", entryable_id: Trade.where(security_id: security.id).select(:id))
+        .distinct
+        .pluck(:currency)
+
+      (holding_currencies + trade_currencies).compact.map(&:upcase).uniq.size > 1
     end
 
     def reported_listing_mics(ticker)
