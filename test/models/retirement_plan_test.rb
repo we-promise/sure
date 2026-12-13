@@ -298,6 +298,76 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.3"), projection.effective_savings_rate
   end
 
+  # Interest charged on a loan the user pays from their own accounts is paid
+  # by that loan payment, which the savings rate counts and the loan's own
+  # planner stream covers, so it is neither living costs nor a second expense.
+  test "interest on a loan paid from the user's accounts counts in neither living costs nor spending" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24000"), projection.annual_living_costs
+    assert_equal BigDecimal("42000"), projection.annual_expenses
+  end
+
+  # Paid from an account outside the user's finances, the loan's charges are
+  # the only record of what it costs, so they stay.
+  test "interest on a loan paid from elsewhere still counts" do
+    mine = own_account(owner: @member, amount: 1_000)
+    theirs = own_account(owner: @admin, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: theirs, to_account: loan, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("31200"), projection.annual_expenses
+  end
+
+  # The exclusion rests on a loan payment the plan counts: one dated in the
+  # window, of the loan_payment kind and not excluded.
+  test "a loan payment the plan does not count leaves the loan's interest in" do
+    {
+      "before the window" => ->(transfer) { transfer.outflow_transaction.update!(kind: "loan_payment") },
+      "a plain transfer" => ->(transfer) { },
+      "excluded" => ->(transfer) {
+        transfer.outflow_transaction.update!(kind: "loan_payment")
+        transfer.outflow_transaction.entry.update!(excluded: true)
+      }
+    }.each do |label, setup|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      paid_on = label == "before the window" ? Date.new(2025, 2, 28) : AS_OF - 1.month
+      setup.call(create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: paid_on))
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+      projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+      assert_equal BigDecimal("31200"), projection.annual_living_costs, label
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
+  test "a card paid from the user's accounts keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    card = own_account(owner: @member, amount: 500, accountable: CreditCard.new)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: card, amount: 400, date: AS_OF - 1.month).outflow_transaction.update!(kind: "cc_payment")
+    create_transaction(account: card, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("31200"), projection.annual_expenses
+  end
+
   # AS_OF is 15 March 2026, so the window is 1 March 2025 to 28 February 2026.
   test "the FI number reads the 12 whole months before the reference month" do
     mine = own_account(owner: @member, amount: 1_000)
