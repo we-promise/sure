@@ -274,10 +274,13 @@ class CreditCard < ApplicationRecord
     end
 
     # The balance the account had on the given date, or on the nearest earlier
-    # date that has one. Nothing in the scope means nothing was owed, so zero.
-    # nil when the scope has entries but no balance record covers them yet.
+    # date that has one. On a manual account nothing in the scope means nothing
+    # was owed, so zero: its balances are built forward from zero. A linked
+    # account's are calculated back from the provider's balance, so before its
+    # first entry only a balance record says what was owed. nil when no
+    # balance record covers the date yet.
     def balance_record_on_or_before(date, scope)
-      return Money.new(0, account.currency) if scope.none?
+      return Money.new(0, account.currency) if scope.none? && !account.linked?
 
       amount = account.balances
         .where(currency: account.currency, date: ..date)
@@ -389,28 +392,30 @@ class CreditCard < ApplicationRecord
     end
 
     # Saving an entry that changes balances queues a sync from its date, and
-    # until that sync finishes the records can be current to the latest date
-    # yet miss a backdated entry. A running sync counts until the stale sweep
-    # marks it stale (Sync::STALE_AFTER), and a pending one until then too
-    # unless it is cancelled. Neither counts once a sync queued after it has
-    # completed and rebuilt its days: a restart can leave one marked as
-    # running that will never finish.
+    # until a sync that covers that date completes, the records can be current
+    # to the latest date yet miss a backdated entry. Every sync that did not
+    # complete counts: one still pending or running, and one that failed, was
+    # cancelled or was marked stale, since none of them rebuilt the records.
+    # So does a completed one asked for a full resync because an entry was
+    # saved while it ran (Entry#sync_account_later), until that resync is
+    # queued. Each stops counting once a sync queued after it has completed
+    # and rebuilt its days.
     #
     # A manual account's balances are rebuilt forward from the window's start,
     # so only a sync starting on or before `last_day`, or with no window (a
     # full rebuild), changes the records the cycle reads, and a newer sync
     # rebuilt an older one's days only when its window has no start or starts
-    # on or before the older one's. A linked account's are calculated back
-    # from the provider's balance on every sync, whatever the window, so any
-    # such sync changes them, any newer completed sync rebuilt them, and the
-    # figure is unknown for the length of each of its syncs.
+    # on or before the older one's. A sync asked for a full resync is covered
+    # only by a full rebuild. A linked account's are calculated back from the
+    # provider's balance on every sync, whatever the window, so any such sync
+    # changes them, any newer completed sync rebuilt them, and the figure is
+    # unknown for the length of each of its syncs.
     def balance_records_awaiting_sync?(last_day)
-      syncs = account.syncs.where(status: "syncing").or(
-        account.syncs.where(status: "pending", cancel_requested_at: nil).where("syncs.created_at > ?", Sync::STALE_AFTER.ago)
-      )
+      syncs = account.syncs.where.not(status: "completed").or(account.syncs.where(full_resync_requested: true))
       covers = account.linked? ? "TRUE" : <<~SQL.squish
         (done.window_start_date IS NULL
-          OR (syncs.window_start_date IS NOT NULL AND done.window_start_date <= syncs.window_start_date))
+          OR (syncs.window_start_date IS NOT NULL AND NOT syncs.full_resync_requested
+            AND done.window_start_date <= syncs.window_start_date))
       SQL
       syncs = syncs.where(<<~SQL.squish)
         NOT EXISTS (
@@ -422,7 +427,7 @@ class CreditCard < ApplicationRecord
       SQL
       return syncs.exists? if account.linked?
 
-      syncs.where("syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
+      syncs.where("syncs.full_resync_requested OR syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
     end
 
     def residual_interest?(last_close:, as_of:)
