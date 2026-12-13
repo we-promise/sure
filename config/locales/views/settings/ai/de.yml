@@ -1,0 +1,312 @@
+---
+de:
+  settings:
+    ai:
+      not_authorized: Nur wer die Einstellungen dieser Instanz verwaltet, kann festlegen, wo KI läuft.
+      read_only:
+        ui: Diese KI-Einstellungen können gerade nicht geändert werden.
+        config_file: KI wird über die KI-Konfigurationsdatei (AI_CONFIG) festgelegt, daher können diese Einstellungen hier nicht geändert werden.
+        legacy_env: KI wird über die alten KI-Umgebungsvariablen festgelegt, daher können diese Einstellungen hier nicht geändert werden.
+      read_only_banner:
+        config_file_title: Über die KI-Konfigurationsdatei festgelegt
+        config_file: "Diese Einstellungen stammen aus der KI-Konfigurationsdatei (AI_CONFIG) und sind hier schreibgeschützt. Ändere die Datei und starte die KI-Worker neu."
+        legacy_env_title: Über die alten KI-Umgebungsvariablen festgelegt (veraltet)
+        legacy_env: "Diese Einstellungen stammen aus veralteten Umgebungsvariablen und sind hier schreibgeschützt. Führe `bin/rails ai:export_config > ai.yml` aus und binde die Datei als AI_CONFIG ein, oder entferne die Variablen, um KI auf diesen Seiten zu verwalten."
+      spend:
+        of_cap: "%{spent} von %{cap} in diesem Monat"
+        no_cap: "%{spent} in diesem Monat"
+      locations:
+        local: Lokal
+        cloud: Cloud
+      protocols:
+        compatible: OpenAI-kompatibel
+        anthropic: Anthropic
+        jev: Jev
+      json_modes:
+        auto: Automatisch
+        strict: Striktes JSON-Schema
+        json_object: JSON-Objekt
+        none: Keiner
+      probe_checks:
+        models: Modelle auflisten
+        chat: Einen kurzen Chat senden
+      capabilities:
+        tools: Werkzeuge
+        vision: Bilder
+        documents: Dokumente
+        ocr: OCR
+        thinking: Denken
+        streaming: Streaming
+        structured_output: Strukturierte Ausgabe
+        embedding: Einbettung
+        judge: Bewerten
+        calibrated_confidence: Kalibrierte Sicherheit
+      capability_help:
+        tools: Ruft die Werkzeuge des Assistenten auf.
+        vision: Liest Bilder, etwa PDF-Seiten.
+        documents: Liest ganze PDFs.
+        ocr: Überträgt Seitenbilder in Text.
+        thinking: Nimmt einen Denkaufwand an.
+        streaming: Streamt seine Antworten.
+        structured_output: Antwortet in einer vorgegebenen JSON-Form.
+        embedding: Wandelt Text für die Dokumentsuche in Vektoren um.
+        judge: Wählt aus vorgegebenen Antworten, statt selbst eine zu schreiben.
+        calibrated_confidence: Gibt an, wie sicher jede Antwort ist.
+      endpoints:
+        index:
+          title: KI-Endpunkte
+          subtitle: Wo KI laufen kann. Jeder Endpunkt ist ein Server mit eigenem Schlüssel, eigenen Modellen und optionalem monatlichem Ausgabenlimit.
+          empty: Noch keine Endpunkte. Füge einen hinzu, um KI zu nutzen.
+          agent: Agent
+          provider_url: Eigene URL des Anbieters
+          models:
+            one: 1 Modell
+            other: "%{count} Modelle"
+          key_set: Schlüssel gesetzt
+          no_key: Kein Schlüssel
+          routes_link: Festlegen, was jede Funktion nutzt
+          add: Endpunkt hinzufügen
+        presets:
+          title: Endpunkt hinzufügen
+          subtitle: Beginne mit einem Anbieter. Seine Modelle und ersten Routen werden für dich ausgefüllt.
+          models:
+            one: 1 Modell
+            other: "%{count} Modelle"
+          custom: Eigener
+          custom_description: Jeder OpenAI-kompatible, Anthropic- oder Jev-Server
+        new:
+          title: Endpunkt hinzufügen
+          custom: Eigener Endpunkt
+          subtitle: Prüfe die Angaben, füge den Schlüssel ein und speichere.
+          unknown_preset: Dieser Anbieter ist nicht verfügbar.
+        create:
+          title: Endpunkt hinzufügen
+          created: Endpunkt hinzugefügt.
+          created_with_routes: "Endpunkt hinzugefügt. %{features} nutzen jetzt seine Modelle."
+        update:
+          updated: Endpunkt gespeichert.
+        destroy:
+          deleted: "%{name} gelöscht, mit seinen Modellen und deren Routeneinträgen."
+        show:
+          subtitle: Seine Ausgaben in diesem Monat und die Funktionen, die ihn nutzen.
+          spend_this_month: Ausgaben über seinen Schlüssel
+          used_by: Genutzt von
+          unused: Noch keine Funktion
+          settings: Einstellungen
+          models_title: Modelle
+          models_subtitle: Was ein Modell kann, entscheidet, welche Funktionen es bedienen kann.
+          no_models: Noch keine Modelle.
+          no_capabilities: Keine Fähigkeiten angehakt
+          edit_model: Bearbeiten
+          delete_model: Löschen
+          delete_model_title: "%{name} löschen?"
+          delete_model_body:
+            one: Es steht in 1 Routeneintrag, der ebenfalls entfernt wird.
+            other: "Es steht in %{count} Routeneinträgen, die ebenfalls entfernt werden."
+          load_agent_models: Modelle laden
+          add_model: Modell hinzufügen
+          danger_zone: Löschen
+          delete_description: Löscht den Endpunkt, seine Modelle und jeden Routeneintrag, der sie nutzt.
+          delete: Endpunkt löschen
+          delete_title: "%{name} löschen?"
+          delete_body: "Das löscht %{models} Modelle und ihre Einträge in %{features} Funktionen. Das lässt sich nicht rückgängig machen."
+        form:
+          name: Name
+          name_help: Buchstaben, Ziffern, Punkte, Bindestriche oder Unterstriche. Nutzungsdaten nennen den Endpunkt, daher beginnen seine Monatsausgaben nach einer Umbenennung von vorn.
+          protocol: Anbieter
+          base_url: URL
+          base_url_placeholder: https://api.example.com/v1
+          base_url_help: Leer nutzt die eigene URL des Anbieters. Ein Server im eigenen Netz darf http nutzen.
+          api_key: Schlüssel
+          api_key_help: Wird nie wieder angezeigt. Lass das Feld unverändert, um den gespeicherten Schlüssel zu behalten.
+          remove_api_key: Gespeicherten Schlüssel entfernen
+          location: Standort
+          timeout_seconds: Zeitlimit (Sekunden)
+          json_mode: JSON-Modus
+          monthly_cost_cap: Monatliches Ausgabenlimit (US$)
+          monthly_cost_cap_placeholder: Kein Limit
+          monthly_cost_cap_help: Zählt die Aufrufe aller Haushalte über diesen Schlüssel im laufenden Kalendermonat (UTC). Am Limit stoppen nur kostenpflichtige Modelle; ein Modell mit Preis $0 läuft weiter, und ein Modell ohne Preis stoppt.
+          local_help_title: Ein Server auf diesem Rechner
+          local_help: "Für Ollama, LM Studio oder llama.cpp auf dem Docker-Host nutze http://host.docker.internal:PORT/v1 und wähle Lokal. Hinter dem Proxy füge host.docker.internal zu NO_PROXY hinzu."
+          advanced: Erweitert
+          responses_api: Responses-API
+          responses_api_help: Der Chat nutzt OpenAIs Responses-API statt Chat Completions.
+          vector_store: Vektorspeicher
+          vector_store_help: Der Server speichert Dokumente selbst (OpenAIs Vector Stores).
+          streaming: Streaming
+          streaming_help: Aus für einen Server, der nicht streamen kann; jede Antwort kommt dann am Stück.
+          exact_base_url: URL wie eingegeben nutzen
+          exact_base_url_help: Kein /v1 an die URL anhängen.
+          max_retries: Wiederholungen
+          parallel_requests: Parallele Anfragen
+          probe_check: Systemprüfung
+          extra_headers: Zusätzliche Header (JSON)
+          extra_headers_set:
+            one: 1 Header gesetzt; gib neue ein, um ihn zu ersetzen
+            other: "%{count} Header gesetzt; gib neue ein, um sie zu ersetzen"
+          extra_headers_help: Wird mit jeder Anfrage gesendet. Die Werte werden nie wieder angezeigt.
+          remove_extra_headers: Gespeicherte Header entfernen
+          agent: Externer Agent
+          agent_help: Ein Agent beantwortet den Chat für Haushalte, die den externen Assistenten wählen.
+          agent_id: Agent-ID
+          allowed_emails: Erlaubte E-Mail-Adressen
+          allowed_emails_help: Durch Kommas getrennt. Leer erlaubt allen, den Agenten zu nutzen.
+          save: Speichern
+          create: Endpunkt hinzufügen
+        agent_models:
+          error: "Die Modelle des Agenten konnten nicht geladen werden: %{error}"
+          empty: Der Agent listet keine Modelle.
+          add: Hinzufügen
+      models:
+        new:
+          title: Modell hinzufügen
+        create:
+          created: "%{name} hinzugefügt."
+        update:
+          updated: "%{name} gespeichert."
+        destroy:
+          deleted: "%{name} gelöscht, mit seinen Routeneinträgen."
+        form:
+          name: Name
+          name_help: Der Name des Modells, wie der Server es kennt.
+          capabilities: Was es kann
+          capabilities_help: Fakten über das Modell. Eine Funktion kann nur Modelle nutzen, die haben, was sie braucht.
+          context_window: Kontextfenster (Tokens)
+          unknown: Unbekannt
+          max_output_tokens: Antwortlimit (Tokens)
+          none: Keins
+          batch_size: Einträge pro Aufruf
+          embedding_dimensions: Einbettungsdimensionen
+          ocr_prompt: OCR-Prompt
+          prices: Preise (US$ pro Million Tokens)
+          prices_help: Leer nutzt den Preis aus RubyLLMs Verzeichnis für dieses Modell, wenn es einen nennt.
+          price_input: Eingabe
+          price_output: Ausgabe
+          price_cache_read: Cache lesen
+          price_cache_write: Cache schreiben
+          registry_price: Verzeichnispreis
+          no_price: "Kein Preis: Die Ausgaben dieses Modells werden nicht gezählt, und es stoppt, wenn ein Limit erreicht ist."
+          save: Speichern
+          create: Modell hinzufügen
+      routes:
+        needs_part:
+          generation: "schreibt mit %{needs}"
+          judgement: "bewertet mit %{needs}"
+          ocr: "überträgt mit %{needs}"
+        index:
+          title: KI-Routen
+          subtitle: Was jede Funktion nutzt. Das erste Modell ist die normale Wahl; die übrigen werden der Reihe nach versucht, wenn es ausfällt oder ausgelastet ist.
+          order_help: Jede KI-Seite listet die Funktionen in dieser Reihenfolge.
+          endpoints_link: Endpunkte und Modelle verwalten
+          options: Optionen
+          max_tool_rounds: Werkzeugrunden pro Chat-Antwort
+          max_tool_rounds_help: Wie viele Runden von Werkzeugaufrufen eine Antwort nutzen darf.
+          response_timeout: Zeitlimit einer Chat-Antwort (Sekunden)
+          response_timeout_help: Wie lange eine Antwort höchstens dauern darf.
+          local_chat_first: Lokaler Chat zuerst
+          local_chat_first_help: Auf einem lokalen Modellserver geht der Chat vor Hintergrundarbeit.
+          save_options: Optionen speichern
+        feature:
+          status:
+            no_model: Kein Modell
+            no_capable_model: Kein Modell kann das
+            no_capable_model_pdf: Kein Modell kann PDFs lesen
+          needs: "Braucht: %{needs}"
+          empty: Keine Modelle. Diese Funktion ist aus, bis eines hinzugefügt wird.
+          paused: Durch ein Ausgabenlimit pausiert
+          move_up: "%{model} nach oben"
+          move_down: "%{model} nach unten"
+          remove: "%{model} entfernen"
+          advanced: Erweitert
+          json_mode: JSON-Modus
+          endpoint_default: Der des Endpunkts
+          prompt: Prompt-Ordner
+          feature_default: Der eigene der Funktion
+          reasoning_effort: Denkaufwand
+          none: Keiner
+          context_window: Kontextfenster
+          save_entry: Speichern
+          add_label: Modell hinzufügen
+          add: Hinzufügen
+          no_candidates: Kein anderes Modell kann das.
+          copy_chat: Chat-Route kopieren
+          copy_chat_title: "Die Modelle von %{feature} durch die des Chats ersetzen?"
+          copy_chat_body: Die Modelle des Chats, die diese Funktion können, ersetzen diese Liste in der Reihenfolge des Chats. Die Eintragseinstellungen und Agenten des Chats werden nicht kopiert.
+        update:
+          saved: "%{feature} gespeichert."
+        copy_chat:
+          copied:
+            zero: "Der Chat hat kein Modell, das %{feature} kann, daher ist die Liste jetzt leer."
+            one: "%{feature} nutzt jetzt das Modell des Chats."
+            other: "%{feature} nutzt jetzt die %{count} Modelle des Chats."
+          skipped: "Übersprungen, weil sie es nicht können: %{models}."
+      options:
+        update:
+          saved: Optionen gespeichert.
+          invalid: "Werkzeugrunden müssen mindestens 1 sein und das Zeitlimit mindestens %{minimum} Sekunden."
+      documents:
+        show:
+          title: Dokumente
+          subtitle: Wohin der Text deiner Dokumente für die Suche geht. Ein anderes Modell bedeutet neues Indexieren.
+          embedding_model: Einbettungsmodell
+          none: Keins
+          one_model_help: Nur ein Modell. Vektoren zweier Modelle lassen sich nicht gemeinsam durchsuchen, daher gibt es keinen Ersatz; ohne Modell ist die Dokumentsuche aus.
+          store: Speicher
+          stores:
+            pgvector: pgvector (diese Datenbank)
+            qdrant: Qdrant
+            openai: Der Vektorspeicher des Endpunkts
+          vector_store_endpoint_help: Ein Modell auf einem Endpunkt mit Vektorspeicher bewahrt die Dokumente stattdessen auf diesem Server auf.
+          save: Speichern
+          store_status: Speicher
+          in_use: In Benutzung
+          pgvector: pgvector
+          pgvector_summary:
+            one: "%{dimensions} Dimensionen, 1 Abschnitt"
+            other: "%{dimensions} Dimensionen, %{count} Abschnitte"
+          pgvector_missing: Noch nicht eingerichtet
+          qdrant_url: Qdrant-URL
+          qdrant_key: Qdrant-Schlüssel
+          set: Gesetzt
+          not_set: Nicht gesetzt
+          qdrant_env_help: URL und Schlüssel von Qdrant werden auf dem Server mit QDRANT_URL und QDRANT_API_KEY gesetzt.
+        update:
+          saved: Dokumente gespeichert.
+      features:
+        show:
+          title: KI-Funktionen
+          assistant: Assistent
+          assistant_subtitle: Wer die Chats dieses Haushalts beantwortet.
+          type_label: Assistent
+          type_builtin: In der App
+          type_external: Externer Agent
+          type_mcp_only: Keiner in der App (nur MCP)
+          mcp_only_help: Der Assistent in der App ist aus. Über MCP verbundene Agenten funktionieren weiter.
+          external_help: Chats gehen an den Agenten, den die Chat-Route der Instanz listet.
+          external_unavailable: Es ist kein Agent eingerichtet, daher können Chats nicht beantwortet werden. Wähle einen anderen Assistenten.
+          external_setup_html: "Um einen externen Agenten anzubieten, füge einen Agent-Endpunkt hinzu und setze ihn in die %{link}."
+          routes_link: Chat-Route
+        update:
+          saved: Assistent gespeichert.
+          invalid: Dieser Assistent ist nicht verfügbar.
+      categorizations:
+        show:
+          title: Kategorisierung
+          subtitle: Wie die KI-Kategorisierung die Transaktionen dieses Haushalts behandelt.
+          preview: Vorschau
+          confidence_threshold: Sicherheitsschwelle
+          confidence_threshold_help: Antworten, die unsicherer sind, werden nicht übernommen. 0 übernimmt jede Antwort.
+          shadow_rate: Anteil für den Schattenvergleich
+          shadow_rate_help: Dieser Anteil der Kategorisierungsläufe geht zusätzlich an das Vergleichsmodell der Instanz, das dieselben Transaktionen sieht. 0 schaltet ihn aus.
+        update:
+          saved: Kategorisierung gespeichert.
+          invalid: Nutze eine Zahl von 0 bis 1.
+        shadow_results:
+          shadow_results_heading: Schattenvergleich
+          shadow_results_empty: Noch keine Vergleiche erfasst. Setze einen Anteil für den Schattenvergleich über 0 und starte die Kategorisierung, um welche zu sammeln.
+          shadow_results_summary: "%{agreement}%% Übereinstimmung bei %{count} geprüften Transaktionen."
+          shadow_disagreements_heading: Letzte Abweichungen
+          shadow_disagreement_row: "%{applied_provider} wählte %{applied_category}; %{shadow_provider} wählte %{shadow_category}."
+          shadow_disagreement_confidence: "(Sicherheit %{confidence})"
+          shadow_no_disagreements: Die beiden Modelle stimmten bei jeder geprüften Transaktion überein.
+          shadow_no_category: keine Kategorie

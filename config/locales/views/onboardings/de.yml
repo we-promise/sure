@@ -89,7 +89,7 @@ de:
           builtin:
             title: "Dein Assistent wird eingeschaltet."
             body: "Damit wird der Assistent in der App für dein Konto eingeschaltet. Welchen KI-Anbieter er nutzt und ob er verfügbar ist, hängt weiterhin von den KI-Einstellungen dieser Instanz ab."
-            not_configured: "Auf dieser Instanz ist noch kein KI-Anbieter eingerichtet. Ein Admin kann ihn unter Einstellungen → Self-Hosting hinzufügen."
+            not_configured: "Auf dieser Instanz ist noch kein KI-Anbieter eingerichtet. Ein Admin kann ihn unter Einstellungen → KI-Endpunkte hinzufügen."
             unavailable: "Mit den aktuellen KI-Einstellungen deines Haushalts läuft der Assistent in der App nicht. Er antwortet erst, wenn ein Admin sie ändert."
           external:
             title: "Verbinde deinen Agenten, wenn du so weit bist."
