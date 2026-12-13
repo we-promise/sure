@@ -235,6 +235,104 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal "XNAS", resolved.exchange_operating_mic
   end
 
+  test "a listing split off a row with a manual trade takes this connection's history" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    manual_trade = @account.entries.create!(
+      date: Date.new(2026, 3, 3), amount: 300, currency: "USD", name: "Buy 1 ADSK",
+      entryable: Trade.new(security: old_row, qty: 1, price: 300, currency: "USD")
+    )
+    lot = @account.holding_lots.create!(security: old_row, source_entry_id: ibkr_trade.id, qty: 1, currency: "USD", manual_total_cost: 290)
+    earlier = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+    listed = Security.find_by!(ticker: "ADSK", exchange_operating_mic: "XNAS")
+
+    assert_nil old_row.reload.exchange_operating_mic
+    assert_equal listed, ibkr_trade.reload.trade.security
+    assert_equal old_row, manual_trade.reload.trade.security
+    assert_equal listed, lot.reload.security
+    assert_equal listed, earlier.reload.security
+    assert_equal [ listed.id ], @account.holdings.where.not(account_provider_id: nil).distinct.pluck(:security_id)
+  end
+
+  test "a holding the listed row already has for the date is kept over the moved one" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    @account.entries.create!(
+      date: Date.new(2026, 3, 3), amount: 300, currency: "USD", name: "Buy 1 ADSK",
+      entryable: Trade.new(security: old_row, qty: 1, price: 300, currency: "USD")
+    )
+    stale = ibkr_holding_on(old_row, Date.new(2026, 5, 8))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    kept = ibkr_holding_on(listed, Date.new(2026, 5, 8))
+
+    @resolver.resolve_security(row("ADSK", "NASDAQ").merge("currency" => "USD"))
+
+    assert_not Holding.exists?(stale.id)
+    assert_equal listed, kept.reload.security
+  end
+
+  test "each listing takes the history in its own currency" do
+    old_row = Security.create!(ticker: "ASML", name: "ASML")
+    eur_trade = ibkr_trade_on(old_row, "ibkr_trade_eur", currency: "EUR")
+    usd_trade = ibkr_trade_on(old_row, "ibkr_trade_usd", currency: "USD")
+
+    process_holdings(
+      position("ASML", "117902840", "AEB", currency: "EUR"),
+      position("ASML", "4652", "NASDAQ", currency: "USD")
+    )
+
+    assert_equal "XAMS", eur_trade.reload.trade.security.exchange_operating_mic
+    assert_equal "XNAS", usd_trade.reload.trade.security.exchange_operating_mic
+    assert_nil old_row.reload.exchange_operating_mic
+  end
+
+  test "history stays when two listings in the report share its currency" do
+    old_row = Security.create!(ticker: "SAP", name: "SAP")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "EUR")
+    earlier = ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR")
+
+    process_holdings(
+      position("SAP", "14204", "IBIS", currency: "EUR"),
+      position("SAP", "14205", "FWB", currency: "EUR")
+    )
+
+    assert_equal old_row, trade.reload.trade.security
+    assert_equal old_row, earlier.reload.security
+  end
+
+  test "another account's trades and calculated holdings stay on the old row" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    own = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    calculated = @account.holdings.create!(security: old_row, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD")
+    other_account = families(:dylan_family).accounts.create!(
+      name: "Other brokerage", balance: 0, currency: "USD", accountable: Investment.new(subtype: "brokerage")
+    )
+    other = other_account.entries.create!(
+      date: Date.new(2026, 3, 2), amount: 300, currency: "USD", name: "Buy 1 ADSK", source: "ibkr", external_id: "ibkr_trade_1",
+      entryable: Trade.new(security: old_row, qty: 1, price: 300, currency: "USD")
+    )
+
+    listed = @resolver.resolve_security(row("ADSK", "NASDAQ").merge("currency" => "USD"))
+
+    assert_equal listed, own.reload.trade.security
+    assert_equal old_row, other.reload.trade.security
+    assert_equal listed, calculated.reload.security
+  end
+
+  test "calculated holdings stay while the account still trades the old row" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    @account.entries.create!(
+      date: Date.new(2026, 3, 3), amount: 300, currency: "USD", name: "Buy 1 ADSK",
+      entryable: Trade.new(security: old_row, qty: 1, price: 300, currency: "USD")
+    )
+    calculated = @account.holdings.create!(security: old_row, date: Date.new(2026, 5, 6), qty: 2, price: 1, amount: 2, currency: "USD")
+
+    @resolver.resolve_security(row("ADSK", "NASDAQ").merge("currency" => "USD"))
+
+    assert_equal old_row, calculated.reload.security
+  end
+
   test "a row deleted before it is locked is not adopted" do
     orphan = Security.create!(ticker: "ADSK", name: "ADSK")
     @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
@@ -350,6 +448,21 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
         "report_date" => "2026-05-08",
         "side" => "Long"
       }.compact
+    end
+
+    def ibkr_trade_on(security, external_id, currency:)
+      @account.entries.create!(
+        date: Date.new(2026, 3, 2), amount: 300, currency: currency, name: "Buy 1 #{security.ticker}",
+        source: "ibkr", external_id: external_id,
+        entryable: Trade.new(security: security, qty: 1, price: 300, currency: currency)
+      )
+    end
+
+    def ibkr_holding_on(security, date, currency: "USD")
+      @account.holdings.create!(
+        security: security, account_provider_id: @ibkr_account.account_provider.id,
+        date: date, qty: 1, price: 1, amount: 1, currency: currency
+      )
     end
 
     def process_holdings(*positions)

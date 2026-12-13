@@ -120,9 +120,15 @@ module IbkrAccount::DataHelpers
 
       mic = listing_exchange_mic(data)
       category = asset_category(data)
-      existing_security_for(ticker, mic, category) || create_security_from_row(ticker, mic)
-    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-      existing_security_for(ticker, mic, category)
+      security = begin
+        existing_security_for(ticker, mic, category) || create_security_from_row(ticker, mic)
+      rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
+        existing_security_for(ticker, mic, category)
+      end
+      if security && mic.present?
+        move_listing_history_onto(security, ticker, extract_currency(data, fallback: @ibkr_account&.currency), category)
+      end
+      security
     end
 
     def listing_exchange_mic(row)
@@ -254,6 +260,77 @@ module IbkrAccount::DataHelpers
       (raw_position_rows + raw_trade_rows)
         .select { |row| row[:symbol].to_s.strip.upcase == ticker }
         .select { |row| category.blank? || asset_category(row) == category }
+        .filter_map { |row| listing_exchange_mic(row) }
+        .uniq
+    end
+
+    # A listed row other than the one this import used before it read the
+    # listing (adoption declined it, or another import created it) starts
+    # without the account's history, so the reverse calculation would start
+    # from zero and count the earlier buys against the position. This
+    # connection's own trades and holdings of the listing move to it, told
+    # apart from other listings on the old row by the listing's currency, with
+    # the lots derived from those trades. Manual and CSV trades, and other
+    # providers' and other accounts' data, stay. Nothing moves when the report
+    # has another listing of the ticker in the same currency, since the
+    # history cannot tell the two apart. The account's calculated holdings
+    # follow only when nothing of the account's is left on the old row.
+    def move_listing_history_onto(security, ticker, currency, category)
+      account = ibkr_linked_account
+      provider_id = account && @ibkr_account.account_provider&.id
+      return unless provider_id && currency.present?
+
+      @listing_history_checked ||= Set.new
+      return unless @listing_history_checked.add?([ security.id, currency ])
+
+      previous = Security.where("UPPER(ticker) = ?", ticker)
+        .where(exchange_operating_mic: [ nil, "" ])
+        .where.not(id: security.id)
+        .first
+      return unless previous
+      return if listings_in_currency(ticker, category, currency).size > 1
+
+      ibkr_trade_ids = account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id)
+      trade_ids = Trade.where(security_id: previous.id, id: ibkr_trade_ids)
+        .where("UPPER(trades.currency) = ?", currency)
+        .pluck(:id)
+      holdings = account.holdings
+        .where(security_id: previous.id, account_provider_id: provider_id, security_locked: false)
+        .where("UPPER(holdings.currency) = ?", currency)
+      return if trade_ids.empty? && !holdings.exists?
+
+      Security.transaction(requires_new: true) do
+        now = Time.current
+        Trade.where(id: trade_ids).update_all(security_id: security.id, updated_at: now)
+        account.holding_lots
+          .where(security_id: previous.id, source_entry_id: account.entries.where(entryable_type: "Trade", entryable_id: trade_ids).select(:id))
+          .update_all(security_id: security.id, updated_at: now)
+        move_holdings_onto(holdings, security)
+
+        account_trades_left = Trade.where(security_id: previous.id, id: account.entries.where(entryable_type: "Trade").select(:entryable_id))
+        unless account_trades_left.exists? || account.holdings.where(security_id: previous.id).where.not(account_provider_id: nil).exists?
+          move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil), security)
+        end
+      end
+    end
+
+    # A holding the new row already has for the date and currency is the
+    # fresher import and is kept. Holdings keep the time they were written,
+    # which decides which provider snapshot is the latest.
+    def move_holdings_onto(holdings, security)
+      holdings.where(<<~SQL.squish, security.id).delete_all
+        EXISTS (SELECT 1 FROM holdings kept WHERE kept.security_id = ? AND kept.account_id = holdings.account_id
+          AND kept.date = holdings.date AND kept.currency = holdings.currency)
+      SQL
+      holdings.update_all(security_id: security.id)
+    end
+
+    # The exchanges the account's report lists the ticker on in this currency.
+    def listings_in_currency(ticker, category, currency)
+      (raw_position_rows + raw_trade_rows)
+        .select { |row| row[:symbol].to_s.strip.upcase == ticker }
+        .select { |row| category.blank? || asset_category(row) == category }
+        .select { |row| extract_currency(row, fallback: @ibkr_account.currency) == currency }
         .filter_map { |row| listing_exchange_mic(row) }
         .uniq
     end
