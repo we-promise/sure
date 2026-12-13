@@ -128,7 +128,8 @@ class UI::Account::Chart < ApplicationComponent
     limit = account.credit_card&.credit_limit if account.accountable_type == "CreditCard"
     @card_limit_reference = if limit&.positive?
       threshold = limit * CARD_LIMIT_ALERT_SHARE
-      last_balance = series.values.last&.value&.amount
+      # The plotted point is the display amount, so 4799.999 draws at 4800.00.
+      last_balance = series.values.last&.value&.for_display&.amount
       {
         value: limit.to_f,
         threshold: threshold.to_f,
