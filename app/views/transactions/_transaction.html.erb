@@ -1,6 +1,7 @@
 <%# locals: (entry:, balance_trend: nil, view_ctx: "global", is_filtered: false, in_split_group: false) %>
 
 <% transaction = entry.entryable %>
+<% show_activity_type = entry.account.supports_trades? && !transaction.transfer? %>
 
 <%# Cached per row; see TransactionsHelper#transaction_row_cache_key for what
     busts it; list any new partial or component in TRANSACTION_ROW_SOURCES.
@@ -16,11 +17,11 @@
    end %>
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(transaction) do %>
-    <div class="group group/transaction flex lg:grid lg:grid-cols-12 items-center text-primary text-sm font-medium p-3 lg:p-4 [html[data-layout-animating]_&:not(:has([aria-expanded=true])):not(:has([role=tooltip]:not(.hidden)))]:[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(18)] <%= "pl-8 lg:pl-12" if in_split_group %>"
+    <div class="group group/transaction flex lg:grid lg:grid-cols-12 items-center text-primary text-sm font-medium p-3 lg:p-4 [html[data-layout-animating]_&:not(:has([aria-expanded=true])):not(:has([role=tooltip]:not(.hidden)))]:[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(18)] <%= "pl-8 lg:pl-12 lg:[.investment-activity_&]:pl-4" if in_split_group %>"
          data-controller="clickable-row"
          data-action="click->clickable-row#open">
 
-      <div class="pr-4 lg:pr-10 flex items-center gap-3 lg:gap-4 col-span-5 min-w-0 max-md:flex-1">
+      <div class="pr-4 lg:pr-10 flex items-center gap-3 lg:gap-4 col-span-5 lg:[.investment-activity_&]:col-span-4 min-w-0 max-md:flex-1 <%= "lg:[.investment-activity_&]:pl-8" if in_split_group %>">
         <%= check_box_tag dom_id(entry, "selection"),
             disabled: transaction.transfer.present? && !bulk_reconcilable_transfer?(entry),
             class: "checkbox checkbox--light hidden lg:block",
@@ -111,16 +112,17 @@
         </div>
       </div>
 
-      <div class="hidden md:flex md:shrink-0 min-w-0 items-center gap-1 col-span-3 pr-2">
-        <% if entry.account.supports_trades? && !transaction.transfer? %>
-          <%# For investment/crypto accounts, show activity label instead of category %>
+      <% if show_activity_type %>
+        <div class="hidden md:flex md:shrink-0 min-w-0 items-center col-span-3 pr-2 lg:[.investment-activity_&]:col-span-2">
           <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: transaction, view_ctx: view_ctx, is_filtered: is_filtered %>
-        <% else %>
-          <%= render "transactions/transaction_category", transaction: transaction, variant: "desktop", in_split_group: in_split_group %>
-        <% end %>
+        </div>
+      <% end %>
+
+      <div class="hidden <%= show_activity_type ? "lg:[.investment-activity_&]:flex" : "md:flex" %> md:shrink-0 min-w-0 items-center gap-1 col-span-3 pr-2 lg:[.investment-activity_&]:col-start-7">
+        <%= render "transactions/transaction_category", transaction: transaction, variant: "desktop", in_split_group: in_split_group %>
       </div>
 
-      <div class="col-span-4 ml-auto lg:ml-0 md:flex-none flex lg:flex-wrap items-center justify-end gap-2 lg:gap-4 min-w-0">
+      <div class="col-span-4 lg:[.investment-activity_&]:col-start-10 lg:[.investment-activity_&]:col-end-13 ml-auto lg:ml-0 md:flex-none flex lg:flex-wrap items-center justify-end gap-2 lg:gap-4 min-w-0">
         <div class="<%= class_names("hidden md:flex md:w-40 lg:w-auto lg:flex-1 min-w-7 items-center", "lg:hidden": transaction.transfer? && transaction.tags.empty?) %>" data-tag-fit-bounds="1">
           <%= render "tags/menu", entry: entry, transaction: transaction, variant: :desktop %>
         </div>

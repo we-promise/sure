@@ -497,11 +497,12 @@ class AccountsController < ApplicationController
     def activity_search_params
       q = params.fetch(:q, {}).permit(
         :search, :start_date, :end_date, :amount, :amount_operator, :balance_updates,
-        categories: [], tags: [], merchants: [], types: [], status: [], reconcile_status: [], ai_status: []
+        categories: [], tags: [], merchants: [], types: [], activity_types: [], status: [], reconcile_status: [], ai_status: []
       )
       # Manual reconciliation only applies to accounts without a live sync.
       # Ignore a stale or crafted filter on a synced account page.
       q.delete(:reconcile_status) unless @account&.manual?
+      q.delete(:activity_types) unless @account&.supports_trades?
       q.delete(:amount_operator) unless q[:amount].present?
       q
     end

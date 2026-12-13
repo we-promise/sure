@@ -1,0 +1,17 @@
+<%# locals: (form:) %>
+
+<div class="p-2 space-y-3">
+  <% Transaction::ACTIVITY_LABELS.each do |label| %>
+    <div class="flex items-center gap-3">
+      <%= form.check_box :activity_types,
+                         {
+                           multiple: true,
+                           checked: Array(@q[:activity_types]).include?(label),
+                           class: "checkbox checkbox--light"
+                         },
+                         label,
+                         nil %>
+      <%= form.label :activity_types, investment_activity_label_name(label), value: label, class: "text-sm text-primary" %>
+    </div>
+  <% end %>
+</div>
