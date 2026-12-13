@@ -4,7 +4,7 @@
 keys, models and routes"), §5.3, §5.4, §5.5, §6 and §19 item 7c, and
 [`pr-7b-instance-ai-pages.md`](pr-7b-instance-ai-pages.md). Register rows: "A family's own key"
 and "Per-family cost caps" in [`rubyllm-spike-report.md`](rubyllm-spike-report.md).
-**Status** (2026-12-13): built, draft PR on stack #6292 (see the PR list there). Reworked the same day for per-family routes and
+**Status** (2026-12-13): built, draft PR #6443 on stack #6292. Reworked the same day for per-family routes and
 operator spending limits. Branch `feat/ai-family-keys`, worktree `~/src/sure-ai-7c`, test database
 `sure_test_ai_7c`. It is stacked on 7b (`feat/ai-instance-pages`), at the top of stack #6292.
 Issues #3037, #4776 and #5837 ask for it. Code references are to RubyLLM 2.2.3.
