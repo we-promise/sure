@@ -1353,7 +1353,8 @@ class Family::DataImporter
       return unless data.key?("fee")
 
       raw = data["fee"]
-      fee = raw.blank? ? 0.to_d : BigDecimal(raw.to_s, exception: false)
+      # Rounded to the column's 4 places first, as the save would round it.
+      fee = raw.blank? ? 0.to_d : BigDecimal(raw.to_s, exception: false)&.round(4)
       return invalid_record!("Trade", "fee", raw) unless fee&.finite? && !fee.negative? && fee < TRADE_FEE_LIMIT
 
       trade.fee = fee
