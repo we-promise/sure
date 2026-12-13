@@ -126,7 +126,7 @@ module IbkrAccount::DataHelpers
         existing_security_for(ticker, mic, category)
       end
       if security && mic.present?
-        move_listing_history_onto(security, ticker, extract_currency(data, fallback: @ibkr_account&.currency), category)
+        move_listing_history_onto(security, data, ticker, mic, category)
       end
       security
     end
@@ -252,33 +252,55 @@ module IbkrAccount::DataHelpers
       (holding_currencies + trade_currencies).compact.map(&:upcase).uniq.size > 1
     end
 
-    # Rows of the same asset category only, so an unrelated instrument that
-    # shares the symbol does not count as a second listing.
-    def reported_listing_mics(ticker, category = nil)
+    # The exchanges the account's report lists the ticker on, in `currency`
+    # when given (a row without one could be in it). Rows of the same asset
+    # category only, so an unrelated instrument that shares the symbol does
+    # not count as a second listing. A listing that is not mapped is :unknown,
+    # and so is a missing one in a section that reports listings, since either
+    # could be another exchange. A section whose query leaves the field out
+    # says nothing.
+    def reported_listing_mics(ticker, category = nil, currency: nil)
       return [] unless @ibkr_account
 
-      (raw_position_rows + raw_trade_rows)
-        .select { |row| row[:symbol].to_s.strip.upcase == ticker }
-        .select { |row| category.blank? || asset_category(row) == category }
-        .filter_map { |row| listing_exchange_mic(row) }
-        .uniq
+      [ raw_position_rows, raw_trade_rows ].flat_map do |rows|
+        reports_listings = rows.any? { |row| row[:listing_exchange].present? }
+        rows
+          .select { |row| row[:symbol].to_s.strip.upcase == ticker }
+          .select { |row| category.blank? || asset_category(row) == category }
+          .select { |row| currency.nil? || [ nil, currency ].include?(extract_currency(row)) }
+          .filter_map do |row|
+            if row[:listing_exchange].present?
+              listing_exchange_mic(row) || :unknown
+            elsif reports_listings
+              :unknown
+            end
+          end
+      end.uniq
     end
 
     # A listed row other than the one this import used before it read the
     # listing (adoption declined it, or another import created it) starts
     # without the account's history, so the reverse calculation would start
     # from zero and count the earlier buys against the position. This
-    # connection's own trades and holdings of the listing move to it, told
-    # apart from other listings on the old row by the listing's currency, with
-    # the lots derived from those trades. Manual and CSV trades, and other
-    # providers' and other accounts' data, stay. Nothing moves when the report
-    # has another listing of the ticker in the same currency, since the
-    # history cannot tell the two apart. The account's calculated holdings
-    # follow only when nothing of the account's is left on the old row.
-    def move_listing_history_onto(security, ticker, currency, category)
+    # connection's own trades and holdings of the listing move to it, in the
+    # listing's currency, with the lots derived from those trades and the
+    # provider identity of the holdings. Manual and CSV trades, holdings the
+    # user remapped, and other providers' and other accounts' data stay.
+    #
+    # Trades carry no contract, so the history is the listing's only when
+    # both the report and the stored holdings say so: the report lists the
+    # ticker in that currency on this exchange alone, every row of it with a
+    # known listing, and IBKR's holdings of the ticker on the old row in that
+    # currency were all of this contract. The holdings persist across reports,
+    # so history that two contracts shared stays put after one of them leaves
+    # the report. The account's calculated holdings follow only when nothing
+    # of the account's is left on the old row.
+    def move_listing_history_onto(security, data, ticker, mic, category)
       account = ibkr_linked_account
       provider_id = account && @ibkr_account.account_provider&.id
-      return unless provider_id && currency.present?
+      currency = extract_currency(data)
+      conid = data[:conid].to_s.strip
+      return unless provider_id && currency.present? && conid.present?
 
       @listing_history_checked ||= Set.new
       return unless @listing_history_checked.add?([ security.id, currency ])
@@ -288,7 +310,13 @@ module IbkrAccount::DataHelpers
         .where.not(id: security.id)
         .first
       return unless previous
-      return if listings_in_currency(ticker, category, currency).size > 1
+      return unless (reported_listing_mics(ticker, category, currency: currency) - [ mic ]).empty?
+
+      holdings = account.holdings
+        .where(security_id: previous.id, account_provider_id: provider_id, security_locked: false)
+        .where("UPPER(holdings.currency) = ?", currency)
+      return unless held_contracts(account.holdings.where(security_id: previous.id, account_provider_id: provider_id)
+        .where("UPPER(holdings.currency) = ?", currency)) == [ conid ]
 
       ibkr_trade_ids = account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id)
       trade_ids = Trade.where(security_id: previous.id, id: ibkr_trade_ids)
@@ -309,9 +337,20 @@ module IbkrAccount::DataHelpers
 
         account_trades_left = Trade.where(security_id: previous.id, id: account.entries.where(entryable_type: "Trade").select(:entryable_id))
         unless account_trades_left.exists? || account.holdings.where(security_id: previous.id).where.not(account_provider_id: nil).exists?
-          move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil), security)
+          move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil, security_locked: false), security)
         end
       end
+    end
+
+    # The contracts (IBKR conids) the holdings were imported for, read from
+    # their external ids. A holding without a readable one counts as unknown.
+    def held_contracts(holdings)
+      prefix = "ibkr_#{@ibkr_account.ibkr_account_id}_"
+      holdings.pluck(:external_id, :date, :currency).map do |external_id, date, currency|
+        suffix = "_#{date.iso8601}_#{currency}"
+        id = external_id.to_s
+        id.start_with?(prefix) && id.end_with?(suffix) ? id.delete_prefix(prefix).delete_suffix(suffix) : :unknown
+      end.uniq
     end
 
     # A holding the new row already has for the date and currency is the
@@ -322,17 +361,11 @@ module IbkrAccount::DataHelpers
         EXISTS (SELECT 1 FROM holdings kept WHERE kept.security_id = ? AND kept.account_id = holdings.account_id
           AND kept.date = holdings.date AND kept.currency = holdings.currency)
       SQL
-      holdings.update_all(security_id: security.id)
-    end
-
-    # The exchanges the account's report lists the ticker on in this currency.
-    def listings_in_currency(ticker, category, currency)
-      (raw_position_rows + raw_trade_rows)
-        .select { |row| row[:symbol].to_s.strip.upcase == ticker }
-        .select { |row| category.blank? || asset_category(row) == category }
-        .select { |row| extract_currency(row, fallback: @ibkr_account.currency) == currency }
-        .filter_map { |row| listing_exchange_mic(row) }
-        .uniq
+      previous_ids = holdings.distinct.pluck(:security_id)
+      holdings.update_all([ <<~SQL.squish, security.id, previous_ids, security.id ])
+        security_id = ?,
+        provider_security_id = CASE WHEN provider_security_id IN (?) THEN ? ELSE provider_security_id END
+      SQL
     end
 
     def ibkr_linked_account

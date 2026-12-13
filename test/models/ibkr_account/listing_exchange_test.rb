@@ -263,9 +263,9 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     )
     stale = ibkr_holding_on(old_row, Date.new(2026, 5, 8))
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
-    kept = ibkr_holding_on(listed, Date.new(2026, 5, 8))
+    kept = ibkr_holding_on(listed, Date.new(2026, 5, 8), conid: nil)
 
-    @resolver.resolve_security(row("ADSK", "NASDAQ").merge("currency" => "USD"))
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
 
     assert_not Holding.exists?(stale.id)
     assert_equal listed, kept.reload.security
@@ -275,6 +275,8 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     old_row = Security.create!(ticker: "ASML", name: "ASML")
     eur_trade = ibkr_trade_on(old_row, "ibkr_trade_eur", currency: "EUR")
     usd_trade = ibkr_trade_on(old_row, "ibkr_trade_usd", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "117902840")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "USD", conid: "4652")
 
     process_holdings(
       position("ASML", "117902840", "AEB", currency: "EUR"),
@@ -303,6 +305,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
   test "another account's trades and calculated holdings stay on the old row" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
     own = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
     calculated = @account.holdings.create!(security: old_row, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD")
     other_account = families(:dylan_family).accounts.create!(
       name: "Other brokerage", balance: 0, currency: "USD", accountable: Investment.new(subtype: "brokerage")
@@ -312,7 +315,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
       entryable: Trade.new(security: old_row, qty: 1, price: 300, currency: "USD")
     )
 
-    listed = @resolver.resolve_security(row("ADSK", "NASDAQ").merge("currency" => "USD"))
+    listed = @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
 
     assert_equal listed, own.reload.trade.security
     assert_equal old_row, other.reload.trade.security
@@ -326,11 +329,101 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
       date: Date.new(2026, 3, 3), amount: 300, currency: "USD", name: "Buy 1 ADSK",
       entryable: Trade.new(security: old_row, qty: 1, price: 300, currency: "USD")
     )
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
     calculated = @account.holdings.create!(security: old_row, date: Date.new(2026, 5, 6), qty: 2, price: 1, amount: 2, currency: "USD")
 
-    @resolver.resolve_security(row("ADSK", "NASDAQ").merge("currency" => "USD"))
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
 
     assert_equal old_row, calculated.reload.security
+  end
+
+  test "history two contracts shared stays after one leaves the report" do
+    old_row = Security.create!(ticker: "SAP", name: "SAP")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "EUR")
+    manual_trade_on(old_row, currency: "EUR")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6), currency: "EUR", conid: "14204")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "14205")
+
+    process_holdings(position("SAP", "14204", "IBIS", currency: "EUR"))
+
+    assert_equal old_row, trade.reload.trade.security
+  end
+
+  test "a report row with an unmapped listing keeps the history where it is" do
+    old_row = Security.create!(ticker: "SAP", name: "SAP")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "EUR")
+    earlier = ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "14204")
+    @ibkr_account.update!(raw_activities_payload: {
+      "trades" => [ { "asset_category" => "STK", "symbol" => "SAP", "conid" => "99", "listing_exchange" => "GETTEX", "currency" => "EUR" } ]
+    })
+
+    process_holdings(position("SAP", "14204", "IBIS", currency: "EUR"))
+
+    assert_nil old_row.reload.exchange_operating_mic
+    assert_equal old_row, trade.reload.trade.security
+    assert_equal old_row, earlier.reload.security
+  end
+
+  test "a trade section that leaves the listing out does not block adoption" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    @ibkr_account.update!(raw_activities_payload: {
+      "trades" => [ { "asset_category" => "STK", "symbol" => "ADSK", "conid" => "265681", "currency" => "USD" } ]
+    })
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal "XNAS", security.reload.exchange_operating_mic
+  end
+
+  test "a row without a currency moves no history" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681").except("currency"))
+
+    assert_equal old_row, trade.reload.trade.security
+  end
+
+  test "a dividend resolves with its contract's currency, not the account's" do
+    old_row = Security.create!(ticker: "ASML", name: "ASML")
+    usd_trade = ibkr_trade_on(old_row, "ibkr_trade_usd", currency: "USD")
+    eur_trade = ibkr_trade_on(old_row, "ibkr_trade_eur", currency: "EUR")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "117902840")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "USD", conid: "117902840")
+    Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    @ibkr_account.update!(raw_holdings_payload: [ position("ASML", "117902840", "AEB", currency: "EUR") ])
+
+    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).send(:resolve_security_for_cash_transaction, { conid: "117902840" }.with_indifferent_access)
+
+    assert_equal old_row, usd_trade.reload.trade.security
+    assert_equal "XAMS", eur_trade.reload.trade.security.exchange_operating_mic
+  end
+
+  test "a remapped calculated holding stays on the old row" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    locked = @account.holdings.create!(security: old_row, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD", security_locked: true)
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+
+    assert_equal listed, @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+    assert_equal old_row, locked.reload.security
+  end
+
+  test "a moved holding's provider identity follows it" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    moved = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    moved.update_columns(provider_security_id: old_row.id)
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal listed.id, moved.reload.provider_security_id
+    assert_not moved.security_remapped?
   end
 
   test "a row deleted before it is locked is not adopted" do
@@ -458,11 +551,23 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
       )
     end
 
-    def ibkr_holding_on(security, date, currency: "USD")
+    def ibkr_holding_on(security, date, currency: "USD", conid: "265681")
       @account.holdings.create!(
         security: security, account_provider_id: @ibkr_account.account_provider.id,
-        date: date, qty: 1, price: 1, amount: 1, currency: currency
+        date: date, qty: 1, price: 1, amount: 1, currency: currency,
+        external_id: conid && [ "ibkr", @ibkr_account.ibkr_account_id, conid, date, currency ].join("_")
       )
+    end
+
+    def manual_trade_on(security, currency: "USD")
+      @account.entries.create!(
+        date: Date.new(2026, 3, 3), amount: 300, currency: currency, name: "Buy 1 #{security.ticker}",
+        entryable: Trade.new(security: security, qty: 1, price: 300, currency: currency)
+      )
+    end
+
+    def listed_row(symbol, listing_exchange, conid, currency: "USD")
+      row(symbol, listing_exchange).merge("conid" => conid, "currency" => currency)
     end
 
     def process_holdings(*positions)
