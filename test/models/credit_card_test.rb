@@ -2637,6 +2637,27 @@ class CreditCardTest < ActiveSupport::TestCase
   # charged on it too: each day's recorded balance plus the 1,000 the records
   # do not hold. 1,200 x 31 days (11 Oct-10 Nov) x 12% / 365 = 12.23, of
   # which the 6 days to 16 Oct are 2.37.
+  # Without an APR there is no interest to wait for, but the forecast still
+  # reads the balance records, so a backdated entry's pending sync leaves it
+  # unknown until the rebuild: 1,000 + 100 + 500 once it has run.
+  test "the forecast without an APR is unknown while a backdated entry waits for its sync" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: nil)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    as_of = Date.new(2026, 10, 16)
+    assert_equal Money.new(1100, "USD"), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).forecast
+
+    entry = card.account.entries.create!(
+      name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+    assert_nil card.statement_summary(as_of: as_of, viewer: users(:family_admin)).forecast
+
+    card.account.syncs.incomplete.sole.perform
+    assert_equal Money.new(1600, "USD"), card.reload.statement_summary(as_of: as_of, viewer: users(:family_admin)).forecast
+  end
+
   test "the forecast charges interest on a printed bill the records do not fully hold" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: 12)

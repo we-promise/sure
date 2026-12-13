@@ -326,8 +326,7 @@ class CreditCard < ApplicationRecord
 
     scoped = account.entries.excluding_pending.excluding_split_parents
     return nil unless all_in_currency?(scoped.where(date: ..last_day), currency)
-    return nil if balance_records_behind?(scoped, last_day)
-    return nil if balance_records_awaiting_sync?(last_day)
+    return nil if balance_records_stale?(scoped, last_day)
 
     grace = cycle_grace(scoped, last_close, last_day)
     return nil if grace.nil?
@@ -386,7 +385,7 @@ class CreditCard < ApplicationRecord
       daily_rate: daily_rate(on: as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
-      forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of)),
+      forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of), as_of: as_of),
       earlier_bill_remaining: earlier_bill&.dig(:remaining)
     )
   ensure
@@ -558,10 +557,18 @@ class CreditCard < ApplicationRecord
     # the `interest` the open cycle adds by its close (none without an APR),
     # less any statement `gap` the balance updates since the close already
     # count. nil when any part is unknown.
-    def next_statement_forecast(remaining, accrued, interest, gap = nil)
+    # Without an APR there is no interest to wait for, so the balance records
+    # the accrued figure reads are checked here: cycle_interest checks them
+    # when there is one.
+    def next_statement_forecast(remaining, accrued, interest, gap = nil, as_of:)
       return nil if remaining.nil? || accrued.nil?
 
-      interest = Money.new(0, account.currency) if apr.blank?
+      if apr.blank?
+        scoped = account.entries.excluding_pending.excluding_split_parents
+        return nil if balance_records_stale?(scoped, as_of)
+
+        interest = Money.new(0, account.currency)
+      end
       return nil if interest.nil?
 
       forecast = remaining + accrued + interest
@@ -725,6 +732,11 @@ class CreditCard < ApplicationRecord
 
     # An entry up to `last_day` is dated after the newest balance record, so
     # the records do not yet include it.
+    # The balance records up to `last_day` may not hold every entry yet.
+    def balance_records_stale?(scoped, last_day)
+      balance_records_behind?(scoped, last_day) || balance_records_awaiting_sync?(last_day)
+    end
+
     def balance_records_behind?(scoped, last_day)
       latest = account.balances.where(currency: account.currency).maximum(:date)
       scoped.where(date: ..last_day).where("entries.date > ?", latest).exists?
