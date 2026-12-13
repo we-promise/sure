@@ -1,7 +1,8 @@
 # On-chain (self-custody) wallets
 
 Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
-Solana, Polkadot and the Cosmos Hub — from their **public addresses only**. Nothing is signed, no key or seed
+Solana, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
+Neutron, dYdX and Celestia) — from their **public addresses only**. Nothing is signed, no key or seed
 phrase is ever entered, and no API key is required for any chain.
 
 This document covers where the data comes from, what needs configuring, the
@@ -82,6 +83,11 @@ listed, so the cause is visible without having to reproduce it.
 | Solana | Public JSON-RPC (`api.mainnet-beta.solana.com`) | No | `SOLANA_RPC_URL` |
 | Solana token names | Jupiter token search (`lite-api.jup.ag`) | No | `SOLANA_TOKEN_LIST_URL` |
 | Cosmos Hub | Public REST node (`cosmos-rest.publicnode.com`) | No | `COSMOS_REST_URL` |
+| Osmosis | Public REST node (`osmosis-rest.publicnode.com`) | No | `OSMOSIS_REST_URL` |
+| Injective | Public REST node (`injective-rest.publicnode.com`) | No | `INJECTIVE_REST_URL` |
+| Neutron | Polkachu's public REST node (`neutron-api.polkachu.com`) | No | `NEUTRON_REST_URL` |
+| dYdX | Public REST node (`dydx-rest.publicnode.com`) | No | `DYDX_REST_URL` |
+| Celestia | Public REST node (`celestia-rest.publicnode.com`) | No | `CELESTIA_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
 
 Every override expects the base URL of a compatible instance, without a trailing
@@ -115,7 +121,7 @@ address, the cost is roughly:
 | EVM | 1 summary + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Avalanche C-Chain | 1 balance + up to 10 pages of token balances + up to 10 pages of transfers + up to 10 pages of token transfers |
 | Solana | ~4 + up to 25 transaction reads |
-| Cosmos Hub | 4, plus a page per extra 200 validators staked with |
+| Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
@@ -175,7 +181,8 @@ whole flow; you can still pick it by hand.
 2. If the address format belongs to several networks — every `0x` address is
    valid on all six EVM networks, and Bitcoin's Base58 shape overlaps Solana's —
    Sure probes each and asks you to choose, marking the ones where it found
-   activity.
+   activity. Cosmos SDK addresses need no probe: their prefix (`cosmos1`,
+   `osmo1`, `inj1`, `neutron1`, `dydx1`, `celestia1`) names the chain.
 3. Pick the assets to track. The native coin and assets the data source treats
    as notable are ticked; everything else is listed unticked. "Notable" means a
    priced holding worth more than a dollar on EVM networks, or a place on
@@ -291,11 +298,14 @@ such. Stake accounts are found with `getProgramAccounts`; on a `SOLANA_RPC_URL`
 node that does not serve it, the SOL at the address is still synced, staked SOL
 is left out, and the gap is written to the debug log.
 
-**Cosmos Hub has no transfer history.** Public nodes do not index
-transactions, so only the ATOM balance is read: spendable, staked, unbonding and
-unclaimed staking rewards (whole uatom only), but not IBC tokens. Past transfers
-are not imported, so claimed rewards and staking changes appear as balance
-changes rather than as entries.
+**Cosmos SDK chains have no transfer history.** Public nodes do not index
+transactions, so only the native coin's balance is read: spendable, staked,
+unbonding and unclaimed staking rewards (whole base units only), but not IBC or
+other tokens — including staking rewards some chains pay in them, such as dYdX's
+USDC. Past transfers are not imported, so claimed rewards and staking changes
+appear as balance changes rather than as entries. Injective and dYdX count their
+coin in 18 decimals rather than 6; Injective addresses are derived from an
+Ethereum key, so the same key's `0x` address is a separate wallet on the EVM side.
 
 **Polkadot has no transfer history.** No keyless source indexes transfers, so
 only the DOT balance on Asset Hub is read, staked DOT included. Other Asset Hub
