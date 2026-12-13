@@ -4478,6 +4478,24 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_in_delta 1.2, @family.entries.find_by!(name: "Deposit").transaction.numeric_exchange_rate
   end
 
+  # As for a lot cost, a session import is strict: it refuses the file rather
+  # than drop a value.
+  test "a session import raises on an unusable fee or exchange rate" do
+    { "fee" => "abc", "exchange_rate" => 0 }.each do |field, value|
+      session = @family.import_sessions.create!(expected_chunks: 1)
+      ndjson = build_ndjson([
+        { type: "Account", data: { id: "brokerage", name: "Strict #{field}", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+        { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "EUR",
+                                 ticker: "STR", qty: "2", price: "50", field => value } }
+      ])
+
+      error = assert_raises(Family::DataImporter::InvalidRecordError, field) do
+        Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      end
+      assert_match field, error.message
+    end
+  end
+
   test "an unusable fee or exchange rate is dropped and counted, and the record still imports" do
     cases = {
       "a non-numeric fee" => [ "Trade", { fee: "abc" } ],
