@@ -23,6 +23,15 @@ class NoNumberInputsTest < ActiveSupport::TestCase
       "frequency_interval" => "every N days, weeks or months",
       "end_after_count" => "an occurrence count"
     },
+    "app/views/retirement_plans/_form.html.erb" => {
+      "birth_year" => "a year",
+      "end_age" => "an age in years",
+      "success_target_percent" => "a whole percentage (step 1)"
+    },
+    "app/views/retirement_plans/streams/_form.html.erb" => {
+      "start_year" => "a year",
+      "end_year" => "a year"
+    },
     "app/views/settings/classifiers/_number_input.html.erb" => {
       'bayes_settings[#{key}]' => "an Integer-default classifier setting (a count, or a grace period in days)"
     },
