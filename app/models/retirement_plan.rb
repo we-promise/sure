@@ -97,7 +97,7 @@ class RetirementPlan < ApplicationRecord
     current_assets = funding_total(as_of)
 
     RetirementPlan::Projection.new(
-      annual_living_costs: annual_living_costs(as_of),
+      annual_living_costs: living_costs_line(as_of) || annual_living_costs(as_of),
       annual_expenses: annual_expenses(as_of),
       annual_income: annual_income(as_of),
       current_assets: current_assets,
@@ -342,9 +342,10 @@ class RetirementPlan < ApplicationRecord
     # #projection's: income less the median month over the last 12 whole
     # months, without contributions, loan payments in. Spending after it is
     # the streams. The living-costs stream is seeded once from
-    # #annual_living_costs, the figure the FI number is built from, but the
-    # user can change or delete it and the FI number keeps following the last
-    # 12 months' spending. The planner says so beside the streams.
+    # #annual_living_costs, the figure the FI number is built from. Once the
+    # user sets its amount the FI number reads the line instead
+    # (#living_costs_line); unset or deleted, it follows the last 12 months'
+    # spending. The planner says so beside the streams.
     def simulation_inputs(as_of:)
       {
         as_of: as_of,
@@ -435,6 +436,21 @@ class RetirementPlan < ApplicationRecord
     def living_costs_period(as_of)
       month_start = as_of.beginning_of_month
       Period.custom(start_date: month_start - 12.months, end_date: month_start - 1.day)
+    end
+
+    # The Living costs line's amount once the user has set it, valued as the
+    # simulation values it: in the family's currency and, when indexed,
+    # carried by the plan's inflation to the reference date. Nil until then,
+    # once the line has ended, or with no rate to convert it, so the FI number
+    # reads the last 12 months' spending instead.
+    def living_costs_line(as_of)
+      line = streams.detect { |stream| stream.source == "seeded_living_costs" && stream.kind == "expense" && stream.amount_set_by_user }
+      return nil if line.nil? || (line.end_year && line.end_year < as_of.year)
+
+      valued = line.to_simulation_stream(currency: user.family.currency, date: as_of)
+      RetirementPlan::Simulation.value_streams_on([ valued ], as_of: as_of, inflation_rate: inflation_rate).first.annual_amount
+    rescue Money::ConversionError
+      nil
     end
 
     def annual_living_costs(as_of)

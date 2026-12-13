@@ -170,6 +170,86 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal AS_OF, @plan.reload.streams_seeded_on
   end
 
+  # The FI number follows the last 12 months' spending until the user sets
+  # the Living costs line's amount; from then on it reads that amount.
+  test "an edited living-costs line sets the FI number" do
+    checking = seed_living_costs_of(1_000)
+    create_transaction(account: checking, date: Date.new(2026, 1, 10), amount: 3_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+
+    projection = RetirementPlan.find(@plan.id).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("30000"), projection.annual_living_costs
+    assert_equal BigDecimal("750000"), projection.fi_number
+  end
+
+  # Untouched, or only renamed, the line is the seed's figure: the FI number
+  # keeps reading spending, which here has moved on from the seed's 12,000.
+  test "a seeded living-costs line whose amount the user has not set leaves the FI number on spending" do
+    checking = seed_living_costs_of(1_000)
+    create_transaction(account: checking, date: Date.new(2026, 1, 10), amount: 3_000)
+
+    assert_equal BigDecimal("24000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+
+    @plan.streams.find_by!(source: "seeded_living_costs").update!(name: "Household")
+
+    assert_equal BigDecimal("24000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  test "an edited living-costs line that has ended leaves the FI number on spending" do
+    seed_living_costs_of(1_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000, end_year: AS_OF.year) }
+
+    assert_equal BigDecimal("30000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+
+    living.update!(end_year: AS_OF.year - 1)
+
+    assert_equal BigDecimal("12000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  test "a deleted living-costs line leaves the FI number on spending" do
+    seed_living_costs_of(1_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+    living.destroy!
+
+    assert_equal BigDecimal("12000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  # The amount is in the money of the day it was set: an indexed line grows
+  # with the plan's inflation to the reference date, a fixed one does not.
+  test "an edited living-costs line set a year ago counts in today's money only when indexed" do
+    seed_living_costs_of(1_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF - 1.year) { living.update!(annual_amount: 30_000) }
+    grown = BigDecimal("30000") * RetirementPlan::Simulation.inflation_between(AS_OF - 1.year, AS_OF, @plan.inflation_rate)
+
+    assert_in_delta grown, RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs, BigDecimal("0.01")
+    assert_operator grown, :>, BigDecimal("30000")
+
+    travel_to(AS_OF - 1.year) { living.update!(indexed: false) }
+
+    assert_equal BigDecimal("30000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  test "only an amount change on the seeded living-costs line counts as the user's own figure" do
+    spend_in_retirement
+    manual = @plan.streams.last
+    manual.update!(annual_amount: 5_000)
+    seed_living_costs_of(1_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    living.update!(name: "Household", indexed: false)
+
+    assert_not manual.reload.amount_set_by_user
+    assert_not living.reload.amount_set_by_user
+
+    living.update!(annual_amount: 20_000)
+
+    assert living.reload.amount_set_by_user
+  end
+
   # The marker and the streams are written in one transaction: a seed whose
   # marker cannot be saved leaves no streams behind to be seeded twice.
   test "a seed whose marker fails to save leaves no streams" do
@@ -660,6 +740,15 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
   end
 
   private
+    # Seeds the plan from one month of spending: a living-costs line of 12
+    # times `monthly`. Returns the account it was spent from.
+    def seed_living_costs_of(monthly)
+      checking = own_account(amount: 1_000)
+      create_transaction(account: checking, date: Date.new(2026, 2, 10), amount: monthly)
+      @plan.seed_streams!(as_of: AS_OF)
+      checking
+    end
+
     def spend_in_retirement(from: nil)
       @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 1_000, start_year: from)
     end
