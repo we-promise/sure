@@ -53,9 +53,21 @@ plugin :tmp_restart
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 
 # SIDEKIQ_EMBEDDED=true runs the background jobs inside this process instead of a
-# separate worker, so a small deploy loads the app once. Meant for single mode
-# (WEB_CONCURRENCY unset or 1). See docs/hosting/docker.md.
+# separate worker, so a small deploy loads the app once. Single mode only. See
+# docs/hosting/docker.md.
 if ENV["SIDEKIQ_EMBEDDED"] == "true"
+  # Clustered, the hooks below run in the master, which serves no requests, and
+  # workers forked again after a restart would inherit its Sidekiq. Puma runs
+  # before_fork only when it is about to fork cluster workers, so stop there.
+  # It logs and ignores a hook's errors, so exit rather than raise.
+  before_fork do
+    abort "SIDEKIQ_EMBEDDED=true runs Sidekiq inside Puma, which needs single mode, but " \
+      "Puma is starting cluster workers. Set WEB_CONCURRENCY to 1 in production (leave it " \
+      "unset elsewhere), or run a separate worker without SIDEKIQ_EMBEDDED (see docs/hosting/docker.md)."
+  end
+  # Single mode, the one wanted here, doesn't run before_fork: don't warn that it won't.
+  silence_fork_callback_warning
+
   embedded_sidekiq = nil
 
   after_booted do
