@@ -86,12 +86,14 @@ module PortfoliosHelper
 
   # The donut-chart controller's segment contract, as the dashboard's
   # outflows donut builds it (id, name, amount, currency, percentage, color).
+  # The amount only sizes the arc, so it is not rounded: a holding worth less
+  # than a cent still draws, as its row in the table shows.
   def allocation_segments_json(segments, currency:)
     segments.each_with_index.map do |segment, index|
       {
         id: allocation_segment_key(segment, index),
         name: segment.name,
-        amount: segment.amount.amount.to_f.round(Money::Currency.new(currency).default_precision),
+        amount: segment.amount.amount.to_f,
         currency: currency,
         percentage: segment.weight.to_f.round(1),
         color: allocation_color(index)

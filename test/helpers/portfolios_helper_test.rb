@@ -93,7 +93,7 @@ class PortfoliosHelperTest < ActionView::TestCase
 
     json = JSON.parse(allocation_segments_json([ segment ], currency: "USD"))
 
-    assert_equal [ { "id" => "0-usd", "name" => "USD", "amount" => 1234.57, "currency" => "USD", "percentage" => 61.2, "color" => Category::COLORS.first } ], json
+    assert_equal [ { "id" => "0-usd", "name" => "USD", "amount" => 1234.567, "currency" => "USD", "percentage" => 61.2, "color" => Category::COLORS.first } ], json
   end
 
   # The donut reads amounts in the family currency's own precision, so a
@@ -104,6 +104,14 @@ class PortfoliosHelperTest < ActionView::TestCase
     json = JSON.parse(allocation_segments_json([ segment ], currency: "BTC"))
 
     assert_equal 0.00012345, json.first["amount"]
+  end
+
+  test "a positive segment worth less than a cent keeps a positive amount" do
+    segment = InvestmentStatement.const_get(:AllocationSegment).new(id: "dust", name: "dust", amount: Money.new(BigDecimal("0.001"), "USD"), weight: 0)
+
+    json = JSON.parse(allocation_segments_json([ segment ], currency: "USD"))
+
+    assert_equal 0.001, json.first["amount"]
   end
 
   test "a segment's label is translated in its grouping's vocabulary, by id for unclassified" do
