@@ -145,15 +145,18 @@ module IbkrAccount::DataHelpers
     # account's position off the row its history is on. That row is given the
     # exchange instead, but only when no other account holds or trades it, since
     # securities are shared across families, and only when the account's report
-    # puts the ticker on a single exchange: a row that held two listings belongs
-    # to neither. The row is locked and checked again, so a concurrent sync that
-    # gave it another exchange keeps it.
+    # puts the ticker on a single exchange and the account never held it in
+    # more than one currency: a row that held two listings belongs to neither.
+    # The row is locked and checked again, so a concurrent sync that gave it
+    # another exchange, or another account that started using it, keeps it.
     def adopt_security_without_exchange(ticker, mic)
       security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
       return nil unless security && used_only_by_this_account?(security)
-      return nil if reported_listing_mics(ticker).size > 1
+      return nil if reported_listing_mics(ticker).size > 1 || held_in_several_currencies?(security)
 
       adopted = security.with_lock do
+        next false unless used_only_by_this_account?(security)
+
         current = security.exchange_operating_mic
         if current.blank?
           security.update!(exchange_operating_mic: mic)
@@ -208,6 +211,16 @@ module IbkrAccount::DataHelpers
       !Holding.where(security_id: security.id).where.not(account_id: account.id).exists? &&
         !Entry.where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security.id).select(:id))
           .where.not(account_id: account.id).exists?
+    end
+
+    # A row this account held or traded in more than one currency carries
+    # several listings' history, even once the report shows only one of them.
+    def held_in_several_currencies?(security)
+      account = ibkr_linked_account
+      currencies = account.holdings.where(security_id: security.id).distinct.pluck(:currency) +
+        account.entries.where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security.id).select(:id))
+          .distinct.pluck(:currency)
+      currencies.map(&:upcase).uniq.size > 1
     end
 
     def reported_listing_mics(ticker)

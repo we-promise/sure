@@ -131,6 +131,40 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal "XNAS", resolved.exchange_operating_mic
   end
 
+  test "a row held in two currencies is not adopted once one listing leaves the report" do
+    process_holdings(
+      position("ASML", "117902840", nil, currency: "EUR"),
+      position("ASML", "4652", nil, currency: "USD")
+    )
+    shared = Security.find_by!(ticker: "ASML")
+
+    process_holdings(position("ASML", "117902840", "AEB", currency: "EUR"))
+
+    assert_nil shared.reload.exchange_operating_mic
+    assert Security.exists?(ticker: "ASML", exchange_operating_mic: "XAMS")
+  end
+
+  test "a row another account starts using before the lock is not adopted" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    other_account = families(:dylan_family).accounts.create!(
+      name: "Other brokerage", balance: 0, currency: "USD", accountable: Investment.new(subtype: "brokerage")
+    )
+    checks = 0
+    @resolver.define_singleton_method(:used_only_by_this_account?) do |candidate|
+      checks += 1
+      return super(candidate) if checks > 1
+
+      other_account.holdings.create!(security: candidate, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
+      true
+    end
+
+    resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
+
+    assert_nil security.reload.exchange_operating_mic
+    assert_not_equal security, resolved
+  end
+
   test "a symbol listed on two exchanges resolves to two securities" do
     process_holdings(
       position("ASML", "117902840", "AEB", currency: "EUR"),
