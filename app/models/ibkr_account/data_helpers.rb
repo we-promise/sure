@@ -205,8 +205,10 @@ module IbkrAccount::DataHelpers
     end
 
     # Holdings count when IBKR imported them or they were calculated from the
-    # account's trades; trades count when IBKR imported them or nothing did (a
-    # manual or CSV trade). Anything else is another user's or provider's.
+    # account's trades; trades count only when IBKR imported them. A manual or
+    # CSV trade on the row is the user's own pick of that security, which an
+    # exchange IBKR reports must not relabel, and anything else is another
+    # user's or provider's.
     def used_only_by_this_connection?(security)
       account = ibkr_linked_account
       return false unless account
@@ -221,7 +223,7 @@ module IbkrAccount::DataHelpers
       !holdings.where.not(account_id: account.id).exists? &&
         !holdings.where(account_id: account.id).where.not(account_provider_id: own_provider_ids).exists? &&
         !trade_entries.where.not(account_id: account.id).exists? &&
-        !trade_entries.where(account_id: account.id).where.not(source: [ "ibkr", nil ]).exists?
+        !trade_entries.where(account_id: account.id).where("entries.source IS DISTINCT FROM ?", "ibkr").exists?
     end
 
     # A row IBKR reported in more than one currency for this account carries

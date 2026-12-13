@@ -221,6 +221,20 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal "XNAS", resolved.exchange_operating_mic
   end
 
+  test "a row with a manual trade on it is left alone" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    @account.entries.create!(
+      date: Date.new(2026, 3, 2), amount: 300, currency: "USD", name: "Buy 1 ADSK",
+      entryable: Trade.new(security: security, qty: 1, price: 300, currency: "USD")
+    )
+
+    resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
+
+    assert_nil security.reload.exchange_operating_mic
+    assert_equal "XNAS", resolved.exchange_operating_mic
+  end
+
   test "a row deleted before it is locked is not adopted" do
     orphan = Security.create!(ticker: "ADSK", name: "ADSK")
     @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
