@@ -119,9 +119,10 @@ module IbkrAccount::DataHelpers
       return nil if ticker.blank?
 
       mic = listing_exchange_mic(data)
-      existing_security_for(ticker, mic) || create_security_from_row(ticker, mic)
+      category = asset_category(data)
+      existing_security_for(ticker, mic, category) || create_security_from_row(ticker, mic)
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-      existing_security_for(ticker, mic)
+      existing_security_for(ticker, mic, category)
     end
 
     def listing_exchange_mic(row)
@@ -132,10 +133,10 @@ module IbkrAccount::DataHelpers
     # without an exchange (what this import created before it read the listing)
     # beside rows on exchanges (a CSV import or another provider). The pick has
     # to be the same on every sync, or a position moves between them.
-    def existing_security_for(ticker, mic)
+    def existing_security_for(ticker, mic, category = nil)
       if mic.present?
         Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic) ||
-          adopt_security_without_exchange(ticker, mic)
+          adopt_security_without_exchange(ticker, mic, category)
       else
         held_security_for(ticker) || preferred_security_for(ticker)
       end
@@ -143,19 +144,20 @@ module IbkrAccount::DataHelpers
 
     # A query that starts reporting the listing would otherwise move the
     # account's position off the row its history is on. That row is given the
-    # exchange instead, but only when no other account holds or trades it, since
-    # securities are shared across families, and only when the account's report
-    # puts the ticker on a single exchange and IBKR never reported it in more
-    # than one currency: a row that held two listings belongs to neither.
-    # The row is locked and checked again, so a concurrent sync that gave it
-    # another exchange, or another account that started using it, keeps it.
-    def adopt_security_without_exchange(ticker, mic)
+    # exchange instead, but only when nothing but this IBKR connection holds or
+    # trades it (securities are shared across families and providers), and only
+    # when the account's report puts the ticker on a single exchange and IBKR
+    # never reported it in more than one currency: a row that held two listings
+    # belongs to neither. The row is locked and checked again, so a concurrent
+    # sync that gave it another exchange, or another user that started using it,
+    # keeps it. A row deleted meanwhile is not adoptable.
+    def adopt_security_without_exchange(ticker, mic, category = nil)
       security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
-      return nil unless security && used_only_by_this_account?(security)
-      return nil if reported_listing_mics(ticker).size > 1 || held_in_several_currencies?(security)
+      return nil unless security && used_only_by_this_connection?(security)
+      return nil if reported_listing_mics(ticker, category).size > 1 || held_in_several_currencies?(security)
 
       adopted = security.with_lock do
-        next false unless used_only_by_this_account?(security)
+        next false unless used_only_by_this_connection?(security)
 
         current = security.exchange_operating_mic
         if current.blank?
@@ -166,6 +168,8 @@ module IbkrAccount::DataHelpers
         end
       end
       security if adopted
+    rescue ActiveRecord::RecordNotFound
+      nil
     end
 
     # The row this account's latest IBKR holding of the ticker is on, so a
@@ -200,23 +204,30 @@ module IbkrAccount::DataHelpers
         .first
     end
 
-    def used_only_by_this_account?(security)
+    # Holdings count when IBKR imported them or they were calculated from the
+    # account's trades; trades count when IBKR imported them or nothing did (a
+    # manual or CSV trade). Anything else is another user's or provider's.
+    def used_only_by_this_connection?(security)
       account = ibkr_linked_account
       return false unless account
 
-      used_here = account.holdings.where(security_id: security.id).exists? ||
-        account.trades.where(security_id: security.id).exists?
+      own_provider_ids = [ @ibkr_account.account_provider&.id, nil ].uniq
+      holdings = Holding.where(security_id: security.id)
+      trade_entries = Entry.where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security.id).select(:id))
+
+      used_here = holdings.where(account_id: account.id).exists? || trade_entries.where(account_id: account.id).exists?
       return false unless used_here
 
-      !Holding.where(security_id: security.id).where.not(account_id: account.id).exists? &&
-        !Entry.where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security.id).select(:id))
-          .where.not(account_id: account.id).exists?
+      !holdings.where.not(account_id: account.id).exists? &&
+        !holdings.where(account_id: account.id).where.not(account_provider_id: own_provider_ids).exists? &&
+        !trade_entries.where.not(account_id: account.id).exists? &&
+        !trade_entries.where(account_id: account.id).where.not(source: [ "ibkr", nil ]).exists?
     end
 
     # A row IBKR reported in more than one currency for this account carries
     # several listings' history, even once the report shows only one of them.
     # The evidence is IBKR's own holdings and trades, both in the listing's
-    # currency. Calculated holdings are valued in the account's currency, which
+    # currency; a trade's own currency, since an edit can change its entry's. Calculated holdings are valued in the account's currency, which
     # says nothing about the listing, so they don't count.
     def held_in_several_currencies?(security)
       account = ibkr_linked_account
@@ -224,19 +235,23 @@ module IbkrAccount::DataHelpers
         .where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id)
         .distinct
         .pluck(:currency)
-      trade_currencies = account.entries
-        .where(source: "ibkr", entryable_type: "Trade", entryable_id: Trade.where(security_id: security.id).select(:id))
+      trade_currencies = Trade
+        .where(security_id: security.id)
+        .where(id: account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id))
         .distinct
         .pluck(:currency)
 
       (holding_currencies + trade_currencies).compact.map(&:upcase).uniq.size > 1
     end
 
-    def reported_listing_mics(ticker)
+    # Rows of the same asset category only, so an unrelated instrument that
+    # shares the symbol does not count as a second listing.
+    def reported_listing_mics(ticker, category = nil)
       return [] unless @ibkr_account
 
       (raw_position_rows + raw_trade_rows)
         .select { |row| row[:symbol].to_s.strip.upcase == ticker }
+        .select { |row| category.blank? || asset_category(row) == category }
         .filter_map { |row| listing_exchange_mic(row) }
         .uniq
     end

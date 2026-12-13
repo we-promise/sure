@@ -119,7 +119,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
   test "a row given another exchange while it was being adopted keeps that exchange" do
     process_holdings(position("ADSK", "265681", nil))
     security = Security.find_by!(ticker: "ADSK")
-    @resolver.define_singleton_method(:used_only_by_this_account?) do |candidate|
+    @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
       Security.where(id: candidate.id).update_all(exchange_operating_mic: "XFRA")
       true
     end
@@ -159,6 +159,20 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert Security.exists?(ticker: "ASML", exchange_operating_mic: "XAMS")
   end
 
+  test "a trade's own currency counts, not one its entry was edited to" do
+    process_holdings(position("ASML", "117902840", nil, currency: "EUR"))
+    security = Security.find_by!(ticker: "ASML")
+    @account.entries.create!(
+      date: Date.new(2026, 3, 2), amount: 700, currency: "USD", name: "Buy 1 ASML",
+      source: "ibkr", external_id: "ibkr_trade_1",
+      entryable: Trade.new(security: security, qty: 1, price: 700, currency: "EUR")
+    )
+
+    process_holdings(position("ASML", "117902840", "AEB", currency: "EUR"))
+
+    assert_equal "XAMS", security.reload.exchange_operating_mic
+  end
+
   test "calculated holdings in the account's currency do not block adoption" do
     process_holdings(position("ASML", "117902840", nil, currency: "EUR"))
     security = Security.find_by!(ticker: "ASML")
@@ -177,7 +191,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
       name: "Other brokerage", balance: 0, currency: "USD", accountable: Investment.new(subtype: "brokerage")
     )
     checks = 0
-    @resolver.define_singleton_method(:used_only_by_this_account?) do |candidate|
+    @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
       checks += 1
       return super(candidate) if checks > 1
 
@@ -189,6 +203,47 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
 
     assert_nil security.reload.exchange_operating_mic
     assert_not_equal security, resolved
+  end
+
+  test "a row another provider in the same account uses is left alone" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    other_provider = AccountProvider.new(account: @account, provider_type: "SnaptradeAccount", provider_id: SecureRandom.uuid)
+    other_provider.save!(validate: false)
+    @account.holdings.create!(
+      security: security, account_provider_id: other_provider.id,
+      date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD"
+    )
+
+    resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
+
+    assert_nil security.reload.exchange_operating_mic
+    assert_equal "XNAS", resolved.exchange_operating_mic
+  end
+
+  test "a row deleted before it is locked is not adopted" do
+    orphan = Security.create!(ticker: "ADSK", name: "ADSK")
+    @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
+      Security.where(id: candidate.id).delete_all
+      true
+    end
+
+    resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
+
+    assert_not Security.exists?(orphan.id)
+    assert_equal "XNAS", resolved.exchange_operating_mic
+  end
+
+  test "another instrument sharing the symbol does not count as a second listing" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    @ibkr_account.update!(raw_activities_payload: {
+      "trades" => [ { "asset_category" => "OPT", "symbol" => "ADSK", "listing_exchange" => "AMEX" } ]
+    })
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal "XNAS", security.reload.exchange_operating_mic
   end
 
   test "a symbol listed on two exchanges resolves to two securities" do
