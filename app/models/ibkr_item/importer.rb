@@ -187,7 +187,7 @@ class IbkrItem::Importer
     # and cash go through the same processor as the regular statement; the
     # stored activities payload stays the current statement's.
     def import_history_rows(ibkr_account, data, equity_summary_only: false)
-      ibkr_account.merge_equity_summary!(data[:equity_summary_in_base])
+      ibkr_account.merge_equity_summary!(data[:equity_summary_in_base], statement_currency: data[:currency])
       return [] if equity_summary_only
 
       ibkr_account.raw_activities_payload = data.slice(:trades, :cash_transactions)

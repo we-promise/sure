@@ -91,10 +91,12 @@ class IbkrAccount::HistoricalBalancesSync
     # MAX_CARRIED_DAYS, and pair it with the materializer's already-correct
     # cash for that date.
     #
-    # The range is extended to the account's current anchor date so that days
-    # after the last equity summary row (e.g. a Saturday sync where the payload
-    # ends on Friday) are also covered and not left with the materializer's
-    # stale total=cash value.
+    # The range is extended towards the account's current anchor date so that
+    # days after the last equity summary row (e.g. a Saturday sync where the
+    # payload ends on Friday) are also covered and not left with the
+    # materializer's stale total=cash value. The same limit applies there: a
+    # last row older than that (a statement with no NAV, leaving only older
+    # stored rows) must not override the newer balances.
     def fill_gaps(rows, existing_balances)
       return [] if rows.empty?
 
@@ -104,8 +106,9 @@ class IbkrAccount::HistoricalBalancesSync
 
       rows.each_with_index.flat_map do |row, index|
         next_row = rows[index + 1]
-        gap = (row[:date] + 1.day)..(next_row ? next_row[:date] - 1.day : last_date)
-        gap = [] if next_row && gap.count > MAX_CARRIED_DAYS
+        gap_end = next_row ? next_row[:date] - 1.day : [ last_date, row[:date] + MAX_CARRIED_DAYS.days ].min
+        gap = (row[:date] + 1.day)..gap_end
+        gap = [] if gap.count > MAX_CARRIED_DAYS
 
         carried = gap.map do |date|
           cash = existing_balances[date]&.cash_balance || BigDecimal("0")

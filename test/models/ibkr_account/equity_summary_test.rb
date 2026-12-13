@@ -52,6 +52,17 @@ class IbkrAccount::EquitySummaryTest < ActiveSupport::TestCase
     assert_equal Date.new(2023, 1, 6), @ibkr_account.equity_summary_start_date
   end
 
+  test "rows without a currency keep the base currency of the statement they came from" do
+    @ibkr_account.update!(raw_equity_summary_payload: [ { "report_date" => "2025-05-08", "total" => "900.00" } ])
+
+    @ibkr_account.upsert_from_ibkr_statement!(statement([ { "report_date" => "2025-05-09", "total" => "1000.00" } ]).merge(currency: "USD"))
+    @ibkr_account.merge_equity_summary!([ { "report_date" => "2024-05-08", "total" => "700.00" } ], statement_currency: "EUR")
+
+    assert_equal [ %w[2024-05-08 EUR], %w[2025-05-08 CHF], %w[2025-05-09 USD] ],
+                 @ibkr_account.reload.raw_equity_summary_payload.map { |row| [ row["report_date"], row["currency"] ] }
+    assert_equal Date.new(2025, 5, 9), @ibkr_account.equity_summary_start_date, "only base-currency (USD) rows start the history"
+  end
+
   private
 
     def nav(date, total, currency: "CHF")

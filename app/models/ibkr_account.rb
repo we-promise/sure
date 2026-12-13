@@ -48,7 +48,7 @@ class IbkrAccount < ApplicationRecord
   def upsert_from_ibkr_statement!(account_data)
     data = account_data.with_indifferent_access
     currency = parse_currency(data[:currency]) || "USD"
-    equity_summary = merged_equity_summary(data[:equity_summary_in_base])
+    equity_summary = merged_equity_summary(data[:equity_summary_in_base], currency)
 
     update!(
       ibkr_account_id: data[:ibkr_account_id],
@@ -76,11 +76,12 @@ class IbkrAccount < ApplicationRecord
 
   # Adds a statement's daily NAV rows (EquitySummaryByReportDateInBase) to
   # the stored ones, as #upsert_from_ibkr_statement! does for the current
-  # statement. Used for the older windows the history walk fetches.
-  def merge_equity_summary!(rows)
+  # statement. Used for the older windows the history walk fetches;
+  # `statement_currency` is that statement's base currency.
+  def merge_equity_summary!(rows, statement_currency: currency)
     return if Array(rows).empty?
 
-    equity_summary = merged_equity_summary(rows)
+    equity_summary = merged_equity_summary(rows, parse_currency(statement_currency) || currency)
     update!(
       raw_equity_summary_payload: equity_summary,
       institution_metadata: institution_metadata.to_h.merge(equity_summary_metadata(equity_summary, currency)).compact
@@ -103,8 +104,15 @@ class IbkrAccount < ApplicationRecord
     # across statements rather than replaced by the latest one. A statement's
     # rows win on the days it reports (IBKR restates recent days), and stored
     # rows for every other day are kept. Rows without a date are dropped.
-    def merged_equity_summary(incoming_rows)
-      (Array(raw_equity_summary_payload) + Array(incoming_rows))
+    #
+    # Some Flex configurations omit the row currency; such a row is in the
+    # base currency of the statement it came from, which is written onto it
+    # so a later change of base currency does not reinterpret it.
+    def merged_equity_summary(incoming_rows, incoming_currency)
+      stored = Array(raw_equity_summary_payload).map { |row| with_currency(row, currency.presence || incoming_currency) }
+      incoming = Array(incoming_rows).map { |row| with_currency(row, incoming_currency) }
+
+      (stored + incoming)
         .filter_map do |row|
           next unless row.is_a?(Hash)
 
@@ -115,6 +123,13 @@ class IbkrAccount < ApplicationRecord
         .to_h
         .sort_by { |(date, _currency), _row| date }
         .map(&:last)
+    end
+
+    def with_currency(row, row_currency)
+      return row unless row.is_a?(Hash) && row_currency.present?
+
+      data = row.with_indifferent_access
+      data[:currency].present? ? row : row.stringify_keys.merge("currency" => row_currency.to_s.upcase)
     end
 
     # Matches the rows IbkrAccount::HistoricalBalancesSync applies: the base

@@ -218,6 +218,17 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("150"), @account.balances.find_by!(date: Date.new(2026, 5, 8), currency: "CHF").net_market_flows
   end
 
+  test "carries the last NAV at most a week past the last row" do
+    travel_to Date.new(2026, 6, 30) do
+      @ibkr_account.update!(raw_equity_summary_payload: [ { report_date: "2026-05-08", total: "3351.00" } ])
+
+      IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+      assert_equal BigDecimal("3351.00"), @account.balances.find_by!(date: Date.new(2026, 5, 15), currency: "CHF").end_balance
+      assert_not @account.balances.exists?(date: Date.new(2026, 5, 16)), "an old last row does not override later balances"
+    end
+  end
+
   test "skips rows with missing or unparseable total" do
     @ibkr_account.update!(
       raw_equity_summary_payload: [

@@ -762,4 +762,23 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     refute Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: nil).resets_point_on?(nav_start),
       "the first NAV point is genuine history, not an opening balance"
   end
+
+  test "coarse sampling past an IBKR NAV start prepends no zero opening point" do
+    account = families(:empty).accounts.create!(name: "IBKR Monthly", balance: 0, currency: "CHF", accountable: Investment.new)
+    ibkr_account = families(:empty).ibkr_items.create!(name: "IBKR", query_id: "QUERY123", token: "TOKEN123")
+      .ibkr_accounts.create!(name: "Main", ibkr_account_id: "U1234567", currency: "CHF")
+    ibkr_account.ensure_account_provider!(account)
+    nav_start = 75.days.ago.to_date
+    ibkr_account.merge_equity_summary!([ { "currency" => "CHF", "report_date" => nav_start.iso8601, "total" => "5000.00" } ])
+    sampled = [ 60.days.ago.to_date, 30.days.ago.to_date, Date.current ]
+    raw_series = Series.new(
+      start_date: 90.days.ago.to_date, end_date: Date.current, interval: "1 month", favorable_direction: account.favorable_direction,
+      values: sampled.map { |date| Series::Value.new(date: date, date_formatted: "", value: Money.new(5000, "CHF")) }
+    )
+
+    normalized = Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: raw_series).normalize
+
+    assert_equal sampled, normalized.values.map(&:date)
+    assert_equal Money.new(5000, "CHF"), normalized.values.first.value
+  end
 end

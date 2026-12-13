@@ -183,11 +183,13 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
     opening_money = Money.new(opening_amount(first_supported_history_date), active_points.first.value.currency)
 
-    if first_supported_history_date >= series.start_date && active_points.first.date > first_supported_history_date
+    if first_supported_history_date >= series.start_date && active_points.first.date > first_supported_history_date &&
+       !nav_history_start?(first_supported_history_date)
       # Periodic sampling missed the exact opening date (e.g. coarse 1-month or
       # 1-week intervals): prepend an anchor point on the exact opening date with
       # the initial balance (e.g. $0), only when the inception date falls within
-      # the requested series date range.
+      # the requested series date range. A start taken from the broker's
+      # reported NAV is not an opening from zero, so nothing is prepended.
       active_points = [ opening_point(date: first_supported_history_date, date_formatted: nil, value: opening_money), *active_points ]
     elsif active_points.first.date == first_supported_history_date &&
           resets_point_on?(first_supported_history_date)
@@ -221,7 +223,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
     @supported_history_start_date = [
       first_provider_activity_date,
       stable_provider_holding_start_date,
-      self.class.provider_nav_start_dates([ account.id ])[account.id]
+      provider_nav_start_date
     ].compact.min
   end
 
@@ -234,6 +236,18 @@ class Balance::LinkedInvestmentSeriesNormalizer
   end
 
   private
+
+    def provider_nav_start_date
+      return @provider_nav_start_date if defined?(@provider_nav_start_date)
+
+      @provider_nav_start_date = self.class.provider_nav_start_dates([ account.id ])[account.id]
+    end
+
+    # True when supported history starts at the broker's first reported NAV
+    # rather than at the first provider activity.
+    def nav_history_start?(date)
+      date == provider_nav_start_date && date != first_provider_activity_date
+    end
 
     # The balance just before the first provider activity: 0 for views that
     # measure change (gains, holdings), the opening anchor balance for balance
