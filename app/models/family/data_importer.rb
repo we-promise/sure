@@ -1060,16 +1060,22 @@ class Family::DataImporter
         # A label is restored on a new entry only, so a re-import keeps one
         # the user has changed since.
         transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
-        # A replayed split keeps its currency, so it keeps its rate too. Set
-        # before extra, so a rate the source system kept there wins, while a
-        # blank one there leaves this one alone.
+        # A replayed split keeps its currency, so it keeps its rate too.
         import_exchange_rate(transaction, data, "Transaction") unless replayed_split
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
         if data["extra"].is_a?(Hash)
           extra = data["extra"]
-          extra = extra.except("exchange_rate") if extra["exchange_rate"].blank?
+          # A rate kept there wins over the top-level one, through the same
+          # check; a missing one leaves that alone.
+          if extra.key?("exchange_rate")
+            extra_rate = extra["exchange_rate"]
+            extra = extra.except("exchange_rate")
+            unless replayed_split || missing_import_value?(extra_rate)
+              import_exchange_rate(transaction, { "exchange_rate" => extra_rate }, "Transaction")
+            end
+          end
           transaction.extra = transaction.extra.merge(extra)
         end
 

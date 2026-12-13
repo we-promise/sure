@@ -4552,6 +4552,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       "a negative fee that rounds to zero" => [ "Trade", { fee: "-0.00001" } ],
       "a fee of false" => [ "Trade", { fee: false } ],
       "a rate of false" => [ "Transaction", { exchange_rate: false } ],
+      "a non-numeric rate in extra" => [ "Transaction", { extra: { "exchange_rate" => "abc" } } ],
+      "a zero rate in extra" => [ "Transaction", { extra: { "exchange_rate" => 0 } } ],
       "a fee the column cannot hold" => [ "Trade", { fee: "1e15" } ],
       "a fee that rounds past the column" => [ "Trade", { fee: "999999999999999.99999" } ],
       "an infinite fee" => [ "Trade", { fee: "Infinity" } ],
