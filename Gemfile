@@ -8,7 +8,7 @@ gem "rails", "~> 8.1.0"
 # Drivers
 gem "pg", "~> 1.5"
 gem "redis", "~> 5.4"
-gem "solid_cable"
+gem "solid_cable", "~> 4.1"
 
 # Bech32/Bech32m encoding for watch-only Bitcoin addresses.
 gem "bech32", "1.5.1"

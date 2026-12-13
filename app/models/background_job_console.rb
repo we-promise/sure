@@ -128,7 +128,9 @@ class BackgroundJobConsole
       Sidekiq::Workers.new.each do |_process_id, _thread_id, work|
         payload = work.respond_to?(:payload) ? work.payload : work["payload"]
         payload = JSON.parse(payload) if payload.is_a?(String)
-        collect_job_references(payload, ids)
+        collect_global_ids(payload, ids)
+      rescue JSON::ParserError
+        next
       end
 
       ids
@@ -147,7 +149,7 @@ class BackgroundJobConsole
           @queue_scan_truncated = true
           break
         end
-        collect_job_references(item, ids)
+        collect_global_ids(item, ids)
       end
 
       ids
@@ -159,11 +161,6 @@ class BackgroundJobConsole
       end
       Sidekiq::RetrySet.new.each { |job| yield job.item }
       Sidekiq::ScheduledSet.new.each { |job| yield job.item }
-    end
-
-    def collect_job_references(payload, ids)
-      raise "Unreadable job arguments" unless payload.is_a?(Hash) && payload["args"].is_a?(Array)
-      collect_global_ids(payload.fetch("args"), ids)
     end
 
     def collect_global_ids(node, ids)

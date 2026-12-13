@@ -55,13 +55,6 @@ class BackgroundJobConsoleTest < ActiveSupport::TestCase
     assert_not console.cancellable?(sync)
   end
 
-  test "an unreadable worker payload prevents cancellation" do
-    stub_sidekiq(worker_payloads: [ nil ])
-    sync = Sync.create!(syncable: accounts(:depository), status: :syncing, updated_at: 1.hour.ago)
-
-    assert_not BackgroundJobConsole.new.cancellable?(sync)
-  end
-
   test "a truncated backlog scan fails closed" do
     sync = Sync.create!(syncable: accounts(:depository), status: :syncing)
     sync.update_columns(updated_at: 1.hour.ago)

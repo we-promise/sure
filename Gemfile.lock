@@ -1046,7 +1046,7 @@ DEPENDENCIES
   sidekiq-unique-jobs
   simplecov
   skylight
-  solid_cable
+  solid_cable (~> 4.1)
   solid_queue (~> 1.7.2)
   stackprof
   stimulus-rails
