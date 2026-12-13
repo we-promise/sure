@@ -121,9 +121,11 @@ class Assistant::Function::RecordValuation < Assistant::Function
 
     ActiveRecord::Base.transaction do
       account.lock!
-      # Locked and reloaded: a person's note edit saves the entry without the
-      # account lock, so only the row lock makes the compare below see it.
-      existing = find_valuation(account, date)&.tap(&:lock!)
+      # Found and locked in one statement: a person's edit saves the entry
+      # without the account lock, so only the row lock makes the compare below
+      # see a changed note, and a valuation moved to another date meanwhile is
+      # not found here.
+      existing = find_valuation(account, date)
       replaced_existing = existing.present?
 
       if replace_notes && !replaceable_notes?(existing&.notes, params["replace_notes"], citation)
@@ -193,7 +195,7 @@ class Assistant::Function::RecordValuation < Assistant::Function
     end
 
     def find_valuation(account, date)
-      account.entries.valuations.find_by(date: date)
+      account.entries.valuations.lock.find_by(date: date)
     end
 
     # The stored note may be replaced when it is the note the caller read, or
@@ -202,7 +204,7 @@ class Assistant::Function::RecordValuation < Assistant::Function
     # replace_notes can't clear a note the caller hasn't seen.
     def replaceable_notes?(stored, expected, citation)
       stored = comparable_notes(stored)
-      stored == comparable_notes(expected) || stored == citation.to_s
+      stored == comparable_notes(expected) || stored == comparable_notes(citation.to_s)
     end
 
     # The notes field is a textarea, which submits CRLF line endings; a client

@@ -175,16 +175,25 @@ class Assistant::Function::RecordValuationTest < ActiveSupport::TestCase
     assert_equal 1234.56.to_d, entry.amount
   end
 
-  test "compares the notes on the locked row, not on an earlier read" do
-    first = @function.call(params)
-    stale = Entry.find(first[:entry_id])
-    Entry.where(id: stale.id).update_all(notes: "#{@source}\n\nAppraiser said the roof needs work")
-    @function.stubs(:find_valuation).returns(stale)
+  # One statement, so a note or date a person changes in between can't be
+  # missed: the database re-checks the date on the locked row.
+  test "finds and locks the date's valuation in one statement before comparing" do
+    @function.call(params)
 
-    result = @function.call(params(source: revised_source, replace_notes: @source))
+    assert_queries_match(/FROM "entries" WHERE .*"entries"\."date" = .* FOR UPDATE/, count: 1) do
+      @function.call(params(source: revised_source, replace_notes: @source))
+    end
+  end
 
-    assert_equal "notes_changed", result[:error]
-    assert_includes Entry.find(stale.id).notes, "Appraiser said the roof needs work"
+  test "a retry succeeds when the new citation contains a carriage return" do
+    @function.call(params)
+    replacement = params(source: "Updated appraisal\rRoof repaired (grade: A)", replace_notes: @source)
+    first = @function.call(replacement)
+    assert first[:success]
+
+    result = @function.call(replacement)
+
+    assert result[:success]
   end
 
   test "an empty or null replace_notes does not clear a stored note" do
