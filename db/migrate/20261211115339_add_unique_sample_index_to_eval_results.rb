@@ -9,8 +9,14 @@ class AddUniqueSampleIndexToEvalResults < ActiveRecord::Migration[8.1]
   # the duplicates; otherwise the migration (and the web process's db:prepare)
   # would abort on an affected database.
   def up
-    affected_run_ids = remove_duplicate_results
-    refresh_metrics(affected_run_ids) if affected_run_ids.any?
+    # The delete and the metrics refresh commit together: an interruption between
+    # them would otherwise leave the deletion applied with the run's old metrics,
+    # and the retry would find nothing to delete and skip the refresh. The
+    # concurrent index stays outside the transaction.
+    transaction do
+      affected_run_ids = remove_duplicate_results
+      refresh_metrics(affected_run_ids) if affected_run_ids.any?
+    end
     add_valid_index
   end
 
