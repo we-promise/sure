@@ -752,7 +752,7 @@ class CreditCardTest < ActiveSupport::TestCase
 
     # 100 x 30 days x 19.02% / 360 = 1.585 exactly, so 1.59. Truncating the
     # daily rate (0.05283...%) first leaves 1.58499..., which rounds to 1.58.
-    interest = card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    interest = card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).first
 
     assert_equal BigDecimal("1.59"), interest.amount
   end
