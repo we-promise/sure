@@ -461,7 +461,7 @@ Steady-state memory sits around **352 MB**, leaving comfortable headroom under a
 
 ### What does not fit in 512 MB
 
-- **The demo-data generator** ("Load sample/demo data"): this is the one operation that deterministically exceeds 512 MB. On a 512 MB container it climbs to the limit and gets OOM-killed mid-generation (observed flat at ~680 MB on a 2 GB container, ~5 minutes). Because the generation runs in the worker, the symptom is a sample-data load that never completes, sometimes with all rows silently rolled back.
+- **The demo-data generator** ("Load sample/demo data"): this is the one operation that deterministically exceeds 512 MB. On a 512 MB container it climbs to the limit and gets OOM-killed mid-generation (observed flat at ~680 MB on a 2 GB container, ~5 minutes). Because the generation runs as a background job (in the worker, or in `web` if you [run the jobs there](#running-background-jobs-inside-the-web-process)), the symptom is a sample-data load that never completes, sometimes with all rows silently rolled back.
 - **Very large first-time imports or historical syncs** (tens of thousands of rows) can also exceed the limit. Import your history in smaller batches, or temporarily raise the memory limit for the initial import and lower it afterwards.
 - **AI features**: the assistant flavors need extra headroom. If you enable AI, run at least 1 GB.
 
@@ -493,7 +493,7 @@ On an instance restored with `sure-backup recover`, first see [Restored instance
        SIDEKIQ_EMBEDDED: "true"
    ```
 
-2. Delete the `worker` service, then apply the change:
+2. Delete the `worker` service, rather than putting it behind a profile: a worker behind one still counts as the worker, for example when a backup is restored with it. Then apply the change:
 
    ```bash
    docker compose up -d --remove-orphans
@@ -503,12 +503,12 @@ On an instance restored with `sure-backup recover`, first see [Restored instance
 
 Things to know:
 
-- **Puma must run in single mode**, which is the default (`WEB_CONCURRENCY` unset or `1`). Don't combine it with several Puma workers.
+- **Puma must run in single mode**, which is the default (`WEB_CONCURRENCY` unset or `1`). If Puma starts cluster workers (`WEB_CONCURRENCY` above `1`), `web` stops at boot and says why.
 - **The database pool doubles** in `web` (`RAILS_MAX_THREADS` x 2) so jobs and requests don't wait on each other for a connection. The default PostgreSQL limit of 100 connections leaves plenty of room. As for the worker, `web`'s `RAILS_MAX_THREADS` must be greater than `RAILS_AI_MAX_THREADS` (so at least `2` by default): a capsule with 0 threads stops Sidekiq from starting ("Concurrency of 0 is not supported"). See [Where AI jobs run](ai.md#where-ai-jobs-run-sidekiq-lanes).
 - **Stopping `web` takes longer.** Sidekiq gives running jobs up to 25 seconds to finish, then puts the rest back on the queue. `stop_grace_period: 40s` leaves time for that and for Puma; with Docker's default of 10 seconds, a job still running then is killed and lost.
 - **Jobs and pages share one process.** A heavy job, such as a large import or the sample-data generator, can make pages slower while it runs, and its memory now counts against the `web` container. Size that container's memory limit for both.
-- **Everything the worker did now happens in `web`**, including sending email, so look for job output in `docker compose logs web`.
-- **Restoring a backup** of such an instance (see [Restore into a new folder or onto a new machine](#restore-into-a-new-folder-or-onto-a-new-machine)) starts only `web`. Restoring without the worker (`--without-worker`, or answering no) also keeps `web` from running the jobs; see [Restored instances](#restored-instances) to start them again.
+- **Everything the worker did now happens in `web`**, including sending email. Where these docs name the worker in a command, use `web` alone: `docker compose stop web` for `docker compose stop web worker` (likewise `pull` and `restart`), and `docker compose logs web` for `docker compose logs worker`.
+- **Restoring a backup** of such an instance (see [Restore into a new folder or onto a new machine](#restore-into-a-new-folder-or-onto-a-new-machine)) starts only `web`. Restoring without the worker (`--without-worker`, or answering no) also writes `SIDEKIQ_EMBEDDED: "false"` for `web` into the copy's `compose.restore.yml`, so `web` runs no jobs either. That line keeps them off, not the missing worker: stopping a worker by hand later doesn't change what `web` does. See [Restored instances](#restored-instances) to start them again.
 
 To go back, remove `SIDEKIQ_EMBEDDED` and restore the `worker` service from `compose.example.yml`.
 
