@@ -4424,6 +4424,60 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 1, @family.accounts.find_by!(name: "Fee Replay").entries.where(entryable_type: "Trade").count
   end
 
+  test "a session re-import of the same file leaves the fee and rate as they are" do
+    records = [
+      { type: "Account", data: { id: "brokerage", name: "Same File", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "EUR", exchange_rate: 1.2 } },
+      { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "EUR",
+                               ticker: "SMF", qty: "2", price: "50", fee: "5", exchange_rate: 1.1 } }
+    ]
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    2.times { Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import! }
+
+    account = @family.accounts.find_by!(name: "Same File")
+    trades = account.entries.where(entryable_type: "Trade")
+    assert_equal 1, trades.count
+    assert_equal [ 5, 1.1 ], [ trades.sole.trade.fee, trades.sole.trade.numeric_exchange_rate ]
+    assert_equal 1, account.entries.where(name: "Deposit").count
+    assert_in_delta 1.2, account.entries.find_by!(name: "Deposit").transaction.numeric_exchange_rate
+  end
+
+  # The fee and rate are source figures like price, so a replay restores the
+  # file's values over an edit, as it does for price and amount.
+  test "a session re-import puts back the file's fee and rate over the user's edit" do
+    records = [
+      { type: "Account", data: { id: "brokerage", name: "Edited", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "EUR", exchange_rate: 1.2 } },
+      { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "EUR",
+                               ticker: "EDT", qty: "2", price: "50", fee: "5", exchange_rate: 1.1 } }
+    ]
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+    account = @family.accounts.find_by!(name: "Edited")
+    account.entries.find_by!(entryable_type: "Trade").trade.update!(fee: 3, exchange_rate: 1.5)
+    account.entries.find_by!(name: "Deposit").transaction.update!(exchange_rate: 1.6)
+
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+
+    trade = account.entries.find_by!(entryable_type: "Trade").trade
+    assert_equal [ 5, 1.1 ], [ trade.fee, trade.numeric_exchange_rate ]
+    assert_in_delta 1.2, account.entries.find_by!(name: "Deposit").transaction.numeric_exchange_rate
+  end
+
+  test "a rate the source system kept in extra survives a blank top-level rate" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "EUR", exchange_rate: nil, extra: { "exchange_rate" => 1.2 } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_in_delta 1.2, @family.entries.find_by!(name: "Deposit").transaction.numeric_exchange_rate
+  end
+
   test "an unusable fee or exchange rate is dropped and counted, and the record still imports" do
     cases = {
       "a non-numeric fee" => [ "Trade", { fee: "abc" } ],
@@ -4432,6 +4486,9 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       "a fee that rounds past the column" => [ "Trade", { fee: "999999999999999.99999" } ],
       "an infinite fee" => [ "Trade", { fee: "Infinity" } ],
       "an infinite rate" => [ "Transaction", { exchange_rate: "Infinity" } ],
+      "a rate past Float's range" => [ "Trade", { exchange_rate: "1e400" } ],
+      "a rate that underflows to zero" => [ "Transaction", { exchange_rate: "1e-400" } ],
+      "a rate the cost basis would ignore" => [ "Split", { exchange_rate: "1e20" } ],
       "a non-numeric trade rate" => [ "Trade", { exchange_rate: "abc" } ],
       "a zero trade rate" => [ "Trade", { exchange_rate: 0 } ],
       "a negative transaction rate" => [ "Transaction", { exchange_rate: -1.1 } ],

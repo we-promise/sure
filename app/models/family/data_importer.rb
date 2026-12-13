@@ -48,6 +48,8 @@ class Family::DataImporter
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
   ].freeze
   TRADE_FEE_LIMIT = BigDecimal("1e15") # trades.fee is decimal(19, 4)
+  # Holding's cost basis ignores a stored rate this large or larger.
+  EXCHANGE_RATE_LIMIT = 1e20
   CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit due_day statement_close_day expiration_date].freeze
 
   def self.accountable_class_for(type)
@@ -1061,9 +1063,10 @@ class Family::DataImporter
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
-        transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
-        # A replayed split keeps its currency, so it keeps its rate too.
+        # A replayed split keeps its currency, so it keeps its rate too. Set
+        # before extra, so a rate the source system kept there still wins.
         import_exchange_rate(transaction, data, "Transaction") unless replayed_split
+        transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
 
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
@@ -1373,13 +1376,15 @@ class Family::DataImporter
         return true
       end
 
-      rate = BigDecimal(raw.to_s, exception: false)
-      unless rate&.finite? && rate.positive?
+      # Checked as the Float the record stores, so a value that overflows or
+      # underflows it is dropped here rather than failing the save.
+      rate = BigDecimal(raw.to_s, exception: false)&.to_f
+      unless rate&.finite? && rate.positive? && rate < EXCHANGE_RATE_LIMIT
         invalid_record!(record_type, "exchange_rate", raw)
         return false
       end
 
-      record.exchange_rate = rate.to_s
+      record.exchange_rate = rate
       true
     end
 
