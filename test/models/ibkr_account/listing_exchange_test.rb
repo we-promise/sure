@@ -101,6 +101,36 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_nil unused.reload.exchange_operating_mic
   end
 
+  test "a row without an exchange that another account also uses is left alone" do
+    process_holdings(position("ASML", "117902840", nil))
+    shared = Security.find_by!(ticker: "ASML")
+    other_account = families(:dylan_family).accounts.create!(
+      name: "Other brokerage", balance: 0, currency: "USD", accountable: Investment.new(subtype: "brokerage")
+    )
+    other_account.holdings.create!(security: shared, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
+
+    security = @resolver.resolve_security(row("ASML", "AEB"))
+
+    assert_not_equal shared, security
+    assert_equal "XAMS", security.exchange_operating_mic
+    assert_nil shared.reload.exchange_operating_mic
+  end
+
+  test "a row given another exchange while it was being adopted keeps that exchange" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    @resolver.define_singleton_method(:used_only_by_this_account?) do |candidate|
+      Security.where(id: candidate.id).update_all(exchange_operating_mic: "XFRA")
+      true
+    end
+
+    resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
+
+    assert_equal "XFRA", security.reload.exchange_operating_mic
+    assert_not_equal security, resolved
+    assert_equal "XNAS", resolved.exchange_operating_mic
+  end
+
   test "a symbol listed on two exchanges resolves to two securities" do
     process_holdings(
       position("ASML", "117902840", "AEB", currency: "EUR"),
@@ -134,6 +164,19 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     Security.create!(ticker: "ADSK", name: "ADSK")
 
     assert_equal listed, @resolver.resolve_security(row("ADSK", nil))
+  end
+
+  test "without a listing, another provider's holding in the account is not followed" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    unlisted = Security.create!(ticker: "ADSK", name: "ADSK")
+    other_provider = AccountProvider.new(account: @account, provider_type: "SnaptradeAccount", provider_id: SecureRandom.uuid)
+    other_provider.save!(validate: false)
+    @account.holdings.create!(
+      security: listed, account_provider_id: other_provider.id,
+      date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD"
+    )
+
+    assert_equal unlisted, @resolver.resolve_security(row("ADSK", nil))
   end
 
   test "without a listing or a holding, the row without an exchange is preferred" do

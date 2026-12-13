@@ -143,25 +143,38 @@ module IbkrAccount::DataHelpers
 
     # A query that starts reporting the listing would otherwise move the
     # account's position off the row its history is on. That row is given the
-    # exchange instead, but only when this account uses it, since securities are
-    # shared, and only when the account's report puts the ticker on a single
-    # exchange: a row that held two listings belongs to neither.
+    # exchange instead, but only when no other account holds or trades it, since
+    # securities are shared across families, and only when the account's report
+    # puts the ticker on a single exchange: a row that held two listings belongs
+    # to neither. The row is locked and checked again, so a concurrent sync that
+    # gave it another exchange keeps it.
     def adopt_security_without_exchange(ticker, mic)
       security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
-      return nil unless security && account_uses_security?(security)
+      return nil unless security && used_only_by_this_account?(security)
       return nil if reported_listing_mics(ticker).size > 1
 
-      security.update!(exchange_operating_mic: mic)
-      security
+      adopted = security.with_lock do
+        current = security.exchange_operating_mic
+        if current.blank?
+          security.update!(exchange_operating_mic: mic)
+          true
+        else
+          Security.canonical_exchange_operating_mic(current) == mic
+        end
+      end
+      security if adopted
     end
 
-    # The row this account's latest holding of the ticker is on, so a report
-    # without the listing keeps a position where it is.
+    # The row this account's latest IBKR holding of the ticker is on, so a
+    # report without the listing keeps a position where it is. Another
+    # provider's holding in the same account is not followed: its row is not
+    # IBKR's, and importing onto it would collide with that provider's holding.
     def held_security_for(ticker)
       account = ibkr_linked_account
       return nil unless account
 
       security_id = account.holdings
+        .where(account_provider_id: [ @ibkr_account.account_provider&.id, nil ].uniq)
         .joins(:security)
         .where("UPPER(securities.ticker) = ?", ticker)
         .order(date: :desc, id: :asc)
@@ -184,12 +197,17 @@ module IbkrAccount::DataHelpers
         .first
     end
 
-    def account_uses_security?(security)
+    def used_only_by_this_account?(security)
       account = ibkr_linked_account
       return false unless account
 
-      account.holdings.where(security_id: security.id).exists? ||
+      used_here = account.holdings.where(security_id: security.id).exists? ||
         account.trades.where(security_id: security.id).exists?
+      return false unless used_here
+
+      !Holding.where(security_id: security.id).where.not(account_id: account.id).exists? &&
+        !Entry.where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security.id).select(:id))
+          .where.not(account_id: account.id).exists?
     end
 
     def reported_listing_mics(ticker)
