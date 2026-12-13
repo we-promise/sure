@@ -92,7 +92,7 @@ class Ai::ToolJob < ApplicationJob
       def ai_queues_unpolled?
         if Sure.solid_queue?
           queues = SolidQueueHealth.polled_queues
-          return !queues.include?("*") && (Ai::Routes::QUEUES.values - queues).any?
+          return Ai::Routes::QUEUES.values.any? { |queue| !SolidQueueHealth.polls?(queue, queues) }
         end
 
         SidekiqHealth.current.reason.in?(BUSY_HEALTH_REASONS)

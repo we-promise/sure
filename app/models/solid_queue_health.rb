@@ -7,6 +7,10 @@ class SolidQueueHealth
     processes.flat_map { |worker| worker.metadata.fetch("queues").split(",") }.uniq
   end
 
+  def self.polls?(queue, selectors)
+    selectors.any? { |selector| selector == "*" || selector == queue || (selector.end_with?("*") && queue.start_with?(selector.delete_suffix("*"))) }
+  end
+
   def self.reply_queued?(message)
     reference = { "_aj_globalid" => message.to_global_id.to_s }
     SolidQueue::Job.joins(:ready_execution)

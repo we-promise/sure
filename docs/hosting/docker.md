@@ -529,7 +529,11 @@ To switch an install that is already running:
 
 The web server and the worker must use the same value, or updates sent by the worker never reach the browser. The current `compose.example.yml` and `compose.example.ai.yml` forward the variable to both in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `CABLE_ADAPTER: ${CABLE_ADAPTER:-}` under `x-rails-env`.
 
-To go back to Redis, remove the line and recreate both containers the same way. Messages are kept in the table for one day and trimmed automatically.
+To go back to Redis, remove the line and recreate both containers the same way. Solid Cable trims messages older than a day only while it is enabled, so rows already in `solid_cable_messages` stay after you switch back. They are harmless; to remove them, run:
+
+```sh
+docker compose exec web bin/rails runner 'SolidCable::Message.delete_all'
+```
 
 ## How to update your app
 

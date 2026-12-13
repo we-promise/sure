@@ -57,15 +57,17 @@ class BackgroundJobHealth
         if Sure.solid_queue?
           processes = SolidQueueHealth.workers.to_a
           polled_queues = SolidQueueHealth.polled_queues(processes)
+          polls_critical = SolidQueueHealth.polls?(CRITICAL_QUEUE, polled_queues)
+          polls_chat = SolidQueueHealth.polls?(CHAT_QUEUE, polled_queues)
           latency = SolidQueue::Queue.new(CRITICAL_QUEUE).latency
         else
           processes = Sidekiq::ProcessSet.new
           polled_queues = processes.flat_map { |p| Array(p["queues"]) }
+          polls_critical = polled_queues.intersect?([ "*", CRITICAL_QUEUE ])
+          polls_chat = polled_queues.intersect?([ "*", CHAT_QUEUE ])
           latency = Sidekiq::Queue.new(CRITICAL_QUEUE).latency
         end
         workers = processes.size
-        polls_critical = polled_queues.intersect?([ "*", CRITICAL_QUEUE ])
-        polls_chat = polled_queues.intersect?([ "*", CHAT_QUEUE ])
 
         {
           healthy: workers.positive? && polls_critical && polls_chat && latency < LATENCY_WARN_SECONDS,

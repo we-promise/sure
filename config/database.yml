@@ -2,7 +2,7 @@ default: &default
   adapter: postgresql
   encoding: unicode
   pool: <%= threads = ENV.fetch("RAILS_MAX_THREADS", 3).to_i
-            ENV["JOB_QUEUE_ADAPTER"] == "solid_queue" ? [threads, 3, 2 * ENV.fetch("RAILS_AI_MAX_THREADS", 1).to_i + 2].max : threads %>
+            ENV["JOB_QUEUE_ADAPTER"].to_s.strip == "solid_queue" ? [threads, 3, 2 * ENV.fetch("RAILS_AI_MAX_THREADS", 1).to_i + 2].max : threads %>
   host: <%= ENV.fetch("DB_HOST") { "127.0.0.1" } %>
   port: <%= ENV.fetch("DB_PORT") { "5432" } %>
   username: <%= ENV.fetch("POSTGRES_USER") { nil } %>
