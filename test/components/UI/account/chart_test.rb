@@ -91,6 +91,11 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     # 79.9998% rounds to 80.0 as a percentage; the band must not.
     render_inline(card_chart_plotting(card_account, 3000, 4799.99))
     assert_equal false, mounted_chart_data["reference_line"]["tinted"]
+
+    # A sub-cent balance is plotted at its display amount, 4800.00, so it tints.
+    render_inline(card_chart_plotting(card_account, 3000, BigDecimal("4799.999")))
+    assert_equal 4800.0, mounted_chart_data["values"].last["value"]["amount"].to_f
+    assert_equal true, mounted_chart_data["reference_line"]["tinted"]
   end
 
   # The legend names the share the band is tinted from, so the two cannot drift.
