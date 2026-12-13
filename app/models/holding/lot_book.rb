@@ -124,16 +124,70 @@ class Holding::LotBook
   # is restated the same way.
   def split(ratio)
     @total_qty = Security::Split.scale(@total_qty, ratio)
-    @shortfall = Security::Split.scale(@shortfall, ratio)
     # A cover after the split is in other shares than the sale it would price,
-    # so a sale short across a split keeps its unknown cost.
-    @uncovered.clear
+    # so a sale short across a split keeps its unknown cost. Its scaled
+    # shortfall keeps its place in the queue, with no disposal to price, so a
+    # later acquisition still fills the older shortfall before a newer sale's.
+    # Each entry is scaled as the difference of its scaled running totals, so
+    # the queue adds up to exactly the scaled shortfall, as the calculators
+    # scale the position once: a cover of the whole shortfall leaves no sliver
+    # of an entry queued. An entry that scales to nothing is passed over by
+    # #cover without filling anything.
+    scaled_total = BigDecimal("0")
+    total = BigDecimal("0")
+    @uncovered.map! do |_index, short|
+      total += short
+      before = scaled_total
+      scaled_total = Security::Split.scale(total, ratio)
+      [ nil, scaled_total - before ]
+    end
+    # Under fifo every shortfall is queued, so the queue's total is the
+    # shortfall; under average nothing is queued.
+    @shortfall = @fifo ? scaled_total : Security::Split.scale(@shortfall, ratio)
     rescale_lots(Security::Split.scale(open_qty, ratio)) do |lot|
       lot.with(
         qty: Security::Split.scale(lot.qty, ratio),
         unit_cost: lot.unit_cost && lot.unit_cost * ratio.denominator / ratio.numerator
       )
     end
+  end
+
+  # Sets the cost of the units a user's per-unit figure covers. Of the
+  # `held_qty` units held, `covered_qty` take `unit_cost`, whatever their lots
+  # cost before, transferred-in lots included. The rest are the latest
+  # entered, ranked by the block (higher is later; equal ranks by place in
+  # the book), and keep their own lot cost beside the figure. `held_qty` can
+  # exceed the lots when units were held before the first trade the book was
+  # given; those are covered too.
+  def restate(unit_cost, held_qty:, covered_qty: held_qty, &entered)
+    unit_cost = unit_cost.to_d
+    held = held_qty.to_d
+    uncovered = held - [ covered_qty.to_d, held ].min
+
+    kept = Hash.new(BigDecimal("0"))
+    order = @lots.each_index.to_a
+    order = order.sort_by { |index| [ entered.call(@lots[index]) || -1, index ] } if entered
+    order.reverse_each do |index|
+      break unless uncovered.positive?
+
+      kept[index] = [ @lots[index].qty, uncovered ].min
+      uncovered -= kept[index]
+    end
+    kept_lots = kept.map { |index, qty| @lots[index].with(qty: qty) }
+
+    @lots = @lots.each_with_index.flat_map do |lot, index|
+      [
+        (lot.with(qty: lot.qty - kept[index], unit_cost: unit_cost) if lot.qty > kept[index]),
+        (lot.with(qty: kept[index]) if kept[index].positive?)
+      ].compact
+    end
+
+    priced = kept_lots.select(&:unit_cost)
+    covered = held - kept_lots.sum(BigDecimal("0"), &:qty)
+    reset
+    @unknown = priced.size < kept_lots.size
+    @total_qty = covered + priced.sum(BigDecimal("0"), &:qty)
+    @total_cost = unit_cost * covered + priced.sum(BigDecimal("0")) { |lot| lot.qty * lot.unit_cost }
   end
 
   # Current weighted-average cost per share, or nil when nothing is held or
@@ -241,7 +295,9 @@ class Holding::LotBook
 
     # Moves `qty` of the oldest shortfall onto the acquisition that filled it,
     # at its cost. Each shortfall is queued with its disposal's index, or nil
-    # for a transfer out, which recorded none but is still filled in turn. A
+    # when there is nothing to price: a transfer out, which recorded no
+    # disposal, or a sale whose shortfall was carried across a split, which
+    # keeps its unknown cost. Both are still filled in turn. A
     # covered part leaves its disposal at a lower quantity, which #disposals
     # drops once it reaches zero.
     def cover(qty, source_id, unit_cost)
