@@ -1,0 +1,29 @@
+services:
+  test_db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sure_user
+      POSTGRES_PASSWORD: sure_password
+      POSTGRES_DB: sure_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sure_user -d sure_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+    tmpfs:
+      - /var/lib/postgresql/data   # in-memory DB for speed
+
+  test:
+    build:
+      context: .
+    environment:
+      RAILS_ENV: test
+      DB_HOST: test_db
+      DB_PORT: 5432
+      POSTGRES_USER: sure_user
+      POSTGRES_PASSWORD: sure_password
+      POSTGRES_DB: sure_test
+      SECRET_KEY_BASE: testonly_not_a_real_secret_key_base_value_for_ci_use_only
+    depends_on:
+      test_db:
+        condition: service_healthy
