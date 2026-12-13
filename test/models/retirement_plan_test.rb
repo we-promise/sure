@@ -355,6 +355,29 @@ class RetirementPlanTest < ActiveSupport::TestCase
     end
   end
 
+  # The income statement leaves out a provider-pending payment and one from a
+  # tax-advantaged account, so neither pays the loan's interest in the plan.
+  test "a loan payment the income statement leaves out leaves the loan's interest in" do
+    {
+      "pending" => [ Depository.new, { "simplefin" => { "pending" => true } } ],
+      "from a tax-advantaged account" => [ Investment.new(subtype: "401k"), {} ]
+    }.each do |label, (source, extra)|
+      mine = own_account(owner: @member, amount: 1_000)
+      from = own_account(owner: @member, amount: 1_000, accountable: source)
+      loan = own_account(owner: @member, amount: 200_000, accountable: Loan.new)
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      create_transfer(from_account: from, to_account: loan, amount: 1_500, date: AS_OF - 1.month)
+        .outflow_transaction.update!(kind: "loan_payment", extra: extra)
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+      # A fresh family: it memoizes its tax-advantaged account ids.
+      projection = RetirementPlan.for(@member.reload).projection(as_of: AS_OF)
+
+      assert_equal BigDecimal("31200"), projection.annual_living_costs, label
+      [ mine, from, loan ].each(&:destroy!)
+    end
+  end
+
   test "a card paid from the user's accounts keeps its charges" do
     mine = own_account(owner: @member, amount: 1_000)
     card = own_account(owner: @member, amount: 500, accountable: CreditCard.new)

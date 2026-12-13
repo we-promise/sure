@@ -465,8 +465,9 @@ class RetirementPlan < ApplicationRecord
     end
 
     # Loans with a counted loan payment into them from these accounts in the
-    # window: the payment's own row is a loan_payment, not excluded, and dated
-    # inside it.
+    # window: the payment's own row is a loan_payment, not excluded, dated
+    # inside it, and one the income statement counts (not provider-pending,
+    # not from a tax-advantaged account).
     def loans_paid_from_finance_accounts(as_of)
       Entry.joins("JOIN transfers ON transfers.inflow_transaction_id = entries.entryable_id")
            .joins("JOIN entries outflows ON outflows.entryable_id = transfers.outflow_transaction_id AND outflows.entryable_type = 'Transaction'")
@@ -474,6 +475,8 @@ class RetirementPlan < ApplicationRecord
            .where(entryable_type: "Transaction", account_id: finance_accounts.where(accountable_type: "Loan").select(:id))
            .where(outflows: { account_id: finance_accounts.select(:id), excluded: false, date: living_costs_period(as_of).date_range })
            .where(outflow_transactions: { kind: "loan_payment" })
+           .where(Transaction.not_pending_sql("outflow_transactions"))
+           .where.not(outflows: { account_id: user.family.tax_advantaged_account_ids })
            .select(:account_id)
     end
 
