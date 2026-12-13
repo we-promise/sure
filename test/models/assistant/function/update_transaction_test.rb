@@ -500,6 +500,33 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_equal 10, @transaction.entry.reload.amount
   end
 
+  test "a type-only change keeps the amount committed before the row lock" do
+    stale = Transaction.find(@transaction.id)
+    stale.entry
+    Entry.where(id: @transaction.entry.id).update_all(amount: 50)
+    @function.stubs(:find_transaction).returns(stale)
+
+    result = @function.call("id" => @transaction.id, "type" => "income")
+
+    assert_equal true, result[:success]
+    assert_equal BigDecimal("-50"), @transaction.entry.reload.amount
+  end
+
+  test "checks the direction against the amount committed before the row lock" do
+    stale = Transaction.find(@transaction.id)
+    stale.entry
+    Entry.where(id: @transaction.entry.id).update_all(amount: -40)
+    @function.stubs(:find_transaction).returns(stale)
+
+    result = @function.call("id" => @transaction.id, "amount" => 12, "notes" => "Should not be saved")
+
+    assert_equal false, result[:success]
+    assert_equal "type_required", result[:error]
+    entry = @transaction.entry.reload
+    assert_equal BigDecimal("-40"), entry.amount
+    assert_nil entry.notes
+  end
+
   test "does not let read-write collaborators change the date or amount" do
     @transaction.entry.account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
     function = Assistant::Function::UpdateTransaction.new(users(:family_member))

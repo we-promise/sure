@@ -121,10 +121,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     return financial_attrs if error_response?(financial_attrs)
 
     entry_attrs.merge!(financial_attrs)
-    # A date or amount sent back unchanged is no change, as in API v1's
-    # transfer guard, so it doesn't make an annotation of a split or transfer fail.
-    financial_change = financial_attrs.any? { |attr, value| entry.public_send(attr) != value }
-    if financial_change
+    if financial_change?(financial_attrs, entry)
       refusal = financial_change_refusal(transaction)
       return refusal if refusal
     end
@@ -154,11 +151,23 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       # Re-checked under the row lock: Transfer#confirm! sets a leg's kind,
       # and split_once!/resplit! take this same lock before adding parts, so
       # a transfer or split committed since the checks above is seen here.
-      transaction.lock! if params.key?("one_time") || financial_change
+      transaction.lock! if params.key?("one_time") || financial_attrs.any?
 
-      if financial_change
-        ineligible = financial_change_refusal(transaction)
+      if financial_attrs.any?
+        # Built again from the locked entry (after the transaction, as the
+        # split methods lock them): an amount or date committed since the first
+        # read must not be overwritten with stale values, such as the old
+        # magnitude for a type-only change, or slip past the checks.
+        entry.lock!
+        financial_attrs = financial_attributes(params, entry)
+        ineligible = if error_response?(financial_attrs)
+          financial_attrs
+        elsif financial_change?(financial_attrs, entry)
+          financial_change_refusal(transaction)
+        end
         raise ActiveRecord::Rollback if ineligible
+
+        entry_attrs.merge!(financial_attrs)
       end
 
       if params.key?("one_time")
@@ -240,6 +249,12 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           "This transaction is one side of a transfer, whose two sides must keep matching amounts and dates. Remove the transfer with unmatch_transfer, change each transaction, then match them again with match_transfer."
         )
       end
+    end
+
+    # A date or amount sent back unchanged is no change, as in API v1's
+    # transfer guard, so it doesn't make an annotation of a split or transfer fail.
+    def financial_change?(financial_attrs, entry)
+      financial_attrs.any? { |attr, value| entry.public_send(attr) != value }
     end
 
     def financial_attributes(params, entry)
