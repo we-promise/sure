@@ -1,0 +1,187 @@
+require "test_helper"
+
+class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
+  class Resolver
+    include IbkrAccount::DataHelpers
+
+    public :resolve_security, :listing_exchange_mic
+
+    def initialize(ibkr_account = nil)
+      @ibkr_account = ibkr_account
+    end
+  end
+
+  setup do
+    @family = families(:empty)
+    @account = @family.accounts.create!(
+      name: "IBKR Brokerage",
+      balance: 0,
+      cash_balance: 0,
+      currency: "USD",
+      accountable: Investment.new(subtype: "brokerage")
+    )
+    @ibkr_account = @family.ibkr_items.create!(
+      name: "IBKR",
+      query_id: "QUERY123",
+      token: "TOKEN123"
+    ).ibkr_accounts.create!(
+      name: "Main",
+      ibkr_account_id: "U1234567",
+      currency: "USD",
+      report_date: Date.new(2026, 5, 8)
+    )
+    @ibkr_account.ensure_account_provider!(@account)
+    @resolver = Resolver.new(@ibkr_account)
+  end
+
+  test "maps IBKR listing exchange codes to MICs" do
+    assert_equal "XNAS", @resolver.listing_exchange_mic(listing_exchange: "NASDAQ")
+    assert_equal "ARCX", @resolver.listing_exchange_mic(listing_exchange: "ARCA")
+    assert_equal "XASE", @resolver.listing_exchange_mic(listing_exchange: "AMEX")
+    assert_equal "XAMS", @resolver.listing_exchange_mic(listing_exchange: " aeb ")
+    assert_equal "XTKS", @resolver.listing_exchange_mic(listing_exchange: "TSEJ")
+    assert_equal "XTSE", @resolver.listing_exchange_mic(listing_exchange: "TSE")
+    assert_nil @resolver.listing_exchange_mic(listing_exchange: "SMART")
+    assert_nil @resolver.listing_exchange_mic(listing_exchange: "")
+    assert_nil @resolver.listing_exchange_mic({})
+  end
+
+  test "every mapped MIC is a known exchange" do
+    IbkrAccount::DataHelpers::LISTING_EXCHANGE_MICS.each_value do |mic|
+      assert Security::EXCHANGES.key?(mic), "#{mic} is not in config/exchanges.yml"
+    end
+  end
+
+  test "creates a security on the listing's exchange" do
+    security = @resolver.resolve_security(row("ADSK", "NASDAQ"))
+
+    assert_equal "ADSK", security.ticker
+    assert_equal "XNAS", security.exchange_operating_mic
+  end
+
+  test "a trade's execution exchange is not taken for the listing" do
+    security = @resolver.resolve_security(row("ADSK", nil).merge("exchange" => "NASDAQ"))
+
+    assert_nil security.exchange_operating_mic
+  end
+
+  test "an unknown listing code resolves as a row without one" do
+    security = @resolver.resolve_security(row("ADSK", "NOWHERE"))
+
+    assert_nil security.exchange_operating_mic
+  end
+
+  test "uses the row on the listing's exchange that another import created" do
+    Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+
+    assert_equal listed, @resolver.resolve_security(row("ADSK", "NASDAQ"))
+    assert_equal 2, Security.where(ticker: "ADSK").count
+  end
+
+  test "a query that starts reporting the listing keeps the position on its row" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = @account.holdings.sole.security
+    assert_nil security.exchange_operating_mic
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal 1, Security.where(ticker: "ADSK").count
+    assert_equal "XNAS", security.reload.exchange_operating_mic
+    assert_equal [ security.id ], @account.holdings.distinct.pluck(:security_id)
+  end
+
+  test "a row without an exchange that the account does not use is left alone" do
+    unused = Security.create!(ticker: "ADSK", name: "ADSK")
+
+    security = @resolver.resolve_security(row("ADSK", "NASDAQ"))
+
+    assert_not_equal unused, security
+    assert_equal "XNAS", security.exchange_operating_mic
+    assert_nil unused.reload.exchange_operating_mic
+  end
+
+  test "a symbol listed on two exchanges resolves to two securities" do
+    process_holdings(
+      position("ASML", "117902840", "AEB", currency: "EUR"),
+      position("ASML", "4652", "NASDAQ", currency: "USD")
+    )
+
+    securities = Security.where(ticker: "ASML").order(:exchange_operating_mic)
+    assert_equal %w[XAMS XNAS], securities.pluck(:exchange_operating_mic)
+    assert_equal securities.ids.sort, @account.holdings.distinct.pluck(:security_id).sort
+  end
+
+  test "a row that held two listings is not given either exchange" do
+    process_holdings(
+      position("ASML", "117902840", nil, currency: "EUR"),
+      position("ASML", "4652", nil, currency: "USD")
+    )
+    shared = Security.find_by!(ticker: "ASML")
+
+    process_holdings(
+      position("ASML", "117902840", "AEB", currency: "EUR"),
+      position("ASML", "4652", "NASDAQ", currency: "USD")
+    )
+
+    assert_nil shared.reload.exchange_operating_mic
+    assert_equal %w[XAMS XNAS], Security.where(ticker: "ASML").where.not(id: shared.id).order(:exchange_operating_mic).pluck(:exchange_operating_mic)
+  end
+
+  test "without a listing, the row the account holds is kept" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    @account.holdings.create!(security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
+    Security.create!(ticker: "ADSK", name: "ADSK")
+
+    assert_equal listed, @resolver.resolve_security(row("ADSK", nil))
+  end
+
+  test "without a listing or a holding, the row without an exchange is preferred" do
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    unlisted = Security.create!(ticker: "ADSK", name: "ADSK")
+
+    assert_equal unlisted, @resolver.resolve_security(row("ADSK", nil))
+  end
+
+  test "without a listing, a ticker with only listed rows resolves to the same one each time" do
+    first = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XFRA")
+
+    3.times { assert_equal first, @resolver.resolve_security(row("ADSK", nil)) }
+  end
+
+  test "resolves the listing without a linked account" do
+    security = Resolver.new.resolve_security(row("MA", "NYSE"))
+
+    assert_equal "XNYS", security.exchange_operating_mic
+  end
+
+  private
+
+    def row(symbol, listing_exchange)
+      { "asset_category" => "STK", "symbol" => symbol, "listing_exchange" => listing_exchange }.compact
+    end
+
+    def position(symbol, conid, listing_exchange, currency: "USD")
+      {
+        "asset_category" => "STK",
+        "conid" => conid,
+        "symbol" => symbol,
+        "security_id" => "ISIN#{conid}",
+        "security_id_type" => "ISIN",
+        "listing_exchange" => listing_exchange,
+        "position" => "10",
+        "mark_price" => "230.00",
+        "cost_basis_price" => "300.00",
+        "currency" => currency,
+        "fx_rate_to_base" => "1",
+        "report_date" => "2026-05-08",
+        "side" => "Long"
+      }.compact
+    end
+
+    def process_holdings(*positions)
+      @ibkr_account.update!(raw_holdings_payload: positions)
+      IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+    end
+end

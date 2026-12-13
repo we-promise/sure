@@ -31,6 +31,39 @@ module IbkrAccount::DataHelpers
   # valued at IBKR's mark and trade prices. The reason says which flow set it.
   BOND_OFFLINE_REASON = "ibkr_bond"
 
+  # IBKR's code for a listing's primary exchange (the Flex "Listing Exchange"
+  # field, listingExchange) and the ISO 10383 MIC Sure stores for it. A trade's
+  # "Exchange" field is where it was executed (SMART, IEX, a dark pool), not
+  # the listing, so it is never read. A code missing here resolves as a row
+  # without an exchange does.
+  LISTING_EXCHANGE_MICS = {
+    "NASDAQ" => "XNAS",
+    "NYSE" => "XNYS",
+    "ARCA" => "ARCX",
+    "AMEX" => "XASE",
+    "BATS" => "BATS",
+    "IEX" => "IEXG",
+    "TSE" => "XTSE",
+    "VENTURE" => "XTSX",
+    "AEB" => "XAMS",
+    "SBF" => "XPAR",
+    "ENEXT.BE" => "XBRU",
+    "BVL" => "XLIS",
+    "EBS" => "XSWX",
+    "IBIS" => "XETR",
+    "IBIS2" => "XETR",
+    "FWB" => "XFRA",
+    "FWB2" => "XFRA",
+    "LSE" => "XLON",
+    "LSEETF" => "XLON",
+    "BVME" => "XMIL",
+    "BM" => "XMAD",
+    "SFB" => "XSTO",
+    "TSEJ" => "XTKS",
+    "SEHK" => "XHKG",
+    "ASX" => "XASX"
+  }.freeze
+
   private
 
     def parse_decimal(value)
@@ -85,9 +118,91 @@ module IbkrAccount::DataHelpers
       ticker = data[:symbol].to_s.strip.upcase
       return nil if ticker.blank?
 
-      Security.find_by(ticker: ticker) || create_security_from_row(ticker)
+      mic = listing_exchange_mic(data)
+      existing_security_for(ticker, mic) || create_security_from_row(ticker, mic)
     rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-      Security.find_by(ticker: ticker)
+      existing_security_for(ticker, mic)
+    end
+
+    def listing_exchange_mic(row)
+      LISTING_EXCHANGE_MICS[row.with_indifferent_access[:listing_exchange].to_s.strip.upcase]
+    end
+
+    # Securities are unique per ticker and exchange, so a ticker can have a row
+    # without an exchange (what this import created before it read the listing)
+    # beside rows on exchanges (a CSV import or another provider). The pick has
+    # to be the same on every sync, or a position moves between them.
+    def existing_security_for(ticker, mic)
+      if mic.present?
+        Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic) ||
+          adopt_security_without_exchange(ticker, mic)
+      else
+        held_security_for(ticker) || preferred_security_for(ticker)
+      end
+    end
+
+    # A query that starts reporting the listing would otherwise move the
+    # account's position off the row its history is on. That row is given the
+    # exchange instead, but only when this account uses it, since securities are
+    # shared, and only when the account's report puts the ticker on a single
+    # exchange: a row that held two listings belongs to neither.
+    def adopt_security_without_exchange(ticker, mic)
+      security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
+      return nil unless security && account_uses_security?(security)
+      return nil if reported_listing_mics(ticker).size > 1
+
+      security.update!(exchange_operating_mic: mic)
+      security
+    end
+
+    # The row this account's latest holding of the ticker is on, so a report
+    # without the listing keeps a position where it is.
+    def held_security_for(ticker)
+      account = ibkr_linked_account
+      return nil unless account
+
+      security_id = account.holdings
+        .joins(:security)
+        .where("UPPER(securities.ticker) = ?", ticker)
+        .order(date: :desc, id: :asc)
+        .pick(:security_id)
+
+      security_id && Security.find_by(id: security_id)
+    end
+
+    # The row without an exchange first, as this import has always created
+    # them, then a fixed order over the listed rows.
+    def preferred_security_for(ticker)
+      Security.where("UPPER(ticker) = ?", ticker)
+        .order(
+          Arel.sql("NULLIF(exchange_operating_mic, '') IS NOT NULL"),
+          :offline,
+          Arel.sql("price_provider IS NULL"),
+          :created_at,
+          :id
+        )
+        .first
+    end
+
+    def account_uses_security?(security)
+      account = ibkr_linked_account
+      return false unless account
+
+      account.holdings.where(security_id: security.id).exists? ||
+        account.trades.where(security_id: security.id).exists?
+    end
+
+    def reported_listing_mics(ticker)
+      return [] unless @ibkr_account
+
+      (raw_position_rows + raw_trade_rows)
+        .select { |row| row[:symbol].to_s.strip.upcase == ticker }
+        .filter_map { |row| listing_exchange_mic(row) }
+        .uniq
+    end
+
+    def ibkr_linked_account
+      @ibkr_account&.current_account
     end
 
     def trade_date_for(row)
@@ -107,8 +222,11 @@ module IbkrAccount::DataHelpers
       value.present? ? value.to_s.upcase : fallback
     end
 
-    def create_security_from_row(ticker)
-      Security.create!(ticker: ticker, name: ticker)
+    # The savepoint keeps a lost create race from aborting the import around it.
+    def create_security_from_row(ticker, mic = nil)
+      Security.transaction(requires_new: true) do
+        Security.create!(ticker: ticker, name: ticker, exchange_operating_mic: mic)
+      end
     end
 
     def bond?(row)
