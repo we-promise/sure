@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @user = users(:family_admin)
     @family = @user.family
@@ -28,6 +30,54 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
     assert result[:insights][:net_income].present?
     assert_not result.key?(:monthly_series)
     assert_not result.key?(:previous_period)
+  end
+
+  # #5828: the monthly insights used to be family-wide, whatever the dates.
+  test "insights cover only the requested period" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 300, date: Date.new(2021, 1, 10))
+    create_transaction(account: account, amount: 100, date: Date.new(2021, 2, 10))
+    create_transaction(account: account, amount: 150, date: Date.new(2021, 3, 5))
+    create_transaction(account: account, amount: 50, date: Date.new(2021, 3, 20))
+    create_transaction(account: account, amount: -1000, date: Date.new(2021, 3, 25))
+    create_transaction(account: account, amount: 5000, date: Date.new(2021, 6, 10))
+    create_transaction(account: account, amount: -9000, date: Date.new(2021, 6, 25))
+
+    insights = @fn.call("start_date" => "2021-01-01", "end_date" => "2021-03-31")[:insights]
+
+    assert_equal format_money(200), insights[:median_monthly_expenses]
+    assert_equal format_money(200), insights[:avg_monthly_expenses]
+    assert_equal format_money(1000), insights[:median_monthly_income]
+  end
+
+  test "insights count a month whose only expense is zero" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 0, date: Date.new(2021, 1, 10))
+    create_transaction(account: account, amount: 100, date: Date.new(2021, 2, 10))
+
+    insights = @fn.call("start_date" => "2021-01-01", "end_date" => "2021-02-28")[:insights]
+
+    assert_equal format_money(50), insights[:median_monthly_expenses]
+    assert_equal format_money(50), insights[:avg_monthly_expenses]
+  end
+
+  test "insights leave out a month with no expense that converts to the family currency" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 100, currency: "EUR", date: Date.new(2021, 1, 10))
+    create_transaction(account: account, amount: 100, date: Date.new(2021, 2, 10))
+
+    insights = @fn.call("start_date" => "2021-01-01", "end_date" => "2021-02-28")[:insights]
+
+    assert_equal format_money(100), insights[:median_monthly_expenses]
+    assert_equal format_money(100), insights[:avg_monthly_expenses]
+  end
+
+  test "insights are zero for a period without transactions" do
+    insights = @fn.call("start_date" => "2001-01-01", "end_date" => "2001-12-31")[:insights]
+
+    assert_equal format_money(0), insights[:median_monthly_income]
+    assert_equal format_money(0), insights[:median_monthly_expenses]
+    assert_equal format_money(0), insights[:avg_monthly_expenses]
   end
 
   test "group_by month returns one bucket per calendar month" do
@@ -83,6 +133,26 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
     assert_nil result[:income][:by_category]
     assert result[:breakdown_omitted_reason].present?
     assert result[:net].present?
+  end
+
+  test "account_ids results report the selected accounts' invested total when investing is not spending" do
+    @family.update!(investment_contributions_as_spending: false)
+    account = @family.accounts.visible.first
+    other = @family.accounts.visible.where.not(id: account.id).first
+    account.entries.create!(date: Date.current, amount: 250, currency: @family.currency, name: "To ISA",
+                            entryable: Transaction.new(kind: "investment_contribution"))
+    other.entries.create!(date: Date.current, amount: 900, currency: @family.currency, name: "To SIPP",
+                          entryable: Transaction.new(kind: "investment_contribution"))
+
+    result = @fn.call(@params.merge("account_ids" => [ account.id ]))
+
+    assert_equal @fn.send(:format_money, 250), result.dig(:invested, :total)
+  end
+
+  test "account_ids results omit invested while investing counts as spending" do
+    result = @fn.call(@params.merge("account_ids" => [ @family.accounts.visible.first.id ]))
+
+    assert_not result.key?(:invested)
   end
 
   test "unknown account ids return a soft failure naming them" do
@@ -181,4 +251,10 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
     assert_equal "unknown_account_ids", result[:error]
     assert_includes result[:unknown_ids], foreign.id
   end
+
+  private
+
+    def format_money(amount)
+      Money.new(amount, @family.currency).format
+    end
 end

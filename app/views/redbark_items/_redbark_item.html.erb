@@ -1,5 +1,7 @@
 <%# locals: (redbark_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(redbark_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(redbark_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -30,7 +32,7 @@
             <% else %>
               <p class="text-secondary">
                 <% if redbark_item.last_synced_at %>
-                  <% if redbark_item.sync_status_summary %>
+                  <% if whole_connection_visible && redbark_item.sync_status_summary %>
                     <%= t(".status_with_summary", timestamp: time_ago_in_words(redbark_item.last_synced_at), summary: redbark_item.sync_status_summary) %>
                   <% else %>
                     <%= t(".status", timestamp: time_ago_in_words(redbark_item.last_synced_at)) %>
@@ -62,6 +64,7 @@
           <% end %>
 
           <%= render DS::Menu.new do |menu| %>
+            <% sync_schedule_menu_item(menu, redbark_item) %>
             <% menu.with_item(
               variant: "button",
               text: t(".delete"),
@@ -89,13 +92,14 @@
            end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
-          provider_item: redbark_item, show_account_details: visible_accounts.size == redbark_item.accounts.size
+          provider_item: redbark_item, show_account_details: whole_connection_visible,
+          show_account_counts: whole_connection_visible
         ) %>
 
         <%# Compute unlinked accounts (no AccountProvider link) %>
         <% unlinked_count = redbark_item.unlinked_accounts_count %>
 
-        <% if unlinked_count.to_i > 0 && redbark_item.accounts.empty? %>
+        <% if Current.user&.admin? && unlinked_count.to_i > 0 && redbark_item.accounts.empty? %>
           <%# No accounts imported yet - show prominent setup prompt %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
@@ -108,7 +112,7 @@
               frame: :modal
             ) %>
           </div>
-        <% elsif unlinked_count.to_i > 0 %>
+        <% elsif Current.user&.admin? && unlinked_count.to_i > 0 %>
           <%# Some accounts imported, more available - show subtle link %>
           <div class="pt-2 border-t border-primary">
             <%= link_to setup_accounts_redbark_item_path(redbark_item),
@@ -118,7 +122,7 @@
               <span><%= t(".more_accounts_available", count: unlinked_count) %></span>
             <% end %>
           </div>
-        <% elsif redbark_item.accounts.empty? && redbark_item.redbark_accounts.none? %>
+        <% elsif Current.user&.admin? && redbark_item.accounts.empty? && redbark_item.redbark_accounts.none? %>
           <%# No provider accounts at all - waiting for sync %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>

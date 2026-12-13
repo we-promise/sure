@@ -17,11 +17,15 @@ class OauthMetadataController < ApplicationController
   # used to) fails that check for spec-strict clients — see
   # modelcontextprotocol/typescript-sdk#2751 for this exact bug class.
   def protected_resource
-    render json: protected_resource_metadata(configured_base_url)
-  end
+    base = configured_base_url
+    resource_url = params[:resource_path].present? ? "#{base}/#{params[:resource_path]}" : base
 
-  def protected_resource_for_mcp
-    render json: protected_resource_metadata("#{configured_base_url}/mcp")
+    render json: {
+      resource: resource_url,
+      authorization_servers: [ base ],
+      scopes_supported: MCP_SCOPES,
+      bearer_methods_supported: [ "header" ]
+    }
   end
 
   def authorization_server
@@ -36,13 +40,4 @@ class OauthMetadataController < ApplicationController
       scopes_supported: MCP_SCOPES
     }
   end
-
-  private
-    def protected_resource_metadata(resource)
-      {
-        resource: resource,
-        authorization_servers: [ configured_base_url ],
-        scopes_supported: MCP_SCOPES
-      }
-    end
 end

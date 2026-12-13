@@ -1,6 +1,15 @@
 ---
 es:
   lunchflow_items:
+    syncer:
+      balances_failed: "Cuentas cuyo saldo no se pudo actualizar: %{count}"
+      accounts_failed:
+        one: 'Importación de Lunchflow: no se ha podido actualizar %{count} cuenta'
+        other: 'Importación de Lunchflow: no se han podido actualizar %{count} cuentas'
+      import_failed_with_error: 'Importación de Lunchflow: %{error}'
+      transactions_failed:
+        one: 'Importación de Lunchflow: no se han podido obtener las transacciones de %{count} cuenta'
+        other: 'Importación de Lunchflow: no se han podido obtener las transacciones de %{count} cuentas'
     api_error:
       title: Error de conexión con Lunch Flow
       unable_to_connect: No se puede conectar con Lunch Flow
@@ -14,6 +23,7 @@ es:
       service_down_label: Servicio caído
       service_down_desc: La API de Lunch Flow puede no estar disponible temporalmente
       check_provider_settings: Revisar ajustes de proveedores
+      unexpected_error: Se ha producido un error inesperado. Inténtalo de nuevo más tarde.
     setup_required:
       title: Configuración de Lunch Flow necesaria
       api_key_not_configured: Clave de API no configurada
@@ -62,8 +72,20 @@ es:
       status_never: Nunca sincronizado
       status_with_summary: Sincronizado hace %{timestamp} • %{summary}
       syncing: Sincronizando...
+      sync_status:
+        no_accounts: No se han encontrado cuentas
+        synced:
+          one: "%{count} cuenta sincronizada"
+          other: "%{count} cuentas sincronizadas"
+        partial_setup:
+          one: "%{linked} sincronizadas, %{unlinked} pendiente de configurar"
+          other: "%{linked} sincronizadas, %{unlinked} pendientes de configurar"
       total: Total
       unlinked: Desvinculadas
+    subtype_select:
+      placeholder:
+        subtype: Selecciona un subtipo
+        type: Selecciona un tipo
     select_accounts:
       accounts_selected: cuentas seleccionadas
       api_error: 'Error de API: %{message}'
@@ -72,7 +94,7 @@ es:
       description: Selecciona las cuentas que deseas vincular a tu cuenta de %{product_name}.
       link_accounts: Vincular cuentas seleccionadas
       no_accounts_found: No se encontraron cuentas. Por favor, verifica la configuración de tu clave API.
-      no_api_key: La clave API de Lunch Flow no está configurada. Por favor, configúrala en Configuración.
+      no_api_token: La clave API de Lunch Flow no está configurada. Por favor, configúrala en Configuración.
       no_name_placeholder: (Sin nombre)
       title: Seleccionar cuentas de Lunch Flow
     select_existing_account:
@@ -84,17 +106,16 @@ es:
       description: Selecciona una cuenta de Lunch Flow para vincular con esta cuenta. Las transacciones se sincronizarán y desduplicarán automáticamente.
       link_account: Vincular cuenta
       no_account_specified: No se especificó ninguna cuenta
-      no_accounts_found: No se encontraron cuentas de Lunch Flow. Por favor, verifica la configuración de tu clave API.
-      no_api_key: La clave API de Lunch Flow no está configurada. Por favor, configúrala en Configuración.
+      no_api_token: La clave API de Lunch Flow no está configurada. Por favor, configúrala en Configuración.
       no_name_placeholder: (Sin nombre)
       title: Vincular %{account_name} con Lunch Flow
     link_existing_account:
       account_already_linked: Esta cuenta ya está vinculada a un proveedor
       api_error: 'Error de API: %{message}'
       invalid_account_name: No se puede vincular una cuenta con el nombre en blanco
-      lunchflow_account_already_linked: Esta cuenta de Lunch Flow ya está vinculada a otra cuenta
-      lunchflow_account_not_found: Cuenta de Lunch Flow no encontrada
       missing_parameters: Faltan parámetros requeridos
+      provider_account_already_linked: Esta cuenta de Lunch Flow ya está vinculada a otra cuenta
+      provider_account_not_found: Cuenta de Lunch Flow no encontrada
       success: '%{account_name} vinculada con Lunch Flow con éxito'
     setup_accounts:
       account_type_label: 'Tipo de cuenta:'
@@ -102,7 +123,8 @@ es:
       api_error: 'Error de API: %{message}'
       fetch_failed: Error al obtener las cuentas
       no_accounts_to_setup: No hay cuentas para configurar
-      no_api_key: La clave API de Lunch Flow no está configurada. Por favor, comprueba los ajustes de conexión.
+      page_title: Configurar cuentas de Lunch Flow
+      no_api_token: La clave API de Lunch Flow no está configurada. Por favor, comprueba los ajustes de conexión.
       account_types:
         skip: Omitir esta cuenta
         depository: Cuenta corriente o de ahorro
@@ -160,6 +182,7 @@ es:
       creation_failed: 'Error al crear las cuentas: %{error}'
       no_accounts: No hay cuentas para configurar.
       success: Se han creado %{count} cuenta(s) con éxito.
+      unexpected_error: Se ha producido un error inesperado
     sync:
       success: Sincronización iniciada
     update:

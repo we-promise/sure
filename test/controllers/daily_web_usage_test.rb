@@ -123,7 +123,7 @@ class DailyWebUsageTest < ActionDispatch::IntegrationTest
     assert_empty @events
   end
 
-  test "authenticated API JSON and non-GET UI requests do not count" do
+  test "authenticated API JSON and non-GET UI requests do not count as web usage" do
     api_key = @user.api_keys.create!(name: "Usage test", scopes: [ "read" ],
                              source: "web", display_key: "usage-test-#{SecureRandom.hex(8)}")
     get "/api/v1/accounts", headers: { "X-Api-Key" => api_key.display_key, "Accept" => "text/html" }
@@ -132,7 +132,7 @@ class DailyWebUsageTest < ActionDispatch::IntegrationTest
     patch settings_preferences_url, params: { user: { preview_features_enabled: "1" } }
     assert_response :redirect
 
-    assert_empty @events
+    assert_empty @events.select { |event| event[:event] == "web_ui_served_daily" }
   end
 
   test "AJAX and Turbo frame requests do not count as full UI responses" do
@@ -161,6 +161,23 @@ class DailyWebUsageTest < ActionDispatch::IntegrationTest
     @config.stubs(:feedback_enabled).returns(true)
     $posthog_feedback = nil
     get settings_preferences_url
+
+    assert_empty @events
+  end
+
+  test "disabled capture does not resolve an invalid family timezone again" do
+    @user.family.update_column(:timezone, "Invalid/Timezone")
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::NullStore.new)
+
+    [ false, true ].each do |feedback_enabled|
+      @config.stubs(:feedback_enabled).returns(feedback_enabled)
+
+      assert_difference "DebugLogEntry.count", 1 do
+        get settings_preferences_url
+      end
+
+      assert_response :success
+    end
 
     assert_empty @events
   end

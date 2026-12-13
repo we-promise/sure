@@ -78,7 +78,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-4">
-                <% if self_hosted? %>
+                <% if self_hosted? && Current.user.admin? %>
                   <div class="flex items-center gap-2" data-controller="clipboard">
                     <p class="text-secondary text-sm"><%= t(".invitation_link") %></p>
                     <span data-clipboard-target="source" class="hidden"><%= accept_invitation_url(invitation.token) %></span>
@@ -117,6 +117,12 @@
                   data: { turbo_frame: :modal } do %>
             <%= icon("plus") %>
             <%= t(".invite_member") %>
+          <% end %>
+          <%= link_to bulk_new_invitations_path,
+                  class: "bg-container-inset flex items-center justify-center gap-2 text-secondary mt-1 hover:bg-container-inset-hover rounded-lg px-4 py-2 w-full text-center",
+                  data: { turbo_frame: :modal } do %>
+            <%= icon("users") %>
+            <%= t(".invite_multiple") %>
           <% end %>
         <% end %>
       </div>
@@ -180,7 +186,7 @@
         variant: "destructive",
         href: user_path(@user),
         method: :delete,
-        confirm: CustomConfirm.for_resource_deletion("your account", high_severity: true)
+        confirm: CustomConfirm.for_noun_deletion("your account", high_severity: true)
       ) %>
     </div>
   </div>

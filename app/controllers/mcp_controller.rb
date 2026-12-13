@@ -15,6 +15,7 @@ class McpController < ApplicationController
   skip_before_action :detect_os
 
   before_action :authenticate_mcp_token!
+  localize_after_authentication
   after_action :set_mcp_response_headers
 
   def handle
@@ -28,17 +29,14 @@ class McpController < ApplicationController
 
     request_id = body["id"]
 
-    # JSON-RPC notifications omit the id field entirely — server must not
-    # send a body. MCP Streamable HTTP answers a notification with 202
-    # Accepted (204 is for "processed, nothing to say"; 202 is "accepted, no
-    # reply is coming"). An explicit "id": null is a different thing: the key
-    # IS present, so this is a real request, not a notification — but null is
-    # not a usable id either, so it is rejected before dispatch rather than
-    # executed and answered with an "id": null response.
+    # JSON-RPC notifications omit the id field, so there's nothing to answer. MCP's Streamable
+    # HTTP transport says a server that accepts one returns 202 Accepted with no body; proxies
+    # such as Pipelock's MCP reverse proxy reject any other status, which ends the handshake.
     unless body.key?("id")
       return head(:accepted)
     end
 
+    # An explicit null id is not a notification or a usable request id.
     if request_id.nil?
       render_jsonrpc_error(nil, -32600, "Invalid Request")
       return
@@ -48,6 +46,19 @@ class McpController < ApplicationController
     return if performed?
 
     render json: { jsonrpc: "2.0", id: request_id, result: result }
+  end
+
+  # MCP's Streamable HTTP transport also uses GET (SSE stream) and DELETE
+  # (session termination) on this endpoint. Sure serves neither, so answer
+  # 405 Method Not Allowed: an unrouted 404 makes clients treat the session
+  # as dropped. A supplied session id that is no longer in the cache is
+  # answered 404 instead, so the client knows to initialize a new session.
+  def method_not_allowed
+    session_id = mcp_request_header("Mcp-Session-Id").presence
+    return head :not_found if session_id && !valid_mcp_session?(session_id)
+
+    response.set_header("Allow", "POST")
+    head :method_not_allowed
   end
 
   private
@@ -133,10 +144,20 @@ class McpController < ApplicationController
         return nil
       end
 
-      fn = fn_class.new(mcp_user)
-      result = fn.call(arguments)
+      Usage.capture("mcp_call_served_daily")
 
-      { content: [ { type: "text", text: result.to_json } ] }
+      # A tool with an AI feature runs in the worker. One with no route keeps
+      # its own fallback (search_family_files' metadata search) on this thread.
+      if fn_class.ai_feature && Ai.available?(fn_class.ai_feature, family: mcp_user.family, user: mcp_user)
+        result = Ai::ToolJob.run(fn_class, mcp_user, arguments)
+      else
+        result = fn_class.new(mcp_user).call(arguments)
+      end
+
+      tool_error = result.delete("tool_error") if result.is_a?(Hash)
+      envelope = { content: [ { type: "text", text: result.to_json } ] }
+      envelope[:isError] = true if tool_error
+      envelope
     rescue => e
       Rails.logger.error "MCP tools/call error: #{e.class}: #{e.message}"
 
@@ -166,10 +187,16 @@ class McpController < ApplicationController
     # regardless of what else Doorkeeper considers it authorized for.
     def authenticate_via_doorkeeper(token)
       access_token = Doorkeeper::AccessToken.by_token(token)
+      # Presenting a refreshed token proves the client received it, so the
+      # refresh token it replaced is retired, as doorkeeper_authorize! would.
+      access_token&.revoke_previous_refresh_token!
       return false unless access_token&.accessible?
 
       access_mode = doorkeeper_mcp_access_mode(access_token.scopes)
       return false unless access_mode
+
+      # The mobile app uses /api/v1 only, and Settings > MCP leaves its tokens out.
+      return false if MobileDevice.oauth_access_tokens.exists?(access_token.id)
 
       user = User.find_by(id: access_token.resource_owner_id)
       return false unless user&.active?
@@ -206,10 +233,10 @@ class McpController < ApplicationController
         return false
       end
 
-      user = User.find_by(email: ENV["MCP_USER_EMAIL"])
+      user = User.find_by_email_with_legacy_fallback(ENV["MCP_USER_EMAIL"])
 
-      unless user
-        Rails.logger.warn "[MCP] MCP_USER_EMAIL does not match any user — check environment configuration"
+      unless user&.active?
+        Rails.logger.warn "[MCP] MCP_USER_EMAIL does not match an active user — check environment configuration"
         return false
       end
 

@@ -17,19 +17,19 @@ class OauthMetadataControllerTest < ActionDispatch::IntegrationTest
     assert_equal @base, json["resource"]
     assert_equal [ @base ], json["authorization_servers"]
     assert_equal [ "read", "read_write" ], json["scopes_supported"]
+    assert_equal [ "header" ], json["bearer_methods_supported"]
   end
 
-  test "protected_resource is also served at the resource-scoped well-known path" do
+  test "protected_resource returns path-scoped resource metadata" do
     get "/.well-known/oauth-protected-resource/mcp"
 
     assert_response :ok
+    assert_equal "application/json", response.content_type.split(";").first
     json = JSON.parse(response.body)
-    # This path is constructed from the "<base>/mcp" resource identifier, so
-    # its own "resource" must match — the root document above intentionally
-    # reports a different value.
     assert_equal "#{@base}/mcp", json["resource"]
     assert_equal [ @base ], json["authorization_servers"]
     assert_equal [ "read", "read_write" ], json["scopes_supported"]
+    assert_equal [ "header" ], json["bearer_methods_supported"]
   end
 
   test "authorization_server returns RFC 8414 metadata" do
