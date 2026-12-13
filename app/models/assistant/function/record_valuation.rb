@@ -141,6 +141,15 @@ class Assistant::Function::RecordValuation < Assistant::Function
       end
 
       entry = account.entries.valuations.find_by!(date: date)
+      # The row written may not be the one compared above: when the date had no
+      # valuation at lookup, a person can move one there before the
+      # reconciliation finds it by date. Its notes are compared too, under the
+      # row lock the reconciliation's write already holds.
+      if replace_notes && !replaceable_notes?(entry.notes, params["replace_notes"], citation)
+        notes_conflict = { existing: true, notes: entry.notes }
+        raise ActiveRecord::Rollback
+      end
+
       entry.update!(notes: replace_notes ? citation.to_s : merged_notes(entry.notes, citation))
     end
 

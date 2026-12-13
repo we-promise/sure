@@ -185,6 +185,21 @@ class Assistant::Function::RecordValuationTest < ActiveSupport::TestCase
     end
   end
 
+  test "refuses when a valuation with notes reaches the date after the lookup found none" do
+    moved = Entry.find(@function.call(params(date: "2024-05-31"))[:entry_id])
+    moved.update!(notes: "Appraiser said the roof needs work")
+    @function.stubs(:find_valuation).returns(nil)
+    Entry.where(id: moved.id).update_all(date: Date.new(2024, 6, 30))
+
+    result = @function.call(params(amount: 2000, replace_notes: nil))
+
+    assert_equal "notes_changed", result[:error]
+    assert_equal "Appraiser said the roof needs work", result[:current_notes]
+    moved.reload
+    assert_equal "Appraiser said the roof needs work", moved.notes
+    assert_equal 1234.56.to_d, moved.amount
+  end
+
   test "a retry succeeds when the new citation contains a carriage return" do
     @function.call(params)
     replacement = params(source: "Updated appraisal\rRoof repaired (grade: A)", replace_notes: @source)
