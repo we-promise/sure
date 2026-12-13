@@ -982,6 +982,37 @@ class CreditCardTest < ActiveSupport::TestCase
     end
   end
 
+  # The earlier bill sets the deadline, so its own balance and what is still
+  # owed on it decide the status: the October bill being covered does not make
+  # September's 800 paid.
+  test "an overdue earlier statement decides the status when the latest one is covered" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+
+    assert_equal Money.new(800, "USD"), summary.earlier_bill_remaining
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert_equal :overdue, summary.status
+  end
+
+  # The other side: before the earlier bill's deadline it is partly paid.
+  test "an earlier statement not yet due reads as partly paid when the latest one is covered" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 24), viewer: users(:family_admin))
+
+    assert_equal Money.new(800, "USD"), summary.earlier_bill_remaining
+    assert_equal :partial, summary.status
+  end
+
   # A balance kept current with balance updates and no payments reads as
   # unpaid at every close. Only the statement before the open ones is held,
   # so the deadline is weeks old, not the first statement's.
@@ -1312,6 +1343,49 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not summary.residual_interest
   end
 
+  # A linked card's balances are calculated back from the provider's, so with
+  # no entry on or before the close, what was owed there comes from the
+  # balance record, not from an empty scope read as nothing owed.
+  test "a linked card's closed bill with no earlier entry is read from its balance record" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    charge(card.account, Date.new(2026, 10, 14), 100)
+    card.account.balances.create!(date: Date.new(2026, 10, 10), balance: 1000, start_cash_balance: 1000, cash_balance: 1000, currency: "USD")
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1000, "USD"), summary.balance
+    assert_equal :unpaid, summary.status
+    assert summary.estimated_interest.positive?
+  end
+
+  # Without that record the closed bill is unknown, so neither the status
+  # nor the interest claims it was paid.
+  test "a linked card's closed bill with no earlier entry or record is unknown" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    charge(card.account, Date.new(2026, 10, 14), 100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_nil summary.balance
+    assert_nil summary.status
+    assert_nil summary.estimated_interest
+  end
+
+  # The other side: a manual card's balances start from zero, so no entry by
+  # the close means nothing was owed.
+  test "a manual card with no entry by the close owed nothing at it" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 10, 14), 100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(0, "USD"), summary.balance
+    assert_equal :no_balance, summary.status
+    assert_equal Money.new(0, "USD"), summary.estimated_interest
+  end
+
   test "cycle interest is unknown while a backdated entry waits for its sync" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 20), 1000)
@@ -1356,7 +1430,10 @@ class CreditCardTest < ActiveSupport::TestCase
     end
   end
 
-  test "cycle interest ignores a pending sync that was cancelled or whose job was lost" do
+  # A sync that never rebuilt the records leaves them as they were, so the
+  # figure stays unknown until a sync that covers its days completes, however
+  # long that takes and however it ended.
+  test "cycle interest stays unknown when a pending sync was cancelled or its job was lost" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 20), 1000)
     charge(card.account, Date.new(2026, 10, 15), 100)
@@ -1366,14 +1443,61 @@ class CreditCardTest < ActiveSupport::TestCase
     sync = card.account.sync_later(window_start_date: Date.new(2026, 10, 12))
     assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
 
-    sync.update_columns(cancel_requested_at: Time.current)
-    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
-
-    # A pending sync is taken as lost once the stale sweep would mark it so.
-    sync.update_columns(cancel_requested_at: nil, created_at: (Sync::STALE_AFTER + 1.minute).ago)
-    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
-    sync.update_columns(created_at: (Sync::STALE_AFTER - 1.minute).ago)
+    sync.update_columns(cancel_requested_at: Time.current, status: "stale")
     assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    sync.update_columns(cancel_requested_at: nil, status: "pending", created_at: (Sync::STALE_AFTER + 1.minute).ago)
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    card.account.syncs.create!(window_start_date: Date.new(2026, 10, 12)).update_columns(status: "completed")
+    assert_equal BigDecimal("3.06"), card.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+  end
+
+  # A failed sync rebuilt nothing either: the backdated 500 is left out
+  # (3.06) until a rebuild that includes it completes (4.29).
+  test "cycle interest stays unknown after a backdated entry's sync fails, until a rebuild covers it" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    last_close = Date.new(2026, 10, 10)
+    as_of = Date.new(2026, 10, 16)
+
+    entry = card.account.entries.create!(
+      name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+    card.account.syncs.incomplete.sole.update_columns(status: "failed")
+    assert_nil card.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    card.account.sync_later(window_start_date: Date.new(2026, 10, 12)).perform
+    assert_equal BigDecimal("4.29"), card.reload.cycle_interest_money(last_close: last_close, as_of: as_of).amount
+  end
+
+  # A running sync has already read its window, so a backdated entry saved
+  # while it runs is not in what it rebuilds. It is asked for a full resync
+  # once it finishes, and the figure stays unknown until that has run.
+  test "cycle interest stays unknown when a backdated entry is saved during a running sync" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    last_close = Date.new(2026, 10, 10)
+    as_of = Date.new(2026, 10, 16)
+
+    running = card.account.sync_later(window_start_date: Date.new(2026, 10, 15))
+    running.start!
+    entry = card.account.entries.create!(
+      name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+    card.account.perform_sync(running)
+    running.finalize_if_all_children_finalized
+    assert running.reload.completed?
+    assert_nil card.reload.cycle_interest_money(last_close: last_close, as_of: as_of)
+
+    follow_up = card.account.syncs.incomplete.sole
+    assert_nil follow_up.window_start_date
+    follow_up.perform
+    assert_equal BigDecimal("4.29"), card.reload.cycle_interest_money(last_close: last_close, as_of: as_of).amount
   end
 
   test "cycle interest stays unknown while a long sync is still running" do

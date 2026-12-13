@@ -513,7 +513,7 @@ class Entry < ApplicationRecord
   def sync_account_later
     sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed?
     @earliest_saved_date = nil
-    account.sync_later(window_start_date: sync_start_date)
+    self.class.sync_account_from(account, sync_start_date)
 
     # No scheduled? gate here: schedule_for judges "future" in the family's
     # time zone, and the app-zone check would skip entries that are still
@@ -1067,10 +1067,25 @@ class Entry < ApplicationRecord
 
       # Moving a date changes balances (and may make an entry scheduled), so
       # mirror Entry#sync_account_later -- once per account, not per entry.
-      sync_windows.each { |account, window_start| account.sync_later(window_start_date: window_start) }
+      sync_windows.each { |account, window_start| sync_account_from(account, window_start) }
       EntryScheduledSyncJob.schedule_for_entries(Entry.unscoped.where(id: rescheduled_ids)) if rescheduled_ids.any?
 
       updated_count
+    end
+
+    # Queues a sync of `account` from `window_start_date`. A running sync has
+    # already read its window, and sync_later would reuse it without widening
+    # it (Sync#expand_window_if_needed only widens a pending one), so it is
+    # asked for a full resync once it finishes, as Sync#queue_full_resync
+    # does -- checked under its lock, so a sync that finished meanwhile is not
+    # flagged after it read the flag.
+    def sync_account_from(account, window_start_date)
+      running = account.syncs.visible.where(status: "syncing").first
+      flagged = running&.with_lock do
+        running.syncing? && running.update!(full_resync_requested: true)
+      end
+
+      account.sync_later(window_start_date: window_start_date) unless flagged
     end
   end
 
