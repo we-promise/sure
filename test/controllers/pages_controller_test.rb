@@ -15,6 +15,20 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
+  test "balance sheet net cash saves the accounts the user picks, including none" do
+    patch dashboard_preferences_path, params: {
+      preferences: { net_cash_account_ids: [ "", accounts(:depository).id, accounts(:credit_card).id ] }
+    }
+    assert_equal [ accounts(:depository).id, accounts(:credit_card).id ], @user.reload.net_cash_account_ids
+
+    get root_path
+    assert_select "#net-cash input[type='checkbox'][checked][value=?]", accounts(:depository).id
+    assert_select "#net-cash input[type='checkbox'][checked][value=?]", accounts(:connected).id, count: 0
+
+    patch dashboard_preferences_path, params: { preferences: { net_cash_account_ids: [ "" ] } }
+    assert_equal [], @user.reload.net_cash_account_ids
+  end
+
   test "dashboard lists a top holding with no exchange rate without a value" do
     ExchangeRate.stubs(:provider).returns(nil)
     account = @family.accounts.create!(owner: @user, name: "Brokerage JPY", balance: 750_000, cash_balance: 0, currency: "JPY", accountable: Investment.new)

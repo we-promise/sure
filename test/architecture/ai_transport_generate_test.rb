@@ -218,6 +218,21 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_equal "the answer has no JSON object or list (strict)", error.message
   end
 
+  # Two answers in one reply are a wrong shape, not prose: halving can recover them.
+  test "more than one complete JSON object is InvalidOutput, not NotJson" do
+    stub_chat(answer("#{FULL.to_json}\n#{FULL.to_json}"))
+
+    error = assert_raises(Ai::Error::InvalidOutput) { generate(json_mode: :strict) }
+    assert_not_kind_of Ai::Error::NotJson, error
+  end
+
+  test "more than one complete JSON list is InvalidOutput, not NotJson" do
+    stub_chat(answer("[1]\n[2]"))
+
+    error = assert_raises(Ai::Error::InvalidOutput) { generate(json_mode: :strict) }
+    assert_not_kind_of Ai::Error::NotJson, error
+  end
+
   test "the Responses API takes the strict schema and the effort as reasoning.effort" do
     requests = stub_json(RESPONSES_URL, [ 200, responses_answer(FULL) ])
     endpoint = ai_endpoint(name: "openai", preset: :openai, base_url: "https://api.openai.example.test/v1", responses_api: true)

@@ -94,7 +94,9 @@ module Syncable
     syncer.perform_sync(sync)
   end
 
-  def perform_post_sync
+  # The finalized sync is passed for syncables whose post-sync work depends
+  # on its window (Account); other syncers take no argument.
+  def perform_post_sync(_sync = nil)
     syncer.perform_post_sync
   end
 
