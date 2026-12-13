@@ -756,9 +756,10 @@ EOF
   done
   # A backup of an instance that runs Sidekiq inside web (SIDEKIQ_EMBEDDED, see
   # docs/hosting/docker.md) may have no worker service: there is then none to
-  # pin or start, and web is the one that runs the background jobs.
+  # pin or start, and web is the one that runs the background jobs. All
+  # profiles count: a worker behind one that isn't active is still a worker.
   has_worker=yes
-  if services=$(cd "$target" && COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$compose_files" docker compose config --services 2>/dev/null); then
+  if services=$(cd "$target" && COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$compose_files" docker compose --profile '*' config --services 2>/dev/null); then
     case " $(echo $services) " in *" worker "*) ;; *) has_worker=no ;; esac
   fi
   compose_files="${compose_files}:compose.restore.yml"

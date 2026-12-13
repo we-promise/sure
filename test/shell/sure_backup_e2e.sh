@@ -1,6 +1,6 @@
 #!/bin/sh
-# End-to-end tests for `bin/sure-backup upgrade-postgres`, `restore` and the
-# PostgreSQL version check in compose.example.yml.
+# End-to-end tests for `bin/sure-backup upgrade-postgres`, `restore`, `recover`
+# and the PostgreSQL version check in compose.example.yml.
 #
 #   sh test/shell/sure_backup_e2e.sh
 #
@@ -363,6 +363,61 @@ check_has "a network it can't recreate is named" "cannot create the network ${pr
 check_has "and the run says Sure is stopped and how to go on" "Sure is stopped" "$out"
 docker rm -f "${RUN}-netbusy" >/dev/null 2>&1
 docker network rm "${project}_pg-upgrade" >/dev/null 2>&1
+
+# --- 7. recover: the services a restored copy pins and starts ------------------
+
+section "7. Recover: a worker behind a profile, a backup without a worker"
+# A backup from section 1. The restore container wrote it as root, readable
+# only by root, so copies are made in a container and opened up for recover.
+src=$(docker run --rm -v "${WORK}:/w" alpine sh -c \
+  'find /w/root/backups -mindepth 3 -maxdepth 3 -name manifest.json | head -n 1')
+src=${src#/w/}
+src=${src%/manifest.json}
+# recover_bundle NAME SCRIPT: a copy of that backup whose compose files SCRIPT
+# changes (run in its config folder), with checksums to match.
+recover_bundle() {
+  docker run --rm -v "${WORK}:/w" alpine sh -c "
+    mkdir -p /w/bundles && cp -a /w/${src} /w/bundles/$1 && cd /w/bundles/$1/config && $2 &&
+    cd .. && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS &&
+    chmod -R a+rwX /w/bundles"
+  bundle="${WORK}/bundles/$1"
+}
+# recover_into NAME FLAG: recover --no-start of $bundle into $target.
+recover_into() {
+  target="${WORK}/${RUN}-$1"
+  out=$(sh "$SB" recover "$bundle" --target "$target" --port 3000 "$2" --yes --no-start 2>&1)
+}
+restored_worker() { sed -n '/^  worker:$/{n;p;}' "${target}/compose.restore.yml"; }
+
+# Only active profiles' services are listed by default; recover must still find this worker.
+recover_bundle profiled "sed -i 's/^  worker:\$/  worker:\n    profiles: [jobs]/' compose.yml"
+recover_into profiled --with-worker
+check_has "a worker behind an inactive profile is pinned" "image:" "$(restored_worker)"
+check_has "and is in the start command" "docker compose up -d web worker" "$out"
+# The start command recover printed, after the database and restore steps.
+start_cmd=$(printf '%s\n' "$out" | grep -o 'docker compose up -d web[a-z ]*$' | tail -n 1)
+# shellcheck disable=SC2086 # split into the command and its arguments
+(cd "$target" && $start_cmd >/dev/null 2>&1)
+# Found by its labels, as Compose 5's `ps` leaves out inactive profiles'
+# services; in any state, as the stand-in worker's sleep doesn't take its command.
+check_eq "and starts" "1" "$(docker ps -aq --filter "label=com.docker.compose.project=${RUN}-profiled" \
+  --filter label=com.docker.compose.service=worker | wc -l | tr -d ' ')"
+# `down` too leaves out inactive profiles' services, and so the volumes they use.
+(cd "$target" && docker compose --profile '*' down -v >/dev/null 2>&1)
+
+# Sidekiq runs inside web (SIDEKIQ_EMBEDDED): the backup has no worker service.
+drop_worker="awk '/^  worker:/{s=1;next} s&&/^  [^ ]/{s=0} !s'"
+recover_bundle embedded "for f in compose.yml compose.override.yml; do ${drop_worker} \$f > \$f.new && mv \$f.new \$f; done"
+recover_into embedded --with-worker
+check_eq "a backup without a worker gets none" "" "$(restored_worker)"
+check_has "and starts only web" "docker compose up -d web" "$out"
+check_eq "and not a worker" "" "$(printf '%s\n' "$out" | grep 'up -d web worker')"
+
+recover_bundle unchanged true
+recover_into without --without-worker
+check_has "restored without the worker, web runs no jobs either" 'SIDEKIQ_EMBEDDED: "false"' "$(cat "${target}/compose.restore.yml")"
+check_has "and only web is started" "docker compose up -d web" "$out"
+docker run --rm -v "${WORK}:/w" alpine rm -rf /w/bundles
 
 # -----------------------------------------------------------------------------
 
