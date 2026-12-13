@@ -8,8 +8,40 @@
 #
 # Costs use the registry's prices with each ai_models row's prices in their place
 # (Ai::Config#apply_prices).
+#
+# It also suggests the models a family may add on an endpoint (models_for), with their
+# capabilities in Sure's names and their prices.
 module Ai::ModelRegistry
+  # Presets whose endpoint RubyLLM's registry lists under the same provider slug. A compatible
+  # endpoint with a custom URL gets no suggestions: its models are the gateway's own.
+  REGISTRY_PRESETS = %i[openai anthropic openrouter gemini mistral].freeze
+  # RubyLLM's capability and modality names, as Sure's (Ai::Config::Model::CAPABILITIES). Its
+  # registry doesn't list streaming, which every cloud model that answers in text does.
+  CAPABILITIES = { "function_calling" => "tools", "vision" => "vision", "streaming" => "streaming",
+                   "structured_output" => "structured_output", "reasoning" => "thinking" }.freeze
+  INPUT_CAPABILITIES = { "pdf" => "documents", "image" => "vision" }.freeze
+  OUTPUT_CAPABILITIES = { "text" => "streaming", "embeddings" => "embedding" }.freeze
+
+  Suggestion = Data.define(:name, :capabilities, :input_price, :output_price)
+
   module_function
+
+  # The registry's models for the endpoint, by name; none for an endpoint it doesn't list.
+  def models_for(endpoint)
+    provider = endpoint.protocol == :anthropic ? :anthropic : endpoint.preset
+    return [] unless REGISTRY_PRESETS.include?(provider)
+
+    RubyLLM.models.by_provider(provider).all.sort_by(&:id).map do |info|
+      prices = info.pricing.text_tokens
+      Suggestion.new(name: info.id, capabilities: capabilities_for(info), input_price: prices.input, output_price: prices.output)
+    end
+  end
+
+  def capabilities_for(info)
+    (info.capabilities.filter_map { CAPABILITIES[_1] } +
+      info.modalities.input.filter_map { INPUT_CAPABILITIES[_1] } +
+      info.modalities.output.filter_map { OUTPUT_CAPABILITIES[_1] }).uniq
+  end
 
   def refresh!
     return if Setting.ruby_llm_registry_version == RubyLLM::VERSION

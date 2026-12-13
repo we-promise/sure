@@ -3,6 +3,7 @@
 # point at an endpoint survive a reload.
 class AiEndpoint < ApplicationRecord
   has_many :ai_models, dependent: :destroy
+  has_many :ai_endpoint_credentials, dependent: :destroy
 
   encrypts :api_key, :extra_headers, :agent_settings
 
@@ -63,6 +64,10 @@ class AiEndpoint < ApplicationRecord
       json_mode:, parallel_requests:, exact_base_url:, streaming:, monthly_cost_cap: monthly_cost_cap&.to_f
     )
   end
+
+  # A household enters its own key on a cloud endpoint that isn't an agent, where its admin can't
+  # set the instance's key, or where the endpoint has none.
+  def takes_family_key_from?(user) = cloud? && !agent? && (!user.manages_instance_settings? || api_key.blank?)
 
   private
     # A compatible endpoint with neither URL nor preset would send its requests to OpenAI's own API

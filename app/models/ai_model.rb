@@ -6,6 +6,7 @@ class AiModel < ApplicationRecord
 
   belongs_to :ai_endpoint
   has_many :ai_routes, dependent: :destroy
+  has_many :ai_family_route_entries, dependent: :destroy
 
   validates :name, presence: true, uniqueness: { scope: :ai_endpoint_id }
   validates :batch_size, numericality: { only_integer: true, greater_than: 0 }
@@ -38,8 +39,7 @@ class AiModel < ApplicationRecord
   def serves?(feature)
     return feature.to_s == "chat" if ai_endpoint.agent?
 
-    needs = Ai::Routes.needs_for(feature)
-    needs.is_a?(Hash) ? needs.values.any? { capable?(_1) } : capable?(needs)
+    Ai::Routes.servable_by?(feature, self)
   end
 
   # The prices set for this model, as RubyLLM's Configuration#price takes them.

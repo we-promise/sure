@@ -1,6 +1,10 @@
 ---
 en:
   ai:
+    spend_limits:
+      endpoint: "the server's limit for %{name}"
+      operator_family: "your server admin's limit for this household"
+      own: "your household's own limit"
     availability:
       assistant_off:
         admin: "%{feature} is off: this household's assistant is set to None in app. Change it in Settings → AI features."
@@ -9,8 +13,8 @@ en:
         admin: "%{feature} is unavailable: none of the configured AI models can do it. Check the models in Settings → AI endpoints."
         member: "%{feature} is unavailable: none of the configured AI models can do it."
       cost_cap_reached:
-        admin: "%{feature} is paused: %{limit} reached its %{cap} limit for this month. Free models keep running. It resets on %{resets_on}."
-        member: "%{feature} is paused: this month's AI spending limit is reached. It resets on %{resets_on}."
+        admin: "AI spending limit reached: %{limit} (%{cap}). %{feature} is paused until %{resets_on}, when paid models resume; free models keep running."
+        member: "AI spending limit reached: %{limit} (%{cap}). %{feature} is paused until %{resets_on}, when paid models resume; free models keep running."
       no_family_consent:
         member: "%{feature} needs a family admin to turn AI on. They can turn it on from the AI assistant."
       not_configured:
