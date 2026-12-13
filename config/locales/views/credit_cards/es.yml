@@ -64,6 +64,7 @@ es:
         timeline_owed: "Pendiente %{amount}"
         timeline_statement: "Extracto %{amount}"
         timeline_today: "Hoy"
+        balance_updates: Correcciones de saldo
         balance_updates_tooltip: "Cuando el saldo que informa el banco difiere de las transacciones registradas"
         above_minimum: Este extracto asciende a %{balance}, por encima del mínimo de %{minimum}. Si pagas solo el mínimo, el saldo queda en la tarjeta a esta TAE.
         unpaid_after_due_date: "%{remaining} de este extracto sigue pendiente y genera intereses a esta TAE."

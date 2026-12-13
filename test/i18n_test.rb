@@ -211,7 +211,7 @@ class I18nTest < ActiveSupport::TestCase
       apr_summary credit_left forecast_amount forecast_includes_interest interest_and_rates interest_to_close_label
       last_statement last_statement_closed next_statement nothing_to_pay of_limit paid_since_close residual_alert
       statement_to_pay still_owed this_cycle this_cycle_dates timeline_closes timeline_due timeline_owed
-      timeline_statement timeline_today balance_updates_tooltip
+      timeline_statement timeline_today balance_updates balance_updates_tooltip
     ].map { |key| "credit_cards.tabs.overview.#{key}" }
     locales = I18n.available_locales.select do |locale|
       I18n.t("credit_cards.tabs.overview.statement_balance", locale: locale, fallback: false, default: nil)

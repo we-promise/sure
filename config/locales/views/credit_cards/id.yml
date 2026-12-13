@@ -107,7 +107,7 @@ id:
           data ini untuk Anda.
         no_cycle_title: Belum ada siklus tagihan yang diatur
         unknown: Tidak diketahui
-        balance_updates: "Pembaruan saldo"
+        balance_updates: "Koreksi saldo"
         closes_on_days:
           zero: "Tagihan ditutup %{date} (hari ini)"
           one: "Tagihan ditutup %{date} (1 hari)"

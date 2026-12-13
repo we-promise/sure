@@ -71,7 +71,7 @@ pt-BR:
         unpaid_after_payment: "%{remaining} desta fatura ainda está em aberto. Se não for pago integralmente até a data de vencimento, gera juros com esta taxa de juros anual."
         annual_percentage_rate: Taxa de juros anual
         apr: Taxa anual
-        balance_updates: Atualizações de saldo
+        balance_updates: Correções de saldo
         charges: Compras
         estimated_interest_label: Juros estimados
         interest_if_not_paid_by: "%{amount} se a fatura não for paga integralmente até %{date}"

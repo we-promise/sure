@@ -73,7 +73,7 @@ fr:
         unpaid_after_payment: "%{remaining} de ce relevé reste impayé. S'il n'est pas réglé intégralement au plus tard à la date d'échéance, il porte intérêt à ce TAEG."
         annual_percentage_rate: Taux annuel effectif global
         apr: TAEG
-        balance_updates: Mises à jour du solde
+        balance_updates: Corrections du solde
         charges: Dépenses
         closes_on: Prochain relevé arrêté le %{date}
         closes_on_days:

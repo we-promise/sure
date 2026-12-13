@@ -1604,7 +1604,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
         assert_select "[data-testid='forecast-interest']", text: I18n.t("credit_cards.tabs.overview.forecast_includes_interest", amount: summary.interest_to_close.format)
         assert_select "[data-testid='cycle-timeline'] li", count: 4
       end
-      assert_select "[data-testid='residual-interest-alert']",
+      assert_select "[data-testid='residual-interest-alert'].privacy-sensitive",
                     text: I18n.t("credit_cards.tabs.overview.residual_alert",
                                  date: I18n.l(Date.new(2026, 8, 31), format: :long),
                                  so_far: summary.estimated_interest.format,
@@ -2390,7 +2390,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_match I18n.t("credit_cards.tabs.overview.charges"), response.body
       assert_match I18n.t("credit_cards.tabs.overview.payments_applied"), response.body
       assert_match Money.new(100, "USD").format, response.body
-      assert_match Money.new(40, "USD").format, response.body
+      # A payment is shown as a credit, so the rows add up to the total below.
+      assert_select "[data-testid=credit-card-summary-grid] dd", text: Money.new(-40, "USD").format
+      assert_select "[data-testid=credit-card-summary-grid] dd", text: Money.new(60, "USD").format
       assert_match I18n.t("credit_cards.tabs.overview.closes_on_days", date: I18n.l(Date.new(2026, 11, 10), format: :long), count: 25), response.body
     end
   end
@@ -2581,13 +2583,43 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     materialize_balances(account)
 
     # September's 1,000 bill was due 25 Oct and only 200 has been paid; the
-    # October bill of 100 being covered does not make it paid.
+    # October bill of 100 being covered does not make it paid, so the 800
+    # still owed on September's leads the tab.
     travel_to Date.new(2026, 10, 26) do
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
-        text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+      assert_select "[data-testid=credit-card-hero]", count: 1 do
+        assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_to_pay")
+        assert_select "p.text-2xl", text: "$800.00"
+        assert_select "p.text-destructive",
+          text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+        assert_select "[data-testid=earlier-bill-remaining]",
+          text: I18n.t("credit_cards.tabs.overview.earlier_bill_remaining", amount: "$800.00")
+      end
+    end
+  end
+
+  # Without a due rule the forecast still leads once the bill is settled; only
+  # its due date is left out. A 200 credit at the close and 300 charged since
+  # bring a 100 statement, not the 300 charged.
+  test "credit card overview leads with the forecast on a card without a due rule" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: nil, apr: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Overpayment", date: Date.new(2026, 10, 1), amount: -200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 10, 12), amount: 300, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-hero]", count: 1 do
+        assert_select "[data-testid=next-statement]", text: I18n.t("credit_cards.tabs.overview.forecast_amount", amount: "$100.00")
+        assert_select "p", text: /\ADue /, count: 0
+      end
     end
   end
 

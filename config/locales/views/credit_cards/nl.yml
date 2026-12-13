@@ -64,6 +64,7 @@ nl:
         timeline_owed: "Verschuldigd %{amount}"
         timeline_statement: "Afschrift %{amount}"
         timeline_today: "Vandaag"
+        balance_updates: "Saldocorrecties"
         balance_updates_tooltip: "Waar het saldo dat de bank meldt afwijkt van de geregistreerde transacties"
         above_minimum: "Dit afschrift bedroeg %{balance}, boven het minimum van %{minimum}. Als u alleen het minimum betaalt, blijft het saldo op de kaart staan tegen dit rentepercentage."
         unpaid_after_due_date: "%{remaining} van dit afschrift is nog onbetaald en wordt belast met rente tegen dit rentepercentage."

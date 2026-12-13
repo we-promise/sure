@@ -71,7 +71,7 @@ zh-CN:
         unpaid_after_payment: "此账单仍有 %{remaining} 未还。若未在到期日（含）前全额还款，将按此 APR 计息。"
         annual_percentage_rate: "年化利率 (APR)"
         apr: "年利率"
-        balance_updates: "余额更新"
+        balance_updates: "余额更正"
         charges: "消费记账"
         estimated_interest_label: "预估利息"
         interest_if_not_paid_by: "若未在 %{date}（含）前全额还款：%{amount}"
