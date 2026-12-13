@@ -337,8 +337,7 @@ class CreditCard < ApplicationRecord
 
     scoped = account.entries.excluding_pending.excluding_split_parents
     return nil unless all_in_currency?(scoped.where(date: ..last_day), currency)
-    return nil if balance_records_behind?(scoped, last_day)
-    return nil if balance_records_awaiting_sync?(last_day)
+    return nil if balance_records_stale?(scoped, last_day)
 
     grace, carried_close = cycle_grace(scoped, last_close, last_day)
     return nil if grace.nil?
@@ -377,6 +376,8 @@ class CreditCard < ApplicationRecord
     interest = cycle_interest(last_close: last_close, as_of: as_of, accrue_to: next_close)
     residual = interest&.third == :residual
     earlier_bill = earlier_unpaid_bill(last_close, as_of)
+    # The bill whose deadline the cardholder has to meet first decides the status.
+    status_bill = earlier_bill || { balance: balance, remaining: remaining, due: last_due_date }
 
     StatementSummary.new(
       balance: balance,
@@ -390,7 +391,7 @@ class CreditCard < ApplicationRecord
       due_date: earlier_bill&.dig(:due) || statement_due_date(last_due_date, remaining, as_of),
       last_due_date: last_due_date,
       next_close: next_close,
-      status: statement_status(balance: balance, remaining: remaining, due_date: earlier_bill&.dig(:due) || last_due_date, as_of: as_of),
+      status: statement_status(balance: status_bill[:balance], remaining: status_bill[:remaining], due_date: status_bill[:due], as_of: as_of),
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: interest&.first,
       residual_interest: residual,
@@ -399,7 +400,7 @@ class CreditCard < ApplicationRecord
       daily_rate: daily_rate(on: as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
-      forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of)),
+      forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of), as_of: as_of),
       earlier_bill_remaining: earlier_bill&.dig(:remaining)
     )
   ensure
@@ -518,10 +519,13 @@ class CreditCard < ApplicationRecord
     end
 
     # The balance the account had on the given date, or on the nearest earlier
-    # date that has one. Nothing in the scope means nothing was owed, so zero.
-    # nil when the scope has entries but no balance record covers them yet.
+    # date that has one. On a manual account nothing in the scope means nothing
+    # was owed, so zero: its balances are built forward from zero. A linked
+    # account's are calculated back from the provider's balance, so before its
+    # first entry only a balance record says what was owed. nil when no
+    # balance record covers the date yet.
     def balance_record_on_or_before(date, scope)
-      return Money.new(0, account.currency) if scope.none?
+      return Money.new(0, account.currency) if scope.none? && !account.linked?
 
       amount = account.balances
         .where(currency: account.currency, date: ..date)
@@ -571,10 +575,18 @@ class CreditCard < ApplicationRecord
     # the `interest` the open cycle adds by its close (none without an APR),
     # less any statement `gap` the balance updates since the close already
     # count. nil when any part is unknown.
-    def next_statement_forecast(remaining, accrued, interest, gap = nil)
+    # Without an APR there is no interest to wait for, so the balance records
+    # the accrued figure reads are checked here: cycle_interest checks them
+    # when there is one.
+    def next_statement_forecast(remaining, accrued, interest, gap = nil, as_of:)
       return nil if remaining.nil? || accrued.nil?
 
-      interest = Money.new(0, account.currency) if apr.blank?
+      if apr.blank?
+        scoped = account.entries.excluding_pending.excluding_split_parents
+        return nil if balance_records_stale?(scoped, as_of)
+
+        interest = Money.new(0, account.currency)
+      end
       return nil if interest.nil?
 
       forecast = remaining + accrued + interest
@@ -687,8 +699,8 @@ class CreditCard < ApplicationRecord
     # A due offset as long as the cycle or longer leaves statements before the
     # last one due on or after the last close. While payments since its close
     # have not covered the oldest of them, its deadline, passed or not, is the
-    # one the cardholder has to meet first. Returns that deadline and what is
-    # still owed on that statement, or nil.
+    # one the cardholder has to meet first. Returns that deadline, that
+    # statement's balance and what is still owed on it, or nil.
     def earlier_unpaid_bill(last_close, as_of)
       scoped = account.entries.excluding_pending.excluding_split_parents
       open_earlier_closes(last_close, as_of).each do |earlier_close, due|
@@ -699,7 +711,7 @@ class CreditCard < ApplicationRecord
         return nil unless all_in_currency?(credits, account.currency)
 
         paid = credits.sum(:amount).abs
-        return { due: due, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
+        return { due: due, balance: balance, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
       end
       nil
     end
@@ -747,34 +759,41 @@ class CreditCard < ApplicationRecord
 
     # An entry up to `last_day` is dated after the newest balance record, so
     # the records do not yet include it.
+    # The balance records up to `last_day` may not hold every entry yet.
+    def balance_records_stale?(scoped, last_day)
+      balance_records_behind?(scoped, last_day) || balance_records_awaiting_sync?(last_day)
+    end
+
     def balance_records_behind?(scoped, last_day)
       latest = account.balances.where(currency: account.currency).maximum(:date)
       scoped.where(date: ..last_day).where("entries.date > ?", latest).exists?
     end
 
     # Saving an entry that changes balances queues a sync from its date, and
-    # until that sync finishes the records can be current to the latest date
-    # yet miss a backdated entry. A running sync counts until the stale sweep
-    # marks it stale (Sync::STALE_AFTER), and a pending one until then too
-    # unless it is cancelled. Neither counts once a sync queued after it has
-    # completed and rebuilt its days: a restart can leave one marked as
-    # running that will never finish.
+    # until a sync that covers that date completes, the records can be current
+    # to the latest date yet miss a backdated entry. Every sync that did not
+    # complete counts: one still pending or running, and one that failed, was
+    # cancelled or was marked stale, since none of them rebuilt the records.
+    # So does a completed one asked for a full resync because an entry was
+    # saved while it ran (Entry#sync_account_later), until that resync is
+    # queued. Each stops counting once a sync queued after it has completed
+    # and rebuilt its days.
     #
     # A manual account's balances are rebuilt forward from the window's start,
     # so only a sync starting on or before `last_day`, or with no window (a
     # full rebuild), changes the records the cycle reads, and a newer sync
     # rebuilt an older one's days only when its window has no start or starts
-    # on or before the older one's. A linked account's are calculated back
-    # from the provider's balance on every sync, whatever the window, so any
-    # such sync changes them, any newer completed sync rebuilt them, and the
-    # figure is unknown for the length of each of its syncs.
+    # on or before the older one's. A sync asked for a full resync is covered
+    # only by a full rebuild. A linked account's are calculated back from the
+    # provider's balance on every sync, whatever the window, so any such sync
+    # changes them, any newer completed sync rebuilt them, and the figure is
+    # unknown for the length of each of its syncs.
     def balance_records_awaiting_sync?(last_day)
-      syncs = account.syncs.where(status: "syncing").or(
-        account.syncs.where(status: "pending", cancel_requested_at: nil).where("syncs.created_at > ?", Sync::STALE_AFTER.ago)
-      )
+      syncs = account.syncs.where.not(status: "completed").or(account.syncs.where(full_resync_requested: true))
       covers = account.linked? ? "TRUE" : <<~SQL.squish
         (done.window_start_date IS NULL
-          OR (syncs.window_start_date IS NOT NULL AND done.window_start_date <= syncs.window_start_date))
+          OR (syncs.window_start_date IS NOT NULL AND NOT syncs.full_resync_requested
+            AND done.window_start_date <= syncs.window_start_date))
       SQL
       syncs = syncs.where(<<~SQL.squish)
         NOT EXISTS (
@@ -786,7 +805,7 @@ class CreditCard < ApplicationRecord
       SQL
       return syncs.exists? if account.linked?
 
-      syncs.where("syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
+      syncs.where("syncs.full_resync_requested OR syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
     end
 
     # Whether the statement that closed on `close` was paid in full by its due
