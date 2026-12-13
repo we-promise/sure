@@ -481,10 +481,13 @@ The worker splits `RAILS_MAX_THREADS` between its default and AI lanes (`RAILS_A
 
 By default Sure runs two copies of the app: `web` (Puma) and `worker` (Sidekiq). Each loads all of Rails, so the worker costs a second full boot of memory even when it is idle. On a single-user or small instance you can run the background jobs inside the `web` process instead and drop the `worker` service.
 
-1. In your `compose.yml`, add `SIDEKIQ_EMBEDDED: "true"` to the `web` service's `environment` (not to the shared `x-rails-env` anchor):
+On an instance restored with `sure-backup recover`, first see [Restored instances](#restored-instances) below.
+
+1. In your `compose.yml`, add `SIDEKIQ_EMBEDDED: "true"` to the `web` service's `environment` (not to the shared `x-rails-env` anchor). Also give `web` time to stop with `stop_grace_period: 40s`; `compose.example.yml` has it, but a `compose.yml` copied from an older example may not:
 
    ```yaml
    web:
+     stop_grace_period: 40s
      environment:
        <<: *rails_env
        SIDEKIQ_EMBEDDED: "true"
@@ -496,25 +499,35 @@ By default Sure runs two copies of the app: `web` (Puma) and `worker` (Sidekiq).
    docker compose up -d --remove-orphans
    ```
 
-`web` then starts Sidekiq after Puma boots, with the same queues, weights and AI lane as the worker (from `config/sidekiq.yml`), and the same scheduled jobs. It stops Sidekiq on shutdown and on restart, so running jobs finish or go back on the queue.
+`web` then starts Sidekiq after Puma boots, with the same queues, weights and AI lanes as the worker (from `config/sidekiq.yml`), and the same scheduled jobs. It stops Sidekiq on shutdown and on restart, so running jobs finish or go back on the queue.
 
 Things to know:
 
 - **Puma must run in single mode**, which is the default (`WEB_CONCURRENCY` unset or `1`). Don't combine it with several Puma workers.
-- **The database pool doubles** in `web` (`RAILS_MAX_THREADS` x 2) so jobs and requests don't wait on each other for a connection. The default PostgreSQL limit of 100 connections leaves plenty of room. As for the worker, `web`'s `RAILS_MAX_THREADS` must then be `2` or more.
+- **The database pool doubles** in `web` (`RAILS_MAX_THREADS` x 2) so jobs and requests don't wait on each other for a connection. The default PostgreSQL limit of 100 connections leaves plenty of room. As for the worker, `web`'s `RAILS_MAX_THREADS` must be greater than `RAILS_AI_MAX_THREADS` (so at least `2` by default): a capsule with 0 threads stops Sidekiq from starting ("Concurrency of 0 is not supported"). See [Where AI jobs run](ai.md#where-ai-jobs-run-sidekiq-lanes).
+- **Stopping `web` takes longer.** Sidekiq gives running jobs up to 25 seconds to finish, then puts the rest back on the queue. `stop_grace_period: 40s` leaves time for that and for Puma; with Docker's default of 10 seconds, a job still running then is killed and lost.
 - **Jobs and pages share one process.** A heavy job, such as a large import or the sample-data generator, can make pages slower while it runs, and its memory now counts against the `web` container. Size that container's memory limit for both.
 - **Everything the worker did now happens in `web`**, including sending email, so look for job output in `docker compose logs web`.
-- **Restoring a backup** of such an instance (see [Restore into a new folder or onto a new machine](#restore-into-a-new-folder-or-onto-a-new-machine)) starts only `web`. Restoring without the worker (`--without-worker`, or answering no) also keeps `web` from running the jobs.
+- **Restoring a backup** of such an instance (see [Restore into a new folder or onto a new machine](#restore-into-a-new-folder-or-onto-a-new-machine)) starts only `web`. Restoring without the worker (`--without-worker`, or answering no) also keeps `web` from running the jobs; see [Restored instances](#restored-instances) to start them again.
 
 To go back, remove `SIDEKIQ_EMBEDDED` and restore the `worker` service from `compose.example.yml`.
+
+#### Restored instances
+
+An instance restored with `sure-backup recover` (see [Restore into a new folder or onto a new machine](#restore-into-a-new-folder-or-onto-a-new-machine)) also loads `compose.restore.yml`, which can undo the steps above. Once the original instance is stopped, edit that file before you turn on background jobs in `web`, or start them again after a restore without the worker:
+
+- **Delete its `worker` service**, if it has one. Deleting `worker` from `compose.yml` alone leaves the one in `compose.restore.yml`, which only sets the image: `docker compose up -d --remove-orphans` then starts it as a second web server instead of removing it.
+- **Delete `SIDEKIQ_EMBEDDED: "false"`** under `web` (with its `environment:` line), if it was restored without the worker. It overrides `"true"` in `compose.yml`, so `web` would run no jobs, without an error.
+
+Then run `docker compose up -d --remove-orphans`.
 
 ### Operational note for the sample-data button
 
 If you want to load sample/demo data on a small host:
 
-1. Raise the **worker's** memory limit (the generator runs in the worker process, not the web process). On Render, bump the worker service's plan; on Docker Compose, raise the worker container's memory limit.
-2. Apply the change with a **fresh deploy/restart of the worker**. Note for Render specifically: plan changes only take effect on the next deploy - they do **not** apply on a plain restart.
-3. Load the sample data, then optionally drop the worker back to the small plan with another fresh deploy.
+1. Raise the memory limit of the service that runs the background jobs: the **worker** (the generator runs in the worker process, not the web process), or `web` if you [run the jobs inside it](#running-background-jobs-inside-the-web-process). On Render, bump that service's plan; on Docker Compose, raise that container's memory limit.
+2. Apply the change with a **fresh deploy/restart of that service** (on Docker Compose, `docker compose up -d worker`, or `docker compose up -d web`; `docker compose restart` keeps the old limit). Note for Render specifically: plan changes only take effect on the next deploy - they do **not** apply on a plain restart.
+3. Load the sample data, then optionally drop that service back to the small plan with another fresh deploy.
 
 ## Daily market data import
 
