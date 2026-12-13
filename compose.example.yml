@@ -114,6 +114,10 @@ services:
       # "Binding to IPv6" for details.
       # - "[::]:${PORT:-3000}:3000"
     restart: unless-stopped
+    # Time to stop: with SIDEKIQ_EMBEDDED (docs/hosting/docker.md), web also
+    # stops Sidekiq, which gives running jobs up to 25 s to finish before it
+    # puts them back on the queue. Docker's default of 10 s would kill them.
+    stop_grace_period: 40s
     environment:
       <<: *rails_env
       # BINDING: "::"  # Uncomment for IPv6 dual-stack inside the container
