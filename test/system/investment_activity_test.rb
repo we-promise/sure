@@ -86,6 +86,12 @@ class InvestmentActivityTest < ApplicationSystemTestCase
     within "#transaction-filters-menu" do
       find("button[data-id='activity_type_filter']").click
       assert_checked_field "Sell"
+
+      filter_tabs = all("button[data-id='status_filter'], button[data-id='activity_type_filter'], button[data-id='amount_filter']")
+      assert_equal 1, filter_tabs.map { |tab| tab.evaluate_script("this.offsetHeight") }.uniq.size
+
+      activity_label = find("button[data-id='activity_type_filter'] span", text: "Activity Type")
+      assert_operator activity_label.evaluate_script("this.clientWidth"), :>=, activity_label.evaluate_script("this.scrollWidth")
     end
   end
 
