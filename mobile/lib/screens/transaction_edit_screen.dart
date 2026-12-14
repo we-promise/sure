@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/category.dart' as models;
 import '../models/merchant.dart';
 import '../models/offline_transaction.dart';
+import '../models/transaction.dart';
 import '../models/transaction_tag.dart';
 import '../providers/auth_provider.dart';
 import '../providers/categories_provider.dart';
@@ -328,6 +329,22 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     );
   }
 
+  // The list keeps polling a receipt that is still being read while this
+  // screen is open, so its latest state comes from the provider. Only the
+  // receipt follows it: the form keeps what the user has typed.
+  TransactionReceipt? _currentReceipt(BuildContext context) {
+    final id = widget.transaction.id;
+    return context.select<TransactionsProvider, TransactionReceipt?>(
+        (transactions) {
+      if (id != null) {
+        for (final row in transactions.offlineTransactions) {
+          if (row.id == id) return row.receipt;
+        }
+      }
+      return widget.transaction.receipt;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -347,6 +364,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
     final canEdit = isSynced && !splitStatusPending && !isSplitChild;
 
     final l = AppLocalizations.of(context);
+    final receipt = _currentReceipt(context);
 
     return Scaffold(
       appBar: AppBar(title: Text(l.transactionEditTitle)),
@@ -355,11 +373,11 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (widget.transaction.receipt != null) ...[
+            if (receipt != null) ...[
               FutureBuilder<String?>(
                 future: _receiptImageToken,
                 builder: (context, snapshot) => ReceiptDetailsSection(
-                  receipt: widget.transaction.receipt,
+                  receipt: receipt,
                   imageHeaders: snapshot.data == null ? null : ApiConfig.getAuthHeaders(snapshot.data!),
                   hideAmounts: context.watch<PrivacyProvider>().hidden,
                   fallbackCurrency: widget.transaction.currency,
