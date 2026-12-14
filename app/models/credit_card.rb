@@ -617,7 +617,9 @@ class CreditCard < ApplicationRecord
     # last one due on or after the last close. While payments since its close
     # have not covered the oldest of them, its deadline, passed or not, is the
     # one the cardholder has to meet first. Returns that deadline, that
-    # statement's balance and what is still owed on it, or nil.
+    # statement's balance and what is still owed on it, or nil. What is owed
+    # is nil when the payments that can be added up do not cover it and some
+    # cannot be.
     def earlier_unpaid_bill(last_close, as_of)
       scoped = account.entries.excluding_pending.excluding_split_parents
       open_earlier_closes(last_close, as_of).each do |earlier_close, due|
@@ -625,10 +627,10 @@ class CreditCard < ApplicationRecord
         next if balance.nil? || !balance.positive?
 
         credits = scoped.where(entryable_type: "Transaction", date: (earlier_close + 1)..as_of).where("amount < 0")
-        return nil unless all_in_currency?(credits, account.currency)
-
-        paid = credits.sum(:amount).abs
-        return { due: due, balance: balance, remaining: Money.new(balance.amount - paid, account.currency) } if paid < balance.amount
+        paid = credits.where(currency: account.currency).sum(:amount).abs
+        next if paid >= balance.amount
+        return { due: due, balance: balance, remaining: nil } unless all_in_currency?(credits, account.currency)
+        return { due: due, balance: balance, remaining: Money.new(balance.amount - paid, account.currency) }
       end
       nil
     end
@@ -641,8 +643,12 @@ class CreditCard < ApplicationRecord
     # next close. Only that one: a balance that keeps rolling over is held
     # against its latest passed deadline, not ever older ones. A due date
     # before the following close never stays open: that statement's bill
-    # rolls into the next one.
+    # rolls into the next one. A fixed due day falls before the cycle's next
+    # fixed close, so only a due offset leaves a statement open, even when an
+    # uploaded statement closes early.
     def open_earlier_closes(last_close, as_of)
+      return [] if due_days_after_close.blank?
+
       open = []
       following = last_close
       loop do
@@ -651,7 +657,7 @@ class CreditCard < ApplicationRecord
         break if due.nil? || due < following
 
         if due < last_close
-          open.unshift([ close, due ]) if statement_unpaid?(close, as_of)
+          open.unshift([ close, due ]) unless statement_unpaid?(close, as_of) == false
           break
         end
 
@@ -662,16 +668,18 @@ class CreditCard < ApplicationRecord
     end
 
     # Payments since `close` up to `as_of` have not covered what was owed at
-    # it. False when that balance is unknown, nothing, or in another currency.
+    # it. False when that balance is unknown or nothing; nil when the payments
+    # that can be added up do not cover it and some cannot be.
     def statement_unpaid?(close, as_of)
       scoped = account.entries.excluding_pending.excluding_split_parents
       balance = closed_balance(close, scoped.where(date: ..close))
       return false if balance.nil? || !balance.positive?
 
       credits = scoped.where(entryable_type: "Transaction", date: (close + 1)..as_of).where("amount < 0")
-      return false unless all_in_currency?(credits, account.currency)
+      return false if credits.where(currency: account.currency).sum(:amount).abs >= balance.amount
+      return nil unless all_in_currency?(credits, account.currency)
 
-      credits.sum(:amount).abs < balance.amount
+      true
     end
 
     # An entry up to `last_day` is dated after the newest balance record, so
