@@ -590,14 +590,14 @@ class CreditCard < ApplicationRecord
     end
 
     # Why the cycle's interest cannot be read from its records up to
-    # `last_day`, or nil: an entry in another currency, an entry the balance
-    # records do not include yet, or a sync that rebuilds them still to
-    # complete.
+    # `last_day`, or nil: an entry in another currency, a sync that rebuilds
+    # the records still to complete, or an entry the records do not include
+    # yet with no such sync.
     def cycle_records_unreadable(scoped, last_day)
       return :currency unless all_in_currency?(scoped.where(date: ..last_day), account.currency)
-      return :behind if balance_records_behind?(scoped, last_day)
+      return :awaiting_sync if balance_records_awaiting_sync?(last_day)
 
-      :awaiting_sync if balance_records_awaiting_sync?(last_day)
+      :behind if balance_records_behind?(scoped, last_day)
     end
 
     # Whether cycle_interest_money is unknown first of all because a sync that
@@ -606,8 +606,6 @@ class CreditCard < ApplicationRecord
       return false if apr.blank?
 
       last_day = [ as_of, close_after(last_close) ].min
-      return false if last_day <= last_close
-
       cycle_records_unreadable(account.entries.excluding_pending.excluding_split_parents, last_day) == :awaiting_sync
     end
 

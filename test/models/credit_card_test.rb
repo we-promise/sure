@@ -1612,6 +1612,21 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not summary.interest_awaiting_sync
   end
 
+  # A new entry dated after the newest balance record, with its sync queued:
+  # that sync will make interest known, so the note shows.
+  test "the statement summary marks interest awaiting a sync for an entry after the newest record" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    entry = card.account.entries.create!(
+      name: "New charge", date: Date.new(2026, 10, 16), amount: 50, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_nil summary.estimated_interest
+    assert summary.interest_awaiting_sync
+  end
+
   # A sync would not make interest known while an entry in another currency
   # keeps it unknown, so the note does not promise that it will.
   test "the statement summary does not mark interest awaiting a sync when another currency keeps it unknown" do
