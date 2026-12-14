@@ -150,7 +150,7 @@ class RecurringTransaction
     # Read-only, so it is safe on a GET.
     Explanation = Data.define(:confidence, :signals)
 
-    # Reads, in two queries, how much of each entry is still free for the
+    # Reads, in one query, how much of each entry is still free for the
     # occurrences (see #available_for), so a caller explaining many entries
     # does not query once per entry. Replaces anything read before.
     def preload_availability(entries, occurrences)
@@ -182,7 +182,10 @@ class RecurringTransaction
       return signals unless signals.key?(:amount_basis)
       return signals.except(:amount_basis) if entry.nil?
 
-      signals.merge(amount_basis: available_for(occurrence, entry).to_s("F"))
+      left = available_for(occurrence, entry)
+      # Nothing measurable left: an amount reason would only say the bill is
+      # off by its whole amount.
+      left.positive? ? signals.merge(amount_basis: left.to_s("F")) : signals.except(:amount, :amount_basis)
     end
 
     private
@@ -888,25 +891,23 @@ class RecurringTransaction
         [ left, entry.amount.abs ].min.to_d
       end
 
-      # One query for every entry, plus one per occurrence that already holds
-      # some of them: its own holds are left out of what it is measured on.
+      # An occurrence that already holds part of an entry is measured without
+      # its own holds, from the same rows.
       def load_availability(entries, occurrences)
         entry_ids = entries.map(&:id)
-        occurrence_ids = occurrences.map(&:id)
+        occurrence_ids = occurrences.map(&:id).to_set
         by_id = entries.index_by(&:id)
 
-        remaining_by_entry.merge!(Allocator.remaining_by_entry(entries, allocations: @allocations))
-        Allocator.active_allocations(@allocations)
-                 .where(entry_id: entry_ids, recurring_occurrence_id: occurrence_ids)
-                 .distinct
-                 .pluck(:recurring_occurrence_id, :entry_id)
-                 .group_by(&:first)
-                 .each do |occurrence_id, pairs|
-          held = pairs.map { |_occurrence_id, entry_id| by_id[entry_id] }
-          others = Allocator.remaining_by_entry(held, allocations: @allocations.where.not(recurring_occurrence_id: occurrence_id))
+        rows = Allocator.allocation_rows(entries, @allocations)
+        remaining_by_entry.merge!(Allocator.remaining_from(entries, rows))
+        rows.select { |entry_id, _parent_id, occurrence_id| by_id.key?(entry_id) && occurrence_ids.include?(occurrence_id) }
+            .group_by { |row| row[2] }
+            .each do |occurrence_id, held_rows|
+          held = held_rows.map { |row| by_id[row[0]] }.uniq
+          others = Allocator.remaining_from(held, rows.reject { |row| row[2] == occurrence_id })
           held.each { |entry| remaining_for_holder[[ occurrence_id, entry.id ]] = others.fetch(entry.id, entry.amount.abs) }
         end
-        availability_loaded << [ entry_ids.to_set, occurrence_ids.to_set ]
+        availability_loaded << [ entry_ids.to_set, occurrence_ids ]
       end
 
       def remaining_by_entry

@@ -1740,6 +1740,21 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal "50.0", amount_basis_for(first_occurrence(series), entry)
   end
 
+  test "reading availability costs the same however many occurrences already hold the charges" do
+    counts = [ 1, 5 ].map do |holders|
+      occurrences, entries = holders.times.map do |i|
+        series = create_series(name: "HELD #{holders}-#{i}", amount: 50, day_offset: 0, dedup_scope: "held-#{holders}-#{i}")
+        entry = create_entry(amount: 50, date: Date.current, name: "HELD #{holders}-#{i}")
+        hold!(first_occurrence(series), entry, 10)
+        [ first_occurrence(series), entry ]
+      end.transpose
+
+      queries_during { Matcher.new(@family).preload_availability(entries, occurrences) }
+    end
+
+    assert_equal counts.first, counts.last, "queries for 1 holding occurrence vs 5"
+  end
+
   test "a reason on a charge another bill holds unmeasured says the amount without raising" do
     other = create_series(name: "OTHER", amount: 20, day_offset: 0, dedup_scope: "other")
     series = create_series(name: "GYM", amount: 30, day_offset: 0)
@@ -1749,10 +1764,20 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
       source: "auto_matched", match_confidence: 0.7, match_signals: {}, paid_on: entry.date
     )
 
-    assert_equal "0.0", amount_basis_for(first_occurrence(series), entry)
+    signals = Matcher.new(@family).reason_signals(first_occurrence(series), entry, { "amount" => 0.3, "amount_basis" => "30.0" })
+
+    assert_nil signals[:amount], "nothing measurable is left, so no amount reason"
+    assert_nil signals[:amount_basis]
   end
 
   private
+    def queries_during(&block)
+      count = 0
+      counter = ->(*, payload) { count += 1 unless payload[:cached] || %w[SCHEMA TRANSACTION].include?(payload[:name]) }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
+      count
+    end
+
     def amount_basis_for(occurrence, entry)
       Matcher.new(@family).reason_signals(occurrence, entry, { "amount" => 0.3, "amount_basis" => "1.0" })[:amount_basis]
     end
