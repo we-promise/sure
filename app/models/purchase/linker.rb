@@ -26,10 +26,13 @@ class Purchase::Linker
       if purchase.transaction_id.present? && purchase.transaction_id != transaction.id
         raise Purchase::LinkError, "The purchase is already linked to another transaction"
       end
-      # An automatic pick is checked again on the locked rows: a payment changed since the matcher
-      # chose it is left unlinked, so a later run can find the right one. A manual link is flagged.
+      # An automatic pick is checked again on the locked rows: a payment changed, excluded or
+      # moved out of the date window since the matcher chose it is left unlinked, so a later run
+      # can find the right one. A manual link is flagged.
       reason = mismatch_reason(entry)
-      raise Purchase::LinkError, "The transaction no longer matches the order" if reason && !manual
+      if !manual && (reason || !Purchase::Matcher.new(purchase).candidate?(entry))
+        raise Purchase::LinkError, "The transaction no longer matches the order"
+      end
 
       purchase.update!(
         linked_transaction: transaction,

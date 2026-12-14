@@ -80,6 +80,31 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_empty entry.entryable.attachments
   end
 
+  test "an automatic link to a payment excluded since the matcher chose it is refused" do
+    entry = Entry.find(@entry.id)
+    Entry.where(id: entry.id).update_all(excluded: true)
+
+    assert_raises(Purchase::LinkError) { @purchase.link!(entry) }
+    assert_nil @purchase.reload.transaction_id
+    assert_nil entry.entryable.reload.extra["purchase"]
+  end
+
+  test "an automatic link to a payment moved out of the date window since the matcher chose it is refused" do
+    entry = Entry.find(@entry.id)
+    Entry.where(id: entry.id).update_all(date: @purchase.ordered_on - 1.day)
+
+    assert_raises(Purchase::LinkError) { @purchase.link!(entry) }
+    assert_nil @purchase.reload.transaction_id
+  end
+
+  test "a manual link to an excluded payment outside the date window still links" do
+    Entry.where(id: @entry.id).update_all(excluded: true, date: @purchase.ordered_on - 10.days)
+
+    @purchase.link!(Entry.find(@entry.id), manual: true)
+
+    assert_equal "matched", @purchase.reload.status
+  end
+
   test "apply_match! leaves a purchase to match when its payment changed before the link" do
     entry = Entry.find(@entry.id)
     Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ entry ]))

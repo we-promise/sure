@@ -24,6 +24,11 @@ class Purchase::Matcher
     Result.new(kind:, entries:)
   end
 
+  # Whether the entry would still be found, read as it is now.
+  def candidate?(entry)
+    candidates.where(id: entry.id).exists?
+  end
+
   private
     attr_reader :purchase
 
