@@ -12,7 +12,7 @@
             container_class: "w-full md:flex-1 min-w-0" %>
       <%= tax.money_field :amount,
             label: t("vests.form.tax_amount"),
-            step: "any", precision: 4, min: 0,
+            step: "any", precision: (4 unless form.object.persisted?), min: 0,
             default_currency: currency, hide_currency: true,
             currency_source: "select[name='vest[currency]']",
             value: tax.object.amount_text,
