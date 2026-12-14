@@ -12,6 +12,7 @@ it:
       interest_products: "Prodotti fruttiferi"
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "Questo conto Trade Republic è già collegato. La nuova connessione è stata rimossa."
+    other_account: "Questo accesso riguarda un conto Trade Republic diverso da quello di questa connessione, quindi non è stato salvato. Aggiungi quel conto come nuova connessione."
     defaults:
       name: Trade Republic
     trade_republic_item:

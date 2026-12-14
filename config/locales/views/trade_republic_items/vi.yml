@@ -12,6 +12,7 @@ vi:
       interest_products: "Sản phẩm lãi suất"
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "Tài khoản Trade Republic này đã được kết nối. Kết nối mới đã bị xóa."
+    other_account: "Lần đăng nhập này thuộc về một tài khoản Trade Republic khác với kết nối này nên chưa được lưu. Hãy thêm tài khoản đó làm kết nối mới."
     defaults:
       name: Trade Republic
     trade_republic_item:

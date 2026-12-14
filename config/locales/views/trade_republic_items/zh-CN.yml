@@ -12,6 +12,7 @@ zh-CN:
       interest_products: "计息产品"
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "此 Trade Republic 账户已连接。新的连接已被移除。"
+    other_account: "此登录属于与此连接不同的 Trade Republic 账户，因此未保存。请将该账户添加为新的连接。"
     defaults:
       name: Trade Republic
     trade_republic_item:

@@ -12,6 +12,7 @@ hu:
       interest_products: "Kamatozó termékek"
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "Ez a Trade Republic-fiók már csatlakoztatva van. Az új kapcsolat törölve lett."
+    other_account: "Ez a bejelentkezés egy másik Trade Republic-fiókhoz tartozik, mint ez a kapcsolat, ezért nem lett mentve. Add hozzá azt a fiókot új kapcsolatként."
     defaults:
       name: Trade Republic
     trade_republic_item:

@@ -20,7 +20,7 @@
           <%= translation("syncing") %>
         <% elsif login_stage == "expired" %>
           <span class="text-destructive"><%= translation("login_expired") %></span>
-        <% elsif item.pending_login_state.present? %>
+        <% elsif login_stage.present? %>
           <%= login_stage == "authenticator_code" ? translation("awaiting_authenticator_code") : translation("awaiting_confirmation") %>
         <% elsif item.ready_for_sync? %>
           <% if item.unlinked_accounts_count.positive? %>

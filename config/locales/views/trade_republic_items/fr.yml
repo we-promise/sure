@@ -7,6 +7,7 @@ fr:
       institution_name: Trade Republic
   trade_republic_items:
     duplicate_connection: "Ce compte Trade Republic est déjà connecté. La nouvelle connexion a été supprimée."
+    other_account: "Cette connexion concerne un autre compte Trade Republic que celui de cette liaison ; elle n'a donc pas été enregistrée. Ajoutez ce compte comme nouvelle connexion."
     defaults:
       name: Trade Republic
     destroy:

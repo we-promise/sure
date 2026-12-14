@@ -12,6 +12,7 @@ nl:
       interest_products: "Vaste Rente"
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "Dit Trade Republic-account is al gekoppeld. De nieuwe koppeling is verwijderd."
+    other_account: "Deze login hoort bij een ander Trade Republic-account dan deze koppeling en is daarom niet opgeslagen. Voeg dat account toe als nieuwe koppeling."
     defaults:
       name: "Trade Republic"
     trade_republic_item:

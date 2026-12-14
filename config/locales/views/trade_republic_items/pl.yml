@@ -46,6 +46,7 @@ pl:
         Republic i spróbuj ponownie.
       success: Trade Republic połączono pomyślnie.
     duplicate_connection: "To konto Trade Republic jest już połączone. Nowe połączenie zostało usunięte."
+    other_account: "To logowanie dotyczy innego konta Trade Republic niż to połączenie, więc nie zostało zapisane. Dodaj to konto jako nowe połączenie."
     defaults:
       name: Trade Republic
     destroy:

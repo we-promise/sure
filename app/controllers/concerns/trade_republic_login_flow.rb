@@ -11,6 +11,8 @@
 # - connect_login_record!(result): stores the approved session, returns the item
 # - discard_duplicate_connection!: drops a login for an account already connected
 # - other_active_trade_republic_items: connections a new login must not duplicate
+# - other_account_login?(result): whether the login is for an account other
+#   than the one this connection imports
 # - replace_login_record_stream: re-renders the login's card
 module TradeRepublicLoginFlow
   extend ActiveSupport::Concern
@@ -44,17 +46,21 @@ module TradeRepublicLoginFlow
       else
         redirect_to settings_providers_path(anchor: "trade-republic"), notice: login_t("approval_pending")
       end
+    elsif other_account_login?(result)
+      return render_superseded_code_login unless end_login_if_current!(pending, final: true)
+
+      render_refused_login(t("trade_republic_items.other_account"))
     elsif duplicate_connection?(result)
       return render_superseded_code_login unless end_login_if_current!(pending, final: true)
 
       discard_duplicate_connection!
-      render_duplicate_login
+      render_refused_login(t("trade_republic_items.duplicate_connection"), whole_panel: true)
     else
       begin
         return render_superseded_code_login unless connect_if_pending_login_current!(pending, result)
       rescue ActiveRecord::RecordNotUnique
         discard_duplicate_connection!
-        return render_duplicate_login
+        return render_refused_login(t("trade_republic_items.duplicate_connection"), whole_panel: true)
       end
       if turbo_panel_request?
         render_login_panel(success: true)
@@ -86,6 +92,10 @@ module TradeRepublicLoginFlow
     if result.data["status"] == "pending"
       store_pending_login_if_current!(pending, result.data.fetch("pending_login_b64")) if result.data["pending_login_b64"].present?
       login_poll_response(:no_content) { render_login_panel }
+    elsif other_account_login?(result)
+      return render_superseded_push_login unless end_login_if_current!(pending, final: true)
+
+      render_login_panel(alert: t("trade_republic_items.other_account"))
     elsif duplicate_connection?(result)
       return render_superseded_push_login unless end_login_if_current!(pending, final: true)
 
@@ -152,6 +162,12 @@ module TradeRepublicLoginFlow
       response_data = result.data.except("pending_login_b64")
       response_data["qr_code_svg"] = view_context.generate_mfa_qr_code(result.data["qr_code_payload"]) if result.data["qr_code_payload"].present?
       render json: response_data
+    elsif other_account_login?(result)
+      return render_superseded_qr_login unless end_login_if_current!(pending, final: true)
+
+      # Like a duplicate, the QR controller reloads the page to show the alert.
+      flash[:alert] = t("trade_republic_items.other_account")
+      render json: { status: "other_account" }
     elsif duplicate_connection?(result)
       return render_superseded_qr_login unless end_login_if_current!(pending, final: true)
 
@@ -219,7 +235,11 @@ module TradeRepublicLoginFlow
           turbo_stream.replace("drawer", view_context.turbo_frame_tag("drawer")),
           turbo_stream.replace(
             "modal",
-            render_to_string(partial: "trade_republic_items/connection_success", formats: [ :html ])
+            render_to_string(
+              partial: "trade_republic_items/connection_success",
+              formats: [ :html ],
+              locals: { first_connection: login_record.is_a?(TradeRepublicPendingConnection) }
+            )
           )
         ]
       end
@@ -232,11 +252,11 @@ module TradeRepublicLoginFlow
       ]
     end
 
-    def render_duplicate_login
+    def render_refused_login(message, whole_panel: false)
       if turbo_panel_request?
-        render_login_panel(alert: t("trade_republic_items.duplicate_connection"), whole_panel: true)
+        render_login_panel(alert: message, whole_panel: whole_panel)
       else
-        redirect_to settings_providers_path(anchor: "trade-republic"), alert: t("trade_republic_items.duplicate_connection"), status: :see_other
+        redirect_to settings_providers_path(anchor: "trade-republic"), alert: message, status: :see_other
       end
     end
 
@@ -248,6 +268,11 @@ module TradeRepublicLoginFlow
     # import its accounts twice.
     def account_id_from(result)
       result.data.dig("account", "brokerage_account_id").presence
+    end
+
+    # Only a connection logging in again imports an account already.
+    def other_account_login?(_result)
+      false
     end
 
     # trade_republic_accounts rows only exist once the importer's first sync

@@ -32,11 +32,13 @@ class TradeRepublic::ConnectionCardComponent < ApplicationComponent
 
   # TradeRepublicItem#login_stage decodes the pending login payload on every
   # call, and the template checks the stage several times per card, so cache
-  # it for the duration of the render.
+  # it for the duration of the render. A lapsed login on a connection whose
+  # session still works changed nothing, so the card shows no login then.
   def login_stage
     return @login_stage if defined?(@login_stage)
 
-    @login_stage = item.login_stage
+    stage = item.login_stage
+    @login_stage = stage == "expired" && item.ready_for_sync? ? nil : stage
   end
 
   # While Trade Republic waits for a push approval or an authenticator code,
@@ -52,7 +54,7 @@ class TradeRepublic::ConnectionCardComponent < ApplicationComponent
   def status_dot_class
     if item.syncing? then "bg-inverse animate-pulse"
     elsif login_stage == "expired" then "bg-destructive"
-    elsif item.pending_login_state.present? || item.needs_login? then "bg-warning"
+    elsif login_stage.present? || item.needs_login? then "bg-warning"
     elsif item.ready_for_sync? then "bg-success"
     else "bg-surface-inset"
     end

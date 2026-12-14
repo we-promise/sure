@@ -7,6 +7,7 @@ es:
       institution_name: Trade Republic
   trade_republic_items:
     duplicate_connection: "Esta cuenta de Trade Republic ya está conectada. Se ha eliminado la nueva conexión."
+    other_account: "Este inicio de sesión es de una cuenta de Trade Republic distinta a la de esta conexión, así que no se ha guardado. Añade esa cuenta como una conexión nueva."
     defaults:
       name: Trade Republic
     portfolio_categories:

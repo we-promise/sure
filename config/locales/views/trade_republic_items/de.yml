@@ -12,6 +12,7 @@ de:
       interest_products: "Zinsprodukte"
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "Dieses Trade-Republic-Konto ist bereits verbunden. Die neue Verbindung wurde entfernt."
+    other_account: "Diese Anmeldung gehört zu einem anderen Trade-Republic-Konto als diese Verbindung und wurde daher nicht gespeichert. Füge dieses Konto als neue Verbindung hinzu."
     defaults:
       name: Trade Republic
     trade_republic_item:

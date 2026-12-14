@@ -12,6 +12,7 @@ id:
       interest_products: Produk Bunga
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "Rekening Trade Republic ini sudah terhubung. Koneksi baru telah dihapus."
+    other_account: "Login ini untuk rekening Trade Republic yang berbeda dari koneksi ini, jadi tidak disimpan. Tambahkan rekening tersebut sebagai koneksi baru."
     defaults:
       name: Trade Republic
     trade_republic_item:

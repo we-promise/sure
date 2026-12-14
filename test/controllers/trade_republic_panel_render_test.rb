@@ -6,7 +6,7 @@ class TradeRepublicPanelRenderTest < ActionDispatch::IntegrationTest
   end
 
   test "an expired login request offers to log in again" do
-    trade_republic_items(:configured_item).update!(pending_login_state: "some-state")
+    trade_republic_items(:requires_update_item).update!(pending_login_state: "some-state")
     TradeRepublicItem.any_instance.stubs(:login_stage).returns("expired")
 
     get connect_form_settings_providers_path(provider_key: "trade_republic")
@@ -15,6 +15,19 @@ class TradeRepublicPanelRenderTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("settings.providers.trade_republic_panel.login_expired")
     assert_includes response.body, I18n.t("settings.providers.trade_republic_panel.qr_login")
     assert_includes response.body, I18n.t("settings.providers.trade_republic_panel.pin_login")
+  end
+
+  test "an expired login request on a working connection leaves it as it was" do
+    item = trade_republic_items(:configured_item)
+    item.family.trade_republic_items.where.not(id: item.id).destroy_all
+    item.update!(pending_login_state: "some-state")
+    TradeRepublicItem.any_instance.stubs(:login_stage).returns("expired")
+
+    get connect_form_settings_providers_path(provider_key: "trade_republic")
+    assert_response :success
+
+    assert_not_includes response.body, I18n.t("settings.providers.trade_republic_panel.login_expired")
+    assert_includes response.body, sync_trade_republic_item_path(item, source: "panel")
   end
 
   test "item stuck in a pending login state still renders remove" do

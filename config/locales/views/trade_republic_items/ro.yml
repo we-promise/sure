@@ -12,6 +12,7 @@ ro:
       interest_products: "Produse cu dobândă"
       crypto_wallet: "Crypto Wallet"
     duplicate_connection: "Acest cont Trade Republic este deja conectat. Noua conexiune a fost eliminată."
+    other_account: "Această autentificare aparține altui cont Trade Republic decât această conexiune, deci nu a fost salvată. Adaugă acel cont ca o conexiune nouă."
     defaults:
       name: Trade Republic
     trade_republic_item:

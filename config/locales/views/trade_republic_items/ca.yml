@@ -7,6 +7,7 @@ ca:
       institution_name: Trade Republic
   trade_republic_items:
     duplicate_connection: "Aquest compte de Trade Republic ja està connectat. S'ha eliminat la connexió nova."
+    other_account: "Aquest inici de sessió és d'un compte de Trade Republic diferent del d'aquesta connexió, així que no s'ha desat. Afegeix aquest compte com a connexió nova."
     portfolio_categories:
       brokerage: "Brokerage"
       private_markets: "Private Markets"

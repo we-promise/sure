@@ -167,6 +167,7 @@ uk:
         tax_refund: Повернення податку
         round_up: "Round up"
     duplicate_connection: "Цей рахунок Trade Republic уже підключено. Нове підключення видалено."
+    other_account: "Цей вхід виконано в інший рахунок Trade Republic, а не в рахунок цього підключення, тому його не збережено. Додайте цей рахунок як нове підключення."
     defaults:
       name: Trade Republic
     sync_status:

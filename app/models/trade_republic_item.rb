@@ -24,8 +24,9 @@ class TradeRepublicItem < ApplicationRecord
   scope :active, -> { where(scheduled_for_deletion: false) }
   # Matches ready_for_sync?: a session without a known end (stored before
   # session_expires_at existed) stays syncable until its next save sets one.
+  # A login in progress keeps the current session, so it does not stop syncs.
   scope :syncable, -> {
-    active.where(status: :good, pending_login_state: nil).where.not(session_blob: [ nil, "" ])
+    active.where(status: :good).where.not(session_blob: [ nil, "" ])
       .where("trade_republic_items.session_expires_at IS NULL OR trade_republic_items.session_expires_at > ?", Time.current)
   }
   scope :ordered, -> { order(created_at: :desc) }
@@ -57,7 +58,7 @@ class TradeRepublicItem < ApplicationRecord
   end
 
   def ready_for_sync?
-    good? && pending_login_state.blank? && session_configured? && !session_expired?
+    good? && session_configured? && !session_expired?
   end
 
   def import_latest_data

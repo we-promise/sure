@@ -218,11 +218,6 @@ module SettingsHelper
       end
     end
 
-    # Like Enable Banking, the row warns before a session ends and once a
-    # connection has to log in again. A Trade Republic login lasts only
-    # 24 hours, so the warning starts two hours before the end. A login
-    # comes first: an ended session no longer syncs, so a failed last sync
-    # would otherwise show until the next login.
     # A first login has no connection yet, but its panel has to stay in view
     # to finish it, so it counts as a connection that needs a login.
     def trade_republic_first_login_summary
@@ -232,6 +227,11 @@ module SettingsHelper
       { status: :warn, meta: t("settings.providers.meta.login_required") }
     end
 
+    # Like Enable Banking, the row warns before a session ends and once a
+    # connection has to log in again. A Trade Republic login lasts only
+    # 24 hours, so the warning starts two hours before the end. A login
+    # comes first: an ended session no longer syncs, so a failed last sync
+    # would otherwise show until the next login.
     def trade_republic_summary
       summary = sync_based_summary("trade_republic")
 

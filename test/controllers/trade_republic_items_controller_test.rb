@@ -1005,6 +1005,29 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not item.scheduled_for_deletion?
   end
 
+  test "a login for another account on a connection's row is refused" do
+    item = trade_republic_items(:configured_item)
+    session = item.session_blob
+    item.update!(brokerage_account_id: "DE1234", pending_login_state: "qr-pending")
+    provider = mock
+    provider.stubs(:login_stage).returns("qr_pending")
+    provider.expects(:poll_qr_login).with(pending_login_b64: "qr-pending").returns(
+      Provider::TradeRepublicClient::Result.new(
+        data: { "status" => "ok", "session_txt" => "other-session", "account" => { "brokerage_account_id" => "DE5678" } }
+      )
+    )
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+
+    post poll_qr_login_trade_republic_item_url(item), headers: { "ACCEPT" => "application/json" }
+
+    assert_equal "other_account", response.parsed_body["status"]
+    assert_equal I18n.t("trade_republic_items.other_account"), flash[:alert]
+    item.reload
+    assert_equal session, item.session_blob
+    assert_equal "DE1234", item.brokerage_account_id
+    assert_nil item.pending_login_state
+  end
+
   test "select accounts leaves the Add Account modal for Settings at the top level" do
     families(:dylan_family).trade_republic_items.update_all(scheduled_for_deletion: true)
 

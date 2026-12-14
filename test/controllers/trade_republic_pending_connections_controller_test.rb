@@ -129,7 +129,10 @@ class TradeRepublicPendingConnectionsControllerTest < ActionDispatch::Integratio
     item = @family.trade_republic_items.order(:created_at).last
     assert_equal "+491701234567", item.phone_number
     assert_not TradeRepublicPendingConnection.exists?(pending_connection.id)
-    assert_turbo_stream action: "replace", target: "modal"
+    # Closing the dialog reloads the page, which lists the new connection.
+    assert_turbo_stream action: "replace", target: "modal" do
+      assert_select "a[href='#{settings_providers_path(anchor: "trade-republic")}'][data-turbo-frame='_top']"
+    end
     assert_turbo_stream action: "replace", target: "trade-republic-providers-panel"
   end
 

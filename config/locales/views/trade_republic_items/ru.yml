@@ -167,6 +167,7 @@ ru:
         tax_refund: Налоговый возврат
         round_up: "Round up"
     duplicate_connection: "Этот счёт Trade Republic уже подключён. Новое подключение удалено."
+    other_account: "Этот вход выполнен в другой счёт Trade Republic, а не в счёт этого подключения, поэтому он не сохранён. Добавьте этот счёт как новое подключение."
     defaults:
       name: Trade Republic
     sync_status:

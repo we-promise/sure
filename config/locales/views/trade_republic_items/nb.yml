@@ -7,6 +7,7 @@ nb:
       institution_name: Trade Republic
   trade_republic_items:
     duplicate_connection: Denne Trade Republic-kontoen er allerede koblet til. Den nye tilkoblingen ble fjernet.
+    other_account: "Denne påloggingen gjelder en annen Trade Republic-konto enn denne tilkoblingen, så den ble ikke lagret. Legg til den kontoen som en ny tilkobling."
     portfolio_categories:
       brokerage: "Brokerage"
       private_markets: "Private Markets"

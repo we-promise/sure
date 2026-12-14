@@ -19,12 +19,24 @@
         </div>
 
         <div class="flex justify-end">
-          <%= render DS::Button.new(
-                text: t("settings.providers.trade_republic_panel.connection_success.close"),
-                variant: :primary,
-                type: "button",
-                data: { action: "DS--dialog#close" }
-              ) %>
+          <%# A first connection was made from the Available list or its
+              drawer; the reload lists it under the connections. %>
+          <% if local_assigns[:first_connection] %>
+            <%= render DS::Link.new(
+                  text: t("settings.providers.trade_republic_panel.connection_success.close"),
+                  variant: :primary,
+                  href: settings_providers_path(anchor: "trade-republic"),
+                  frame: "_top",
+                  data: { turbo_action: "replace" }
+                ) %>
+          <% else %>
+            <%= render DS::Button.new(
+                  text: t("settings.providers.trade_republic_panel.connection_success.close"),
+                  variant: :primary,
+                  type: "button",
+                  data: { action: "DS--dialog#close" }
+                ) %>
+          <% end %>
         </div>
       </div>
     <% end %>
