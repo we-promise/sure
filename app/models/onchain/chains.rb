@@ -59,7 +59,7 @@ module Onchain
         )
       end
 
-      def token_asset(symbol:, name:, decimals:, quantity:, contract:, notable: false)
+      def token_asset(symbol:, name:, decimals:, quantity:, contract:, notable: false, usd_price: nil)
         raise Error, "#{key} does not support tokens" unless supports_tokens?
 
         Onchain::Asset.token(
@@ -69,7 +69,8 @@ module Onchain
           decimals: decimals,
           quantity: quantity,
           contract: contract,
-          notable: notable
+          notable: notable,
+          usd_price: usd_price
         )
       end
     end
@@ -95,6 +96,26 @@ module Onchain
     SOLANA = "solana"
 
     COSMOS = "cosmos"
+
+    # Cosmos SDK chains share one adapter too. Each reads its own public REST
+    # (LCD) node, overridable per chain, and is told apart by its bech32 prefix
+    # alone, so detection never needs a request. `decimals` is the exponent of
+    # the base denom: 6 for most chains, 18 where the denom is an "atto" unit.
+    COSMOS_SDK = [
+      { key: COSMOS,      prefix: "cosmos",   denom: "uatom",  decimals: 6,  symbol: "ATOM", name: "Cosmos Hub",
+        rest_url: "https://cosmos-rest.publicnode.com",    rest_url_env: "COSMOS_REST_URL" },
+      { key: "osmosis",   prefix: "osmo",     denom: "uosmo",  decimals: 6,  symbol: "OSMO", name: "Osmosis",
+        rest_url: "https://osmosis-rest.publicnode.com",   rest_url_env: "OSMOSIS_REST_URL" },
+      { key: "injective", prefix: "inj",      denom: "inj",    decimals: 18, symbol: "INJ",  name: "Injective",
+        rest_url: "https://injective-rest.publicnode.com", rest_url_env: "INJECTIVE_REST_URL" },
+      { key: "dydx",      prefix: "dydx",     denom: "adydx",  decimals: 18, symbol: "DYDX", name: "dYdX",
+        rest_url: "https://dydx-rest.publicnode.com",      rest_url_env: "DYDX_REST_URL" },
+      # publicnode does not serve Neutron.
+      { key: "neutron",   prefix: "neutron",  denom: "untrn",  decimals: 6,  symbol: "NTRN", name: "Neutron",
+        rest_url: "https://neutron-api.polkachu.com",      rest_url_env: "NEUTRON_REST_URL" },
+      { key: "celestia",  prefix: "celestia", denom: "utia",   decimals: 6,  symbol: "TIA",  name: "Celestia",
+        rest_url: "https://celestia-rest.publicnode.com",  rest_url_env: "CELESTIA_REST_URL" }
+    ].freeze
 
     POLKADOT = "polkadot"
 
@@ -127,13 +148,15 @@ module Onchain
         adapter_class_name: "Onchain::SolanaAdapter",
         adapter_options: {}
       ),
-      Definition.new(
-        key: COSMOS,
-        native: NativeAsset.new(symbol: "ATOM", name: "Cosmos Hub", decimals: 6),
-        token_kind: nil,
-        adapter_class_name: "Onchain::CosmosAdapter",
-        adapter_options: {}
-      ),
+      *COSMOS_SDK.map do |cosmos|
+        Definition.new(
+          key: cosmos[:key],
+          native: NativeAsset.new(symbol: cosmos[:symbol], name: cosmos[:name], decimals: cosmos[:decimals]),
+          token_kind: nil,
+          adapter_class_name: "Onchain::CosmosAdapter",
+          adapter_options: cosmos.slice(:key, :prefix, :denom, :decimals, :rest_url, :rest_url_env).transform_keys(key: :chain)
+        )
+      end,
       Definition.new(
         key: POLKADOT,
         native: NativeAsset.new(symbol: "DOT", name: "Polkadot", decimals: 10),

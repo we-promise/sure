@@ -472,29 +472,49 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "every attachment is either access-checked or intentionally public" do
-    # Logos and avatars are not sensitive. Archived exports have no owning family;
-    # ArchivedExportsController releases them by download token.
-    public_attachments = %w[User#profile_image ArchivedExport#export_file Account#logo Merchant#logo]
-
-    Rails.application.eager_load!
-    unchecked = ActiveRecord::Base.descendants.reject(&:abstract_class?).flat_map do |model|
-      # Only the app's own models; framework records (Active Storage, Action Text, ...) are not served here.
-      next [] unless Object.const_source_location(model.name)&.first.to_s.start_with?(Rails.root.join("app").to_s)
-
-      model.reflect_on_all_attachments.filter_map do |reflection|
-        record_type = model.base_class.name
-        next if record_type.in?(ActiveStorageAttachmentAuthorization::PROTECTED_RECORD_TYPES)
-        next if reflection.name == :logo && record_type.end_with?("Item")
-
-        attachment = "#{record_type}##{reflection.name}"
-        attachment unless attachment.in?(public_attachments)
-      end
-    end
-
-    assert_empty unchecked.uniq, "Add new attachment owners to PROTECTED_RECORD_TYPES or mark them public here"
+    assert_empty unchecked_attachment_owners, "Add new attachment owners to PROTECTED_RECORD_TYPES or mark them public here"
   end
 
+  # Tests and migrations build throwaway models with Class.new; they stay in
+  # ActiveRecord::Base.descendants until garbage collected.
+  test "attachment owner check skips anonymous models" do
+    anonymous = Class.new(ApplicationRecord) do
+      self.table_name = "accounts"
+      has_one_attached :file
+    end
+    assert_includes ActiveRecord::Base.descendants, anonymous
+
+    owners = assert_nothing_raised { unchecked_attachment_owners }
+    # An unnamed owner would show up without a record type, as "#file".
+    assert_empty owners.grep(/\A#/)
+  end
+
+  # Logos and avatars are not sensitive. Archived exports have no owning family;
+  # ArchivedExportsController releases them by download token.
+  PUBLIC_ATTACHMENTS = %w[User#profile_image ArchivedExport#export_file Account#logo Merchant#logo].freeze
+
   private
+
+    def unchecked_attachment_owners
+      Rails.application.eager_load!
+      app_dir = Rails.root.join("app").to_s
+
+      ActiveRecord::Base.descendants.reject(&:abstract_class?).flat_map do |model|
+        # Anonymous models have no name to look up and are never stored as an attachment's record_type.
+        next [] unless model.name&.safe_constantize == model
+        # Only the app's own models; framework records (Active Storage, Action Text, ...) are not served here.
+        next [] unless Object.const_source_location(model.name)&.first.to_s.start_with?(app_dir)
+
+        model.reflect_on_all_attachments.filter_map do |reflection|
+          record_type = model.base_class.name
+          next if record_type.in?(ActiveStorageAttachmentAuthorization::PROTECTED_RECORD_TYPES)
+          next if reflection.name == :logo && record_type.end_with?("Item")
+
+          attachment = "#{record_type}##{reflection.name}"
+          attachment unless attachment.in?(PUBLIC_ATTACHMENTS)
+        end
+      end.uniq
+    end
 
     def attach_family_export(family)
       export = family.family_exports.create!(status: :completed)
