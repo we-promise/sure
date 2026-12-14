@@ -456,6 +456,17 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal old_row, calculated.reload.security
   end
 
+  test "a row IBKR held for two contracts in one currency is not adopted" do
+    old_row = Security.create!(ticker: "SAP", name: "SAP")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6), currency: "EUR", conid: "14204")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "14205")
+
+    process_holdings(position("SAP", "14204", "IBIS", currency: "EUR"))
+
+    assert_nil old_row.reload.exchange_operating_mic
+    assert Security.exists?(ticker: "SAP", exchange_operating_mic: "XETR")
+  end
+
   test "history two contracts shared stays after one leaves the report" do
     old_row = Security.create!(ticker: "SAP", name: "SAP")
     trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "EUR")

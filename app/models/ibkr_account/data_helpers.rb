@@ -153,14 +153,15 @@ module IbkrAccount::DataHelpers
     # exchange instead, but only when nothing but this IBKR connection holds or
     # trades it (securities are shared across families and providers), and only
     # when the account's report puts the ticker on a single exchange and IBKR
-    # never reported it in more than one currency: a row that held two listings
-    # belongs to neither. The row is locked and checked again, so a concurrent
+    # never reported it in more than one currency or for more than one
+    # contract: a row that held two listings belongs to neither. The row is locked and checked again, so a concurrent
     # sync that gave it another exchange, or another user that started using it,
     # keeps it. A row deleted meanwhile is not adoptable.
     def adopt_security_without_exchange(ticker, mic, category = nil)
       security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
       return nil unless security && used_only_by_this_connection?(security)
-      return nil if reported_listing_mics(ticker, category).size > 1 || held_in_several_currencies?(security)
+      return nil if reported_listing_mics(ticker, category).size > 1 || held_in_several_currencies?(security) ||
+        held_contracts(ibkr_linked_account.holdings.where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id)).size > 1
 
       adopted = security.with_lock do
         next false unless used_only_by_this_connection?(security)
