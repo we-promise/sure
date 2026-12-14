@@ -108,6 +108,19 @@ class PurchaseMailerTest < ActionMailer::TestCase
     assert_includes body, routes.purchase_url(@purchase, host: "example.com")
   end
 
+  test "rejected as a duplicate of a purchase the user can't open has no link to it" do
+    purchase = purchases(:allegro_awaiting)
+    others = Purchase.create!(family: purchase.family, user: users(:family_member), source: :email, status: :awaiting_payment,
+                              merchant: "Allegro", order_number: "A-77", currency: "USD")
+    purchase.update!(status: :rejected)
+    purchase.flag!(:duplicate, purchase_id: others.id)
+
+    mail = PurchaseMailer.with(purchase:).rejected
+
+    refute_includes mail.text_part.body.decoded, routes.purchase_url(others, host: "example.com")
+    refute_includes mail.html_part.body.decoded, routes.purchase_url(others, host: "example.com")
+  end
+
   test "failed never shows the provider's error message" do
     purchase = purchases(:allegro_awaiting)
     purchase.update!(status: :failed, error: "secret upstream detail")
