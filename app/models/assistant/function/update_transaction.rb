@@ -1,4 +1,8 @@
 class Assistant::Function::UpdateTransaction < Assistant::Function
+  AMOUNT_TYPES = %w[income expense inflow outflow].freeze
+  # Parameters a read_write share may not send.
+  WRITE_ONLY_PARAMS = %w[name date amount type one_time investment_activity_label].freeze
+
   class << self
     def name
       "update_transaction"
@@ -11,9 +15,26 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         Use get_transactions first to find the transaction id, and get_categories,
         get_tags, or the current transaction merchant before referencing related ids.
 
-        This tool can update the transaction name, notes, category, merchant,
-        tags, and whether it is a one-time transaction. It will not edit split
-        child transactions directly.
+        This tool can update the transaction name, date, amount, notes,
+        category, merchant, tags, investment activity label, and whether it is
+        a one-time transaction. It will not edit split child transactions
+        directly.
+
+        Change `date` or `amount` when a transaction booked on another day or
+        at another amount than it was entered with, e.g. a card payment entered
+        while still pending. The amount uses the same signs as
+        create_transaction: negative = income (money in), positive = expense
+        (money out), or a positive magnitude plus `type`. get_transactions
+        returns positive amounts with a classification, so pass `type` along
+        with such an amount: an amount that would turn income into an expense,
+        or the other way round, is refused without `type`. `type` alone
+        changes the direction and keeps the amount. A changed date or amount is
+        kept when the account syncs again.
+
+        The date and amount of a split transaction, or of either side of a
+        transfer, can't be changed here. Remove the split with
+        unsplit_transaction, or the transfer with unmatch_transfer, change the
+        transactions, then split or match them again.
 
         Set `one_time: true` for a real but unusual expense or income (a trip,
         a hospital bill, a big purchase) that would skew the user's budgets and
@@ -42,6 +63,19 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           type: "string",
           description: "New transaction name. Omit to leave unchanged."
         },
+        date: {
+          type: "string",
+          description: "New ISO 8601 date (YYYY-MM-DD). Omit to leave unchanged."
+        },
+        amount: {
+          type: "number",
+          description: "New amount in the transaction's currency. Negative = income (money in), positive = expense (money out). With `type`, `type` decides the sign and the magnitude is used. Omit to leave unchanged."
+        },
+        type: {
+          type: "string",
+          enum: AMOUNT_TYPES,
+          description: "income/inflow makes the amount negative (money in), expense/outflow positive (money out). Without `amount`, applies to the current amount. Needed when the amount changes direction."
+        },
         notes: {
           type: [ "string", "null" ],
           description: "New transaction notes. Use null to clear notes. Omit to leave unchanged."
@@ -62,6 +96,11 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         one_time: {
           type: "boolean",
           description: "true marks the transaction as one-time (kept in the transaction history, left out of budget, income and spending totals); false makes it a regular transaction again. Omit to leave unchanged."
+        },
+        investment_activity_label: {
+          type: [ "string", "null" ],
+          enum: Transaction::ACTIVITY_LABELS + [ nil ],
+          description: "Activity type of a row on an investment or crypto account (the Activity Type field on the transaction page). Use null to clear it. Omit to leave unchanged."
         }
       }
     )
@@ -77,6 +116,15 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
 
     entry_attrs = entry_attributes(params, entry)
     return entry_attrs if error_response?(entry_attrs)
+
+    financial_attrs = financial_attributes(params, entry)
+    return financial_attrs if error_response?(financial_attrs)
+
+    entry_attrs.merge!(financial_attrs)
+    if financial_change?(financial_attrs, entry)
+      refusal = financial_change_refusal(transaction)
+      return refusal if refusal
+    end
 
     if params.key?("one_time")
       kind = one_time_kind(params["one_time"], transaction)
@@ -100,11 +148,33 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     ineligible = nil
 
     Entry.transaction do
+      # Re-checked under the row lock: Transfer#confirm! sets a leg's kind,
+      # and split_once!/resplit! take this same lock before adding parts, so
+      # a transfer or split committed since the checks above is seen here.
+      transaction.lock! if params.key?("one_time") || financial_attrs.any?
+
+      if financial_attrs.any?
+        # Built again from the locked entry (after the transaction, as the
+        # split methods lock them): an amount or date committed since the first
+        # read must not be overwritten with stale values, such as the old
+        # magnitude for a type-only change, or slip past the checks.
+        entry.lock!
+        # The reload drops the loaded entryable. Without this, the nested update
+        # would lock attributes on another copy of the transaction, and the tag
+        # lock saved on this one below would overwrite them.
+        entry.entryable = transaction
+        financial_attrs = financial_attributes(params, entry)
+        ineligible = if error_response?(financial_attrs)
+          financial_attrs
+        elsif financial_change?(financial_attrs, entry)
+          financial_change_refusal(transaction)
+        end
+        raise ActiveRecord::Rollback if ineligible
+
+        entry_attrs.merge!(financial_attrs)
+      end
+
       if params.key?("one_time")
-        # Re-checked under the row lock: Transfer#confirm! sets a leg's kind,
-        # and split_once!/resplit! take this same lock before adding parts, so
-        # a transfer or split committed since the check above is seen here.
-        transaction.lock!
         ineligible = one_time_kind(params["one_time"], transaction)
         raise ActiveRecord::Rollback if error_response?(ineligible)
 
@@ -112,6 +182,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       end
 
       entry.update!(entry_attrs)
+      label_changed = entry.entryable.saved_change_to_investment_activity_label?
       # Before the tag saves below, which replace the transaction's
       # saved_changes and would leave the kind and category unlocked.
       entry.lock_saved_attributes!
@@ -122,10 +193,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         transaction.lock_attr!(:tag_ids)
       end
 
-      # Provider imports reclassify the kind whatever its lock (a transfer
-      # flag becomes funds_movement) unless the entry is user-modified, as the
-      # web toggle marks it.
-      entry.mark_user_modified! if kind_changed
+      # Provider imports reclassify the kind (a transfer flag becomes
+      # funds_movement) and refill a blank activity label whatever their locks,
+      # unless the entry is user-modified, as the web form marks it.
+      entry.mark_user_modified! if kind_changed || label_changed
 
       entry.sync_account_later
     end
@@ -159,7 +230,97 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
 
       # read_write shares may only annotate (category, merchant, tags, notes),
       # matching TransactionsController#permitted_entry_params.
-      permission == :read_write && !params.key?("name") && !params.key?("one_time")
+      permission == :read_write && (params.keys & WRITE_ONLY_PARAMS).empty?
+    end
+
+    # Changing the date or amount of a split parent would leave its parts on
+    # another day or no longer adding up to it, and of a transfer leg would
+    # leave its other leg behind (Transfer's amount and date checks only run
+    # when the transfer itself is saved). Decided by the Transfer record, not
+    # the kind: unmatching a pending auto-match keeps a transfer kind, and the
+    # transaction must still be editable then.
+    def financial_change_refusal(transaction)
+      if transaction.entry.split_parent?
+        return error(
+          "split_parent",
+          "The date and amount of a split transaction come from its parts. Remove the split with unsplit_transaction, change the transaction, then split it again."
+        )
+      end
+
+      if transaction.transfer.present?
+        error(
+          "transfer_leg",
+          "This transaction is one side of a transfer, whose two sides must keep matching amounts and dates. Remove the transfer with unmatch_transfer, change each transaction, then match them again with match_transfer."
+        )
+      end
+    end
+
+    # A date or amount sent back unchanged is no change, as in API v1's
+    # transfer guard, so it doesn't make an annotation of a split or transfer fail.
+    def financial_change?(financial_attrs, entry)
+      financial_attrs.any? { |attr, value| entry.public_send(attr) != value }
+    end
+
+    def financial_attributes(params, entry)
+      attrs = {}
+
+      if params.key?("date")
+        date = parse_date(params["date"])
+        return error("invalid_date", "date must be an ISO 8601 date (YYYY-MM-DD).") unless date
+
+        attrs[:date] = date
+      end
+
+      if params.key?("type") && !params["type"].to_s.downcase.in?(AMOUNT_TYPES)
+        return error("invalid_type", "type must be one of: #{AMOUNT_TYPES.join(", ")}.")
+      end
+
+      if params.key?("amount")
+        amount = parse_decimal(params["amount"])
+        return error("invalid_amount", "amount must be a number.") if amount.nil?
+
+        signed = signed_amount(amount, params["type"])
+        if !params.key?("type") && signed.negative? != entry.amount.negative?
+          return error(
+            "type_required",
+            "amount #{amount.to_s("F")} would turn this #{entry.classification} into #{entry.classification == "income" ? "an expense" : "income"}. get_transactions returns positive amounts: pass type \"#{entry.classification}\" to keep the direction, or the other type to change it."
+          )
+        end
+
+        attrs[:amount] = signed
+      elsif params.key?("type")
+        attrs[:amount] = signed_amount(entry.amount, params["type"])
+      end
+
+      attrs
+    end
+
+    # The sign convention of create_transaction: income/inflow is negative
+    # (money in), expense/outflow positive (money out).
+    def signed_amount(amount, type)
+      case type.to_s.downcase
+      when "income", "inflow" then -amount.abs
+      when "expense", "outflow" then amount.abs
+      else amount
+      end
+    end
+
+    def parse_date(value)
+      return nil if value.blank?
+
+      Date.iso8601(value.to_s)
+    rescue Date::Error
+      nil
+    end
+
+    # BigDecimal accepts "Infinity" and "NaN", which must never reach the ledger.
+    def parse_decimal(value)
+      return nil if value.nil? || value.to_s.strip.empty?
+
+      number = BigDecimal(value.to_s)
+      number.finite? ? number : nil
+    rescue ArgumentError, TypeError
+      nil
     end
 
     # Only standard <-> one_time, like the toggle on the transaction page.
@@ -206,6 +367,15 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         entryable_attrs[:merchant_id] = merchant_id
       end
 
+      if params.key?("investment_activity_label")
+        label = params["investment_activity_label"]
+        unless label.nil? || Transaction::ACTIVITY_LABELS.include?(label)
+          return error("invalid_activity_label", "investment_activity_label must be null or one of: #{Transaction::ACTIVITY_LABELS.join(", ")}.")
+        end
+
+        entryable_attrs[:investment_activity_label] = label
+      end
+
       attrs = {}
       attrs[:name] = params["name"].to_s.strip if params.key?("name")
       attrs[:notes] = params["notes"] if params.key?("notes")
@@ -238,8 +408,13 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         id: transaction.id,
         name: entry.name,
         date: entry.date,
+        # As get_transactions returns them: a positive amount and its direction.
+        amount: entry.amount.abs,
+        currency: entry.currency,
+        classification: entry.classification,
         notes: entry.notes,
         kind: transaction.kind,
+        investment_activity_label: transaction.investment_activity_label,
         category: transaction.category && {
           id: transaction.category.id,
           name: transaction.category.name
