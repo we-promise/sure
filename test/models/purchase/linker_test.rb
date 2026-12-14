@@ -115,6 +115,20 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1.001"), children.sum(:amount)
   end
 
+  # BTC has eight decimals, an entry's amount four: parts finer than that would be rounded again on save.
+  test "a currency with more decimals than an entry stores splits to the entry's scale" do
+    @purchase.update!(total: BigDecimal("0.0003"), currency: "BTC")
+    @purchase.items.first.update!(amount: BigDecimal("0.00015"))
+    @purchase.items.second.update!(amount: BigDecimal("0.00015"))
+    entry = create_transaction(account: accounts(:depository), amount: BigDecimal("0.0003"), currency: "BTC", date: Date.current - 1.day)
+
+    @purchase.link!(entry)
+
+    children = entry.reload.child_entries
+    assert_equal 2, children.count
+    assert_equal BigDecimal("0.0003"), children.sum(:amount)
+  end
+
   test "one category group sets and locks the category, overriding a rule's category" do
     @purchase.items.where(name: "Soap").update_all(category_id: @food.id)
     @entry.entryable.enrich_attribute(:category_id, @shopping.id, source: "rule")

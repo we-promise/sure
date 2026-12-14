@@ -173,9 +173,10 @@ class Purchase::Linker
       Purchase::CategoryAllocator.new(total: purchase.total, items: allocator_items, categories: purchase.family.categories, precision:).groups
     end
 
-    # The parts are rounded to the currency's decimals, so they add up to the transaction's amount.
+    # The parts are rounded to the currency's decimals, but no finer than an entry's amount stores
+    # (BTC has eight, the column four), so they add up to the transaction's amount once saved.
     def precision
-      Money::Currency.new(purchase.currency.to_s).default_precision
+      [ Money::Currency.new(purchase.currency.to_s).default_precision, Entry.columns_hash["amount"].scale ].min
     rescue Money::Currency::UnknownCurrencyError
       2
     end
