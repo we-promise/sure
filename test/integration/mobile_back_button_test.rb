@@ -84,6 +84,17 @@ class MobileBackButtonTest < ActionDispatch::IntegrationTest
     assert_select BACK, count: 0
   end
 
+  # Switching month stays inside the Budgets tab, so an earlier month is the
+  # tab too.
+  test "an earlier month's budget has no Back arrow" do
+    previous = Budget.date_to_param(Date.current.prev_month)
+    get budget_path(previous)
+    assert_response :ok
+    assert_equal budget_path(previous), path
+
+    assert_select BACK, count: 0
+  end
+
   test "a budget category below the Budgets tab links Back" do
     get budget_budget_category_path(budgets(:one), BudgetCategory.uncategorized.id)
     assert_response :ok
