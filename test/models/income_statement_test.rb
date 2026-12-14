@@ -340,6 +340,20 @@ class IncomeStatementTest < ActiveSupport::TestCase
     end
   end
 
+  test "monthly income/expense totals can be scoped to accounts" do
+    income_statement = IncomeStatement.new(@family)
+    period = Period.current_month
+    month = Date.current.beginning_of_month
+
+    scoped = income_statement.monthly_income_expense_totals(period: period, account_ids: [ @credit_card_account.id ])
+    expected = income_statement.totals_for(period, account_ids: [ @credit_card_account.id ])
+
+    assert_equal expected.expense_money.amount.to_d, scoped.fetch(month)[:expense].to_d
+    assert_equal expected.income_money.amount.to_d, scoped.fetch(month)[:income].to_d
+    assert_not_equal income_statement.monthly_income_expense_totals(period: period).fetch(month)[:expense].to_d,
+                     scoped.fetch(month)[:expense].to_d
+  end
+
   test "orphaned categories still count as root category totals" do
     orphan_category = @family.categories.create! name: "Orphaned Category"
     orphan_category.update_column(:parent_id, SecureRandom.uuid)
