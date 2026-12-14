@@ -106,7 +106,7 @@ class IbkrAccount::ActivitiesProcessor
       # commits only with the trade: a row the import rejects moves nothing.
       security = nil
       Entry.transaction(requires_new: true) do
-        security = user_remapped_trade_security(row) || replayed_trade_security(row) || resolve_security(row)
+        security = user_remapped_trade_security(row) || listing_trade_security(row, currency)
         raise ActiveRecord::Rollback unless security
 
         import_adapter.import_trade(
@@ -162,7 +162,9 @@ class IbkrAccount::ActivitiesProcessor
       # As with a trade, a history move the resolution makes commits only
       # with the transaction.
       Entry.transaction(requires_new: true) do
-        security = resolve_security_for_cash_transaction(row)
+        # A dividend the import leaves as the user has it resolves nothing,
+        # which could move the contract's history away from it.
+        security = protected_cash_entry?(row) ? nil : resolve_security_for_cash_transaction(row)
         import_cash_transaction(row, label, signed_amount, currency, security)
       end
 
@@ -172,6 +174,11 @@ class IbkrAccount::ActivitiesProcessor
       @failed_rows << "cash #{row[:transaction_id]}"
       Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process cash transaction #{row[:transaction_id]}: #{e.message}")
       false
+    end
+
+    def protected_cash_entry?(row)
+      entry = account.entries.find_by(source: "ibkr", external_id: "ibkr_cash_#{row[:transaction_id]}")
+      entry.present? && import_adapter.determine_skip_reason(entry).present?
     end
 
     def import_cash_transaction(row, label, signed_amount, currency, security)
@@ -424,12 +431,22 @@ class IbkrAccount::ActivitiesProcessor
       security = account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
       return nil unless security
 
+      currency = extract_currency(row, fallback: @ibkr_account.currency)
       remapped = account.holdings
-        .where(security_id: security.id, security_locked: true)
+        .where(security_id: security.id, security_locked: true, account_provider_id: @ibkr_account.account_provider&.id, currency: currency)
+        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{row[:conid].to_s.strip}_")}%")
         .where.not(provider_security_id: [ nil, security.id ])
         .joins("INNER JOIN securities provided ON provided.id = holdings.provider_security_id")
         .where("UPPER(provided.ticker) = ?", row[:symbol].to_s.strip.upcase)
       security if remapped.exists?
+    end
+
+    # The trade's listing, or the row it was imported to before. When the
+    # contract's history could not move to the listing, the trade stays with
+    # its lots and snapshots there.
+    def listing_trade_security(row, currency)
+      security = replayed_trade_security(row) || resolve_security(row)
+      security && (kept_listing_history_security(row[:conid], currency) || security)
     end
 
     def replayed_trade_security(row)

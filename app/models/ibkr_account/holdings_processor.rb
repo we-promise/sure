@@ -222,14 +222,19 @@ class IbkrAccount::HoldingsProcessor
     # it by), else as a Fallback beside the contract's latest one, or on the
     # ticker's row without an exchange when that one is taken or the
     # contract's history has moved off it. The fallback row must be free that
-    # day. With none, it returns nil and the snapshot is not saved. A
-    # snapshot imported before stays on its row when the contract's history
-    # could not move to the listing, so it is not split from its trades.
+    # day. With none, it returns nil and the snapshot is not saved. When the
+    # contract's history could not move to the listing, a snapshot imported
+    # before stays on its row and a new one goes beside the history when that
+    # row is free, so neither is split from its trades.
     def snapshot_destination(external_id, security, date, currency, key)
       provider_id = @ibkr_account.account_provider&.id
       retained = account.holdings.find_by(external_id: external_id, account_provider_id: provider_id)
       return security if retained&.security_id == security.id
-      return retained.security if retained && listing_history_kept?(key, currency)
+      kept = kept_listing_history_security(key, currency)
+      if kept && kept.id != security.id
+        return retained.security if retained
+        return Fallback.new(kept) unless account.holdings.exists?(security_id: kept.id, date: date, currency: currency)
+      end
       return security unless occupied_by_other?(security, date, currency, provider_id, external_id)
       return retained.security if retained
 

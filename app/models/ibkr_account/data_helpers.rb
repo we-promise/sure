@@ -357,7 +357,11 @@ module IbkrAccount::DataHelpers
         .where("UPPER(trades.currency) = ?", currency)
         .pluck(:id)
       return if trade_ids.empty? && !contract_holdings.exists?
-      return keep_listing_history(conid, currency) unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
+      unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
+        # Only a contract with snapshots of its own there has history held back.
+        keep_listing_history(conid, currency, previous) if held_contracts(contract_holdings).include?(conid)
+        return
+      end
 
       moved = Security.transaction(requires_new: true) do
         now = Time.current
@@ -384,19 +388,21 @@ module IbkrAccount::DataHelpers
 
         true
       end
-      keep_listing_history(conid, currency) unless moved
+      keep_listing_history(conid, currency, previous) unless moved
     end
 
     # The contract's history stayed on its old row because the listing could
-    # not take all of it; a snapshot of the contract imported again stays
-    # with it there.
-    def keep_listing_history(conid, currency)
-      (@listing_history_kept ||= Set.new) << [ conid.to_s, currency ]
+    # not take all of it; the contract's trades and snapshots imported after
+    # stay with it there.
+    def keep_listing_history(conid, currency, previous)
+      (@listing_history_kept ||= {})[[ conid.to_s.strip, currency ]] = previous
       nil
     end
 
-    def listing_history_kept?(conid, currency)
-      @listing_history_kept&.include?([ conid.to_s, currency ]) || false
+    # The row the contract's history stayed on, or nil when it moved or was
+    # never held back.
+    def kept_listing_history_security(conid, currency)
+      @listing_history_kept&.dig([ conid.to_s.strip, currency ])
     end
 
     # The row this contract's latest IBKR holding in the currency is on, when

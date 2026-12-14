@@ -77,8 +77,11 @@ class IbkrItem::Importer
         # IBKR answered for another range than the one asked (it ignored fd/td).
         done = from_date == oldest_available_date || data.nil? || data[:statement]["from_date"].to_s.to_date != from_date
         failed_rows = data ? import_history_rows(ibkr_account, data) : []
-        if failed_rows.empty? || rows_skipped?(ibkr_account, state, failed_rows)
+        skipped = failed_rows.any? && rows_skipped?(ibkr_account, state, failed_rows)
+        if failed_rows.empty? || skipped
           save_history_state(ibkr_account, state.merge("from" => from_date.iso8601, "done" => done, "failures" => 0, "row_failures" => 0, "parse_failures" => 0))
+          # Reported once the cursor has moved past them for good.
+          @skipped_history_rows << { ibkr_account_id: ibkr_account.ibkr_account_id, failed_rows: failed_rows } if skipped
         else
           complete = false
         end
@@ -120,7 +123,6 @@ class IbkrItem::Importer
       row_failures = state["row_failures"].to_i + 1
       skipped = row_failures >= MAX_HISTORY_FAILURES
       save_history_state(ibkr_account, state.merge("row_failures" => row_failures)) unless skipped
-      @skipped_history_rows << { ibkr_account_id: ibkr_account.ibkr_account_id, failed_rows: failed_rows } if skipped
 
       DebugLogEntry.capture(
         category: "provider_sync_error", level: skipped ? "error" : "warn",

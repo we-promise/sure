@@ -167,6 +167,19 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert_includes skipped.message, "cash 77"
   end
 
+  test "rows are reported skipped only once the walk has moved past them" do
+    bad = %(<CashTransaction type="Deposits/Withdrawals" transactionID="77" amount="100" currency="CHF" fxRateToBase="1" reportDate="2024-06-03" />)
+    Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(ActiveRecord::RecordInvalid.new(Entry.new))
+    provider = history_provider(WINDOW_1 => window_xml(*WINDOW_1, trade_id: "901", nav_date: "2024-06-03", cash_transaction: bad))
+    (IbkrItem::Importer::MAX_HISTORY_FAILURES - 1).times { import(provider) }
+
+    IbkrItem::Importer.any_instance.stubs(:save_history_state).raises(ActiveRecord::ConnectionNotEstablished, "connection lost")
+    assert_equal [], import(provider)[:skipped_history_rows]
+
+    IbkrItem::Importer.any_instance.unstub(:save_history_state)
+    assert_equal [ { ibkr_account_id: "U1234567", failed_rows: [ "cash 77" ] } ], import(provider)[:skipped_history_rows]
+  end
+
   test "a row that keeps failing in one sub-account holds the others back only until it is skipped" do
     other_account = families(:dylan_family).accounts.create!(name: "IBKR Retirement", balance: 0, cash_balance: 0, currency: "USD",
                                                              accountable: Investment.new(subtype: "brokerage"))

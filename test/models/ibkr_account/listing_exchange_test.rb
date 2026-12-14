@@ -882,10 +882,67 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     trade = ibkr_trade_on(old_row, "ibkr_trade_9", currency: "USD")
     holding.remap_security!(target)
 
+    result = process_activities(trades: [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ").merge("quantity" => "2") ])
+
+    assert_equal [ 1, [] ], [ result[:trades], result[:failed_rows] ]
+    assert_equal [ target, 2 ], [ trade.reload.trade.security, trade.trade.qty ]
+    assert_not Security.exists?(ticker: "ADSK", exchange_operating_mic: "XNAS")
+  end
+
+  test "another provider's remap does not hold a replayed trade off its listing" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    target = Security.create!(ticker: "TGT", name: "Target")
+    trade = ibkr_trade_on(target, "ibkr_trade_9", currency: "USD")
+    other_provider_holding_on(target, Date.new(2026, 5, 7))
+      .update_columns(provider_security_id: old_row.id, security_locked: true)
+
     process_activities(trades: [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ") ])
 
-    assert_equal target, trade.reload.trade.security
-    assert_not Security.exists?(ticker: "ADSK", exchange_operating_mic: "XNAS")
+    assert_equal Security.find_by!(ticker: "ADSK", exchange_operating_mic: "XNAS"), trade.reload.trade.security
+  end
+
+  test "a replayed trade stays with history that could not move to its listing" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_9", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 6))
+
+    result = process_activities(trades: [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ") ])
+
+    assert_equal [], result[:failed_rows]
+    assert_equal old_row, trade.reload.trade.security
+  end
+
+  test "a new snapshot goes beside history that could not move to its listing" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 6))
+
+    assert process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal old_row, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
+    assert_equal old_row, trade.reload.trade.security
+  end
+
+  test "a dividend the user edited moves no history" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    snapshot = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    @account.entries.create!(
+      date: Date.new(2026, 5, 8), amount: -2.5, currency: "USD", name: "Dividend", source: "ibkr",
+      external_id: "ibkr_cash_4002", user_modified: true, entryable: Transaction.new(extra: { "security_id" => old_row.id })
+    )
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ") ])
+
+    process_activities(cash_transactions: [ dividend_row("265681") ])
+
+    assert_equal old_row, trade.reload.trade.security
+    assert_equal old_row, snapshot.reload.security
+    assert_equal old_row.id, dividend_security_id
   end
 
   test "an item sync reports history rows the import gave up on" do
