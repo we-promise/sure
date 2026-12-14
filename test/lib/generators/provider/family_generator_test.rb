@@ -790,17 +790,29 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  # Destroy keeps the Connectable concern, so it keeps the include that loads it.
-  test "generate adds the provider's include to the Family model and destroy keeps it" do
+  # Destroy keeps the Connectable concern (create_models skips a file that
+  # exists), so it keeps the include that loads it.
+  test "generate adds the provider's include to the Family model and destroy keeps it with its concern" do
     Dir.mktmpdir do |dir|
       path = "app/models/family.rb"
+      concern = "app/models/family/gocardless_connectable.rb"
       FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
       File.write(File.join(dir, path), Rails.root.join(path).read)
 
       generated, destroyed = Dir.chdir(dir) do
-        capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model }
+        run = lambda do |behavior|
+          generator = Provider::FamilyGenerator.new([ "gocardless" ], {}, behavior: behavior)
+          capture_io do
+            generator.create_models
+            generator.update_family_model
+          end
+        end
+
+        run.call(:invoke)
+        assert File.exist?(concern), "generate writes the concern"
         generated = File.read(path)
-        capture_io { Provider::FamilyGenerator.new([ "gocardless" ], {}, behavior: :revoke).update_family_model }
+        run.call(:revoke)
+        assert File.exist?(concern), "destroy keeps the concern"
         [ generated, File.read(path) ]
       end
 
