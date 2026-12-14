@@ -1704,6 +1704,22 @@ class CreditCardTest < ActiveSupport::TestCase
     assert summary.interest_awaiting_sync
   end
 
+  # On the close day the cycle accrues to the next close, so interest can be
+  # unknown that day too; the note says why.
+  test "the statement summary marks interest awaiting a sync on the close day" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 5), 100)
+    entry = card.account.entries.create!(
+      name: "Backdated charge", date: Date.new(2026, 10, 1), amount: 500, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 10), viewer: users(:family_admin))
+    assert_nil summary.estimated_interest
+    assert summary.interest_awaiting_sync
+  end
+
   # A sync would not make interest known while an entry in another currency
   # keeps it unknown, so the note does not promise that it will.
   test "the statement summary does not mark interest awaiting a sync when another currency keeps it unknown" do
