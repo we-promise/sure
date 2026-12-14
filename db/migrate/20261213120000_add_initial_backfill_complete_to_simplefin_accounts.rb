@@ -1,4 +1,4 @@
-class AddInitialBackfillCompleteToSimplefinAccounts < ActiveRecord::Migration[8.0]
+class AddInitialBackfillCompleteToSimplefinAccounts < ActiveRecord::Migration[8.1]
   def change
     add_column :simplefin_accounts, :initial_backfill_complete, :boolean
 
