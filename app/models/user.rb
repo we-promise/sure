@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   has_many :financekit_items, dependent: :destroy
+  has_one :retirement_plan, dependent: :destroy
 
   include Encryptable
 
@@ -1048,6 +1049,10 @@ class User < ApplicationRecord
   # enabled without a second chart rendering underneath the cash flow widget.
   def cashflow_preview_enabled?
     preferences&.dig("cashflow_preview_enabled") == true
+  end
+
+  def net_cash_account_ids
+    preferences&.dig("net_cash_account_ids")
   end
 
   private
