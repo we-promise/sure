@@ -2646,9 +2646,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "[data-testid=credit-card-summary-grid]",
+      assert_select "[data-testid=credit-card-hero]",
         text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1))}/
-      assert_select "[data-testid=credit-card-summary-grid]",
+      assert_select "[data-testid=credit-card-hero]",
         text: /#{Regexp.escape(I18n.l(Date.new(2026, 11, 24), format: :long))}/, count: 0
     end
   end
@@ -2672,9 +2672,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "[data-testid=credit-card-summary-grid]",
+      assert_select "[data-testid=credit-card-hero]",
         text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 8, 12), format: :long), count: 29))}/
-      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive", count: 0
+      assert_select "[data-testid=credit-card-hero] .text-destructive", count: 0
     end
   end
 
