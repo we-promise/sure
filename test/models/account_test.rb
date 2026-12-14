@@ -1596,6 +1596,21 @@ class AccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "deleting an account whose entries moved to another keeps their receipt scans, and deletes its own" do
+    source = @family.accounts.create!(name: "Stale", balance: 0, currency: "USD", accountable: Depository.new)
+    target = @family.accounts.create!(name: "Current", balance: 0, currency: "USD", accountable: Depository.new)
+    moved = create_transaction(account: source, amount: 20)
+    kept = create_transaction(account: source, amount: 30)
+    moved_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: source, status: :completed, linked_transaction: moved.transaction)
+    own_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: source, status: :completed, linked_transaction: kept.transaction)
+    Entry.where(id: moved.id).update_all(account_id: target.id)
+
+    source.reload.destroy!
+
+    assert_equal target, moved_scan.reload.account
+    assert_not ReceiptScan.exists?(own_scan.id)
+  end
+
   private
     def create_loan_with_start_date(start_date, opening_balance_date)
       Account.create_and_sync(
