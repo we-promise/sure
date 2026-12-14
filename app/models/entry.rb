@@ -1078,14 +1078,23 @@ class Entry < ApplicationRecord
     # it (Sync#expand_window_if_needed only widens a pending one), so it is
     # asked for a full resync once it finishes, as Sync#queue_full_resync
     # does -- checked under its lock, so a sync that finished meanwhile is not
-    # flagged after it read the flag.
+    # flagged after it read the flag. That lock is taken once every open
+    # transaction has committed: held inside one, with a bulk update's entry
+    # rows or a finalizing sync's own row, it would be taken in no fixed order
+    # against other syncs' locks. The caller's changes have committed by then,
+    # so a failure to queue is reported rather than raised into its commit.
     def sync_account_from(account, window_start_date)
-      running = account.syncs.visible.where(status: "syncing").first
-      flagged = running&.with_lock do
-        running.syncing? && running.update!(full_resync_requested: true)
-      end
+      ActiveRecord.after_all_transactions_commit do
+        running = account.syncs.visible.where(status: "syncing").first
+        flagged = running&.with_lock do
+          running.syncing? && running.update!(full_resync_requested: true)
+        end
 
-      account.sync_later(window_start_date: window_start_date) unless flagged
+        account.sync_later(window_start_date: window_start_date) unless flagged
+      rescue => e
+        Rails.logger.error("Error queueing a sync for Account (#{account.id}): #{e.message}")
+        Sentry.capture_exception(e)
+      end
     end
   end
 
