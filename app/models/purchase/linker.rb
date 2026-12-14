@@ -93,22 +93,24 @@ class Purchase::Linker
     end
   end
 
+  # Reopens the purchase for matching and remembers the entry as not its payment. Returns false
+  # and changes nothing when nothing is linked (checked on the locked purchase), so a rejected,
+  # failed or dismissed purchase stays as it is.
   def unlink!
     Purchase.transaction do
       purchase.lock!
       transaction = purchase.linked_transaction
-      if transaction
-        transaction.update!(extra: transaction.extra.except("purchase"))
-        detach_receipt_files(transaction)
-        rejected = purchase.rejected_entry_ids | [ transaction.entry.id ]
-      end
+      next false unless transaction
 
+      transaction.update!(extra: transaction.extra.except("purchase"))
+      detach_receipt_files(transaction)
       purchase.update!(
         linked_transaction: nil,
         matched_at: nil,
-        rejected_entry_ids: rejected || purchase.rejected_entry_ids,
+        rejected_entry_ids: purchase.rejected_entry_ids | [ transaction.entry.id ],
         status: purchase.email? ? :awaiting_payment : :unmatched
       )
+      true
     end
   end
 
