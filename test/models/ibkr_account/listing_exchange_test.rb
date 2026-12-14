@@ -646,6 +646,33 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_not @account.holdings.exists?(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
   end
 
+  test "a snapshot meeting another contract's IBKR snapshot leaves it alone" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other = ibkr_holding_on(listed, Date.new(2026, 5, 8), conid: "272093")
+
+    assert process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal 1, other.reload.qty
+    assert_equal "ibkr_U1234567_272093_2026-05-08_USD", other.external_id
+    assert_equal old_row, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
+  end
+
+  test "an item sync records an account whose activity import rejected a row" do
+    @ibkr_account.update!(raw_holdings_payload: [], raw_activities_payload: {
+      "trades" => [ trade_row("ADSK", "265681", "2").merge("trade_date" => "1800-01-01") ]
+    })
+    item = @ibkr_account.ibkr_item
+    item.stubs(:import_latest_ibkr_data)
+    item.stubs(:schedule_account_syncs).returns([])
+    IbkrAccount::Processor.any_instance.expects(:update_account_balance_and_anchor!).once
+    sync = item.syncs.create!
+
+    IbkrItem::Syncer.new(item).perform_sync(sync)
+
+    assert_equal [ "partial_import" ], sync.reload.sync_stats["errors"].map { |error| error["category"] }
+  end
+
   test "an item sync records an account imported in part" do
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     other_provider_holding_on(listed, Date.new(2026, 5, 8))

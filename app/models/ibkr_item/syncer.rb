@@ -62,14 +62,14 @@ class IbkrItem::Syncer
 
   private
 
-    # An account whose report did not import in full keeps its previous
-    # balance anchor; the sync says so instead of reporting no errors.
+    # An account whose report did not import in full is reported, instead of
+    # a sync with no errors.
     def incomplete_imports(results)
       Array(results).filter_map do |result|
         if !result[:success]
           { message: "IBKR account #{result[:ibkr_account_id]} failed to process: #{result[:error]}", category: "sync_error" }
         elsif result[:complete] == false
-          { message: "IBKR account #{result[:ibkr_account_id]} imported in part; its balance was not updated", category: "partial_import" }
+          { message: "IBKR account #{result[:ibkr_account_id]} did not import in full", category: "partial_import" }
         end
       end
     end

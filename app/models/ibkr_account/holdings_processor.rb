@@ -275,17 +275,20 @@ class IbkrAccount::HoldingsProcessor
       )
     end
 
-    # Another provider's holding, or a row the user remapped there from
-    # another position, whichever provider it came from. A row of this
-    # snapshot's own (the same external id) is its earlier import.
+    # Another provider's holding, another IBKR contract's snapshot, or a row
+    # the user remapped there from another position, whichever provider it
+    # came from. A row of this snapshot's own (the same external id) is its
+    # earlier import; a calculated or IBKR row without an id is the same
+    # position, which the import takes over.
     def occupied_by_other?(security, date, currency, provider_id, external_id)
       holdings = account.holdings.where(security_id: security.id, date: date, currency: currency)
       other_provider = holdings.where.not(account_provider_id: nil).where("holdings.account_provider_id IS DISTINCT FROM ?", provider_id)
+      other_contract = holdings.where(account_provider_id: provider_id).where.not(external_id: [ nil, "", external_id ])
       remapped_elsewhere = holdings
         .where(security_locked: true)
         .where("holdings.provider_security_id IS NOT NULL AND holdings.provider_security_id <> holdings.security_id")
         .where("holdings.external_id IS DISTINCT FROM ?", external_id)
-      other_provider.or(remapped_elsewhere).exists?
+      other_provider.or(other_contract).or(remapped_elsewhere).exists?
     end
 
     def resolve_position_security(row)
