@@ -1051,6 +1051,10 @@ class User < ApplicationRecord
     preferences&.dig("cashflow_preview_enabled") == true
   end
 
+  def net_cash_account_ids
+    preferences&.dig("net_cash_account_ids")
+  end
+
   private
     def apply_ui_layout_defaults
       self.ui_layout = (ui_layout.presence || self.class.default_ui_layout)
