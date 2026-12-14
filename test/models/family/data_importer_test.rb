@@ -2149,6 +2149,17 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a file that lists a tax in another currency than its vest's as a vest part is refused" do
+    records = vest_export.split("\n").map { |line| JSON.parse(line) }
+    tax = records.find { |record| record["type"] == "Transaction" && record["data"]["investment_activity_label"] == Trade::VestForm::TAX_LABEL }
+    tax["data"]["currency"] = "EUR"
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, records.map(&:to_json).join("\n"), import_session: session).import!
+    end
+  end
+
   test "a file that links a second income to a vest is refused" do
     records = vest_export.split("\n").map { |line| JSON.parse(line) }
     tax = records.find { |record| record["type"] == "Transaction" && record["data"]["investment_activity_label"] == Trade::VestForm::TAX_LABEL }

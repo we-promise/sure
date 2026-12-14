@@ -268,25 +268,16 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     good_out = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 700)
     good_in = create_transaction(date: Date.current, account: @credit_card, amount: -700)
 
+    candidates = @family.transfer_match_candidates(include_rejected: false, require_compatible_categories: true, displace_pending_cross_currency: true).to_a
+    inflow_ids = candidates.map(&:inflow_transaction_id)
+    assert_operator inflow_ids.index(inflow_entry.entryable_id), :<, inflow_ids.index(good_in.entryable_id), "the skipped pair comes first"
+
     # An import links the inflow to a vest between the candidate query and the insert.
-    vest_id = entries(:trade).id
-    tried = []
-    original = Transfer.method(:find_or_create_by!)
-    Transfer.singleton_class.send(:define_method, :find_or_create_by!) do |attributes|
-      tried << attributes[:inflow_transaction_id]
-      if attributes[:inflow_transaction_id] == inflow_entry.entryable_id
-        Entry.where(id: inflow_entry.id).update_all(vest_entry_id: vest_id)
-      end
-      original.call(attributes)
-    end
+    inflow_entry.update_columns(vest_entry_id: entries(:trade).id)
+    @family.stubs(:transfer_match_candidates).returns(candidates)
 
-    begin
-      assert_nothing_raised { @family.auto_match_transfers! }
-    ensure
-      Transfer.singleton_class.send(:remove_method, :find_or_create_by!)
-    end
+    assert_nothing_raised { @family.auto_match_transfers! }
 
-    assert_equal [ inflow_entry.entryable_id, good_in.entryable_id ], tried, "the skipped pair is tried first, then matching goes on"
     assert_nil inflow_entry.transaction.reload.transfer
     assert_nil outflow_entry.transaction.reload.transfer
     assert Transfer.exists?(inflow_transaction_id: good_in.entryable_id, outflow_transaction_id: good_out.entryable_id)

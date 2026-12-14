@@ -82,7 +82,17 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
 
     get vest_url(vest)
     assert_response :success
-    assert_select "[name='vest[vested_qty]'][value='100.0']"
+    assert_select "[name='vest[vested_qty]'][value='100']"
+  end
+
+  test "the vest screen shows the saved shares, price, and taxes without the columns' padding" do
+    vest = create_vest
+
+    get vest_url(vest)
+    assert_select "[name='vest[vested_qty]'][value='100']"
+    assert_select "[name='vest[units_withheld]'][value='30']"
+    assert_select "[name='vest[price]'][value='10.00']"
+    assert_select "[name='vest[tax_lines][0][amount]'][value='300.00']"
   end
 
   test "the vest screen carries a generated tax's entry, so a save from it edits that entry" do
