@@ -210,8 +210,14 @@ class Family < ApplicationRecord
   # refresh is asynchronous, and its polling chain schedules a distinct item
   # sync after the cursor advances (or after the bounded polling fallback), so
   # fresh transactions are imported even if the baseline family sync runs first.
-  def request_plaid_transactions_refreshes_later(source:)
-    enqueued_job = PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+  def request_plaid_transactions_refreshes_later(source:, automatic: false)
+    return nil unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
+
+    enqueued_job = if automatic
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source, automatic: true)
+    else
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+    end
     return enqueued_job if enqueued_job
 
     capture_plaid_refresh_enqueue_failure(source:, error_class: "ActiveJob::EnqueueError")
