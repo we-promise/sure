@@ -73,6 +73,39 @@ class MobileBackButtonTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Without the preview flag the bottom bar's Budgets entry links /budgets,
+  # which redirects to the month's budget, so that page is the tab itself.
+  test "the Budgets tab's landing page has no Back arrow" do
+    get budgets_path
+    follow_redirect!
+    assert_response :ok
+    assert_equal budget_path(budgets(:one)), path
+
+    assert_select BACK, count: 0
+  end
+
+  test "a budget category below the Budgets tab links Back" do
+    get budget_budget_category_path(budgets(:one), BudgetCategory.uncategorized.id)
+    assert_response :ok
+
+    assert_select BACK, count: 1 do |links|
+      assert_equal root_path, links.first["href"]
+    end
+  end
+
+  # With the flag the bottom-bar entry is Plan, and a budget sits under it.
+  test "a budget links Back to Plan when Plan is the bottom-bar entry" do
+    user = users(:family_admin)
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
+
+    get budget_path(budgets(:one))
+    assert_response :ok
+
+    assert_select BACK, count: 1 do |links|
+      assert_equal plan_path, links.first["href"]
+    end
+  end
+
   test "a bottom-bar destination with a query string has no Back arrow" do
     get transactions_path(q: { search: "coffee" })
     assert_response :ok

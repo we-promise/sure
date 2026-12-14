@@ -55,7 +55,7 @@ end %>
       <% if intro_mode %>
       <% else %>
         <div class="flex items-center gap-1">
-          <% if (back_path = mobile_back_path(breadcrumbs, top_level_paths: mobile_nav_items.reject { |item| item[:desktop_only] }.pluck(:path))) %>
+          <% if (back_path = mobile_back_path(breadcrumbs, nav_items: mobile_nav_items.reject { |item| item[:desktop_only] })) %>
             <%= render DS::Link.new(
               variant: "icon",
               icon: "arrow-left",

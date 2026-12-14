@@ -114,9 +114,10 @@ module ApplicationHelper
 
   # Where the phone top bar's Back arrow leads when there is no in-app history
   # to go back through: the nearest linked ancestor in the page's breadcrumb
-  # trail. Nil on the bottom-bar destinations themselves, which are top level.
-  def mobile_back_path(trail, top_level_paths:)
-    return if top_level_paths.any? { |path| current_page?(path) }
+  # trail. Nil on the bottom-bar destinations themselves, which are top level;
+  # an item's `landing` flag marks the page its path redirects to.
+  def mobile_back_path(trail, nav_items:)
+    return if nav_items.any? { |item| item[:landing] || current_page?(item[:path]) }
 
     trail[0...-1].reverse_each.map(&:last).find { |path| path.present? && !current_page?(path) }
   end
@@ -176,7 +177,8 @@ module ApplicationHelper
         path: budgets_path,
         icon: "map",
         icon_custom: false,
-        active: page_active?(budgets_path)
+        active: page_active?(budgets_path),
+        landing: controller_path == "budgets" && action_name == "show"
       }
     end
   end
