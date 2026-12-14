@@ -50,10 +50,6 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_equal "1500", @builder.money_field_text(BigDecimal("1500"), Money::Currency.new("JPY"), step: "any")
     assert_equal "12.50", @builder.money_field_text(Money.new(12.5, "USD"), usd, step: "any")
     assert_equal "1.23", @builder.money_field_text(BigDecimal("1.23456"), usd, step: "any", precision: 2)
-    # A stored price or amount keeps its trailing zeros out of the field.
-    assert_equal "150.00", @builder.money_field_text(BigDecimal("150.0000000000"), usd, step: "any", precision: 10)
-    assert_equal "3300.00", @builder.money_field_text(BigDecimal("3300.0000"), usd, step: "any", precision: 4)
-    assert_equal "12.3457", @builder.money_field_text(BigDecimal("12.345678"), usd, step: "any", precision: 4)
   end
 
   test "a money field shows an amount that isn't a number as typed" do

@@ -105,7 +105,6 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
   # precision (a trade's amount, price and fee) shows every stored decimal,
   # padded to the currency's precision: money_field_controller leaves that
   # text unrounded, so an auto-submitting form saves exactly what is shown.
-  # Its precision, if any, is the most decimals shown, not a padding.
   # blank_zero leaves a zero empty, so typing a value needs no clearing first.
   def money_field_text(value, currency, precision: nil, step: nil, blank_zero: false)
     return if value.blank?
@@ -116,10 +115,11 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
     return amount if amount.is_a?(String) && !Float(amount, exception: false)
     return if blank_zero && amount.to_d.zero?
 
-    return sprintf("%.#{precision.presence || currency.default_precision}f", amount) unless step.to_s == "any"
+    places = precision.presence || currency.default_precision
+    return sprintf("%.#{places}f", amount) unless precision.blank? && step.to_s == "any"
 
-    whole, fraction = amount.to_d.round(precision.presence || 10).to_s("F").split(".")
-    fraction = fraction.to_s.sub(/0+\z/, "").ljust(currency.default_precision, "0")
+    whole, fraction = amount.to_d.round(10).to_s("F").split(".")
+    fraction = fraction.to_s.sub(/0+\z/, "").ljust(places, "0")
     fraction.empty? ? whole : "#{whole}.#{fraction}"
   end
 
