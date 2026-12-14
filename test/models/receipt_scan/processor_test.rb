@@ -72,6 +72,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     scan = upload("rotated.jpg", "image/jpeg")
 
     image = Vips::Image.new_from_buffer(scan.file.download, "")
+    assert_operator image.height, :>, image.width, "the fixture's landscape pixels are turned upright"
     assert_empty image.get_fields.grep(/exif|GPS/)
   end
 
@@ -174,8 +175,8 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "a total that rounds to nothing isn't a reading to stop at" do
-    assert_not ReceiptScan::Processor.acceptable?(receipt_ai_answer(total: 0.004, currency: "USD"), account: @account)
-    assert ReceiptScan::Processor.acceptable?(receipt_ai_answer(total: 0.005, currency: "USD"), account: @account)
+    assert_not ReceiptScan::Processor.acceptable?(receipt_ai_answer(total: 0.004, currency: "USD"), account: @account, today: Date.current)
+    assert ReceiptScan::Processor.acceptable?(receipt_ai_answer(total: 0.005, currency: "USD"), account: @account, today: Date.current)
   end
 
   test "single category sets category without split" do
@@ -284,21 +285,41 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
   test "files uploaded before a later one fails are deleted, and so is the one that failed" do
     blob_count = ActiveStorage::Blob.count
-    calls = 0
-    ActiveStorage::Blob.any_instance.stubs(:upload_without_unfurling).with do |_io|
-      calls += 1
-      raise StandardError, "storage down" if calls == 2
+    service = ActiveStorage::Blob.service
+    stored_keys = []
+    upload = service.method(:upload)
+    service.define_singleton_method(:upload) do |key, *args, **options|
+      raise StandardError, "storage down" if stored_keys.size == 1
 
-      true
-    end.returns(nil)
+      upload.call(key, *args, **options).tap { stored_keys << key }
+    end
 
-    assert_raises(StandardError) do
-      ReceiptScan.create_from_upload!(family: @family, user: @user, account: @account,
-                                       uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
+    begin
+      assert_raises(StandardError) do
+        ReceiptScan.create_from_upload!(family: @family, user: @user, account: @account,
+                                         uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
+      end
+    ensure
+      service.singleton_class.remove_method(:upload)
     end
     perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
 
     assert_equal blob_count, ActiveStorage::Blob.count
+    assert_equal 1, stored_keys.size
+    assert_not service.exist?(stored_keys.first), "the first file's bytes are deleted too"
+  end
+
+  test "an upload's error stands when its files can't be queued for deletion, and they are deleted at once" do
+    member = users(:family_member)
+    Account.stubs(:writable_by).with(member).returns(Account.none)
+    ActiveStorage::Blob.any_instance.stubs(:purge_later).raises(RedisClient::CannotConnectError)
+
+    assert_no_difference "ActiveStorage::Blob.count" do
+      assert_raises(ReceiptScan::InvalidUpload) do
+        ReceiptScan.create_from_upload!(family: @family, user: member, account: @account,
+                                         uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
+      end
+    end
   end
 
   # Two scans can pick the same bank entry before either has merged: the second must
@@ -367,6 +388,8 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal placeholder, scan.linked_transaction
     assert_equal 0, placeholder.entry.reload.amount
     assert_equal "failed", placeholder.reload.extra.dig("receipt", "status")
+    assert_nil placeholder.extra.dig("receipt", "merchant"), "what was read isn't kept on an account the uploader lost"
+    assert_nil placeholder.extra.dig("receipt", "line_items")
   end
 
   test "a scan whose uploader lost access before it was read sends nothing" do
@@ -521,10 +544,14 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
   test "a model that times out leaves the scan processing for the job's retry" do
     scan = upload("rotated.jpg", "image/jpeg")
+    run = Ai::GenerationRun.find_by!(family: @family, feature: "scan_receipt")
     stub_ai(:scan_receipt, raises: Ai::Error::Timeout.new("slow"))
 
     perform_enqueued_jobs(only: Ai::GenerationJob, at: Time.current)
     assert scan.reload.processing?
+    retry_job = enqueued_jobs.select { _1[:job] == Ai::GenerationJob }.sole
+    assert_equal run.id, ActiveJob::Arguments.deserialize(retry_job[:args]).second[:run_id]
+    assert_operator retry_job[:at], :>, Time.current.to_f, "read again later"
   end
 
   test "a busy local model leaves the scan processing" do
@@ -550,8 +577,8 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     scan = upload("rotated.jpg", "image/jpeg")
     ocr = Ai::Config::Model.new(endpoint: Ai::Config::Endpoint.new(name: :ocr, protocol: :compatible, base_url: "http://ocr.local:8080/v1", location: :local),
                                 name: "unlimited-ocr-2", capabilities: %i[ocr vision], ocr_prompt: "unlimited_ocr_2")
-    answers = [ receipt_ai_answer(date: @date.iso8601, total: nil), receipt_ai_answer(date: @date.iso8601) ]
-    stub_ai(:scan_receipt) do |request|
+    answers = [ receipt_ai_answer(date: @date.iso8601, total: nil), receipt_ai_answer(date: @date.iso8601), receipt_ai_answer(date: @date.iso8601) ]
+    requests = stub_ai(:scan_receipt) do |request|
       next "CORNER GROCER\nSUMA 50.00" if request.is_a?(Ai::Transport::Base::OcrRequest)
 
       answers.shift
@@ -560,10 +587,17 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     Ai::Config.with(AiTestHelper.build_ai_config([ AiTestHelper.test_config.models.first, ocr ],
                                                  { extract_pdf: %w[openai/gpt-4.1-mini ocr/unlimited-ocr-2] })) do
       process(scan)
+
+      assert_equal [ "ocr", BigDecimal("50") ], [ scan.reload.read_with, scan.linked_transaction.entry.amount ]
+      assert_equal "ocr", ReceiptScan.last_passing_way(account: @account, model: "gpt-4.1-mini")
+
+      requests.clear
+      upload("rotated.jpg", "image/jpeg")
+      process(nil)
     end
 
-    assert_equal [ "ocr", BigDecimal("50") ], [ scan.reload.read_with, scan.linked_transaction.entry.amount ]
-    assert_equal "ocr", ReceiptScan.last_passing_way(account: @account, model: "gpt-4.1-mini")
+    assert_kind_of Ai::Transport::Base::OcrRequest, requests.first, "the next upload is transcribed first"
+    assert_empty requests.reject { _1.is_a?(Ai::Transport::Base::OcrRequest) }.flat_map(&:attachments), "and its photo isn't sent to the reader"
   end
 
   test "what the user changed on the placeholder while it was read is kept" do
@@ -802,6 +836,92 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert scan.reload.needs_review?
     assert_equal Date.current, scan.linked_transaction.entry.date
     assert_equal "1990-05-01", scan.linked_transaction.extra.dig("receipt", "date")
+    assert_includes scan.review_reasons.map { _1["reason"] }, "missing_date", "the upload's date isn't matched on"
+  end
+
+  test "a total too large for an entry is no total: the amount is left for the user" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(date: @date.iso8601, total: 1_000_000_000_000_000, line_items: []))
+
+    process(scan)
+
+    assert scan.reload.needs_review?
+    assert_includes scan.review_reasons.map { _1["reason"] }, "missing_total"
+    assert_equal 0, scan.linked_transaction.entry.amount
+  end
+
+  test "a reading with a page left unread is flagged as such even when its lines don't add up" do
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
+    DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUMA 50.00", "" ])   # page 2 is a scan
+    DocumentFile::PageImages.stubs(:page_count).returns(2)
+    scan = upload("receipt.pdf", "application/pdf")
+    stub_extraction(line_items: [ item("Cheese", "30.00", "Food & Drink") ])
+
+    process(scan)
+
+    assert_equal %w[incomplete_reading items_total_mismatch], scan.reload.review_reasons.map { _1["reason"] }.sort
+  end
+
+  test "a reading with a page left unread isn't split, so a bank import can't claim it" do
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
+    DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUMA 50.00", "" ])   # page 2 is a scan
+    DocumentFile::PageImages.stubs(:page_count).returns(2)
+    scan = upload("receipt.pdf", "application/pdf")
+    stub_extraction(line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_not entry.split_parent?
+    assert_not entry.user_modified?
+    assert_equal BigDecimal("50.00"), entry.amount
+  end
+
+  test "parts too large for an entry leave the receipt unsplit" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(total: 1000, line_items: [ item("Cheese", "100.00", "Food & Drink"),
+                                               { "name" => "Refund", "quantity" => 1, "amount" => -99.99999999999, "discount" => 0, "category_name" => "Household" } ])
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_equal BigDecimal("1000"), entry.amount
+    assert_not entry.split_parent?
+    assert_includes scan.review_reasons.map { _1["reason"] }, "items_total_mismatch"
+  end
+
+  test "a receipt dated the family's today isn't in the future when the server's day is behind" do
+    @family.update!(timezone: "Pacific/Kiritimati")   # UTC+14
+    travel_to Time.utc(2026, 12, 15, 12) do
+      scan = upload("rotated.jpg", "image/jpeg")
+      stub_extraction(date: "2026-12-16", line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+
+      process(scan)
+
+      assert_not_includes scan.reload.review_reasons.map { _1["reason"] }, "future_date"
+    end
+  end
+
+  test "a file no route can read leaves its transaction no longer named as processing" do
+    use_no_ai
+    scan = upload("rotated.jpg", "image/jpeg")
+
+    process(scan)
+
+    assert scan.reload.needs_review?
+    assert_equal I18n.t("receipt_scans.failed_name"), scan.linked_transaction.entry.name
+  end
+
+  test "a provider's error text isn't stored or logged, only its class and status" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_ai(:scan_receipt, raises: Ai::Error::Unauthorized.new("rejected request: CORNER GROCER card 1234", status: 401))
+
+    process(scan)
+
+    assert scan.reload.failed?
+    assert_equal "Ai::Error::Unauthorized, HTTP 401", scan.error
+    log = DebugLogEntry.where(source: "ReceiptScan::Processor").last
+    assert_no_match "CORNER GROCER", log.message
   end
 
   private

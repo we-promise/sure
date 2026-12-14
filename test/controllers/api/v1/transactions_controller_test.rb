@@ -2532,6 +2532,27 @@ end
     assert_nil JSON.parse(response.body)["receipt"]
   end
 
+  test "transaction JSON has null receipt when the stored receipt has no scan status" do
+    @transaction.update!(extra: { "receipt" => {} })
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    assert_nil JSON.parse(response.body)["receipt"]
+  end
+
+  test "transaction JSON keeps only objects in a stored receipt's reasons and lines" do
+    @transaction.update!(extra: { "receipt" => { "status" => "completed", "review_reasons" => { "reason" => "old_date" },
+                                                 "line_items" => [ { "name" => "Cheese" }, "Soap" ] } })
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    receipt = JSON.parse(response.body)["receipt"]
+    assert_equal [], receipt["review_reasons"]
+    assert_equal [ { "name" => "Cheese" } ], receipt["line_items"]
+  end
+
   test "transaction JSON has null receipt and empty attachments by default" do
     get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
 

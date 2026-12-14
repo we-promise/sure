@@ -33,6 +33,19 @@ class TransactionCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert @transaction.reload.category_set_by_user?
   end
 
+  test "a request that names no category claims none" do
+    category = categories(:income)
+    @transaction.enrich_attribute(:category_id, category.id, source: "ai")
+    @transaction.lock_attr!(:category_id)
+
+    patch transaction_category_url(@entry),
+      params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: @transaction.id } } },
+      as: :turbo_stream
+
+    assert_equal category, @transaction.reload.category
+    assert_not @transaction.category_set_by_user?
+  end
+
   test "assigning a category touches its last_used_at" do
     category = categories(:income)
     assert_nil category.last_used_at

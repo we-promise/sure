@@ -275,9 +275,10 @@ class Entry < ApplicationRecord
   # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
   #   so an import that later books the same bank id can re-activate the entry
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
-  #   The parts of a split are marked either way: no import finds a part by its id,
-  #   and the mark is how they count again once their parent is booked
-  #   (see #sync_split_parts_pending!).
+  #   The parts of a split and receipts are marked either way: no import finds a part
+  #   by its id, and the mark is how they count again once their parent is booked
+  #   (see #sync_split_parts_pending!); a receipt a hold claimed is the user's
+  #   transaction, which its booking makes count again under any id.
   # @return [Integer] Number of entries excluded
   def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
     stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
@@ -286,8 +287,9 @@ class Entry < ApplicationRecord
     count = if mark
       exclude_marking_automatic(stale_entries)
     else
-      stale_entries.where(parent_entry_id: nil).update_all(excluded: true, updated_at: Time.current) +
-        exclude_marking_automatic(stale_entries.where.not(parent_entry_id: nil))
+      always_marked = "entries.parent_entry_id IS NOT NULL OR transactions.extra ? 'receipt'"
+      stale_entries.where.not(always_marked).update_all(excluded: true, updated_at: Time.current) +
+        exclude_marking_automatic(stale_entries.where(always_marked))
     end
     Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
 
@@ -670,21 +672,45 @@ class Entry < ApplicationRecord
   # flag, so the parts take the parent's provider pending flags whenever those change. A part
   # the stale-pending cleanup excluded counts again once its parent is no longer pending, as an
   # automatically excluded pending entry does when its booking arrives.
+  #
+  # Each part's transaction is read again under its lock before the flags are merged into its
+  # extra, which can change while only the parent is locked (an exchange rate the user saves).
   def sync_split_parts_pending!
     parent_extra = entryable.extra || {}
     parent_pending = entryable.pending?
 
     child_entries.where(entryable_type: "Transaction").includes(:entryable).find_each do |part|
-      part_extra = Transaction.without_pending_flags(part.transaction.extra)
-      Transaction::PENDING_PROVIDERS.each do |provider|
-        next unless parent_extra[provider].is_a?(Hash) && parent_extra[provider].key?("pending")
+      self.class.transaction do
+        part.transaction.lock!
+        part_extra = Transaction.without_pending_flags(part.transaction.extra)
+        Transaction::PENDING_PROVIDERS.each do |provider|
+          next unless parent_extra[provider].is_a?(Hash) && parent_extra[provider].key?("pending")
 
-        namespace = part_extra[provider].is_a?(Hash) ? part_extra[provider] : {}
-        part_extra[provider] = namespace.merge("pending" => parent_extra[provider]["pending"])
+          namespace = part_extra[provider].is_a?(Hash) ? part_extra[provider] : {}
+          part_extra[provider] = namespace.merge("pending" => parent_extra[provider]["pending"])
+        end
+        part.transaction.update!(extra: part_extra) if part_extra != (part.transaction.extra || {})
+        part.update!(excluded: false) if !parent_pending && part.auto_excluded_pending? # also drops the mark
       end
-      part.transaction.update!(extra: part_extra) if part_extra != (part.transaction.extra || {})
-      part.update!(excluded: false) if !parent_pending && part.auto_excluded_pending? # also drops the mark
     end
+  end
+
+  # A pending hold the provider no longer reports, read again under its locks (transaction, then
+  # entry: the order a finishing scan merging its receipt takes them in). Yields the transaction
+  # while the entry is still the provider's pending hold under the id it was loaded with, so the
+  # caller chooses between releasing a receipt and deleting the hold on what is stored now rather
+  # than on a copy loaded before a scan attached its receipt. Returns the block's value, or nil
+  # when the hold changed or is gone.
+  def with_stale_hold_lock(provider)
+    provider = provider.to_s
+    loaded_id = external_id
+    with_split_lock do |txn|
+      next unless txn && source == provider && external_id == loaded_id && Transaction.pending_extra?(txn.extra.slice(provider))
+
+      yield txn
+    end
+  rescue ActiveRecord::RecordNotFound
+    nil
   end
 
   # Bulk-marks the entries of the given transactions as user-modified so a

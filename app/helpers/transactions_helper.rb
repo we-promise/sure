@@ -485,4 +485,15 @@ module TransactionsHelper
     @transfer_match_visible_account_ids ||= (@accessible_account_ids || accessible_accounts.pluck(:id)).to_set
     Transfer::PendingMatch.new(transaction, visible_account_ids: @transfer_match_visible_account_ids)
   end
+
+  # A receipt line's amount after its discount, as money: in the receipt's currency, or the
+  # transaction's when the receipt named none Sure knows. nil when the line has no amount.
+  def receipt_item_amount(item, receipt:, fallback_currency:)
+    return if ReceiptScan::Extraction.decimal(item["amount"]).nil?
+
+    amount = ReceiptScan::Extraction.net(item)
+
+    currency = ReceiptScan.known_currency?(receipt["currency"]) ? receipt["currency"] : fallback_currency
+    format_money(Money.new(amount, currency))
+  end
 end

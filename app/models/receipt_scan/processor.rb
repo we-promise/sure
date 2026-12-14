@@ -25,19 +25,28 @@ class ReceiptScan::Processor
   UNUSABLE_ANSWERS = %w[InvalidOutput Refused ContextTooLong].freeze
 
   # Whether a read is good enough to stop at: a later way may read a total or date this one
-  # couldn't. account: what the receipt's currency is checked against.
-  def self.acceptable?(value, account:)
+  # couldn't. account: what the receipt's currency is checked against; today: the family's date,
+  # which a future date is checked against.
+  def self.acceptable?(value, account:, today:)
     extraction = with_stored_total(ReceiptScan::Extraction.from_ai(value), account:)
-    (ReceiptScan::Validator.new(extraction, account:).problems.map { _1["reason"] } & BLOCKING_PROBLEMS).empty?
+    (ReceiptScan::Validator.new(extraction, account:, today:).problems.map { _1["reason"] } & BLOCKING_PROBLEMS).empty?
   end
 
   # The total kept to the decimals it is stored with, so the split parts add up to it, and a
-  # total that rounds to nothing (0.004) is checked as the zero it becomes.
+  # total that rounds to nothing (0.004) is checked as the zero it becomes. One too large for an
+  # entry's amount (a misread barcode) is no total.
   def self.with_stored_total(extraction, account:)
     return extraction unless extraction.total
 
     code = ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : account.currency
-    extraction.with(total: extraction.total.round(precision_for(code)))
+    total = extraction.total.round(precision_for(code))
+    extraction.with(total: (total if storable_amount?(total)))
+  end
+
+  # Whether an entry's amount column can hold `amount`.
+  def self.storable_amount?(amount)
+    column = Entry.columns_hash["amount"]
+    amount.abs < BigDecimal(10)**(column.precision - column.scale)
   end
 
   # The currency's decimals, but no more than an entry's amount stores (BTC has eight, the
@@ -127,7 +136,10 @@ class ReceiptScan::Processor
       next unless scan.processing?
 
       scan.flag!(:ai_unavailable, cause: error.reason.to_s)
-      write_receipt_extra(locked_placeholder) if locked_placeholder
+      if (transaction = locked_placeholder)
+        rename_unread(transaction.entry)
+        write_receipt_extra(transaction)
+      end
     end
   end
 
@@ -149,7 +161,11 @@ class ReceiptScan::Processor
       nil
     end
 
-    def acceptable?(value) = self.class.acceptable?(value, account: scan.account)
+    def acceptable?(value) = self.class.acceptable?(value, account: scan.account, today:)
+
+    # A job runs in the app's zone, so the date is the family's: a receipt from today isn't
+    # flagged as dated in the future.
+    def today = family.local_date
 
     # The uploader, then the account, then the scan: the order User#transfer_to_family! takes
     # them in, so a transfer and a scan finishing at the same time don't wait on each other. The
@@ -184,34 +200,37 @@ class ReceiptScan::Processor
     end
 
     def apply_extraction
-      @problems = ReceiptScan::Validator.new(extraction, account: scan.account).problems
+      @problems = ReceiptScan::Validator.new(extraction, account: scan.account, today:).problems
       problems.each { |problem| scan.flag!(problem["reason"], **problem.except("reason").symbolize_keys) }
       # No way of reading gave an answer that passed (a page went unread, or every answer had a
-      # blocking problem): the first answer is applied, for the user to check.
-      scan.flag!(:incomplete_reading) if @generation&.outcome&.passed? == false && problems.empty?
+      # blocking problem): the first answer is applied, for the user to check. Flagged unless a
+      # blocking problem already explains it, so a bank import doesn't claim part of a receipt.
+      scan.flag!(:incomplete_reading) if @generation&.outcome&.passed? == false && !blocked?
 
       transaction = resolve_transaction
       fill(transaction) if transaction == placeholder
       # Recorded as read before the split: a receipt still being read can't be split.
       scan.update!(status: :completed) if scan.processing?
-      write_receipt_extra(transaction)
+      write_receipt_extra(transaction, extraction:)
 
       flagged = scan.review_reasons.size
       categorize(transaction.entry)
-      write_receipt_extra(transaction) if scan.review_reasons.size != flagged
+      write_receipt_extra(transaction, extraction:) if scan.review_reasons.size != flagged
     end
+
+    def blocked? = (problems.map { _1["reason"] } & BLOCKING_PROBLEMS).any?
 
     # Only a scan still processing fails: another run may have finished it meanwhile. The
     # placeholder keeps what the user gave it, and its name says the receipt wasn't read. `reason`
     # goes to the review reasons, so the user can tell whether reading again may help.
     def record_failure(error, reason:)
+      message = failure_message(error)
       failed = scan.with_lock do
         next false unless scan.processing?
 
-        scan.update!(status: :failed, error: error&.message, review_reasons: scan.review_reasons + [ { "reason" => reason.to_s } ])
+        scan.update!(status: :failed, error: message, review_reasons: scan.review_reasons + [ { "reason" => reason.to_s } ])
         if (transaction = locked_placeholder)
-          entry = transaction.entry
-          entry.update!(name: I18n.t("receipt_scans.failed_name")) unless entry.locked?(:name)
+          rename_unread(transaction.entry)
           write_receipt_extra(transaction)
         end
         true
@@ -221,7 +240,7 @@ class ReceiptScan::Processor
       DebugLogEntry.capture(
         category: "ai",
         level: "error",
-        message: "Receipt extraction failed: #{error&.message}",
+        message: "Receipt extraction failed: #{message}",
         source: self.class.name,
         family:,
         account: scan.account,
@@ -230,11 +249,24 @@ class ReceiptScan::Processor
       )
     end
 
+    # A provider's error text can quote the request, the receipt's contents included: only the
+    # error's class and HTTP status are kept from it.
+    def failure_message(error)
+      return error&.message unless error.is_a?(Ai::Error::Base) && !error.is_a?(Ai::Error::Unavailable)
+
+      [ error.class.name, ("HTTP #{error.status}" if error.status) ].compact.join(", ")
+    end
+
+    # The placeholder no longer says the receipt is being read, unless the user named it.
+    def rename_unread(entry)
+      entry.update!(name: I18n.t("receipt_scans.failed_name")) unless entry.locked?(:name)
+    end
+
     # The transaction this receipt ends up on: the bank's, when exactly one bank entry is this
     # payment, otherwise the placeholder. A reading no way passed (a page went unread) may hold
     # only part of the receipt, such as one page's subtotal, so it is not matched to a payment.
     def resolve_transaction
-      return placeholder if (problems.map { _1["reason"] } & BLOCKING_PROBLEMS).any?
+      return placeholder if blocked?
       return placeholder if @generation&.outcome&.passed? == false
 
       match = ReceiptScan::Matcher.new(scan, extraction).result
@@ -322,7 +354,9 @@ class ReceiptScan::Processor
       self.class.precision_for(ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : scan.account.currency)
     end
 
-    # A payment the user already split keeps their parts.
+    # A payment the user already split keeps their parts. A receipt that can't be matched to a
+    # bank entry as read (no date, part of it unread) isn't split either: a split counts as the
+    # user's edit, which would let a bank import claim it.
     def categorize(entry)
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
       return if entry.split_parent? || entry.entryable.category_set_by_user?
@@ -333,19 +367,22 @@ class ReceiptScan::Processor
       elsif groups.many? && entry.entryable.pending?
         # A pending transaction can't be split; the user splits it once the bank books it.
         scan.flag!(:split_after_booking)
-      elsif groups.many?
+      elsif groups.many? && !unmatchable? && groups.all? { self.class.storable_amount?(_1[:amount]) }
         tag_ids = entry.entryable.tag_ids
         entry.split_once!(groups.map { |group| split_for(group, tag_ids:) }, lock_attributes: true)
       end
     end
+
+    def unmatchable? = scan.review_reasons.any? { UNMATCHABLE_REASONS.include?(_1["reason"]) }
 
     def split_for(group, tag_ids:)
       label = group[:category]&.name || I18n.t("receipt_scans.uncategorized_split_name")
       { name: [ extraction.merchant, label ].compact.join(" — "), amount: group[:amount], category_id: group[:category]&.id, tag_ids: }
     end
 
-    # Merged into the transaction's extra as it is now: the caller holds its lock.
-    def write_receipt_extra(transaction)
+    # Merged into the transaction's extra as it is now: the caller holds its lock. extraction: what
+    # was read, given only once the result may be applied.
+    def write_receipt_extra(transaction, extraction: nil)
       return unless transaction
 
       receipt = (transaction.extra["receipt"] || {}).merge(

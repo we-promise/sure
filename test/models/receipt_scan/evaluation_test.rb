@@ -97,6 +97,18 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
     assert_equal [ "incomplete_reading" ], evaluate["results"].first["flags"]
   end
 
+  test "a total is flagged and scored as an upload stores it, to the currency's decimals" do
+    write_pair("a", total: "12.99", currency: "USD")
+    FileUtils.rm(@dir.join("b.jpg"))
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(total: 12.994, currency: "USD", date: "2026-11-14",
+                                                      line_items: [ { name: "Cheese", quantity: 1, amount: 12.98, discount: 0, category_name: nil } ]))
+
+    result = evaluate["results"].first
+
+    assert_empty result["flags"]
+    assert_equal true, result["scores"]["total"]
+  end
+
   test "a file that isn't a receipt is counted as wrong rather than stopping the run" do
     File.write(@dir.join("c.png"), "not an image")
     File.write(@dir.join("c.json"), { total: "1.00" }.to_json)

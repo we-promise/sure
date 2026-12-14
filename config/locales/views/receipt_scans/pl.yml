@@ -1,0 +1,14 @@
+---
+pl:
+  receipt_scans:
+    create:
+      account_required: Wybierz konto, do którego możesz dodawać transakcje.
+      success: Paragon przesłany. Jego transakcja zostanie wkrótce uzupełniona.
+    new:
+      account: Zapłacono z
+      description: Prześlij do %{count} zdjęć lub plików PDF jednego paragonu, rachunku lub faktury. Transakcja powstaje od razu ze wszystkimi plikami w załącznikach i zostaje uzupełniona po odczytaniu pierwszego pliku.
+      files: Zdjęcia lub pliki PDF paragonu
+      preview: Wersja testowa
+      submit: Prześlij paragon
+      title: Skanuj paragon
+    unavailable: Skanowanie paragonów wymaga modelu AI, który czyta obrazy, albo modelu OCR razem z modelem, który zamienia jego tekst na pola. Skonfiguruj go w Ustawienia → Self-Hosting.
