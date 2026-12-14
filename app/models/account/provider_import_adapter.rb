@@ -134,14 +134,15 @@ class Account::ProviderImportAdapter
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
       # Note: We don't pass name here to allow matching even when provider formats names differently
+      # A transfer or internal movement is not the purchase on a receipt, and the kind it sets
+      # below would take the receipt out of budgets.
+      transfer_like = Transaction::TRANSFER_KINDS.include?(kind.to_s) || Transaction::INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
+
       if entry.new_record? && allow_heuristic_matching
         # A booking the provider links to its pending entry belongs to that entry,
         # not to a receipt or manual entry of the same amount.
         linked_pending = pending_transaction_id.present? && account.entries.exists?(external_id: pending_transaction_id, source: source)
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
-        # A transfer or internal movement is not the purchase on a receipt, and the kind it sets
-        # below would take the receipt out of budgets.
-        transfer_like = Transaction::TRANSFER_KINDS.include?(kind.to_s) || Transaction::INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
         # A booking whose hold already claimed a receipt settles that hold (pending reconciliation
         # below), rather than taking another receipt of the same amount.
         held_receipt = !incoming_pending && !scheduled && !linked_pending && !transfer_like && held_receipt?(date:, amount:, currency:, source:)
@@ -203,19 +204,26 @@ class Account::ProviderImportAdapter
         end
 
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
-        # Only searches backward in time - pending date must be <= posted date
+        # Only searches backward in time - pending date must be <= posted date. A transfer
+        # never settles a hold that claimed a receipt: it would take the receipt with it.
         if pending_match.nil? && allow_heuristic_matching
-          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
+          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source, exclude_receipts: transfer_like)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
           end
         end
 
         if pending_match
+          # Read again under its lock, as the same-id path above does: a finishing scan can
+          # write its receipt to this pending meanwhile, and saving the copy loaded above would
+          # drop it.
+          pending_match.entryable.lock! if pending_match.entryable.is_a?(Transaction)
           old_pending_external_id = pending_match.external_id
           pending_entry_date      = pending_match.date
           entry = pending_match
           entry.assign_attributes(external_id: external_id)
+          # A receipt the stale-pending cleanup excluded counts again once its booking arrives.
+          entry.excluded = false if entry.auto_excluded_pending? && !entry.split_parent?
 
           # Clear the pending flag so this entry no longer shows as pending after being claimed
           # by a booked transaction. Also record the old external_id so the sync engine can
@@ -886,7 +894,8 @@ class Account::ProviderImportAdapter
   #   default on purpose: for a CSV, PDF or Monarch import, a read receipt of the
   #   same amount and date is the same payment, so matching it keeps the import
   #   from adding a second expense. A receipt still being read, a zero-amount
-  #   placeholder or one paid fully or partly in cash never matches either way.
+  #   placeholder, one paid fully or partly in cash or one whose reading isn't
+  #   relied on never matches either way.
   def find_duplicate_transaction(date:, amount:, currency:, name: nil, exclude_entry_ids: nil, date_window: 0, include_provider_entries: false, exclude_receipts: false)
     # Convert date to Date object if it's a string
     date = Date.parse(date.to_s) unless date.is_a?(Date)
@@ -915,6 +924,8 @@ class Account::ProviderImportAdapter
     # receipt paid fully or partly in cash is another expense than a bank charge of its total.
     query = query.where.not("transactions.extra ? 'receipt'") if exclude_receipts || amount.to_d.zero?
     query = query.where(ReceiptScan::NOT_ONE_BANK_CHARGE_SQL)
+    # A receipt whose reading isn't relied on (only part of it read) may not be this payment.
+    query = query.where(ReceiptScan::Matcher::MATCHABLE_READING_SQL)
 
     query = if date_window.to_i.zero?
       query.where(date: date)
@@ -970,9 +981,10 @@ class Account::ProviderImportAdapter
   #
   # A zero amount never matches: that is a placeholder whose receipt was never read. Entries the
   # user excluded don't either, except a split parent, which is always excluded, nor receipts
-  # paid fully or partly in cash. A receipt flagged with a reason the scan itself won't match on
-  # (ReceiptScan::Processor::UNMATCHABLE_REASONS: no date read, only part of it read) waits until
-  # the user has edited its transaction.
+  # paid fully or partly in cash, nor invoices, which are paid by their due date rather than on
+  # the day they're dated: the scan doesn't match those either. A receipt flagged with a reason
+  # the scan itself won't match on (ReceiptScan::Matcher::MATCHABLE_READING_SQL: no date read,
+  # only part of it read) waits until the user has edited its transaction.
   def find_receipt_transaction(date:, amount:, currency:, date_window: ReceiptScan::MATCH_DATE_WINDOW)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
     return if amount.to_d.zero?
@@ -986,10 +998,9 @@ class Account::ProviderImportAdapter
       .where("entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id)")
       # Paid fully or partly in cash: a bank charge of the total is another expense.
       .where(ReceiptScan::NOT_ONE_BANK_CHARGE_SQL)
-      .where(
-        "entries.user_modified OR NOT (COALESCE(transactions.extra -> 'receipt' -> 'review_reasons', '[]'::jsonb) @> ANY (ARRAY[?]::jsonb[]))",
-        ReceiptScan::Processor::UNMATCHABLE_REASONS.map { [ { reason: _1 } ].to_json }
-      )
+      # A receipt saved before it was read, or whose kind wasn't stored, counts as a receipt.
+      .where("COALESCE(transactions.extra -> 'receipt' ->> 'document_kind', 'receipt') = 'receipt'")
+      .where(ReceiptScan::Matcher::MATCHABLE_READING_SQL)
       .to_a
       .min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end
@@ -1002,8 +1013,9 @@ class Account::ProviderImportAdapter
   # @param currency [String] Currency code
   # @param source [String] Provider name (e.g., "simplefin")
   # @param date_window [Integer] Days to search around the posted date (default: 8)
+  # @param exclude_receipts [Boolean] leaves out pendings that claimed a receipt
   # @return [Entry, nil] The pending entry, or nil when none or several match
-  def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8)
+  def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8, exclude_receipts: false)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     # Look for entries that:
@@ -1030,10 +1042,15 @@ class Account::ProviderImportAdapter
       .where(Transaction.pending_sql("transactions"))
       # A split parent is always excluded (its parts carry the amounts), so its
       # exclusion says nothing about whether the pending is stale: a receipt split
-      # by category while pending must still be claimable by its booking.
-      .where("entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id)")
-      .limit(2)
-      .to_a
+      # by category while pending must still be claimable by its booking. Nor does
+      # the stale-pending cleanup's: a receipt it excluded still waits for its booking.
+      .where(
+        "entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id) " \
+        "OR (transactions.extra ? 'receipt' AND transactions.extra -> :auto_excluded = 'true'::jsonb)",
+        auto_excluded: Entry::AUTO_EXCLUDED_PENDING_KEY
+      )
+    candidates = candidates.where.not("transactions.extra ? 'receipt'") if exclude_receipts
+    candidates = candidates.limit(2).to_a
 
     # Amount, currency and date alone cannot tell two same-amount pendings apart,
     # so only claim when the match is unambiguous (#2013). Otherwise the posted

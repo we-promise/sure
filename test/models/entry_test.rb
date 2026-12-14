@@ -641,6 +641,62 @@ class EntryTest < ActiveSupport::TestCase
     assert_not part.transaction.reload.pending?
   end
 
+  test "the unmarked stale-pending cleanup marks a receipt a hold claimed, and only that" do
+    account = accounts(:depository)
+    receipt = create_transaction(account: account, date: 20.days.ago.to_date, amount: 30,
+                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } }))
+    plain = create_pending(account, date: 20.days.ago.to_date, amount: 35)
+
+    assert_equal 2, Entry.auto_exclude_stale_pending(account: account)
+
+    assert receipt.reload.auto_excluded_pending?
+    assert plain.reload.excluded?
+    assert_not plain.auto_excluded_pending?
+  end
+
+  test "mirroring the pending flags keeps what was written to a part after it was loaded" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 2.days.ago.to_date, amount: 30)
+    part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    parent.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
+
+      written = true
+      Transaction.where(id: part.entryable_id).update_all(extra: { "exchange_rate" => "4.2" })
+    end
+
+    parent = Entry.includes(:entryable).find(parent.id)
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { parent.sync_split_parts_pending! }
+
+    assert written
+    assert_equal({ "exchange_rate" => "4.2", "simplefin" => { "pending" => true } }, part.transaction.reload.extra)
+  end
+
+  test "a stale hold is decided on what is stored under its locks" do
+    hold = create_transaction(account: accounts(:depository), amount: 30, external_id: "up_hold", source: "up",
+                              entryable: Transaction.new(extra: { "up" => { "pending" => true } }))
+    loaded = Entry.includes(:entryable).find(hold.id)
+    hold.transaction.update!(extra: hold.transaction.extra.merge("receipt" => { "status" => "completed" }))
+
+    assert loaded.with_stale_hold_lock("up") { loaded.claimed_receipt? }
+  end
+
+  test "a stale hold booked or deleted since it was loaded is left alone" do
+    booked = create_transaction(account: accounts(:depository), amount: 30, external_id: "up_hold", source: "up",
+                                entryable: Transaction.new(extra: { "up" => { "pending" => true } }))
+    gone = create_transaction(account: accounts(:depository), amount: 35, external_id: "up_gone", source: "up",
+                              entryable: Transaction.new(extra: { "up" => { "pending" => true } }))
+    loaded = Entry.includes(:entryable).where(id: [ booked.id, gone.id ]).index_by(&:id)
+    booked.transaction.update!(extra: { "up" => { "pending" => false } })
+    gone.destroy!
+
+    assert_nil loaded[booked.id].with_stale_hold_lock("up") { flunk "booked hold yielded" }
+    assert_nil loaded[gone.id].with_stale_hold_lock("up") { flunk "deleted hold yielded" }
+  end
+
   test "reconcile_pending_duplicates excludes a pending with one unambiguous booked match" do
     account = accounts(:depository)
     pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)
