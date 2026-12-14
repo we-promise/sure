@@ -190,4 +190,13 @@ void main() {
     expect(find.byIcon(Icons.receipt_long_outlined), findsOneWidget);
     expect(find.text('Cheese'), findsOneWidget);
   });
+
+  testWidgets('asks for a split once the bank has booked the payment', (tester) async {
+    await pump(
+      tester,
+      TransactionReceipt(status: 'needs_review', reviewReasons: const ['split_after_booking']),
+    );
+
+    expect(find.text('Split this receipt by category once the bank has booked the payment.'), findsOneWidget);
+  });
 }

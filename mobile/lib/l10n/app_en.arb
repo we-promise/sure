@@ -1495,7 +1495,7 @@
   "receiptReasonReadFailed": "Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.",
   "@receiptReasonReadFailed": { "description": "Receipt review reason `read_failed` on the transaction screen." },
 
-  "receiptReasonSplitAfterBooking": "The bank hasn't booked this payment yet. Split it by category once it's booked.",
+  "receiptReasonSplitAfterBooking": "Split this receipt by category once the bank has booked the payment.",
   "@receiptReasonSplitAfterBooking": { "description": "Receipt review reason `split_after_booking` on the transaction screen." },
 
   "receiptReasonTooManyAttachments": "The matching bank transaction already has too many attachments.",

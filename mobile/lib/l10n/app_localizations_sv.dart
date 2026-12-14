@@ -1590,7 +1590,7 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get receiptReasonSplitAfterBooking =>
-      'Banken har inte bokfört betalningen än. Dela upp den per kategori när den är bokförd.';
+      'Dela upp kvittot per kategori när banken har bokfört betalningen.';
 
   @override
   String get receiptReasonTooManyAttachments =>

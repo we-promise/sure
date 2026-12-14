@@ -1574,7 +1574,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiptReasonSplitAfterBooking =>
-      'The bank hasn\'t booked this payment yet. Split it by category once it\'s booked.';
+      'Split this receipt by category once the bank has booked the payment.';
 
   @override
   String get receiptReasonTooManyAttachments =>

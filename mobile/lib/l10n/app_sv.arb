@@ -463,7 +463,7 @@
   "receiptReasonOldDate": "Datumet som lästes från kvittot är mer än två år gammalt.",
   "receiptReasonPossibleDuplicates": "Kvittot kunde inte matchas automatiskt mot en banktransaktion, så det lades till som en egen transaktion. Om banken redan har den här betalningen, kontrollera vilken transaktion som är överflödig innan du raderar den.",
   "receiptReasonReadFailed": "Något gick fel när kvittot lästes. Ladda upp det igen eller fyll i transaktionen själv.",
-  "receiptReasonSplitAfterBooking": "Banken har inte bokfört betalningen än. Dela upp den per kategori när den är bokförd.",
+  "receiptReasonSplitAfterBooking": "Dela upp kvittot per kategori när banken har bokfört betalningen.",
   "receiptReasonTooManyAttachments": "Den matchande banktransaktionen har redan för många bilagor.",
   "receiptReasonTransactionDeleted": "Kvittots transaktion raderades innan kvittot lästes.",
   "receiptReasonUnknownCurrency": "Valutan kunde inte läsas.",

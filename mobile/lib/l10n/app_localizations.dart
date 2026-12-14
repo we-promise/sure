@@ -2857,7 +2857,7 @@ abstract class AppLocalizations {
   /// Receipt review reason `split_after_booking` on the transaction screen.
   ///
   /// In en, this message translates to:
-  /// **'The bank hasn\'t booked this payment yet. Split it by category once it\'s booked.'**
+  /// **'Split this receipt by category once the bank has booked the payment.'**
   String get receiptReasonSplitAfterBooking;
 
   /// Receipt review reason `too_many_attachments` on the transaction screen.
