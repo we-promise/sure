@@ -1,5 +1,7 @@
 <%# locals: (wise_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(wise_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(wise_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -28,8 +30,10 @@
               </div>
             <% else %>
               <p class="text-secondary">
-                <% if wise_item.last_synced_at %>
+                <% if wise_item.last_synced_at && whole_connection_visible %>
                   <%= t(".status_with_summary", timestamp: time_ago_in_words(wise_item.last_synced_at), summary: wise_item.sync_status_summary) %>
+                <% elsif wise_item.last_synced_at %>
+                  <%= t(".status", timestamp: time_ago_in_words(wise_item.last_synced_at)) %>
                 <% else %>
                   <%= t(".status_never") %>
                 <% end %>
@@ -75,16 +79,18 @@
            else
              wise_item.latest_sync_record&.sync_stats || {}
            end %>
-        <%= render ProviderSyncSummary.new(stats: stats, provider_item: wise_item, show_account_details: visible_accounts.size == wise_item.accounts.size) %>
+        <%= render ProviderSyncSummary.new(stats: stats, provider_item: wise_item, show_account_details: whole_connection_visible, show_account_counts: whole_connection_visible) %>
 
         <% unlinked = wise_item.unlinked_accounts_count %>
         <% total = wise_item.total_accounts_count %>
         <% linked = wise_item.linked_accounts_count %>
 
-        <% if unlinked > 0 %>
+        <% if Current.user&.admin? && unlinked > 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
-            <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked, total: total) %></p>
+            <% if whole_connection_visible %>
+              <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked, total: total) %></p>
+            <% end %>
             <%= render DS::Link.new(
               text: t(".setup_action"),
               icon: "settings",
@@ -93,7 +99,7 @@
               frame: :modal
             ) %>
           </div>
-        <% elsif wise_item.accounts.empty? && total == 0 %>
+        <% elsif Current.user&.admin? && wise_item.accounts.empty? && total == 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>
