@@ -436,16 +436,15 @@ Each PR follows the stack's rules:
 - **Parallel tools follow the same annotations.** 6a runs every call in a round in a thread of its own (`concurrency: :threads`), writes included, so two writes the model asks for in one round run at once and in no set order. A round runs its calls in threads only when every call is `:read_only`; otherwise one at a time, in the model's order (workbench comparison, R11). To check: whether the setting can change per round (an `after_message` on the assistant message that carries the calls), or else one at a time whenever a write tool is offered.
 - Tests: a double click, a deny, a cancel while waiting, and a round with two writes that run in order.
 
-**6e. Stop and the deadline cut the turn's connection** (`feat/ai-chat-stop-cut`; about 260 added; stacked on 6d). Not in the first plan: live tests of 6d on sure-dev found two problems.
-- **Stop and the deadline waited for the next chunk.** RubyLLM checks for a cancel only when a chunk arrives, and OpenClaw is silent for up to a minute while it runs Sure's tools (a local model reading a long prompt is the same), so a Stop took effect 28–31 s after the click.
+**6e. Stop shows at once; OpenClaw gets only new messages** (`feat/ai-chat-stop-cut`; stacked on 6d). Not in the first plan: live tests of 6d on sure-dev found two problems.
+- **Stop and the deadline waited for the next chunk.** RubyLLM checks for a cancel only at checkpoints (a chunk, a retry, a tool waiting), and OpenClaw is silent for up to a minute while it runs Sure's tools (a local model reading a long prompt is the same), so a Stop took effect 28–31 s after the click.
 - **OpenClaw was sent the whole chat every turn.** It keeps each chat in a session of its own and puts what it's sent ahead of the new message, so every turn stored the earlier ones again, and after a Stop it saw Sure's cut-off text beside its own record of the run.
-- **Change:**
-  - `Ai::Conversation` checks the chat's `cancelled` flag once a second, since a Stop comes from the web process.
-  - On a Stop or the deadline it shuts the request's socket through a new `Ai::Transport::Cutoff`, so RubyLLM sees its own `CancelledError`: the text so far stays and the turn ends as Stopped. OpenClaw aborts a run whose client goes away.
-  - `Ai::Gate::Holder` uses `Cutoff` too; it already shut a background request's socket to let an interactive one in.
+- **Change (narrowed 2026-12-14):**
+  - Stop follows RubyLLM's checkpoints. The maintainer declined crmne/ruby_llm#1965: stopping a blocked read ties RubyLLM to each HTTP adapter, and providers keep generating after a disconnect anyway. A Stop shows at once (`Chat#stop!`), and the request ends at the next chunk, whose text isn't shown, or at the read timeout.
+  - Cutting the socket at once (`Ai::Transport::Cutoff`) moved to 7b, only under **Local chat first**: one local model server, where a disconnect frees the model and the gate already cuts sockets.
   - OpenClaw gets only the messages after its last reply, normally just the new one.
-  - The Stopped and timed-out messages say an action may have finished, for an external assistant whose request went out (en and de): a tool call it had already sent to Sure's MCP still runs.
-- **Tests:** against a real socket, a Stop while OpenClaw is silent ends the turn within a couple of seconds and the server sees the connection close; the same for the deadline on a silent built-in model; the messages OpenClaw is sent; the gate's interrupt unchanged through `Cutoff`.
+  - The Stopped and timed-out messages say an action already started may still finish, for every assistant (en and de).
+- **Tests:** against a real socket, a Stop while OpenClaw is silent shows at once and the turn ends at the next chunk without its text; the messages OpenClaw is sent.
 
 **6f. Move chat's prompt to `app/prompts/chat_system/`** (`feat/ai-chat-prompt`; about 250 added; no dependency on 6b, 6c or 6d, so it can follow 6a at any point).
 6a left the prompt in `Assistant::Configurable` so that PR changes the driver and nothing the model reads. 6f moves it, with no change to the bytes sent.

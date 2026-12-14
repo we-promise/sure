@@ -293,6 +293,10 @@ deletes `Ai::LegacyEnvConfig` deletes them. Nothing writes them any more.
     checks only, isn't part of the AI configuration, and can be changed whatever the source is.
   - **The Jev helpers of the hostings page are deleted**; their two ENV tests moved to
     `Ai::LegacyEnvConfig::Jev`, and the shadow summary to `Settings::Ai::CategorizationsHelper`.
+  - **Local chat first also makes Stop instant** (2026-12-14, after crmne/ruby_llm#1965 was
+    declined). Off, a chat cancel waits for RubyLLM's next checkpoint. On, `Ai::Conversation`
+    shuts a cancelled run's socket through `Ai::Transport::Cutoff` (moved from 6e, and the gate's
+    socket code now lives there too). It's one switch for one kind of install, with no new setting.
 
 ## Hosting guides (from §19 7b)
 
