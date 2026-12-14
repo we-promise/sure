@@ -54,6 +54,7 @@ pl:
           sender_not_authenticated: Nie udało się zweryfikować nadawcy
           preview_required: Użytkownik nie włączył funkcji testowych
           too_large: Za duży, by go pobrać
+          inactive: Konto użytkownika jest dezaktywowane
       update:
         saved: Zapisano ustawienia skrzynki zamówień.
         incomplete: Uzupełnij serwer, adres, hasło i zaufany serwer poczty przed włączeniem skrzynki.

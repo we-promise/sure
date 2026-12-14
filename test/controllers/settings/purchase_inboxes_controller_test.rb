@@ -37,6 +37,15 @@ class Settings::PurchaseInboxesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("settings.purchase_inboxes.rejected.reasons.too_large")
   end
 
+  test "an email for a deactivated user is listed with its reason" do
+    DebugLogEntry.capture(category: "purchase_inbox", level: "info", message: "Order email rejected: inactive",
+                          source: "PurchasesMailbox", metadata: { reason: "inactive", from: "former@example.com", subject: "Order 42" })
+
+    get settings_purchase_inbox_url
+
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.purchase_inboxes.rejected.reasons.inactive"))
+  end
+
   test "never renders the stored password" do
     Setting.purchase_inbox_password = "s3cret-pass"
 

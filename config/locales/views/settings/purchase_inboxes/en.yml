@@ -54,6 +54,7 @@ en:
           sender_not_authenticated: Sender couldn't be verified
           preview_required: The user hasn't turned on preview features
           too_large: Too large to fetch
+          inactive: The user's account is deactivated
       update:
         saved: Order mailbox settings saved.
         incomplete: Fill in the server, address, password and trusted mail server before turning the mailbox on.
