@@ -173,7 +173,7 @@ class Trade::VestForm
     @vest_day_close_key = key
     day = ActiveModel::Type::Date.new.cast(date)
     listed = listed_security(lookup_only: lookup_only) if day
-    stored = listed&.prices&.find_by(date: day)
+    stored = listed&.prices&.find_by(date: day, currency: currency)
     close = stored ? (stored unless stored.carried_forward?) : listed&.find_or_fetch_price(date: day, cache: !lookup_only)
     @vest_day_close = (close.price.to_d if close&.date == day && close.currency == currency)
   end

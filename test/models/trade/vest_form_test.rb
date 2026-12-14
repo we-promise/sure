@@ -552,6 +552,17 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "a vest takes the close stored in its own currency when the day has one in another as well" do
+    day = 3.days.ago.to_date
+    security = Security.create!(ticker: "VTWO", name: "Vest two currencies")
+    Security::Price.create!(security: security, date: day, price: BigDecimal("12.34"), currency: "USD")
+    Security::Price.create!(security: security, date: day, price: BigDecimal("11.5"), currency: "EUR")
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VTWO", date: day, currency: "EUR")
+
+    assert_equal BigDecimal("11.5"), form.vest_day_close
+    assert_equal BigDecimal("11.5"), form.vest_day_close(lookup_only: true)
+  end
+
   test "a provider's close for another day doesn't stand in for the vest day's" do
     day = Date.current
     security = Security.create!(ticker: "VWKND", name: "Vest weekend")
