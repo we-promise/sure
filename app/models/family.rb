@@ -481,6 +481,25 @@ class Family < ApplicationRecord
     filled
   end
 
+  # Gives each uncategorized transaction in scope with a merchant the category
+  # that merchant is clearly filed under, locked categories and transfer legs
+  # aside, excluded transactions too, as Bayes does. Returns how many got one.
+  def fill_merchant_categories(scope = categorizable_transactions)
+    ids = scope.with_entry.where(entries: { excluded: false }, category_id: nil).where.not(merchant_id: nil).pluck(:id)
+    return 0 if ids.empty?
+
+    filled = Family::MerchantCategoryFiller.new(self).fill(ids)
+    DebugLogEntry.capture(
+      category: "auto_categorization",
+      level: "info",
+      message: "Merchant category fill categorized #{filled} of #{ids.size} transactions",
+      source: self.class.name,
+      family: self,
+      metadata: { requested_count: ids.size, filled_count: filled }
+    )
+    filled
+  end
+
   # The matcher and Bayes are rules (Merchant matcher, Category classifier),
   # so they run in the family's rule order; whether one is on is whether a
   # rule with its action is. Settings → Classifier switches them.

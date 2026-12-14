@@ -126,6 +126,7 @@ en:
       title: "AI will not run for: %{features}"
     action_executors:
       append_transaction_notes: Add line to transaction notes
+      fill_merchant_category: Fill category from merchant (no AI)
       set_transaction_notes: Set transaction notes
     actions:
       to_label: to
