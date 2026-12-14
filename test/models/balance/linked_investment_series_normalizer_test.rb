@@ -761,6 +761,12 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     assert_equal nav_start, Balance::LinkedInvestmentSeriesNormalizer.send(:common_supported_history_start_date, [ account.id ])
     refute Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: nil).resets_point_on?(nav_start),
       "the first NAV point is genuine history, not an opening balance"
+
+    # NAV is a total: the cash and holdings split before other provider data is unknown.
+    [ :cash_balance, :holdings_balance ].each do |view|
+      assert_equal trade_date, Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: nil, view: view).supported_history_start_date
+    end
+    assert_equal trade_date, Balance::LinkedInvestmentSeriesNormalizer.send(:common_supported_history_start_date, [ account.id ], include_nav: false)
   end
 
   test "coarse sampling past an IBKR NAV start prepends no zero opening point" do

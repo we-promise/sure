@@ -36,8 +36,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
     # broker's history survives a later broker being linked -- for a series
     # whose accounts did not all exist at once, such as one that keeps
     # disabled accounts up to their cut-off.
-    def trim_to_supported_history(series, account_ids:, history_start: :common)
-      start_date = supported_history_start_for(Array(account_ids).compact, history_start)
+    #
+    # `include_nav:` counts a broker's reported NAV as history. It supports a
+    # series of total value only: before the provider's other data starts,
+    # the cash and holdings split is unknown.
+    def trim_to_supported_history(series, account_ids:, history_start: :common, include_nav: true)
+      start_date = supported_history_start_for(Array(account_ids).compact, history_start, include_nav: include_nav)
       return series unless start_date.present?
 
       trimmed_values = series.values.select { |value| value.date >= start_date }
@@ -79,10 +83,10 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     # The date #trim_to_supported_history trims to, or nil when it trims nothing.
-    def supported_history_start_for(account_ids, history_start)
+    def supported_history_start_for(account_ids, history_start, include_nav: true)
       case history_start
-      when :common then common_supported_history_start_date(account_ids)
-      when :earliest then earliest_history_start_date(account_ids)
+      when :common then common_supported_history_start_date(account_ids, include_nav: include_nav)
+      when :earliest then earliest_history_start_date(account_ids, include_nav: include_nav)
       else raise ArgumentError, "unknown history_start: #{history_start.inspect}"
       end
     end
@@ -99,8 +103,8 @@ class Balance::LinkedInvestmentSeriesNormalizer
     end
 
     private
-      def common_supported_history_start_date(account_ids)
-        supported_history_start_by_account(account_ids).values.max
+      def common_supported_history_start_date(account_ids, include_nav: true)
+        supported_history_start_by_account(account_ids, include_nav: include_nav).values.max
       end
 
       # Every account's own start: where its provider history begins, or,
@@ -108,9 +112,9 @@ class Balance::LinkedInvestmentSeriesNormalizer
       # only valuations), its first balance. Its balances are then its own
       # history, not zeros before a broker's first snapshot, and trimming to a
       # linked broker's start must not cut them out of a mixed series.
-      def earliest_history_start_date(account_ids)
+      def earliest_history_start_date(account_ids, include_nav: true)
         account_ids = Array(account_ids).compact
-        supported = supported_history_start_by_account(account_ids)
+        supported = supported_history_start_by_account(account_ids, include_nav: include_nav)
         own_history_ids = account_ids - supported.keys
         own_starts = own_history_ids.empty? ? [] : Balance.where(account_id: own_history_ids).group(:account_id).minimum(:date).values
 
@@ -119,7 +123,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
       # { account_id => first supported date } for each account with provider
       # history; accounts without it are left out.
-      def supported_history_start_by_account(account_ids)
+      def supported_history_start_by_account(account_ids, include_nav: true)
         account_ids = Array(account_ids).compact
         return {} if account_ids.empty?
 
@@ -131,7 +135,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
           .minimum(:date)
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
-        nav_dates = provider_nav_start_dates(account_ids)
+        nav_dates = include_nav ? provider_nav_start_dates(account_ids) : {}
 
         account_ids.each_with_object({}) do |account_id, starts|
           start = [ activity_dates[account_id], stable_holding_dates[account_id], nav_dates[account_id] ].compact.min
@@ -237,10 +241,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
   private
 
+    # A broker's reported NAV supports the total balance only: before its
+    # other data starts, the cash and holdings split is unknown.
     def provider_nav_start_date
       return @provider_nav_start_date if defined?(@provider_nav_start_date)
 
-      @provider_nav_start_date = self.class.provider_nav_start_dates([ account.id ])[account.id]
+      @provider_nav_start_date = (self.class.provider_nav_start_dates([ account.id ])[account.id] if view.to_sym == :balance)
     end
 
     # True when supported history starts at the broker's first reported NAV

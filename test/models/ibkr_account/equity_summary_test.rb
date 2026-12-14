@@ -52,6 +52,25 @@ class IbkrAccount::EquitySummaryTest < ActiveSupport::TestCase
     assert_equal Date.new(2023, 1, 6), @ibkr_account.equity_summary_start_date
   end
 
+  test "a restated row without a usable total keeps the stored one, and a zero total replaces it" do
+    @ibkr_account.update!(raw_equity_summary_payload: [ nav("2025-05-08", "900.00"), nav("2025-05-09", "910.00") ])
+
+    @ibkr_account.merge_equity_summary!([ nav("2025-05-08", nil), nav("2025-05-09", "N/A") ])
+    assert_equal [ %w[2025-05-08 900.00], %w[2025-05-09 910.00] ], stored_rows
+
+    @ibkr_account.merge_equity_summary!([ nav("2025-05-09", "0") ])
+    assert_equal [ %w[2025-05-08 900.00], %w[2025-05-09 0] ], stored_rows
+  end
+
+  test "records whether the latest statement reported NAV" do
+    @ibkr_account.upsert_from_ibkr_statement!(statement([ nav("2025-05-08", "900.00") ]))
+    assert @ibkr_account.reload.current_statement_reports_equity_summary?
+
+    @ibkr_account.upsert_from_ibkr_statement!(statement([ nav("2025-05-09", "910.00", currency: "BASE_SUMMARY") ]))
+    assert_not @ibkr_account.reload.current_statement_reports_equity_summary?
+    assert_equal [ %w[2025-05-08 900.00], %w[2025-05-09 910.00] ], stored_rows
+  end
+
   test "rows without a currency keep the base currency of the statement they came from" do
     @ibkr_account.update!(raw_equity_summary_payload: [ { "report_date" => "2025-05-08", "total" => "900.00" } ])
 

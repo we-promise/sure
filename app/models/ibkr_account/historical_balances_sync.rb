@@ -77,7 +77,7 @@ class IbkrAccount::HistoricalBalancesSync
             # weekends and holidays — derive cash from holdings, not from IBKR's field.
             cash = existing_balances[date]&.cash_balance || BigDecimal("0")
 
-            { date: date, total: total, cash: cash, non_cash: total - cash }
+            { date: date, total: total, cash: cash, non_cash: total - cash, supported: existing_balances.key?(date) }
           end
           .sort_by { |r| r[:date] }
 
@@ -94,32 +94,38 @@ class IbkrAccount::HistoricalBalancesSync
     # cash for that date.
     #
     # The range is extended towards the account's current anchor date so that
-    # days after the last equity summary row (e.g. a Saturday sync where the
-    # payload ends on Friday) are also covered and not left with the
-    # materializer's stale total=cash value. The same limit applies there: a
-    # last row older than that (a statement with no NAV, leaving only older
-    # stored rows) must not override the newer balances.
+    # days after the last equity summary row are also covered and not left
+    # with the materializer's stale total=cash value, up to the same limit.
+    # It stops before the anchor date, whose balance is the statement's own,
+    # and is not extended at all when the latest statement reported no NAV:
+    # its balance then comes from positions and cash, and the stored NAV is
+    # older than it.
     def fill_gaps(rows, existing_balances)
       return [] if rows.empty?
 
       rows = rows.index_by { |r| r[:date] }.values
       anchor_date = [ account.current_anchor_date || Date.current, Date.current ].min
-      last_date   = [ rows.last[:date], anchor_date ].max
 
       rows.each_with_index.flat_map do |row, index|
         next_row = rows[index + 1]
-        gap_end = next_row ? next_row[:date] - 1.day : [ last_date, row[:date] + MAX_CARRIED_DAYS.days ].min
+        gap_end = next_row ? next_row[:date] - 1.day : trailing_carry_end(row[:date], anchor_date)
         gap = (row[:date] + 1.day)..gap_end
         hole = gap.count > MAX_CARRIED_DAYS
         dates = hole ? gap.take_while { |date| existing_balances[date].nil? } : gap.to_a
 
         carried = dates.map do |date|
           cash = existing_balances[date]&.cash_balance || BigDecimal("0")
-          { date: date, total: row[:total], cash: cash, non_cash: row[:total] - cash, hole: hole }
+          { date: date, total: row[:total], cash: cash, non_cash: row[:total] - cash, hole: hole, supported: existing_balances.key?(date) }
         end
 
         [ row, *carried ]
       end
+    end
+
+    def trailing_carry_end(last_row_date, anchor_date)
+      return last_row_date unless ibkr_account.current_statement_reports_equity_summary?
+
+      [ anchor_date - 1.day, last_row_date + MAX_CARRIED_DAYS.days ].min
     end
 
     def balance_rows
@@ -133,6 +139,10 @@ class IbkrAccount::HistoricalBalancesSync
         # also when the hole was filled by carrying the last NAV over it.
         previous_row = nil unless previous_row && previous_row[:date] == row[:date].prev_day
         previous_row = nil if previous_row&.dig(:hole) && !row[:hole]
+        # Nor the first day the materializer has a balance for: before it,
+        # cash is unknown and the whole NAV counts as holdings, so the split
+        # changes there without any market move.
+        previous_row = nil if previous_row && !previous_row[:supported] && row[:supported]
         start_cash_balance     = previous_row ? previous_row[:cash]     : row[:cash]
         start_non_cash_balance = previous_row ? previous_row[:non_cash] : row[:non_cash]
 
