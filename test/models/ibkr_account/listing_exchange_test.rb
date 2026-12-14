@@ -317,8 +317,33 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_not Holding.exists?(held.id)
     locked.reload
     assert_equal listed, locked.security
+    assert_equal [ 10, 230, 2300 ], [ locked.qty, locked.price, locked.amount ]
     assert locked.cost_basis_locked?
+    assert_equal [ 250, "manual" ], [ locked.cost_basis, locked.cost_basis_source ]
+    assert_equal @ibkr_account.account_provider.id, locked.account_provider_id
+    assert_equal "ibkr_U1234567_265681_2026-05-08_USD", locked.external_id
     assert_equal 1, @account.holdings.where(date: Date.new(2026, 5, 8)).count
+  end
+
+  test "a locked calculated holding on the listed row takes the snapshot of a date no report repeats" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    held = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    held.update_columns(qty: 3, price: 200, amount: 600, cost_basis: 180, cost_basis_source: "provider")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    remapped = @account.holdings.create!(
+      security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD", security_locked: true
+    )
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_not Holding.exists?(held.id)
+    remapped.reload
+    assert_equal [ 3, 200, 600 ], [ remapped.qty, remapped.price, remapped.amount ]
+    assert remapped.security_locked?
+    assert_equal [ 180, "provider" ], [ remapped.cost_basis, remapped.cost_basis_source ]
+    assert_equal @ibkr_account.account_provider.id, remapped.account_provider_id
+    assert_equal "ibkr_U1234567_265681_2026-05-07_USD", remapped.external_id
   end
 
   test "a moved holding facing another provider's snapshot stays where it is" do

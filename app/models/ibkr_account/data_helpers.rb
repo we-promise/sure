@@ -357,12 +357,12 @@ module IbkrAccount::DataHelpers
     # same position, so one of the two goes. Of two IBKR snapshots the listed
     # row's is kept: it was imported under the listing, so after the one the
     # old row got. A provider snapshot replaces a calculated holding, which it
-    # shadows, unless the user locked that one (a remap or a cost basis they
-    # entered); then the snapshot goes and a later import of the date lands on
-    # the locked row as it would on any. A cost basis the user entered on a
-    # holding that goes is carried to the one kept, when that has none of its
-    # own; a calculated one that cannot carry it stays where it is, as does
-    # anything facing another provider's snapshot. The rows are locked first,
+    # shadows. When the user locked that one (a remap or a cost basis they
+    # entered), the locked row takes the snapshot's figures and identity, as
+    # an import of the date does, and keeps its locks. A cost basis the user
+    # entered on a holding that goes is carried to the one kept, when that
+    # has none of its own; a calculated one that cannot carry it stays where
+    # it is, as does anything facing another provider's snapshot. The rows are locked first,
     # so a cost basis saved meanwhile is not lost.
     def move_holdings_onto(holdings, security)
       collisions = holdings
@@ -378,11 +378,14 @@ module IbkrAccount::DataHelpers
 
       stale_ids = []
       staying_ids = []
+      claims = []
       collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked|
         if provider_id.present? && kept_provider_id.present? && provider_id != kept_provider_id
           staying_ids << id
         elsif provider_id.present? && kept_provider_id.nil? && !kept_locked
           stale_ids << kept_id
+        elsif provider_id.present? && kept_provider_id.nil?
+          claims << [ id, kept_id, kept_cost_locked ]
         elsif cost_locked && kept_cost_locked && provider_id.nil?
           staying_ids << id
         else
@@ -391,6 +394,7 @@ module IbkrAccount::DataHelpers
         end
       end
       Holding.where(id: stale_ids).delete_all
+      claims.each { |id, kept_id, kept_cost_locked| claim_locked_holding(from: id, to: kept_id, with_cost_basis: !kept_cost_locked) }
 
       previous_ids = holdings.distinct.pluck(:security_id)
       holdings.where.not(id: staying_ids).update_all([ <<~SQL.squish, security.id, previous_ids, security.id ])
@@ -404,8 +408,24 @@ module IbkrAccount::DataHelpers
       cost_basis_locked_at cost_basis_locked_qty cost_basis_locked_unit_cost
     ].freeze
 
+    SNAPSHOT_COLUMNS = %w[qty price amount price_at_parity account_provider_id].freeze
+
+    # The snapshot's figures and provider go onto the locked row, then its
+    # external id once the snapshot is gone (the id is unique per account).
+    def claim_locked_holding(from:, to:, with_cost_basis:)
+      columns = SNAPSHOT_COLUMNS + (with_cost_basis ? COST_BASIS_LOCK_COLUMNS : [])
+      copy_holding_columns(columns, from: from, to: to)
+      external_id = Holding.where(id: from).pick(:external_id)
+      Holding.where(id: from).delete_all
+      Holding.where(id: to).update_all(external_id: external_id)
+    end
+
     def carry_cost_basis_lock(from:, to:)
-      assignments = COST_BASIS_LOCK_COLUMNS.map { |column| "#{column} = source.#{column}" }.join(", ")
+      copy_holding_columns(COST_BASIS_LOCK_COLUMNS, from: from, to: to)
+    end
+
+    def copy_holding_columns(columns, from:, to:)
+      assignments = columns.map { |column| "#{column} = source.#{column}" }.join(", ")
       Holding.connection.exec_update(Holding.sanitize_sql_array([
         "UPDATE holdings SET #{assignments}, updated_at = ? FROM holdings source WHERE holdings.id = ? AND source.id = ?",
         Time.current, to, from
