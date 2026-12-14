@@ -204,7 +204,7 @@ de:
           response_timeout: Zeitlimit einer Chat-Antwort (Sekunden)
           response_timeout_help: Wie lange eine Antwort höchstens dauern darf.
           local_chat_first: Lokaler Chat zuerst
-          local_chat_first_help: Auf einem lokalen Modellserver geht der Chat vor Hintergrundarbeit.
+          local_chat_first_help: Auf einem lokalen Modellserver geht der Chat vor Hintergrundarbeit, und „Anhalten“ beendet die Anfrage an das Modell sofort.
           save_options: Optionen speichern
         feature:
           status:
