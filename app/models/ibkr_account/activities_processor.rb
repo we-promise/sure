@@ -178,15 +178,20 @@ class IbkrAccount::ActivitiesProcessor
 
     # The IBKR entry the user protected, or, before the first import, the
     # protected manual entry the adapter would claim in its place: either is
-    # linked as it stands, its security included.
+    # linked as it stands, its security included. The entry is locked until
+    # the import is done, so it cannot be protected after this check.
     def protected_cash_entry?(row, amount, currency)
-      entry = account.entries.find_by(source: "ibkr", external_id: "ibkr_cash_#{row[:transaction_id]}")
+      entry = account.entries.lock.find_by(source: "ibkr", external_id: "ibkr_cash_#{row[:transaction_id]}")
       return import_adapter.determine_skip_reason(entry).present? if entry
 
       date = parse_date(row[:report_date])
       return false if import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency)
 
-      import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency)&.protected_from_sync? || false
+      duplicate = import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency)
+      return false unless duplicate
+
+      Entry.where(id: duplicate.id).lock.pick(:id)
+      duplicate.reload.protected_from_sync?
     end
 
     def import_cash_transaction(row, label, signed_amount, currency, security)
@@ -485,7 +490,12 @@ class IbkrAccount::ActivitiesProcessor
       security = replayed || resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
       # The contract's history could not move to the listing: the income
       # belongs with it there.
-      security && (kept_listing_history_security(source[:conid], extract_currency(source)) || security)
+      security && (kept_listing_history_security(source[:conid], contract_currency(row[:conid]) || extract_currency(row)) || security)
+    end
+
+    # The contract's trading currency, from the first of its rows that names it.
+    def contract_currency(conid)
+      rows_for_conid(conid).lazy.filter_map { |candidate| extract_currency(candidate) }.first
     end
 
     def security_symbol_for_conid(conid)

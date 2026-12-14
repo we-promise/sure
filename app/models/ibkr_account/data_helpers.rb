@@ -207,12 +207,15 @@ module IbkrAccount::DataHelpers
       account = ibkr_linked_account
       return nil unless account
 
+      # A listed row before one without an exchange: a snapshot lands on the
+      # latter only while the listing is taken, which makes it no less the
+      # contract's listing.
       security_id = conid && account.holdings
         .where(account_provider_id: @ibkr_account.account_provider&.id)
         .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
         .joins(:security)
         .where("UPPER(securities.ticker) = ?", ticker)
-        .order(date: :desc, id: :asc)
+        .order(Arel.sql("NULLIF(securities.exchange_operating_mic, '') IS NULL"), date: :desc, id: :asc)
         .pick(:security_id)
       security_id ||= account.holdings
         .where(account_provider_id: [ @ibkr_account.account_provider&.id, nil ].uniq)
@@ -254,8 +257,14 @@ module IbkrAccount::DataHelpers
       used_here = holdings.where(account_id: account.id).exists? || trade_entries.where(account_id: account.id).exists?
       return false unless used_here
 
+      # A row another account's or provider's remap came from is where its
+      # reset returns the holding, so it counts as theirs too.
+      remap_origins = Holding.where(provider_security_id: security.id).where.not(security_id: security.id)
+
       !holdings.where.not(account_id: account.id).exists? &&
         !holdings.where(account_id: account.id).where.not(account_provider_id: own_provider_ids).exists? &&
+        !remap_origins.where.not(account_id: account.id).exists? &&
+        !remap_origins.where(account_id: account.id).where.not(account_provider_id: own_provider_ids).exists? &&
         !trade_entries.where.not(account_id: account.id).exists? &&
         !trade_entries.where(account_id: account.id).where("entries.source IS DISTINCT FROM ?", "ibkr").exists?
     end
@@ -351,25 +360,25 @@ module IbkrAccount::DataHelpers
           .where.not(id: security.id)
           .first
       return unless previous
-      return unless (reported_listing_mics(ticker, category, currency: currency) - [ mic ]).empty?
 
       contract_holdings = account.holdings.where(security_id: previous.id, account_provider_id: provider_id)
         .where("UPPER(holdings.currency) = ?", currency)
+      other_listings = reported_listing_mics(ticker, category, currency: currency) - [ mic ]
+      unless other_listings.empty?
+        # Another named listing of the ticker may be where this history
+        # belongs, so it stays with this contract's later rows; a row that
+        # names none leaves the question open.
+        hold_listing_history_back(contract_holdings, conid, currency, previous, security) unless other_listings.include?(:unknown)
+        return
+      end
+
       ibkr_trade_ids = account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id)
       trade_ids = Trade.where(security_id: previous.id, id: ibkr_trade_ids)
         .where("UPPER(trades.currency) = ?", currency)
         .pluck(:id)
       return if trade_ids.empty? && !contract_holdings.exists?
       unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
-        # Only a contract with snapshots of its own there, and none on the
-        # listing yet, has its history held back there. One with snapshots
-        # on the listing already has history there, and a snapshot placed
-        # on the old row while the listing was taken does not pull its
-        # trades away from it.
-        on_listing = account.holdings.where(security_id: security.id, account_provider_id: provider_id)
-          .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
-        keep_listing_history(conid, currency, previous) if held_contracts(contract_holdings).include?(conid) && !on_listing.exists?
-        return
+        return hold_listing_history_back(contract_holdings, conid, currency, previous, security)
       end
 
       moved = Security.transaction(requires_new: true) do
@@ -397,13 +406,22 @@ module IbkrAccount::DataHelpers
 
         true
       end
-      keep_listing_history(conid, currency, previous) unless moved
+      hold_listing_history_back(contract_holdings, conid, currency, previous, security) unless moved
     end
 
-    # The contract's history stayed on its old row because the listing could
-    # not take all of it; the contract's trades and snapshots imported after
-    # stay with it there.
-    def keep_listing_history(conid, currency, previous)
+    # The contract's history stayed on its old row, so the contract's trades
+    # and snapshots imported after stay with it there. Only a contract with
+    # snapshots of its own there, and none on the listing yet, has history
+    # held back: one with snapshots on the listing has its history there,
+    # and a snapshot placed on the old row while the listing was taken does
+    # not pull its trades away from it.
+    def hold_listing_history_back(contract_holdings, conid, currency, previous, listing)
+      return unless held_contracts(contract_holdings).include?(conid)
+
+      on_listing = ibkr_linked_account.holdings.where(security_id: listing.id, account_provider_id: @ibkr_account.account_provider&.id)
+        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
+      return if on_listing.exists?
+
       (@listing_history_kept ||= {})[[ conid.to_s.strip, currency ]] = previous
       nil
     end

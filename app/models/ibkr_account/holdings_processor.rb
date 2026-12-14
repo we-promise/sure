@@ -137,8 +137,11 @@ class IbkrAccount::HoldingsProcessor
           position_external_id_prefix: "ibkr_#{@ibkr_account.ibkr_account_id}_#{position_key(sample)}_", **attributes
         )
         # Another provider's holding written to the row since the check is
-        # returned in place of this one.
-        [ destination, report_date, currency ] unless holding&.external_id == external_id
+        # returned in place of this one, and a row the import took over can
+        # have gone meanwhile (a remap merges it away): only a stored
+        # snapshot counts as saved.
+        saved = holding&.external_id == external_id && Holding.exists?(id: holding.id, external_id: external_id)
+        [ destination, report_date, currency ] unless saved
       when Fallback then save_on_fallback(destination.security, security, attributes, position_key(sample))
       else [ security, report_date, currency ]
       end

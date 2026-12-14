@@ -81,7 +81,7 @@ class IbkrItem::Importer
         if failed_rows.empty? || skipped
           save_history_state(ibkr_account, state.merge("from" => from_date.iso8601, "done" => done, "failures" => 0, "row_failures" => 0, "parse_failures" => 0))
           # Reported once the cursor has moved past them for good.
-          @skipped_history_rows << { ibkr_account_id: ibkr_account.ibkr_account_id, failed_rows: failed_rows } if skipped
+          report_skipped_history_rows(ibkr_account, state, failed_rows) if skipped
         else
           complete = false
         end
@@ -122,15 +122,25 @@ class IbkrItem::Importer
     def rows_skipped?(ibkr_account, state, failed_rows)
       row_failures = state["row_failures"].to_i + 1
       skipped = row_failures >= MAX_HISTORY_FAILURES
-      save_history_state(ibkr_account, state.merge("row_failures" => row_failures)) unless skipped
+      return true if skipped
 
+      save_history_state(ibkr_account, state.merge("row_failures" => row_failures))
+      capture_history_rows(ibkr_account, failed_rows, "to retry", row_failures, level: "warn")
+      false
+    end
+
+    def report_skipped_history_rows(ibkr_account, state, failed_rows)
+      @skipped_history_rows << { ibkr_account_id: ibkr_account.ibkr_account_id, failed_rows: failed_rows }
+      capture_history_rows(ibkr_account, failed_rows, "skipped", state["row_failures"].to_i + 1, level: "error")
+    end
+
+    def capture_history_rows(ibkr_account, failed_rows, outcome, row_failures, level:)
       DebugLogEntry.capture(
-        category: "provider_sync_error", level: skipped ? "error" : "warn",
-        message: "IBKR history rows #{skipped ? "skipped" : "to retry"} after #{row_failures} failed imports: #{failed_rows.join(", ")}",
+        category: "provider_sync_error", level: level,
+        message: "IBKR history rows #{outcome} after #{row_failures} failed imports: #{failed_rows.join(", ")}",
         source: self.class.name, provider_key: "ibkr", account_provider: ibkr_account.account_provider, family: ibkr_item.family,
         metadata: { ibkr_account_id: ibkr_account.ibkr_account_id, failed_rows: failed_rows }
       )
-      skipped
     end
 
     # A window whose XML still does not parse after MAX_PARSE_FAILURES syncs
