@@ -13,16 +13,23 @@ class ReceiptScan {
     this.reviewReasons = const [],
   });
 
+  /// Throws a [FormatException] for an answer without the scan's id or account.
   factory ReceiptScan.fromJson(Map<String, dynamic> json) {
     return ReceiptScan(
-      id: json['id'].toString(),
+      id: _requiredString(json, 'id'),
       status: json['status']?.toString() ?? 'processing',
-      accountId: json['account_id'].toString(),
+      accountId: _requiredString(json, 'account_id'),
       transactionId: json['transaction_id']?.toString(),
       reviewReasons: (json['review_reasons'] as List? ?? const [])
           .whereType<Map>()
           .map((reason) => Map<String, dynamic>.from(reason))
           .toList(),
     );
+  }
+
+  static String _requiredString(Map<String, dynamic> json, String key) {
+    final value = json[key];
+    if (value is String && value.isNotEmpty) return value;
+    throw FormatException('Receipt scan answer without "$key"');
   }
 }

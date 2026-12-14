@@ -1517,6 +1517,10 @@ class AppLocalizationsSv extends AppLocalizations {
       'Uppladdningen tar för lång tid och kan fortfarande bli klar. Det är säkert att försöka igen nu med samma foton och konto: kvittot läggs inte till två gånger. Om du lämnar den här skärmen, titta på kontot innan du laddar upp kvittot igen.';
 
   @override
+  String get receiptUploadInterrupted =>
+      'Uppladdningen avbröts, så kvittot kan ha kommit fram eller inte. Det är säkert att försöka igen nu med samma foton och konto: kvittot läggs inte till två gånger. Om du lämnar den här skärmen, titta på kontot innan du laddar upp kvittot igen.';
+
+  @override
   String get receiptRemovePhoto => 'Ta bort foto';
 
   @override

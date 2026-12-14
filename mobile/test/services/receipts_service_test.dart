@@ -185,6 +185,31 @@ void main() {
       expect(scan.status, 'needs_review');
     });
 
+    Future<ReceiptUploadException> uploadFails(MockClientHandler handler) async {
+      try {
+        await ReceiptsService(client: MockClient(handler)).upload(
+            accessToken: 'token', accountId: 'a', clientUploadId: 'upload-1', files: [photo('a.jpg')]);
+      } on ReceiptUploadException catch (error) {
+        return error;
+      }
+      fail('the upload should have failed');
+    }
+
+    test('a broken connection may have reached the server', () async {
+      final error = await uploadFails((_) async => throw http.ClientException('Connection reset by peer'));
+
+      expect(error.interrupted, isTrue);
+      expect(error.timedOut, isFalse);
+    });
+
+    test('an unreadable success answer may hide a created scan', () async {
+      for (final body in ['<html>proxy</html>', '[]', jsonEncode({'status': 'processing'})]) {
+        final error = await uploadFails((_) async => http.Response(body, 202));
+
+        expect(error.interrupted, isTrue, reason: body);
+      }
+    });
+
     test('maps a 409 to a conflict with the server message', () async {
       final service = ReceiptsService(
         client: MockClient((_) async => http.Response(
