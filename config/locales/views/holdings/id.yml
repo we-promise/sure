@@ -14,8 +14,10 @@ id:
     remap_security:
       success: Efek berhasil diperbarui.
       security_not_found: Tidak dapat menemukan efek yang dipilih.
+      failed: "Tidak dapat memperbarui sekuritas. Tidak ada yang diubah, silakan coba lagi."
     reset_security:
       success: Efek dikembalikan ke nilai penyedia.
+      failed: "Tidak dapat mengatur ulang sekuritas. Tidak ada yang diubah, silakan coba lagi."
     sync_prices:
       success: Data pasar berhasil disinkronkan.
       unavailable: Sinkronisasi data pasar tidak tersedia untuk efek offline.
