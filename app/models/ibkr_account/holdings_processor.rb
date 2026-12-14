@@ -158,14 +158,49 @@ class IbkrAccount::HoldingsProcessor
       # Another provider's row is left alone
       return if same_day&.account_provider_id && same_day.account_provider_id != holding.account_provider_id
 
-      # A row without a provider is a calculated one, which this one replaces
-      same_day.destroy! if same_day && same_day.account_provider_id.nil?
-
-      row = holding.date == date ? holding : holding.dup
-      row.update!(
+      attributes = {
         date: date,
         external_id: [ "ibkr", @ibkr_account.ibkr_account_id, key, date, holding.currency ].join("_"),
         **changes
+      }
+
+      # A row without a provider is a calculated one. It gives way to this one,
+      # unless the user corrected it, in which case it takes the figures over.
+      if same_day && same_day.account_provider_id.nil?
+        return adopt_corrected_row(same_day, holding, attributes) if user_corrected?(same_day)
+
+        same_day.destroy!
+      end
+
+      row = holding.date == date ? holding : holding.dup
+      # A copy of the user's lock, not a new statement of theirs
+      row.assign_attributes(cost_basis_carried: true, **Holding::RELEASED_LOCK) if row.new_record? && row.cost_basis_locked?
+      row.update!(attributes)
+    end
+
+    def user_corrected?(row)
+      row.security_locked? || (row.cost_basis_locked? && !row.cost_basis_carried?)
+    end
+
+    def adopt_corrected_row(row, previous, attributes)
+      unless row.cost_basis_locked? && !row.cost_basis_carried?
+        row.assign_attributes(
+          cost_basis: previous.cost_basis,
+          cost_basis_source: previous.cost_basis_source,
+          cost_basis_locked: previous.cost_basis_locked,
+          cost_basis_carried: previous.cost_basis_locked,
+          **Holding::RELEASED_LOCK
+        )
+      end
+
+      row.update!(
+        account_provider_id: previous.account_provider_id,
+        provider_security_id: row.provider_security_id || previous.provider_security_id || previous.security_id,
+        qty: previous.qty,
+        price: previous.price,
+        amount: previous.amount,
+        price_at_parity: false,
+        **attributes
       )
     end
 

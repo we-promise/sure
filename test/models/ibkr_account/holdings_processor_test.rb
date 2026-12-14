@@ -204,6 +204,34 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 1500, carried.amount
   end
 
+  test "marks a manual cost basis copied onto a closing snapshot as carried" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    @account.current_holdings.find { |h| h.ticker == "AAPL" }.set_manual_cost_basis!(120)
+    sync_positions([ stock_position.merge("mark_price" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    carried = @account.current_holdings.first
+    assert carried.cost_basis_locked?
+    assert carried.cost_basis_carried?
+    assert_nil carried.cost_basis_locked_at
+    assert_equal 120, carried.cost_basis
+  end
+
+  test "keeps a same-day user correction on a calculated row" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    previous = @account.current_holdings.first
+    calculated = @account.holdings.create!(security: previous.security, date: Date.new(2026, 5, 11), qty: 10, price: 150, amount: 1500, currency: previous.currency)
+    calculated.set_manual_cost_basis!(120)
+
+    sync_positions([], on: Date.new(2026, 5, 11))
+
+    calculated.reload
+    assert_equal 0, calculated.qty
+    assert_equal 120, calculated.cost_basis
+    assert calculated.cost_basis_locked?
+    assert_not calculated.cost_basis_carried?
+    assert_empty @account.current_holdings
+  end
+
   private
 
     def sync_positions(positions, on:)
