@@ -1888,6 +1888,26 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # With a 60-day offset the bill held on 10 Apr is February's, two
+  # statements back, so the line cannot call it the previous one.
+  test "credit card overview words a bill two statements back as an earlier one" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 60)
+
+    travel_to Date.new(2026, 4, 10) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 2, 1), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=earlier-bill-remaining]", text: "$100.00 from an earlier statement is due by then"
+    end
+  end
+
   test "credit card overview highlights an earlier statement unpaid past its deadline" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
