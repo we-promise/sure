@@ -10,7 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :daily_rate
+    :estimated_interest, :residual_interest, :daily_rate, :interest_awaiting_sync
   )
   ScheduledPayment = Data.define(:payment, :due_date)
 
@@ -164,9 +164,7 @@ class CreditCard < ApplicationRecord
     return Money.new(0, currency) if last_day < first_day
 
     scoped = account.entries.excluding_pending.excluding_split_parents
-    return nil unless all_in_currency?(scoped.where(date: ..last_day), currency)
-    return nil if balance_records_behind?(scoped, last_day)
-    return nil if balance_records_awaiting_sync?(last_day)
+    return nil if cycle_records_unreadable(scoped, last_day)
 
     grace = cycle_grace(scoped, last_close, last_day)
     return nil if grace.nil?
@@ -194,6 +192,7 @@ class CreditCard < ApplicationRecord
     credits = ledger[:credits]
     remaining = statement_remaining(balance, credits)
     last_due_date = payment_due_date_for(last_close)
+    estimated_interest = cycle_interest_money(last_close: last_close, as_of: as_of)
 
     StatementSummary.new(
       balance: balance,
@@ -208,9 +207,10 @@ class CreditCard < ApplicationRecord
       next_close: next_statement_close_date(as_of: as_of),
       status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of),
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
-      estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
+      estimated_interest: estimated_interest,
       residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
-      daily_rate: daily_rate
+      daily_rate: daily_rate,
+      interest_awaiting_sync: estimated_interest.nil? && interest_awaiting_sync?(last_close, as_of)
     )
   end
 
@@ -433,6 +433,28 @@ class CreditCard < ApplicationRecord
       return syncs.exists? if account.linked?
 
       syncs.where("syncs.full_resync_requested OR syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
+    end
+
+    # Why the cycle's interest cannot be read from its records up to
+    # `last_day`, or nil: an entry in another currency, an entry the balance
+    # records do not include yet, or a sync that rebuilds them still to
+    # complete.
+    def cycle_records_unreadable(scoped, last_day)
+      return :currency unless all_in_currency?(scoped.where(date: ..last_day), account.currency)
+      return :behind if balance_records_behind?(scoped, last_day)
+
+      :awaiting_sync if balance_records_awaiting_sync?(last_day)
+    end
+
+    # Whether cycle_interest_money is unknown first of all because a sync that
+    # rebuilds the cycle's balance records is still to complete.
+    def interest_awaiting_sync?(last_close, as_of)
+      return false if apr.blank?
+
+      last_day = [ as_of, day_of_month_in(last_close.next_month, statement_close_day) ].min
+      return false if last_day <= last_close
+
+      cycle_records_unreadable(account.entries.excluding_pending.excluding_split_parents, last_day) == :awaiting_sync
     end
 
     def residual_interest?(last_close:, as_of:)
