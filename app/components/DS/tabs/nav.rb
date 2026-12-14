@@ -32,7 +32,8 @@ class DS::Tabs::Nav < DesignSystemComponent
     )
   end
 
-  attr_reader :active_tab, :classes, :active_btn_classes, :inactive_btn_classes, :btn_classes, :dom_prefix
+  attr_accessor :active_tab
+  attr_reader :classes, :active_btn_classes, :inactive_btn_classes, :btn_classes, :dom_prefix
 
   def initialize(active_tab:, dom_prefix:, classes: nil, active_btn_classes: nil, inactive_btn_classes: nil, btn_classes: nil)
     @active_tab = active_tab
