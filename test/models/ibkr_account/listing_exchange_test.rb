@@ -600,6 +600,8 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     other = other_provider_holding_on(listed, Date.new(2026, 5, 8))
     other.dup.tap { |holding| holding.security = alternate }.save!
+    # A trade without its listing leaves the history unchecked.
+    @ibkr_account.update!(raw_activities_payload: { "trades" => [ trade_row("ADSK", "265681", "1", listing_exchange: "") ] })
 
     assert process_holdings(position("ADSK", "265681", "NASDAQ"))
 
@@ -967,6 +969,33 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
     assert_equal [ old_row, calculated.id ], [ imported.security, imported.id ]
     assert_not @account.holdings.exists?(security: listed, date: Date.new(2026, 5, 8))
+  end
+
+  test "a snapshot placed beside a taken listing does not pull the contract's trades off it" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    trade = ibkr_trade_on(listed, "ibkr_trade_9", currency: "USD")
+    ibkr_holding_on(listed, Date.new(2026, 5, 6))
+    ibkr_holding_on(old_row, Date.new(2026, 5, 8)).update_columns(provider_security_id: old_row.id)
+    other_provider_holding_on(listed, Date.new(2026, 5, 8))
+
+    result = process_activities(trades: [ trade_row("ADSK", "265681", "9", listing_exchange: "NASDAQ") ])
+
+    assert_equal [], result[:failed_rows]
+    assert_equal listed, trade.reload.trade.security
+  end
+
+  test "a new snapshot is unsaved when the row its history stayed on is taken that day" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other = other_provider_holding_on(listed, Date.new(2026, 5, 6))
+    other.dup.tap { |holding| holding.assign_attributes(security: old_row, date: Date.new(2026, 5, 8)) }.save!
+
+    assert_equal false, process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_not @account.holdings.exists?(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
   end
 
   test "a dividend the user edited moves no history" do

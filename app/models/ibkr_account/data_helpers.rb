@@ -358,8 +358,14 @@ module IbkrAccount::DataHelpers
         .pluck(:id)
       return if trade_ids.empty? && !contract_holdings.exists?
       unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
-        # Only a contract with snapshots of its own there has history held back.
-        keep_listing_history(conid, currency, previous) if held_contracts(contract_holdings).include?(conid)
+        # Only a contract with snapshots of its own there, and none on the
+        # listing yet, has its history held back there. One with snapshots
+        # on the listing already has history there, and a snapshot placed
+        # on the old row while the listing was taken does not pull its
+        # trades away from it.
+        on_listing = account.holdings.where(security_id: security.id, account_provider_id: provider_id)
+          .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
+        keep_listing_history(conid, currency, previous) if held_contracts(contract_holdings).include?(conid) && !on_listing.exists?
         return
       end
 
