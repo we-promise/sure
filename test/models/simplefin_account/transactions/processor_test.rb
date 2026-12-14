@@ -88,6 +88,7 @@ class SimplefinAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     ])
     @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
     Rails.configuration.x.simplefin.stubs(:include_pending).returns(true)
+    Setting.stubs(:syncs_include_pending).returns(true)
 
     SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
 
@@ -102,6 +103,7 @@ class SimplefinAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     ])
     @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
     Rails.configuration.x.simplefin.stubs(:include_pending).returns(true)
+    Setting.stubs(:syncs_include_pending).returns(true)
 
     SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
 
