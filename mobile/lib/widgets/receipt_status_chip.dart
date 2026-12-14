@@ -14,15 +14,20 @@ class ReceiptStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    if (transaction.receiptProcessing) {
-      return SureChip(label: l.receiptProcessing, leading: const Icon(Icons.hourglass_top, size: 14));
-    }
-    if (transaction.receiptNeedsReview) {
-      return SureChip(label: l.receiptNeedsReview, leading: const Icon(Icons.error_outline, size: 14));
-    }
-    if (transaction.receiptFailed) {
-      return SureChip(label: l.receiptFailed, leading: const Icon(Icons.error_outline, size: 14));
-    }
-    return const SizedBox.shrink();
+    final (label, icon) = switch (transaction) {
+      _ when transaction.receiptProcessing => (l.receiptProcessing, Icons.hourglass_top),
+      _ when transaction.receiptNeedsReview => (l.receiptNeedsReview, Icons.error_outline),
+      _ when transaction.receiptFailed => (l.receiptFailed, Icons.error_outline),
+      _ => (null, null),
+    };
+    if (label == null) return const SizedBox.shrink();
+
+    // SureChip sizes to its label, which can be wider than the row beside the
+    // amount (Swedish especially); a label that doesn't fit is scaled down.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: SureChip(label: label, leading: Icon(icon, size: 14)),
+    );
   }
 }

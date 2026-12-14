@@ -17,8 +17,10 @@ void main() {
         receipt: status == null ? null : TransactionReceipt(status: status),
       );
 
-  Future<void> pump(WidgetTester tester, Transaction t) => tester.pumpWidget(MaterialApp(
+  Future<void> pump(WidgetTester tester, Transaction t, {Locale? locale, double? width}) =>
+      tester.pumpWidget(MaterialApp(
         theme: SureTheme.light,
+        locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -26,7 +28,18 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: Scaffold(body: ReceiptStatusChip(transaction: t)),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [ReceiptStatusChip(transaction: t)],
+              ),
+            ),
+          ),
+        ),
       ));
 
   testWidgets('shows needs review', (tester) async {
@@ -42,6 +55,23 @@ void main() {
   testWidgets('shows processing', (tester) async {
     await pump(tester, transaction('processing'));
     expect(find.text('Processing receipt…'), findsOneWidget);
+  });
+
+  testWidgets('a long label fits a narrow transaction row', (tester) async {
+    for (final status in ['processing', 'needs_review', 'failed']) {
+      await pump(tester, transaction(status), locale: const Locale('sv'), width: 160);
+      expect(tester.takeException(), isNull, reason: status);
+      expect(tester.getSize(find.byType(ReceiptStatusChip)).width, lessThanOrEqualTo(160));
+    }
+  });
+
+  testWidgets('keeps its size when the label fits', (tester) async {
+    await pump(tester, transaction('needs_review'));
+    final roomy = tester.getSize(find.byType(ReceiptStatusChip));
+
+    await pump(tester, transaction('needs_review'), width: roomy.width + 40);
+
+    expect(tester.getSize(find.byType(ReceiptStatusChip)), roomy);
   });
 
   testWidgets('shows nothing for a read receipt or no receipt', (tester) async {
