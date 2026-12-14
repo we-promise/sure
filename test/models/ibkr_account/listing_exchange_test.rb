@@ -1059,6 +1059,25 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal old_row.id, dividend_security_id
   end
 
+  test "a dividend finds held-back history by the currency of its listing's rows" do
+    old_row = Security.create!(ticker: "ASML", name: "ASML")
+    ibkr_trade_on(old_row, "ibkr_trade_9", currency: "EUR")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6), currency: "EUR", conid: "117902840")
+    listed = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 6)).update_columns(currency: "EUR")
+    @ibkr_account.update!(raw_holdings_payload: [ position("ASML", "117902840", "AEB", currency: "EUR").except("currency") ])
+
+    process_activities(
+      trades: [
+        trade_row("ASML", "117902840", "1", listing_exchange: ""),
+        trade_row("ASML", "117902840", "9", currency: "EUR", listing_exchange: "AEB")
+      ],
+      cash_transactions: [ dividend_row("117902840") ]
+    )
+
+    assert_equal old_row.id, dividend_security_id
+  end
+
   test "a snapshot whose row is gone after the import is reported unsaved" do
     Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     Account::ProviderImportAdapter.any_instance.stubs(:import_holding)

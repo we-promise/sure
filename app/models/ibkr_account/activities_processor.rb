@@ -490,12 +490,20 @@ class IbkrAccount::ActivitiesProcessor
       security = replayed || resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
       # The contract's history could not move to the listing: the income
       # belongs with it there.
-      security && (kept_listing_history_security(source[:conid], contract_currency(row[:conid]) || extract_currency(row)) || security)
+      security && (kept_listing_history_security(source[:conid], contract_currency(source) || extract_currency(row)) || security)
     end
 
-    # The contract's trading currency, from the first of its rows that names it.
-    def contract_currency(conid)
-      rows_for_conid(conid).lazy.filter_map { |candidate| extract_currency(candidate) }.first
+    # The currency of the row the security was resolved from, or else the one
+    # currency the contract's rows of that listing name, when they agree.
+    def contract_currency(source)
+      extract_currency(source) || begin
+        listing = source[:listing_exchange].to_s.strip.upcase
+        currencies = rows_for_conid(source[:conid])
+          .select { |candidate| candidate[:listing_exchange].to_s.strip.upcase == listing }
+          .filter_map { |candidate| extract_currency(candidate) }
+          .uniq
+        currencies.first if currencies.one?
+      end
     end
 
     def security_symbol_for_conid(conid)
