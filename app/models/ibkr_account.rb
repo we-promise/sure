@@ -60,7 +60,7 @@ class IbkrAccount < ApplicationRecord
         statement_to_date: data.dig(:statement, :to_date)
       }.compact.merge(institution_metadata.to_h.slice("history")),
       report_date: data[:report_date],
-      raw_holdings_payload: data[:open_positions] || [],
+      raw_holdings_payload: data[:open_positions],
       raw_activities_payload: {
         trades: data[:trades] || [],
         cash_transactions: data[:cash_transactions] || []

@@ -35,9 +35,14 @@ class IbkrAccount::HoldingsProcessor
     return unless account.present?
 
     @skipped_positions = Hash.new(0)
+    @imported = Set.new
+    # Read before importing, which adds rows on the report date
+    previous = previous_positions
+
     grouped_positions.each do |(_, _, report_date), group|
       process_group(group, report_date)
     end
+    close_vanished_positions(previous)
     capture_skipped_positions
     capture_bond_unit_disagreements
   end
@@ -88,7 +93,7 @@ class IbkrAccount::HoldingsProcessor
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
 
-      import_adapter.import_holding(
+      holding = import_adapter.import_holding(
         security: security,
         quantity: aggregate[:quantity],
         amount: aggregate[:amount],
@@ -100,6 +105,73 @@ class IbkrAccount::HoldingsProcessor
         source: "ibkr",
         account_provider_id: @ibkr_account.account_provider&.id,
         delete_future_holdings: false
+      )
+      @imported << [ holding.security_id, holding.currency ]
+    end
+
+    # The open rows of the latest snapshot at or before this statement
+    def previous_positions
+      provider = @ibkr_account.account_provider
+      return [] unless provider && @ibkr_account.report_date
+
+      scope = account.holdings.where(account_provider_id: provider.id, date: ..@ibkr_account.report_date)
+      scope.where(date: scope.maximum(:date)).where.not(qty: 0).to_a
+    end
+
+    # IBKR stops listing a position once it is closed. Without a row at zero the
+    # last snapshot that held it would stay the current one.
+    def close_vanished_positions(previous)
+      return if previous.empty?
+      return capture_missing_positions_section if @ibkr_account.raw_holdings_payload.nil?
+
+      rows = Array(@ibkr_account.raw_holdings_payload).map(&:with_indifferent_access)
+      # A row that cannot be identified could be any of the previous positions
+      return if rows.any? { |row| row[:conid].blank? }
+
+      # A row too incomplete to import still says the position is held
+      held = rows.select { |row| row[:side].to_s == "Long" }.map { |row| position_key(row).to_s }.to_set
+
+      previous.each do |holding|
+        key = position_key_of(holding)
+        next if key.nil? || held.include?(key)
+        # The same security can come back under another conid
+        next if @imported.include?([ holding.security_id, holding.currency ])
+
+        close_position(holding, key)
+      end
+    end
+
+    # The position key within an external_id written by #process_group
+    def position_key_of(holding)
+      holding.external_id.to_s[/\Aibkr_#{Regexp.escape(@ibkr_account.ibkr_account_id)}_(.+)_\d{4}-\d{2}-\d{2}_[A-Z]{3}\z/, 1]
+    end
+
+    def close_position(holding, key)
+      date = @ibkr_account.report_date
+      same_day = account.holdings.find_by(security_id: holding.security_id, currency: holding.currency, date: date)
+      # Another provider's row is left alone
+      return if same_day&.account_provider_id && same_day.account_provider_id != holding.account_provider_id
+
+      # A row without a provider is a calculated one, which the zero replaces
+      same_day.destroy! if same_day && same_day.account_provider_id.nil?
+
+      closed = holding.date == date ? holding : holding.dup
+      closed.update!(
+        date: date, qty: 0, amount: 0, price: 0,
+        external_id: [ "ibkr", @ibkr_account.ibkr_account_id, key, date, holding.currency ].join("_")
+      )
+    end
+
+    def capture_missing_positions_section
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "IBKR statement has no Open Positions section, so previous positions were kept",
+        source: self.class.name,
+        provider_key: "ibkr",
+        account_provider: @ibkr_account.account_provider,
+        family: @ibkr_account.ibkr_item&.family,
+        metadata: { ibkr_account_id: @ibkr_account.id }
       )
     end
 

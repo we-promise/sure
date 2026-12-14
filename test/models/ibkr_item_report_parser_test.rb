@@ -98,6 +98,14 @@ class IbkrItemReportParserTest < ActiveSupport::TestCase
     assert_equal "Invalid IBKR Flex XML: missing account identifier in FlexStatement.", error.message
   end
 
+  test "tells an empty Open Positions section from a missing one" do
+    empty = IbkrItem::ReportParser.new(nav_statement_xml(open_positions: "<OpenPositions />")).parse
+    missing = IbkrItem::ReportParser.new(nav_statement_xml).parse
+
+    assert_equal [], empty[:accounts].first[:open_positions]
+    assert_nil missing[:accounts].first[:open_positions]
+  end
+
   private
 
     # Positions (800) plus cash (200) come to 1000; the NAV says 1500, the

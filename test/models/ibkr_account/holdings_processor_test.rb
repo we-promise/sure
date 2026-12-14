@@ -150,7 +150,45 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_empty @account.holdings
   end
 
+  test "closes positions IBKR no longer reports" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ crypto_position.merge("report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ "CRYPTO:BTC" ], @account.current_holdings.map(&:ticker)
+
+    sync_positions([], on: Date.new(2026, 5, 12))
+
+    assert_empty @account.current_holdings
+    assert_equal 0, @account.holdings.find_by!(security: Security.find_by!(ticker: "CRYPTO:BTC"), date: Date.new(2026, 5, 12)).qty
+  end
+
+  test "closes a position imported earlier for the same report date" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([], on: Date.new(2026, 5, 8))
+
+    assert_empty @account.current_holdings
+  end
+
+  test "keeps positions when the statement has no Open Positions section" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions(nil, on: Date.new(2026, 5, 11))
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+  end
+
+  test "keeps a position whose row is too incomplete to import" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ stock_position.merge("mark_price" => "") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+  end
+
   private
+
+    def sync_positions(positions, on:)
+      @ibkr_account.update!(raw_holdings_payload: positions, report_date: on)
+      IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+    end
 
     def process_and_find(ticker)
       IbkrAccount::HoldingsProcessor.new(@ibkr_account).process

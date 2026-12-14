@@ -76,7 +76,8 @@ class IbkrItem::ReportParser
         statement: statement_data,
         cash_report: cash_report,
         equity_summary_in_base: equity_summary_in_base,
-        open_positions: open_positions,
+        # nil when the Flex Query leaves the section out, [] when nothing is held
+        open_positions: (open_positions if open_positions.any? || section?(statement, OPEN_POSITION_CONTAINER_NAMES)),
         trades: trades,
         cash_transactions: cash_transactions,
         raw_payload: {
@@ -88,6 +89,10 @@ class IbkrItem::ReportParser
           cash_transactions: cash_transactions
         }
       }
+    end
+
+    def section?(statement, container_names)
+      container_names.any? { |name| statement.at_xpath("./#{name}") }
     end
 
     def section_rows(statement, container_names, row_names)
