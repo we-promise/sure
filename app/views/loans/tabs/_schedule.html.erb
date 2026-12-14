@@ -8,8 +8,8 @@
 <% schedule = account.loan.amortization_schedule %>
 <% payments = schedule.payments %>
 
-<div class="space-y-4">
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+<div class="@container space-y-4">
+  <div class="grid grid-cols-1 gap-2 wrap-anywhere @lg:grid-cols-2 @4xl:grid-cols-4">
     <%# A re-amortising loan has no single monthly payment, so the card says
         which one this is rather than implying the figure holds for the term. %>
     <%= summary_card title: schedule.re_amortising? ? t(".opening_payment") : t(".monthly_payment") do %>
