@@ -158,10 +158,11 @@ void main() {
     await tester.pumpAndSettle();
     final onUploaded = tester.widget<ReceiptCaptureScreen>(find.byType(ReceiptCaptureScreen)).onUploaded!;
 
-    // Back while the upload runs: the list refreshes before the server has the receipt.
+    // Back, with or without an upload running: nothing to fetch yet, and no spinner.
+    final fetchesBeforeClosing = transactions.fetches.length;
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(transactions.fetches.last, (forceSync: true, background: false));
+    expect(transactions.fetches, hasLength(fetchesBeforeClosing));
     final fetchesAfterClosing = transactions.fetches.length;
 
     onUploaded(const ReceiptScan(id: 'scan_1', status: 'processing', accountId: 'acct_other'));
