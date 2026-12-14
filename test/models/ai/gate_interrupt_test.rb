@@ -4,7 +4,7 @@ require "test_helper"
 # from another thread while the server is still reading its prompt (silent) and while it streams,
 # directly and through a forward proxy, and the server sees the connection close, which is what
 # frees a llama.cpp slot. Faraday's adapter and Net::HTTP's private `connect`/`@socket` are the
-# seams it pins (Ai::Transport::Cutoff::Watched).
+# seams it pins (Ai::Gate::Watched).
 class Ai::GateInterruptTest < ActiveSupport::TestCase
   ai_capsule!
   # One HTTP/1.1 server connection per request. `silent` never answers; `streaming` sends
@@ -198,8 +198,9 @@ class Ai::GateInterruptTest < ActiveSupport::TestCase
     request = Ai::Transport::Base::Request.new(feature: :items, model: ai_model(endpoint:), instructions: "Name it.", input: "AMZN",
                                                schema: { type: "object" }, schema_name: "items", json_mode: :strict)
     # The error class, not wall-clock timing, proves the call's own budget ended it: under a loaded
-    # full suite the streaming server's chunks can arrive a little late.
-    assert_raises(Ai::Error::Timeout) { Timeout.timeout(5) { Ai::Transport.for(endpoint).generate(request) } }
+    # full suite the streaming server's chunks can arrive a little late. The outer timeout only
+    # catches a hang, so it sits far above the 1-second budget.
+    assert_raises(Ai::Error::Timeout) { Timeout.timeout(15) { Ai::Transport.for(endpoint).generate(request) } }
     assert_equal :request, stub.events.pop(timeout: 1)
     assert_equal :closed, stub.events.pop(timeout: 2), "the server should see the connection close"
     assert_empty Ai::Sequencer.gate_for(endpoint).holders
@@ -208,7 +209,7 @@ class Ai::GateInterruptTest < ActiveSupport::TestCase
   test "only a connection error after the interrupt shut the connection counts as the interrupt" do
     cut = Ai::Gate::Holder.new(lane: :prompt)
     socket, peer = UNIXSocket.pair
-    cut.cutoff.connected(socket)
+    cut.connected(socket)
     cut.interrupt
     not_connected = Ai::Gate::Holder.new(lane: :prompt).tap(&:interrupt)
     connection = Faraday.new(url: "http://127.0.0.1:1") { _1.adapter Ai::Transport::Http::ProxyNetHttp }

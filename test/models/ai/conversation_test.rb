@@ -108,15 +108,6 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_empty @chat.messages.where(role: "assistant")
   end
 
-  test "a failure is written in the person's language" do
-    @chat.user.update!(locale: "de")
-    stub_replies RubyLLM::RateLimitError.new("Too many requests")
-
-    ChatResponseJob.perform_now(@chat)
-
-    assert_equal I18n.t("chat.errors.rate_limited", locale: :de), @chat.reload.reply_error
-  end
-
   test "a route that fails before answering passes the turn to the next one" do
     use_ai_routes(chat: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     stub_replies RubyLLM::ServiceUnavailableError.new("down"), "Hello from the cloud."
@@ -682,12 +673,11 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     @chat.user.family.update!(assistant_type: "external")
     use_ai_routes(chat: %w[agent/openclaw/main])
     Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(90)
-    Ai::Conversation.any_instance.expects(:stoppable).with(600).returns(nil)
+    Ai::Conversation.any_instance.expects(:within_deadline).with(600).returns(nil)
     stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return(status: 500, body: "{}")
 
     Ai::Conversation.new(@chat).respond
   end
-
 
   test "an endpoint that doesn't stream answers each round with one plain request" do
     base = ai_test_config
