@@ -121,7 +121,9 @@ class Setting < RailsSettings::Base
   end
 
   field :exchange_rate_provider, type: :string, default: -> { exchange_rate_provider_from_env || DEFAULT_EXCHANGE_RATE_PROVIDER }
-  field :securities_provider, type: :string, default: ENV.fetch("SECURITIES_PROVIDER", "twelve_data")
+  DEFAULT_SECURITIES_PROVIDER = "twelve_data"
+
+  field :securities_provider, type: :string, default: -> { ENV["SECURITIES_PROVIDER"].presence || DEFAULT_SECURITIES_PROVIDER }
 
   # Multi-provider: comma-separated list of enabled securities providers
   field :securities_providers, type: :string, default: ENV.fetch("SECURITIES_PROVIDERS", "")
