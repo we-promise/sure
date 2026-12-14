@@ -276,8 +276,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       Family::DataImporter.new(@family, ndjson).import!
 
       loan = @family.accounts.find_by!(name: "Provider Update Loan").loan
-      assert_equal [ Date.new(2025, 6, 10) ], loan.term_changes.map(&:effective_date), refusal
-      assert_not loan.update(term_change_rows: rows), refusal
+      restored = loan.term_change_rows
+      assert_equal [ [ Date.new(2025, 6, 10), BigDecimal("50"), Date.new(2030, 1, 1) ] ],
+        loan.term_changes.map { |change| [ change.effective_date, change.payment, change.term_end_date ] }, refusal
+      assert_not loan.update(term_change_rows: restored), refusal
       assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.#{refusal}")
     end
   end

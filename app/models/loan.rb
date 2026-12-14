@@ -673,11 +673,12 @@ class Loan < ApplicationRecord
   end
 
   # A row that could not be read, then two rows with one date, then the first
-  # row that is invalid on its own, dated too early for the loan or fixed
-  # until after the end of its term, then the checks that read the schedule
-  # (#term_change_schedule_refusal). Checked when rows were assigned or the
-  # start date moves, which can leave a stored row outside the loan's term;
-  # any other save has nothing new to check and skips the query.
+  # row that is invalid on its own or dated too early for the loan, then the
+  # checks that need the account: a row fixed until after the end of the
+  # term, and those that read the schedule (#term_change_schedule_refusal).
+  # Checked when rows were assigned or the start date moves, which can leave
+  # a stored row outside the loan's term; any other save has nothing new to
+  # check and skips the query.
   private def term_changes_must_be_valid
     @term_change_refused = false
     refusal = term_change_refusal
@@ -687,11 +688,12 @@ class Loan < ApplicationRecord
     errors.add(:base, refusal)
   end
 
-  # A loan being created is saved before its account, and two of the checks
-  # read the account: the origination date of a loan without a start date,
-  # and the schedule a payment is measured against. Account.create_and_sync
-  # asks again here once the account and its opening balance exist. False,
-  # with the error on the loan, when a row is refused.
+  # A loan being created is saved before its account, and some of the checks
+  # need the account: the origination date of a loan without a start date,
+  # the end of the loan's term and the schedule a payment is measured
+  # against. Account.create_and_sync asks again here once the account and its
+  # opening balance exist. False, with the error on the loan, when a row is
+  # refused.
   def term_changes_fit_account?
     return true if active_term_changes.empty?
 
@@ -753,8 +755,9 @@ class Loan < ApplicationRecord
   # without effect.
   private def term_change_schedule_refusal
     return if active_term_changes.empty?
-    # The schedule reads the account, which a loan being created does not
-    # have yet. #term_changes_fit_account? asks again once it does.
+    # These checks wait for the account, which a loan being created or
+    # restored does not have yet. #term_changes_fit_account? asks again once
+    # it does; a restore leaves them to the next form save.
     return unless account_for_validation
     # A loan saved before its account existed can still hold that absence.
     association(:account).reset if association(:account).target.nil?
