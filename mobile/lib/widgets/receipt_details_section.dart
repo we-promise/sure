@@ -15,11 +15,16 @@ class ReceiptDetailsSection extends StatelessWidget {
   /// Privacy mode: item amounts are masked like every other amount.
   final bool hideAmounts;
 
+  /// The transaction's currency, shown with the item amounts when the
+  /// receipt's own currency wasn't read.
+  final String? fallbackCurrency;
+
   const ReceiptDetailsSection(
       {super.key,
       required this.receipt,
       this.imageHeaders,
-      this.hideAmounts = false});
+      this.hideAmounts = false,
+      this.fallbackCurrency});
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +39,7 @@ class ReceiptDetailsSection extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final images =
         receipt.attachments.where((attachment) => attachment.isImage).toList();
+    final currency = receipt.currency ?? fallbackCurrency;
 
     return Card(
       child: Padding(
@@ -107,14 +113,18 @@ class ReceiptDetailsSection extends StatelessWidget {
                     item.categoryName == null ? null : Text(item.categoryName!),
                 trailing: item.netAmount == null
                     ? null
-                    : Text(
-                        MoneyMasker.mask(item.netAmount!, hidden: hideAmounts)),
+                    : Text(_withCurrency(
+                        MoneyMasker.mask(item.netAmount!, hidden: hideAmounts),
+                        currency)),
               ),
           ],
         ),
       ),
     );
   }
+
+  static String _withCurrency(String amount, String? currency) =>
+      currency == null ? amount : '$amount $currency';
 
   // Review reasons come as API keys (items_total_mismatch). A key this version
   // of the app doesn't know yet is shown as words rather than hidden.

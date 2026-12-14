@@ -362,6 +362,7 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
                   receipt: widget.transaction.receipt,
                   imageHeaders: snapshot.data == null ? null : ApiConfig.getAuthHeaders(snapshot.data!),
                   hideAmounts: context.watch<PrivacyProvider>().hidden,
+                  fallbackCurrency: widget.transaction.currency,
                 ),
               ),
               const SizedBox(height: 16),

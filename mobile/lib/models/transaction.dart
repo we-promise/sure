@@ -218,12 +218,17 @@ class Transaction {
 
 class TransactionReceipt {
   final String? status;
+
+  /// The currency the line items are in, which can differ from the
+  /// transaction's; null when the receipt's currency wasn't read.
+  final String? currency;
   final List<String> reviewReasons;
   final List<ReceiptLineItem> lineItems;
   final List<TransactionAttachment> attachments;
 
   TransactionReceipt({
     this.status,
+    this.currency,
     List<String> reviewReasons = const [],
     List<ReceiptLineItem> lineItems = const [],
     List<TransactionAttachment> attachments = const [],
@@ -242,8 +247,10 @@ class TransactionReceipt {
 
   static TransactionReceipt fromJson(Map<String, dynamic> json) {
     final status = json['status']?.toString().trim();
+    final currency = json['currency']?.toString().trim();
     return TransactionReceipt(
       status: status == null || status.isEmpty ? null : status,
+      currency: currency == null || currency.isEmpty ? null : currency,
       reviewReasons: [
         for (final reason in (json['review_reasons'] as List? ?? const []))
           if (reason is Map && reason['reason'] != null) reason['reason'].toString()
@@ -263,6 +270,7 @@ class TransactionReceipt {
   /// The form stored in the offline database (see TransactionReceipt.fromJson).
   Map<String, dynamic> toJson() => {
         'status': status,
+        'currency': currency,
         'review_reasons': [for (final reason in reviewReasons) {'reason': reason}],
         'line_items': [for (final item in lineItems) item.toJson()],
         'attachments': [for (final attachment in attachments) attachment.toJson()],

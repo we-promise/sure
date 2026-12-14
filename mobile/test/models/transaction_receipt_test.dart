@@ -48,6 +48,17 @@ void main() {
     expect(transaction.attachments.single.isImage, isTrue);
   });
 
+  test('keeps the receipt currency, and none when it was not read', () {
+    TransactionReceipt? receipt(Object? currency) => Transaction.fromJson({
+          ...base(),
+          'receipt': {'status': 'completed', 'currency': currency},
+        }).receipt;
+
+    expect(receipt('EUR')!.currency, 'EUR');
+    expect(receipt(null)!.currency, isNull);
+    expect(receipt('')!.currency, isNull);
+  });
+
   test('a line item shows its amount after the discount', () {
     ReceiptLineItem item(Object? amount, Object? discount) =>
         ReceiptLineItem.fromJson({'name': 'Cheese', 'amount': amount, 'discount': discount});
@@ -86,6 +97,7 @@ void main() {
       ...base(),
       'receipt': {
         'status': 'processing',
+        'currency': 'EUR',
         'review_reasons': [],
         'line_items': [
           {'name': 'Cheese', 'amount': '30.00', 'category_name': 'Food & Drink'},
@@ -102,6 +114,7 @@ void main() {
     final restored = stored.toTransaction();
 
     expect(restored.receiptProcessing, isTrue);
+    expect(restored.receipt!.currency, 'EUR');
     expect(restored.receiptLineItems.single.name, 'Cheese');
     expect(restored.attachments.single.url, 'https://example.com/r.jpg');
 

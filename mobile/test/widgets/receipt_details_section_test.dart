@@ -10,6 +10,7 @@ void main() {
   Future<void> pump(WidgetTester tester, TransactionReceipt? receipt,
           {Map<String, String>? headers,
           bool hideAmounts = false,
+          String? fallbackCurrency,
           Locale? locale}) =>
       tester.pumpWidget(MaterialApp(
         theme: SureTheme.light,
@@ -25,7 +26,8 @@ void main() {
             body: ReceiptDetailsSection(
                 receipt: receipt,
                 imageHeaders: headers,
-                hideAmounts: hideAmounts)),
+                hideAmounts: hideAmounts,
+                fallbackCurrency: fallbackCurrency)),
       ));
 
   testWidgets('lists items, review reasons and the status', (tester) async {
@@ -90,6 +92,34 @@ void main() {
 
     expect(find.text('25.00'), findsOneWidget);
     expect(find.text('30.00'), findsNothing);
+  });
+
+  testWidgets('shows item amounts in the receipt currency', (tester) async {
+    await pump(
+      tester,
+      TransactionReceipt(
+        status: 'completed',
+        currency: 'EUR',
+        lineItems: const [ReceiptLineItem(name: 'Cheese', amount: '30.00')],
+      ),
+      fallbackCurrency: 'PLN',
+    );
+
+    expect(find.text('30.00 EUR'), findsOneWidget);
+  });
+
+  testWidgets('shows item amounts in the transaction currency without a receipt one',
+      (tester) async {
+    await pump(
+      tester,
+      TransactionReceipt(
+        status: 'completed',
+        lineItems: const [ReceiptLineItem(name: 'Cheese', amount: '30.00')],
+      ),
+      fallbackCurrency: 'PLN',
+    );
+
+    expect(find.text('30.00 PLN'), findsOneWidget);
   });
 
   testWidgets('masks item amounts when amounts are hidden', (tester) async {
