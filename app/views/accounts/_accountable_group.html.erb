@@ -52,9 +52,11 @@
       <div class="space-y-1">
         <% subgroups.each do |subgroup| %>
           <div id="<%= subgroup.dom_id(tab: all_tab ? :all : nil, mobile: mobile) %>" class="space-y-1" data-subgroup-key="<%= subgroup.key %>">
-            <div class="flex items-center justify-between gap-2 px-3 pt-2">
-              <%= tag.p subgroup.name, class: class_names("text-xs font-medium text-secondary truncate", "animate-pulse" => subgroup.syncing?) %>
-              <%= tag.p format_money(subgroup.total_money), class: "text-xs font-medium text-secondary whitespace-nowrap privacy-sensitive" %>
+            <%# A divider and primary text set each subgroup apart from the
+                account rows, so even a group's only subgroup is noticed. %>
+            <div class="flex items-center justify-between gap-2 mx-3 pt-2 border-t border-divider">
+              <%= tag.p subgroup.name, class: class_names("text-xs font-medium text-primary truncate", "animate-pulse" => subgroup.syncing?) %>
+              <%= tag.p format_money(subgroup.total_money), class: "text-xs font-medium text-primary whitespace-nowrap privacy-sensitive" %>
             </div>
             <%= render "accounts/sidebar_account_list", accounts: subgroup.accounts, account_group: account_group, copy: copy, sortable: sortable, subgroup: subgroup %>
           </div>
