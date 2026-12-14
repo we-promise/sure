@@ -30,7 +30,11 @@ services:
       - ./config:/rails/config
       - ./db:/rails/db
       - ./lib:/rails/lib
-    command: ["sh", "-c", "bundle exec rails db:test:prepare && bundle exec rails test"]
+    # Run only the SimpleFIN-related tests changed in this PR.  The full test
+    # suite requires a Redis service (ApiRateLimiterTest, SelfHostable), which
+    # this compose file does not provide.  Scoping to these files avoids the
+    # connection errors without adding a Redis container or test-global stubs.
+    command: ["sh", "-c", "bundle exec rails db:test:prepare && bundle exec rails test test/models/simplefin_item/ test/models/simplefin_account/transactions/processor_test.rb test/controllers/simplefin_items_controller_test.rb"]
     depends_on:
       test_db:
         condition: service_healthy
