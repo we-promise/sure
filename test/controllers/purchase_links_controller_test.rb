@@ -81,6 +81,30 @@ class PurchaseLinksControllerTest < ActionDispatch::IntegrationTest
     assert_equal @entry.entryable, @purchase.reload.linked_transaction
   end
 
+  test "unlinking a purchase with nothing linked leaves its status alone" do
+    @purchase.update!(status: :rejected)
+
+    delete purchase_link_url(@purchase)
+
+    assert_redirected_to purchase_url(@purchase)
+    assert_equal I18n.t("purchase_links.destroy.not_linked"), flash[:alert]
+    assert @purchase.reload.rejected?
+  end
+
+  test "the owner can't unlink a transaction on an account they can no longer change" do
+    account = @user.family.accounts.create!(name: "Member's card", balance: 0, currency: "USD", accountable: Depository.new, owner: users(:family_member))
+    share = account.account_shares.create!(user: @user, permission: "full_control")
+    entry = create_transaction(account:, amount: BigDecimal("249.99"), date: @purchase.ordered_on, name: "SHARED CARD")
+    @purchase.link!(entry)
+    share.update!(permission: "read_only")
+
+    delete purchase_link_url(@purchase)
+
+    assert_redirected_to purchase_url(@purchase)
+    assert_equal I18n.t("purchases.not_authorized"), flash[:alert]
+    assert_equal entry.entryable, @purchase.reload.linked_transaction
+  end
+
   test "an entry linked to a twin order is no longer offered" do
     other_entry = create_transaction(account: accounts(:depository), amount: BigDecimal("249.99"), date: @purchase.ordered_on, name: "SECOND CARD PAYMENT")
     twin = Purchase.create!(family: @purchase.family, user: @user, source: :email, status: :needs_matching, merchant: "Allegro",

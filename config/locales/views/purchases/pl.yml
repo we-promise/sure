@@ -145,6 +145,7 @@ pl:
       linked: Transakcja powiązana.
       not_linkable: Tej transakcji nie można powiązać z tym zakupem.
     destroy:
+      not_linked: Ten zakup nie ma powiązanej transakcji.
       unlinked: Transakcja odłączona.
   transactions:
     purchase:

@@ -137,6 +137,7 @@ en:
       linked: Transaction linked.
       not_linkable: That transaction can't be linked to this purchase.
     destroy:
+      not_linked: This purchase has no linked transaction.
       unlinked: Transaction unlinked.
   transactions:
     purchase:

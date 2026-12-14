@@ -22,7 +22,13 @@ class PurchaseLinksController < ApplicationController
     redirect_to purchase_path(@purchase), alert: t(".not_linkable")
   end
 
+  # Unlinking reopens the purchase for matching, so a purchase with nothing linked stays as it
+  # is. It also changes the linked transaction, so the user must still be able to annotate it.
   def destroy
+    entry = @purchase.linked_transaction&.entry
+    return redirect_to purchase_path(@purchase), alert: t(".not_linked") unless entry
+    return redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized") unless Current.annotatable_entries.exists?(entry.id)
+
     @purchase.unlink!
     redirect_to purchase_path(@purchase), notice: t(".unlinked")
   end
