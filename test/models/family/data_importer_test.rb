@@ -248,31 +248,29 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
-  # The checks that read the schedule need the account and its opening
-  # balance, which the loan is saved before.
-  test "rejects a loan term change the schedule refuses" do
-    ndjson = build_ndjson([
-      {
-        type: "Account",
-        data: {
-          id: "old-loan", name: "Short Payment Loan", balance: "10000", currency: "USD", accountable_type: "Loan",
-          accountable: {
-            rate_type: "fixed", interest_rate: "12", term_months: 120, start_date: "2025-01-01", initial_balance: "10000",
-            term_changes: [ { effective_date: "2025-06-10", payment: "10" } ]
-          }
-        }
-      }
-    ])
+  # A provider's rate update does not check the stored rows, so an untouched
+  # export can hold a row the schedule now refuses. The restore keeps it, and
+  # the form asks for a fix on its next save.
+  test "restores a loan term change the schedule refuses since a rate update" do
+    source_family = Family.create!(name: "Source Rate Update Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    source_loan = source_family.accounts.create!(
+      name: "Rate Update Loan", balance: 10_000, currency: "USD",
+      accountable: Loan.new(rate_type: "fixed", interest_rate: 5, term_months: 120, start_date: Date.new(2025, 1, 1), initial_balance: 10_000)
+    ).loan
+    source_loan.update!(term_change_rows: [ { effective_date: "2025-06-10", payment: "50" } ])
+    source_loan.reload.update!(interest_rate: 12)
 
-    error = assert_raises(ActiveRecord::RecordInvalid) { Family::DataImporter.new(@family, ndjson).import! }
-    assert_includes error.record.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_payment_below_interest")
-    assert_not @family.accounts.exists?(name: "Short Payment Loan")
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source_family).generate_export) do |zip|
+      ndjson = zip.read("all.ndjson")
+    end
 
-    # A later chunk of a session can still bring the loan's opening history,
-    # so a chunk does not judge the rows against a schedule without it.
-    session = @family.import_sessions.create!(expected_chunks: 1)
-    Family::DataImporter.new(@family, ndjson, import_session: session).import!
-    assert_equal [ Date.new(2025, 6, 10) ], @family.accounts.find_by!(name: "Short Payment Loan").loan.term_changes.map(&:effective_date)
+    Family::DataImporter.new(@family, ndjson).import!
+
+    loan = @family.accounts.find_by!(name: "Rate Update Loan").loan
+    assert_equal [ Date.new(2025, 6, 10) ], loan.term_changes.map(&:effective_date)
+    assert_not loan.update(term_change_rows: [ { effective_date: "2025-06-10", payment: "50" } ])
+    assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_payment_below_interest")
   end
 
   test "skips loan term changes that are not rows" do
