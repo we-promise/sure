@@ -397,6 +397,12 @@ class Family::DataImporter
         account.cost_basis_method = data["cost_basis_method"] if Account.cost_basis_methods.key?(data["cost_basis_method"])
         # Older exports predate the choice and keep the account's own.
         account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
+        # Older exports predate custom groups and keep the account's own; a
+        # value that isn't text is ignored the same way. Cut to the field's
+        # limit so one long name can't fail the import.
+        if data.key?("custom_group") && (data["custom_group"].nil? || data["custom_group"].is_a?(String))
+          account.custom_group = data["custom_group"].to_s.squish.first(AccountGrouping::CUSTOM_GROUP_MAX_LENGTH)
+        end
 
         account.save!
 

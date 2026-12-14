@@ -246,6 +246,64 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_nil entry.external_id
   end
 
+  test "round trips an account's custom group through full export" do
+    source_family = Family.create!(name: "Source Group Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
+    source_family.accounts.create!(name: "Repayment Savings", balance: 5_000, currency: "EUR", custom_group: "Home loan", accountable: Depository.new)
+    source_family.accounts.create!(name: "Mortgage", balance: 200_000, currency: "EUR", custom_group: "Home loan", accountable: Loan.new)
+    source_family.accounts.create!(name: "Everyday", balance: 300, currency: "EUR", accountable: Depository.new)
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    assert_equal "Home loan", @family.accounts.find_by!(name: "Repayment Savings").custom_group
+    assert_equal "Home loan", @family.accounts.find_by!(name: "Mortgage").custom_group
+    assert_nil @family.accounts.find_by!(name: "Everyday").custom_group
+  end
+
+  test "an export without custom groups keeps an existing account's group" do
+    account = @family.accounts.create!(name: "Existing", balance: 0, currency: "USD", custom_group: "Travel", accountable: Depository.new)
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-account", name: "Existing", balance: "0", currency: "USD", accountable_type: "Depository" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, account_targets: { "old-account" => account }).import!
+
+    assert_equal "Travel", account.reload.custom_group
+  end
+
+  test "a null custom group clears the group and a non-text one is ignored" do
+    cleared = @family.accounts.create!(name: "Cleared", balance: 0, currency: "USD", custom_group: "Travel", accountable: Depository.new)
+    kept = @family.accounts.create!(name: "Kept", balance: 0, currency: "USD", custom_group: "Travel", accountable: Depository.new)
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "old-1", name: "Cleared", balance: "0", currency: "USD", custom_group: nil, accountable_type: "Depository" } },
+      { type: "Account", data: { id: "old-2", name: "Kept", balance: "0", currency: "USD", custom_group: { "name" => "x" }, accountable_type: "Depository" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, account_targets: { "old-1" => cleared, "old-2" => kept }).import!
+
+    assert_nil cleared.reload.custom_group
+    assert_equal "Travel", kept.reload.custom_group
+  end
+
+  test "an over-long custom group is cut to the field's limit instead of failing the import" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-account-1",
+          name: "Test Checking",
+          balance: "100.00",
+          currency: "USD",
+          custom_group: "  #{"x" * (AccountGrouping::CUSTOM_GROUP_MAX_LENGTH + 20)}  ",
+          accountable_type: "Depository"
+        }
+      }
+    ])
+
+    account_id = Family::DataImporter.new(@family, ndjson).import![:account_ids].first
+
+    assert_equal "x" * AccountGrouping::CUSTOM_GROUP_MAX_LENGTH, Account.find(account_id).custom_group
+  end
+
   test "restores the Brandfetch logo choice so no fetched icon replaces it" do
     ndjson = build_ndjson([
       {
