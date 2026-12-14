@@ -112,6 +112,9 @@
                   <%= credit_card_interest_if_unpaid(summary.estimated_interest, due_date: summary.last_due_date, today: today, residual: summary.residual_interest) %>
                 </span>
               </span>
+              <% if summary.interest_awaiting_sync %>
+                <span class="block text-xs" data-testid="interest-awaiting-sync"><%= t(".interest_awaiting_sync") %></span>
+              <% end %>
               <span class="flex items-center justify-between gap-4">
                 <span><%= t(".balance_carried_label") %></span>
                 <span class="font-medium text-primary"><%= summary.remaining ? format_money(summary.remaining) : t(".unknown") %></span>

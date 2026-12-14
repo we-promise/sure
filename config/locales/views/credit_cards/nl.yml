@@ -44,6 +44,7 @@ nl:
         balance_carried_label: "Overgedragen saldo"
         charges: "Afschrijvingen"
         estimated_interest_label: "Geschatte rente"
+        interest_awaiting_sync: "De rente is onbekend totdat uw saldi zijn bijgewerkt."
         interest_if_not_paid_by: "%{amount} als niet volledig betaald uiterlijk op %{date}"
         interest_not_paid_by: "%{amount}, niet volledig betaald uiterlijk op %{date}"
         interest_if_not_paid: "%{amount} als het afschrift niet volledig wordt betaald"
