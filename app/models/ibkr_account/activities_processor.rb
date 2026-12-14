@@ -164,7 +164,7 @@ class IbkrAccount::ActivitiesProcessor
       Entry.transaction(requires_new: true) do
         # A dividend the import leaves as the user has it resolves nothing,
         # which could move the contract's history away from it.
-        security = protected_cash_entry?(row) ? nil : resolve_security_for_cash_transaction(row)
+        security = protected_cash_entry?(row, signed_amount, currency) ? nil : resolve_security_for_cash_transaction(row)
         import_cash_transaction(row, label, signed_amount, currency, security)
       end
 
@@ -176,9 +176,17 @@ class IbkrAccount::ActivitiesProcessor
       false
     end
 
-    def protected_cash_entry?(row)
+    # The IBKR entry the user protected, or, before the first import, the
+    # protected manual entry the adapter would claim in its place: either is
+    # linked as it stands, its security included.
+    def protected_cash_entry?(row, amount, currency)
       entry = account.entries.find_by(source: "ibkr", external_id: "ibkr_cash_#{row[:transaction_id]}")
-      entry.present? && import_adapter.determine_skip_reason(entry).present?
+      return import_adapter.determine_skip_reason(entry).present? if entry
+
+      date = parse_date(row[:report_date])
+      return false if import_adapter.find_scheduled_transaction(date: date, amount: amount, currency: currency)
+
+      import_adapter.find_duplicate_transaction(date: date, amount: amount, currency: currency)&.protected_from_sync? || false
     end
 
     def import_cash_transaction(row, label, signed_amount, currency, security)

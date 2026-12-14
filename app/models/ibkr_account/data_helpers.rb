@@ -186,6 +186,9 @@ module IbkrAccount::DataHelpers
 
     def adoptable?(security, conid, currency)
       return false unless used_only_by_this_connection?(security)
+      # A row the user remapped a holding onto is their choice of security,
+      # which naming it after a listing would change.
+      return false if ibkr_linked_account.holdings.where(security_id: security.id, security_locked: true).exists?
 
       currencies = ibkr_currencies(security)
       return false if currencies.size > 1 || (currency && currencies.any? && currencies != [ currency ])

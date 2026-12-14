@@ -457,6 +457,16 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_nil old_row.reload.exchange_operating_mic
   end
 
+  test "a row the user remapped a holding onto is not adopted" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    target = Security.create!(ticker: "TGT", name: "Target")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7)).update_columns(provider_security_id: target.id, security_locked: true)
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_nil old_row.reload.exchange_operating_mic
+  end
+
   test "a report row without a listing stays on its own contract's row" do
     xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
     xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
@@ -996,6 +1006,23 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal false, process_holdings(position("ADSK", "265681", "NASDAQ"))
 
     assert_not @account.holdings.exists?(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+  end
+
+  test "a manual dividend the user edited, which the import links, moves no history" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    manual = @account.entries.create!(
+      date: Date.new(2026, 5, 8), amount: -2.5, currency: "USD", name: "Dividend", user_modified: true,
+      entryable: Transaction.new(extra: { "security_id" => old_row.id })
+    )
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ") ])
+
+    process_activities(cash_transactions: [ dividend_row("265681") ])
+
+    assert_equal "ibkr_cash_4002", manual.reload.external_id
+    assert_equal old_row, trade.reload.trade.security
   end
 
   test "a dividend the user edited moves no history" do
