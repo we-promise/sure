@@ -265,13 +265,13 @@
           <% end %>
           <%= render DS::DetailRow.new(label: t(".daily_rate_label"), value: number_to_percentage(summary.daily_rate, precision: 5), value_class: "font-medium text-primary") %>
           <%= render DS::DetailRow.new(label: t(".estimated_interest_label"), value: credit_card_interest_if_unpaid(summary.estimated_interest, due_date: summary.last_due_date, today: today, residual: summary.residual_interest), value_class: "font-medium text-primary privacy-sensitive") %>
-          <% if summary.interest_awaiting_sync %>
-            <p class="text-secondary" data-testid="interest-awaiting-sync"><%= t(".interest_awaiting_sync") %></p>
-          <% end %>
           <% if summary.interest_to_close&.positive? && summary.next_close %>
             <%= render DS::DetailRow.new(label: t(".interest_to_close_label", date: l(summary.next_close, format: :long)), value: format_money(summary.interest_to_close), value_class: "font-medium text-primary privacy-sensitive") %>
           <% end %>
         </dl>
+        <% if summary.interest_awaiting_sync %>
+          <p class="mt-2 text-sm text-secondary" data-testid="interest-awaiting-sync"><%= t(".interest_awaiting_sync") %></p>
+        <% end %>
       <% end %>
     <% end %>
   </div>
