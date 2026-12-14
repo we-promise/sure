@@ -895,6 +895,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     @family.update!(timezone: "Pacific/Kiritimati")   # UTC+14
     travel_to Time.utc(2026, 12, 15, 12) do
       scan = upload("rotated.jpg", "image/jpeg")
+      assert_equal Date.new(2026, 12, 16), scan.linked_transaction.entry.date, "the placeholder is dated the family's today"
       stub_extraction(date: "2026-12-16", line_items: [ item("Cheese", "50.00", "Food & Drink") ])
 
       process(scan)
