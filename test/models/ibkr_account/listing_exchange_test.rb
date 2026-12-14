@@ -285,31 +285,40 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal listed, kept.reload.security
   end
 
-  test "a snapshot with a cost basis the user entered is not dropped for the listed row's" do
+  test "a cost basis the user entered on a dropped snapshot is carried to the listed row's" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
     manual_trade_on(old_row)
     entered = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
-    entered.update_columns(cost_basis: 250, cost_basis_locked: true)
+    entered.update_columns(cost_basis: 250, cost_basis_source: "manual", cost_basis_locked: true)
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     kept = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: nil)
 
     @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
 
-    assert_equal old_row, entered.reload.security
-    assert_equal listed, kept.reload.security
+    assert_not Holding.exists?(entered.id)
+    kept.reload
+    assert kept.cost_basis_locked?
+    assert_equal 250, kept.cost_basis
+    assert_equal "manual", kept.cost_basis_source
   end
 
-  test "a locked calculated holding on the listed row is not replaced" do
+  test "a locked calculated holding on the listed row is kept and the date still imports" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
     manual_trade_on(old_row)
-    held = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    held = ibkr_holding_on(old_row, Date.new(2026, 5, 8))
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
-    remapped = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD", security_locked: true)
+    locked = @account.holdings.create!(
+      security: listed, date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD",
+      cost_basis: 250, cost_basis_source: "manual", cost_basis_locked: true
+    )
 
-    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
 
-    assert_equal listed, remapped.reload.security
-    assert_equal old_row, held.reload.security
+    assert_not Holding.exists?(held.id)
+    locked.reload
+    assert_equal listed, locked.security
+    assert locked.cost_basis_locked?
+    assert_equal 1, @account.holdings.where(date: Date.new(2026, 5, 8)).count
   end
 
   test "a moved holding facing another provider's snapshot stays where it is" do

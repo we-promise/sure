@@ -354,32 +354,40 @@ module IbkrAccount::DataHelpers
     end
 
     # A holding the new row already has for the date and currency is the
-    # same position. Of two IBKR snapshots the listed row's is kept: it was
-    # imported under the listing, so after the one the old row got. A
-    # provider snapshot is kept over a calculated holding, which it shadows.
-    # A holding the user locked (a remap or a cost basis they entered) is never
-    # dropped, and a holding that would replace one, or that faces another
-    # provider's snapshot, stays where it is instead.
+    # same position, so one of the two goes. Of two IBKR snapshots the listed
+    # row's is kept: it was imported under the listing, so after the one the
+    # old row got. A provider snapshot replaces a calculated holding, which it
+    # shadows, unless the user locked that one (a remap or a cost basis they
+    # entered); then the snapshot goes and a later import of the date lands on
+    # the locked row as it would on any. A cost basis the user entered on a
+    # holding that goes is carried to the one kept, when that has none of its
+    # own; a calculated one that cannot carry it stays where it is, as does
+    # anything facing another provider's snapshot. The rows are locked first,
+    # so a cost basis saved meanwhile is not lost.
     def move_holdings_onto(holdings, security)
       collisions = holdings
         .joins(Holding.sanitize_sql_array([ <<~SQL.squish, security.id ]))
           INNER JOIN holdings kept ON kept.security_id = ? AND kept.account_id = holdings.account_id
             AND kept.date = holdings.date AND kept.currency = holdings.currency
         SQL
+        .lock
         .pluck(
-          "holdings.id", "holdings.account_provider_id", Arel.sql("holdings.security_locked OR holdings.cost_basis_locked"),
-          "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked")
+          "holdings.id", "holdings.account_provider_id", "holdings.cost_basis_locked",
+          "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked"), "kept.cost_basis_locked"
         )
 
       stale_ids = []
       staying_ids = []
-      collisions.each do |id, provider_id, locked, kept_id, kept_provider_id, kept_locked|
-        if provider_id == kept_provider_id || provider_id.nil?
-          locked ? staying_ids << id : stale_ids << id
-        elsif kept_provider_id.nil? && !kept_locked
-          stale_ids << kept_id
-        else
+      collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked|
+        if provider_id.present? && kept_provider_id.present? && provider_id != kept_provider_id
           staying_ids << id
+        elsif provider_id.present? && kept_provider_id.nil? && !kept_locked
+          stale_ids << kept_id
+        elsif cost_locked && kept_cost_locked && provider_id.nil?
+          staying_ids << id
+        else
+          carry_cost_basis_lock(from: id, to: kept_id) if cost_locked && !kept_cost_locked
+          stale_ids << id
         end
       end
       Holding.where(id: stale_ids).delete_all
@@ -389,6 +397,19 @@ module IbkrAccount::DataHelpers
         security_id = ?,
         provider_security_id = CASE WHEN provider_security_id IN (?) THEN ? ELSE provider_security_id END
       SQL
+    end
+
+    COST_BASIS_LOCK_COLUMNS = %w[
+      cost_basis cost_basis_source cost_basis_locked cost_basis_carried
+      cost_basis_locked_at cost_basis_locked_qty cost_basis_locked_unit_cost
+    ].freeze
+
+    def carry_cost_basis_lock(from:, to:)
+      assignments = COST_BASIS_LOCK_COLUMNS.map { |column| "#{column} = source.#{column}" }.join(", ")
+      Holding.connection.exec_update(Holding.sanitize_sql_array([
+        "UPDATE holdings SET #{assignments}, updated_at = ? FROM holdings source WHERE holdings.id = ? AND source.id = ?",
+        Time.current, to, from
+      ]))
     end
 
     def ibkr_linked_account
