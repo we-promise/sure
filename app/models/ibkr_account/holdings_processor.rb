@@ -109,12 +109,15 @@ class IbkrAccount::HoldingsProcessor
       @imported << [ holding.security_id, holding.currency ]
     end
 
-    # The open rows of the latest snapshot at or before this statement
+    # The open rows of the latest snapshot, unless it is newer than this statement
     def previous_positions
       provider = @ibkr_account.account_provider
       return [] unless provider && @ibkr_account.report_date
 
-      scope = account.holdings.where(account_provider_id: provider.id, date: ..@ibkr_account.report_date)
+      scope = account.holdings.where(account_provider_id: provider.id)
+      # An older statement says nothing about what a newer one reported
+      return [] if scope.where("holdings.date > ?", @ibkr_account.report_date).exists?
+
       scope.where(date: scope.maximum(:date)).where.not(qty: 0).to_a
     end
 

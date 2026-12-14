@@ -183,6 +183,16 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
   end
 
+  test "an older statement does not close newer positions" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    @account.holdings.update_all(updated_at: 2.days.ago)
+    sync_positions([ crypto_position.merge("report_date" => "2026-05-05") ], on: Date.new(2026, 5, 5))
+    sync_positions([], on: Date.new(2026, 5, 6))
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+    assert_not @account.holdings.where(qty: 0).exists?
+  end
+
   private
 
     def sync_positions(positions, on:)
