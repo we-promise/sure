@@ -209,6 +209,25 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     end
   end
 
+  # A retirement date already past retires the plan in the reference year,
+  # as #planned_retirement_year has it, so a line that ended before that year
+  # is never paid and does not count.
+  test "with a retirement date already past the line is checked against the reference year" do
+    seed_living_costs_of(3_000, retirement_date: Date.new(2024, 1, 1))
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+
+    {
+      "ended the year before" => [ { start_year: nil, end_year: 2025 }, "900000" ],
+      "ends the reference year" => [ { start_year: nil, end_year: 2026 }, "750000" ],
+      "starts the reference year" => [ { start_year: 2026, end_year: nil }, "750000" ]
+    }.each do |label, (years, fi_number)|
+      living.update!(years)
+
+      assert_equal BigDecimal(fi_number), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number, label
+    end
+  end
+
   # With no saved date a FIRE plan checks the line against the reference
   # year, 2026; a traditional plan has no first year to check, so it stays on
   # spending.
