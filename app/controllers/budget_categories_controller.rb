@@ -38,8 +38,10 @@ class BudgetCategoriesController < ApplicationController
     unless rollover_enabled_param.nil?
       @budget_category.update!(rollover_enabled: rollover_enabled_param)
       # A month the user opened before making this choice was created with the
-      # flag off and had nothing to inherit, so the chain stopped there.
-      @budget_category.propagate_rollover_choice_forward!
+      # flag off and had nothing to inherit, so the chain stopped there. The
+      # switch's hidden off-field comes with every save of the line, so only a
+      # real change is carried forward.
+      @budget_category.propagate_rollover_choice_forward! if @budget_category.saved_change_to_rollover_enabled?
     end
     @budget_category.update_budgeted_spending!(budgeted_spending_param)
 
