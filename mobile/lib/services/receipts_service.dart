@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -72,7 +73,7 @@ class ReceiptsService {
         file.openRead(),
         await file.length(),
         filename: file.name.isNotEmpty ? file.name : 'receipt-${index + 1}.jpg',
-        contentType: _mediaType(file),
+        contentType: await _mediaType(file),
       ));
     }
 
@@ -105,8 +106,13 @@ class ReceiptsService {
       http.Response.fromStream(await _client.send(request));
 
   // image_picker hands back files without a MIME type on iOS and Android, and
-  // re-encodes photos to JPEG; infer from the extension, defaulting to JPEG.
-  static http.MediaType _mediaType(XFile file) {
+  // can re-encode a photo to JPEG under its original extension, so the bytes
+  // decide first. The declared type and then the extension are fallbacks for
+  // bytes this doesn't recognise; the server checks the bytes either way.
+  static Future<http.MediaType> _mediaType(XFile file) async {
+    final sniffed = sniffMediaType(await _head(file));
+    if (sniffed != null) return sniffed;
+
     final mime = file.mimeType;
     if (mime != null && mime.contains('/')) {
       final parts = mime.split('/');
@@ -118,5 +124,46 @@ class ReceiptsService {
     if (name.endsWith('.heic')) return http.MediaType('image', 'heic');
     if (name.endsWith('.pdf')) return http.MediaType('application', 'pdf');
     return http.MediaType('image', 'jpeg');
+  }
+
+  static Future<List<int>> _head(XFile file) async {
+    final head = <int>[];
+    try {
+      // An in-memory file can't be read past its end.
+      final end = min(12, await file.length());
+      await for (final chunk in file.openRead(0, end)) {
+        head.addAll(chunk);
+      }
+    } catch (_) {
+      // Unreadable here means the upload itself reports it; fall back to the name.
+    }
+    return head;
+  }
+
+  /// The type the file's first bytes announce, for the types the server takes;
+  /// null for anything else.
+  static http.MediaType? sniffMediaType(List<int> head) {
+    bool startsWith(List<int> magic, [int offset = 0]) {
+      if (head.length < offset + magic.length) return false;
+      for (var i = 0; i < magic.length; i++) {
+        if (head[offset + i] != magic[i]) return false;
+      }
+      return true;
+    }
+
+    if (startsWith(const [0xFF, 0xD8, 0xFF])) return http.MediaType('image', 'jpeg');
+    if (startsWith(const [0x89, 0x50, 0x4E, 0x47])) return http.MediaType('image', 'png');
+    if (startsWith('%PDF'.codeUnits)) return http.MediaType('application', 'pdf');
+    if (startsWith('RIFF'.codeUnits) && startsWith('WEBP'.codeUnits, 8)) {
+      return http.MediaType('image', 'webp');
+    }
+    if (startsWith('ftyp'.codeUnits, 4) && head.length >= 12) {
+      final brand = String.fromCharCodes(head.sublist(8, 12));
+      if (const ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'].contains(brand)) {
+        return http.MediaType('image', 'heic');
+      }
+      if (const ['mif1', 'msf1', 'heif'].contains(brand)) return http.MediaType('image', 'heif');
+    }
+    return null;
   }
 }

@@ -104,6 +104,53 @@ void main() {
       expect(utf8.decode(sent.bodyBytes, allowMalformed: true), contains('content-type: image/jpeg'));
     });
 
+    Future<String> uploadedBody(XFile file) async {
+      late http.Request sent;
+      final service = ReceiptsService(
+        client: MockClient((request) async {
+          sent = request;
+          return http.Response(jsonEncode({'id': 's', 'status': 'processing', 'account_id': 'a'}), 202);
+        }),
+      );
+      await service.upload(accessToken: 'token', accountId: 'a', clientUploadId: 'upload-1', files: [file]);
+      return utf8.decode(sent.bodyBytes, allowMalformed: true);
+    }
+
+    test('labels a JPEG kept under its original extension by its bytes', () async {
+      final body = await uploadedBody(
+          XFile.fromData(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]), path: '/tmp/image_picker_1.png'));
+
+      expect(body, contains('content-type: image/jpeg'));
+      expect(body, isNot(contains('content-type: image/png')));
+    });
+
+    test('keeps a genuine PNG as image/png', () async {
+      final body = await uploadedBody(XFile.fromData(
+          Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+          path: '/tmp/receipt.png'));
+
+      expect(body, contains('content-type: image/png'));
+    });
+
+    test('the bytes win over a declared type that disagrees', () async {
+      final body = await uploadedBody(XFile.fromData(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xDB]),
+          path: '/tmp/receipt.heic', mimeType: 'image/heic'));
+
+      expect(body, contains('content-type: image/jpeg'));
+    });
+
+    test('recognises WebP, HEIC and PDF bytes', () {
+      List<int> ascii(String text) => text.codeUnits;
+
+      expect(ReceiptsService.sniffMediaType([...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBP')]).toString(),
+          'image/webp');
+      expect(ReceiptsService.sniffMediaType([0, 0, 0, 0x18, ...ascii('ftypheic')]).toString(), 'image/heic');
+      expect(ReceiptsService.sniffMediaType([0, 0, 0, 0x18, ...ascii('ftypmif1')]).toString(), 'image/heif');
+      expect(ReceiptsService.sniffMediaType(ascii('%PDF-1.7')).toString(), 'application/pdf');
+      expect(ReceiptsService.sniffMediaType(ascii('not an image')), isNull);
+      expect(ReceiptsService.sniffMediaType(const []), isNull);
+    });
+
     test('names a photo without a file name', () async {
       late http.Request sent;
       final service = ReceiptsService(
