@@ -1530,6 +1530,35 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "creates a loan linked to an accessible property" do
+    property = accounts(:property)
+    assert_difference [ "Account.count", "Loan.count" ], 1 do
+      post loans_path, params: { account: {
+        name: "Mortgage", balance: 50_000, currency: "USD", accountable_type: "Loan",
+        accountable_attributes: { financed_account_id: property.id }
+      } }
+    end
+
+    loan = Loan.order(:created_at).last
+    assert_equal property.id, loan.financed_account_id
+    assert_redirected_to loan.account
+  end
+
+  test "cannot create a loan linked to an inaccessible property" do
+    other_family = families(:empty).accounts.create!(name: "Elsewhere", balance: 1, currency: "USD", accountable: Property.new)
+    unshared = @user.family.accounts.create!(name: "Not mine", balance: 1, currency: "USD", accountable: Property.new, owner: users(:family_member))
+
+    [ other_family, unshared ].each do |property|
+      assert_no_difference [ "Account.count", "Loan.count" ] do
+        post loans_path, params: { account: {
+          name: "Mortgage", balance: 50_000, currency: "USD", accountable_type: "Loan",
+          accountable_attributes: { financed_account_id: property.id }
+        } }
+      end
+      assert_response :not_found
+    end
+  end
+
   test "updates the asset a loan finances, and clears it" do
     property = accounts(:property)
 
