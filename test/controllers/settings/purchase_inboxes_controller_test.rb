@@ -98,6 +98,19 @@ class Settings::PurchaseInboxesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "mx.google.com", Setting.purchase_inbox_authserv_id
   end
 
+  test "a port outside 1 to 65535 is refused and nothing is saved" do
+    Setting.purchase_inbox_port = 993
+
+    [ "0", "65536", "99999", "imap" ].each do |port|
+      patch settings_purchase_inbox_url, params: { setting: { host: "imap.changed.example", port: } }
+
+      assert_redirected_to settings_purchase_inbox_url
+      assert_equal I18n.t("settings.purchase_inboxes.update.invalid_port"), flash[:alert]
+    end
+    assert_equal 993, Setting.purchase_inbox_port
+    assert_not_equal "imap.changed.example", Setting.purchase_inbox_host
+  end
+
   test "automatic forwarding needs a login with a domain, since the plus address is built from it" do
     patch settings_purchase_inbox_url, params: { setting: { host: "imap.example.com", username: "orders", shop_domains: "amazon.com" } }
 

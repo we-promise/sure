@@ -20,6 +20,9 @@ class Settings::PurchaseInboxesController < ApplicationController
     if tag_address_missing_domain?
       return redirect_to settings_purchase_inbox_path, alert: t(".username_needs_domain")
     end
+    if setting_params[:port].present? && !Integer(setting_params[:port].to_s.strip, 10, exception: false)&.between?(1, 65_535)
+      return redirect_to settings_purchase_inbox_path, alert: t(".invalid_port")
+    end
 
     save_connection_settings
     enable = setting_params.key?(:enabled) ? setting_params[:enabled] == "1" : Setting.purchase_inbox_enabled
