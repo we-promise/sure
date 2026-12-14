@@ -70,8 +70,11 @@ class RecurringTransaction
       name.to_s.downcase.gsub(/\s+/, " ").strip
     end
 
-    def initialize(family)
+    # allocations: the holds #available_for counts. Every bill's, except on a
+    # matcher that only says reasons to a viewer (see #reason_signals).
+    def initialize(family, allocations: RecurringAllocation.all)
       @family = family
+      @allocations = allocations
     end
 
     # Live mode: exact tier auto-links, high tier lands in the review queue.
@@ -168,6 +171,18 @@ class RecurringTransaction
       return nil unless confidence.positive?
 
       Explanation.new(confidence: [ confidence, 1 ].min, signals: signals)
+    end
+
+    # The signals a match reason is said from. A charge is scored on what every
+    # bill has left of it, hidden bills included, but the amount a reason
+    # measures is what this matcher's allocations leave of it, so a reason
+    # shown to a viewer reveals no hold on a bill they cannot see.
+    def reason_signals(occurrence, entry, signals)
+      signals = signals.to_h.symbolize_keys
+      return signals unless signals.key?(:amount_basis)
+      return signals.except(:amount_basis) if entry.nil?
+
+      signals.merge(amount_basis: available_for(occurrence, entry).to_s("F"))
     end
 
     private
@@ -877,7 +892,7 @@ class RecurringTransaction
         entry_ids = entries.map(&:id)
         occurrence_ids = occurrences.map(&:id)
 
-        remaining_by_entry.merge!(Allocator.remaining_by_entry(entries))
+        remaining_by_entry.merge!(Allocator.remaining_by_entry(entries, allocations: @allocations))
         own_holds.merge!(
           RecurringAllocation.where(entry_id: entry_ids, recurring_occurrence_id: occurrence_ids)
                              .group(:recurring_occurrence_id, :entry_id)

@@ -1695,6 +1695,14 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal 80.0, allocation.allocated_amount.to_f
   end
 
+  test "a reason for a suggestion whose charge is gone measures no amount" do
+    series = create_series(name: "GYM", amount: 40, day_offset: 0)
+
+    signals = Matcher.new(@family).reason_signals(first_occurrence(series), nil, { "amount" => 0.3, "amount_basis" => "40.0" })
+
+    assert_equal({ amount: 0.3 }, signals)
+  end
+
   private
     # Bill A, part-paid by hand, then given a 33.34 charge it can only take
     # part of, because it is capped at what it still owes.

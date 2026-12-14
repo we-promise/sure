@@ -12,7 +12,14 @@ class RecurringOccurrencesController < ApplicationController
   def show
     @candidate_query = params[:q].to_s.strip
     @pending_suggestion = @occurrence.allocations.suggested.includes(:entry).first
-    @ranked_candidates = ranked_candidates
+    # Ranked on every bill's holds; the reasons measure only the ones this
+    # user can see.
+    ranked = ranked_candidates
+    reasons = reasons_matcher((ranked.map(&:first) + [ @pending_suggestion&.entry ]).compact)
+    @ranked_candidates = ranked.map do |entry, explanation|
+      [ entry, explanation.with(signals: reasons.reason_signals(@occurrence, entry, explanation.signals)) ]
+    end
+    @pending_signals = @pending_suggestion && reasons.reason_signals(@occurrence, @pending_suggestion.entry, @pending_suggestion.match_signals)
     ranked_ids = @ranked_candidates.map { |entry, _| entry.id }
     # The amount-nearness list is the fallback, so it must not repeat what the
     # ranked list promoted. The extra fetch keeps it full after subtraction.
@@ -20,8 +27,7 @@ class RecurringOccurrencesController < ApplicationController
     @remaining_by_entry = RecurringTransaction::Allocator.remaining_by_entry(
       @ranked_candidates.map(&:first) + @other_entries,
       # A bill hidden from this user must not show through what it took.
-      allocations: RecurringAllocation.joins(recurring_occurrence: :recurring_transaction)
-                                      .merge(RecurringTransaction.accessible_by(Current.user))
+      allocations: RecurringAllocation.accessible_by(Current.user)
     )
 
     render layout: dialog_layout
@@ -78,6 +84,13 @@ class RecurringOccurrencesController < ApplicationController
 
     def allocator
       RecurringTransaction::Allocator.new(@occurrence)
+    end
+
+    # Says match reasons to this user: counts only the holds they can see.
+    def reasons_matcher(entries)
+      RecurringTransaction::Matcher.new(Current.family, allocations: RecurringAllocation.accessible_by(Current.user)).tap do |matcher|
+        matcher.preload_availability(entries, [ @occurrence ])
+      end
     end
 
     def redirect_after_action(message, alert: false)

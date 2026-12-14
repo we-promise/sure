@@ -2760,6 +2760,31 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden brokerage sub", response.body
   end
 
+  # The queue's amount reason measures what the member can see is left of the
+  # charge: "Exact amount" on a 30 bill would give away a hidden 20 out of 50.
+  test "a queued suggestion's amount reason does not show a hidden bill's hold" do
+    gym_suggestion_part_held(holder_destination: accounts(:investment))
+
+    sign_in_family_member
+    get bills_url
+
+    assert_response :success
+    assert_match I18n.t("bills.index.suggestion_line", entry: "Gym", bill: "Gym"), response.body
+    assert_no_match I18n.t("bills.match.exact_amount"), response.body
+    assert_match I18n.t("bills.match.amount_off", amount: "$20.00"), response.body
+  end
+
+  test "a queued suggestion keeps its exact-amount reason when the member sees every hold" do
+    gym_suggestion_part_held(holder_destination: nil)
+
+    sign_in_family_member
+    get bills_url
+
+    assert_response :success
+    assert_match I18n.t("bills.index.suggestion_line", entry: "Gym", bill: "Gym"), response.body
+    assert_match I18n.t("bills.match.exact_amount"), response.body
+  end
+
   test "income suggestions stay out of the bills review strip" do
     create_suggested(name: "Gym sub", account: accounts(:depository))
     create_suggested(name: "ACME PAYROLL", account: accounts(:depository), amount: -2500, bill_type: "income")
@@ -3064,6 +3089,33 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     # A declared bill anchored to a specific due date. create_bill defaults to
     # today, which is fine for the overview but puts every bill in the leading
     # window here, where the whole point is which period a bill lands in.
+    # A 50 Gym charge on the shared checking account: 20 held by a "Locker"
+    # bill (hidden from the member when it transfers to the unshared investment
+    # account), and the 30 left suggested for a 30 Gym bill, as the matcher
+    # writes it.
+    def gym_suggestion_part_held(holder_destination:)
+      due = Date.current
+      gym = declare_bill(name: "Gym", amount: 30, due: due)
+      locker = @family.recurring_transactions.create!(
+        name: "Locker", account: accounts(:depository), destination_account: holder_destination,
+        amount: 20, currency: "USD", dedup_scope: "locker", bill_type: "bill",
+        expected_day_of_month: due.day, anchor_date: due,
+        last_occurrence_date: due, next_expected_date: due, status: "active", manual: true
+      )
+      charge = create_transaction_entry(name: "Gym", amount: 50, date: due)
+      RecurringTransaction::Allocator.new(locker.recurring_occurrences.order(:due_on).first).allocate!(entry: charge, amount: 20)
+      RecurringTransaction::Allocator.new(gym.recurring_occurrences.order(:due_on).first).allocate_matched!(
+        entry: charge, state: "suggested", confidence: 0.95,
+        signals: { name: 0.35, amount: 0.30, date: 0.2, account: 0.1, amount_basis: "30.0" }
+      )
+    end
+
+    def sign_in_family_member
+      member = users(:family_member)
+      member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+      sign_in member
+    end
+
     def declare_bill(name:, amount:, due:)
       @family.recurring_transactions.create!(
         name: name, account: accounts(:depository), amount: amount, currency: "USD",
