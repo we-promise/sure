@@ -21,9 +21,6 @@
 <% end %>
 
 <% if (summary = card.statement_summary(as_of: today, viewer: Current.user)) %>
-  <%# A date up to the last statement's own is a closed bill's: that one, or
-      an earlier one still unpaid when the due offset is longer than a cycle. %>
-  <% due_for_last_balance = summary.due_date.present? && summary.last_due_date.present? && summary.due_date <= summary.last_due_date %>
   <% show_apr = card.apr.present? %>
   <% summary_grid_class = show_apr ? "grid grid-cols-1 gap-2 sm:grid-cols-2 @3xl:grid-cols-3" : "grid grid-cols-1 gap-2 sm:grid-cols-2" %>
 
@@ -42,7 +39,7 @@
             leaves what is due by then unknown too. %>
         <%= summary.remaining && !summary.earlier_bill_unknown? ? format_money(summary.remaining) : t(".unknown") %>
         <span class="mt-2 block space-y-1 text-sm text-secondary">
-          <% if summary.due_date && due_for_last_balance %>
+          <% if summary.due_date && summary.due_for_closed_bill? %>
             <% days_to_due = (summary.due_date - today).to_i %>
             <span class="block <%= summary.status == :overdue ? "text-destructive" : "" %>">
               <% if days_to_due.negative? %>
@@ -111,7 +108,7 @@
           <% if summary.accrued&.negative? %>
             <span class="block"><%= t(".credit_toward_next") %></span>
           <% else %>
-            <% if summary.due_date && !due_for_last_balance %>
+            <% if summary.due_date && !summary.due_for_closed_bill? %>
               <span class="block">
                 <%= t(".due_on_days", date: l(summary.due_date, format: :long), count: (summary.due_date - today).to_i) %>
               </span>
