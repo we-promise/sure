@@ -323,7 +323,7 @@ void main() {
 
     expect(
         find.textContaining(
-            'Trying again now with the same photos is safe'),
+            'Trying again now with the same photos and account is safe'),
         findsOneWidget);
     expect(find.textContaining('If you leave this screen'), findsOneWidget);
     expect(find.textContaining('TimeoutException'), findsNothing);

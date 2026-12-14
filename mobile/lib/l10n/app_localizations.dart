@@ -2728,10 +2728,10 @@ abstract class AppLocalizations {
   /// **'Couldn\'t upload the receipt: {message}'**
   String receiptUploadFailed(String message);
 
-  /// Shown when a receipt upload gets no answer in time. The server deduplicates retries from the same capture screen only: reopening it starts a new upload.
+  /// Shown when a receipt upload gets no answer in time. The server deduplicates retries from the same capture screen with the same photos and account only: changing either, or reopening the screen, starts a new upload.
   ///
   /// In en, this message translates to:
-  /// **'The upload is taking too long and may still finish. Trying again now with the same photos is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.'**
+  /// **'The upload is taking too long and may still finish. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.'**
   String get receiptUploadTimedOut;
 
   /// Tooltip of the button that removes a selected receipt photo.
@@ -2842,10 +2842,10 @@ abstract class AppLocalizations {
   /// **'The date read from the receipt is more than two years ago.'**
   String get receiptReasonOldDate;
 
-  /// Receipt review reason `possible_duplicates` on the transaction screen.
+  /// Receipt review reason `possible_duplicates` on the transaction screen: the receipt kept its own transaction because several bank transactions could be the payment, or merging would have dropped what the user changed.
   ///
   /// In en, this message translates to:
-  /// **'Several bank transactions could be this payment. Delete the one you don\'t need.'**
+  /// **'This receipt couldn\'t be matched to a bank transaction automatically, so it was added as a transaction of its own. If the bank already has this payment, check which transaction is the extra one before deleting it.'**
   String get receiptReasonPossibleDuplicates;
 
   /// Receipt review reason `read_failed` on the transaction screen.

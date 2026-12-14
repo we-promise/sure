@@ -1432,8 +1432,8 @@
     "placeholders": { "message": { "type": "String" } }
   },
 
-  "receiptUploadTimedOut": "The upload is taking too long and may still finish. Trying again now with the same photos is safe: the receipt won't be added twice. If you leave this screen, check the account before uploading the receipt again.",
-  "@receiptUploadTimedOut": { "description": "Shown when a receipt upload gets no answer in time. The server deduplicates retries from the same capture screen only: reopening it starts a new upload." },
+  "receiptUploadTimedOut": "The upload is taking too long and may still finish. Trying again now with the same photos and account is safe: the receipt won't be added twice. If you leave this screen, check the account before uploading the receipt again.",
+  "@receiptUploadTimedOut": { "description": "Shown when a receipt upload gets no answer in time. The server deduplicates retries from the same capture screen with the same photos and account only: changing either, or reopening the screen, starts a new upload." },
 
   "receiptRemovePhoto": "Remove photo",
   "@receiptRemovePhoto": { "description": "Tooltip of the button that removes a selected receipt photo." },
@@ -1489,8 +1489,8 @@
   "receiptReasonOldDate": "The date read from the receipt is more than two years ago.",
   "@receiptReasonOldDate": { "description": "Receipt review reason `old_date` on the transaction screen." },
 
-  "receiptReasonPossibleDuplicates": "Several bank transactions could be this payment. Delete the one you don't need.",
-  "@receiptReasonPossibleDuplicates": { "description": "Receipt review reason `possible_duplicates` on the transaction screen." },
+  "receiptReasonPossibleDuplicates": "This receipt couldn't be matched to a bank transaction automatically, so it was added as a transaction of its own. If the bank already has this payment, check which transaction is the extra one before deleting it.",
+  "@receiptReasonPossibleDuplicates": { "description": "Receipt review reason `possible_duplicates` on the transaction screen: the receipt kept its own transaction because several bank transactions could be the payment, or merging would have dropped what the user changed." },
 
   "receiptReasonReadFailed": "Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.",
   "@receiptReasonReadFailed": { "description": "Receipt review reason `read_failed` on the transaction screen." },

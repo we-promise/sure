@@ -1498,7 +1498,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiptUploadTimedOut =>
-      'The upload is taking too long and may still finish. Trying again now with the same photos is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.';
+      'The upload is taking too long and may still finish. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.';
 
   @override
   String get receiptRemovePhoto => 'Remove photo';
@@ -1566,7 +1566,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiptReasonPossibleDuplicates =>
-      'Several bank transactions could be this payment. Delete the one you don\'t need.';
+      'This receipt couldn\'t be matched to a bank transaction automatically, so it was added as a transaction of its own. If the bank already has this payment, check which transaction is the extra one before deleting it.';
 
   @override
   String get receiptReasonReadFailed =>

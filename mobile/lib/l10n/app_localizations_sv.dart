@@ -1514,7 +1514,7 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get receiptUploadTimedOut =>
-      'Uppladdningen tar för lång tid och kan fortfarande bli klar. Det är säkert att försöka igen nu med samma foton: kvittot läggs inte till två gånger. Om du lämnar den här skärmen, titta på kontot innan du laddar upp kvittot igen.';
+      'Uppladdningen tar för lång tid och kan fortfarande bli klar. Det är säkert att försöka igen nu med samma foton och konto: kvittot läggs inte till två gånger. Om du lämnar den här skärmen, titta på kontot innan du laddar upp kvittot igen.';
 
   @override
   String get receiptRemovePhoto => 'Ta bort foto';
@@ -1582,7 +1582,7 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get receiptReasonPossibleDuplicates =>
-      'Flera banktransaktioner kan vara den här betalningen. Radera den du inte behöver.';
+      'Kvittot kunde inte matchas automatiskt mot en banktransaktion, så det lades till som en egen transaktion. Om banken redan har den här betalningen, kontrollera vilken transaktion som är överflödig innan du raderar den.';
 
   @override
   String get receiptReasonReadFailed =>
