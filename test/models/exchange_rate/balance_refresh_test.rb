@@ -233,6 +233,32 @@ class ExchangeRate::BalanceRefreshTest < ActiveSupport::TestCase
     end
   end
 
+  # A read stored the rate and queued no refresh, and the family sync did not
+  # reach the account (a provider connection that needs reconnecting).
+  test "an account whose last sync completed before a rate it lacked was stored is refreshed with it" do
+    eur_deposit(account: @account, date: @date, amount: 100)
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    @account.syncs.create!(status: "completed", syncing_at: 1.hour.ago, completed_at: 1.hour.ago)
+    before = closing_balance(@account)
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @date, rate: 1.1)
+    perform_enqueued_jobs do
+      ExchangeRate::BalanceRefresh.schedule_since_last_sync(@family.accounts)
+    end
+
+    assert_equal before + 110, closing_balance(@account), "the 100 EUR deposit is now in the balance at 1.1"
+  end
+
+  test "an account synced since the rate was stored is left alone" do
+    eur_deposit(account: @account, date: @date, amount: 100)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @date, rate: 1.1, created_at: 2.hours.ago, updated_at: 2.hours.ago)
+    @account.syncs.create!(status: "completed", syncing_at: 1.hour.ago, completed_at: 1.hour.ago)
+
+    assert_no_difference "Sync.count" do
+      ExchangeRate::BalanceRefresh.schedule_since_last_sync(@family.accounts)
+    end
+  end
+
   private
     def usd_account
       @family.accounts.create!(name: "USD #{SecureRandom.hex(3)}", balance: 0, currency: "USD", accountable: Depository.new)
