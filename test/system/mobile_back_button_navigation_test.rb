@@ -50,6 +50,43 @@ class MobileBackButtonNavigationTest < ApplicationSystemTestCase
     assert_current_path plan_path
   end
 
+  # Back, accounts and Insights are 44px each on a touch screen and end at
+  # x=152, so below 340px they reach the centred 36px logo, which gives way.
+  test "the logo clears the Back arrow's row on a narrow touch screen" do
+    user = users(:family_admin)
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
+
+    { 320 => false, 339 => false, 340 => true, 390 => true }.each do |width, logo_shown|
+      touch_phone(width)
+      visit account_path(@account)
+      assert_selector BACK
+
+      row = page.evaluate_script(<<~JS)
+        (() => {
+          const nav = document.querySelector("a[data-controller='history-back']").closest("nav");
+          const logo = nav.querySelector("img[src*='logomark']").getBoundingClientRect();
+          return {
+            coarse: matchMedia("(pointer: coarse)").matches,
+            rowRight: nav.querySelector(":scope > div").getBoundingClientRect().right,
+            logoLeft: logo.width > 0 ? logo.left : null
+          };
+        })()
+      JS
+      assert row["coarse"], "touch emulation did not give a coarse pointer"
+      assert row["logoLeft"].nil? || row["rowRight"] <= row["logoLeft"], "the row overlaps the logo at #{width}px: #{row.inspect}"
+      assert row["logoLeft"], "the logo is hidden at #{width}px" if logo_shown
+    end
+
+    # A bottom-bar destination has no Back arrow, so its logo stays.
+    touch_phone(320)
+    visit transactions_path
+    assert_no_selector BACK
+    assert_selector "nav img[src*='logomark']", visible: true
+  ensure
+    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+  end
+
   test "desktop shows no Back arrow" do
     visit account_path(@account)
     assert_selector "main h2", text: @account.name
@@ -60,5 +97,12 @@ class MobileBackButtonNavigationTest < ApplicationSystemTestCase
   private
     def phone_size
       page.driver.browser.manage.window.resize_to(390, 844)
+    end
+
+    # Chrome won't shrink a window to a small phone's width, and the 44px
+    # targets only apply to a coarse pointer, so emulate both.
+    def touch_phone(width)
+      page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: width, height: 700, deviceScaleFactor: 1, mobile: true)
+      page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
     end
 end

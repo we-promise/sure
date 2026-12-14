@@ -69,7 +69,9 @@ end %>
         </div>
       <% end %>
 
-      <%= link_to home_path, class: "absolute left-1/2 -translate-x-1/2" do %>
+      <%# Below 340px the Back row's touch targets reach the centred logo; the
+          bottom bar's Home entry stands in for it there. %>
+      <%= link_to home_path, class: class_names("absolute left-1/2 -translate-x-1/2", "max-[340px]:hidden" => back_path) do %>
         <%= image_tag "logomark-color.svg", class: "w-9 h-9 mx-auto" %>
       <% end %>
 
