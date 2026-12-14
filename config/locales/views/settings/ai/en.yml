@@ -205,7 +205,7 @@ en:
           response_timeout: Chat turn timeout (seconds)
           response_timeout_help: The longest one reply may take.
           local_chat_first: Local chat first
-          local_chat_first_help: On a local model server, chat goes ahead of background work.
+          local_chat_first_help: On a local model server, chat goes ahead of background work, and a Stop ends the request to the model at once.
           save_options: Save options
         feature:
           status:

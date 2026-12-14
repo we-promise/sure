@@ -98,6 +98,21 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert_equal %w[gpt-4.1-mini], AiRoute.where(feature: "chat", position: 0).map { _1.ai_model.name }
   end
 
+  test "an endpoint's URL host is nil when it uses its provider's own URL or the URL doesn't parse" do
+    assert_equal "gpu.local", ai_endpoints(:gpu).url_host
+    assert_nil ai_endpoints(:openai).url_host
+    assert_nil AiEndpoint.new(base_url: "http://bad host").url_host
+  end
+
+  test "a model serves a feature it has what it needs for, either part of one with parts, and an agent only chat" do
+    assert ai_models(:qwen).serves?(:chat)
+    assert_not ai_models(:nomic).serves?(:chat)
+    assert ai_models(:nomic).serves?(:embed)
+    assert AiModel.new(ai_endpoint: ai_endpoints(:gpu), capabilities: %w[ocr]).serves?(:extract_pdf)
+    assert ai_models(:openclaw).serves?(:chat)
+    assert_not ai_models(:openclaw).serves?(:categorize)
+  end
+
   test "a saved change tells every process its snapshot is out of date" do
     Ai::Config.expects(:expire).at_least_once
 
