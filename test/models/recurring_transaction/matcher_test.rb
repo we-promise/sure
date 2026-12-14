@@ -1755,7 +1755,7 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal counts.first, counts.last, "queries for 1 holding occurrence vs 5"
   end
 
-  test "a reason on a charge another bill holds unmeasured says the amount without raising" do
+  test "a reason on a charge another bill holds unmeasured drops the amount reason" do
     other = create_series(name: "OTHER", amount: 20, day_offset: 0, dedup_scope: "other")
     series = create_series(name: "GYM", amount: 30, day_offset: 0)
     entry = create_entry(amount: 50, date: Date.current, name: "GYM")
