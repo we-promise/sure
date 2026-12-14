@@ -2037,6 +2037,43 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview says interest is unknown while balances are updating" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 18)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      # The records run to 15 Oct, so the backdated entry below is inside them.
+      account.entries.create!(
+        name: "Recent charge", date: Date.new(2026, 10, 15), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+      assert_response :success
+      assert_select "[data-testid=interest-awaiting-sync]", count: 0
+
+      entry = account.entries.create!(
+        name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD",
+        entryable: Transaction.new
+      )
+      entry.sync_account_later
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid=interest-awaiting-sync]", text: I18n.t("credit_cards.tabs.overview.interest_awaiting_sync")
+
+      account.syncs.incomplete.sole.perform
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid=interest-awaiting-sync]", count: 0
+    end
+  end
+
   test "credit card overview labels interest left by an earlier carried statement" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
