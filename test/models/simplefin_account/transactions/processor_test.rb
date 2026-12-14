@@ -81,19 +81,108 @@ class SimplefinAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, @account.entries.count
   end
 
-  test "sync_start_date filter ignores transactions with missing or zero posted timestamp" do
+  test "pending transaction with posted 0 and recent transacted_at is included" do
     @simplefin_account.update!(raw_transactions_payload: [
-      { "id" => "TRN-no-posted",   "posted" => 0,   "amount" => "-5.00", "description" => "No posted",   "payee" => "X" },
-      { "id" => "TRN-nil-posted",  "posted" => nil, "amount" => "-6.00", "description" => "Nil posted",  "payee" => "Y" },
-      { "id" => "TRN-good",        "posted" => @recent_posted, "amount" => "-7.00", "description" => "Good", "payee" => "Z" }
+      { "id" => "TRN-pending", "posted" => 0, "transacted_at" => @recent_posted,
+        "amount" => "-5.00", "description" => "Pending charge", "payee" => "Shop" }
     ])
     @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
 
     SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
 
-    # zero/nil posted fail the `posted > 0` guard and are excluded; the good one passes
-    assert_equal 1, @account.entries.count
-    assert_equal "simplefin_TRN-good", @account.entries.first.external_id
+    assert_equal 1, @account.entries.count,
+      "pending row with posted:0 and recent transacted_at must not be filtered out"
+  end
+
+  test "pending transaction with posted 0 and old transacted_at is excluded" do
+    @simplefin_account.update!(raw_transactions_payload: [
+      { "id" => "TRN-pending-old", "posted" => 0, "transacted_at" => @old_posted,
+        "amount" => "-5.00", "description" => "Old pending", "payee" => "Shop" }
+    ])
+    @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
+
+    SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
+
+    assert_equal 0, @account.entries.count,
+      "pending row with old transacted_at must be filtered out"
+  end
+
+  test "ISO date string for posted is parsed correctly" do
+    iso_date = 10.days.ago.to_date.iso8601   # e.g. "2026-12-03"
+    @simplefin_account.update!(raw_transactions_payload: [
+      { "id" => "TRN-iso", "posted" => iso_date,
+        "amount" => "-8.00", "description" => "ISO date charge", "payee" => "Store" }
+    ])
+    @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
+
+    SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
+
+    assert_equal 1, @account.entries.count,
+      "ISO date string for posted must be parsed correctly, not truncated to epoch 2026"
+  end
+
+  test "boolean posted value does not raise and valid transactions in the same payload are processed" do
+    # Providers can store posted: true (a JSON boolean) which cannot be parsed as a
+    # timestamp. The filter must not raise — it should pass the malformed row through
+    # and still process every other row in the payload.
+    @simplefin_account.update!(raw_transactions_payload: [
+      { "id" => "TRN-bool",   "posted" => true,          "amount" => "-1.00", "description" => "Bool posted",   "payee" => "X" },
+      { "id" => "TRN-recent", "posted" => @recent_posted, "amount" => "-40.00", "description" => "Recent charge", "payee" => "Shop" }
+    ])
+    @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
+
+    assert_nothing_raised do
+      SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
+    end
+
+    # TRN-recent must be created; TRN-bool passes through (no parseable date)
+    external_ids = @account.entries.pluck(:external_id)
+    assert_includes external_ids, "simplefin_TRN-recent",
+      "valid transaction alongside a boolean-posted row must still be processed"
+  end
+
+  test "transaction with no parseable date is rejected when sync_start_date is set" do
+    @simplefin_account.update!(raw_transactions_payload: [
+      { "id" => "TRN-no-date", "posted" => 0, "transacted_at" => nil,
+        "amount" => "-9.00", "description" => "No date", "payee" => "Unknown" }
+    ])
+    @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
+
+    SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
+
+    assert_equal 0, @account.entries.count,
+      "row with no parseable date must be rejected when sync_start_date is set"
+  end
+
+  test "credit card account uses transacted_at over posted for the cutoff" do
+    # For credit/loan accounts the entry processor date = transacted_at || posted.
+    # A row whose posted is old but transacted_at is recent should be INCLUDED.
+    credit_account = Account.create!(
+      family: @family,
+      name: "Visa",
+      currency: "USD",
+      balance: 500,
+      accountable: CreditCard.new
+    )
+    credit_sfa = SimplefinAccount.create!(
+      simplefin_item: @simplefin_item,
+      name: "Visa",
+      account_id: "ACT-visa-001",
+      currency: "USD",
+      account_type: "credit_card",
+      current_balance: 500,
+      raw_transactions_payload: [
+        { "id" => "TRN-cc-recent", "posted" => @old_posted, "transacted_at" => @recent_posted,
+          "amount" => "-15.00", "description" => "Credit charge", "payee" => "Shop" }
+      ]
+    )
+    credit_account.update!(simplefin_account_id: credit_sfa.id)
+    @simplefin_item.update!(sync_start_date: 31.days.ago.to_date)
+
+    SimplefinAccount::Transactions::Processor.new(credit_sfa).process
+
+    assert_equal 1, credit_account.entries.count,
+      "credit card row with old posted but recent transacted_at must be included"
   end
 
   # --- idempotency ---

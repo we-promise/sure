@@ -234,9 +234,9 @@ class SimplefinItemsController < ApplicationController
     account_subtypes = params[:account_subtypes] || {}
     stale_account_actions = permitted_stale_account_actions
 
-    # Update sync start date from form
-    if params[:sync_start_date].present?
-      @simplefin_item.update!(sync_start_date: params[:sync_start_date])
+    # Update sync start date from form; persist nil when the user clears the field
+    if params.key?(:sync_start_date)
+      @simplefin_item.update!(sync_start_date: params[:sync_start_date].presence)
     end
 
     # Process stale account actions first

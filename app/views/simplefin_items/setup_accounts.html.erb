@@ -59,13 +59,15 @@
           <div class="flex items-start gap-3">
             <%= icon "calendar", size: "sm", class: "text-primary mt-0.5 flex-shrink-0" %>
             <div class="flex-1">
-              <p class="text-sm text-primary mb-2">
-                <strong>Sync Start Date (optional)</strong>
-              </p>
-              <p class="text-xs text-secondary mb-3">
-                Only import transactions on or after this date. Use this when switching from another provider to avoid duplicating existing history.
+              <label for="sync_start_date" class="block text-sm font-medium text-primary mb-2">
+                <%= t(".sync_start_date_label") %>
+              </label>
+              <p id="sync_start_date_description" class="text-xs text-secondary mb-3">
+                <%= t(".sync_start_date_description") %>
               </p>
               <%= date_field_tag :sync_start_date, @simplefin_item.sync_start_date,
+                  id: :sync_start_date,
+                  aria: { describedby: "sync_start_date_description" },
                   class: "appearance-none bg-container border border-primary rounded-md px-3 py-2 text-sm text-primary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" %>
             </div>
           </div>

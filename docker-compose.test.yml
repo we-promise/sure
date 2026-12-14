@@ -24,6 +24,13 @@ services:
       POSTGRES_PASSWORD: sure_password
       POSTGRES_DB: sure_test
       SECRET_KEY_BASE: testonly_not_a_real_secret_key_base_value_for_ci_use_only
+    volumes:
+      - ./app:/rails/app
+      - ./test:/rails/test
+      - ./config:/rails/config
+      - ./db:/rails/db
+      - ./lib:/rails/lib
+    command: ["sh", "-c", "bundle exec rails db:test:prepare && bundle exec rails test"]
     depends_on:
       test_db:
         condition: service_healthy

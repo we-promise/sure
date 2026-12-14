@@ -431,9 +431,7 @@ class SimplefinItem::Importer
 
       total_accounts_imported = 0
       chunk_count = 0
-      consecutive_empty_chunks = 0
       total_new_transactions = 0
-      stopped_early = false
 
       Rails.logger.info "SimpleFin chunked sync: syncing from #{target_start_date.strftime('%Y-%m-%d')} to #{current_end_date.strftime('%Y-%m-%d')} (max #{max_requests} chunks)"
 
@@ -496,26 +494,12 @@ class SimplefinItem::Importer
           end
         end
 
-        # Count new transactions in this chunk (adaptive stopping)
+        # Count new transactions in this chunk
         post_chunk_tx_count = count_linked_transactions
         new_txns_in_chunk = [ post_chunk_tx_count - pre_chunk_tx_count, 0 ].max
         total_new_transactions += new_txns_in_chunk
 
         Rails.logger.info "SimpleFin chunked sync: chunk #{chunk_count} added #{new_txns_in_chunk} new transactions"
-
-        # Adaptive stopping: if chunk returned no new transactions, increment counter
-        if new_txns_in_chunk.zero?
-          consecutive_empty_chunks += 1
-          # Stop after 3 consecutive empty chunks (allow for gaps in bank data)
-          if consecutive_empty_chunks >= 3
-            log_sync_event("info", "SimpleFIN chunked sync stopped early: #{consecutive_empty_chunks} consecutive empty chunks",
-              chunks_processed: chunk_count, oldest_requested: chunk_start_date.to_date)
-            stopped_early = true
-            break
-          end
-        else
-          consecutive_empty_chunks = 0
-        end
 
         # Stop if we've reached our target start date
         if chunk_start_date <= target_start_date
@@ -531,12 +515,11 @@ class SimplefinItem::Importer
       stats["chunked_history"] = {
         "chunks_processed" => chunk_count,
         "total_new_transactions" => total_new_transactions,
-        "stopped_early" => stopped_early,
-        "reason" => stopped_early ? "no_new_data" : (chunk_count >= max_requests ? "max_chunks" : "reached_target")
+        "reason" => chunk_count >= max_requests ? "max_chunks" : "reached_target"
       }
       persist_stats!
 
-      Rails.logger.info "SimpleFin chunked sync completed: #{chunk_count} chunks processed, #{total_accounts_imported} account records, #{total_new_transactions} new transactions#{stopped_early ? " (stopped early)" : ""}"
+      Rails.logger.info "SimpleFin chunked sync completed: #{chunk_count} chunks processed, #{total_accounts_imported} account records, #{total_new_transactions} new transactions"
     end
 
     # Count total transactions in linked SimpleFIN accounts (for adaptive chunking)
@@ -548,6 +531,13 @@ class SimplefinItem::Importer
 
     def import_regular_sync
       perform_account_discovery
+
+      # After discovery, any linked account that still has no transaction history needs
+      # a date-bounded initial backfill.  Regular sync only covers last_synced_at − 30 days,
+      # so a 60-day-old transaction on a newly added account would be lost permanently if we
+      # skipped this step.  Accounts that discovery already populated are excluded (their
+      # raw_transactions_payload is non-blank), so this is a one-time cost per new account.
+      backfill_uninitialized_linked_accounts
 
       # Step 2: Fetch transactions/holdings using the regular window.
       # Note: Don't pass explicit `pending:` here - let fetch_accounts_data use the
@@ -608,6 +598,65 @@ class SimplefinItem::Importer
       windows
     end
 
+    # Performs a date-bounded initial sync for linked accounts that have no transaction
+    # history after the discovery pass.  Called from import_regular_sync so that an
+    # account added to an existing SimpleFIN connection gets the same depth of history
+    # as an account present at first setup, independently of item freshness
+    # (last_synced_at / no_txns_yet).
+    #
+    # Uses the same target window as import_with_chunked_history (up to 8 × 45-day
+    # chunks = 360 days, capped at 1 year and sync_start_date).  Only transactions
+    # belonging to the uninitialized accounts are imported; already-active accounts
+    # keep their normal regular-sync window.
+    def backfill_uninitialized_linked_accounts
+      uninitialized_ids = simplefin_item.simplefin_accounts
+        .reload
+        .select { |sfa| sfa.current_account.present? && sfa.raw_transactions_payload.blank? }
+        .map(&:account_id)
+        .to_set
+
+      return if uninitialized_ids.empty?
+
+      user_start   = simplefin_item.sync_start_date
+      default_start = Time.current - (MAX_REQUEST_SECONDS * 8)
+      target_start  = user_start ? user_start.beginning_of_day : default_start
+      target_start  = [ target_start, 1.year.ago.beginning_of_day ].max
+
+      windows = request_windows(target_start, Time.current)
+
+      log_sync_event(
+        "info",
+        "SimpleFIN initial backfill for #{uninitialized_ids.size} uninitialized account(s), #{windows.size} request(s)",
+        account_ids: uninitialized_ids.to_a, backfill_start: target_start.to_date
+      )
+
+      windows.each do |window_start, window_end|
+        accounts_data = fetch_accounts_data(start_date: window_start, end_date: window_end)
+        next if accounts_data.nil?
+
+        accounts_data[:accounts]&.each do |account_data|
+          next unless uninitialized_ids.include?(account_data[:id].to_s)
+
+          begin
+            import_account(account_data)
+          rescue => e
+            stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
+            cat = classify_error(e)
+            begin
+              register_error(message: e.message.to_s, category: cat,
+                             account_id: account_data[:id], name: account_data[:name])
+            rescue
+              # no-op if account_data is missing keys
+            end
+            log_sync_event("warn", "SimpleFIN backfill skipped account: #{e.class} - #{e.message}",
+              account_id: account_data[:id], window_start: window_start.to_date, window_end: window_end.to_date)
+          ensure
+            persist_stats!
+          end
+        end
+      end
+    end
+
     # Records a sync event in the debug log, where self-hosters can see it.
     def log_sync_event(level, message, **metadata)
       DebugLogEntry.capture(
@@ -652,13 +701,14 @@ class SimplefinItem::Importer
         simplefin_item.upsert_simplefin_snapshot!(discovery_data)
         # Treat total as max unique accounts seen this run, not accumulation
         stats["total_accounts"] = [ stats["total_accounts"].to_i, discovered_count ].max
+
         discovery_data[:accounts]&.each do |account_data|
           begin
-            # Strip transactions: discovery is account-metadata/balance only.
-            # Fetching with start_date: nil returns unbounded history which, when
-            # merged into raw_transactions_payload, re-creates any entry the user
-            # has deleted or excluded. Transactions are populated by the
-            # date-windowed fetch that immediately follows this discovery pass.
+            # Strip transactions from the discovery pass. The unbounded fetch (start_date: nil)
+            # returns all-time history; merging it back would re-create entries the user has
+            # deleted or excluded, and would corrupt the consecutive-chunk counter used to
+            # decide how far back import_with_chunked_history walks. Transactions are
+            # populated by the date-bounded fetch that immediately follows this pass.
             import_account(account_data.merge(transactions: nil))
           rescue => e
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1

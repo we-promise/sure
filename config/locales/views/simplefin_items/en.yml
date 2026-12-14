@@ -55,6 +55,8 @@ en:
       transaction_history_title: "Transaction History:"
       transaction_history_description_html: "SimpleFIN typically provides <strong>60-90 days</strong> of transaction history, depending on your bank. After initial setup, new transactions will sync automatically going forward. Historical data availability varies by institution and account type."
       account_type_label: "Account Type:"
+      sync_start_date_label: Sync Start Date (optional)
+      sync_start_date_description: Only import transactions on or after this date. Use this when switching from another provider to avoid duplicating existing history.
       create_accounts: Create Accounts
       creating_accounts: Creating Accounts...
       cancel: Cancel
@@ -152,6 +154,8 @@ en:
       unlink_to_move: To move a link, first unlink it from the account’s actions menu.
       all_accounts_already_linked: All SimpleFIN accounts appear to be linked already.
       currently_linked_to: "Currently linked to: %{account_name}"
+      sync_from_date: "Syncs from: %{date}"
+      sync_all_history: Syncs all history
 
     link_existing_account:
       success: Account successfully linked to SimpleFIN

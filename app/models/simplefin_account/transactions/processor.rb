@@ -12,11 +12,39 @@ class SimplefinAccount::Transactions::Processor
     # Honor sync_start_date: the discovery pass fetches unbounded history, so
     # filter here before creating entries rather than relying on the caller to
     # pass a date-restricted payload.
+    #
+    # Mirror SimplefinEntry::Processor#date exactly:
+    #   - Credit/loan accounts prefer transacted_at, then posted (matches statements).
+    #   - All other accounts prefer posted, then transacted_at.
+    #   - Treat posted 0/"0" as missing (pending rows) so transacted_at is used.
+    #   - Reject rows where neither field yields a parseable date (no window to check).
+    #   - On unexpected parse errors pass the row through so the per-entry rescue
+    #     surfaces the error rather than silently dropping it.
     if (sync_start = simplefin_account.simplefin_item&.sync_start_date)
+      credit_or_loan = %w[credit_card credit loan mortgage].include?(
+        simplefin_account.account_type.to_s.strip.downcase.tr(" ", "_")
+      )
+
       transactions = transactions.select do |tx|
-        t = tx.with_indifferent_access
-        posted = t[:posted].to_i
-        posted > 0 && Time.at(posted).to_date >= sync_start
+        begin
+          t = tx.with_indifferent_access
+          posted_val = t[:posted]
+          posted_val = nil if posted_val == 0 || posted_val == "0"
+          parsed_posted     = Simplefin::DateUtils.parse_provider_date(posted_val)
+          parsed_transacted = Simplefin::DateUtils.parse_provider_date(t[:transacted_at])
+
+          date = if credit_or_loan
+            parsed_transacted || parsed_posted
+          else
+            parsed_posted || parsed_transacted
+          end
+
+          date && date >= sync_start
+        rescue => e
+          tx_id = tx.is_a?(Hash) ? (tx[:id] || tx["id"]) : nil
+          Rails.logger.warn "SimplefinAccount::Transactions::Processor - Malformed timestamp in transaction #{tx_id}: #{e.class} - #{e.message}; passing through"
+          true
+        end
       end
     end
 
