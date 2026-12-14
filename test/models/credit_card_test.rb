@@ -963,6 +963,48 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil summary.estimated_interest
   end
 
+  # With the bill unknown, a passed due date is not shown as overdue: nothing
+  # says a bill was owed or that it went unpaid.
+  test "an unknown closed bill does not keep its passed due date" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    charge(card.account, Date.new(2026, 10, 14), 100)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 27), viewer: users(:family_admin))
+
+    assert_nil summary.remaining
+    assert_nil summary.status
+    assert_nil summary.due_date
+    assert_equal Date.new(2026, 10, 26), summary.last_due_date
+  end
+
+  # The other side: before it passes, the due date is the cycle's own and
+  # stays, whatever is known about the bill.
+  test "an unknown closed bill keeps its due date until it passes" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    charge(card.account, Date.new(2026, 10, 14), 100)
+
+    assert_equal Date.new(2026, 10, 26), card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin)).due_date
+    assert_equal Date.new(2026, 10, 26), card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin)).due_date
+  end
+
+  # A bill read from the records whose payments cannot be added up is still a
+  # bill, so its passed due date stays.
+  test "a known closed bill with payments that cannot be read keeps its passed due date" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 10, 1), 100)
+    card.account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 10, 15), amount: -1, currency: "EUR", entryable: Transaction.new
+    )
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 27), viewer: users(:family_admin))
+
+    assert_equal Money.new(100, "USD"), summary.balance
+    assert_nil summary.remaining
+    assert_equal Date.new(2026, 10, 26), summary.due_date
+  end
+
   # The other side: a manual card's balances start from zero, so no entry by
   # the close means nothing was owed.
   test "a manual card with no entry by the close owed nothing at it" do
