@@ -196,7 +196,7 @@ class CreditCard < ApplicationRecord
       payments_applied: payments_applied_to_open_cycle(ledger),
       accrued: accrued_after_bill_settlement(ledger),
       adjustments: ledger[:adjustments],
-      due_date: statement_due_date(last_due_date, remaining, as_of),
+      due_date: statement_due_date(last_due_date, balance, remaining, as_of),
       last_due_date: last_due_date,
       next_close: next_statement_close_date(as_of: as_of),
       status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of),
@@ -322,10 +322,13 @@ class CreditCard < ApplicationRecord
 
     # Once the closed bill is settled, its due date is no longer the next one
     # the cardholder has to meet. Keep an unpaid bill's date in place even when
-    # it has passed, so the Overview still says it is overdue.
-    def statement_due_date(last_due_date, remaining, as_of)
-      return last_due_date if last_due_date.nil? || remaining.nil?
-      return last_due_date if remaining.positive? || last_due_date >= as_of
+    # it has passed, so the Overview still says it is overdue. When what was
+    # owed at the close is unknown, the date stays only until it passes:
+    # nothing says there was a bill to leave unpaid.
+    def statement_due_date(last_due_date, balance, remaining, as_of)
+      return last_due_date if last_due_date.nil? || last_due_date >= as_of
+      return nil if balance.nil?
+      return last_due_date if remaining.nil? || remaining.positive?
 
       payment_due_date_for(next_statement_close_date(as_of: as_of))
     end
