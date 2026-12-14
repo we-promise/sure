@@ -32,6 +32,7 @@ class Ai::Router
     spend = Ai::Spend.new(endpoints: capable.map(&:endpoint), family: @family, config: @config)
     limits = capable.index_with { spend.stopping(_1) }.compact
     running = capable - limits.keys
+    # The message names one limit reached; the endpoints page shows each endpoint's spend.
     if limits.any? && !runnable?(running, feature, part)
       return Ai::Availability.unavailable(feature, :cost_cap_reached, detail: limits.values.first)
     end

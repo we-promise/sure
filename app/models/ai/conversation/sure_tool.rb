@@ -26,7 +26,9 @@ class Ai::Conversation::SureTool < RubyLLM::Tool
     self.class.new(function, caller: @caller, provider_options: function.strict_mode? ? strict_options.to_h : {})
   end
 
+  # A running tool finishes after a Stop, so its own AI requests (a PDF it reads) are out of the
+  # turn's cutoff, which its thread would otherwise inherit.
   def execute(**arguments)
-    JSON.generate(@caller.call(name, arguments.deep_stringify_keys))
+    Ai::Transport::Cutoff.during(nil) { JSON.generate(@caller.call(name, arguments.deep_stringify_keys)) }
   end
 end
