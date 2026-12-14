@@ -18,7 +18,8 @@ class Family::MerchantCategoryFiller
 
   # Returns how many of transaction_ids got a category.
   def fill(transaction_ids)
-    targets = family.transactions.where(id: transaction_ids, category_id: nil)
+    targets = family.transactions.joins(:entry)
+                    .where(id: transaction_ids, category_id: nil, entries: { excluded: false })
                     .where.not(merchant_id: nil)
                     .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
                     .enrichable(:category_id)
@@ -26,7 +27,16 @@ class Family::MerchantCategoryFiller
     return 0 if categories.empty?
 
     targets.where(merchant_id: categories.keys).find_each.count do |transaction|
-      transaction.enrich_attribute(:category_id, categories.fetch(transaction.merchant_id), source: SOURCE)
+      # Rechecked under the row's lock (which reloads it), as Bayes does:
+      # someone may have categorized or locked it since it was selected.
+      transaction.with_lock do
+        next false unless transaction.category_id.nil? && transaction.merchant_id && categories.key?(transaction.merchant_id)
+        next false if Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(transaction.kind)
+
+        filled = transaction.enrich_attribute(:category_id, categories.fetch(transaction.merchant_id), source: SOURCE)
+        refresh_label_time(transaction) if filled
+        filled
+      end
     end
   end
 
@@ -51,6 +61,13 @@ class Family::MerchantCategoryFiller
             .where.not(category_id: nil)
             .where.not(kind: Transaction::TRANSFER_KINDS)
             .where.not(own_label_sql)
+    end
+
+    # Enrichable reuses the enrichment row and doesn't save it when a refill
+    # writes the same value, so its time is renewed here: the grace period in
+    # own_label_sql counts from the latest fill.
+    def refresh_label_time(transaction)
+      DataEnrichment.where(enrichable: transaction, attribute_name: "category_id", source: SOURCE).touch_all
     end
 
     # The category is still this filler's recent, unlocked label.

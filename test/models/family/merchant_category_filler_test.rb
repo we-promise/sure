@@ -48,14 +48,34 @@ class Family::MerchantCategoryFillerTest < ActiveSupport::TestCase
     2.times { transaction(merchant: @shop, category: @clothing) }
 
     locked = transaction(merchant: @shop).tap { |t| t.lock_attr!(:category_id) }
-    categorized = transaction(merchant: @shop, category: @gifts)
+    categorized = transaction(merchant: @shop, category: @clothing)
     excluded = transaction(merchant: @shop, excluded: true)
     transfer = transaction(merchant: @shop, kind: "funds_movement")
     merchantless = transaction
 
     assert_equal 0, fill(locked, categorized, excluded, transfer, merchantless)
     assert_nil locked.reload.category_id
-    assert_equal @gifts, categorized.reload.category
+    assert_equal @clothing, categorized.reload.category
+  end
+
+  test "a direct call skips excluded transactions too" do
+    2.times { transaction(merchant: @shop, category: @clothing) }
+    excluded = transaction(merchant: @shop, excluded: true)
+
+    assert_equal 0, fill(excluded)
+    assert_nil excluded.reload.category_id
+  end
+
+  test "a refill restarts the grace period of its own label" do
+    2.times { transaction(merchant: @shop, category: @clothing, date: 1.year.ago.to_date) }
+    refilled = transaction(merchant: @shop)
+    assert_equal 1, fill(refilled)
+
+    travel 100.days do
+      refilled.reload.update!(category: nil)
+      assert_equal 1, fill(refilled)
+      assert_includes @family.transactions.where(Transaction.category_from_sql("merchant_category", since: 1.day.ago)), refilled
+    end
   end
 
   test "excluded and transfer transactions don't count as history" do
