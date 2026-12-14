@@ -8,6 +8,15 @@ class ReceiptScan::Matcher
 
   TRANSACTIONS_JOIN = Entry::TRANSACTIONS_JOIN
 
+  # A read receipt whose total and date can be relied on to stand for a payment: no review reason
+  # the scan itself won't match on (ReceiptScan::Processor::UNMATCHABLE_REASONS), unless the user
+  # has edited its transaction since. Rows that aren't receipts pass. Needs TRANSACTIONS_JOIN.
+  MATCHABLE_READING_SQL = (
+    "(entries.user_modified OR NOT (COALESCE(transactions.extra -> 'receipt' -> 'review_reasons', '[]'::jsonb) @> ANY (ARRAY[" +
+    ReceiptScan::Processor::UNMATCHABLE_REASONS.map { "'#{[ { reason: _1 } ].to_json}'::jsonb" }.join(", ") +
+    "])))"
+  ).freeze
+
   def initialize(scan, extraction)
     @scan = scan
     @extraction = extraction
@@ -36,7 +45,7 @@ class ReceiptScan::Matcher
       extraction.document_kind != "receipt" ||
         ReceiptScan::NOT_ONE_BANK_CHARGE.include?(extraction.payment_method) ||
         extraction.currency != scan.account.currency ||
-        extraction.total.nil? || !extraction.total.positive? ||
+        extraction.total.nil? || extraction.total.zero? ||
         extraction.date.nil?
     end
 
@@ -50,12 +59,15 @@ class ReceiptScan::Matcher
 
     # Another receipt on this account for the same amount and receipt date. Compared on the date
     # read from that receipt, since a receipt merged into or claimed by a bank entry carries the
-    # bank's posting date. One paid another way (cash, against this card receipt) is another
-    # purchase; an unknown way of paying matches either.
-    RECEIPT_DATE_SQL = <<~SQL.squish.freeze
+    # bank's posting date; as text, so a stored date PostgreSQL's calendar rejects can't fail the
+    # query. Left out: one still being read, whose amount may be anyone's edit, and one whose
+    # reading isn't relied on (MATCHABLE_READING_SQL). One paid another way (cash, against this
+    # card receipt) is another purchase; an unknown way of paying matches either. So is one from
+    # another seller, when both readings name theirs.
+    RECEIPT_DATE_MATCHES_SQL = <<~SQL.squish.freeze
       CASE WHEN transactions.extra -> 'receipt' ->> 'date' ~ '^\\d{4}-\\d{2}-\\d{2}$'
-        THEN (transactions.extra -> 'receipt' ->> 'date')::date
-        ELSE entries.date
+        THEN transactions.extra -> 'receipt' ->> 'date' = :iso_date
+        ELSE entries.date = :date
       END
     SQL
 
@@ -64,11 +76,23 @@ class ReceiptScan::Matcher
 
       scope = same_payment
         .where("transactions.extra ? 'receipt'")
-        .where("#{RECEIPT_DATE_SQL} = ?", extraction.date)
+        .where(Transaction::RECEIPT_READ_SQL)
+        .where(MATCHABLE_READING_SQL)
+        .where(RECEIPT_DATE_MATCHES_SQL, iso_date: extraction.date.iso8601, date: extraction.date)
       if extraction.payment_method != "unknown"
         scope = scope.where("COALESCE(transactions.extra -> 'receipt' ->> 'payment_method', 'unknown') IN ('unknown', ?)", extraction.payment_method)
       end
-      scope.order(:created_at).first
+      scope.includes(:entryable).order(:created_at).find { |entry| !other_seller?(entry.entryable.extra["receipt"]) }
+    end
+
+    # Both readings name the seller, and not the same one: by tax id when both have it, else by
+    # name, where one name containing the other ("Lidl", "LIDL sp. z o.o.") is the same seller.
+    def other_seller?(earlier)
+      nips = [ earlier["nip"], extraction.nip ].map { _1.to_s.gsub(/\D/, "") }
+      return nips.first != nips.last if nips.all?(&:present?)
+
+      names = [ earlier["merchant"], extraction.merchant ].map { _1.to_s.downcase.gsub(/[^[:alnum:]]/, "") }
+      names.all?(&:present?) && !names.first.include?(names.last) && !names.last.include?(names.first)
     end
 
     def bank_candidates
