@@ -1,6 +1,7 @@
 # A new Trade Republic connection while its first login is in progress. The
 # connection itself (a TradeRepublicItem) is created only once Trade Republic
-# approves the login, so a cancelled or expired login leaves nothing behind.
+# approves the login. A cancelled login deletes the row; a lapsed one keeps it
+# until it is cancelled, replaced by a new login, or removed by DataCleanerJob.
 class TradeRepublicPendingConnection < ApplicationRecord
   include Encryptable, TradeRepublicLoginState
 
@@ -21,6 +22,13 @@ class TradeRepublicPendingConnection < ApplicationRecord
 
   # A QR login needs no phone number; a phone number and PIN login does.
   validates :phone_number, presence: true, on: :create, unless: :qr_login
+
+  # A login challenge lapses within minutes and every poll touches the row, so
+  # a row left alone this long belongs to a login nobody finished. It still
+  # holds the phone number and the login's cookies.
+  STALE_AFTER = 1.day
+
+  scope :stale, -> { where(updated_at: ...STALE_AFTER.ago) }
 
   def reload(*)
     super.tap { @pin = nil }

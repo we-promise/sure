@@ -131,6 +131,7 @@ module TradeRepublicLoginFlow
 
     response_data = result.data.except("pending_login_b64")
     response_data["login_token"] = Provider::TradeRepublicClient.login_token(result.data["pending_login_b64"])
+    response.headers["X-Login-Token"] = response_data["login_token"]
     response_data["qr_code_svg"] = view_context.generate_mfa_qr_code(result.data["qr_code_payload"]) if result.data["qr_code_payload"].present?
     render json: response_data, status: :accepted
   rescue Provider::TradeRepublicClient::Error => e

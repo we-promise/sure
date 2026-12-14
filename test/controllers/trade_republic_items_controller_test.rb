@@ -93,6 +93,42 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a PIN login on a working connection keeps its session until approved" do
+    item = trade_republic_items(:configured_item)
+    session = item.session_blob
+    provider = mock
+    provider.expects(:initiate_login).returns(
+      Provider::TradeRepublicClient::Result.new(data: { "status" => "verification_required", "pending_login_b64" => "pending" })
+    )
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+    TradeRepublicItem.any_instance.stubs(:login_stage).returns("waiting_for_approval")
+
+    patch trade_republic_item_url(item), params: { trade_republic_item: { pin: "1234" } },
+      headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    item.reload
+    assert_equal "pending", item.pending_login_state
+    assert_equal session, item.session_blob
+    assert_predicate item, :good?
+    # The login has only started; the card shows its next step.
+    assert_not_includes response.body, I18n.t("trade_republic_items.update.success")
+  end
+
+  test "a failed PIN login leaves a working connection logged in" do
+    item = trade_republic_items(:configured_item)
+    session = item.session_blob
+    provider = mock
+    provider.expects(:initiate_login).raises(Provider::TradeRepublicClient::Error, "Wrong PIN")
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+
+    patch trade_republic_item_url(item), params: { trade_republic_item: { pin: "0000" } },
+      headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    item.reload
+    assert_equal session, item.session_blob
+    assert_predicate item, :good?
+  end
+
   test "update keeps the phone number when it is left blank" do
     item = trade_republic_items(:requires_update_item)
     provider = mock
@@ -429,6 +465,29 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_nil item.reload.pending_login_state
   end
 
+  test "a cancelled QR login leaves a working connection logged in" do
+    item = trade_republic_items(:configured_item)
+    session = item.session_blob
+    started = login_state("challenge_id" => "started-challenge")
+    provider = mock
+    provider.expects(:initiate_qr_login)
+      .returns(Provider::TradeRepublicClient::Result.new(data: { "status" => "qr_pending", "pending_login_b64" => started }))
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+    TradeRepublicItem.any_instance.stubs(:login_stage).returns("qr_pending")
+
+    post initiate_qr_login_trade_republic_item_url(item), headers: { "ACCEPT" => "application/json" }
+    assert_equal session, item.reload.session_blob
+
+    post cancel_qr_login_trade_republic_item_url(item), params: { login_token: item.login_token },
+      headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
+
+    item.reload
+    assert_nil item.pending_login_state
+    assert_equal session, item.session_blob
+    assert_predicate item, :good?
+    assert_predicate item, :ready_for_sync?
+  end
+
   test "a QR cancel leaves a QR login stored while the cancel was checked" do
     item = trade_republic_items(:requires_update_item)
     item.update!(pending_login_state: login_state("challenge_id" => "shown-challenge"))
@@ -473,6 +532,7 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :accepted
     assert_equal Provider::TradeRepublicClient.login_token(started), response.parsed_body["login_token"]
+    assert_equal Provider::TradeRepublicClient.login_token(started), response.headers["X-Login-Token"]
     assert_not_includes response.body, "started-challenge"
   end
 

@@ -23,10 +23,12 @@ class TradeRepublicItemsController < ApplicationController
     if @trade_republic_item.update(attrs)
       initiate_login_for(@trade_republic_item, pin: login_pin) if reauthentication_required
 
+      # A started login is not a saved configuration: the card shows its next
+      # step instead of a success message.
       if turbo_panel_request?
         if @error_message.present?
           flash.now[:alert] = @error_message
-        else
+        elsif !reauthentication_required
           flash.now[:notice] = t(".success")
         end
         render turbo_stream: [
@@ -35,8 +37,10 @@ class TradeRepublicItemsController < ApplicationController
         ]
       elsif @error_message.present?
         redirect_to settings_providers_path(anchor: "trade-republic"), alert: @error_message, status: :see_other
+      elsif reauthentication_required
+        redirect_to settings_providers_path(anchor: "trade-republic"), status: :see_other
       else
-        redirect_to accounts_path, **redirect_flash_options(t(".success")), status: :see_other
+        redirect_to accounts_path, notice: t(".success"), status: :see_other
       end
     else
       render_panel_error(@trade_republic_item.errors.full_messages.join(", "))
@@ -280,13 +284,15 @@ class TradeRepublicItemsController < ApplicationController
       (attrs["phone_number"].present? && attrs["phone_number"] != @trade_republic_item.phone_number) || attrs["pin"].present?
     end
 
+    # The current session keeps working until the new login is approved, so
+    # a login that is cancelled, fails or lapses does not log the connection out.
     def initiate_login_for(item, pin: nil)
-      item.update!(session_blob: nil, pending_login_state: nil, status: :requires_update)
+      item.update!(pending_login_state: nil)
       provider = item.trade_republic_provider(pin: pin)
       return unless provider
 
       result = provider.initiate_login
-      item.update!(pending_login_state: result["pending_login_b64"], status: :requires_update)
+      item.update!(pending_login_state: result["pending_login_b64"])
     rescue Provider::TradeRepublicClient::Error => e
       @error_message = e.message
       DebugLogEntry.capture(
@@ -297,10 +303,6 @@ class TradeRepublicItemsController < ApplicationController
         family: item.family,
         provider_key: "trade_republic"
       )
-    end
-
-    def redirect_flash_options(success_message)
-      @error_message.present? ? { alert: @error_message } : { notice: success_message }
     end
 
     # Push-login polling re-renders about once per second; replacing only this
@@ -334,12 +336,15 @@ class TradeRepublicItemsController < ApplicationController
       @trade_republic_item
     end
 
+    # Like a PIN login, a QR login leaves the current session in place until
+    # it is approved.
     def start_qr_login!(pending_login_b64)
-      @trade_republic_item.update!(session_blob: nil, pending_login_state: pending_login_b64, status: :requires_update)
+      @trade_republic_item.update!(pending_login_state: pending_login_b64)
     end
 
+    # Cancelled or lapsed, the login leaves the connection as it was.
     def end_login!(final:)
-      @trade_republic_item.update!(pending_login_state: nil, **(final ? { status: :requires_update } : {}))
+      @trade_republic_item.update!(pending_login_state: nil)
     end
 
     def connect_login_record!(result)

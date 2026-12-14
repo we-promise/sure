@@ -64,6 +64,7 @@ module SettingsHelper
 
     items = instance_variable_get(:"@#{key}_items")
     items = items&.select(&:credentials_configured?) if key == "snaptrade"
+    return trade_republic_first_login_summary if key == "trade_republic" && items.blank?
     return { status: :off } unless items&.any?
 
     case key
@@ -222,6 +223,15 @@ module SettingsHelper
     # 24 hours, so the warning starts two hours before the end. A login
     # comes first: an ended session no longer syncs, so a failed last sync
     # would otherwise show until the next login.
+    # A first login has no connection yet, but its panel has to stay in view
+    # to finish it, so it counts as a connection that needs a login.
+    def trade_republic_first_login_summary
+      family = Current.family
+      return { status: :off } unless family && family.trade_republic_pending_connections.where.not(pending_login_state: nil).exists?
+
+      { status: :warn, meta: t("settings.providers.meta.login_required") }
+    end
+
     def trade_republic_summary
       summary = sync_based_summary("trade_republic")
 

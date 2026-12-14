@@ -71,11 +71,12 @@ export default class extends Controller {
         credentials: "same-origin",
         body: this.body(),
       }).then(async (response) => {
-        const result = response.ok ? await response.json() : null;
-        this.loginTokenValue = result?.login_token || "";
-        // Set only once the body is read: a start whose token never arrived
-        // has an unknown outcome.
+        // The token also comes as a header, so a cancel can still end this
+        // login when the body cannot be read.
+        this.loginTokenValue = response.headers.get("X-Login-Token") || "";
         this.startStatus = response.status;
+        const result = response.ok ? await response.json() : null;
+        this.loginTokenValue = result?.login_token || this.loginTokenValue;
         return { response, result };
       });
       this.initiation = initiation;
@@ -238,7 +239,10 @@ export default class extends Controller {
       // A start that failed (or whose outcome is unknown) has no login token,
       // and a cancel without one would end the current login, which another
       // tab may own. A login rendered by the server was not started here.
-      if (this.startStatus !== undefined && !this.startSucceeded()) {
+      if (
+        this.startStatus !== undefined &&
+        !(this.startSucceeded() && this.loginTokenValue)
+      ) {
         if (this.startStatus === 409) return this.showCurrentLogin();
 
         this.setButtonDisabled(false);
