@@ -190,7 +190,8 @@ class CreditCard < ApplicationRecord
   end
 
   # The interest the cycle that opened after `last_close` has accrued through
-  # `as_of`, or through the cycle's own close once that has passed. Each day
+  # `as_of`, or through the cycle's own close once that has passed (see
+  # cycle_last_day). Each day
   # charges its balance at the daily rate of the card's basis: a charge counts
   # from the day it posts, a payment or other credit from the day after, and a
   # day in credit charges nothing. The days are summed and rounded once. The
@@ -222,7 +223,7 @@ class CreditCard < ApplicationRecord
 
     currency = account.currency
     first_day = last_close + 1
-    last_day = [ as_of, close_after(last_close) ].min
+    last_day = cycle_last_day(last_close, as_of)
     return Money.new(0, currency) if last_day < first_day
 
     scoped = account.entries.excluding_pending.excluding_split_parents
@@ -611,14 +612,14 @@ class CreditCard < ApplicationRecord
     def interest_awaiting_sync?(last_close, as_of)
       return false if apr.blank?
 
-      last_day = [ as_of, close_after(last_close) ].min
+      last_day = cycle_last_day(last_close, as_of)
       cycle_records_unreadable(account.entries.excluding_pending.excluding_split_parents, last_day) == :awaiting_sync
     end
 
     def residual_interest?(last_close:, as_of:)
       return false if apr.blank?
 
-      last_day = [ as_of, close_after(last_close) ].min
+      last_day = cycle_last_day(last_close, as_of)
       scoped = account.entries.excluding_pending.excluding_split_parents
       cycle_grace(scoped, last_close, last_day) == :residual
     end
@@ -742,6 +743,15 @@ class CreditCard < ApplicationRecord
     # The fixed close of the cycle after the one that closed on `close`.
     def close_after(close)
       day_of_month_in(cycle_fixed_close(close).next_month, statement_close_day)
+    end
+
+    # The last day of the cycle that opened after `last_close` read through
+    # `as_of`: `as_of` itself while the cycle is open, else its close. An
+    # uploaded statement that closed the cycle by `as_of` gives that close;
+    # the fixed day stands in until one has.
+    def cycle_last_day(last_close, as_of)
+      fixed = close_after(last_close)
+      [ as_of, stored_statement_in_cycle(fixed, as_of)&.period_end_on || fixed ].min
     end
 
     # The uploaded statement that closes the cycle whose fixed close is

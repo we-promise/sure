@@ -761,6 +761,67 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("14.79"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 10, 20)).amount
   end
 
+  # Close day 13, unpaid 1,000 at 12%: each day charges 1,000 x 0.12 / 365.
+  # The cycle after the 15 Jun statement ends on the next statement's close
+  # when it falls within 4 days either side of 13 Jul, not on the fixed day.
+  test "a past cycle's interest stops at the uploaded statement that closed it" do
+    {
+      Date.new(2026, 7, 15) => BigDecimal("9.86"), # 16 Jun-15 Jul, 30 days; 13 Jul would give 9.21
+      Date.new(2026, 7, 10) => BigDecimal("8.22"), # 16 Jun-10 Jul, 25 days
+      Date.new(2026, 7, 17) => BigDecimal("10.52"), # 13 Jul + 4 days, 32 days
+      Date.new(2026, 7, 18) => BigDecimal("9.21"), # 13 Jul + 5 days is outside the window
+      Date.new(2026, 7, 9) => BigDecimal("7.89"), # 13 Jul - 4 days, 24 days
+      Date.new(2026, 7, 8) => BigDecimal("9.21") # 13 Jul - 5 days is outside the window
+    }.each do |next_close, expected|
+      card = interest_card(close_day: 13, due_day: 27)
+      card.update!(apr: 12)
+      charge(card.account, Date.new(2026, 5, 20), 1000)
+      stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1000)
+      stored_statement(card, period_end_on: next_close, closing_balance: 1000)
+
+      interest = card.cycle_interest_money(last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 20))
+
+      assert_equal expected, interest.amount, "next statement closing #{next_close}"
+    end
+  end
+
+  # The other side: a statement that has not closed by `as_of` does not end
+  # the cycle, so the fixed close stands, and before it the cycle runs to
+  # `as_of`.
+  test "a past cycle's interest keeps the fixed close until the next statement has closed" do
+    card = interest_card(close_day: 13, due_day: 27)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 5, 20), 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 16), closing_balance: 1000)
+
+    # 16 Jun-13 Jul, 28 days, on 15 Jul; 16 Jun-16 Jul, 31 days, once 16 Jul closes
+    assert_equal BigDecimal("9.21"), card.cycle_interest_money(last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 15)).amount
+    assert_equal BigDecimal("10.19"), card.cycle_interest_money(last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 16)).amount
+    # 16 Jun-12 Jul, 27 days, before the fixed close
+    assert_equal BigDecimal("8.88"), card.cycle_interest_money(last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 12)).amount
+  end
+
+  # The residual flag and the sync check read the same last day as the
+  # interest. With a 60-day offset the 15 May statement falls due 14 Jul,
+  # after the fixed 13 Jul close but before the 15 Jul statement's.
+  test "a past cycle's residual flag and sync check end on the uploaded statement that closed it" do
+    card = interest_card(close_day: 13, due_day: nil)
+    card.update!(apr: 12, due_days_after_close: 60)
+    charge(card.account, Date.new(2026, 5, 1), 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 5, 15), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1000)
+
+    assert card.send(:residual_interest?, last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 20)),
+           "the 15 May bill was still unpaid after its 14 Jul due date, inside the cycle"
+
+    card.account.sync_later(window_start_date: Date.new(2026, 7, 14))
+    assert card.send(:interest_awaiting_sync?, Date.new(2026, 6, 15), Date.new(2026, 7, 20)),
+           "a sync from 14 Jul rebuilds a day of the cycle"
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 6, 15), as_of: Date.new(2026, 7, 20))
+  end
+
   test "a purchase accrues from the day it posts" do
     card = interest_card(close_day: 31, due_day: 25)
     charge(card.account, Date.new(2026, 8, 15), 500)
