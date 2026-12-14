@@ -72,5 +72,7 @@ class Goal::WithdrawalDetector
         #
         .where(Transaction.not_pending_sql("transactions"))
         .order(date: :desc, id: :desc)
+        # The panel shows each name as the user may read it (Entry#name_for).
+        .preload(entryable: Transaction::NAME_PRELOAD)
     end
 end

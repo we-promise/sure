@@ -2147,6 +2147,24 @@ end
     assert_equal "Shared txn", entry.reload.name
   end
 
+  test "a member's key sending back the name it was shown keeps a transfer fee's stored name" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    key = ApiKey.create!(user: member, name: "Member RW", key: ApiKey.generate_secure_key, scopes: %w[read_write], source: "web")
+    Redis.new.del("api_rate_limit:#{key.id}")
+    fee = create_transfer_fee_to_hidden_account
+
+    get api_v1_transaction_url(fee.transaction), headers: api_headers(key)
+    shown = JSON.parse(response.body)["name"]
+    assert_equal "Transfer fee — Transfer to another account", shown
+
+    patch api_v1_transaction_url(fee.transaction), params: { transaction: { name: shown, notes: "Wire fee" } }, headers: api_headers(key)
+
+    assert_response :success
+    assert_equal "Transfer fee — Transfer to Hidden Savings", fee.reload.name
+    assert_equal "Wire fee", fee.notes
+  end
+
   test "unpermitted keys are ignored for a read_write member, account_id included" do
     key, entry = shared_member_key_and_entry("read_write")
     other = @user.family.accounts.create!(name: "Other", owner: @user, balance: 0, currency: "USD", accountable: Depository.new)
@@ -2265,6 +2283,36 @@ end
     assert_not_nil row
     assert_nil row.dig("transfer", "other_account")
     assert_not_includes response.body, hidden_account_id(transfer)
+  end
+
+  test "a transfer's name does not name the other leg's account when the caller cannot open it" do
+    key, transfer = member_transfer_to_hidden_account
+
+    get api_v1_transaction_url(transfer.outflow_transaction), headers: api_headers(key)
+    assert_response :success
+
+    assert_equal "Transfer to another account", JSON.parse(response.body)["name"]
+    assert_not_includes response.body, "Hidden Savings"
+  end
+
+  test "index does not name the other leg's account in a transfer's name when the caller cannot open it" do
+    key, transfer = member_transfer_to_hidden_account
+
+    get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(key)
+    assert_response :success
+
+    row = JSON.parse(response.body)["transactions"].find { |t| t["id"] == transfer.outflow_transaction_id }
+    assert_equal "Transfer to another account", row["name"]
+    assert_not_includes response.body, "Hidden Savings"
+  end
+
+  test "a transfer keeps its name for a caller who can open both accounts" do
+    _key, transfer = member_transfer_to_hidden_account
+
+    get api_v1_transaction_url(transfer.outflow_transaction), headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal "Transfer to Hidden Savings", JSON.parse(response.body)["name"]
   end
 
   test "index renders transfer rows without per-transfer transaction lookups" do

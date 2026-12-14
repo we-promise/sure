@@ -15,10 +15,83 @@ module Transaction::Transferable
     # We keep track of rejected transfers to avoid auto-matching them again
     has_one :rejected_transfer_as_inflow, class_name: "RejectedTransfer", foreign_key: "inflow_transaction_id", dependent: :destroy
     has_one :rejected_transfer_as_outflow, class_name: "RejectedTransfer", foreign_key: "outflow_transaction_id", dependent: :destroy
+
+    # Legs, fees and split parts of either, whose names may name an account
+    # +user+ cannot open (see #name_for): those of the transfers that touch
+    # such an account, and the legs released from one, whose recorded
+    # account the user cannot open or no longer exists.
+    scope :with_counterpart_hidden_from, ->(user) {
+      accessible = Account.accessible_by(user).select(:id)
+      hidden_accounts = user.family.accounts.where.not(id: accessible)
+      hidden_legs = Entry.where(account_id: hidden_accounts.select(:id), entryable_type: "Transaction").select(:entryable_id)
+      transfers = Transfer.where(inflow_transaction_id: hidden_legs).or(Transfer.where(outflow_transaction_id: hidden_legs))
+      released = Transaction.where.not(kind: Transaction::TRANSFER_KINDS).where(transfer_id: nil)
+        .where("transactions.extra ? 'named_account'")
+        .where.not("(transactions.extra -> 'named_account' ->> 'account_id')::uuid IN (#{accessible.to_sql})")
+      parents = Transaction.where(transfer_id: transfers.select(:id)).or(released)
+      parent_entries = Entry.where(entryable_type: "Transaction", entryable_id: parents.select(:id))
+
+      where(id: transfers.select(:inflow_transaction_id))
+        .or(where(id: transfers.select(:outflow_transaction_id)))
+        .or(where(transfer_id: transfers.select(:id)))
+        .or(where(id: released.select(:id)))
+        .or(where(id: Entry.where(parent_entry_id: parent_entries.select(:id)).select(:entryable_id)))
+    }
   end
+
+  # What #name_for reads besides a leg's own transfer: a fee's transfer with
+  # both accounts, and the transaction a split part came from. Preload it from
+  # the Transaction side when a list shows names.
+  FEE_TRANSFER_PRELOAD = { transfer: { inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account } } }.freeze
+  NAME_PRELOAD = [ FEE_TRANSFER_PRELOAD, { entry: { parent_entry: { entryable: FEE_TRANSFER_PRELOAD } } } ].freeze
 
   def transfer
     transfer_as_inflow || transfer_as_outflow
+  end
+
+  # The account on the other side of this transfer leg; nil for any other
+  # transaction.
+  def counterpart_account
+    if transfer_as_outflow
+      transfer_as_outflow.to_account
+    elsif transfer_as_inflow
+      transfer_as_inflow.from_account
+    end
+  end
+
+  # The entry's name as read by someone who can open only the accounts in
+  # +accessible_account_ids+. A transfer leg or fee is usually named after the
+  # account on the other side, and a split part after what it was split from,
+  # so where that account is not theirs to open its name is replaced (see
+  # Transfer::NamedAccount#redact). The stored name stays as it is for everyone
+  # who can open both accounts.
+  def name_for(accessible_account_ids)
+    name = entry.name
+    # Confirmed legs carry a transfer kind, fees a transfer_id, released legs
+    # a recorded account and split parts a parent entry; checking those first
+    # keeps other transactions free of the lookups below.
+    return name unless transfer? || transfer_id || recorded_named_account || entry.parent_entry_id
+
+    named_account&.redact(name, accessible_account_ids) || name
+  end
+
+  # The account this transaction's name may refer to: the other side of the
+  # transfer it is a leg or fee of, the one recorded when its transfer was
+  # released, or else that of the transaction it was split from.
+  def named_account
+    account =
+      if transfer_id
+        # A fee belongs to its transfer through transfer_id (Transaction's own
+        # #transfer is the leg's), and sits in one of its two accounts.
+        fee_transfer = association(:transfer).reader
+        [ fee_transfer&.from_account, fee_transfer&.to_account ].compact.find { |other| other.id != entry.account_id }
+      elsif transfer?
+        counterpart_account
+      end
+
+    Transfer::NamedAccount.of(account) ||
+      Transfer::NamedAccount.load(recorded_named_account) ||
+      entry.parent_entry&.then { |parent| parent.entryable.named_account if parent.transaction? }
   end
 
   def transfer_match_candidates(
@@ -42,6 +115,12 @@ module Transaction::Transferable
   end
 
   private
+    # What Transfer#record_named_accounts kept in extra, which a provider or SQL may
+    # have written as something other than a hash.
+    def recorded_named_account
+      extra["named_account"] if extra.is_a?(Hash)
+    end
+
     # A pair the user already rejected goes last, and a counterpart in this
     # transaction's category goes first (and is preselected in the dialog), so
     # the dialog a list hint opens defaults to the kind of pair the hint found;

@@ -25,6 +25,20 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, response.body.scan(/<turbo-frame[^>]*id="drawer"/).size
   end
 
+  test "show does not name an account the member cannot open in a transfer fee's name" do
+    fee = create_transfer_fee_to_hidden_account
+    @occurrence.allocations.create!(entry: fee, allocated_amount: 2, currency: "USD", state: "suggested", source: "auto_matched")
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    get recurring_occurrence_url(@occurrence), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_match "Transfer fee — Transfer to another account", response.body
+    assert_no_match "Hidden Savings", response.body
+  end
+
   # A manual payment is typed into the same boxed money and date fields as
   # every other form, in the bill's own currency, which can't be changed here.
   test "the manual payment form uses the app's money and date fields" do
@@ -220,6 +234,53 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     get recurring_occurrence_url(occurrence), headers: { "Turbo-Frame" => "drawer" }
 
     assert_includes @controller.view_assigns["ranked_candidates"].map { |entry, _| entry.id }, far.id
+  end
+
+  test "the picker ranks a payment of the merchant a bill is named after, with one merchant lookup" do
+    series = @family.recurring_transactions.create!(
+      name: merchants(:netflix).name, account: accounts(:depository), amount: 15.99, currency: "USD", expected_day_of_month: Date.current.day,
+      anchor_date: Date.current, last_occurrence_date: Date.current, next_expected_date: Date.current, status: "active",
+      manual: true, dedup_scope: "merchant-name-picker"
+    )
+    occurrence = series.recurring_occurrences.order(:due_on).first
+    by_merchant = accounts(:depository).entries.create!(
+      date: Date.current, amount: 15.99, currency: "USD", name: "CARD 123 NFLX", entryable: Transaction.new(merchant: merchants(:netflix))
+    )
+    by_name = accounts(:depository).entries.create!(
+      date: Date.current - 1, amount: 15.99, currency: "USD", name: "Netflix", entryable: Transaction.new(merchant: merchants(:amazon))
+    )
+    unbranded = accounts(:depository).entries.create!(
+      date: Date.current - 2, amount: 15.99, currency: "USD", name: "Netflix", entryable: Transaction.new
+    )
+
+    merchant_queries = []
+    counter = ->(*, payload) { merchant_queries << payload[:sql] if payload[:sql].match?(/\ASELECT "merchants"/) }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      get recurring_occurrence_url(occurrence), headers: { "Turbo-Frame" => "drawer" }
+    end
+
+    ranked = @controller.view_assigns["ranked_candidates"].map { |entry, _| entry.id }
+    assert_includes ranked, by_merchant.id
+    assert_includes ranked, by_name.id
+    assert_includes ranked, unbranded.id
+    assert_equal 1, merchant_queries.size
+  end
+
+  test "the picker compares merchant names the way the matcher does" do
+    series = @family.recurring_transactions.create!(
+      name: "Acme Energy", account: accounts(:depository), amount: 80, currency: "USD", expected_day_of_month: Date.current.day,
+      anchor_date: Date.current, last_occurrence_date: Date.current, next_expected_date: Date.current, status: "active",
+      manual: true, dedup_scope: "merchant-name-normalised"
+    )
+    occurrence = series.recurring_occurrences.order(:due_on).first
+    spaced = accounts(:depository).entries.create!(
+      date: Date.current, amount: 80, currency: "USD", name: "CARD 9 ACME",
+      entryable: Transaction.new(merchant: @family.merchants.create!(name: "ACME  Energy"))
+    )
+
+    get recurring_occurrence_url(occurrence), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_includes @controller.view_assigns["ranked_candidates"].map { |entry, _| entry.id }, spaced.id
   end
 
   test "searching the fallback list finds a payment by its note" do

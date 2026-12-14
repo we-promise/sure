@@ -96,6 +96,9 @@ class Entry < ApplicationRecord
   }
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
+  # Before the entry goes, while its account can still be read
+  # (Transfer#record_named_accounts).
+  before_destroy :record_transfer_named_accounts, if: :transaction?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
@@ -530,6 +533,34 @@ class Entry < ApplicationRecord
     (entryable.saved_changes.keys - descriptive).any?
   end
 
+  # The name as read by someone who can open only the accounts in
+  # +accessible_account_ids+ (see Transaction#name_for).
+  def name_for(accessible_account_ids)
+    transaction? ? entryable.name_for(accessible_account_ids) : name
+  end
+
+  # The name to store when someone who can open only +accessible_account_ids+
+  # sends +submitted+ for this entry. A form or API client sends back the name
+  # it was shown when another field changes; where that was the stand-in for a
+  # hidden account, the stored name stays. Any other name is a rename.
+  def unredact_name(submitted, accessible_account_ids)
+    submitted == name_for(accessible_account_ids) ? name : submitted
+  end
+
+  # #unredact_name for the rows of a split of this entry: a row may send back
+  # the name shown for the part in its place, for another part, or for this
+  # entry, which the split editor prefills in a new row.
+  def unredact_split_names(splits, accessible_account_ids)
+    shown = ->(entry) { [ entry.name_for(accessible_account_ids), entry.name ] }
+    parts = child_entries.in_split_order.map(&shown)
+    parent = shown.call(self)
+
+    splits.each_with_index.map do |split, index|
+      _, stored = [ parts[index], *parts, parent ].compact.find { |displayed, _| displayed == split[:name] }
+      stored ? split.merge(name: stored) : split
+    end
+  end
+
   def entryable_name_short
     entryable_type.demodulize.underscore
   end
@@ -769,7 +800,7 @@ class Entry < ApplicationRecord
 
   # Splits this entry into child entries. Marks parent as excluded.
   #
-  # @param splits [Array<Hash>] array of { name:, amount:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
+  # @param splits [Array<Hash>] array of { name:, amount:, notes:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
   #   merchant_id and tag_ids are optional per split and fall back to the parent's merchant / no tags.
   # @param lock_attributes [Boolean] locks the category and merchant each split sets on its child, so
   #   rules further down (or a later run) don't overwrite them. Tags are only ever added by rules.
@@ -1075,6 +1106,10 @@ class Entry < ApplicationRecord
   end
 
   private
+    def record_transfer_named_accounts
+      Transfer.where(inflow_transaction_id: entryable_id).or(Transfer.where(outflow_transaction_id: entryable_id)).find_each(&:record_named_accounts)
+    end
+
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_auto_excluded_pending_mark

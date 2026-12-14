@@ -21,7 +21,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
   def index
     transactions_query = @search.transactions_scope.includes(
-      { entry: :account },
+      { entry: :account }, Transaction::NAME_PRELOAD,
       :category, :tags,
       merchant: { logo_attachment: :blob },
       transfer_as_outflow: { inflow_transaction: { entry: :account } },
@@ -356,7 +356,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
     def entry_params_for_update
       entry_params = {
-        name: transaction_params[:name] || transaction_params[:description],
+        # A client may send back the name it was shown, which can stand in for a hidden account.
+        name: @entry.unredact_name(transaction_params[:name] || transaction_params[:description], api_accessible_account_ids),
         date: transaction_params[:date],
         notes: transaction_params[:notes],
         entryable_attributes: {
