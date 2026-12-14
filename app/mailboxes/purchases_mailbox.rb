@@ -1,5 +1,5 @@
 # Receives forwarded order emails from the order mailbox. Only email from a configured sender or
-# plus tag, passing sender authentication, from a user with preview features on, becomes a
+# plus tag, passing sender authentication, from an active user with preview features on, becomes a
 # purchase; everything else is bounced without a reply and logged for the settings page.
 class PurchasesMailbox < ApplicationMailbox
   def process
@@ -8,6 +8,9 @@ class PurchasesMailbox < ApplicationMailbox
     return reject!(result.reason, from: resolver.from_address) if result.reason
 
     user = result.user
+    # A deactivated member's routes stay, but nothing more is recorded for them.
+    return reject!("inactive", from: resolver.from_address, user:) unless user.active?
+
     unless user.preview_features_enabled?
       notify_preview_required(user)
       return reject!("preview_required", from: resolver.from_address, user:)
