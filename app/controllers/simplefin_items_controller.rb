@@ -647,8 +647,13 @@ class SimplefinItemsController < ApplicationController
             .find_each(&:destroy!)
         end
 
-        # Move all entries to target account
-        source_account.entries.update_all(account_id: target_account.id)
+        # Move all entries to target account. An account holds one valuation
+        # per date, so where both have one the target's stays and the
+        # source's is destroyed with the source account.
+        clashing_valuations = source_account.entries.valuations
+          .where(date: target_account.entries.valuations.select(:date))
+        source_account.entries.where.not(id: clashing_valuations.select(:id))
+          .update_all(account_id: target_account.id)
 
         # Destroy the now-empty source account
         source_account.destroy!
