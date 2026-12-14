@@ -59,6 +59,7 @@ id:
         balance_carried_label: Sisa saldo terutang
         charges: Beban biaya
         estimated_interest_label: Estimasi bunga
+        interest_awaiting_sync: "Bunga belum diketahui sampai saldo Anda diperbarui."
         interest_if_not_paid_by: "%{amount} jika tidak dibayar penuh paling lambat %{date}"
         interest_not_paid_by: "%{amount}, tidak dibayar penuh paling lambat %{date}"
         interest_if_not_paid: "%{amount} jika tagihan tidak dibayar penuh"
