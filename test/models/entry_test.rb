@@ -126,10 +126,10 @@ class EntryTest < ActiveSupport::TestCase
     entry.lock_attr!(:name)
     entry.transaction.lock_attr!(:category_id)
 
-    assert_transaction_row_first { entry.unlock_for_sync! }
-    assert_transaction_row_first { entry.reload.save_and_lock_attributes { entry.update(name: "Locked name") } }
-    assert_transaction_row_first { entry.reload.lock_with_entryable! }
-    assert_transaction_row_first { entry.reload.destroy! }
+    assert_transaction_row_first(entry) { entry.unlock_for_sync! }
+    assert_transaction_row_first(entry) { entry.reload.save_and_lock_attributes { entry.update(name: "Locked name") } }
+    assert_transaction_row_first(entry) { entry.reload.lock_with_entryable! }
+    assert_transaction_row_first(entry) { entry.reload.destroy! }
   end
 
   test "a notes-appending rule locks the transaction row before the entry row" do
@@ -140,7 +140,7 @@ class EntryTest < ActiveSupport::TestCase
     )
     action = rule.actions.first
 
-    assert_transaction_row_first do
+    assert_transaction_row_first(entry) do
       action.apply(Transaction.where(id: entry.entryable_id))
     end
     assert_equal "Existing\nCheck receipt", entry.reload.notes
@@ -176,7 +176,11 @@ class EntryTest < ActiveSupport::TestCase
     entry = create_transaction(account: accounts(:depository))
     Transaction.where(id: entry.entryable_id).delete_all
 
-    assert_nothing_raised { entry.lock_with_entryable! }
+    Entry.transaction do
+      assert_queries_match(/\ASELECT "entries"\.\* FROM "entries" WHERE .*FOR UPDATE/m, count: 1) do
+        entry.lock_with_entryable!
+      end
+    end
   end
 
   test "bulk_update! locks the selected rows once, not again per row" do
