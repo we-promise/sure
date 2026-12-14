@@ -1349,6 +1349,7 @@ class Family::DataImporter
           entry.external_id = session_entry_external_id("Trade", old_id)
           entry.source = session_entry_source
         end
+        import_trade_created_at(entry, trade, data)
 
         entry.save!
         imported[old_id] = entry
@@ -1376,6 +1377,30 @@ class Family::DataImporter
       return invalid_record!("Trade", "fee", raw) unless parsed&.finite? && !parsed.negative? && fee < TRADE_FEE_LIMIT
 
       trade.fee = fee
+    end
+
+    # When a trade was entered decides whether a cost basis lock set before
+    # it covers it (Holding::Materializer#entered_since_lock?,
+    # Holding::TradeCalculatorHelpers#restate_at_manual_cost_basis), and
+    # orders a day's trades on replay. A restored lock keeps the time it was
+    # set, so a trade keeps the time it was entered, on every import as for
+    # the fee: stamped with the import's time, every trade would read as
+    # entered after every restored lock. A file without one, such as one
+    # written by hand, leaves the import's time. A value that is not a time
+    # is dropped and counted; the record still imports.
+    def import_trade_created_at(entry, trade, data)
+      raw = data["created_at"]
+      return if missing_import_value?(raw)
+
+      created_at = begin
+        Time.zone.parse(raw.to_s)
+      rescue ArgumentError
+        nil
+      end
+      return invalid_record!("Trade", "created_at", raw) unless created_at
+
+      entry.created_at = created_at
+      trade.created_at = created_at
     end
 
     # A blank rate clears one: the export writes none when the record had no
@@ -1434,9 +1459,10 @@ class Family::DataImporter
     # an average account keeps but ignores it (Trade#lot_choices); it must
     # still be a sale, not a transfer out, naming an acquisition of its
     # security, in its account, that replays before it: an earlier date, or
-    # the same date and entered no later. Entries are stamped in file order,
-    # so a same-day lot listed after its sale is refused. A file without one
-    # clears an earlier import's choice.
+    # the same date and entered no later. Entries keep the time the file says
+    # they were entered, or are stamped in file order when it says none, so
+    # a same-day lot entered after its sale is refused. A file without a
+    # named lot clears an earlier import's choice.
     def import_lot_sources(records, imported)
       unnamed = []
 
