@@ -325,6 +325,13 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a date filter sent as a list or a hash is ignored" do
+    get purchases_url(start_date: [ "2026-01-01" ], end_date: { "x" => "2026-01-02" })
+
+    assert_response :success
+    assert_includes response.body, purchase_path(@awaiting)
+  end
+
   test "filters by order date from the page" do
     get purchases_url(start_date: @awaiting.ordered_on.iso8601, end_date: @awaiting.ordered_on.iso8601)
 

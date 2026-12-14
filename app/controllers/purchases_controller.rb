@@ -13,8 +13,10 @@ class PurchasesController < ApplicationController
     scope = visible_purchases.includes(items: :category, linked_transaction: :merchant)
     scope = scope.to_match if @tab == "to_match"
     scope = search(scope) if @query.present?
-    scope = scope.where(ordered_on: start_date..) if start_date
-    scope = scope.where(ordered_on: ..end_date) if end_date
+    @start_date = parse_date(params[:start_date])
+    @end_date = parse_date(params[:end_date])
+    scope = scope.where(ordered_on: @start_date..) if @start_date
+    scope = scope.where(ordered_on: ..@end_date) if @end_date
     @month_totals = Purchase::Summary.month_totals(scope, currency: Current.family.currency)
     @pagy, @purchases = pagy(scope.order(Arel.sql("purchases.ordered_on DESC NULLS LAST"), created_at: :desc), limit: safe_per_page(20))
   end
@@ -76,14 +78,9 @@ class PurchasesController < ApplicationController
       )
     end
 
-    def start_date
-      Date.iso8601(params[:start_date]) if params[:start_date].present?
-    rescue Date::Error
-      nil
-    end
-
-    def end_date
-      Date.iso8601(params[:end_date]) if params[:end_date].present?
+    # A date the form didn't send, such as a list or a hash, is no filter.
+    def parse_date(value)
+      Date.iso8601(value) if value.is_a?(String) && value.present?
     rescue Date::Error
       nil
     end
