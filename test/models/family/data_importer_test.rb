@@ -2061,6 +2061,24 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  # Its cash and its shares' price each in the vest's currency: a replayed
+  # sale is checked against the vest as it stands.
+  test "a session re-import refuses a sale for taxes whose vest's shares are priced in another currency" do
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    export = vest_export(sold_qty: 10)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    vest.trade.update_columns(currency: "EUR")
+
+    sale_only = export.split("\n").map { |line| JSON.parse(line) }
+                      .reject { |record| record["type"] == "Trade" && record.dig("data", "vest_part_transaction_ids").present? }
+                      .map(&:to_json).join("\n")
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, sale_only, import_session: session).import!
+    end
+  end
+
   test "a vest's sale for taxes is of the vest's own shares" do
     export = edit_trades(vest_export(sold_qty: 10)) do |data|
       data.merge!("ticker" => "OTHER#{SecureRandom.hex(3).upcase}", "security_id" => SecureRandom.uuid) if data["vest_trade_id"]
