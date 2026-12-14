@@ -1335,7 +1335,7 @@ class Family::DataImporter
         import_trade_fee(trade, data)
         import_exchange_rate(trade, data, "Trade")
 
-        entry ||= Entry.new(entryable: trade)
+        entry ||= Entry.new(id: next_trade_entry_id, entryable: trade)
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
@@ -1382,25 +1382,52 @@ class Family::DataImporter
     # When a trade was entered decides whether a cost basis lock set before
     # it covers it (Holding::Materializer#entered_since_lock?,
     # Holding::TradeCalculatorHelpers#restate_at_manual_cost_basis), and
-    # orders a day's trades on replay. A restored lock keeps the time it was
-    # set, so a trade keeps the time it was entered, on every import as for
-    # the fee: stamped with the import's time, every trade would read as
-    # entered after every restored lock. A file without one, such as one
-    # written by hand, leaves the import's time. A value that is not a time
-    # is dropped and counted; the record still imports.
+    # orders a day's trades on replay. Both read the entry's time, which can
+    # differ from the trade's (see Family::DataExporter), so each is restored
+    # to its own record. A restored lock keeps the time it was set, so a
+    # trade keeps the time it was entered, on every import as for the fee:
+    # stamped with the import's time, every trade would read as entered after
+    # every restored lock. A file written before the entry's time was added
+    # carries the trade's only, which then stands for both. A file without
+    # one, such as one written by hand, leaves the import's time. A value
+    # that is not a time is dropped and counted; the record still imports.
     def import_trade_created_at(entry, trade, data)
-      raw = data["created_at"]
+      created_at = import_entered_time(data, "created_at")
+      entry_created_at = data.key?("entry_created_at") ? import_entered_time(data, "entry_created_at") : created_at
+
+      trade.created_at = created_at if created_at
+      entry.created_at = entry_created_at if entry_created_at
+    end
+
+    def import_entered_time(data, field)
+      raw = data[field]
       return if missing_import_value?(raw)
 
-      created_at = begin
+      time = begin
         Time.zone.parse(raw.to_s)
       rescue ArgumentError
         nil
       end
-      return invalid_record!("Trade", "created_at", raw) unless created_at
+      time || invalid_record!("Trade", field, raw)
+    end
 
-      entry.created_at = created_at
-      trade.created_at = created_at
+    # A day's trades entered together, as a batch import enters them, share
+    # a time, and replay then orders them by entry id (Entry.chronological,
+    # Holding::AVG_COST_REPLAY_ORDER), which is how the export lists them.
+    # Restoring the times alone would leave that order to the new ids, drawn
+    # at random, so a sale could take a different lot. A new trade's entry
+    # instead takes an id that sorts after every one this import gave before
+    # it, so the file's order stays the replay order, and the times are
+    # never moved to break a tie, which could carry a trade across a lock.
+    # The ids are time-ordered (UUID v7), so a later chunk of a session sorts
+    # after an earlier one.
+    def next_trade_entry_id
+      id = SecureRandom.uuid_v7(extra_timestamp_bits: 12)
+      if @last_trade_entry_id && id <= @last_trade_entry_id
+        following = (@last_trade_entry_id.delete("-").to_i(16) + 1).to_s(16).rjust(32, "0")
+        id = following.unpack("a8a4a4a4a12").join("-")
+      end
+      @last_trade_entry_id = id
     end
 
     # A blank rate clears one: the export writes none when the record had no

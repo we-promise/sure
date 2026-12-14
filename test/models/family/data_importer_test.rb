@@ -1854,14 +1854,31 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
-  test "a restored trade keeps the time it was entered" do
+  # A batch import saves trades and their entries apart, so the two times can
+  # differ; locks and replay read the entry's.
+  test "a restored trade and its entry each keep the time they were entered" do
+    source, security = cost_basis_lock_source
+    traded_at = Time.zone.parse("2024-03-04 05:06:07.123456")
+    entered_at = Time.zone.parse("2024-03-04 05:06:09.654321")
+    create_trade(security, account: source.accounts.sole, qty: 1, price: 200, date: 2.days.ago.to_date)
+      .tap { |entry| entry.update_columns(created_at: entered_at) }
+      .trade.update_columns(created_at: traded_at)
+
+    Family::DataImporter.new(@family, full_export_ndjson(source)).import!
+
+    entry = @family.accounts.find_by!(name: "Lock Round Trip").entries.where(entryable_type: "Trade").sole
+    assert_equal entered_at, entry.created_at
+    assert_equal traded_at, entry.trade.created_at
+  end
+
+  test "an export without the entry's time restores the trade's to both" do
     source, security = cost_basis_lock_source
     entered_at = Time.zone.parse("2024-03-04 05:06:07.123456")
     create_trade(security, account: source.accounts.sole, qty: 1, price: 200, date: 2.days.ago.to_date)
-      .tap { |entry| entry.update_columns(created_at: entered_at) }
+      .tap { |entry| entry.update_columns(created_at: entered_at + 5.seconds) }
       .trade.update_columns(created_at: entered_at)
 
-    Family::DataImporter.new(@family, full_export_ndjson(source)).import!
+    Family::DataImporter.new(@family, edit_trades(full_export_ndjson(source)) { |data| data.delete("entry_created_at") }).import!
 
     entry = @family.accounts.find_by!(name: "Lock Round Trip").entries.where(entryable_type: "Trade").sole
     assert_equal entered_at, entry.created_at
@@ -1892,22 +1909,92 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  # The lock reads the entry's time: a trade saved before the lock whose entry
+  # was saved after it is not covered, and must not become covered on restore.
+  test "a trade whose entry was entered after a lock is still after it once restored" do
+    source, security = cost_basis_lock_source
+    source_account = source.accounts.sole
+    create_trade(security, account: source_account, qty: 1, price: 200, date: 2.days.ago.to_date)
+    materialize_forward(source_account)
+    latest_holding(source_account, security).set_manual_cost_basis!(150)
+    locked_at = latest_holding(source_account, security).cost_basis_locked_at
+    travel_to 1.second.from_now do
+      create_trade(security, account: source_account, qty: 1, price: 300, date: 2.days.ago.to_date)
+        .trade.update_columns(created_at: locked_at - 1.second)
+    end
+    materialize_forward(source_account)
+    source_cost_basis = latest_holding(source_account, security).cost_basis
+    assert_not_equal 150, source_cost_basis, "precondition: the lock does not cover the buy whose entry came after it"
+
+    ndjson = full_export_ndjson(source)
+    travel_to 1.minute.from_now do
+      Family::DataImporter.new(@family, ndjson).import!
+
+      restored = @family.accounts.find_by!(name: "Lock Round Trip")
+      materialize_forward(restored)
+      assert_equal source_cost_basis, latest_holding(restored, Security.find_by!(ticker: security.ticker)).cost_basis
+    end
+  end
+
+  # A batch import gives a day's trades one time, so replay orders them by
+  # id. The restore keeps that order however the trades arrive.
+  test "same-day buys entered together replay in the source's order once restored" do
+    source = Family.create!(name: "Tie Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Tie Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    account.update!(cost_basis_method: "fifo")
+    security = Security.create!(ticker: "TIE#{SecureRandom.hex(3).upcase}", name: "Tie Round Trip")
+    day = 3.days.ago.to_date
+    Security::Price.insert_all((day..Date.current).map { |date| { security_id: security.id, date: date, price: 300, currency: "USD" } })
+    entered_at = 1.hour.ago
+    (1..6).each do |n|
+      create_trade(security, account: account, qty: 1, price: n * 100, date: day)
+        .tap { |entry| entry.update_columns(created_at: entered_at) }
+        .trade.update_columns(created_at: entered_at)
+    end
+    create_trade(security, account: account, qty: -5, price: 300, date: day + 1)
+    replay_prices = ->(acct) { acct.entries.trades.chronological.includes(:entryable).filter_map { |entry| entry.trade.price.to_i if entry.trade.qty.positive? } }
+    source_order = replay_prices.call(account)
+    materialize_forward(account)
+    source_cost_basis = latest_holding(account, security).cost_basis
+    assert_equal source_order.last, source_cost_basis.to_i, "precondition: the sale took the first five lots replayed"
+
+    lines = full_export_ndjson(source).split("\n")
+    {
+      "one file" => ->(family) { Family::DataImporter.new(family, lines.join("\n")).import! },
+      "a chunk per line" => lambda do |family|
+        session = family.import_sessions.create!(expected_chunks: lines.size)
+        lines.each { |line| Family::DataImporter.new(family, line, import_session: session).import! }
+      end
+    }.each do |label, import|
+      family = Family.create!(name: "Tie Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      import.call(family)
+
+      restored = family.accounts.find_by!(name: "Tie Round Trip")
+      assert_equal source_order, replay_prices.call(restored), label
+      materialize_forward(restored)
+      assert_equal source_cost_basis, latest_holding(restored, restored.entries.trades.first.trade.security).cost_basis, label
+    end
+  end
+
   test "a trade without a usable entered time is stamped at import, and an unusable one is counted" do
     source, security = cost_basis_lock_source
     create_trade(security, account: source.accounts.sole, qty: 1, price: 200, date: 2.days.ago.to_date)
     export = full_export_ndjson(source)
 
-    { "no time" => [ ->(data) { data.delete("created_at") }, 0 ], "not a time" => [ ->(data) { data["created_at"] = "yesterday-ish" }, 1 ] }
-      .each do |label, (edit, skipped)|
-        family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-        imported_at = 1.hour.from_now.change(usec: 0)
+    {
+      "no time" => [ ->(data) { data.except!("created_at", "entry_created_at") }, 0 ],
+      "not a time" => [ ->(data) { data["created_at"] = data["entry_created_at"] = "yesterday-ish" }, 2 ]
+    }.each do |label, (edit, skipped)|
+      family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      imported_at = 1.hour.from_now.change(usec: 0)
 
-        result = travel_to(imported_at) { Family::DataImporter.new(family, edit_trades(export) { |data| edit.call(data) }).import! }
+      result = travel_to(imported_at) { Family::DataImporter.new(family, edit_trades(export) { |data| edit.call(data) }).import! }
 
-        entry = family.accounts.find_by!(name: "Lock Round Trip").entries.where(entryable_type: "Trade").sole
-        assert_equal imported_at, entry.created_at, label
-        assert_equal skipped, result[:summary].dig("trades", "skipped").to_i, label
-      end
+      entry = family.accounts.find_by!(name: "Lock Round Trip").entries.where(entryable_type: "Trade").sole
+      assert_equal imported_at, entry.created_at, label
+      assert_equal imported_at, entry.trade.created_at, label
+      assert_equal skipped, result[:summary].dig("trades", "skipped").to_i, label
+    end
   end
 
   # Replay puts a same-day trade entered later after the sale, so the sale
@@ -1921,8 +2008,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_operator lines.index(lot_line), :<, lines.index(sale_line), "precondition: the export lists the lot first"
     assert_equal JSON.parse(lot_line).dig("data", "date"), JSON.parse(sale_line).dig("data", "date"), "precondition: bought the sale's day"
 
-    lot_entered, sale_entered = [ lot_line, sale_line ].map { |line| JSON.parse(line).dig("data", "created_at") }
-    retimed = ->(line, time) { JSON.parse(line).tap { |record| record["data"]["created_at"] = time }.to_json }
+    lot_entered, sale_entered = [ lot_line, sale_line ].map { |line| JSON.parse(line).dig("data", "entry_created_at") }
+    retimed = ->(line, time) { JSON.parse(line).tap { |record| record["data"]["created_at"] = record["data"]["entry_created_at"] = time }.to_json }
     sale_first = ->(lot, sale) { lines.map { |line| { lot_line => sale, sale_line => lot }.fetch(line, line) } }
 
     {

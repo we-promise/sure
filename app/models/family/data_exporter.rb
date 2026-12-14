@@ -514,9 +514,10 @@ class Family::DataExporter
       # a trade carries only what the user set on its lot: the lot's total
       # cost, and, on a sale, the trade whose lot it names to sell from. Trades
       # go in the order Holding::PortfolioCache#trades replays them: by date,
-      # then as entered, buys before sales entered together. An import keeps
-      # the time each trade was entered, written to the microsecond as a
-      # lock's time is, and stamps a file without it in file order, so the
+      # then as entered, buys before sales entered together, then by id. An
+      # import keeps the time each trade was entered, written to the
+      # microsecond as a lock's time is, and gives the trades ids that sort in
+      # file order, or stamps a file without the times in file order, so the
       # file's order is the imported replay order either way, and a named
       # lot, which replays before its sale, is always ahead of it, even when
       # an import arrives in chunks.
@@ -555,10 +556,16 @@ class Family::DataExporter
               amount_currency: trade.entry.currency,
               lot_total_cost: lot_total_costs[trade.entry.id],
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
-              # When the trade was entered: a lock covers the trades entered
-              # before it, so this is compared with cost_basis_locked_at, and
-              # written at its precision.
               created_at: trade.created_at.iso8601(6),
+              # When the trade was entered: a lock covers the entries entered
+              # before it, and a day's trades replay in the order their
+              # entries were entered, so this is compared with
+              # cost_basis_locked_at, and written at its precision. It is the
+              # entry's own time, which can differ from the trade's: a batch
+              # import saves the trades and their entries apart, and SnapTrade
+              # moves a kept fill's entry back to the time of a repeat it
+              # removes.
+              entry_created_at: trade.entry.created_at.iso8601(6),
               updated_at: trade.updated_at
             }
           }.to_json
