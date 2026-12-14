@@ -261,6 +261,28 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "first_import", manual.reload.external_id
   end
 
+  test "returns the manual duplicate a concurrent import of the same transaction claimed" do
+    manual = @account.entries.create!(
+      name: "Manual", date: Date.current, amount: 45, currency: "USD", entryable: Transaction.new
+    )
+    stale = Entry.find(manual.id)
+    manual.update!(external_id: "same_import", source: "plaid")
+    # The concurrent import looked the id up before the claim committed.
+    entries = @account.entries
+    entries.stubs(:find_or_initialize_by).returns(entries.new(external_id: "same_import", source: "plaid", entryable: Transaction.new))
+    @adapter.stubs(:find_duplicate_transaction).returns(stale)
+
+    imported = nil
+    assert_no_difference "Entry.count" do
+      imported = @adapter.import_transaction(
+        external_id: "same_import", amount: 45, currency: "USD",
+        date: Date.current, name: "Provider name", source: "plaid"
+      )
+    end
+
+    assert_equal manual.id, imported.id
+  end
+
   test "does not relink a protected manual duplicate another import claimed meanwhile" do
     manual = @account.entries.create!(
       name: "Manual", date: Date.current, amount: 43, currency: "USD", entryable: Transaction.new, user_modified: true
