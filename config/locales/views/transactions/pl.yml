@@ -206,6 +206,7 @@ pl:
       import: Importuj
       new_rule: Nowa reguła
       new_transaction: Nowa transakcja
+      scan_receipt: Skanuj paragon
       title: Transakcje
       transaction: transakcja
       transactions: transakcje
@@ -261,8 +262,9 @@ pl:
         missing_date: Nie udało się odczytać daty.
         missing_total: Nie udało się odczytać kwoty całkowitej.
         old_date: Data odczytana z paragonu jest starsza niż dwa lata.
-        possible_duplicates: Kilka transakcji bankowych może być tą płatnością. Usuń tę,
-          której nie potrzebujesz.
+        possible_duplicates: Nie udało się automatycznie dopasować paragonu do transakcji
+          bankowej, więc został dodany jako osobna transakcja. Jeśli bank ma już tę płatność,
+          sprawdź, która transakcja jest zbędna, zanim ją usuniesz.
         read_failed: Podczas odczytu paragonu coś poszło nie tak. Prześlij go ponownie
           albo uzupełnij transakcję samodzielnie.
         split_after_booking: Bank jeszcze nie zaksięgował tej płatności. Podziel ją na
