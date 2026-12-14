@@ -69,9 +69,10 @@ end %>
         </div>
       <% end %>
 
-      <%# Below 340px the Back row's touch targets reach the centred logo; the
-          bottom bar's Home entry stands in for it there. %>
-      <%= link_to home_path, class: class_names("absolute left-1/2 -translate-x-1/2", "max-[340px]:hidden" => back_path) do %>
+      <%# Back, accounts and Insights (shown under the same condition as
+          layouts/shared/_insights_button) reach the centred logo below 340px;
+          the bottom bar's Home entry stands in for it there. %>
+      <%= link_to home_path, class: class_names("absolute left-1/2 -translate-x-1/2", "max-[340px]:hidden" => back_path && Current.family && preview_features_enabled?) do %>
         <%= image_tag "logomark-color.svg", class: "w-9 h-9 mx-auto" %>
       <% end %>
 
