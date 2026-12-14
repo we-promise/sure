@@ -209,6 +209,20 @@ class SettingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a blank SECURITIES_PROVIDER is treated as unset" do
+    Setting.where(var: %w[securities_provider securities_providers]).delete_all
+    Setting.clear_cache if Setting.respond_to?(:clear_cache)
+
+    with_env_overrides("SECURITIES_PROVIDER" => "", "SECURITIES_PROVIDERS" => nil) do
+      assert_equal "twelve_data", Setting.securities_provider
+      assert_equal [ "twelve_data" ], Setting.enabled_securities_providers
+    end
+
+    with_env_overrides("SECURITIES_PROVIDER" => "tiingo", "SECURITIES_PROVIDERS" => nil) do
+      assert_equal "tiingo", Setting.securities_provider
+    end
+  end
+
   test "LLM_PROVIDER env wins over a stored llm_provider" do
     original = Setting.raw_llm_provider
     Setting.llm_provider = "anthropic"
