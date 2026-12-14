@@ -36,6 +36,7 @@ class IbkrAccount::HoldingsProcessor
 
     @skipped_positions = Hash.new(0)
     @imported = Set.new
+    @imported_keys = Set.new
     # All or nothing: a new row left behind by a failed run would hide the
     # positions still to be closed from the next one
     Account.transaction do
@@ -111,6 +112,7 @@ class IbkrAccount::HoldingsProcessor
         delete_future_holdings: false
       )
       @imported << [ holding.security_id, holding.currency ]
+      @imported_keys << [ position_key(sample).to_s, currency ]
     end
 
     # The open rows of the latest snapshot, unless it is newer than this statement
@@ -143,8 +145,10 @@ class IbkrAccount::HoldingsProcessor
       previous.each do |holding|
         key = position_key_of(holding)
         next if key.nil?
-        # Imported above, possibly under another conid
+        # Imported above, possibly under another conid or, after a ticker change,
+        # another security
         next if @imported.include?([ holding.security_id, holding.currency ])
+        next if @imported_keys.include?([ key, holding.currency ])
 
         # A held position that could not be imported keeps its last figures, so
         # it stays part of the snapshot that moves to this report date
@@ -164,10 +168,13 @@ class IbkrAccount::HoldingsProcessor
       # Another provider's row is left alone
       return if same_day&.account_provider_id && same_day.account_provider_id != holding.account_provider_id
 
+      # A position still held is restated for any split since it was observed
+      figures = changes.empty? ? split_adjusted_figures(holding, date) : changes
+
       attributes = {
         date: date,
         external_id: [ "ibkr", @ibkr_account.ibkr_account_id, key, date, holding.currency ].join("_"),
-        **changes
+        **figures
       }
 
       # A row without a provider is a calculated one. It gives way to this one,
@@ -184,12 +191,26 @@ class IbkrAccount::HoldingsProcessor
       row.update!(attributes)
     end
 
+    def split_adjusted_figures(holding, date)
+      splits = Security::Split.where(security_id: holding.security_id).where("ex_date > ? AND ex_date <= ?", holding.date, date)
+      factor = splits.reduce(Rational(1)) { |product, split| product * split.ratio }
+      return {} if factor == 1
+
+      {
+        qty: Security::Split.scale(holding.qty, factor),
+        price: Security::Split.unscale(holding.price, factor),
+        cost_basis: holding.cost_basis && Security::Split.unscale(holding.cost_basis, factor)
+      }.compact
+    end
+
     def user_corrected?(row)
       row.security_locked? || (row.cost_basis_locked? && !row.cost_basis_carried?)
     end
 
     def adopt_corrected_row(row, previous, attributes)
-      unless row.cost_basis_locked? && !row.cost_basis_carried?
+      if row.cost_basis_locked? && !row.cost_basis_carried?
+        attributes = attributes.except(:cost_basis)
+      else
         row.assign_attributes(
           cost_basis: previous.cost_basis,
           cost_basis_source: previous.cost_basis_source,

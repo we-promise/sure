@@ -261,6 +261,30 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
   end
 
+  test "imports a position whose ticker changed under the same conid" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    renamed = stock_position.merge("symbol" => "APLX", "report_date" => "2026-05-11")
+
+    sync_positions([ renamed ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ [ "APLX", 10 ] ], @account.current_holdings.map { |h| [ h.ticker, h.qty.to_i ] }
+  end
+
+  test "restates a carried position across a stock split" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    security = @account.current_holdings.first.security
+    Security::Split.create!(security: security, ex_date: Date.new(2026, 5, 10), numerator: 2, denominator: 1, source: "manual")
+
+    sync_positions([ stock_position.merge("mark_price" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    carried = @account.current_holdings.first
+    assert_equal Date.new(2026, 5, 11), carried.date
+    assert_equal 20, carried.qty
+    assert_equal 75, carried.price
+    assert_equal 1500, carried.amount
+    assert_equal BigDecimal("62.75"), carried.cost_basis
+  end
+
   private
 
     def sync_positions(positions, on:)
