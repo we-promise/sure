@@ -82,8 +82,8 @@ class RetirementPlan < ApplicationRecord
   # so it is not spending a retired portfolio has to fund every year. The
   # planner seeds its living-costs stream from the same figure, and each loan
   # gets its own stream, so counting its payment here too would count it twice.
-  # The interest charged on a loan paid that way is left out too (see
-  # #income_statement).
+  # The interest charged on a loan in a month it is paid that way is left out
+  # too (see RetirementPlan::PaidLoanInterest).
   LIVING_COSTS_EXCLUDED_KINDS = %w[investment_contribution loan_payment].freeze
 
   # `as_of` dates the balances and the 12 whole months that living costs, and
@@ -115,11 +115,12 @@ class RetirementPlan < ApplicationRecord
   end
 
   def annual_income(as_of)
-    income_statement(as_of).median_income(interval: "month", period: living_costs_period(as_of)).to_d * 12
+    income_statement.median_income(interval: "month", period: living_costs_period(as_of)).to_d * 12
   end
 
   def annual_expenses(as_of)
-    income_statement(as_of).median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of)).to_d * 12
+    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of),
+                                    excluding_entry_ids: paid_loan_interest_ids(as_of)).to_d * 12
   end
 
   # --- The year-by-year planner ---------------------------------------------
@@ -437,8 +438,9 @@ class RetirementPlan < ApplicationRecord
     end
 
     def annual_living_costs(as_of)
-      income_statement(as_of).median_expense(
-        interval: "month", excluding_kinds: LIVING_COSTS_EXCLUDED_KINDS, period: living_costs_period(as_of)
+      income_statement.median_expense(
+        interval: "month", excluding_kinds: LIVING_COSTS_EXCLUDED_KINDS, period: living_costs_period(as_of),
+        excluding_entry_ids: paid_loan_interest_ids(as_of)
       ).to_d * 12
     end
 
@@ -451,33 +453,15 @@ class RetirementPlan < ApplicationRecord
 
     # Account scope passed explicitly, as Goal#median_monthly_expense does, so
     # the figures are this plan's user's whoever happens to be Current.
-    #
-    # A loan paid from one of these accounts over the window is left out: the
-    # interest charged on it is paid by that loan payment, which the savings
-    # rate already counts and the loan's own stream covers, so counting the
-    # charge too would count the interest twice. A loan paid from elsewhere
-    # stays in, since its charges are then the only record of what it costs.
-    def income_statement(as_of)
-      @income_statement ||= {}
-      @income_statement[as_of] ||= IncomeStatement.new(
-        user.family, user: user, accounts: finance_accounts.where.not(id: loans_paid_from_finance_accounts(as_of))
-      )
+    def income_statement
+      @income_statement ||= IncomeStatement.new(user.family, user: user, accounts: finance_accounts)
     end
 
-    # Loans with a counted loan payment into them from these accounts in the
-    # window: the payment's own row is a loan_payment, not excluded, dated
-    # inside it, and one the income statement counts (not provider-pending,
-    # not from a tax-advantaged account).
-    def loans_paid_from_finance_accounts(as_of)
-      Entry.joins("JOIN transfers ON transfers.inflow_transaction_id = entries.entryable_id")
-           .joins("JOIN entries outflows ON outflows.entryable_id = transfers.outflow_transaction_id AND outflows.entryable_type = 'Transaction'")
-           .joins("JOIN transactions outflow_transactions ON outflow_transactions.id = transfers.outflow_transaction_id")
-           .where(entryable_type: "Transaction", account_id: finance_accounts.where(accountable_type: "Loan").select(:id))
-           .where(outflows: { account_id: finance_accounts.select(:id), excluded: false, date: living_costs_period(as_of).date_range })
-           .where(outflow_transactions: { kind: "loan_payment" })
-           .where(Transaction.not_pending_sql("outflow_transactions"))
-           .where.not(outflows: { account_id: user.family.tax_advantaged_account_ids })
-           .select(:account_id)
+    def paid_loan_interest_ids(as_of)
+      @paid_loan_interest_ids ||= {}
+      @paid_loan_interest_ids[as_of] ||= RetirementPlan::PaidLoanInterest.new(
+        user.family, account_ids: income_statement.included_account_ids, date_range: living_costs_period(as_of).date_range
+      ).entry_ids
     end
 
     def assets_as_of(as_of)
