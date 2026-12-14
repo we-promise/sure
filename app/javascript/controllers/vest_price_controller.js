@@ -60,6 +60,12 @@ export default class extends Controller {
 
     this.lookup = (this.lookup ?? 0) + 1;
     const lookup = this.lookup;
+    // The close shown is for the old ticker or date. Saved before the answer
+    // comes, an empty price falls back to the right day's close.
+    if (this.lookedUpTarget.value) {
+      this.#show("");
+      this.hintTarget.hidden = true;
+    }
     let close = null;
     try {
       const response = await fetch(`${this.urlValue}?${params}`, {
@@ -82,6 +88,7 @@ export default class extends Controller {
   // Announced like a typed price so the form's totals follow it; typed()
   // ignores it, as it isn't the user's.
   #show(price) {
+    delete this.priceTarget.dataset.vestPriceTyped;
     this.priceTarget.value = price;
     this.lookedUpTarget.value = price ? "true" : "";
     this.priceTarget.dispatchEvent(new Event("input", { bubbles: true }));

@@ -218,6 +218,44 @@ class VestsTest < ApplicationSystemTestCase
     assert_no_text I18n.t("vests.form.price_found")
   end
 
+  test "a vest saved while the close for a new date is being looked up gets that date's close" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    hold_close_lookups
+    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+    assert_field "vest[price]", with: ""
+
+    click_button I18n.t("vests.form.create")
+
+    assert_text I18n.t("vests.create.success")
+    vest = @account.entries.where(entryable_type: "Trade").order(:created_at).last
+    assert_equal BigDecimal("11.5"), vest.trade.price
+  end
+
+  test "a price typed and then cleared lets the looked-up close follow the date again" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in "vest[price]", with: "13"
+    fill_in "vest[price]", with: ""
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
   test "picking another currency for the vest looks up the close in that currency" do
     euro = Security.create!(ticker: "VEURO", name: "Vest euro")
     Security::Price.create!(security: euro, date: 3.days.ago.to_date, price: BigDecimal("10.2"), currency: "EUR")
