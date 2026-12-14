@@ -184,6 +184,18 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert later_line.reload.rollover_enabled?
   end
 
+  test "a rollover change whose propagation fails is not saved, so a retry carries it forward" do
+    BudgetCategory.any_instance.stubs(:propagate_rollover_choice_forward!).raises(ActiveRecord::StatementInvalid, "propagation failed")
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      patch budget_budget_category_path(@budget, @parent_budget_category),
+            params: { budget_category: { budgeted_spending: 500, rollover_enabled: "1" } },
+            as: :turbo_stream
+    end
+
+    assert_not @parent_budget_category.reload.rollover_enabled?
+  end
+
   test "updating an allocation without the toggle leaves rollover off" do
     patch budget_budget_category_path(@budget, @parent_budget_category),
           params: { budget_category: { budgeted_spending: 600 } },
