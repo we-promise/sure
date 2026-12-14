@@ -31,15 +31,19 @@ class IbkrAccount::HoldingsProcessor
     @ibkr_account = ibkr_account
   end
 
+  # False when a position could not be saved anywhere, so the sync does not
+  # anchor the balance on holdings that miss it.
   def process
     return unless account.present?
 
     @skipped_positions = Hash.new(0)
+    @unsaved_positions = 0
     grouped_positions.each do |(_, _, report_date), group|
       process_group(group, report_date)
     end
     capture_skipped_positions
     capture_bond_unit_disagreements
+    @unsaved_positions.zero?
   end
 
   private
@@ -102,7 +106,7 @@ class IbkrAccount::HoldingsProcessor
 
       case destination = snapshot_destination(external_id, security, report_date, currency, position_key(sample))
       when Security then import_adapter.import_holding(security: destination, **attributes)
-      when Holding then save_beside_contract_holding(destination, security, attributes)
+      when Fallback then save_on_fallback(destination.security, security, attributes, position_key(sample))
       end
     end
 
@@ -162,47 +166,62 @@ class IbkrAccount::HoldingsProcessor
       units * cost_basis_price * scale
     end
 
+    Fallback = Struct.new(:security)
+
     # The listed row can already hold another provider's position that day
     # (or a row the user remapped there from another position), which the
     # import would meet and keep IBKR's figures out of. Then the snapshot goes
     # to the row this contract's IBKR snapshots are on: onto the one of this
-    # date if it stayed on its old row (returned as its security, which the
-    # import finds it by), else beside the latest one (returned as that
-    # holding). With no such row it is not saved, and a debug entry says so.
+    # date if it stayed on its old row (its security, which the import finds
+    # it by), else as a Fallback beside the contract's latest one, or on the
+    # ticker's row without an exchange when the contract's history has moved
+    # off it. The fallback row must be free that day. With none, the snapshot
+    # is not saved and a debug entry says so.
     def snapshot_destination(external_id, security, date, currency, key)
       provider_id = @ibkr_account.account_provider&.id
       retained = account.holdings.find_by(external_id: external_id, account_provider_id: provider_id)
       return security if retained&.security_id == security.id
-      return security unless occupied_by_other?(security, date, currency, provider_id)
+      return security unless occupied_by_other?(security, date, currency, provider_id, external_id)
       return retained.security if retained
 
-      latest = account.holdings
-        .where(account_provider_id: provider_id)
-        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{key}_")}%")
-        .where.not(security_id: security.id)
-        .order(date: :desc, id: :asc)
+      fallback = contract_holdings(key, currency).where.not(security_id: security.id).order(date: :desc, id: :asc).first&.security
+      fallback ||= Security.where("UPPER(ticker) = ?", security.ticker.to_s.upcase)
+        .where(exchange_operating_mic: [ nil, "" ])
+        .where.not(id: security.id)
+        .order(:id)
         .first
-      return latest if latest && !account.holdings.exists?(security_id: latest.security_id, date: date, currency: currency)
+      return Fallback.new(fallback) if fallback && !account.holdings.exists?(security_id: fallback.id, date: date, currency: currency)
 
       capture_unsaved_position(security, date, currency)
       nil
     end
 
-    # A new day's row beside the contract's latest one. It is written here
-    # rather than through the import, which would record the row it lands on
-    # as the provider's security and carry forward the corrections of that
-    # row's latest holding, which can be another contract's. The provider's
-    # security stays the listing IBKR reported, and the corrections carried
-    # are this contract's own.
-    def save_beside_contract_holding(latest, provider_security, attributes)
+    def contract_holdings(key, currency)
+      account.holdings
+        .where(account_provider_id: @ibkr_account.account_provider&.id, currency: currency)
+        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{key}_")}%")
+    end
+
+    # Written here rather than through the import, which would take the
+    # corrections of the fallback row's latest holding (which can be another
+    # contract's) and offer the placement as a remap the user could reset
+    # onto the occupied listing. The corrections carried are those of this
+    # contract's latest earlier holding in the currency, as the import does;
+    # a remap the user made carries only onto the row it was made on.
+    def save_on_fallback(destination, provider_security, attributes, key)
+      source = contract_holdings(key, attributes[:currency])
+        .where("holdings.date < ?", attributes[:date])
+        .order(date: :desc, id: :asc)
+        .first
+      remapped = source.present? && source.security_locked? && source.security_id == destination.id
       reconciled = Holding::CostBasisReconciler.reconcile(
         existing_holding: nil, incoming_cost_basis: attributes[:cost_basis], incoming_source: "provider"
       )
       holding = Holding.new(
         account: account,
-        security: latest.security,
-        provider_security_id: latest.security_locked? ? latest.provider_security_id || provider_security.id : provider_security.id,
-        security_locked: latest.security_locked?,
+        security: destination,
+        provider_security_id: remapped ? source.provider_security_id || provider_security.id : destination.id,
+        security_locked: remapped,
         date: attributes[:date],
         currency: attributes[:currency],
         qty: attributes[:quantity],
@@ -212,9 +231,9 @@ class IbkrAccount::HoldingsProcessor
         external_id: attributes[:external_id],
         price_at_parity: false
       )
-      if latest.cost_basis_locked?
+      if source&.cost_basis_locked?
         holding.assign_attributes(
-          cost_basis: latest.cost_basis, cost_basis_source: latest.cost_basis_source,
+          cost_basis: source.cost_basis, cost_basis_source: source.cost_basis_source,
           cost_basis_locked: true, cost_basis_carried: true
         )
       elsif reconciled[:should_update]
@@ -226,6 +245,7 @@ class IbkrAccount::HoldingsProcessor
     end
 
     def capture_unsaved_position(security, date, currency)
+      @unsaved_positions += 1
       DebugLogEntry.capture(
         category: "provider_sync",
         level: "warn",
@@ -238,14 +258,17 @@ class IbkrAccount::HoldingsProcessor
       )
     end
 
-    def occupied_by_other?(security, date, currency, provider_id)
-      account.holdings.where(security_id: security.id, date: date, currency: currency)
-        .where("holdings.account_provider_id IS DISTINCT FROM ?", provider_id)
-        .where(<<~SQL.squish)
-          holdings.account_provider_id IS NOT NULL OR (holdings.security_locked
-            AND holdings.provider_security_id IS NOT NULL AND holdings.provider_security_id <> holdings.security_id)
-        SQL
-        .exists?
+    # Another provider's holding, or a row the user remapped there from
+    # another position, whichever provider it came from. A row of this
+    # snapshot's own (the same external id) is its earlier import.
+    def occupied_by_other?(security, date, currency, provider_id, external_id)
+      holdings = account.holdings.where(security_id: security.id, date: date, currency: currency)
+      other_provider = holdings.where.not(account_provider_id: nil).where("holdings.account_provider_id IS DISTINCT FROM ?", provider_id)
+      remapped_elsewhere = holdings
+        .where(security_locked: true)
+        .where("holdings.provider_security_id IS NOT NULL AND holdings.provider_security_id <> holdings.security_id")
+        .where("holdings.external_id IS DISTINCT FROM ?", external_id)
+      other_provider.or(remapped_elsewhere).exists?
     end
 
     def resolve_position_security(row)

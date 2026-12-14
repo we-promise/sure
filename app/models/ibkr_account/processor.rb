@@ -43,8 +43,7 @@ class IbkrAccount::Processor
     end
 
     def process_holdings
-      IbkrAccount::HoldingsProcessor.new(ibkr_account).process
-      true
+      IbkrAccount::HoldingsProcessor.new(ibkr_account).process != false
     rescue => e
       report_exception(e, "holdings")
       false

@@ -67,12 +67,14 @@ class IbkrAccount::ActivitiesProcessor
     def process_trade(row)
       return { imported: false, fees: 0 } unless supported_trade?(row)
 
-      security = replayed_trade_security(row) || resolve_security(row)
-      return { imported: false, fees: 0 } unless security
-
       quantity = parse_decimal(row[:quantity])
       native_price = parse_decimal(row[:trade_price])
       return { imported: false, fees: 0 } if quantity.nil? || native_price.nil?
+
+      # Resolved only once the row is importable: resolving can move the
+      # contract's history onto its listing.
+      security = replayed_trade_security(row) || resolve_security(row)
+      return { imported: false, fees: 0 } unless security
 
       quantity *= quantity_multiplier(row)
       native_price *= price_scale(row)
@@ -385,12 +387,15 @@ class IbkrAccount::ActivitiesProcessor
     end
 
     # Resolved from the position or trade with the row's conid, so a coupon
-    # lands on the same security as the bond it was paid on.
+    # lands on the same security as the bond it was paid on. A trade without
+    # its listing gives the security that trade was imported on, as its own
+    # import does.
     def resolve_security_for_cash_transaction(row)
       source = security_row_for_conid(row[:conid])
       return nil if source.nil?
 
-      resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
+      replayed_trade_security(source) ||
+        resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
     end
 
     def security_symbol_for_conid(conid)

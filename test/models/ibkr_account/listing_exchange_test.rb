@@ -372,16 +372,14 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
   end
 
   test "a dividend takes its contract's listing from the trades when the positions leave it out" do
-    @ibkr_account.update!(
-      raw_holdings_payload: [ position("ASML", "117902840", nil, currency: "EUR") ],
-      raw_activities_payload: { "trades" => [
-        { "asset_category" => "STK", "symbol" => "ASML", "conid" => "117902840", "listing_exchange" => "AEB", "currency" => "EUR" }
-      ] }
+    @ibkr_account.update!(raw_holdings_payload: [ position("ASML", "117902840", nil, currency: "EUR") ])
+
+    process_activities(
+      trades: [ trade_row("ASML", "117902840", "1", currency: "EUR", listing_exchange: "AEB") ],
+      cash_transactions: [ dividend_row("117902840", currency: "EUR") ]
     )
 
-    security = IbkrAccount::ActivitiesProcessor.new(@ibkr_account).send(:resolve_security_for_cash_transaction, { conid: "117902840" }.with_indifferent_access)
-
-    assert_equal "XAMS", security.exchange_operating_mic
+    assert_equal "XAMS", Security.find(dividend_security_id).exchange_operating_mic
   end
 
   test "each listing takes the history in its own currency" do
@@ -515,18 +513,129 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
     xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
     replayed = ibkr_trade_on(xams, "ibkr_trade_9", currency: "EUR")
+    relisted = ibkr_trade_on(xams, "ibkr_trade_10", currency: "USD")
     ibkr_holding_on(xnas, Date.new(2026, 5, 7), conid: "4652")
-    trade = { "asset_category" => "STK", "symbol" => "ASML", "conid" => "117902840", "quantity" => "1",
-              "trade_price" => "300", "currency" => "EUR", "buy_sell" => "BUY", "trade_date" => "2026-03-02", "fx_rate_to_base" => "1" }
-    @ibkr_account.update!(raw_activities_payload: { "trades" => [
-      trade.merge("trade_id" => "9", "transaction_id" => "9a"),
-      trade.merge("trade_id" => "10", "transaction_id" => "10a", "conid" => "4652", "currency" => "USD", "listing_exchange" => "NASDAQ")
-    ] })
 
-    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).process
+    result = process_activities(trades: [
+      trade_row("ASML", "117902840", "9", currency: "EUR"),
+      trade_row("ASML", "4652", "10", listing_exchange: "NASDAQ")
+    ])
 
+    assert_equal 2, result[:trades]
+    assert_empty result[:failed_rows]
     assert_equal "XAMS", replayed.reload.trade.security.exchange_operating_mic
-    assert_equal "XNAS", @account.entries.find_by!(external_id: "ibkr_trade_10").trade.security.exchange_operating_mic
+    assert_equal "XNAS", relisted.reload.trade.security.exchange_operating_mic
+  end
+
+  test "a trade the import rejects moves no history" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+
+    process_activities(trades: [ trade_row("ADSK", "265681", "2", listing_exchange: "NASDAQ").merge("quantity" => "-") ])
+
+    assert_equal old_row, trade.reload.trade.security
+  end
+
+  test "a dividend on a trade repeated without its listing goes to that trade's security" do
+    xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
+    ibkr_trade_on(xams, "ibkr_trade_9", currency: "EUR")
+    ibkr_holding_on(xnas, Date.new(2026, 5, 7), conid: "4652")
+
+    process_activities(
+      trades: [ trade_row("ASML", "117902840", "9", currency: "EUR") ],
+      cash_transactions: [ dividend_row("117902840", currency: "EUR") ]
+    )
+
+    assert_equal xams.id, dividend_security_id
+  end
+
+  test "a contract the import put on another listing moves to its own" do
+    xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
+    trade = ibkr_trade_on(xnas, "ibkr_trade_1", currency: "EUR")
+    held = ibkr_holding_on(xnas, Date.new(2026, 5, 7), currency: "EUR", conid: "117902840")
+    us = ibkr_holding_on(xnas, Date.new(2026, 5, 7), currency: "USD", conid: "4652")
+
+    process_holdings(position("ASML", "117902840", "AEB", currency: "EUR"))
+
+    xams = Security.find_by!(ticker: "ASML", exchange_operating_mic: "XAMS")
+    assert_equal xams, trade.reload.trade.security
+    assert_equal xams, held.reload.security
+    assert_equal xnas, us.reload.security
+    assert_equal "XNAS", xnas.reload.exchange_operating_mic
+  end
+
+  test "an IBKR holding remapped onto the listed row from another position keeps both" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    moved = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    moved.update_columns(cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true)
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    remapped = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: "272093")
+    remapped.update_columns(security_locked: true, provider_security_id: Security.create!(ticker: "MSFT", name: "Microsoft").id)
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, moved.reload.security
+    assert_not remapped.reload.cost_basis_locked
+  end
+
+  test "a snapshot meeting an IBKR holding remapped there from another position goes to the free row" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    remapped = ibkr_holding_on(listed, Date.new(2026, 5, 8), conid: "272093")
+    remapped.update_columns(security_locked: true, provider_security_id: Security.create!(ticker: "MSFT", name: "Microsoft").id)
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal "ibkr_U1234567_272093_2026-05-08_USD", remapped.reload.external_id
+    assert_equal 1, remapped.qty
+    assert_equal old_row, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
+  end
+
+  test "a snapshot whose history just moved to the listing falls back to the free row without one" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other = other_provider_holding_on(listed, Date.new(2026, 5, 8))
+
+    assert process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal listed, trade.reload.trade.security
+    imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal old_row, imported.security
+    assert_not imported.security_remapped?
+    assert_equal 1, other.reload.qty
+  end
+
+  test "a fallback snapshot takes no correction from a later day" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 10)).update_columns(
+      security_locked: true, cost_basis: 123, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 8))
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal old_row, imported.security
+    assert_not imported.cost_basis_locked
+    assert_equal 300, imported.cost_basis
+  end
+
+  test "a sync with an unsaved snapshot does not anchor the balance" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 8))
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ") ])
+    IbkrAccount::Processor.any_instance.expects(:update_account_balance_and_anchor!).never
+
+    IbkrAccount::Processor.new(@ibkr_account).process
+
+    assert DebugLogEntry.exists?(message: "Skipped IBKR anchor: holdings_ok=false, activities_ok=true")
   end
 
   test "a holding the user remapped onto the old row keeps its history there" do
@@ -644,7 +753,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_not remapped.reload.cost_basis_locked
   end
 
-  test "a first snapshot beside the contract's other row keeps the reported listing and this contract's corrections" do
+  test "a first snapshot beside the contract's other row takes only this contract's corrections" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
     ibkr_holding_on(old_row, Date.new(2026, 5, 6))
     ibkr_holding_on(old_row, Date.new(2026, 5, 7), conid: "999").update_columns(
@@ -657,7 +766,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
 
     imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
     assert_equal old_row, imported.security
-    assert_equal listed.id, imported.provider_security_id
+    assert_not imported.security_remapped?
     assert_not imported.cost_basis_locked
     assert_equal 300, imported.cost_basis
   end
@@ -732,8 +841,9 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
     @ibkr_account.update!(raw_holdings_payload: [ position("ASML", "117902840", "AEB", currency: "EUR") ])
 
-    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).send(:resolve_security_for_cash_transaction, { conid: "117902840" }.with_indifferent_access)
+    process_activities(cash_transactions: [ dividend_row("117902840", currency: "EUR") ])
 
+    assert_equal "XAMS", Security.find(dividend_security_id).exchange_operating_mic
     assert_equal old_row, usd_trade.reload.trade.security
     assert_equal "XAMS", eur_trade.reload.trade.security.exchange_operating_mic
   end
@@ -919,6 +1029,30 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     # and the lock taken to adopt it, as a concurrent change would land.
     def during_adoption(&block)
       @resolver.stubs(:reported_listing_mics).with { |*| block.call || true }.returns([])
+    end
+
+    def trade_row(symbol, conid, trade_id, currency: "USD", listing_exchange: nil)
+      {
+        "asset_category" => "STK", "symbol" => symbol, "conid" => conid, "trade_id" => trade_id,
+        "transaction_id" => "#{trade_id}a", "quantity" => "1", "trade_price" => "300", "currency" => currency,
+        "fx_rate_to_base" => "1", "buy_sell" => "BUY", "trade_date" => "2026-03-02", "listing_exchange" => listing_exchange
+      }.compact
+    end
+
+    def dividend_row(conid, currency: "USD")
+      {
+        "transaction_id" => "4002", "type" => "Dividends", "amount" => "2.50", "currency" => currency,
+        "fx_rate_to_base" => "1", "report_date" => "2026-05-08", "conid" => conid
+      }
+    end
+
+    def dividend_security_id
+      @account.entries.find_by!(external_id: "ibkr_cash_4002").transaction.extra["security_id"]
+    end
+
+    def process_activities(trades: [], cash_transactions: [])
+      @ibkr_account.update!(raw_activities_payload: { "trades" => trades, "cash_transactions" => cash_transactions })
+      IbkrAccount::ActivitiesProcessor.new(@ibkr_account).process
     end
 
     def process_holdings(*positions)

@@ -287,10 +287,8 @@ module IbkrAccount::DataHelpers
     def reported_listing_mics(ticker, category = nil, currency: nil)
       return [] unless @ibkr_account
 
-      [ raw_position_rows, raw_trade_rows ].flat_map do |rows|
-        reports_listings = rows.any? { |row| row.key?(:listing_exchange) }
-        rows
-          .select { |row| row[:symbol].to_s.strip.upcase == ticker }
+      report_sections.flat_map do |reports_listings, rows_by_ticker|
+        rows_by_ticker.fetch(ticker, [])
           .select { |row| category.blank? || asset_category(row) == category }
           .select { |row| currency.nil? || [ nil, currency ].include?(extract_currency(row)) }
           .filter_map do |row|
@@ -303,9 +301,23 @@ module IbkrAccount::DataHelpers
       end.uniq
     end
 
+    # The report's positions and trades by ticker, each section with whether
+    # its query has the listing field. Built once per payload, as every
+    # security of a sync reads them.
+    def report_sections
+      key = [ @ibkr_account.raw_holdings_payload.object_id, @ibkr_account.raw_activities_payload.object_id ]
+      return @report_sections if @report_sections_key == key
+
+      @report_sections_key = key
+      @report_sections = [ raw_position_rows, raw_trade_rows ].map do |rows|
+        [ rows.any? { |row| row.key?(:listing_exchange) }, rows.group_by { |row| row[:symbol].to_s.strip.upcase } ]
+      end
+    end
+
     # A listed row other than the one this import used before it read the
-    # listing (adoption declined it, or another import created it) starts
-    # without the account's history, so the reverse calculation would start
+    # listing (adoption declined it, another import created it, or the
+    # contract sat on another listing of the ticker) starts without the
+    # account's history, so the reverse calculation would start
     # from zero and count the earlier buys against the position. This
     # connection's own trades and holdings of the listing move to it, in the
     # listing's currency, with the lots derived from those trades and the
@@ -330,10 +342,11 @@ module IbkrAccount::DataHelpers
       @listing_history_checked ||= Set.new
       return unless @listing_history_checked.add?([ security.id, currency, conid ])
 
-      previous = Security.where("UPPER(ticker) = ?", ticker)
-        .where(exchange_operating_mic: [ nil, "" ])
-        .where.not(id: security.id)
-        .first
+      previous = contract_security(ticker, conid, currency, provider_id, except: security) ||
+        Security.where("UPPER(ticker) = ?", ticker)
+          .where(exchange_operating_mic: [ nil, "" ])
+          .where.not(id: security.id)
+          .first
       return unless previous
       return unless (reported_listing_mics(ticker, category, currency: currency) - [ mic ]).empty?
 
@@ -371,6 +384,23 @@ module IbkrAccount::DataHelpers
           move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil, security_locked: false), security)
         end
       end
+    end
+
+    # The row this contract's latest IBKR holding in the currency is on, when
+    # that is not the listing's: the import put it there by ticker before it
+    # read the listing, on a row without an exchange or on another listing
+    # of the ticker that was the only one then.
+    def contract_security(ticker, conid, currency, provider_id, except:)
+      security_id = ibkr_linked_account.holdings
+        .where(account_provider_id: provider_id)
+        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
+        .where("UPPER(holdings.currency) = ?", currency)
+        .where.not(security_id: except.id)
+        .joins(:security)
+        .where("UPPER(securities.ticker) = ?", ticker)
+        .order(date: :desc, id: :asc)
+        .pick(:security_id)
+      security_id && Security.find_by(id: security_id)
     end
 
     # IBKR's holdings of the ticker on the old row were all of this contract,
@@ -421,7 +451,7 @@ module IbkrAccount::DataHelpers
       collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere|
         if provider_id.present? && kept_provider_id.present? && provider_id != kept_provider_id
           staying_ids << id
-        elsif kept_provider_id.nil? && kept_remapped_elsewhere
+        elsif kept_remapped_elsewhere
           staying_ids << id
         elsif provider_id.present? && kept_provider_id.nil? && !kept_locked
           stale_ids << kept_id
