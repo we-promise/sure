@@ -10,9 +10,12 @@ class VestsTest < ApplicationSystemTestCase
     Security.stubs(:provider).returns(nil)
     Security.stubs(:providers).returns([])
 
+    # Read once, so a run that crosses midnight looks up the days it stored.
+    @close_day = 3.days.ago.to_date
+    @day_before = @close_day - 1
     security = Security.create!(ticker: "VCLOSE", name: "Vest close")
-    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: BigDecimal("12.34"), currency: "USD")
-    Security::Price.create!(security: security, date: 4.days.ago.to_date, price: BigDecimal("11.5"), currency: "USD")
+    Security::Price.create!(security: security, date: @close_day, price: BigDecimal("12.34"), currency: "USD")
+    Security::Price.create!(security: security, date: @day_before, price: BigDecimal("11.5"), currency: "USD")
   end
 
   # Picking Vest swaps the trade form for the vest form in the same modal, and
@@ -116,13 +119,13 @@ class VestsTest < ApplicationSystemTestCase
     visit new_vest_path(account_id: @account.id)
 
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     assert_field "vest[price]", with: "12.34"
 
     find_field("vest[price]").click
     find_field("vest[price]").send_keys(:tab)
-    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @day_before
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
 
     assert_field "vest[price]", with: "11.5"
@@ -133,7 +136,7 @@ class VestsTest < ApplicationSystemTestCase
 
     fill_in I18n.t("vests.form.vested_qty"), with: 10
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
 
     assert_field "vest[price]", with: "12.34"
@@ -142,7 +145,7 @@ class VestsTest < ApplicationSystemTestCase
     assert_summary gross_pay: "$123.40"
 
     fill_in "vest[price]", with: "12.75"
-    fill_in I18n.t("vests.form.date"), with: 2.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day + 1
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
 
     assert_field "vest[price]", with: "12.75"
@@ -153,7 +156,7 @@ class VestsTest < ApplicationSystemTestCase
     hold_close_lookups
 
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     wait_for_held_lookup
 
@@ -169,7 +172,7 @@ class VestsTest < ApplicationSystemTestCase
     hold_close_lookups
 
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     wait_for_held_lookup
 
@@ -185,7 +188,7 @@ class VestsTest < ApplicationSystemTestCase
     visit new_vest_path(account_id: @account.id)
 
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     assert_field "vest[price]", with: "12.34"
     fill_in I18n.t("vests.form.vested_qty"), with: 10
@@ -194,7 +197,7 @@ class VestsTest < ApplicationSystemTestCase
     assert_text I18n.t("vests.form.withheld_exceeds_vested")
     assert_text I18n.t("vests.form.price_found")
 
-    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @day_before
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
 
     assert_field "vest[price]", with: "11.5"
@@ -204,14 +207,14 @@ class VestsTest < ApplicationSystemTestCase
     visit new_vest_path(account_id: @account.id)
 
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     assert_field "vest[price]", with: "12.34"
 
     paste_into "input[name='vest[price]']", "$15.20"
     pasted = find_field("vest[price]").value
     assert_not_equal "12.34", pasted
-    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @day_before
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
 
     assert_field "vest[price]", with: pasted
@@ -223,12 +226,12 @@ class VestsTest < ApplicationSystemTestCase
 
     fill_in I18n.t("vests.form.vested_qty"), with: 10
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     assert_field "vest[price]", with: "12.34"
 
     hold_close_lookups
-    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @day_before
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     wait_for_held_lookup
     assert_field "vest[price]", with: ""
@@ -246,11 +249,11 @@ class VestsTest < ApplicationSystemTestCase
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
     fill_in "vest[price]", with: "13"
     fill_in "vest[price]", with: ""
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     assert_field "vest[price]", with: "12.34"
 
-    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @day_before
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
 
     assert_field "vest[price]", with: "11.5"
@@ -261,12 +264,12 @@ class VestsTest < ApplicationSystemTestCase
     hold_close_lookups
 
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     wait_for_held_lookup
 
     fill_in "vest[price]", with: "13"
-    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @day_before
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     fill_in "vest[price]", with: ""
     answer_held_lookup
@@ -276,11 +279,11 @@ class VestsTest < ApplicationSystemTestCase
 
   test "picking another currency for the vest looks up the close in that currency" do
     euro = Security.create!(ticker: "VEURO", name: "Vest euro")
-    Security::Price.create!(security: euro, date: 3.days.ago.to_date, price: BigDecimal("10.2"), currency: "EUR")
+    Security::Price.create!(security: euro, date: @close_day, price: BigDecimal("10.2"), currency: "EUR")
     visit new_vest_path(account_id: @account.id)
 
     fill_in I18n.t("vests.form.ticker"), with: "VEURO"
-    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    fill_in I18n.t("vests.form.date"), with: @close_day
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
     assert_text I18n.t("vests.form.price_missing")
 

@@ -530,9 +530,10 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "a price left empty is the security's close on the vest date, as the trade stores it" do
+    day = 3.days.ago.to_date
     security = Security.create!(ticker: "VCLOSE", name: "Vest close")
-    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: BigDecimal("12.34"), currency: "USD")
-    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VCLOSE", date: 3.days.ago.to_date)
+    Security::Price.create!(security: security, date: day, price: BigDecimal("12.34"), currency: "USD")
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VCLOSE", date: day)
 
     assert form.save, form.errors.full_messages.to_sentence
     assert_equal BigDecimal("12.34"), form.entry.trade.price
@@ -540,21 +541,23 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "a price left empty with no close for the day, or one in another currency, must be entered" do
+    day = Date.current
     security = Security.create!(ticker: "VEUR", name: "Vest euro")
-    Security::Price.create!(security: security, date: Date.current, price: 20, currency: "EUR")
+    Security::Price.create!(security: security, date: day, price: 20, currency: "EUR")
 
     [ "NOCLOSE", "VEUR" ].each do |ticker|
-      form = vest_form(vested_qty: 10, price: "", manual_ticker: ticker)
+      form = vest_form(vested_qty: 10, price: "", manual_ticker: ticker, date: day)
       assert_not form.save, ticker
       assert_includes form.errors[:base], I18n.t("vests.form.price_unknown"), ticker
     end
   end
 
   test "a provider's close for another day doesn't stand in for the vest day's" do
+    day = Date.current
     security = Security.create!(ticker: "VWKND", name: "Vest weekend")
-    friday = Struct.new(:date, :price, :currency).new(2.days.ago.to_date, BigDecimal("9"), "USD")
+    friday = Struct.new(:date, :price, :currency).new(day - 2, BigDecimal("9"), "USD")
     Security.any_instance.stubs(:find_or_fetch_price).returns(friday)
-    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VWKND", date: Date.current)
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VWKND", date: day)
 
     assert_nil form.vest_day_close
     assert_not form.save
@@ -562,11 +565,12 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "a price the importer carried forward to the vest day doesn't stand in for its close" do
+    day = 3.days.ago.to_date
     security = Security.create!(ticker: "VCARRY", name: "Vest carried")
-    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: 9, currency: "USD")
-    Security::Price.create!(security: security, date: 2.days.ago.to_date, price: 9, currency: "USD", carried_forward: true)
+    Security::Price.create!(security: security, date: day, price: 9, currency: "USD")
+    Security::Price.create!(security: security, date: day + 1, price: 9, currency: "USD", carried_forward: true)
     Security.any_instance.expects(:find_or_fetch_price).never
-    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VCARRY", date: 2.days.ago.to_date)
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VCARRY", date: day + 1)
 
     assert_nil form.vest_day_close
     assert_nil form.vest_day_close(lookup_only: true)
@@ -575,9 +579,10 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "a saved vest's price can't be cleared, so it isn't repriced at the close" do
+    day = Date.current
     security = Security.create!(ticker: "VCLOSE", name: "Vest close")
-    Security::Price.create!(security: security, date: Date.current, price: 12, currency: "USD")
-    form = vest_form(vested_qty: 10, price: 15, manual_ticker: "VCLOSE")
+    Security::Price.create!(security: security, date: day, price: 12, currency: "USD")
+    form = vest_form(vested_qty: 10, price: 15, manual_ticker: "VCLOSE", date: day)
     assert form.save, form.errors.full_messages.to_sentence
 
     saved = Trade::VestForm.for(form.entry.reload)
@@ -590,9 +595,10 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "an entered price wins over the vest-day close" do
+    day = Date.current
     security = Security.create!(ticker: "VCLOSE", name: "Vest close")
-    Security::Price.create!(security: security, date: Date.current, price: 12, currency: "USD")
-    form = vest_form(vested_qty: 10, price: BigDecimal("12.75"), manual_ticker: "VCLOSE")
+    Security::Price.create!(security: security, date: day, price: 12, currency: "USD")
+    form = vest_form(vested_qty: 10, price: BigDecimal("12.75"), manual_ticker: "VCLOSE", date: day)
 
     assert form.save, form.errors.full_messages.to_sentence
     assert_equal BigDecimal("12.75"), form.entry.trade.price
