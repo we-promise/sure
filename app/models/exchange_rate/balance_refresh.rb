@@ -29,7 +29,13 @@ class ExchangeRate::BalanceRefresh
   # transaction, into whoever commits it: the job is queued once every open
   # transaction has committed (as ApplicationJob would defer it), within the
   # rescue.
+  #
+  # A read (Current.read_only) stores the rate but queues nothing: syncing
+  # accounts is a write. The nightly family sync and the login auto-sync
+  # rebuild every account in full, at the rate the read stored.
   def self.enqueue(rates, source:, provider: nil)
+    return if Current.read_only
+
     ActiveRecord.after_all_transactions_commit do
       attempted_job = nil
       ExchangeRateBalanceRefreshJob.perform_later(rates) { |job| attempted_job = job }

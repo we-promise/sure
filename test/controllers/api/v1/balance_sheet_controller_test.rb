@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "ostruct"
 
 class Api::V1::BalanceSheetControllerTest < ActionDispatch::IntegrationTest
   setup do
@@ -43,7 +44,30 @@ class Api::V1::BalanceSheetControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a read stores a missing exchange rate but queues no balance refresh" do
+    @family.accounts.create!(name: "EUR checking", balance: 1000, currency: "EUR", accountable: Depository.new)
+    ExchangeRate.where(from_currency: "EUR").delete_all
+    stub_exchange_rate_provider(from: "EUR", to: @family.currency, rate: 1.1)
+
+    assert_difference -> { ExchangeRate.where(from_currency: "EUR").count }, 1 do
+      get "/api/v1/balance_sheet", headers: api_headers(@auth)
+    end
+
+    assert_response :success
+    assert_no_enqueued_jobs only: ExchangeRateBalanceRefreshJob
+  end
+
   private
+
+    def stub_exchange_rate_provider(from:, to:, rate:)
+      provider = mock("fx")
+      provider.stubs(:fetch_exchange_rate).returns(Provider::Response.new(
+        success?: true, data: OpenStruct.new(from: from, to: to, date: Date.current, rate: rate), error: nil
+      ))
+      ExchangeRate.stubs(:provider).returns(provider)
+      # A signed-in request with no provider key asks keyless Frankfurter directly.
+      Provider::Frankfurter.stubs(:new).returns(provider)
+    end
 
     def api_headers(auth)
       { "X-Api-Key" => auth.display_key }
