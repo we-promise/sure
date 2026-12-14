@@ -187,12 +187,28 @@ class SimplefinItem::ImporterDiscoveryTest < ActiveSupport::TestCase
       provider
     end
 
-    # Returns discovery_accounts on unbounded calls (start_date: nil) and
-    # ranged_accounts on any date-bounded call (backfill or regular sync).
+    # Returns discovery_accounts on unbounded calls (start_date: nil).
+    # For date-bounded calls, filters ranged_accounts to only transactions whose
+    # posted timestamp falls within [start_date, end_date], mirroring real provider
+    # behaviour.  This ensures the regular-sync window (≈31 days) cannot see the
+    # 60-day-old transaction, so removing backfill_uninitialized_linked_accounts
+    # would cause the test to fail.
     def stub_provider_discovery_vs_ranged(discovery_accounts:, ranged_accounts:)
       provider = Object.new
-      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, **_opts|
-        { accounts: start_date.nil? ? discovery_accounts : ranged_accounts }
+      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, **_opts|
+        if start_date.nil?
+          { accounts: discovery_accounts }
+        else
+          windowed = ranged_accounts.map do |acct|
+            txns = (acct[:transactions] || []).select do |tx|
+              posted = tx["posted"] || tx[:posted]
+              posted_time = posted.is_a?(Integer) ? Time.at(posted) : Time.parse(posted.to_s)
+              posted_time >= start_date && (end_date.nil? || posted_time <= end_date)
+            end
+            acct.merge(transactions: txns)
+          end
+          { accounts: windowed }
+        end
       end
       provider
     end

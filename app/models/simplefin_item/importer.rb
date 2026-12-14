@@ -609,9 +609,12 @@ class SimplefinItem::Importer
     # belonging to the uninitialized accounts are imported; already-active accounts
     # keep their normal regular-sync window.
     def backfill_uninitialized_linked_accounts
+      # Use initial_backfill_complete rather than raw_transactions_payload.blank? so that
+      # a partial backfill (some windows saved transactions before the job was interrupted)
+      # remains eligible for retry.  Completion is marked only after every window succeeds.
       uninitialized_ids = simplefin_item.simplefin_accounts
         .reload
-        .select { |sfa| sfa.current_account.present? && sfa.raw_transactions_payload.blank? }
+        .select { |sfa| sfa.current_account.present? && sfa.initial_backfill_complete.nil? }
         .map(&:account_id)
         .to_set
 
@@ -630,9 +633,14 @@ class SimplefinItem::Importer
         account_ids: uninitialized_ids.to_a, backfill_start: target_start.to_date
       )
 
+      failed_ids = Set.new
+
       windows.each do |window_start, window_end|
         accounts_data = fetch_accounts_data(start_date: window_start, end_date: window_end)
-        next if accounts_data.nil?
+        if accounts_data.nil?
+          failed_ids.merge(uninitialized_ids)
+          next
+        end
 
         accounts_data[:accounts]&.each do |account_data|
           next unless uninitialized_ids.include?(account_data[:id].to_s)
@@ -640,6 +648,7 @@ class SimplefinItem::Importer
           begin
             import_account(account_data)
           rescue => e
+            failed_ids.add(account_data[:id].to_s)
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             cat = classify_error(e)
             begin
@@ -654,6 +663,15 @@ class SimplefinItem::Importer
             persist_stats!
           end
         end
+      end
+
+      # Mark each account complete only when all its windows succeeded without error.
+      # Accounts that had any failure remain eligible for retry on the next sync.
+      completed_ids = uninitialized_ids - failed_ids
+      if completed_ids.any?
+        simplefin_item.simplefin_accounts
+          .where(account_id: completed_ids.to_a)
+          .update_all(initial_backfill_complete: true)
       end
     end
 
