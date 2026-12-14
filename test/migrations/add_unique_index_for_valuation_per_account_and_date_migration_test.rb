@@ -84,6 +84,37 @@ class AddUniqueIndexForValuationPerAccountAndDateMigrationTest < ActiveSupport::
     assert_equal 1500, opening.reload.amount
   end
 
+  test "copies the newer valuation's currency together with its amount" do
+    anchor = valuation(amount: 1000, kind: "current_anchor", updated_at: 2.days.ago)
+    reconciliation = valuation(amount: 900, currency: "EUR", updated_at: 1.day.ago)
+
+    remove_duplicates
+
+    assert_not Entry.exists?(reconciliation.id)
+    anchor.reload
+    assert_equal 900, anchor.amount
+    assert_equal "EUR", anchor.currency
+  end
+
+  test "keeps a valuation that moved off the duplicate date after it was ranked" do
+    older = valuation(amount: 1000, updated_at: 2.days.ago)
+    newer = valuation(amount: 1200, updated_at: 1.day.ago)
+    moved_to = @date - 10
+
+    migration = AddUniqueIndexForValuationPerAccountAndDate.new
+    ranking_query = migration.method(:select_all)
+    migration.define_singleton_method(:select_all) do |*args, **kwargs|
+      ranking_query.call(*args, **kwargs).tap { Entry.where(id: older.id).update_all(date: moved_to) }
+    end
+
+    assert_no_difference [ "Entry.count", "Valuation.count" ] do
+      ActiveRecord::Migration.suppress_messages { migration.send(:remove_duplicate_valuations) }
+    end
+
+    assert_equal moved_to, older.reload.date
+    assert Entry.exists?(newer.id)
+  end
+
   test "only counts the index when it is on the entries table" do
     connection = ActiveRecord::Base.connection
     migration = AddUniqueIndexForValuationPerAccountAndDate.new
@@ -113,9 +144,9 @@ class AddUniqueIndexForValuationPerAccountAndDateMigrationTest < ActiveSupport::
 
     # Entry validates one valuation per account and date, so the duplicate
     # the race leaves behind is written past validations.
-    def valuation(amount:, date: @date, account: @account, kind: "reconciliation", updated_at: Time.current)
+    def valuation(amount:, date: @date, account: @account, kind: "reconciliation", currency: account.currency, updated_at: Time.current)
       entry = account.entries.new(
-        name: "Manual value update", amount: amount, currency: account.currency, date: date,
+        name: "Manual value update", amount: amount, currency: currency, date: date,
         entryable: Valuation.new(kind: kind)
       )
       entry.save!(validate: false)
