@@ -220,12 +220,15 @@ class IbkrAccount::HoldingsProcessor
 
     # The holdings leave a skipped position out, while the balance is IBKR's
     # figure, so whatever value it includes for one shows as cash. A position is
-    # counted once however many rows it has, and not at all when other rows of
-    # it are imported. A row with no conid cannot be matched to any other.
+    # counted once however many rows it has. An explicitly short position is
+    # distinct from an imported long; an unspecified side may be the same
+    # position as the imported rows. A row without conid cannot be matched.
     def capture_skipped_positions
       imported = position_rows.map { |row| contract_day(row) }.to_set
-      skipped = raw_position_rows.select { |row| unsupported_kind(row) && !imported.include?(contract_day(row)) }
-        .uniq { |row| row[:conid].present? ? contract_day(row) : row.object_id }
+      skipped = raw_position_rows.select do |row|
+        unsupported_kind(row) && (row[:side].to_s == "Short" || !imported.include?(contract_day(row)))
+      end
+        .uniq { |row| row[:conid].present? ? [ contract_day(row), row[:side].to_s == "Short" ] : row.object_id }
         .map { |row| unsupported_kind(row) }.tally
       return if skipped.empty?
 

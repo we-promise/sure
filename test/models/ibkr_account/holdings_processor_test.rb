@@ -273,6 +273,20 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_nil DebugLogEntry.find_by(provider_key: "ibkr", message: "Skipped IBKR positions of unsupported types")
   end
 
+  test "a short position is reported even when the same contract has an imported long" do
+    short_summary = open_position_xml("SUMMARY", position: "2", cost_basis_price: "100.00", mark_price: "150.00").sub('side="Long"', 'side="Short"')
+    short_lot = open_position_xml("LOT", position: "2", cost_basis_price: "100.00", mark_price: "150.00").sub('side="Long"', 'side="Short"')
+    process_report!(<<~XML)
+      #{open_position_xml("SUMMARY", position: "10", cost_basis_price: "100.00", mark_price: "150.00")}
+      #{short_summary}
+      #{short_lot}
+    XML
+
+    assert_equal 10, holdings_by_ticker.fetch("AAPL").qty
+    entry = DebugLogEntry.find_by!(provider_key: "ibkr", message: "Skipped IBKR positions of unsupported types")
+    assert_equal({ "STK Short" => 1 }, entry.metadata["skipped_position_types"])
+  end
+
   # The zero summary row holds nothing, so only its lots say what was paid.
   test "a zero summary row adds no cost to its lots" do
     process_report!(<<~XML)
