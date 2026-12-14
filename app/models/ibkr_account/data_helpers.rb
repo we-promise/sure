@@ -342,6 +342,9 @@ module IbkrAccount::DataHelpers
 
       Security.transaction(requires_new: true) do
         now = Time.current
+        # The account first, as a remap takes it, so the two run one after the
+        # other instead of each holding rows the other waits for.
+        Account.where(id: account.id).lock.pick(:id)
         # Locked and read again: a trade the user moved meanwhile stays where
         # they put it, and so do its lots.
         moved_ids = Trade.where(id: trade_ids, security_id: previous.id).lock.pluck(:id)
