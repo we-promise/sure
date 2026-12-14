@@ -36,12 +36,16 @@ class BudgetCategoriesController < ApplicationController
   def update
     @budget_category = @budget.budget_categories.find(params[:id])
     unless rollover_enabled_param.nil?
-      @budget_category.update!(rollover_enabled: rollover_enabled_param)
-      # A month the user opened before making this choice was created with the
-      # flag off and had nothing to inherit, so the chain stopped there. The
-      # switch's hidden off-field comes with every save of the line, so only a
-      # real change is carried forward.
-      @budget_category.propagate_rollover_choice_forward! if @budget_category.saved_change_to_rollover_enabled?
+      # One transaction: a change saved without its propagation would never be
+      # carried forward, since a retry no longer changes anything.
+      BudgetCategory.transaction do
+        @budget_category.update!(rollover_enabled: rollover_enabled_param)
+        # A month the user opened before making this choice was created with the
+        # flag off and had nothing to inherit, so the chain stopped there. The
+        # switch's hidden off-field comes with every save of the line, so only a
+        # real change is carried forward.
+        @budget_category.propagate_rollover_choice_forward! if @budget_category.saved_change_to_rollover_enabled?
+      end
     end
     # Chosen on parent lines only; a subcategory line follows its parent. The
     # switch's hidden off-field comes with every save of the line, so only a
