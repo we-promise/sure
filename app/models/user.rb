@@ -1163,6 +1163,10 @@ class User < ApplicationRecord
     preferences&.dig("cashflow_preview_enabled") == true
   end
 
+  def net_cash_account_ids
+    preferences&.dig("net_cash_account_ids")
+  end
+
   private
     # The ids of current_ids in order, with the moved ids (all present once
     # in current_ids, in their new order) filling the positions they held.
