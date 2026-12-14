@@ -131,7 +131,7 @@ class TradeRepublicPendingConnectionsControllerTest < ActionDispatch::Integratio
     assert_not TradeRepublicPendingConnection.exists?(pending_connection.id)
     # Closing the dialog reloads the page, which lists the new connection.
     assert_turbo_stream action: "replace", target: "modal" do
-      assert_select "a[href='#{settings_providers_path(anchor: "trade-republic")}'][data-turbo-frame='_top']"
+      assert_select "dialog[data-ds--dialog-reload-on-close-value='true']"
     end
     assert_turbo_stream action: "replace", target: "trade-republic-providers-panel"
   end

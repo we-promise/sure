@@ -8,9 +8,11 @@ class TradeRepublicQrLoginTest < ApplicationSystemTestCase
     @item = trade_republic_items(:configured_item)
     @item.update!(session_blob: trade_republic_session_blob(expires_at: 1.minute.ago))
 
+    # A login started on the page sends its token back with the cancel, so
+    # the state carries a challenge like a real QR login's.
     pending = Provider::TradeRepublicClient::Result.new(data: {
       "status" => "pending",
-      "pending_login_b64" => "pending",
+      "pending_login_b64" => qr_login_state,
       "qr_code_payload" => "https://example.com/qr"
     })
     Provider::TradeRepublicClient.any_instance.stubs(:initiate_qr_login).returns(pending)
@@ -44,7 +46,7 @@ class TradeRepublicQrLoginTest < ApplicationSystemTestCase
   end
 
   test "cancelling a QR login while it is still starting leaves no login behind" do
-    pending = Provider::TradeRepublicClient::Result.new(data: { "status" => "pending", "pending_login_b64" => "pending" })
+    pending = Provider::TradeRepublicClient::Result.new(data: { "status" => "pending", "pending_login_b64" => qr_login_state })
     # Trade Republic answers slowly, so the cancel is sent while the login starts.
     Provider::TradeRepublicClient.any_instance.stubs(:initiate_qr_login).with { sleep 1.5 }.returns(pending)
 
@@ -178,9 +180,13 @@ class TradeRepublicQrLoginTest < ApplicationSystemTestCase
     # The start succeeds, but its body never arrives intact.
     page.execute_script(<<~JS)
       const fetch = window.fetch;
-      window.fetch = (url, options) => String(url).includes("initiate_qr_login")
-        ? Promise.resolve(new Response("not json", { status: 202 }))
-        : fetch(url, options);
+      window.cancelBodies = [];
+      window.fetch = (url, options) => {
+        if (String(url).includes("initiate_qr_login"))
+          return Promise.resolve(new Response("not json", { status: 202, headers: { "X-Login-Token": "unreadable-start" } }));
+        if (String(url).includes("cancel_qr_login")) window.cancelBodies.push(String(options.body));
+        return fetch(url, options);
+      };
     JS
     find("summary", text: "Trade Republic").click
 
@@ -193,6 +199,8 @@ class TradeRepublicQrLoginTest < ApplicationSystemTestCase
 
     assert_selector "#{connection_card} button:not([disabled])", exact_text: panel_t("pin_login")
     assert_equal "other-tab", @item.reload.pending_login_state
+    # The header's token reached the cancel, so it could end this start's login.
+    assert_includes page.evaluate_script("window.cancelBodies.join()"), "login_token=unreadable-start"
   end
 
   test "a QR login replaced by a newer login shows that login instead of offering to cancel it" do
@@ -356,6 +364,10 @@ class TradeRepublicQrLoginTest < ApplicationSystemTestCase
 
     def card
       "##{ActionView::RecordIdentifier.dom_id(@item)}"
+    end
+
+    def qr_login_state
+      Base64.strict_encode64({ "challenge_id" => "system-test", "session_blob" => "session", "expires_at" => 1.hour.from_now.iso8601 }.to_json)
     end
 
     def panel_t(key) = I18n.t("settings.providers.trade_republic_panel.#{key}")

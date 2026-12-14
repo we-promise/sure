@@ -1008,12 +1008,13 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
   test "a login for another account on a connection's row is refused" do
     item = trade_republic_items(:configured_item)
     session = item.session_blob
-    item.update!(brokerage_account_id: "DE1234", pending_login_state: "qr-pending")
+    # Connected before brokerage_account_id existed: its portfolio tells.
+    item.update!(brokerage_account_id: nil, pending_login_state: "qr-pending")
     provider = mock
     provider.stubs(:login_stage).returns("qr_pending")
     provider.expects(:poll_qr_login).with(pending_login_b64: "qr-pending").returns(
       Provider::TradeRepublicClient::Result.new(
-        data: { "status" => "ok", "session_txt" => "other-session", "account" => { "brokerage_account_id" => "DE5678" } }
+        data: { "status" => "ok", "session_txt" => "other-session", "account" => { "brokerage_account_id" => "DE9999" } }
       )
     )
     TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
@@ -1024,7 +1025,7 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("trade_republic_items.other_account"), flash[:alert]
     item.reload
     assert_equal session, item.session_blob
-    assert_equal "DE1234", item.brokerage_account_id
+    assert_nil item.brokerage_account_id
     assert_nil item.pending_login_state
   end
 

@@ -322,7 +322,8 @@ class TradeRepublicItemsController < ApplicationController
     # A login on this connection's row must be for the account it imports;
     # another account's data would be merged into its accounts' history.
     def other_account_login?(result)
-      known = @trade_republic_item.brokerage_account_id
+      known = @trade_republic_item.brokerage_account_id.presence ||
+        @trade_republic_item.trade_republic_accounts.where(kind: "portfolio").pick(:trade_republic_account_id)
       approved = account_id_from(result)
       known.present? && approved.present? && known != approved
     end
