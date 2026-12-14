@@ -77,6 +77,16 @@ class EntryTest < ActiveSupport::TestCase
     end
   end
 
+  # The other side: with no transaction open nothing has been deferred, so a
+  # failure raises to the caller, whose job can retry.
+  test "sync_account_from raises a failure to queue when no transaction is open" do
+    account = accounts(:depository)
+    Account.any_instance.stubs(:sync_later).raises(ActiveRecord::Deadlocked)
+    Sentry.expects(:capture_exception).never
+
+    assert_raises(ActiveRecord::Deadlocked) { Entry.sync_account_from(account, 3.days.ago.to_date) }
+  end
+
   test "bulk_update! flags each running sync after the bulk transaction commits" do
     account = accounts(:depository)
     entry = create_transaction(account: account, date: 5.days.ago.to_date)
