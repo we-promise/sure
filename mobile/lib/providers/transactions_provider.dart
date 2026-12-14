@@ -22,6 +22,9 @@ class TransactionsProvider with ChangeNotifier {
 
   List<OfflineTransaction> _transactions = [];
   bool _isLoading = false;
+  // Foreground fetches still running. Loading ends with the last of them,
+  // whichever account each was for.
+  int _foregroundFetches = 0;
   String? _error;
   ConnectivityService? _connectivityService;
   String? _lastAccessToken;
@@ -36,9 +39,13 @@ class TransactionsProvider with ChangeNotifier {
   /// every sync. Server ids are never reused, so keeping them is safe.
   final Set<String> _destroyedSplitChildIds = {};
 
-  /// Accounts whose post-split refresh has not completed (offline or failed);
-  /// the next fetch for them syncs even when not forced.
-  final Set<String> _accountsNeedingResync = {};
+  /// Accounts whose post-split refresh has not completed (offline or failed),
+  /// or that changed away from their list; the next fetch for them syncs even
+  /// when not forced. Each mark holds the order it was made in, so a sync only
+  /// clears the marks that existed when it started: a later change may be
+  /// missing from that sync's results.
+  final Map<String, int> _accountsNeedingResync = {};
+  int _resyncMarkCount = 0;
 
   /// Tail of the post-split refresh chain, so refreshes run one at a time.
   Future<void> _splitRefreshTail = Future<void>.value();
@@ -106,15 +113,29 @@ class TransactionsProvider with ChangeNotifier {
   // Helper to check if object is still valid
   bool get mounted => !_isDisposed;
 
+  /// Makes the next fetch of [accountId] sync from the server even when its
+  /// transactions are cached, after a change made away from its list, such as
+  /// a receipt uploaded to it.
+  void markAccountStale(String accountId) {
+    _accountsNeedingResync[accountId] = ++_resyncMarkCount;
+  }
+
   /// Fetch transactions (offline-first approach)
+  ///
+  /// A [background] fetch leaves [isLoading] alone, so a list that refreshes
+  /// itself keeps showing its rows while the sync runs.
   Future<void> fetchTransactions({
     required String accessToken,
     String? accountId,
     bool forceSync = false,
+    bool background = false,
   }) async {
     _lastAccessToken = accessToken; // Store for auto-sync
     _currentAccountId = accountId; // Track current account
-    _isLoading = true;
+    if (!background) {
+      _foregroundFetches++;
+      _isLoading = true;
+    }
     _error = null;
     notifyListeners();
 
@@ -129,6 +150,9 @@ class TransactionsProvider with ChangeNotifier {
         'Loaded ${localTransactions.length} transactions from local storage${accountId != null ? " with account filter" : ""}',
       );
 
+      // The list is shared: a fetch for an account the user has since left
+      // mustn't replace the current account's transactions.
+      if (accountId != _currentAccountId) return;
       _transactions = localTransactions;
       notifyListeners();
 
@@ -137,9 +161,9 @@ class TransactionsProvider with ChangeNotifier {
       _log.debug('TransactionsProvider',
           'Online: $isOnline, ForceSync: $forceSync, LocalEmpty: ${localTransactions.isEmpty}');
 
-      final needsResync = accountId == null
-          ? _accountsNeedingResync.isNotEmpty
-          : _accountsNeedingResync.contains(accountId);
+      final resyncMarks = Map.of(_accountsNeedingResync)
+        ..removeWhere((id, _) => accountId != null && id != accountId);
+      final needsResync = resyncMarks.isNotEmpty;
       if (isOnline &&
           (forceSync || needsResync || localTransactions.isEmpty)) {
         _log.debug(
@@ -155,22 +179,23 @@ class TransactionsProvider with ChangeNotifier {
           _log.info('TransactionsProvider',
               'Sync successful, synced ${result.syncedCount} transactions');
           await _dropDestroyedSplitChildren();
-          if (accountId == null) {
-            _accountsNeedingResync.clear();
-          } else {
-            _accountsNeedingResync.remove(accountId);
-          }
+          resyncMarks.forEach((id, mark) {
+            if (_accountsNeedingResync[id] == mark) {
+              _accountsNeedingResync.remove(id);
+            }
+          });
           // Reload from local storage after sync
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
           );
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
+          if (accountId != _currentAccountId) return;
           _transactions = updatedTransactions;
           _error = null;
         } else {
           _log.error('TransactionsProvider', 'Sync failed: ${result.error}');
-          _error = result.error;
+          _reportFetchError(result.error, background: background);
         }
       }
     } catch (e) {
@@ -178,11 +203,23 @@ class TransactionsProvider with ChangeNotifier {
         'TransactionsProvider',
         'fetchTransactions failed with ${e.runtimeType}',
       );
-      _error = 'Something went wrong. Please try again.';
+      _reportFetchError('Something went wrong. Please try again.',
+          background: background);
     } finally {
-      _isLoading = false;
+      if (!background) {
+        _foregroundFetches--;
+        if (_foregroundFetches == 0) _isLoading = false;
+      }
       notifyListeners();
     }
+  }
+
+  // A background fetch refreshes rows the user is already looking at, so
+  // when it fails they stay on screen; only a list with nothing to show
+  // reports the error.
+  void _reportFetchError(String? message, {required bool background}) {
+    if (background && _transactions.isNotEmpty) return;
+    _error = message;
   }
 
   /// Create a new transaction (offline-first)
@@ -401,7 +438,7 @@ class TransactionsProvider with ChangeNotifier {
     List<String> removedChildIds = const [],
   }) {
     _destroyedSplitChildIds.addAll(removedChildIds);
-    _accountsNeedingResync.add(accountId);
+    markAccountStale(accountId);
     final run = _splitRefreshTail.catchError((Object _) {}).then(
           (_) => _refreshAfterSplitChange(
             accessToken: accessToken,

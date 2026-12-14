@@ -2023,12 +2023,12 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "a receipt still being read is not claimed as an upcoming payment" do
     placeholder = @account.entries.create!(
-      date: Date.current + 1.day, amount: 0, currency: "USD", name: "Processing receipt…",
+      date: Date.current + 1.day, amount: 61.37, currency: "USD", name: "Processing receipt…",
       entryable: Transaction.new(extra: { "receipt" => { "status" => "processing" } })
     )
 
     entry = @adapter.import_transaction(
-      external_id: "simplefin_zero_upcoming", amount: 0, currency: "USD",
+      external_id: "simplefin_upcoming", amount: 61.37, currency: "USD",
       date: Date.current, name: "CARD HOLD", source: "simplefin"
     )
 
@@ -2152,6 +2152,121 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     extra = entry.transaction.reload.extra
     assert_equal "completed", extra.dig("receipt", "status")
     assert_equal "b", extra.dig("simplefin", "memo")
+  end
+
+  test "a bank charge does not claim an invoice, which the scan doesn't match either" do
+    invoice = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+    invoice.entryable.update!(extra: { "receipt" => { "status" => "completed", "document_kind" => "invoice" } })
+
+    entry = @adapter.import_transaction(
+      external_id: "simplefin_invoice", amount: 61.37, currency: "USD",
+      date: Date.current, name: "CARD CORNER GROCER", source: "simplefin"
+    )
+
+    assert_not_equal invoice.id, entry.id
+    assert_nil invoice.reload.external_id
+  end
+
+  test "a statement row does not merge into a receipt only partly read, until the user edited it" do
+    receipt = create_receipt_entry(date: Date.current, amount: 61.37)
+    receipt.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => "incomplete_reading" } ] } })
+
+    assert_nil @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD", include_provider_entries: true)
+
+    receipt.mark_user_modified!
+
+    assert_equal receipt, @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD", include_provider_entries: true)
+  end
+
+  test "a transfer does not settle a hold that claimed a receipt" do
+    held = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+    @adapter.import_transaction(external_id: "up_hold", amount: 61.37, currency: "USD", date: Date.current - 1.day,
+                                name: "CORNER GROCER", source: "up", extra: { "up" => { "pending" => true } })
+    assert_equal "up_hold", held.reload.external_id
+
+    entry = @adapter.import_transaction(external_id: "up_transfer", amount: 61.37, currency: "USD", date: Date.current,
+                                        name: "Transfer to Savings", source: "up", kind: "funds_movement")
+
+    assert_not_equal held.id, entry.id
+    held.reload
+    assert_equal "up_hold", held.external_id
+    assert held.transaction.pending?
+    assert_equal "standard", held.transaction.kind
+  end
+
+  test "a booking linked to its pending keeps a receipt written to the pending after it was loaded" do
+    pending = @account.entries.create!(
+      date: Date.current - 1.day, amount: 61.37, currency: "USD", name: "CORNER GROCER",
+      external_id: "plaid_pending_receipt", source: "plaid",
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
+
+      written = true
+      Transaction.where(id: pending.entryable_id).update_all(
+        extra: { "plaid" => { "pending" => true }, "receipt" => { "scan_id" => "scan", "status" => "completed" } }
+      )
+    end
+
+    entry = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      @adapter.import_transaction(external_id: "plaid_posted_receipt", amount: 61.37, currency: "USD", date: Date.current,
+                                  name: "CORNER GROCER", source: "plaid", pending_transaction_id: "plaid_pending_receipt",
+                                  extra: { "plaid" => { "pending" => false } })
+    end
+
+    assert written
+    assert_equal pending.id, entry.id
+    extra = entry.transaction.reload.extra
+    assert_equal "completed", extra.dig("receipt", "status")
+    assert_not entry.transaction.pending?
+  end
+
+  test "a booking under a new id settles a receipt hold the stale-pending cleanup excluded" do
+    held = create_receipt_entry(date: Date.current - 14.days, amount: 61.37)
+    @adapter.import_transaction(external_id: "eb_hold", amount: 61.37, currency: "USD", date: Date.current - 14.days,
+                                name: "CORNER GROCER", source: "enable_banking", extra: { "enable_banking" => { "pending" => true } })
+    Entry.auto_exclude_stale_pending(account: @account, mark: true)
+    assert held.reload.auto_excluded_pending?
+
+    entry = @adapter.import_transaction(external_id: "eb_booked", amount: 61.37, currency: "USD", date: Date.current - 5.days,
+                                        name: "CORNER GROCER", source: "enable_banking", extra: { "enable_banking" => { "pending" => false } })
+
+    assert_equal held.id, entry.id
+    held.reload
+    assert_equal "eb_booked", held.external_id
+    assert_not held.excluded?
+    assert_not held.transaction.pending?
+    assert_not held.transaction.extra.key?(Entry::AUTO_EXCLUDED_PENDING_KEY)
+  end
+
+  test "a booking under a new id does not settle a receipt hold the user excluded" do
+    held = create_receipt_entry(date: Date.current - 2.days, amount: 61.37)
+    @adapter.import_transaction(external_id: "eb_hold", amount: 61.37, currency: "USD", date: Date.current - 2.days,
+                                name: "CORNER GROCER", source: "enable_banking", extra: { "enable_banking" => { "pending" => true } })
+    held.reload.update!(excluded: true)
+
+    entry = @adapter.import_transaction(external_id: "eb_booked", amount: 61.37, currency: "USD", date: Date.current,
+                                        name: "CORNER GROCER", source: "enable_banking", extra: { "enable_banking" => { "pending" => false } })
+
+    assert_not_equal held.id, entry.id
+    assert held.reload.excluded?
+  end
+
+  test "SimpleFIN's booking under the hold's id restores a receipt the stale-pending cleanup excluded" do
+    held = create_receipt_entry(date: Date.current - 14.days, amount: 61.37)
+    @adapter.import_transaction(external_id: "simplefin_hold", amount: 61.37, currency: "USD", date: Date.current - 14.days,
+                                name: "CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } })
+    Entry.auto_exclude_stale_pending(account: @account)
+    assert held.reload.excluded?
+
+    @adapter.import_transaction(external_id: "simplefin_hold", amount: 61.37, currency: "USD", date: Date.current - 12.days,
+                                name: "CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } })
+
+    held.reload
+    assert_not held.excluded?
+    assert_not held.transaction.pending?
   end
 
   test "a transfer of the same amount does not claim a receipt" do
@@ -2372,15 +2487,15 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal receipt, found
   end
 
-  test "a zero amount transaction does not claim a receipt still being processed" do
+  test "a same-day transaction does not claim a receipt still being processed" do
     placeholder = @account.entries.create!(
-      date: Date.current, amount: 0, currency: "USD", name: "Processing receipt…",
+      date: Date.current, amount: 61.37, currency: "USD", name: "Processing receipt…",
       entryable: Transaction.new(extra: { "receipt" => { "status" => "processing" } })
     )
 
     assert_difference "@account.entries.count", 1 do
       @adapter.import_transaction(
-        external_id: "plaid_card_check", amount: 0, currency: "USD",
+        external_id: "plaid_card_check", amount: 61.37, currency: "USD",
         date: Date.current, name: "CARD VERIFICATION", source: "plaid"
       )
     end

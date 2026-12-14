@@ -99,11 +99,25 @@ class ReceiptScan < ApplicationRecord
         scan
       end
     rescue StandardError
-      blobs.each { _1.purge_later unless _1.attachments.exists? }
+      blobs.each { discard_unattached(_1) }
       raise
     end
 
     private
+      # A file stored for an upload that failed. Cleaning it up never replaces the upload's own
+      # error: a queue that can't take the purge has it deleted here instead.
+      def discard_unattached(blob)
+        return if blob.attachments.exists?
+
+        begin
+          blob.purge_later
+        rescue StandardError
+          blob.purge
+        end
+      rescue StandardError => error
+        Rails.error.report(error, handled: true, context: { blob_id: blob.id })
+      end
+
       def stored_files!(uploads)
         raise InvalidUpload, I18n.t("receipt_scans.errors.no_files") if uploads.empty?
         raise InvalidUpload, I18n.t("receipt_scans.errors.too_many_files", count: MAX_FILES) if uploads.size > MAX_FILES

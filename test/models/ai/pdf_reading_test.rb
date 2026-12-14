@@ -256,6 +256,35 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     end
   end
 
+  test "an outage on a later way is raised from an answer, so the job reads the file again" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      raise Ai::Error::Upstream, "server error" if request.attachments.any?
+
+      { document_type: "other", summary: "A receipt", extracted_data: nil }
+    end
+
+    with_reading_routes(vision_model) do
+      assert_raises(Ai::Error::Upstream) { reading(@bac).answer(Ai::Generations::ReadPdf, accept: ->(_value) { false }) }
+    end
+  end
+
+  test "an answer no later way can improve on is kept, flagged" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      raise Ai::Error::InvalidOutput, "not JSON" if request.attachments.any?
+
+      { document_type: "other", summary: "A receipt", extracted_data: nil }
+    end
+
+    with_reading_routes(vision_model) do
+      outcome = reading(@bac).answer(Ai::Generations::ReadPdf, accept: ->(_value) { false })
+
+      assert_not outcome.passed?
+      assert_equal :text, outcome.way
+    end
+  end
+
   test "OCR transcribes each page on its route entry, then the text model reads the transcription" do
     skip_without_pdftoppm
     transcription = "1 February Cardpayment 24.50\n4 February Payment 2,575.00"

@@ -81,14 +81,17 @@ class AkahuAccount::Transactions::Processor
         .where(Transaction.pending_sql("transactions", providers: [ "akahu" ]))
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
-      # A receipt the hold claimed outlives it: it waits for the booking instead.
+      # A receipt the hold claimed outlives it: it waits for the booking instead. Decided under
+      # the hold's locks, since a scan can attach its receipt after the batch was loaded.
       pruned = 0
       stale_pending_entries.includes(:entryable).find_each do |entry|
-        if entry.claimed_receipt?
-          entry.release_receipt_claim!("akahu")
-        else
-          entry.destroy!
-          pruned += 1
+        entry.with_stale_hold_lock("akahu") do
+          if entry.claimed_receipt?
+            entry.release_receipt_claim!("akahu")
+          else
+            entry.destroy!
+            pruned += 1
+          end
         end
       end
       pruned
