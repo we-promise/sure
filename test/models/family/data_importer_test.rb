@@ -250,29 +250,36 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
-  # A provider's rate update does not check the stored rows, so an untouched
-  # export can hold a row the schedule now refuses. The restore keeps it, and
-  # the form asks for a fix on its next save.
-  test "restores a loan term change the schedule refuses since a rate update" do
-    source_family = Family.create!(name: "Source Rate Update Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-    source_loan = source_family.accounts.create!(
-      name: "Rate Update Loan", balance: 10_000, currency: "USD",
-      accountable: Loan.new(rate_type: "fixed", interest_rate: 5, term_months: 120, start_date: Date.new(2025, 1, 1), initial_balance: 10_000)
-    ).loan
-    source_loan.update!(term_change_rows: [ { effective_date: "2025-06-10", payment: "50" } ])
-    source_loan.reload.update!(interest_rate: 12)
+  # A provider's rate or term update does not check the stored rows, so an
+  # untouched export can hold a row the loan now refuses. The restore keeps
+  # it, and the form asks for a fix on its next save.
+  test "restores a loan term change the loan refuses since a provider update" do
+    {
+      { interest_rate: 12 } => "term_change_payment_below_interest",
+      { term_months: 36 } => "term_change_fixed_past_maturity"
+    }.each do |provider_update, refusal|
+      @family = Family.create!(name: "Restore #{refusal}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      source_family = Family.create!(name: "Source #{refusal}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      rows = [ { effective_date: "2025-06-10", payment: "50", term_end_date: "2030-01-01" } ]
+      source_loan = source_family.accounts.create!(
+        name: "Provider Update Loan", balance: 10_000, currency: "USD",
+        accountable: Loan.new(rate_type: "fixed", interest_rate: 5, term_months: 120, start_date: Date.new(2025, 1, 1), initial_balance: 10_000)
+      ).loan
+      source_loan.update!(term_change_rows: rows)
+      source_loan.reload.update!(provider_update)
 
-    ndjson = nil
-    Zip::File.open_buffer(Family::DataExporter.new(source_family).generate_export) do |zip|
-      ndjson = zip.read("all.ndjson")
+      ndjson = nil
+      Zip::File.open_buffer(Family::DataExporter.new(source_family).generate_export) do |zip|
+        ndjson = zip.read("all.ndjson")
+      end
+
+      Family::DataImporter.new(@family, ndjson).import!
+
+      loan = @family.accounts.find_by!(name: "Provider Update Loan").loan
+      assert_equal [ Date.new(2025, 6, 10) ], loan.term_changes.map(&:effective_date), refusal
+      assert_not loan.update(term_change_rows: rows), refusal
+      assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.#{refusal}")
     end
-
-    Family::DataImporter.new(@family, ndjson).import!
-
-    loan = @family.accounts.find_by!(name: "Rate Update Loan").loan
-    assert_equal [ Date.new(2025, 6, 10) ], loan.term_changes.map(&:effective_date)
-    assert_not loan.update(term_change_rows: [ { effective_date: "2025-06-10", payment: "50" } ])
-    assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_payment_below_interest")
   end
 
   test "skips loan term changes that are not rows" do

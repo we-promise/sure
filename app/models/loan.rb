@@ -722,12 +722,7 @@ class Loan < ApplicationRecord
     return unless recheck || @term_changes_assigned || will_save_change_to_start_date?
 
     origin = origination_date_for_validation
-    maturity = origin >> term_months if origin.present? && term_months.to_i.between?(1, Simulator::MAX_PERIODS)
     active_term_changes.each do |change|
-      # A fixed period cannot outlast the loan's term. A year typed wrong is
-      # the usual cause, and the chart would stretch to hold it.
-      return :term_change_fixed_past_maturity if maturity && change.term_end_date && change.term_end_date > maturity
-
       if origin.present?
         # The balance on the day the loan began is its opening balance, so a
         # change that day has nothing to change. A row that records only the
@@ -741,7 +736,12 @@ class Loan < ApplicationRecord
     term_change_schedule_refusal
   end
 
-  # The checks that read the schedule.
+  # The checks that need the account: the end of the loan's term, then the
+  # ones that read the schedule. A provider's term or rate update does not
+  # check the stored rows, so a restore leaves these to the next form save.
+  #
+  # A fixed period cannot outlast the loan's term. A year typed wrong is the
+  # usual cause, and the chart would stretch to hold it.
   #
   # A payment below the interest would let the balance grow. The schedule
   # would charge interest on that growth and the ledger replay would not, so
@@ -759,6 +759,12 @@ class Loan < ApplicationRecord
     return unless account_for_validation
     # A loan saved before its account existed can still hold that absence.
     association(:account).reset if association(:account).target.nil?
+
+    origin = origination_date_for_validation
+    if origin.present? && term_months.to_i.between?(1, Simulator::MAX_PERIODS)
+      maturity = origin >> term_months
+      return :term_change_fixed_past_maturity if active_term_changes.any? { |change| change.term_end_date && change.term_end_date > maturity }
+    end
 
     schedule = amortization_schedule
     return if schedule.blank?
