@@ -297,6 +297,23 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_select "pre.privacy-sensitive", text: /notes/
   end
 
+  test "only the purchase's owner sees the AI metadata with the email subject" do
+    @matched.update!(ai_metadata: { "model" => "gpt-test", "subject" => "Order to 1 Home Street" })
+    member = users(:family_member)
+    member.update!(preferences: member.preferences.merge("preview_features_enabled" => true))
+
+    get purchase_url(@matched)
+    assert_includes response.body, "1 Home Street"
+
+    sign_in member
+    get purchase_url(@matched)
+
+    assert_response :success
+    assert_includes response.body, @matched.merchant
+    refute_includes response.body, "1 Home Street"
+    assert_select "pre.privacy-sensitive", count: 0
+  end
+
   test "only the purchase's owner can download the original email" do
     @matched.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nhome address"), filename: "order.eml", content_type: "message/rfc822")
     member = users(:family_member)

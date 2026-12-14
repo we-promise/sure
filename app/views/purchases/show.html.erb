@@ -102,7 +102,8 @@
       <% end %>
     </div>
 
-    <% if @purchase.ai_metadata.present? %>
+    <%# The metadata keeps the email subject and attachment names, so only the sender sees it. %>
+    <% if @purchase.ai_metadata.present? && @purchase.user_id == Current.user.id %>
       <div class="border-t border-subdued pt-3">
         <%= render "purchases/ai_metadata", purchase: @purchase %>
       </div>
