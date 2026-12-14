@@ -429,6 +429,15 @@ class SimplefinItem::Importer
       # chunked window would otherwise filter out newly added, inactive accounts.
       perform_account_discovery
 
+      # Snapshot uninitialized accounts so we can mark them complete after all
+      # chunks succeed.  Reload after discovery so newly discovered accounts are
+      # included, and remember the cutoff we built windows from so we can detect
+      # a mid-run change (see race guard below).
+      chunked_eligible_ids = simplefin_item.simplefin_accounts.reload
+        .select { |sfa| sfa.current_account.present? && sfa.initial_backfill_complete.nil? }
+        .map(&:account_id).to_set
+      chunked_failed_ids = Set.new
+
       total_accounts_imported = 0
       chunk_count = 0
       total_new_transactions = 0
@@ -480,6 +489,7 @@ class SimplefinItem::Importer
           begin
             import_account(account_data)
           rescue => e
+            chunked_failed_ids.add(account_data[:id].to_s) if chunked_eligible_ids.include?(account_data[:id].to_s)
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             # Collect lightweight error info for UI stats
             cat = classify_error(e)
@@ -520,6 +530,22 @@ class SimplefinItem::Importer
       persist_stats!
 
       Rails.logger.info "SimpleFin chunked sync completed: #{chunk_count} chunks processed, #{total_accounts_imported} account records, #{total_new_transactions} new transactions"
+
+      # Mark initial backfill complete for accounts that cleared all chunks without
+      # error.  Re-read sync_start_date from the DB first: if the cutoff was moved
+      # earlier during the run the windows we built no longer cover the full requested
+      # range, so leave those accounts retryable.
+      current_start = SimplefinItem.where(id: simplefin_item.id).pick(:sync_start_date)
+      cutoff_expanded = user_start_date.present? &&
+        (current_start.nil? || current_start < user_start_date)
+      unless cutoff_expanded
+        chunked_completed_ids = chunked_eligible_ids - chunked_failed_ids
+        if chunked_completed_ids.any?
+          simplefin_item.simplefin_accounts
+            .where(account_id: chunked_completed_ids.to_a)
+            .update_all(initial_backfill_complete: true)
+        end
+      end
     end
 
     # Count total transactions in linked SimpleFIN accounts (for adaptive chunking)
@@ -681,7 +707,13 @@ class SimplefinItem::Importer
 
       # Mark each account complete only when all its windows succeeded without error.
       # Accounts that had any failure remain eligible for retry on the next sync.
-      completed_ids = uninitialized_ids - failed_ids
+      # Re-read sync_start_date to guard against a mid-run cutoff change: if the
+      # cutoff expanded the windows we just built no longer cover the full range,
+      # so leave all accounts retryable rather than stamping stale coverage.
+      current_start = SimplefinItem.where(id: simplefin_item.id).pick(:sync_start_date)
+      cutoff_expanded = user_start.present? &&
+        (current_start.nil? || current_start < user_start)
+      completed_ids = cutoff_expanded ? Set.new : (uninitialized_ids - failed_ids)
       if completed_ids.any?
         simplefin_item.simplefin_accounts
           .where(account_id: completed_ids.to_a)

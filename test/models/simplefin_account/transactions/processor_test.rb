@@ -64,7 +64,7 @@ class SimplefinAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "transaction posted exactly on sync_start_date is included" do
-    @simplefin_item.update!(sync_start_date: Time.at(@boundary_posted).to_date)
+    @simplefin_item.update!(sync_start_date: Time.at(@boundary_posted).utc.to_date)
 
     SimplefinAccount::Transactions::Processor.new(@simplefin_account).process
 
