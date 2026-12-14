@@ -1132,12 +1132,12 @@ class CreditCardTest < ActiveSupport::TestCase
   # A charge in another currency up to the 10 Sep close is one the balance
   # records leave out (Balance::SyncCache drops an entry it cannot convert),
   # so with no printed balance what September's bill came to is unknown.
-  # Its deadline still stands, with the amount unknown, rather than the
-  # records' partial 100 being quoted as overdue.
+  # Up to its 25 Oct due date that deadline stands, with the amount unknown,
+  # rather than the records' partial 100 being quoted as owed.
   test "an earlier bill whose balance cannot be added up keeps its deadline with the amount unknown" do
     card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 10))
 
-    as_of = Date.new(2026, 10, 26)
+    as_of = Date.new(2026, 10, 25)
     assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: as_of)
 
     summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
@@ -1146,11 +1146,40 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil summary.earlier_bill_remaining, "the records' 100 leaves out the foreign charge"
     assert summary.earlier_bill_unknown?
     assert_nil summary.status, "what is owed on the bill that sets the deadline is unknown"
+  end
+
+  # The other side of the due date: as with an unknown last statement (see
+  # statement_due_date), nothing says a bill is left unpaid, so the passed
+  # deadline gives way to October's rather than staying overdue.
+  test "an earlier bill whose balance cannot be added up gives way once its deadline has passed" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 10))
+
+    as_of = Date.new(2026, 10, 26)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 11, 24), summary.due_date
+    assert_not summary.earlier_bill
+    assert_not summary.earlier_bill_unknown?
     assert_not summary.residual_interest, "a statement that cannot be read is not counted as carried"
   end
 
-  # The other side: a foreign charge after the 10 Sep close leaves
-  # September's bill readable from the records.
+  # A linked card's records start with its first entry, so before that no
+  # balance record says what was owed. Unlike an unconvertible entry, that
+  # is no sign a bill was run up, so September sets no deadline at all.
+  test "an earlier close with no balance record yet sets no deadline" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    card.account.update!(plaid_account: plaid_accounts(:one))
+    charge(card.account, Date.new(2026, 9, 20), 100)
+
+    as_of = Date.new(2026, 10, 12)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
+    assert_not card.statement_summary(as_of: as_of, viewer: users(:family_admin)).earlier_bill
+  end
+
+  # The other side of the close: a foreign charge after the 10 Sep close
+  # leaves September's bill readable from the records.
   test "an earlier bill read from the records before a foreign charge keeps its known amount" do
     card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 11))
 
@@ -1171,19 +1200,36 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :overdue, summary.status
   end
 
-  # After the 10 Nov close September is the statement before the open ones.
-  # The records say its 100 was paid on 20 Sep, but they leave out the
-  # foreign charge, so whether it was covered is unknown and it stays open.
-  test "a statement before the open ones whose balance cannot be added up stays open" do
-    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 10))
-    charge(card.account, Date.new(2026, 9, 20), -100)
+  # A foreign charge long before leaves every later close's balance unknown.
+  # Each unknown bill holds its own deadline until that passes, so the
+  # deadline moves on with each cycle rather than staying one cycle overdue.
+  test "a foreign charge long ago lets each unknown earlier bill give way once its deadline passes" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2025, 3, 15))
 
-    assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: Date.new(2026, 11, 10))
+    {
+      Date.new(2026, 10, 12) => [ Date.new(2026, 10, 25), true ],
+      Date.new(2026, 10, 26) => [ Date.new(2026, 11, 24), false ],
+      Date.new(2026, 11, 10) => [ Date.new(2026, 11, 24), true ],
+      Date.new(2026, 11, 25) => [ Date.new(2026, 12, 25), false ],
+      Date.new(2026, 12, 10) => [ Date.new(2026, 12, 25), true ]
+    }.each do |as_of, (deadline, unknown_earlier)|
+      assert_equal deadline, card.next_payment_due_date(as_of: as_of), "deadline on #{as_of}"
+      assert_equal unknown_earlier, card.statement_summary(as_of: as_of, viewer: users(:family_admin)).earlier_bill_unknown?, "earlier bill on #{as_of}"
+    end
   end
 
-  # The other side: with the foreign charge after the 10 Sep close, the
-  # records read September as paid, so it gives way. October's bill holds
-  # the foreign charge, so its deadline is the one held, amount unknown.
+  # With the foreign charge after the 10 Sep close, the records read
+  # September as paid, so after the 10 Nov close it gives way. October's
+  # bill holds the foreign charge, so its deadline is held, amount unknown.
+  test "a statement before the open ones read as paid from the records gives way" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 11))
+    charge(card.account, Date.new(2026, 9, 20), -100)
+
+    as_of = Date.new(2026, 11, 10)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
+    assert card.statement_summary(as_of: as_of, viewer: users(:family_admin)).earlier_bill_unknown?
+  end
+
   # A due date up to the last statement's own is a closed bill's: that one,
   # or an earlier one still unpaid. A later one is the next statement's.
   test "the summary's due date is a closed bill's up to the last statement's due date" do
@@ -1194,15 +1240,6 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not summary_with_due_dates(last_due + 1, last_due).due_for_closed_bill?, "a day past it"
     assert_not summary_with_due_dates(nil, last_due).due_for_closed_bill?
     assert_not summary_with_due_dates(last_due, nil).due_for_closed_bill?
-  end
-
-  test "a statement before the open ones read as paid from the records gives way" do
-    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 11))
-    charge(card.account, Date.new(2026, 9, 20), -100)
-
-    as_of = Date.new(2026, 11, 10)
-    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
-    assert card.statement_summary(as_of: as_of, viewer: users(:family_admin)).earlier_bill_unknown?
   end
 
   # After the 10 Nov close September is the statement before the open one.
@@ -2285,6 +2322,23 @@ class CreditCardTest < ActiveSupport::TestCase
     stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2300)
     assert_equal Money.new(2300, "USD"), card.last_statement_balance_money(as_of: as_of)
     assert_equal Money.new(2300, "USD"), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).balance
+  end
+
+  # Without an APR the interest's own check up to `as_of` stays out of it.
+  test "one statement summary checks each close's currency once" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 11))
+    card.update!(apr: nil)
+
+    counts = []
+    count_checks = ->(*, payload) do
+      sql = payload[:sql]
+      counts << [ sql, payload[:type_casted_binds].then { |binds| binds.respond_to?(:call) ? binds.call : binds } ] if sql.start_with?("SELECT COUNT(") && sql.match?(/"entries"\."date" <= \$\d+( AND "entries"\."currency" = \$\d+)?\z/)
+    end
+    ActiveSupport::Notifications.subscribed(count_checks, "sql.active_record") do
+      card.statement_summary(as_of: Date.new(2026, 11, 12), viewer: users(:family_admin))
+    end
+    assert counts.any?
+    assert_equal counts.uniq.size, counts.size, "a close's currency was checked twice in one summary"
   end
 
   test "since the last statement counts from the day after the uploaded close" do
