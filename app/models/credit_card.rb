@@ -16,6 +16,13 @@ class CreditCard < ApplicationRecord
     def earlier_bill_unknown?
       earlier_bill && earlier_bill_remaining.nil?
     end
+
+    # A due date up to the last statement's own is a closed bill's: that one,
+    # or an earlier one still unpaid when the due offset is longer than a
+    # cycle. A later one is the next statement's.
+    def due_for_closed_bill?
+      due_date.present? && last_due_date.present? && due_date <= last_due_date
+    end
   end
   ScheduledPayment = Data.define(:payment, :due_date)
 

@@ -1184,6 +1184,18 @@ class CreditCardTest < ActiveSupport::TestCase
   # The other side: with the foreign charge after the 10 Sep close, the
   # records read September as paid, so it gives way. October's bill holds
   # the foreign charge, so its deadline is the one held, amount unknown.
+  # A due date up to the last statement's own is a closed bill's: that one,
+  # or an earlier one still unpaid. A later one is the next statement's.
+  test "the summary's due date is a closed bill's up to the last statement's due date" do
+    last_due = Date.new(2026, 11, 24)
+
+    assert summary_with_due_dates(last_due, last_due).due_for_closed_bill?
+    assert summary_with_due_dates(Date.new(2026, 10, 25), last_due).due_for_closed_bill?, "an earlier bill's"
+    assert_not summary_with_due_dates(last_due + 1, last_due).due_for_closed_bill?, "a day past it"
+    assert_not summary_with_due_dates(nil, last_due).due_for_closed_bill?
+    assert_not summary_with_due_dates(last_due, nil).due_for_closed_bill?
+  end
+
   test "a statement before the open ones read as paid from the records gives way" do
     card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 11))
     charge(card.account, Date.new(2026, 9, 20), -100)
@@ -2584,6 +2596,11 @@ class CreditCardTest < ActiveSupport::TestCase
         name: "Foreign charge", date: foreign_on, amount: 110, currency: "EUR", entryable: Transaction.new
       )
       card
+    end
+
+    def summary_with_due_dates(due_date, last_due_date)
+      fields = CreditCard::StatementSummary.members.index_with { nil }
+      CreditCard::StatementSummary.new(**fields, due_date: due_date, last_due_date: last_due_date)
     end
 
     def scheduled_payment_series(card, source:, stale:)
