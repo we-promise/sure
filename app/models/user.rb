@@ -474,6 +474,7 @@ class User < ApplicationRecord
         AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
         # Scans follow their account, whichever member uploaded them.
         ReceiptScan.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current)
+        requeue_waiting_receipt_scans(accounts_to_move, new_family)
       end
 
       provider_items_to_move.each do |provider_item|
@@ -1062,6 +1063,17 @@ class User < ApplicationRecord
   end
 
   private
+    # A scan still waiting to be read gets a run in its new family: the old family's run is deleted
+    # with that family, which would leave the scan processing. The old run's queued job then finds
+    # no run and stops, so the scan is read once.
+    def requeue_waiting_receipt_scans(accounts, new_family)
+      waiting = ReceiptScan.processing.where(account: accounts).pluck(:id)
+      return if waiting.empty?
+
+      Ai::GenerationRun.where(feature: "scan_receipt", id: Ai::GenerationRun::Item.where(item_id: waiting).select(:run_id)).delete_all
+      waiting.each { Ai::GenerationRun.enqueue(:scan_receipt, family: new_family, ids: [ _1 ]) }
+    end
+
     def apply_ui_layout_defaults
       self.ui_layout = (ui_layout.presence || self.class.default_ui_layout)
     end
