@@ -19,8 +19,9 @@
   <% owed_now = [ summary.remaining, summary.earlier_bill_remaining ].compact.max %>
   <%# While a closed bill is still owed, paying it is the next thing to do, so
       it leads the tab, with its due date when the card has a due rule. Once
-      it is settled, the statement building now does. %>
-  <% bill_due = owed_now&.positive? && (summary.due_date.nil? || due_for_last_balance) %>
+      it is settled, the statement building now does. An earlier bill whose
+      amount left is unknown still sets the deadline, so it leads too. %>
+  <% bill_due = (owed_now&.positive? || summary.earlier_bill_unknown?) && (summary.due_date.nil? || due_for_last_balance) %>
   <% in_credit = summary.accrued&.negative? %>
   <%# A credit left on the closed statement can cover the new charges, so the
       forecast, when known, says whether the next statement brings a bill. %>
@@ -36,7 +37,7 @@
         <div class="min-w-0">
           <% if bill_due %>
             <h4 class="text-sm text-secondary"><%= t(".statement_to_pay") %></h4>
-            <p class="text-2xl font-medium text-primary tabular-nums privacy-sensitive"><%= format_money(owed_now) %></p>
+            <p class="text-2xl font-medium text-primary tabular-nums privacy-sensitive"><%= summary.earlier_bill_unknown? ? t(".unknown") : format_money(owed_now) %></p>
             <div class="mt-1 space-y-1 text-sm text-secondary">
               <% if summary.due_date %>
                 <% days_to_due = (summary.due_date - today).to_i %>
@@ -52,6 +53,8 @@
                 <p class="privacy-sensitive" data-testid="earlier-bill-remaining">
                   <%= t(".earlier_bill_remaining", amount: format_money(summary.earlier_bill_remaining)) %>
                 </p>
+              <% elsif summary.earlier_bill_unknown? %>
+                <p data-testid="earlier-bill-unknown"><%= t(".earlier_bill_unknown") %></p>
               <% end %>
               <% if card.grace_applies?(summary, as_of: today) %>
                 <p data-testid="grace-line">

@@ -1108,6 +1108,43 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil summary.status, "what is left of the bill that sets the deadline is unknown"
   end
 
+  # October's bill is covered, but what is left of September's is unknown, so
+  # the summary has to say an earlier bill sets the deadline rather than leave
+  # it looking like no earlier bill at all.
+  test "an earlier bill whose payments cannot be read is held with its amount unknown" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    card.account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 20), amount: -1, currency: "EUR", entryable: Transaction.new
+    )
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert_equal Money.new(0, "USD"), summary.remaining
+    assert summary.earlier_bill
+    assert_nil summary.earlier_bill_remaining
+    assert summary.earlier_bill_unknown?
+  end
+
+  # The other side: a known earlier amount is not unknown.
+  test "an earlier bill whose payments can be read is held with its amount known" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+
+    assert summary.earlier_bill
+    assert_equal Money.new(800, "USD"), summary.earlier_bill_remaining
+    assert_not summary.earlier_bill_unknown?
+  end
+
   # After the 10 Nov close September is the statement before the open one.
   # Unreadable payments keep it open there too, rather than reading it as paid.
   test "a statement before the open ones whose payments cannot be read stays open" do
@@ -1138,6 +1175,8 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
     assert_equal Date.new(2026, 11, 24), summary.due_date
     assert_nil summary.earlier_bill_remaining
+    assert_not summary.earlier_bill
+    assert_not summary.earlier_bill_unknown?
     assert_equal :unpaid, summary.status
   end
 
@@ -1160,6 +1199,8 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
     assert_equal Date.new(2026, 11, 24), summary.due_date
     assert_nil summary.earlier_bill_remaining
+    assert_not summary.earlier_bill
+    assert_not summary.earlier_bill_unknown?
     assert_equal :unpaid, summary.status
   end
 
@@ -1194,6 +1235,8 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
     assert_equal Date.new(2026, 8, 12), summary.due_date
     assert_nil summary.earlier_bill_remaining
+    assert_not summary.earlier_bill
+    assert_not summary.earlier_bill_unknown?
     assert_equal :unpaid, summary.status
   end
 
@@ -3420,7 +3463,8 @@ class CreditCardTest < ActiveSupport::TestCase
         payments_applied: nil, accrued: nil, adjustments: nil, statement_gap: nil,
         due_date: Date.new(2026, 10, 26), last_due_date: Date.new(2026, 10, 26), next_close: Date.new(2026, 11, 10),
         status: :unpaid, scheduled_payment: nil, estimated_interest: Money.new(5, "USD"), residual_interest: false,
-        residual_from: nil, interest_to_close: nil, daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil, earlier_bill_remaining: nil,
+        residual_from: nil, interest_to_close: nil, daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil,
+        earlier_bill: false, earlier_bill_remaining: nil,
         interest_awaiting_sync: false
       }.merge(overrides))
     end

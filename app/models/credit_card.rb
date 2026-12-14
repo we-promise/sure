@@ -11,13 +11,18 @@ class CreditCard < ApplicationRecord
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
     :estimated_interest, :residual_interest, :residual_from, :interest_to_close, :daily_rate, :minimum, :next_due_date, :forecast,
-    :earlier_bill_remaining, :interest_awaiting_sync
+    :earlier_bill, :earlier_bill_remaining, :interest_awaiting_sync
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
       return false if balance.nil? || remaining.nil?
 
       remaining.positive? && remaining < balance
+    end
+
+    # An earlier statement sets the deadline, but what is left of it is unknown.
+    def earlier_bill_unknown?
+      earlier_bill && earlier_bill_remaining.nil?
     end
   end
   ScheduledPayment = Data.define(:payment, :due_date)
@@ -400,6 +405,7 @@ class CreditCard < ApplicationRecord
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
       forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of), as_of: as_of),
+      earlier_bill: earlier_bill.present?,
       earlier_bill_remaining: earlier_bill&.dig(:remaining),
       interest_awaiting_sync: interest.nil? && interest_awaiting_sync?(last_close, as_of)
     )
