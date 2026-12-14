@@ -7,3 +7,4 @@ id:
       misconfigured: "Penyedia AI tidak dikonfigurasi dengan benar. Silakan hubungi administrator Anda."
       no_response: "Asisten tidak memberikan respons. Worker latar belakang mungkin tidak aktif atau AI belum dikonfigurasi sepenuhnya. Silakan coba lagi."
       default: "Gagal menghasilkan respons. Silakan coba lagi."
+      timed_out: "Asisten terlalu lama merespons. Silakan coba lagi."
