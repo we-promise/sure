@@ -73,6 +73,7 @@ en:
         balance_updates: Balance updates
         charges: Charges
         estimated_interest_label: Estimated interest
+        interest_awaiting_sync: "Interest is unknown until your balances are updated."
         interest_if_not_paid_by: "%{amount} if not paid in full by %{date}"
         interest_not_paid_by: "%{amount}, not paid in full by %{date}"
         interest_if_not_paid: "%{amount} if the statement is not paid in full"

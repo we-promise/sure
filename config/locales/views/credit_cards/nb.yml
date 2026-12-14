@@ -51,6 +51,7 @@ nb:
         balance_updates: "Saldooppdateringer"
         charges: "Kjøp"
         estimated_interest_label: "Estimert rente"
+        interest_awaiting_sync: "Renten er ukjent til saldoene dine er oppdatert."
         interest_if_not_paid_by: "%{amount} hvis ikke betalt i sin helhet innen %{date}"
         interest_not_paid_by: "%{amount}, ikke betalt i sin helhet innen %{date}"
         interest_if_not_paid: "%{amount} hvis kontoutskriften ikke betales i sin helhet"
