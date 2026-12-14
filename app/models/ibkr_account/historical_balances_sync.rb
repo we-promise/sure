@@ -3,7 +3,9 @@ class IbkrAccount::HistoricalBalancesSync
 
   # Longest run of missing days the last IBKR total is carried over: weekends
   # and market holidays. A longer hole is a history window that was never
-  # imported, and is left to the materializer rather than drawn flat.
+  # imported. It is left to the materializer where it has balances, and the
+  # last NAV is carried only over the days before the materializer starts,
+  # which would otherwise have no balance at all.
   MAX_CARRIED_DAYS = 7
 
   attr_reader :ibkr_account
@@ -108,11 +110,12 @@ class IbkrAccount::HistoricalBalancesSync
         next_row = rows[index + 1]
         gap_end = next_row ? next_row[:date] - 1.day : [ last_date, row[:date] + MAX_CARRIED_DAYS.days ].min
         gap = (row[:date] + 1.day)..gap_end
-        gap = [] if gap.count > MAX_CARRIED_DAYS
+        hole = gap.count > MAX_CARRIED_DAYS
+        dates = hole ? gap.take_while { |date| existing_balances[date].nil? } : gap.to_a
 
-        carried = gap.map do |date|
+        carried = dates.map do |date|
           cash = existing_balances[date]&.cash_balance || BigDecimal("0")
-          { date: date, total: row[:total], cash: cash, non_cash: row[:total] - cash }
+          { date: date, total: row[:total], cash: cash, non_cash: row[:total] - cash, hole: hole }
         end
 
         [ row, *carried ]
@@ -126,8 +129,10 @@ class IbkrAccount::HistoricalBalancesSync
       normalized_rows.each_with_index.filter_map do |row, index|
         next if @failed_fx_dates.include?(row[:date])
         previous_row = index.zero? ? nil : normalized_rows[index - 1]
-        # The first row after a hole has no prior day to diff against either.
+        # The first row after a hole has no prior day to diff against either,
+        # also when the hole was filled by carrying the last NAV over it.
         previous_row = nil unless previous_row && previous_row[:date] == row[:date].prev_day
+        previous_row = nil if previous_row&.dig(:hole) && !row[:hole]
         start_cash_balance     = previous_row ? previous_row[:cash]     : row[:cash]
         start_non_cash_balance = previous_row ? previous_row[:non_cash] : row[:non_cash]
 
