@@ -47,6 +47,9 @@ class Family::DataImporter
     interest_rate rate_type term_months start_date down_payment initial_balance
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
   ].freeze
+  TRADE_FEE_LIMIT = BigDecimal("1e15") # trades.fee is decimal(19, 4)
+  # Holding's cost basis ignores a stored rate this large or larger.
+  EXCHANGE_RATE_LIMIT = 1e20
   CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit due_day statement_close_day expiration_date].freeze
 
   def self.accountable_class_for(type)
@@ -1057,10 +1060,24 @@ class Family::DataImporter
         # A label is restored on a new entry only, so a re-import keeps one
         # the user has changed since.
         transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
+        # A replayed split keeps its currency, so it keeps its rate too.
+        import_exchange_rate(transaction, data, "Transaction") unless replayed_split
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
-        transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
+        if data["extra"].is_a?(Hash)
+          extra = data["extra"]
+          # A rate kept there wins over the top-level one, through the same
+          # check; a missing one leaves that alone.
+          if extra.key?("exchange_rate")
+            extra_rate = extra["exchange_rate"]
+            extra = extra.except("exchange_rate")
+            unless replayed_split || missing_import_value?(extra_rate)
+              import_exchange_rate(transaction, { "exchange_rate" => extra_rate }, "Transaction")
+            end
+          end
+          transaction.extra = transaction.extra.merge(extra)
+        end
 
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
@@ -1133,7 +1150,8 @@ class Family::DataImporter
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
           kind: row["kind"],
-          investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS)
+          investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS),
+          rate_data: row.slice("exchange_rate")
         }
       end
     end
@@ -1190,6 +1208,7 @@ class Family::DataImporter
           # label keeps whatever split! set, if anything.
           investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
+        transaction.save! if import_exchange_rate(transaction, row[:rate_data], "Transaction")
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
         tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
@@ -1313,6 +1332,8 @@ class Family::DataImporter
         )
         # As for a transaction, the label is restored on a new trade only.
         trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
+        import_trade_fee(trade, data)
+        import_exchange_rate(trade, data, "Trade")
 
         entry ||= Entry.new(entryable: trade)
         entry.assign_attributes(
@@ -1320,7 +1341,9 @@ class Family::DataImporter
           date: Date.parse(data["date"].to_s),
           amount: data["amount"].to_d,
           name: "#{data["qty"].to_d >= 0 ? 'Buy' : 'Sell'} #{ticker}",
-          currency: data["currency"] || account.currency
+          # The cash moves in the entry's currency, which can differ from the
+          # trade's; the export writes it as amount_currency.
+          currency: data["amount_currency"].presence || data["currency"] || account.currency
         )
         if @import_session
           entry.external_id = session_entry_external_id("Trade", old_id)
@@ -1337,6 +1360,49 @@ class Family::DataImporter
       import_lot_sources(records, imported)
     end
 
+    # The fee and exchange rate feed the cost basis and cash balance along with
+    # price and amount, so like them a value in the file is restored on every
+    # import, a replay included. A file without the field, such as one
+    # exported before they were added, leaves what the record has. A value the
+    # record cannot hold is dropped and counted; the record still imports.
+    def import_trade_fee(trade, data)
+      return unless data.key?("fee")
+
+      raw = data["fee"]
+      parsed = missing_import_value?(raw) ? 0.to_d : BigDecimal(raw.to_s, exception: false)
+      # The sign is checked before rounding (-0.00001 rounds to -0.0, which
+      # is not negative?), the size after, as the save rounds to 4 places.
+      fee = parsed&.round(4)
+      return invalid_record!("Trade", "fee", raw) unless parsed&.finite? && !parsed.negative? && fee < TRADE_FEE_LIMIT
+
+      trade.fee = fee
+    end
+
+    # A blank rate clears one: the export writes none when the record had no
+    # rate the app would use. Returns true when it set or cleared the rate.
+    def import_exchange_rate(record, data, record_type)
+      return false unless data.is_a?(Hash) && data.key?("exchange_rate")
+
+      raw = data["exchange_rate"]
+      if missing_import_value?(raw)
+        return false if record.exchange_rate.blank?
+
+        record.exchange_rate = nil
+        return true
+      end
+
+      # Checked as the Float the record stores, so a value that overflows or
+      # underflows it is dropped here rather than failing the save.
+      rate = BigDecimal(raw.to_s, exception: false)&.to_f
+      unless rate&.finite? && rate.positive? && rate < EXCHANGE_RATE_LIMIT
+        invalid_record!(record_type, "exchange_rate", raw)
+        return false
+      end
+
+      record.exchange_rate = rate
+      true
+    end
+
     # The lot is rebuilt from its trade on the next sync, which keeps a cost
     # already on the row, so the user's cost is seeded on the row now. A file
     # without one clears a cost an earlier import of this trade set. A value
@@ -1348,7 +1414,7 @@ class Family::DataImporter
       # and indexed, with no chunk-wide load.
       lot = trade.qty.positive? ? HoldingLot.find_by(account_id: entry.account_id, source_entry_id: entry.id) : nil
 
-      if raw.blank?
+      if missing_import_value?(raw)
         lot.unlock_cost! if lot&.manual_cost?
         return
       end
@@ -1958,6 +2024,12 @@ class Family::DataImporter
 
     def truthy?(value)
       ActiveModel::Type::Boolean.new.cast(value)
+    end
+
+    # No value: nil or an empty string. blank? also takes false, [] and {},
+    # which are malformed values to refuse, not missing ones to skip.
+    def missing_import_value?(value)
+      value.nil? || (value.is_a?(String) && value.strip.empty?)
     end
 
     def find_or_create_security(ticker, currency, old_security_id: nil, **attributes)
