@@ -68,7 +68,7 @@ class Purchase::FromReceiptScan
           matched_at: transaction ? (purchase.matched_at || Time.current) : nil,
           merchant: extraction["merchant"],
           ordered_on: extraction["date"].presence || scan.linked_transaction&.entry&.date,
-          total: extraction["total"],
+          total: decimal(extraction["total"]),
           currency: extraction["currency"].presence || scan.account.currency,
           payment_method: PAYMENT_METHODS.fetch(extraction["payment_method"].to_s, "unknown"),
           review_reasons: reasons,
@@ -87,15 +87,16 @@ class Purchase::FromReceiptScan
         purchase.items.create!(
           name: item["name"].presence || "?",
           quantity: decimal(item["quantity"]),
-          amount: ReceiptScan::Extraction.net(item),
+          amount: Purchase.storable_amount(ReceiptScan::Extraction.net(item)),
           category: Purchase::CategoryAllocator.category_named(categories, item["category_name"]),
           position:
         )
       end
     end
 
+    # nil for no number, or one too large to store.
     def decimal(value)
-      BigDecimal(value.to_s)
+      Purchase.storable_amount(BigDecimal(value.to_s))
     rescue ArgumentError
       nil
     end

@@ -374,6 +374,24 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_equal [ "items_mismatch" ], @purchase.ai_metadata["validation"].map { _1["reason"] }
   end
 
+  # 10^15 is the first value a decimal(19, 4) column can't hold: a misread order number, say.
+  test "amounts too large to store are left out instead of failing the purchase" do
+    items = build_purchase_extraction.items.map(&:dup)
+    items[0].merge!("quantity" => "1000000000000000", "unit_price" => "1000000000000000", "amount" => "1000000000000000")
+    stub_purchase_extraction(build_purchase_extraction(total: BigDecimal("1000000000000000"), shipping_cost: BigDecimal("1000000000000000"), items:))
+
+    process
+
+    @purchase.reload
+    assert_equal "unmatched", @purchase.status
+    assert_nil @purchase.total
+    assert_nil @purchase.shipping_cost
+    assert_includes @purchase.review_reasons.map { _1["reason"] }, "missing_total"
+    item = @purchase.items.first
+    assert_equal [ nil, nil, nil ], [ item.quantity, item.unit_price, item.amount ]
+    assert_equal BigDecimal("150.01"), @purchase.items.second.amount
+  end
+
   test "ai_metadata stores the raw output, model, prompt and input size" do
     stub_purchase_extraction
 

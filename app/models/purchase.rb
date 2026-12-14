@@ -46,6 +46,13 @@ class Purchase < ApplicationRecord
 
   LinkError = Class.new(StandardError)
 
+  # An amount read by the AI, or nil when it is too large for the decimal(19, 4) columns that
+  # store a purchase's and its items' amounts (a misread order or barcode number).
+  def self.storable_amount(value)
+    column = columns_hash["total"]
+    value if value && value.abs < BigDecimal(10)**(column.precision - column.scale)
+  end
+
   scope :to_match, -> { where(status: OPEN_STATUSES) }
 
   # Purchases a user may see: their own, and others' that are linked to a transaction on an

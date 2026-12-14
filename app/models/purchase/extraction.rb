@@ -20,8 +20,9 @@ Purchase::Extraction = Data.define(
       order_number: value["order_number"].to_s.strip.presence,
       order_date: date(value["order_date"]),
       currency: value["currency"].to_s.upcase.presence,
-      total: ReceiptScan::Extraction.decimal(value["total"]),
-      shipping_cost: ReceiptScan::Extraction.decimal(value["shipping_cost"]),
+      # Too large to store is no amount, so a total like that is flagged as missing.
+      total: Purchase.storable_amount(ReceiptScan::Extraction.decimal(value["total"])),
+      shipping_cost: Purchase.storable_amount(ReceiptScan::Extraction.decimal(value["shipping_cost"])),
       discount_total: ReceiptScan::Extraction.decimal(value["discount_total"]),
       payment_method: value["payment_method"].to_s.in?(methods) ? value["payment_method"].to_s : "unknown",
       items: Array(value["items"]).map { _1.to_h.stringify_keys },
