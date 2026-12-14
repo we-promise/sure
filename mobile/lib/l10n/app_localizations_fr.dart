@@ -1535,6 +1535,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'The upload is taking too long and may still finish. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.';
 
   @override
+  String get receiptUploadInterrupted =>
+      'The upload was interrupted, so the receipt may or may not have arrived. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.';
+
+  @override
   String get receiptRemovePhoto => 'Remove photo';
 
   @override

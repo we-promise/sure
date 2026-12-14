@@ -102,6 +102,21 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     assert_nil @purchase.pending_notification
   end
 
+  # Linking and a family transfer lock the account before the purchase.
+  test "the payment's account is locked before the purchase" do
+    payment(date: @ordered_on + 1.day)
+    sql = []
+    callback = ->(*, payload) { sql << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { perform }
+
+    account_lock = sql.index { _1.include?('FROM "accounts"') && _1.include?("FOR KEY SHARE") }
+    purchase_lock = sql.index { _1.include?('FROM "purchases"') && _1.include?("FOR UPDATE") }
+    assert account_lock, "the account isn't locked"
+    assert_operator account_lock, :<, purchase_lock
+    assert_equal "matched", @purchase.reload.status
+  end
+
   test "a matched email that couldn't be queued is queued by the next run" do
     entry = payment(date: @ordered_on + 1.day)
     ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)

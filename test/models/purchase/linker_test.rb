@@ -397,13 +397,23 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
   test "unlink reopens the purchase and remembers the entry" do
     @purchase.link!(@entry)
 
-    @purchase.unlink!
+    assert @purchase.unlink!
 
     @purchase.reload
     assert_equal "awaiting_payment", @purchase.status
     assert_nil @purchase.transaction_id
     assert_equal [ @entry.id ], @purchase.rejected_entry_ids
     assert_nil @entry.reload.entryable.extra["purchase"]
+  end
+
+  test "unlinking a purchase with nothing linked changes nothing" do
+    %i[rejected failed dismissed].each do |status|
+      @purchase.update!(status:, rejected_entry_ids: [])
+
+      assert_equal false, @purchase.unlink!
+      assert_equal status.to_s, @purchase.reload.status
+      assert_empty @purchase.rejected_entry_ids
+    end
   end
 
   test "dismiss stops matching" do

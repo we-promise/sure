@@ -2734,6 +2734,12 @@ abstract class AppLocalizations {
   /// **'The upload is taking too long and may still finish. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.'**
   String get receiptUploadTimedOut;
 
+  /// Shown when a receipt upload's connection breaks or its answer can't be read, so the server may have the receipt. The server deduplicates retries from the same capture screen with the same photos and account only.
+  ///
+  /// In en, this message translates to:
+  /// **'The upload was interrupted, so the receipt may or may not have arrived. Trying again now with the same photos and account is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.'**
+  String get receiptUploadInterrupted;
+
   /// Tooltip of the button that removes a selected receipt photo.
   ///
   /// In en, this message translates to:

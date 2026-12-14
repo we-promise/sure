@@ -17,6 +17,11 @@ class ReceiptUploadException implements Exception {
   /// the scan.
   final bool timedOut;
 
+  /// The connection broke, or the server's success answer couldn't be read
+  /// (a proxy's page, say). The scan may exist; a retry with the same upload
+  /// id is answered with it.
+  final bool interrupted;
+
   /// The upload id belongs to an earlier upload on an account the user can no
   /// longer see. The server created nothing; a new id is needed.
   final bool conflict;
@@ -25,6 +30,7 @@ class ReceiptUploadException implements Exception {
     this.message, {
     this.unauthorized = false,
     this.timedOut = false,
+    this.interrupted = false,
     this.conflict = false,
   });
 
@@ -85,10 +91,18 @@ class ReceiptsService {
     } on TimeoutException {
       abort.complete();
       throw const ReceiptUploadException('timed out', timedOut: true);
+    } on http.ClientException {
+      throw const ReceiptUploadException('connection lost', interrupted: true);
     }
 
     if (response.statusCode == 202 || response.statusCode == 200) {
-      return ReceiptScan.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      try {
+        final body = jsonDecode(response.body);
+        if (body is! Map<String, dynamic>) throw const FormatException('not an object');
+        return ReceiptScan.fromJson(body);
+      } on FormatException {
+        throw const ReceiptUploadException('unreadable answer', interrupted: true);
+      }
     }
     if (response.statusCode == 401) {
       throw const ReceiptUploadException('unauthorized', unauthorized: true);

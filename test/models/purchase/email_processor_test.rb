@@ -29,6 +29,18 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("79.98"), @purchase.items.first.amount
   end
 
+  # The read's step holds the purchase's lock until it commits; linking locks the account first.
+  test "the payment is matched once the read is committed, outside its step's transaction" do
+    payment(date: @ordered_on + 1.day)
+    stub_purchase_extraction
+    depth = ActiveRecord::Base.connection.open_transactions
+    Purchase::Linker.expects(:lock_account).at_least_once.with { assert_equal depth + 1, ActiveRecord::Base.connection.open_transactions }.returns([])
+
+    process
+
+    assert_equal "matched", @purchase.reload.status
+  end
+
   test "an item gets the category named exactly when another differs only in case" do
     lower = @purchase.family.categories.create!(name: "food & drink", color: "#000000")
     items = build_purchase_extraction.items.map(&:dup)

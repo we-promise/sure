@@ -60,8 +60,10 @@ class Purchase::EmailProcessor
     end
     return 0 unless outcome
 
-    match if outcome == :processed
-    ActiveRecord.after_all_transactions_commit { notify(outcome) }
+    ActiveRecord.after_all_transactions_commit do
+      match if outcome == :processed
+      notify(outcome)
+    end
     1
   rescue ActiveRecord::RecordNotFound
     0   # the purchase was deleted while the email was read
@@ -131,13 +133,12 @@ class Purchase::EmailProcessor
       :processed
     end
 
-    # In a savepoint after what was read is saved, so a failure here (e.g. two jobs linking the
-    # same entry at once) only costs this attempt: the purchase waits and Purchase::MatchPendingJob
-    # retries.
+    # After what was read is committed, in a transaction of its own: the payment's account is
+    # locked before the purchase, which the step's transaction, holding the purchase since the read
+    # was applied, couldn't do. A failure here (e.g. two jobs linking the same entry at once) only
+    # costs this attempt: the purchase waits and Purchase::MatchPendingJob retries.
     def match
-      Purchase.transaction(requires_new: true) do
-        purchase.with_lock { purchase.apply_match! if purchase.awaiting_payment? }
-      end
+      purchase.with_match_lock { |result| purchase.apply_match!(result) if purchase.awaiting_payment? }
     rescue StandardError => e
       purchase.reload
       DebugLogEntry.capture(

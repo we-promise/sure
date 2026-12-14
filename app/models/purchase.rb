@@ -46,11 +46,10 @@ class Purchase < ApplicationRecord
 
   LinkError = Class.new(StandardError)
 
-  # An amount read by the AI, or nil when it is too large for the decimal(19, 4) columns that
-  # store a purchase's and its items' amounts (a misread order or barcode number).
+  # An amount read by the AI, or nil when it is too large to store (a misread order or barcode
+  # number). A purchase's and its items' amount columns are sized like an entry's amount.
   def self.storable_amount(value)
-    column = columns_hash["total"]
-    value if value && value.abs < BigDecimal(10)**(column.precision - column.scale)
+    value if value && ReceiptScan::Processor.storable_amount?(value)
   end
 
   scope :to_match, -> { where(status: OPEN_STATUSES) }
@@ -137,10 +136,21 @@ class Purchase < ApplicationRecord
     end
   end
 
-  # Looks for the payment and records what was found. Returns the match kind, or :stale when the
-  # payment found changed before it could be linked: the purchase is left as it was for a later run.
-  def apply_match!
-    result = Purchase::Matcher.new(self).result
+  # Looks for the payment and yields what was found under the purchase's lock, for apply_match!.
+  # The account of a payment found is locked first, as linking and a family transfer lock an
+  # account before a purchase; the linker checks the payment again on the locked rows.
+  def with_match_lock
+    transaction do
+      result = Purchase::Matcher.new(self).result
+      Purchase::Linker.lock_account(result.entries.first) if result.kind == :single
+      with_lock { yield result }
+    end
+  end
+
+  # Records what the matcher found, linking a single payment. Returns the match kind, or :stale
+  # when the payment found changed before it could be linked: the purchase is left as it was for
+  # a later run. Called from with_match_lock, unless no payment can be linked.
+  def apply_match!(result = Purchase::Matcher.new(self).result)
     case result.kind
     when :single
       begin

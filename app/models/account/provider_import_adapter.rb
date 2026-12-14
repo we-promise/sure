@@ -143,10 +143,16 @@ class Account::ProviderImportAdapter
         # not to a receipt or manual entry of the same amount.
         linked_pending = pending_transaction_id.present? && account.entries.exists?(external_id: pending_transaction_id, source: source)
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
+        # An account no receipt was scanned for has none to claim, so its imports skip the account
+        # lock below, which only orders them with finishing scans. A scan uploaded after this check
+        # is still being read, which no import claims; once read, it looks for this entry itself
+        # under that lock, after this row's transaction has committed.
+        receipts_scanned = account.receipt_scans.exists?
         # A booking whose hold already claimed a receipt settles that hold (pending reconciliation
         # below), rather than taking another receipt of the same amount.
-        held_receipt = !incoming_pending && !scheduled && !linked_pending && !transfer_like && held_receipt?(date:, amount:, currency:, source:)
-        receipt = claimable_receipt(date:, amount:, currency:) unless scheduled || linked_pending || transfer_like || held_receipt
+        held_receipt = receipts_scanned && !incoming_pending && !scheduled && !linked_pending && !transfer_like &&
+          held_receipt?(date:, amount:, currency:, source:)
+        receipt = claimable_receipt(date:, amount:, currency:) if receipts_scanned && !(scheduled || linked_pending || transfer_like || held_receipt)
         # A receipt the claim above passed over (excluded, paid in cash, still being read) stays
         # unclaimed rather than taken as a same-day duplicate.
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency, exclude_receipts: true) unless scheduled || receipt || linked_pending || held_receipt

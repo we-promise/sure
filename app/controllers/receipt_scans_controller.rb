@@ -30,7 +30,13 @@ class ReceiptScansController < ApplicationController
     def require_receipt_extraction
       return if ReceiptScan.extraction_available?(family: Current.family, user: Current.user)
 
-      redirect_back_or_to root_path, alert: t("receipt_scans.unavailable")
+      # Opened in the modal frame, a redirect would land on a page whose modal frame is empty and
+      # drop the alert, so the dialog says it instead.
+      if turbo_frame_request?
+        render :unavailable
+      else
+        redirect_back_or_to root_path, alert: t("receipt_scans.unavailable")
+      end
     end
 
     def set_accounts

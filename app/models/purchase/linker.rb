@@ -4,6 +4,13 @@
 # categorized by hand is linked without being changed, until the user asks for the order's
 # categories (apply_categories!).
 class Purchase::Linker
+  # Held until the link commits, so a family transfer moving the account (which locks it before
+  # the purchases) either waits and then unlinks the purchase, or has moved it and link! refuses.
+  # Taken before the purchase's lock, in the transfer's order.
+  def self.lock_account(entry)
+    Account.where(id: entry.account_id).lock("FOR KEY SHARE").pluck(:id)
+  end
+
   def initialize(purchase)
     @purchase = purchase
   end
@@ -13,9 +20,8 @@ class Purchase::Linker
     raise Purchase::LinkError, "Only transactions can be linked" unless transaction.is_a?(Transaction)
 
     Purchase.transaction do
-      # Held until the link commits, so a family transfer moving the account (which locks it first)
-      # either waits and then unlinks this purchase, or has moved it and the check below refuses.
-      Account.where(id: entry.account_id).lock("FOR KEY SHARE").pluck(:id)
+      # Already held when called from Purchase#with_match_lock.
+      self.class.lock_account(entry)
       # Checked on the locked purchase: a family transfer may have moved it since it was loaded.
       purchase.lock!
       # The amount and the user's category are checked below on current rows: the transaction,
@@ -87,22 +93,24 @@ class Purchase::Linker
     end
   end
 
+  # Reopens the purchase for matching and remembers the entry as not its payment. Returns false
+  # and changes nothing when nothing is linked (checked on the locked purchase), so a rejected,
+  # failed or dismissed purchase stays as it is.
   def unlink!
     Purchase.transaction do
       purchase.lock!
       transaction = purchase.linked_transaction
-      if transaction
-        transaction.update!(extra: transaction.extra.except("purchase"))
-        detach_receipt_files(transaction)
-        rejected = purchase.rejected_entry_ids | [ transaction.entry.id ]
-      end
+      next false unless transaction
 
+      transaction.update!(extra: transaction.extra.except("purchase"))
+      detach_receipt_files(transaction)
       purchase.update!(
         linked_transaction: nil,
         matched_at: nil,
-        rejected_entry_ids: rejected || purchase.rejected_entry_ids,
+        rejected_entry_ids: purchase.rejected_entry_ids | [ transaction.entry.id ],
         status: purchase.email? ? :awaiting_payment : :unmatched
       )
+      true
     end
   end
 

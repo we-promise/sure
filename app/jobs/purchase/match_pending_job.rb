@@ -21,13 +21,13 @@ class Purchase::MatchPendingJob < ApplicationJob
 
   private
     def process(purchase)
-      outcome = purchase.with_lock do
+      outcome = purchase.with_match_lock do |result|
         next unless purchase.status.in?(Purchase::OPEN_STATUSES)
 
         was_needs_matching = purchase.needs_matching?
         # The payment found changed before it could be linked: a later run looks again before
         # the user is told anything.
-        next if purchase.apply_match! == :stale
+        next if purchase.apply_match!(result) == :stale
 
         notification =
           if purchase.matched?

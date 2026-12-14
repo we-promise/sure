@@ -25,6 +25,17 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{new_receipt_scan_path}']", count: 0
   end
 
+  test "the scan dialog says receipts can't be read instead of redirecting inside the modal" do
+    set_preview(true)
+    ReceiptScan.stubs(:extraction_available?).returns(false)
+
+    get new_receipt_scan_url, headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("receipt_scans.unavailable"))
+    assert_select "input[type=file]", count: 0
+  end
+
   test "redirects without preview" do
     set_preview(false)
 
@@ -68,6 +79,24 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "rejects a family account shared read-only with the uploader" do
+    member = users(:family_member)
+    sign_in member
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    read_only = accounts(:credit_card)
+    assert_equal "read_only", read_only.account_shares.find_by(user: member).permission
+
+    get new_receipt_scan_url
+    assert_select "select[name='receipt_scan[account_id]'] option[value='#{read_only.id}']", count: 0
+
+    assert_no_difference "ReceiptScan.count" do
+      post receipt_scans_url, params: { receipt_scan: { account_id: read_only.id, files: [ receipt_upload ] } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("receipt_scans.create.account_required")
+  end
+
   test "shows the upload error" do
     set_preview(true)
 
@@ -96,15 +125,15 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.items_total_mismatch"))
   end
 
-  test "transaction page leaves the receipt panel out without preview features" do
+  test "transaction page hides the receipt panel without preview" do
     set_preview(false)
     entry = entries(:transaction)
-    entry.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "merchant" => "Corner Grocer", "review_reasons" => [] } })
+    entry.entryable.update!(extra: { "receipt" => { "status" => "completed" } })
 
     get transaction_url(entry)
 
     assert_response :success
-    refute_includes response.body, I18n.t("transactions.receipt.status.needs_review")
+    assert_not_includes response.body, I18n.t("transactions.receipt.status.completed")
   end
 
   test "transaction page says a receipt couldn't be read" do

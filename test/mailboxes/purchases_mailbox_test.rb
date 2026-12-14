@@ -189,6 +189,17 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     end
   end
 
+  test "an email for a deactivated user is bounced silently and logged" do
+    @user.update_column(:active, false)
+
+    assert_no_enqueued_emails do
+      assert_no_difference -> { Purchase.count } do
+        assert receive_inbound_email_from_source(fixture("amazon_manual_forward.eml")).bounced?
+      end
+    end
+    assert_equal "inactive", DebugLogEntry.where(source: "PurchasesMailbox").last.metadata["reason"]
+  end
+
   test "an unknown sender is bounced silently and logged" do
     raw = fixture("amazon_manual_forward.eml").sub("From: Bob Dylan <bob@bobdylan.com>", "From: someone@example.com")
 
