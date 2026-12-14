@@ -12,6 +12,7 @@
       rows: segments,
       inset: depth.zero?,
       id: path,
+      class: "@container",
       label: depth.zero? ? t("portfolios.sections.allocation") : t("portfolios.allocation.nested_label", name: parent_name),
       row_detail: ->(segment) {
         next if children[segment.id].empty?
@@ -39,7 +40,11 @@
       <% end %>
       <span><%= allocation_segment_name(segment, by) %></span>
     <% end %>
+    <%= render "portfolios/stacked_figures", figures: [
+          [ t("portfolios.allocation.value"), format_money(segment.amount), true ],
+          [ t("portfolios.allocation.weight"), number_to_percentage(segment.weight, precision: 1), true ]
+        ] %>
   <% end %>
-  <% table.with_column(t("portfolios.allocation.value"), numeric: true, class: "privacy-sensitive") { |segment| format_money(segment.amount) } %>
-  <% table.with_column(t("portfolios.allocation.weight"), numeric: true, class: "text-secondary privacy-sensitive") { |segment| number_to_percentage(segment.weight, precision: 1) } %>
+  <% table.with_column(t("portfolios.allocation.value"), numeric: true, hide_below: :sm, class: "privacy-sensitive") { |segment| format_money(segment.amount) } %>
+  <% table.with_column(t("portfolios.allocation.weight"), numeric: true, hide_below: :sm, class: "text-secondary privacy-sensitive") { |segment| number_to_percentage(segment.weight, precision: 1) } %>
 <% end %>

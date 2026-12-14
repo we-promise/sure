@@ -1,0 +1,14 @@
+<%# locals: (figures:) %>
+
+<%# A table row's figures under its name, for a table too narrow for their
+    columns. Those columns take `hide_below: :sm` and this list shows in their
+    place, against the same @container (the table). Each figure is
+    [label, value, privacy_sensitive]. %>
+<dl class="@sm:hidden mt-3 grid grid-cols-3 gap-x-4 gap-y-3 text-left font-normal">
+  <% figures.each do |label, value, sensitive| %>
+    <div class="min-w-0">
+      <dt class="text-xs text-secondary"><%= label %></dt>
+      <%= tag.dd value, class: class_names("tabular-nums", "privacy-sensitive" => sensitive) %>
+    </div>
+  <% end %>
+</dl>

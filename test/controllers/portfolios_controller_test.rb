@@ -985,9 +985,52 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     no_rate = I18n.t("shared.holding_value.no_exchange_rate")
     assert_equal "#{unavailable} #{no_rate}", css_select("#portfolio-holdings tr[data-portfolio-holding='JPL'] [data-portfolio-value]").text.squish
     assert_select "#portfolio-holdings tr[data-portfolio-holding='JPL'] [data-portfolio-weight]", text: unavailable
-    row = css_select("#portfolio-holdings tr[data-portfolio-holding='JPL']").text
+    row = css_select("#portfolio-holdings tr[data-portfolio-holding='JPL'] > td").text
     assert_equal 2, row.scan(no_rate).size, "the return gives the same reason"
     assert_no_match I18n.t("portfolios.holdings.no_cost_basis"), row
+    stacked = css_select("#portfolio-holdings tr[data-portfolio-holding='JPL'] dl").text
+    assert_equal 2, stacked.scan(no_rate).size, "a narrow table gives the same reasons"
+  end
+
+  # A phone's holdings table is narrower than its figure columns. Below the
+  # table's own @sm container width those columns hide and each row lists
+  # its figures under the name; wider, the columns show as before.
+  test "holdings rows stack their figures under the name in a narrow table" do
+    create_second_aapl_account(qty: 20, price: 215)
+    row = InvestmentStatement.new(@family, user: @user).holdings_table_rows.find { |r| r.ticker == "AAPL" }
+
+    get portfolio_path
+    assert_response :success
+
+    assert_select "#portfolio-holdings[class~='@container']", count: 1
+    figure_headers = css_select("#portfolio-holdings > div > table > thead th")
+    assert_equal [ false, true, true, true, true, true, true, true ], figure_headers.map { |th| th["class"].split.include?("@sm:table-cell") }
+    assert_equal 7, css_select("#portfolio-holdings tr[data-portfolio-holding='AAPL'] > td.hidden[class~='@sm:table-cell']").size
+
+    figures = css_select("#portfolio-holdings tr[data-portfolio-holding='AAPL'] > th[scope=row] dl[class~='@sm:hidden']")
+    assert_equal 1, figures.size
+    columns = "portfolios.holdings.columns"
+    assert_equal %w[accounts qty avg_cost value weight unrealized day_change].map { |key| I18n.t("#{columns}.#{key}") },
+                 css_select(figures.first, "dt").map { |dt| dt.text.squish }
+    assert_includes css_select(figures.first, "dd").map { |dd| dd.text.squish }, ApplicationController.helpers.format_money(row.amount_money)
+    assert_equal %w[value weight return day_change], css_select(figures.first, "dt a").map { |a| Rack::Utils.parse_query(URI(a["href"]).query)["sort"] },
+                 "the columns' sort links stay reachable when their headers hide"
+  end
+
+  test "a holding's positions stack their figures under the account in a narrow table" do
+    create_second_aapl_account(qty: 20, price: 215)
+
+    get portfolio_path
+    assert_response :success
+
+    positions = css_select("[data-portfolio-positions='AAPL']").first
+    assert_includes positions["class"].split, "@container"
+    assert_equal [ false, true, true, true, false ], css_select(positions, "thead th").map { |th| th["class"].split.include?("@sm:table-cell") }
+    columns = "portfolios.holdings.columns"
+    css_select(positions, "tbody tr").each do |tr|
+      assert_equal %w[qty cost_basis_per_share value].map { |key| I18n.t("#{columns}.#{key}") },
+                   css_select(tr, "td:first-child dl[class~='@sm:hidden'] dt").map { |dt| dt.text.squish }
+    end
   end
 
   test "holdings table counts the positions a row's value leaves out" do
@@ -999,6 +1042,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     assert_select "#portfolio-holdings tr[data-portfolio-holding='AAPL'] [data-portfolio-value] [data-holding-value-note]", text: I18n.t("shared.holding_value.unvalued_positions", count: 1)
+    assert_select "#portfolio-holdings tr[data-portfolio-holding='AAPL'] dl [data-holding-value-note]", text: I18n.t("shared.holding_value.unvalued_positions", count: 1)
   end
 
   test "holdings table sorts through links that flip the active column's direction" do
@@ -1117,7 +1161,9 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     get portfolio_path
     assert_response :success
 
-    assert_select "tr[data-portfolio-holding='HALF'] [data-day-change-partial]",
+    assert_select "tr[data-portfolio-holding='HALF'] > td [data-day-change-partial]",
+      text: I18n.t("portfolios.holdings.day_change_partial", covered: 1, total: 2)
+    assert_select "tr[data-portfolio-holding='HALF'] dl [data-day-change-partial]",
       text: I18n.t("portfolios.holdings.day_change_partial", covered: 1, total: 2)
     assert_select "tr[data-portfolio-holding='AAPL'] [data-day-change-partial]", count: 0
   end
