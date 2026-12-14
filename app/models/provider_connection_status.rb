@@ -1,46 +1,19 @@
 # frozen_string_literal: true
 
 class ProviderConnectionStatus
-  PROVIDERS = [
-    { key: "financekit", type: "FinancekitItem", association: :financekit_items, accounts: :financekit_account_lineages },
-    { key: "akahu", type: "AkahuItem", association: :akahu_items, accounts: :akahu_accounts },
-    { key: "up", type: "UpItem", association: :up_items, accounts: :up_accounts },
-    { key: "monobank", type: "MonobankItem", association: :monobank_items, accounts: :monobank_accounts },
-    { key: "fio", type: "FioItem", association: :fio_items, accounts: :fio_accounts },
-    { key: "plaid", type: "PlaidItem", association: :plaid_items, accounts: :plaid_accounts },
-    { key: "simplefin", type: "SimplefinItem", association: :simplefin_items, accounts: :simplefin_accounts },
-    { key: "lunchflow", type: "LunchflowItem", association: :lunchflow_items, accounts: :lunchflow_accounts },
-    { key: "enable_banking", type: "EnableBankingItem", association: :enable_banking_items, accounts: :enable_banking_accounts },
-    { key: "truelayer", type: "TruelayerItem", association: :truelayer_items, accounts: :truelayer_accounts },
-    { key: "coinbase", type: "CoinbaseItem", association: :coinbase_items, accounts: :coinbase_accounts },
-    { key: "binance", type: "BinanceItem", association: :binance_items, accounts: :binance_accounts },
-    { key: "kraken", type: "KrakenItem", association: :kraken_items, accounts: :kraken_accounts },
-    { key: "coinspot", type: "CoinspotItem", association: :coinspot_items, accounts: :coinspot_accounts },
-    { key: "onchain_wallet", type: "OnchainWalletItem", association: :onchain_wallet_items, accounts: :onchain_wallet_accounts },
-    { key: "coinstats", type: "CoinstatsItem", association: :coinstats_items, accounts: :coinstats_accounts },
-    { key: "snaptrade", type: "SnaptradeItem", association: :snaptrade_items, accounts: :snaptrade_accounts, linked_accounts: :linked_accounts },
-    { key: "ibkr", type: "IbkrItem", association: :ibkr_items, accounts: :ibkr_accounts },
-    { key: "mercury", type: "MercuryItem", association: :mercury_items, accounts: :mercury_accounts },
-    { key: "brex", type: "BrexItem", association: :brex_items, accounts: :brex_accounts },
-    { key: "sophtron", type: "SophtronItem", association: :sophtron_items, accounts: :sophtron_accounts },
-    { key: "indexa_capital", type: "IndexaCapitalItem", association: :indexa_capital_items, accounts: :indexa_capital_accounts },
-    { key: "trading212", type: "Trading212Item", association: :trading212_items, accounts: :trading212_accounts },
-    { key: "trade_republic", type: "TradeRepublicItem", association: :trade_republic_items, accounts: :trade_republic_accounts },
-    { key: "questrade", type: "QuestradeItem", association: :questrade_items, accounts: :questrade_accounts },
-    { key: "sharesight", type: "SharesightItem", association: :sharesight_items, accounts: :sharesight_accounts },
-    { key: "redbark", type: "RedbarkItem", association: :redbark_items, accounts: :redbark_accounts },
-    { key: "wise", type: "WiseItem", association: :wise_items, accounts: :wise_accounts }
-  ].freeze
+  PROVIDERS = Provider::Factory.connection_declarations.freeze
 
   class << self
-    def for_family(family)
+    def for_family(family, user: nil)
+      accessible_account_ids = user ? family.accounts.accessible_by(user).pluck(:id).to_set : Set.new
+
       PROVIDERS.flat_map do |provider|
         relation = family.public_send(provider[:association])
         items = relation.includes(association_includes_for(relation, provider)).ordered.to_a
         sync_contexts = sync_contexts_for(provider[:type], items)
 
         items.map do |item|
-          new(provider, item, sync_contexts.fetch(item.id, {})).to_h
+          new(provider, item, sync_contexts.fetch(item.id, {}), accessible_account_ids).to_h
         end
       end
     end
@@ -48,7 +21,9 @@ class ProviderConnectionStatus
     private
 
       def association_includes_for(relation, provider)
-        includes = [ { provider[:accounts] => :account_provider } ]
+        account_includes = [ :account_provider ]
+        account_includes << :account if %w[plaid simplefin].include?(provider[:key])
+        includes = [ { provider[:accounts] => account_includes } ]
         includes << provider[:linked_accounts] if provider[:linked_accounts]
         includes << :accounts if relation.klass.reflect_on_association(:accounts)
         includes
@@ -85,10 +60,11 @@ class ProviderConnectionStatus
       end
   end
 
-  def initialize(provider, item, sync_context = {})
+  def initialize(provider, item, sync_context = {}, accessible_account_ids = Set.new)
     @provider = provider
     @item = item
     @sync_context = sync_context
+    @accessible_account_ids = accessible_account_ids
   end
 
   def to_h
@@ -112,7 +88,7 @@ class ProviderConnectionStatus
 
   private
 
-    attr_reader :provider, :item, :sync_context
+    attr_reader :provider, :item, :sync_context, :accessible_account_ids
 
     def credentials_configured?
       item_boolean(:credentials_configured?)
@@ -153,7 +129,8 @@ class ProviderConnectionStatus
         {
           total_count: total,
           linked_count: linked,
-          unlinked_count: [ total - linked, 0 ].max
+          unlinked_count: [ total - linked, 0 ].max,
+          linked_account_ids: linked_account_ids
         }
       end
     end
@@ -168,7 +145,7 @@ class ProviderConnectionStatus
 
     def linked_account_count
       records = provider_account_records
-      return records.count { |provider_account| linked_provider_account?(provider_account) } if records
+      return records.count { |provider_account| linked_account_id(provider_account).present? } if records
       return item.linked_accounts_count if item.respond_to?(:linked_accounts_count)
 
       if provider[:linked_accounts] && item.respond_to?(provider[:linked_accounts])
@@ -186,11 +163,22 @@ class ProviderConnectionStatus
       @provider_account_records ||= item.public_send(provider[:accounts]).to_a
     end
 
-    def linked_provider_account?(provider_account)
-      return false unless provider_account.respond_to?(:account_provider)
+    def linked_account_ids
+      # Replacement devices retain the old device's lineage and provider link.
+      return [] if provider[:key] == "financekit" && item.status == "revoked"
 
-      association = provider_account.association(:account_provider)
-      association.loaded? ? association.target.present? : provider_account.account_provider.present?
+      Array(provider_account_records).filter_map do |provider_account|
+        id = linked_account_id(provider_account)
+        id if accessible_account_ids.include?(id)
+      end.uniq.sort
+    end
+
+    def linked_account_id(provider_account)
+      id = provider_account.account_provider&.account_id
+      return id if id
+
+      # Older Plaid and SimpleFIN links live on accounts, not account_providers.
+      provider_account.account&.id if %w[plaid simplefin].include?(provider[:key])
     end
 
     def sync_payload
