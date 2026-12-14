@@ -23,6 +23,8 @@ class ReceiptScan::Processor
   # Why Ai::PdfReading gave up when a model answered every way it tried and no answer was usable:
   # the receipt was read and failed, unlike a file no route could read.
   UNUSABLE_ANSWERS = %w[InvalidOutput Refused ContextTooLong].freeze
+  # Why a scan ended before or after its reading, in words written here, which are stored as they are.
+  Failure = Class.new(StandardError)
 
   # Whether a read is good enough to stop at: a later way may read a total or date this one
   # couldn't. account: what the receipt's currency is checked against; today: the family's date,
@@ -72,17 +74,17 @@ class ReceiptScan::Processor
     return unless scan&.reload&.processing?
 
     unless (@placeholder = scan.linked_transaction)
-      record_failure(StandardError.new("The receipt's transaction was deleted"), reason: :transaction_deleted)
+      record_failure(Failure.new("The receipt's transaction was deleted"), reason: :transaction_deleted)
       return
     end
     unless scan.file.attached?
-      record_failure(StandardError.new("The receipt's file was deleted"), reason: :file_deleted)
+      record_failure(Failure.new("The receipt's file was deleted"), reason: :file_deleted)
       return
     end
     # Checked before anything is sent: the owner may have taken the account back while the scan
     # waited. It is checked again under the locks when the answer is applied.
     unless uploader_can_write?
-      record_failure(StandardError.new("The uploader can no longer change this account"), reason: :access_lost)
+      record_failure(Failure.new("The uploader can no longer change this account"), reason: :access_lost)
       return
     end
 
@@ -107,8 +109,8 @@ class ReceiptScan::Processor
       :applied
     end
     case outcome
-    when :gone then record_failure(StandardError.new("The receipt's transaction was deleted"), reason: :transaction_deleted)
-    when :no_access then record_failure(StandardError.new("The uploader can no longer change this account"), reason: :access_lost)
+    when :gone then record_failure(Failure.new("The receipt's transaction was deleted"), reason: :transaction_deleted)
+    when :no_access then record_failure(Failure.new("The uploader can no longer change this account"), reason: :access_lost)
     end
     outcome == :applied ? 1 : 0
   rescue ActiveRecord::RecordNotFound => error
@@ -249,12 +251,16 @@ class ReceiptScan::Processor
       )
     end
 
-    # A provider's error text can quote the request, the receipt's contents included: only the
-    # error's class and HTTP status are kept from it.
+    # Only text written here is kept. A provider's error can quote the request, the receipt's
+    # contents included, and a database error its SQL and values: of those, only the class (and
+    # an AI error's HTTP status) is kept.
     def failure_message(error)
-      return error&.message unless error.is_a?(Ai::Error::Base) && !error.is_a?(Ai::Error::Unavailable)
-
-      [ error.class.name, ("HTTP #{error.status}" if error.status) ].compact.join(", ")
+      case error
+      when nil then nil
+      when Failure, Ai::Error::Unavailable then error.message
+      when Ai::Error::Base then [ error.class.name, ("HTTP #{error.status}" if error.status) ].compact.join(", ")
+      else error.class.name
+      end
     end
 
     # The placeholder no longer says the receipt is being read, unless the user named it.
