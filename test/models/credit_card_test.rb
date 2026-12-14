@@ -3327,7 +3327,8 @@ class CreditCardTest < ActiveSupport::TestCase
         payments_applied: nil, accrued: nil, adjustments: nil, statement_gap: nil,
         due_date: Date.new(2026, 10, 26), last_due_date: Date.new(2026, 10, 26), next_close: Date.new(2026, 11, 10),
         status: :unpaid, scheduled_payment: nil, estimated_interest: Money.new(5, "USD"), residual_interest: false,
-        daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil, earlier_bill_remaining: nil
+        daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil, earlier_bill_remaining: nil,
+        interest_awaiting_sync: false
       }.merge(overrides))
     end
 
