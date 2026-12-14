@@ -673,6 +673,50 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal [ "partial_import" ], sync.reload.sync_stats["errors"].map { |error| error["category"] }
   end
 
+  test "a calculated holding moving with its contract leaves another contract's snapshot alone" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    calculated = @account.holdings.create!(
+      security: old_row, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD",
+      cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other = ibkr_holding_on(listed, Date.new(2026, 5, 6), conid: "272093")
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, calculated.reload.security
+    assert_not other.reload.cost_basis_locked
+  end
+
+  test "a fallback snapshot does not copy a cost basis locked on another row" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    ibkr_holding_on(listed, Date.new(2026, 5, 6)).update_columns(cost_basis: 123, cost_basis_source: "manual", cost_basis_locked: true)
+    other_provider_holding_on(listed, Date.new(2026, 5, 8))
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal old_row, imported.security
+    assert_not imported.cost_basis_locked
+    assert_equal 300, imported.cost_basis
+  end
+
+  test "a snapshot does not take over another contract's holding remapped off its listing" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    target = Security.create!(ticker: "TGT", name: "Target")
+    remapped = ibkr_holding_on(target, Date.new(2026, 5, 8), conid: "272093")
+    remapped.update_columns(security_locked: true, provider_security_id: listed.id)
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal "ibkr_U1234567_272093_2026-05-08_USD", remapped.reload.external_id
+    assert_equal 1, remapped.qty
+    assert_equal listed, @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD").security
+  end
+
   test "an item sync records an account imported in part" do
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     other_provider_holding_on(listed, Date.new(2026, 5, 8))

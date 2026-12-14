@@ -377,11 +377,11 @@ module IbkrAccount::DataHelpers
         account.holding_lots
           .where(security_id: previous.id, source_entry_id: account.entries.where(entryable_type: "Trade", entryable_id: moved_ids).select(:id))
           .update_all(security_id: security.id, updated_at: now)
-        move_holdings_onto(holdings, security)
+        move_holdings_onto(holdings, security, contract: conid)
 
         account_trades_left = Trade.where(security_id: previous.id, id: account.entries.where(entryable_type: "Trade").select(:entryable_id))
         unless account_trades_left.exists? || account.holdings.where(security_id: previous.id).where.not(account_provider_id: nil).exists?
-          move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil, security_locked: false), security)
+          move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil, security_locked: false), security, contract: conid)
         end
       end
     end
@@ -446,9 +446,10 @@ module IbkrAccount::DataHelpers
     # entered on a holding that goes is carried to the one kept, when that
     # has none of its own; a calculated one that cannot carry it stays where
     # it is, as does anything facing another provider's or another contract's
-    # snapshot, or a row the user remapped there from another position. The rows are locked first,
+    # snapshot (a calculated holding counts as `contract`'s), or a row the
+    # user remapped there from another position. The rows are locked first,
     # so a cost basis saved meanwhile is not lost.
-    def move_holdings_onto(holdings, security)
+    def move_holdings_onto(holdings, security, contract: nil)
       collisions = holdings
         .joins(Holding.sanitize_sql_array([ <<~SQL.squish, security.id ]))
           INNER JOIN holdings kept ON kept.security_id = ? AND kept.account_id = holdings.account_id
@@ -468,6 +469,11 @@ module IbkrAccount::DataHelpers
       collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere, external_id, kept_external_id, date, currency|
         if provider_id.present? && kept_provider_id.present? &&
             (provider_id != kept_provider_id || other_contract?(external_id, kept_external_id, date, currency))
+          staying_ids << id
+        elsif provider_id.nil? && kept_provider_id.present? && contract &&
+            [ contract, :unknown ].exclude?(held_contract(kept_external_id, date, currency))
+          # A calculated holding moves with the contract whose history is
+          # moving, so another contract's snapshot does not take its place.
           staying_ids << id
         elsif kept_remapped_elsewhere
           staying_ids << id

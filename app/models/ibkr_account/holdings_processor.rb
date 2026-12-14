@@ -224,7 +224,8 @@ class IbkrAccount::HoldingsProcessor
     # contract's) and offer the placement as a remap the user could reset
     # onto the occupied listing. The corrections carried are those of this
     # contract's latest earlier holding in the currency, as the import does;
-    # a remap the user made carries only onto the row it was made on.
+    # a remap or a cost basis the user locked carries only onto the row it
+    # was made on.
     def save_on_fallback(destination, provider_security, attributes, key)
       source = contract_holdings(key, attributes[:currency])
         .where("holdings.date < ?", attributes[:date])
@@ -248,7 +249,9 @@ class IbkrAccount::HoldingsProcessor
         external_id: attributes[:external_id],
         price_at_parity: false
       )
-      if source&.cost_basis_locked?
+      # A cost basis locked on another row is not copied across: unlocking
+      # that row would leave the copy here stale.
+      if source&.cost_basis_locked? && source.security_id == destination.id
         holding.assign_attributes(
           cost_basis: source.cost_basis, cost_basis_source: source.cost_basis_source,
           cost_basis_locked: true, cost_basis_carried: true

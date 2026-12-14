@@ -477,7 +477,9 @@ class Account::ProviderImportAdapter
             currency: currency
           }
           fallback_1a_attrs[:account_provider_id] = account_provider_id if account_provider_id.present?
-          holding = account.holdings.find_by(fallback_1a_attrs)
+          # A row with an id of its own is another of the provider's
+          # positions (ids are unique per account), as in 1b below.
+          holding = account.holdings.where(external_id: [ nil, "" ]).find_by(fallback_1a_attrs)
 
           # Fallback path 1b: match by provider_security ticker (for remapped holdings when
           # Security::Resolver returns a different security instance for the same ticker)
