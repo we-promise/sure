@@ -54,6 +54,7 @@ de:
         balance_updates: "Saldo-Aktualisierungen"
         charges: "Belastungen"
         estimated_interest_label: "Geschätzte Zinsen"
+        interest_awaiting_sync: "Die Zinsen sind unbekannt, bis deine Salden aktualisiert sind."
         interest_if_not_paid_by: "%{amount}, falls nicht bis %{date} vollständig bezahlt"
         interest_not_paid_by: "%{amount}, nicht bis %{date} vollständig bezahlt"
         interest_if_not_paid: "%{amount}, falls die Abrechnung nicht vollständig bezahlt wird"

@@ -1588,6 +1588,64 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("4.29"), card.reload.cycle_interest(last_close: Date.new(2026, 10, 10), as_of: as_of).first.amount
   end
 
+  # The Overview says why interest is unknown while a covering sync is still
+  # to finish, and says nothing once it has.
+  test "the statement summary marks interest awaiting a sync only while one is" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 15), 100)
+    as_of = Date.new(2026, 10, 16)
+
+    assert_not card.statement_summary(as_of: as_of, viewer: users(:family_admin)).interest_awaiting_sync
+
+    entry = card.account.entries.create!(
+      name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+    waiting = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_nil waiting.estimated_interest
+    assert waiting.interest_awaiting_sync
+
+    card.account.syncs.incomplete.sole.perform
+    done = card.reload.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal BigDecimal("4.29"), done.estimated_interest.amount
+    assert_not done.interest_awaiting_sync
+  end
+
+  # The other side: interest unknown for another reason, with no sync to wait
+  # for, gets no such note.
+  test "the statement summary does not mark interest unknown for another reason as awaiting a sync" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    card.account.entries.create!(
+      name: "Foreign charge", date: Date.new(2026, 10, 14), amount: 50, currency: "EUR", entryable: Transaction.new
+    )
+    assert_empty card.account.syncs.incomplete
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_nil summary.estimated_interest
+    assert_not summary.interest_awaiting_sync
+  end
+
+  # A sync would not make interest known while an entry in another currency
+  # keeps it unknown, so the note does not promise that it will.
+  test "the statement summary does not mark interest awaiting a sync when another currency keeps it unknown" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 1000)
+    card.account.entries.create!(
+      name: "Foreign charge", date: Date.new(2026, 10, 14), amount: 50, currency: "EUR", entryable: Transaction.new
+    )
+    entry = card.account.entries.create!(
+      name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD", entryable: Transaction.new
+    )
+    entry.sync_account_later
+    assert card.account.syncs.incomplete.exists?
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+    assert_nil summary.estimated_interest
+    assert_not summary.interest_awaiting_sync
+  end
+
   test "cycle interest stays known while a sync covers only days after the cycle's last day" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 20), 1000)

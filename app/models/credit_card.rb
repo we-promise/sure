@@ -10,7 +10,8 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :daily_rate, :minimum, :next_due_date, :forecast, :earlier_bill_remaining
+    :estimated_interest, :residual_interest, :daily_rate, :minimum, :next_due_date, :forecast, :earlier_bill_remaining,
+    :interest_awaiting_sync
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -325,8 +326,7 @@ class CreditCard < ApplicationRecord
     return [ zero, zero, nil ] if accrue_last_day < first_day
 
     scoped = account.entries.excluding_pending.excluding_split_parents
-    return nil unless all_in_currency?(scoped.where(date: ..last_day), currency)
-    return nil if balance_records_stale?(scoped, last_day)
+    return nil if cycle_records_unreadable(scoped, last_day)
 
     grace = cycle_grace(scoped, last_close, last_day)
     return nil if grace.nil?
@@ -388,7 +388,8 @@ class CreditCard < ApplicationRecord
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
       forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of), as_of: as_of),
-      earlier_bill_remaining: earlier_bill&.dig(:remaining)
+      earlier_bill_remaining: earlier_bill&.dig(:remaining),
+      interest_awaiting_sync: interest.nil? && interest_awaiting_sync?(last_close, as_of)
     )
   ensure
     @statement_lookups = nil
@@ -795,6 +796,28 @@ class CreditCard < ApplicationRecord
       return syncs.exists? if account.linked?
 
       syncs.where("syncs.full_resync_requested OR syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
+    end
+
+    # Why the cycle's interest cannot be read from its records up to
+    # `last_day`, or nil: an entry in another currency, an entry the balance
+    # records do not include yet, or a sync that rebuilds them still to
+    # complete.
+    def cycle_records_unreadable(scoped, last_day)
+      return :currency unless all_in_currency?(scoped.where(date: ..last_day), account.currency)
+      return :behind if balance_records_behind?(scoped, last_day)
+
+      :awaiting_sync if balance_records_awaiting_sync?(last_day)
+    end
+
+    # Whether cycle_interest is unknown first of all because a sync that
+    # rebuilds the cycle's balance records is still to complete.
+    def interest_awaiting_sync?(last_close, as_of)
+      return false if apr.blank?
+
+      last_day = [ as_of, close_after(last_close) ].min
+      return false if last_day <= last_close
+
+      cycle_records_unreadable(account.entries.excluding_pending.excluding_split_parents, last_day) == :awaiting_sync
     end
 
     # Whether the statement that closed on `close` was paid in full by its due
