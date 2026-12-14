@@ -1,4 +1,6 @@
 class Assistant::Function::GetValuations < Assistant::Function
+  annotate :read_only
+
   class << self
     def default_page_size
       50
@@ -13,7 +15,9 @@ class Assistant::Function::GetValuations < Assistant::Function
         Lists recorded account valuations (reconciliations and anchors), newest first.
         Each entry includes the provenance citation stored in its notes. Use this to
         audit what record_valuation has written, find dates that already carry a
-        value, or trace where a balance number came from.
+        value, or trace where a balance number came from. To replace an outdated
+        citation, pass an entry's `notes` unchanged as record_valuation's
+        `replace_notes`.
       INSTRUCTIONS
     end
   end

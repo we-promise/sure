@@ -533,6 +533,48 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert recurring.next_expected_date >= Date.current
   end
 
+  test "create_from_transaction on a transfer fee does not name the hidden account to a member" do
+    fee = create_transfer_fee_to_hidden_account
+
+    recurring = RecurringTransaction.create_from_transaction(fee.transaction)
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.name
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name(Account.accessible_by(users(:family_member)).pluck(:id).to_set)
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.display_name(Account.accessible_by(users(:family_admin)).pluck(:id).to_set)
+  end
+
+  test "create_from_transaction on a released transfer leg does not name the hidden account to a member" do
+    transfer = create_transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+
+    recurring = RecurringTransaction.create_from_transaction(leg.reload)
+
+    assert_equal "Transfer to another account", recurring.display_name(Account.accessible_by(users(:family_member)).pluck(:id).to_set)
+  end
+
+  test "display_name names the account for the current user only when they can open it" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+
+    Current.reset
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name, "outside a request no account is open"
+    Current.session = users(:family_member).sessions.build
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name
+    Current.reset
+    Current.session = users(:family_admin).sessions.build
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.display_name
+  ensure
+    Current.reset
+  end
+
+  test "unredact_name keeps the stored name when the stand-in comes back" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+    member = Account.accessible_by(users(:family_member)).pluck(:id).to_set
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.unredact_name("Transfer fee — Transfer to another account", member)
+    assert_equal "Bank fee", recurring.unredact_name("Bank fee", member)
+  end
+
   test "create_from_transaction takes the transaction's category" do
     transaction = Transaction.create!(merchant: @merchant, category: categories(:food_and_drink))
     @account.entries.create!(
@@ -2218,6 +2260,16 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     payments.each do |entry|
       assert RecurringAllocation.where(entry_id: entry.id, state: "confirmed").exists?
     end
+  end
+
+  test "a bill declared under the merchant's name links past payments whose bank text differs" do
+    payments = past_payments("NETFLIX.COM 866-579-7172 CA", 3)
+    payments.each { |entry| entry.transaction.update!(merchant: merchants(:netflix)) }
+
+    series = declare_bill(merchants(:netflix).name)
+
+    assert_equal 3, confirmed_allocations_for(series),
+      "the add-bill dialog names a bill after the merchant, not the bank text"
   end
 
   test "a bill marked recurring from a transaction links its earlier payments" do

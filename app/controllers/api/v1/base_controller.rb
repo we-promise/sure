@@ -214,7 +214,7 @@ class Api::V1::BaseController < ApplicationController
 
     # The accounts the caller can open. One query per request.
     def api_accessible_account_ids
-      @api_accessible_account_ids ||= Account.accessible_by(current_resource_owner).pluck(:id).to_set
+      @api_accessible_account_ids ||= current_resource_owner.accessible_account_ids
     end
 
     # Get current scopes from either authentication method

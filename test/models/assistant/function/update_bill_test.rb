@@ -258,6 +258,18 @@ class Assistant::Function::UpdateBillTest < ActiveSupport::TestCase
     end
   end
 
+  test "a name read back with the stand-in for a hidden account keeps the stored name" do
+    series = create_series_from_transfer_fee_to_hidden_account
+
+    result = Assistant::Function::UpdateBill.new(users(:family_member)).call(
+      "bill_id" => series.id.to_s, "name" => "Transfer fee — Transfer to another account", "notes" => "Checked"
+    )
+
+    assert result[:updated], result.inspect
+    assert_equal "Transfer fee — Transfer to Hidden Savings", series.reload.name
+    assert_equal "Transfer fee — Transfer to another account", result[:bill][:name]
+  end
+
   private
 
     def call_tool(bill_id, params)

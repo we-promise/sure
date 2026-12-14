@@ -51,6 +51,18 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_not_includes Array(@rent.reload.matcher_hints["name_aliases"]), "WATSON PROPERTY MGMT"
   end
 
+  test "manual attach of a transfer fee keeps the hidden account out of the alias it learns" do
+    fee = create_transfer_to_hidden_account(amount: 1, source_fee_amount: 2000).fee_transactions.sole.entry
+
+    @allocator.allocate!(entry: fee)
+
+    @rent.reload
+    assert_includes @rent.matcher_hints["name_aliases"], "Transfer fee — Transfer to Hidden Savings"
+    member = Account.accessible_by(users(:family_member)).pluck(:id).to_set
+    assert_equal "Transfer fee — Transfer to another account", @rent.name_as_read(@rent.matcher_hints["name_aliases"].last, member)
+    assert_equal "Watson Property", @rent.display_name(member)
+  end
+
   test "a price rise does not re-target an occurrence that has already been paid against" do
     @occurrence.update!(expected_amount: nil) # inheriting from the series
     @allocator.allocate!(entry: entry_for(500))

@@ -17,4 +17,10 @@ module HiddenTransferTestHelper
   def create_transfer_fee_to_hidden_account
     create_transfer_to_hidden_account(source_fee_amount: 2).fee_transactions.sole.entry
   end
+
+  # A bill made from such a fee with "Mark as recurring", on Checking:
+  # "Transfer fee — Transfer to Hidden Savings".
+  def create_series_from_transfer_fee_to_hidden_account
+    RecurringTransaction.create_from_transaction(create_transfer_fee_to_hidden_account.transaction)
+  end
 end

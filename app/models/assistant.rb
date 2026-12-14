@@ -44,14 +44,16 @@ module Assistant
 
   # Guests may view family configuration (tags, categories, rules) but not
   # change it, so these tools are left out of a guest's registry (chat and MCP
-  # alike). PreviewRule writes nothing, but it issues the token ApplyRule needs,
-  # and the web blocks guests from a rule's confirmation page too. A
+  # alike). PreviewRule and PreviewDeleteCategory write nothing, but they issue
+  # the tokens ApplyRule and DeleteCategory need, and the web blocks guests from
+  # a rule's confirmation page and from deleting a category too. A
   # classification proposal is a family-level write as well.
   FAMILY_CONFIG_FUNCTION_CLASSES = [
     Function::CreateTag,
     Function::UpdateTag,
     Function::CreateCategory,
     Function::UpdateCategory,
+    Function::PreviewDeleteCategory,
     Function::DeleteCategory,
     Function::CreateRule,
     Function::UpdateRule,
@@ -108,6 +110,7 @@ module Assistant
         Function::SearchFamilyFiles,
         Function::CreateGoal,
         Function::SetOpeningBalance,
+        Function::PreviewUnmatchTransfer,
         Function::UnmatchTransfer,
         Function::UpdateTransfer,
         Function::GetTags,
@@ -116,6 +119,7 @@ module Assistant
         Function::GetCategories,
         Function::CreateCategory,
         Function::UpdateCategory,
+        Function::PreviewDeleteCategory,
         Function::DeleteCategory,
         Function::GetMerchants,
         Function::GetRules,
@@ -125,7 +129,10 @@ module Assistant
         Function::UpdateRule,
         Function::ApplyRule,
         Function::UpdateTransaction,
+        Function::SplitTransaction,
+        Function::UnsplitTransaction,
         Function::CreateTransaction,
+        Function::PreviewDeleteTransaction,
         Function::DeleteTransaction,
         Function::GetTransferMatchCandidates,
         Function::MatchTransfer,

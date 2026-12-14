@@ -1201,7 +1201,31 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
         "an unpinned series is still corrected to the day its charges land on"
     end
 
+    test "a series detected from transfer fees does not name the hidden account to a member" do
+      [ 2, 1, 0 ].each { |months| create_transfer_to_hidden_account(source_fee_amount: 2, date: Date.current - months.months) }
+      @identifier.identify_recurring_patterns
+
+      series = @family.recurring_transactions.accessible_by(users(:family_member)).find_by!(name: "Transfer fee — Transfer to Hidden Savings")
+      assert_equal "Transfer fee — Transfer to another account", series.display_name(account_ids_of(users(:family_member)))
+      assert_equal "Transfer fee — Transfer to Hidden Savings", series.display_name(account_ids_of(users(:family_admin)))
+    end
+
+    test "a series detected before it knew the account its name refers to learns it on the next run" do
+      [ 2, 1, 0 ].each { |months| create_transfer_to_hidden_account(source_fee_amount: 2, date: Date.current - months.months) }
+      @identifier.identify_recurring_patterns
+      series = @family.recurring_transactions.find_by!(name: "Transfer fee — Transfer to Hidden Savings")
+      series.update_columns(named_account: {})
+
+      RecurringTransaction::Identifier.new(Family.find(@family.id)).identify_recurring_patterns
+
+      assert_equal "Transfer fee — Transfer to another account", series.reload.display_name(account_ids_of(users(:family_member)))
+    end
+
   private
+    def account_ids_of(user)
+      Account.accessible_by(user).pluck(:id).to_set
+    end
+
     # Three same-day charges inside the detection window: the smallest thing
     # the Identifier will turn into a monthly series.
     def detected_monthly_series

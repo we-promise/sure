@@ -96,6 +96,9 @@ class Entry < ApplicationRecord
   }
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
+  # Before the entry goes, while its account can still be read
+  # (Transfer#record_named_accounts).
+  before_destroy :record_transfer_named_accounts, if: :transaction?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
@@ -797,7 +800,7 @@ class Entry < ApplicationRecord
 
   # Splits this entry into child entries. Marks parent as excluded.
   #
-  # @param splits [Array<Hash>] array of { name:, amount:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
+  # @param splits [Array<Hash>] array of { name:, amount:, notes:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
   #   merchant_id and tag_ids are optional per split and fall back to the parent's merchant / no tags.
   # @param lock_attributes [Boolean] locks the category and merchant each split sets on its child, so
   #   rules further down (or a later run) don't overwrite them. Tags are only ever added by rules.
@@ -1103,6 +1106,10 @@ class Entry < ApplicationRecord
   end
 
   private
+    def record_transfer_named_accounts
+      Transfer.where(inflow_transaction_id: entryable_id).or(Transfer.where(outflow_transaction_id: entryable_id)).find_each(&:record_named_accounts)
+    end
+
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_auto_excluded_pending_mark

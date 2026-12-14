@@ -115,6 +115,16 @@ class Assistant::Function::GetBillAuditTest < ActiveSupport::TestCase
     assert_nil call_tool({})[:error]
   end
 
+  test "a detected bill made from transfer fees does not name an account the user cannot open" do
+    [ 2, 1, 0 ].each { |months| create_transfer_to_hidden_account(source_fee_amount: 2, date: Date.current - months.months) }
+    RecurringTransaction::Identifier.new(@family).identify_recurring_patterns
+
+    result = Assistant::Function::GetBillAudit.new(users(:family_member)).call({})
+
+    assert_includes result[:awaiting_confirmation][:items].map { |item| item[:name] }, "Transfer fee — Transfer to another account"
+    assert_not_includes result.to_json, "Hidden Savings"
+  end
+
   private
 
     def call_tool(params = {})

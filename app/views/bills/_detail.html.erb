@@ -19,7 +19,7 @@
         <div class="flex flex-wrap gap-1.5">
           <%# A reference-only bill is not matched by its name, so the name is not offered as the rule. %>
           <% unless hints[:reference_only] %>
-            <%= render DS::Pill.new(label: t("bills.detail.rule_named", name: series.merchant&.name.presence || series.name), tone: :neutral, marker: false) %>
+            <%= render DS::Pill.new(label: t("bills.detail.rule_named", name: series.merchant&.name.presence || series.display_name), tone: :neutral, marker: false) %>
           <% end %>
           <% amount_label = series.has_amount_variance? ?
                t("bills.detail.rule_amount_range", min: format_money(series.expected_amount_min_money), max: format_money(series.expected_amount_max_money)) :
@@ -41,7 +41,7 @@
             <%= t("bills.detail.rule_aliases", names: hints[:aliases].to_sentence) %>
           </p>
         <% end %>
-        <% if !hints[:reference_only] && hints[:detected_name].present? && hints[:detected_name] != (series.merchant&.name.presence || series.name) %>
+        <% if !hints[:reference_only] && hints[:detected_name].present? && hints[:detected_name] != (series.merchant&.name.presence || series.display_name) %>
           <p class="text-xs text-secondary">
             <%= t("bills.detail.rule_detected", name: hints[:detected_name]) %>
           </p>

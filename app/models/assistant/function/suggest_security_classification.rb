@@ -1,6 +1,10 @@
 # Writes PROPOSALS, never classifications. A proposal changes nothing a user
 # sees until a person approves it; see Security::ClassificationProposal.
 class Assistant::Function::SuggestSecurityClassification < Assistant::Function
+  # Replaces a pending proposal, clearing the answers the new one leaves out;
+  # a repeat with the same answer changes nothing more.
+  annotate :destructive, idempotent: true
+
   class << self
     def name
       "suggest_security_classification"

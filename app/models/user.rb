@@ -233,6 +233,12 @@ class User < ApplicationRecord
     family.accounts.accessible_by(self)
   end
 
+  # Ids of #accessible_accounts, read fresh on each call, e.g. to tell whether
+  # a name may show an account (Entry#name_for).
+  def accessible_account_ids
+    accessible_accounts.pluck(:id).to_set
+  end
+
   def finance_accounts
     family.accounts.included_in_finances_for(self)
   end
@@ -1049,6 +1055,10 @@ class User < ApplicationRecord
   # enabled without a second chart rendering underneath the cash flow widget.
   def cashflow_preview_enabled?
     preferences&.dig("cashflow_preview_enabled") == true
+  end
+
+  def net_cash_account_ids
+    preferences&.dig("net_cash_account_ids")
   end
 
   private
