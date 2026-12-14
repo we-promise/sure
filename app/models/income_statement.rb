@@ -40,13 +40,16 @@ class IncomeStatement
   # single query. Returns a hash of { Date (first of month) => { income:, expense:,
   # income_converted:, expense_converted: } } with BigDecimal sums, and whether
   # any entry in each sum had a rate to the family currency. Used by the reports
-  # trends chart, which previously issued a totals query per month of the period.
-  def monthly_income_expense_totals(period:)
-    key = period_cache_key(period)
+  # trends chart and the dashboard money flow bars. `account_ids` narrows the
+  # sums to those accounts, matching `totals_for`.
+  def monthly_income_expense_totals(period:, account_ids: nil)
+    key = [ period_cache_key(period), Array(account_ids).map(&:to_s).sort ]
     @monthly_income_expense_totals ||= {}
     @monthly_income_expense_totals[key] ||= begin
+      scope = period_transactions(period)
+      scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
       rows = monthly_totals_query(
-        transactions_scope: period_transactions(period),
+        transactions_scope: scope,
         date_range: period.date_range
       )
 
