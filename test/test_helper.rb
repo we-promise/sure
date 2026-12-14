@@ -98,6 +98,7 @@ module ActiveSupport
     # (test/architecture/ai_gate_test.rb asks a stubbed one).
     Ai::Sequencer.ask_servers = false
     setup { Ai::Sequencer.forget_gates }
+    teardown { Ai::Sequencer.stop_heartbeat }
 
     include SqlQueryCapture
     include AiTestHelper

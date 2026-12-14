@@ -156,7 +156,50 @@ class SolidQueueTest < ActiveSupport::TestCase
     assert_empty SolidQueue::ScheduledExecution.all
   end
 
+  test "a reply waiting at a local model host's gate stays in line for as long as it waits" do
+    Setting.ai_local_chat_first = true
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
+    chat = chats(:two)
+    reply = chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "qwen3-8b", status: :pending, created_at: 5.minutes.ago, updated_at: 4.minutes.ago)
+    endpoint = Ai::Sequencer.chat_endpoint(chat.user)
+    gate = Ai::Sequencer.gate_for(endpoint)
+    worker = SolidQueue::Worker.new(queues: Ai::Routes.ai_queues, threads: 1)
+    released = Queue.new
+
+    stub_const(Ai::Gate::State, :TTL, 1.5.seconds) do
+      run_worker_hooks(:start, worker)
+      ahead = Thread.new { gate.hold(:interactive) { released.pop(timeout: 5) } }
+      Timeout.timeout(5) { sleep 0.01 until gate.holders.any? }
+      waiting = Thread.new { Ai::Sequencer.hold_for_chat(endpoint, user: chat.user, reply: reply.gate_id, on_place: ->(_waited) { }) { } }
+      Timeout.timeout(5) { sleep 0.01 until gate.waiters.any? }
+      sleep Ai::Gate::State::TTL * 1.5
+
+      assert_not chat.handle_undelivered_response!(reply)
+      assert_predicate reply.reload, :pending?
+    ensure
+      released << true
+      [ ahead, waiting ].compact.each { _1.join(2) }
+      run_worker_hooks(:exit, worker)
+    end
+  end
+
+  test "only the worker that runs AI jobs publishes gate state, and only while it runs" do
+    general = SolidQueue::Worker.new(queues: %w[scheduled high_priority default], threads: 1)
+    ai = SolidQueue::Worker.new(queues: Ai::Routes.ai_queues, threads: 1)
+
+    run_worker_hooks(:start, general)
+    assert_not Ai::Sequencer.publishes_gates?
+
+    run_worker_hooks(:start, ai)
+    assert Ai::Sequencer.publishes_gates?
+
+    run_worker_hooks(:exit, ai)
+    assert_not Ai::Sequencer.publishes_gates?
+  end
+
   private
+    def run_worker_hooks(event, worker) = SolidQueue::Worker.lifecycle_hooks.fetch(event).each { _1.call(worker) }
+
     def perform_next(queue)
       SolidQueue::ReadyExecution.claim([ queue ], 1, nil).sole.perform
     end

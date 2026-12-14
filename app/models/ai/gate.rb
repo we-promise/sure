@@ -172,7 +172,7 @@ class Ai::Gate
   # Writes the gate's state for the web, never under the gate's lock and never failing the request.
   # Only a worker's, which its heartbeat keeps current: a web process's would overwrite it.
   def publish
-    return unless @host && Sidekiq.server?
+    return unless @host && Ai::Sequencer.publishes_gates?
 
     # The state is taken in turn, so the last one written is the latest.
     @publishing.synchronize { State.write(@host, **@monitor.synchronize { state }) }
