@@ -420,24 +420,31 @@ class IbkrAccount::ActivitiesProcessor
       [ row[:type].to_s.strip, ticker ].compact.join(" for ")
     end
 
-    # A trade imported before stays on its security when a later report
-    # repeats it without the listing, which would otherwise resolve by ticker.
     # The security the user remapped the trade's position onto (which moved
     # the trade with it): a replay keeps the trade there, whatever listing it
-    # reports, as the position's holdings stay there.
+    # reports, as the position's holdings stay there. On another ticker's
+    # security, any row locked there from the reported ticker shows it: a
+    # remap that merged into another provider's row of the day keeps only
+    # that. On a listing of the trade's own ticker, only a locked holding of
+    # this IBKR position does, as another provider's remap is not this
+    # position's.
     def user_remapped_trade_security(row)
       return nil if row[:trade_id].blank?
 
       security = account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
       return nil unless security
 
-      currency = extract_currency(row, fallback: @ibkr_account.currency)
+      symbol = row[:symbol].to_s.strip.upcase
       remapped = account.holdings
-        .where(security_id: security.id, security_locked: true, account_provider_id: @ibkr_account.account_provider&.id, currency: currency)
-        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{row[:conid].to_s.strip}_")}%")
+        .where(security_id: security.id, security_locked: true)
         .where.not(provider_security_id: [ nil, security.id ])
         .joins("INNER JOIN securities provided ON provided.id = holdings.provider_security_id")
-        .where("UPPER(provided.ticker) = ?", row[:symbol].to_s.strip.upcase)
+        .where("UPPER(provided.ticker) = ?", symbol)
+      if security.ticker.to_s.upcase == symbol
+        remapped = remapped
+          .where(account_provider_id: @ibkr_account.account_provider&.id, currency: extract_currency(row, fallback: @ibkr_account.currency))
+          .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{row[:conid].to_s.strip}_")}%")
+      end
       security if remapped.exists?
     end
 
@@ -449,6 +456,8 @@ class IbkrAccount::ActivitiesProcessor
       security && (kept_listing_history_security(row[:conid], currency) || security)
     end
 
+    # A trade imported before stays on its security when a later report
+    # repeats it without the listing, which would otherwise resolve by ticker.
     def replayed_trade_security(row)
       return nil if bond?(row) || listing_exchange_mic(row) || row[:trade_id].blank?
 
@@ -465,7 +474,10 @@ class IbkrAccount::ActivitiesProcessor
       return nil if source.nil?
 
       replayed = rows_for_conid(row[:conid]).lazy.filter_map { |candidate| replayed_trade_security(candidate) }.first unless listing_exchange_mic(source)
-      replayed || resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
+      security = replayed || resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
+      # The contract's history could not move to the listing: the income
+      # belongs with it there.
+      security && (kept_listing_history_security(source[:conid], extract_currency(source)) || security)
     end
 
     def security_symbol_for_conid(conid)

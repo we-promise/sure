@@ -234,6 +234,9 @@ class IbkrAccount::HoldingsProcessor
       if kept && kept.id != security.id
         return retained.security if retained
         return Fallback.new(kept) unless account.holdings.exists?(security_id: kept.id, date: date, currency: currency)
+        # A calculated holding there is the same position, which the import
+        # takes over; another provider's or contract's keeps it off the row.
+        return kept unless occupied_by_other?(kept, date, currency, provider_id, external_id)
       end
       return security unless occupied_by_other?(security, date, currency, provider_id, external_id)
       return retained.security if retained
