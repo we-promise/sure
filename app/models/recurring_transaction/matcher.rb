@@ -124,8 +124,10 @@ class RecurringTransaction
           .where(date: allocation.paid_on)
           .where(amount: amounts)
           .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
+          # A transaction the person rejected for this bill stays off it here too.
+          .where.not(id: RecurringMatchRejection.where(recurring_transaction_id: series.id).select(:entry_id))
           .then { |scope| series.account_id.present? ? scope.where(account_id: series.account_id) : scope }
-          .includes(:entryable)
+          .includes(entryable: :merchant)
           .find { |entry| repair_identity?(series, entry) }
 
         next unless replacement
@@ -423,6 +425,9 @@ class RecurringTransaction
         # The other side of this split already pays a bill, so this entry is
         # not money the occurrence can have. Another charge still can.
         false
+      rescue Allocator::RejectedPairError
+        # Rejected (Unlink or "Not this one") while this run was underway.
+        false
       rescue ActiveRecord::RecordNotUnique
         # Already allocated (a previous run wrote it); nothing to do.
         true
@@ -581,7 +586,7 @@ class RecurringTransaction
                                  .not_excluded_or_split_parent
                                  .where("transactions.kind NOT IN (?) OR transactions.id IN (?)", Transaction::TRANSFER_KINDS, transfer_destinations.keys)
                                  .where.not(id: confirmed_allocations.select(:entry_id))
-                                 .includes(:entryable)
+                                 .includes(entryable: :merchant)
 
         by_window = candidates_scope.where(date: window_min..window_max).to_a
         (by_window + reference_entries(candidates_scope, occurrences, reference_floor)).uniq(&:id)
@@ -699,6 +704,9 @@ class RecurringTransaction
           return entry.entryable.merchant_id == series.merchant_id
         end
 
+        # As in score: a payment naming another bill's reference is that bill's.
+        return true if named_on?(series, entry) && !conflicting_reference?(series, entry)
+
         candidate = normalize_name(entry.name)
         known_names(series).any? do |known|
           candidate == known || candidate.start_with?(known) || known.start_with?(candidate)
@@ -727,7 +735,7 @@ class RecurringTransaction
         if series.merchant_id.present?
           entry.entryable.merchant_id == series.merchant_id
         else
-          known_names(series).include?(normalize_name(entry.name))
+          named_on?(series, entry)
         end
       end
 
@@ -767,6 +775,11 @@ class RecurringTransaction
       def known_names(series)
         @known_names ||= {}
         @known_names[series.id] ||= series.known_names
+      end
+
+      def named_on?(series, entry)
+        @own_names ||= {}
+        series.named_on?(entry, known: known_names(series), own: @own_names[series.id] ||= series.own_names)
       end
 
       def normalize_name(name)

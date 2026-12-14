@@ -1,5 +1,5 @@
-class MercuryItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class MercuryItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -24,12 +24,22 @@ class MercuryItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(token: [ nil, *BLANK_TOKEN_SENTINELS ]).where("BTRIM(token) <> ''") }
+
+  # The family's credentialed connection with this id, or its only one.
+  def self.resolve_for(family:, mercury_item_id: nil)
+    normalized_id = mercury_item_id.to_s.strip.presence
+    return family.mercury_items.active.with_credentials.find_by(id: normalized_id) if normalized_id.present?
+
+    credentialed_items = family.mercury_items.active.with_credentials.ordered
+    credentialed_items.first if credentialed_items.one?
+  end
 
   # TODO: Implement data import from provider API
   # This method should fetch the latest data from the provider and import it.
   # May need provider-specific validation (e.g., session validity checks).
   # See LunchflowItem#import_latest_lunchflow_data or EnableBankingItem#import_latest_enable_banking_data for examples.
-  def import_latest_mercury_data
+  def import_latest_mercury_data(sync_start_date: nil)
     provider = mercury_provider
     unless provider
       Rails.logger.error "MercuryItem #{id} - Cannot import: provider is not configured"
@@ -37,7 +47,7 @@ class MercuryItem < ApplicationRecord
     end
 
     # TODO: Add any provider-specific validation here (e.g., session checks)
-    MercuryItem::Importer.new(self, mercury_provider: provider).import
+    MercuryItem::Importer.new(self, mercury_provider: provider, sync_start_date: sync_start_date).import
   rescue => e
     Rails.logger.error "MercuryItem #{id} - Failed to import data: #{e.message}"
     raise

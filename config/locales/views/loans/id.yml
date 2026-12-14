@@ -3,6 +3,7 @@ id:
   loans:
     edit:
       edit: Edit %{account}
+      stale_rate_schedule: "Formulir ini sudah kedaluwarsa. Muat ulang pinjaman lalu terapkan kembali perubahan Anda. Tidak ada yang disimpan."
     form:
       interest_rate: Suku bunga
       interest_rate_placeholder: '5.25'
@@ -40,6 +41,8 @@ id:
       insurance_rate_type: Jenis asuransi
       insurance_rate_type_decreasing_life: Menurun
       insurance_rate_type_level_term: Berjangka tetap
+      principal_only_transfers: "Transfer tertaut hanya untuk pokok pinjaman"
+      principal_only_transfers_hint: "Aktifkan jika Anda hanya mentransfer pokok pinjaman dan mencatat bunganya secara terpisah. Biarkan nonaktif jika transfer tertaut mencakup seluruh pembayaran."
     new:
       title: Masukkan detail pinjaman
     overview:
@@ -82,6 +85,9 @@ id:
         total_cost_not_cleared: Tidak lunas pada jatuh tempo awal
         total_cost_saved: "%{amount} lebih hemat daripada tanpa ekstra"
         variable_rate_notice: Suku bunga pinjaman ini berubah seiring waktu. Angka-angka ini menerapkan perubahan suku bunga yang telah dicatat; perubahan yang belum dicatat akan memengaruhi angka-angka ini.
+        extra: "Ekstra"
+        revised_schedule: "Jadwal yang direvisi"
+        revised_schedule_intro: "Setiap cicilan dengan pembayaran ekstra, hingga pinjaman lunas. Pembayaran adalah cicilan terjadwal; Ekstra adalah tambahan yang Anda bayarkan pada periode tersebut."
       repayment_progress:
         instalment: "Pembayaran %{number} · %{date}"
         insurance: Asuransi
@@ -90,6 +96,10 @@ id:
         principal: Pokok
         repaid: Dilunasi
         total: Total
+        estimated_interest: "Bunga diperkirakan dari jadwal."
+        incomplete_data: "Beberapa pembayaran tidak dapat dikonversi ke mata uang pinjaman, sehingga total ini mungkin tidak lengkap."
+        paid_so_far: "Dibayar sejauh ini · %{date}"
+        principal_and_interest: "Pokok + bunga"
       schedule:
         date: Tanggal
         description: "Diproyeksikan dari saldo awal, suku bunga, dan jangka waktu, mulai pada %{start_date}. Pembayaran ekstra tidak diperhitungkan."
@@ -126,3 +136,25 @@ id:
         type: Jenis
         unknown: Tidak Diketahui
         edit_loan_details: Edit detail pinjaman
+    subtypes:
+      auto:
+        long: "Pinjaman Kendaraan"
+        short: "Pinjaman Kendaraan"
+      business:
+        long: "Pinjaman Bisnis"
+        short: "Pinjaman Bisnis"
+      home_equity:
+        long: "Pinjaman Ekuitas Rumah"
+        short: "Ekuitas Rumah"
+      line_of_credit:
+        long: "Fasilitas Kredit"
+        short: "Fasilitas Kredit"
+      mortgage:
+        long: "KPR"
+        short: "KPR"
+      other:
+        long: "Pinjaman Lainnya"
+        short: "Pinjaman Lainnya"
+      student:
+        long: "Pinjaman Pendidikan"
+        short: "Pinjaman Pendidikan"

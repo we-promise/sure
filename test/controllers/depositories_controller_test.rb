@@ -221,6 +221,19 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert @account.logo_automatic?, "an upload is shown instead of Brandfetch"
   end
 
+  # The form posts a blank subtype, which saves the depository too. Locking
+  # that change touches the account; the upload must still reach storage.
+  test "update stores an uploaded logo when the same submit changes the accountable" do
+    assert_nil @account.accountable.subtype
+
+    patch depository_path(@account), params: {
+      account: { subtype: "", logo: fixture_file_upload("square-placeholder.png", "image/png") }
+    }
+
+    assert_redirected_to account_path(@account)
+    assert_equal file_fixture("square-placeholder.png").binread, @account.reload.logo.download
+  end
+
   test "update rejects a logo that is not an image" do
     patch depository_path(@account), params: {
       account: { logo: fixture_file_upload("test.txt", "text/plain") }

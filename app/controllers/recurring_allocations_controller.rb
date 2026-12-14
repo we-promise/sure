@@ -31,7 +31,7 @@ class RecurringAllocationsController < ApplicationController
     occurrence = allocation.recurring_occurrence
     ensure_series_writable(occurrence)
 
-    RecurringTransaction::Allocator.new(occurrence).unallocate!(allocation)
+    RecurringTransaction::Allocator.new(occurrence).unallocate!(allocation, reject: true)
 
     redirect_with notice: t(".success")
   end

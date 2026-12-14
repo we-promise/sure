@@ -176,8 +176,6 @@ it:
         api_key_label: "Chiave API"
         api_key_placeholder_new: "Incolla chiave API qui"
         api_key_placeholder_update: "Inserisci nuova chiave API per aggiornare"
-        base_url_label: "URL base (opzionale)"
-        base_url_placeholder: "https://lunchflow.app/api/v1 (predefinito)"
         save_and_connect: "Salva e connetti"
         update_connection: "Aggiorna connessione"
       akahu_panel:
