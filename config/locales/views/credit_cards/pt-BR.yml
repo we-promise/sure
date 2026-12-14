@@ -52,6 +52,7 @@ pt-BR:
         balance_updates: Atualizações de saldo
         charges: Compras
         estimated_interest_label: Juros estimados
+        interest_awaiting_sync: "Os juros ficam desconhecidos até que seus saldos sejam atualizados."
         interest_if_not_paid_by: "%{amount} se a fatura não for paga integralmente até %{date}"
         interest_not_paid_by: "%{amount}, fatura não paga integralmente até %{date}"
         interest_if_not_paid: "%{amount} se a fatura não for paga integralmente"
