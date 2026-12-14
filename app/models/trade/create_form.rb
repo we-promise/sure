@@ -57,79 +57,69 @@ class Trade::CreateForm
     end
 
     def create_trade
-      sec = security
+      save_entry do
+        sec = security
+        next entry_with_error("trades.form.trade_requires_security") unless sec
 
-      unless sec
-        entry = account.entries.build(entryable: Trade.new)
-        entry.errors.add(:base, I18n.t("trades.form.trade_requires_security"))
-        return entry
-      end
+        signed_qty = sell_side_trade? ? -qty.to_d.abs : qty.to_d.abs
+        signed_amount = signed_qty * price.to_d + fee.to_d
+        label = SECURITY_TRADE_LABELS.fetch(type)
 
-      signed_qty = sell_side_trade? ? -qty.to_d.abs : qty.to_d.abs
-      signed_amount = signed_qty * price.to_d + fee.to_d
-      label = SECURITY_TRADE_LABELS.fetch(type)
-
-      trade_entry = account.entries.new(
-        name: trade_name(label, signed_qty.abs, sec.ticker),
-        date: date,
-        amount: signed_amount,
-        currency: currency,
-        entryable: Trade.new(
-          qty: signed_qty,
-          price: price,
-          fee: fee.to_d,
+        account.entries.new(
+          name: trade_name(label, signed_qty.abs, sec.ticker),
+          date: date,
+          amount: signed_amount,
           currency: currency,
-          security: sec,
-          investment_activity_label: label
+          entryable: Trade.new(
+            qty: signed_qty,
+            price: price,
+            fee: fee.to_d,
+            currency: currency,
+            security: sec,
+            investment_activity_label: label
+          )
         )
-      )
-
-      if trade_entry.save
-        trade_entry.lock_saved_attributes!
-        account.sync_later
       end
-
-      trade_entry
     end
 
     # Dividends are always a Trade. Security is required.
     def create_dividend_income
-      unless ticker_present?
-        entry = account.entries.build(entryable: Trade.new)
-        entry.errors.add(:base, I18n.t("trades.form.dividend_requires_security"))
-        return entry
-      end
+      return entry_with_error("trades.form.dividend_requires_security") unless ticker_present?
 
       begin
-        sec = security
-        label = CASH_TRADE_LABELS.fetch("dividend")
-        create_income_trade(sec: sec, label: label, name: "#{label}: #{sec.ticker}")
+        save_entry do
+          sec = security
+          label = CASH_TRADE_LABELS.fetch("dividend")
+          build_income_trade(sec: sec, label: label, name: "#{label}: #{sec.ticker}")
+        end
       rescue => e
         Rails.logger.warn("Dividend security resolution failed: #{e.class} - #{e.message}")
-        entry = account.entries.build(entryable: Trade.new)
-        entry.errors.add(:base, I18n.t("trades.form.dividend_requires_security"))
-        entry
+        entry_with_error("trades.form.dividend_requires_security")
       end
     end
 
     # Interest in an investment account is always a Trade.
     # Falls back to a synthetic cash security when none is selected.
     def create_interest_income
-      sec = ticker_present? ? security : Security.cash_for(account, currency: currency)
-      label = CASH_TRADE_LABELS.fetch("interest")
-      name = sec.cash? ? label : "#{label}: #{sec.ticker}"
-      create_income_trade(sec: sec, label: label, name: name)
+      save_entry do
+        sec = ticker_present? ? security : Security.cash_for(account, currency: currency)
+        label = CASH_TRADE_LABELS.fetch("interest")
+        name = sec.cash? ? label : "#{label}: #{sec.ticker}"
+        build_income_trade(sec: sec, label: label, name: name)
+      end
     end
 
     def create_fee
-      sec = ticker_present? ? security : Security.cash_for(account, currency: currency)
-      label = CASH_TRADE_LABELS.fetch("fee")
-      name = sec.cash? ? label : "#{label}: #{sec.ticker}"
-      create_income_trade(sec: sec, label: label, name: name, amount_sign: 1)
+      save_entry do
+        sec = ticker_present? ? security : Security.cash_for(account, currency: currency)
+        label = CASH_TRADE_LABELS.fetch("fee")
+        name = sec.cash? ? label : "#{label}: #{sec.ticker}"
+        build_income_trade(sec: sec, label: label, name: name, amount_sign: 1)
+      end
     end
 
-    def create_income_trade(sec:, label:, name:, amount_sign: -1)
-      entry = account.entries.build(
+    def build_income_trade(sec:, label:, name:, amount_sign: -1)
+      account.entries.build(
         name: name,
         date: date,
         amount: amount.to_d.abs * amount_sign,
@@ -143,12 +133,30 @@ class Trade::CreateForm
           investment_activity_label: label
         )
       )
+    end
 
-      if entry.save
+    # Resolving a security saves it when it is new, so the entry built from it is saved
+    # in the same transaction, and an entry that fails to save takes the new security
+    # with it. requires_new keeps that true inside a caller's transaction (the API's).
+    def save_entry
+      entry = nil
+
+      Entry.transaction(requires_new: true) do
+        entry = yield
+        raise ActiveRecord::Rollback unless entry.errors.empty? && entry.save
+      end
+
+      if entry.persisted?
         entry.lock_saved_attributes!
         account.sync_later
       end
 
+      entry
+    end
+
+    def entry_with_error(message_key)
+      entry = account.entries.build(entryable: Trade.new)
+      entry.errors.add(:base, I18n.t(message_key))
       entry
     end
 

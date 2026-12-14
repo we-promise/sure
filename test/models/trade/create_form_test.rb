@@ -20,4 +20,53 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
 
     assert_equal "matched", pledge.reload.status
   end
+
+  test "a buy that fails to save does not leave a new security behind" do
+    Security.stubs(:search_provider).returns([])
+
+    assert_no_difference [ "Security.count", "Entry.count" ] do
+      entry = create_activity("buy", date: nil, qty: 1, price: 10, manual_ticker: "ORPHANTEST")
+
+      assert_not entry.persisted?
+      assert_includes entry.errors.attribute_names, :date
+    end
+  end
+
+  # The API runs the form inside its own transaction, which still commits when the
+  # entry does not save.
+  test "a buy that fails to save inside the caller's transaction does not leave a new security behind" do
+    Security.stubs(:search_provider).returns([])
+
+    assert_no_difference "Security.count" do
+      ApplicationRecord.transaction do
+        assert_not create_activity("buy", date: nil, qty: 1, price: 10, manual_ticker: "ORPHANTEST").persisted?
+      end
+    end
+  end
+
+  test "a buy that saves keeps the security it resolved" do
+    Security.stubs(:search_provider).returns([])
+
+    assert_difference [ "Security.count", "Entry.count" ], 1 do
+      entry = create_activity("buy", date: Date.current, qty: 1, price: 10, manual_ticker: "ORPHANTEST")
+
+      assert entry.persisted?
+      assert_equal Security.find_by!(ticker: "ORPHANTEST"), entry.trade.security
+    end
+  end
+
+  test "dividend, interest and fee entries that fail to save do not leave a new security behind" do
+    Security.stubs(:search_provider).returns([])
+
+    %w[dividend interest fee].each do |type|
+      assert_no_difference [ "Security.count", "Entry.count" ], type do
+        assert_not create_activity(type, date: nil, amount: 5, manual_ticker: "ORPHANTEST").persisted?, type
+      end
+    end
+  end
+
+  private
+    def create_activity(type, **attributes)
+      Trade::CreateForm.new(account: @account, type: type, currency: "USD", **attributes).create
+    end
 end
