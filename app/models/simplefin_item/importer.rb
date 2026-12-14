@@ -678,8 +678,14 @@ class SimplefinItem::Importer
       failed_ids = Set.new
 
       windows.each do |window_start, window_end|
-        accounts_data = fetch_accounts_data(start_date: window_start, end_date: window_end)
-        if accounts_data.nil?
+        accounts_data = begin
+          fetch_accounts_data(start_date: window_start, end_date: window_end)
+        rescue Provider::Simplefin::SimplefinError => e
+          # Propagate errors that require user action; treat transient API
+          # errors as a window-level failure so the regular sync can still run.
+          raise if e.error_type == :access_forbidden || e.error_type == :invalid_url
+          log_sync_event("warn", "SimpleFIN backfill window error: #{e.message}",
+            window_start: window_start.to_date, window_end: window_end.to_date)
           failed_ids.merge(uninitialized_ids)
           next
         end
@@ -719,6 +725,10 @@ class SimplefinItem::Importer
         # by the provider; keep them retryable instead of treating absence as
         # a sign that all windows were healthy.
         failed_ids.merge(uninitialized_ids - seen_ids) if has_partial_error
+
+        # Stop early when every account has already failed; the remaining
+        # windows cannot change the outcome and would waste API quota.
+        break if (uninitialized_ids - failed_ids).empty?
       end
 
       # Mark each account complete only when all its windows succeeded without error.
