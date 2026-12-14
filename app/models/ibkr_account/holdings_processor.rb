@@ -105,9 +105,25 @@ class IbkrAccount::HoldingsProcessor
       }
 
       case destination = snapshot_destination(external_id, security, report_date, currency, position_key(sample))
-      when Security then import_adapter.import_holding(security: destination, **attributes)
+      when Security
+        release_automatic_placement(external_id, destination)
+        holding = import_adapter.import_holding(security: destination, **attributes)
+        # Another provider's holding written to the row since the check is
+        # returned in place of this one.
+        capture_unsaved_position(destination, report_date, currency) unless holding&.external_id == external_id
       when Fallback then save_on_fallback(destination.security, security, attributes, position_key(sample))
       end
+    end
+
+    # A snapshot placed on a fallback row records that row as the provider's
+    # security. Once it returns to its listing it records the listing, so it
+    # is not taken for a remap of the user's.
+    def release_automatic_placement(external_id, security)
+      account.holdings
+        .where(external_id: external_id, account_provider_id: @ibkr_account.account_provider&.id, security_locked: false)
+        .where.not(security_id: security.id)
+        .where("holdings.provider_security_id = holdings.security_id")
+        .update_all(provider_security_id: nil)
     end
 
     # Aggregates only the lots carrying a parseable position, cost_basis_price and
@@ -174,8 +190,9 @@ class IbkrAccount::HoldingsProcessor
     # to the row this contract's IBKR snapshots are on: onto the one of this
     # date if it stayed on its old row (its security, which the import finds
     # it by), else as a Fallback beside the contract's latest one, or on the
-    # ticker's row without an exchange when the contract's history has moved
-    # off it. The fallback row must be free that day. With none, the snapshot
+    # ticker's row without an exchange when that one is taken or the
+    # contract's history has moved off it. The fallback row must be free that
+    # day. With none, the snapshot
     # is not saved and a debug entry says so.
     def snapshot_destination(external_id, security, date, currency, key)
       provider_id = @ibkr_account.account_provider&.id
@@ -184,13 +201,13 @@ class IbkrAccount::HoldingsProcessor
       return security unless occupied_by_other?(security, date, currency, provider_id, external_id)
       return retained.security if retained
 
-      fallback = contract_holdings(key, currency).where.not(security_id: security.id).order(date: :desc, id: :asc).first&.security
-      fallback ||= Security.where("UPPER(ticker) = ?", security.ticker.to_s.upcase)
-        .where(exchange_operating_mic: [ nil, "" ])
-        .where.not(id: security.id)
-        .order(:id)
-        .first
-      return Fallback.new(fallback) if fallback && !account.holdings.exists?(security_id: fallback.id, date: date, currency: currency)
+      candidates = [
+        contract_holdings(key, currency).where.not(security_id: security.id).order(date: :desc, id: :asc).first&.security,
+        Security.where("UPPER(ticker) = ?", security.ticker.to_s.upcase).where(exchange_operating_mic: [ nil, "" ])
+          .where.not(id: security.id).order(:id).first
+      ].compact.uniq
+      fallback = candidates.find { |candidate| !account.holdings.exists?(security_id: candidate.id, date: date, currency: currency) }
+      return Fallback.new(fallback) if fallback
 
       capture_unsaved_position(security, date, currency)
       nil

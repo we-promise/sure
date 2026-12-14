@@ -71,11 +71,6 @@ class IbkrAccount::ActivitiesProcessor
       native_price = parse_decimal(row[:trade_price])
       return { imported: false, fees: 0 } if quantity.nil? || native_price.nil?
 
-      # Resolved only once the row is importable: resolving can move the
-      # contract's history onto its listing.
-      security = replayed_trade_security(row) || resolve_security(row)
-      return { imported: false, fees: 0 } unless security
-
       quantity *= quantity_multiplier(row)
       native_price *= price_scale(row)
 
@@ -99,7 +94,13 @@ class IbkrAccount::ActivitiesProcessor
       commission = edited_fee.nil? ? folded_commission(row, currency) : nil
       fee = edited_fee || commission || 0
 
-      Entry.transaction do
+      # Resolving can move the contract's history onto its listing, so it
+      # commits only with the trade: a row the import rejects moves nothing.
+      security = nil
+      Entry.transaction(requires_new: true) do
+        security = replayed_trade_security(row) || resolve_security(row)
+        raise ActiveRecord::Rollback unless security
+
         import_adapter.import_trade(
           external_id: external_id,
           security: security,
@@ -119,6 +120,7 @@ class IbkrAccount::ActivitiesProcessor
         # count it twice.
         legacy_commission_entry(row)&.destroy! if commission
       end
+      return { imported: false, fees: 0 } unless security
 
       # A commission not on the trade stays a transaction of its own, unless an
       # edited trade already carries a fee, which would count it twice.
@@ -126,6 +128,7 @@ class IbkrAccount::ActivitiesProcessor
       fees = separate && import_commission_transaction(row, security, date) ? 1 : 0
       { imported: true, fees: fees }
     rescue => e
+      forget_listing_history_checks
       @failed_rows << "trade #{row[:trade_id]}"
       Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process trade #{row[:trade_id]}: #{e.message}")
       { imported: false, fees: 0 }
@@ -140,8 +143,23 @@ class IbkrAccount::ActivitiesProcessor
       label, signed_amount = classify_cash_transaction(row, amount)
       return false unless label
       currency = extract_currency(row, fallback: @ibkr_account.currency)
-      security = resolve_security_for_cash_transaction(row)
 
+      # As with a trade, a history move the resolution makes commits only
+      # with the transaction.
+      Entry.transaction(requires_new: true) do
+        security = resolve_security_for_cash_transaction(row)
+        import_cash_transaction(row, label, signed_amount, currency, security)
+      end
+
+      true
+    rescue => e
+      forget_listing_history_checks
+      @failed_rows << "cash #{row[:transaction_id]}"
+      Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process cash transaction #{row[:transaction_id]}: #{e.message}")
+      false
+    end
+
+    def import_cash_transaction(row, label, signed_amount, currency, security)
       import_adapter.import_transaction(
         external_id: "ibkr_cash_#{row[:transaction_id]}",
         amount: signed_amount,
@@ -164,12 +182,6 @@ class IbkrAccount::ActivitiesProcessor
           }.compact
         }
       )
-
-      true
-    rescue => e
-      @failed_rows << "cash #{row[:transaction_id]}"
-      Rails.logger.error("IbkrAccount::ActivitiesProcessor - Failed to process cash transaction #{row[:transaction_id]}: #{e.message}")
-      false
     end
 
     # The commission as a positive fee in the trade's currency, or nil when it
@@ -387,15 +399,15 @@ class IbkrAccount::ActivitiesProcessor
     end
 
     # Resolved from the position or trade with the row's conid, so a coupon
-    # lands on the same security as the bond it was paid on. A trade without
-    # its listing gives the security that trade was imported on, as its own
-    # import does.
+    # lands on the same security as the bond it was paid on. Without a mapped
+    # listing for the contract, a trade of it that the import already placed
+    # gives its security, as that trade's own import does.
     def resolve_security_for_cash_transaction(row)
       source = security_row_for_conid(row[:conid])
       return nil if source.nil?
 
-      replayed_trade_security(source) ||
-        resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
+      replayed = rows_for_conid(row[:conid]).lazy.filter_map { |candidate| replayed_trade_security(candidate) }.first unless listing_exchange_mic(source)
+      replayed || resolve_security(source.slice(:symbol, :conid, :asset_category, :description, :listing_exchange, :currency))
     end
 
     def security_symbol_for_conid(conid)
@@ -406,13 +418,17 @@ class IbkrAccount::ActivitiesProcessor
     # before one that does not, so a query that reports the listing in one
     # section only still resolves the contract to its listing.
     def security_row_for_conid(conid)
-      return nil if conid.blank?
+      rows = rows_for_conid(conid)
+      rows.find { |row| listing_exchange_mic(row) } || rows.first
+    end
+
+    def rows_for_conid(conid)
+      return [] if conid.blank?
 
       activities = (@ibkr_account.raw_activities_payload || {}).with_indifferent_access
-      rows = (Array(@ibkr_account.raw_holdings_payload) + Array(activities[:trades]))
+      (Array(@ibkr_account.raw_holdings_payload) + Array(activities[:trades]))
         .map(&:with_indifferent_access)
         .select { |row| row[:conid].to_s == conid.to_s && row[:symbol].present? }
-      rows.find { |row| listing_exchange_mic(row) } || rows.first
     end
 
     def fx_rate_available?(row)

@@ -32,7 +32,7 @@ class IbkrItem::Syncer
 
     if linked_accounts.any?
       sync.update!(status_text: "Processing holdings and activity...") if sync.respond_to?(:status_text)
-      ibkr_item.process_accounts
+      errors = incomplete_imports(ibkr_item.process_accounts)
 
       sync.update!(status_text: "Calculating balances...") if sync.respond_to?(:status_text)
       ibkr_item.schedule_account_syncs(
@@ -47,7 +47,7 @@ class IbkrItem::Syncer
       collect_holdings_stats(sync, holdings_count: count_holdings, label: "processed")
     end
 
-    collect_health_stats(sync, errors: nil)
+    collect_health_stats(sync, errors: errors.presence)
   rescue Provider::IbkrFlex::AuthenticationError, Provider::IbkrFlex::ConfigurationError => e
     ibkr_item.update!(status: :requires_update)
     collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])
@@ -61,6 +61,18 @@ class IbkrItem::Syncer
   end
 
   private
+
+    # An account whose report did not import in full keeps its previous
+    # balance anchor; the sync says so instead of reporting no errors.
+    def incomplete_imports(results)
+      Array(results).filter_map do |result|
+        if !result[:success]
+          { message: "IBKR account #{result[:ibkr_account_id]} failed to process: #{result[:error]}", category: "sync_error" }
+        elsif result[:complete] == false
+          { message: "IBKR account #{result[:ibkr_account_id]} imported in part; its balance was not updated", category: "partial_import" }
+        end
+      end
+    end
 
     def count_holdings
       ibkr_item.ibkr_accounts.sum { |account| Array(account.raw_holdings_payload).size }

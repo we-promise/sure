@@ -5,6 +5,8 @@ class IbkrAccount::Processor
     @ibkr_account = ibkr_account
   end
 
+  # False when the holdings or the activity did not import in full, which
+  # leaves the balance anchor where it was.
   def process
     return unless account.present?
 
@@ -34,6 +36,7 @@ class IbkrAccount::Processor
     move_opening_anchor_before_entries!
 
     account.broadcast_sync_complete
+    holdings_ok && activities_ok
   end
 
   private

@@ -352,7 +352,7 @@ module IbkrAccount::DataHelpers
 
       contract_holdings = account.holdings.where(security_id: previous.id, account_provider_id: provider_id)
         .where("UPPER(holdings.currency) = ?", currency)
-      return unless movable_contract_history?(contract_holdings, conid)
+      return unless movable_contract_history?(contract_holdings, conid, security)
 
       ibkr_trade_ids = account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id)
       trade_ids = Trade.where(security_id: previous.id, id: ibkr_trade_ids)
@@ -368,7 +368,7 @@ module IbkrAccount::DataHelpers
         # are read again under it: a remap or another contract's snapshot
         # saved meanwhile keeps the history where it is.
         Account.where(id: account.id).lock.pick(:id)
-        next unless movable_contract_history?(contract_holdings, conid)
+        next unless movable_contract_history?(contract_holdings, conid, security)
 
         # Locked and read again: a trade the user moved meanwhile stays where
         # they put it, and so do its lots.
@@ -403,21 +403,37 @@ module IbkrAccount::DataHelpers
       security_id && Security.find_by(id: security_id)
     end
 
+    # A move rolled back with the row that made it is tried again.
+    def forget_listing_history_checks
+      @listing_history_checked = nil
+    end
+
     # IBKR's holdings of the ticker on the old row were all of this contract,
-    # and none was remapped there by the user, who keeps its history there.
-    def movable_contract_history?(contract_holdings, conid)
-      held_contracts(contract_holdings) == [ conid ] && !contract_holdings.where(security_locked: true).exists?
+    # none was remapped there by the user, who keeps its history there, and
+    # the listing holds no other contract's snapshot on any of their days,
+    # which the move would meet as the same position.
+    def movable_contract_history?(contract_holdings, conid, destination)
+      return false unless held_contracts(contract_holdings) == [ conid ]
+      return false if contract_holdings.where(security_locked: true).exists?
+
+      keys = contract_holdings.pluck(:date, :currency)
+      facing = ibkr_linked_account.holdings
+        .where(security_id: destination.id, account_provider_id: @ibkr_account.account_provider&.id)
+        .where(date: keys.map(&:first).uniq, currency: keys.map(&:last).uniq)
+      (held_contracts(facing) - [ conid, :unknown ]).empty?
     end
 
     # The contracts (IBKR conids) the holdings were imported for, read from
     # their external ids. A holding without a readable one counts as unknown.
     def held_contracts(holdings)
+      holdings.pluck(:external_id, :date, :currency).map { |external_id, date, currency| held_contract(external_id, date, currency) }.uniq
+    end
+
+    def held_contract(external_id, date, currency)
       prefix = "ibkr_#{@ibkr_account.ibkr_account_id}_"
-      holdings.pluck(:external_id, :date, :currency).map do |external_id, date, currency|
-        suffix = "_#{date.iso8601}_#{currency}"
-        id = external_id.to_s
-        id.start_with?(prefix) && id.end_with?(suffix) ? id.delete_prefix(prefix).delete_suffix(suffix) : :unknown
-      end.uniq
+      suffix = "_#{date.iso8601}_#{currency}"
+      id = external_id.to_s
+      id.start_with?(prefix) && id.end_with?(suffix) ? id.delete_prefix(prefix).delete_suffix(suffix) : :unknown
     end
 
     # A holding the new row already has for the date and currency is the
@@ -429,8 +445,8 @@ module IbkrAccount::DataHelpers
     # an import of the date does, and keeps its locks. A cost basis the user
     # entered on a holding that goes is carried to the one kept, when that
     # has none of its own; a calculated one that cannot carry it stays where
-    # it is, as does anything facing another provider's snapshot or a row the
-    # user remapped there from another position. The rows are locked first,
+    # it is, as does anything facing another provider's or another contract's
+    # snapshot, or a row the user remapped there from another position. The rows are locked first,
     # so a cost basis saved meanwhile is not lost.
     def move_holdings_onto(holdings, security)
       collisions = holdings
@@ -442,14 +458,16 @@ module IbkrAccount::DataHelpers
         .pluck(
           "holdings.id", "holdings.account_provider_id", "holdings.cost_basis_locked",
           "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked"), "kept.cost_basis_locked",
-          Arel.sql("kept.security_locked AND kept.provider_security_id IS NOT NULL AND kept.provider_security_id NOT IN (holdings.security_id, kept.security_id)")
+          Arel.sql("kept.security_locked AND kept.provider_security_id IS NOT NULL AND kept.provider_security_id NOT IN (holdings.security_id, kept.security_id)"),
+          "holdings.external_id", "kept.external_id", "holdings.date", "holdings.currency"
         )
 
       stale_ids = []
       staying_ids = []
       claims = []
-      collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere|
-        if provider_id.present? && kept_provider_id.present? && provider_id != kept_provider_id
+      collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere, external_id, kept_external_id, date, currency|
+        if provider_id.present? && kept_provider_id.present? &&
+            (provider_id != kept_provider_id || other_contract?(external_id, kept_external_id, date, currency))
           staying_ids << id
         elsif kept_remapped_elsewhere
           staying_ids << id
@@ -472,6 +490,13 @@ module IbkrAccount::DataHelpers
         security_id = ?,
         provider_security_id = CASE WHEN provider_security_id IN (?) THEN ? ELSE provider_security_id END
       SQL
+    end
+
+    # Two snapshots of one provider for the same day are of two contracts
+    # when both external ids name one and the names differ.
+    def other_contract?(external_id, kept_external_id, date, currency)
+      contracts = [ held_contract(external_id, date, currency), held_contract(kept_external_id, date, currency) ]
+      contracts.exclude?(:unknown) && contracts.uniq.size > 1
     end
 
     COST_BASIS_LOCK_COLUMNS = %w[
