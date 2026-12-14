@@ -1153,7 +1153,7 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.40"), cash_entry.amount
     assert_equal "Buy", cash_entry.transaction.investment_activity_label
     assert_equal "investment_contribution", cash_entry.transaction.kind
-    assert_nil cash_entry.transaction.category_id
+    assert_equal @family.investment_contributions_category, cash_entry.transaction.category
     assert_equal "SPARE_CHANGE_AGGREGATE", cash_entry.transaction.extra.dig("trade_republic", "event_type")
 
     counterpart = @account.entries.find_by!(external_id: "trade_republic_settlement_evt_round_up")
