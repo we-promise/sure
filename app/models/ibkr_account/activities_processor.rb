@@ -106,7 +106,7 @@ class IbkrAccount::ActivitiesProcessor
       # commits only with the trade: a row the import rejects moves nothing.
       security = nil
       Entry.transaction(requires_new: true) do
-        security = replayed_trade_security(row) || resolve_security(row)
+        security = user_remapped_trade_security(row) || replayed_trade_security(row) || resolve_security(row)
         raise ActiveRecord::Rollback unless security
 
         import_adapter.import_trade(
@@ -415,6 +415,23 @@ class IbkrAccount::ActivitiesProcessor
 
     # A trade imported before stays on its security when a later report
     # repeats it without the listing, which would otherwise resolve by ticker.
+    # The security the user remapped the trade's position onto (which moved
+    # the trade with it): a replay keeps the trade there, whatever listing it
+    # reports, as the position's holdings stay there.
+    def user_remapped_trade_security(row)
+      return nil if row[:trade_id].blank?
+
+      security = account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
+      return nil unless security
+
+      remapped = account.holdings
+        .where(security_id: security.id, security_locked: true)
+        .where.not(provider_security_id: [ nil, security.id ])
+        .joins("INNER JOIN securities provided ON provided.id = holdings.provider_security_id")
+        .where("UPPER(provided.ticker) = ?", row[:symbol].to_s.strip.upcase)
+      security if remapped.exists?
+    end
+
     def replayed_trade_security(row)
       return nil if bond?(row) || listing_exchange_mic(row) || row[:trade_id].blank?
 

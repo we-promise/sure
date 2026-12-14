@@ -357,16 +357,17 @@ module IbkrAccount::DataHelpers
         .where("UPPER(trades.currency) = ?", currency)
         .pluck(:id)
       return if trade_ids.empty? && !contract_holdings.exists?
-      return unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
+      return keep_listing_history(conid, currency) unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
 
-      Security.transaction(requires_new: true) do
+      moved = Security.transaction(requires_new: true) do
         now = Time.current
         # The account first, as a remap takes it, so the two run one after the
         # other instead of each holding rows the other waits for. The holdings
-        # are read again under it: a remap or another contract's snapshot
-        # saved meanwhile keeps the history where it is.
+        # are read again under it, and the ones the move meets stay locked to
+        # its end: a remap, another contract's snapshot or a cost basis saved
+        # meanwhile keeps the history where it is.
         Account.where(id: account.id).lock.pick(:id)
-        next unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
+        next false unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids, lock: true)
 
         # Locked and read again: a trade the user moved meanwhile stays where
         # they put it, and so do its lots.
@@ -375,11 +376,27 @@ module IbkrAccount::DataHelpers
         account.holding_lots
           .where(security_id: previous.id, source_entry_id: account.entries.where(entryable_type: "Trade", entryable_id: moved_ids).select(:id))
           .update_all(security_id: security.id, updated_at: now)
-        move_holdings_onto(contract_holdings, security, contract: conid)
-
+        left_behind = move_holdings_onto(contract_holdings, security, contract: conid)[:staying]
         calculated = calculated_history_to_follow(previous)
-        move_holdings_onto(calculated, security, contract: conid) if calculated
+        left_behind += move_holdings_onto(calculated, security, contract: conid)[:staying] if calculated
+        # The history moves whole or not at all.
+        raise ActiveRecord::Rollback if left_behind.any?
+
+        true
       end
+      keep_listing_history(conid, currency) unless moved
+    end
+
+    # The contract's history stayed on its old row because the listing could
+    # not take all of it; a snapshot of the contract imported again stays
+    # with it there.
+    def keep_listing_history(conid, currency)
+      (@listing_history_kept ||= Set.new) << [ conid.to_s, currency ]
+      nil
+    end
+
+    def listing_history_kept?(conid, currency)
+      @listing_history_kept&.include?([ conid.to_s, currency ]) || false
     end
 
     # The row this contract's latest IBKR holding in the currency is on, when
@@ -402,6 +419,7 @@ module IbkrAccount::DataHelpers
     # A move rolled back with the row that made it is tried again.
     def forget_listing_history_checks
       @listing_history_checked = nil
+      @listing_history_kept = nil
     end
 
     # IBKR's holdings of the ticker on the old row were all of this contract,
@@ -410,23 +428,21 @@ module IbkrAccount::DataHelpers
     # which the move would meet as the same position. Every snapshot and the
     # calculated holdings that would follow must be able to move: one left
     # behind would split the history from the trades.
-    def movable_contract_history?(contract_holdings, conid, previous, destination, trade_ids)
+    def movable_contract_history?(contract_holdings, conid, previous, destination, trade_ids, lock: false)
       return false unless held_contracts(contract_holdings) == [ conid ]
       return false if contract_holdings.where(security_locked: true).exists?
 
-      calculated = ibkr_linked_account.holdings
-        .where(security_id: previous.id, account_provider_id: nil, security_locked: false)
-      keys = (contract_holdings.pluck(:date, :currency) + calculated.pluck(:date, :currency)).to_set
+      following = calculated_history_to_follow(previous, except_trades: trade_ids, except_holdings: contract_holdings)
+      keys = (contract_holdings.pluck(:date, :currency) + (following&.pluck(:date, :currency) || [])).to_set
       facing = ibkr_linked_account.holdings
         .where(security_id: destination.id, account_provider_id: @ibkr_account.account_provider&.id)
         .where(date: keys.map(&:first).uniq)
         .pluck(:external_id, :date, :currency)
         .select { |_, date, currency| keys.include?([ date, currency ]) }
       return false unless (facing.map { |external_id, date, currency| held_contract(external_id, date, currency) } - [ conid, :unknown ]).empty?
-      return false if holding_collision_plan(contract_holdings, destination, contract: conid)[:staying].any?
+      return false if holding_collision_plan(contract_holdings, destination, contract: conid, lock: lock)[:staying].any?
 
-      following = calculated_history_to_follow(previous, except_trades: trade_ids, except_holdings: contract_holdings)
-      following.nil? || holding_collision_plan(following, destination, contract: conid)[:staying].empty?
+      following.nil? || holding_collision_plan(following, destination, contract: conid, lock: lock)[:staying].empty?
     end
 
     # The account's unlocked calculated holdings on the old row, when nothing
@@ -480,6 +496,7 @@ module IbkrAccount::DataHelpers
         security_id = ?,
         provider_security_id = CASE WHEN provider_security_id IN (?) THEN ? ELSE provider_security_id END
       SQL
+      plan
     end
 
     # What moving the holdings onto the security does with each one that

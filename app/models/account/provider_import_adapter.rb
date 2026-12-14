@@ -456,7 +456,10 @@ class Account::ProviderImportAdapter
   # skip_rows_with_other_external_id: for a provider whose external ids are
   # stable per position and date (IBKR), a remapped row carrying another id
   # is another position and is not matched by its provider security.
-  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false, skip_rows_with_other_external_id: false)
+  # position_external_id_prefix: the external id prefix of the position's
+  # rows; corrections are then carried forward only from its own earlier
+  # rows, not from another position's on the same security.
+  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false, skip_rows_with_other_external_id: false, position_external_id_prefix: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -572,7 +575,7 @@ class Account::ProviderImportAdapter
 
       # A new row for a later day starts without the user's corrections, which
       # live on the earlier day's row. Carry them forward from that row.
-      carried = holding.new_record? ? previous_holding_for(security: security, currency: currency, date: date, account_provider_id: account_provider_id) : nil
+      carried = holding.new_record? ? previous_holding_for(security: security, currency: currency, date: date, account_provider_id: account_provider_id, external_id_prefix: position_external_id_prefix) : nil
 
       # Reconcile cost_basis to respect priority hierarchy
       reconciled = Holding::CostBasisReconciler.reconcile(
@@ -1251,8 +1254,9 @@ class Account::ProviderImportAdapter
     # it came from, and wins over a correction locked to it: with chained
     # remaps (A onto B, B onto C) an incoming B matches both the B->C row and
     # the A->B row on the same date. `id` settles anything left, so the pick
-    # never depends on the query plan.
-    def previous_holding_for(security:, currency:, date:, account_provider_id:)
+    # never depends on the query plan. With external_id_prefix, only the
+    # position's own rows count.
+    def previous_holding_for(security:, currency:, date:, account_provider_id:, external_id_prefix: nil)
       scope = account.holdings
         .where(currency: currency)
         .where("holdings.date < ?", date)
@@ -1262,6 +1266,7 @@ class Account::ProviderImportAdapter
           id: security.id
         )
       scope = scope.where(account_provider_id: account_provider_id) if account_provider_id.present?
+      scope = scope.where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like(external_id_prefix)}%") if external_id_prefix.present?
 
       match_rank = ActiveRecord::Base.sanitize_sql_array([
         "CASE WHEN holdings.provider_security_id = :id THEN 0 " \

@@ -21,6 +21,7 @@ class IbkrItem::Importer
 
   def import
     deadline = HISTORY_TIME_BUDGET.from_now
+    @skipped_history_rows = []
     xml_body = ibkr_provider.download_statement
     parsed_report = IbkrItem::ReportParser.new(xml_body).parse
 
@@ -43,7 +44,8 @@ class IbkrItem::Importer
 
     {
       success: true,
-      accounts_imported: accounts_imported
+      accounts_imported: accounts_imported,
+      skipped_history_rows: @skipped_history_rows
     }
   end
 
@@ -111,12 +113,14 @@ class IbkrItem::Importer
     end
 
     # Rows that keep failing are given up after MAX_HISTORY_FAILURES syncs, so
-    # they don't hold back the rest of the window or the older ones. Until
-    # then the account keeps the window, and the next sync fetches it again.
+    # they don't hold back the rest of the window or the older ones, and are
+    # returned with the import for the sync to report. Until then the account
+    # keeps the window, and the next sync fetches it again.
     def rows_skipped?(ibkr_account, state, failed_rows)
       row_failures = state["row_failures"].to_i + 1
       skipped = row_failures >= MAX_HISTORY_FAILURES
       save_history_state(ibkr_account, state.merge("row_failures" => row_failures)) unless skipped
+      @skipped_history_rows << { ibkr_account_id: ibkr_account.ibkr_account_id, failed_rows: failed_rows } if skipped
 
       DebugLogEntry.capture(
         category: "provider_sync_error", level: skipped ? "error" : "warn",

@@ -15,7 +15,8 @@ class IbkrItem::Syncer
     end
 
     sync.update!(status_text: "Importing IBKR accounts...") if sync.respond_to?(:status_text)
-    ibkr_item.import_latest_ibkr_data
+    import_result = ibkr_item.import_latest_ibkr_data
+    errors = skipped_history_rows(import_result)
 
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
     collect_setup_stats(sync, provider_accounts: ibkr_item.ibkr_accounts.to_a)
@@ -32,7 +33,7 @@ class IbkrItem::Syncer
 
     if linked_accounts.any?
       sync.update!(status_text: "Processing holdings and activity...") if sync.respond_to?(:status_text)
-      errors = incomplete_imports(ibkr_item.process_accounts)
+      errors += incomplete_imports(ibkr_item.process_accounts)
 
       sync.update!(status_text: "Calculating balances...") if sync.respond_to?(:status_text)
       ibkr_item.schedule_account_syncs(
@@ -71,6 +72,17 @@ class IbkrItem::Syncer
         elsif result[:complete] == false
           { message: "IBKR account #{result[:ibkr_account_id]} did not import in full", category: "partial_import" }
         end
+      end
+    end
+
+    # History rows given up after repeated failed imports are missing from the
+    # account for good, however the current statement imported.
+    def skipped_history_rows(import_result)
+      Array(import_result.is_a?(Hash) ? import_result[:skipped_history_rows] : nil).map do |skipped|
+        {
+          message: "IBKR account #{skipped[:ibkr_account_id]} history rows skipped: #{Array(skipped[:failed_rows]).join(", ")}",
+          category: "partial_import"
+        }
       end
     end
 

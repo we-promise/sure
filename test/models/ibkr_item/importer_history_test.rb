@@ -156,8 +156,10 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(ActiveRecord::RecordInvalid.new(Entry.new))
     provider = history_provider(WINDOW_1 => window_xml(*WINDOW_1, trade_id: "901", nav_date: "2024-06-03", cash_transaction: bad))
 
-    (IbkrItem::Importer::MAX_HISTORY_FAILURES + 2).times { import(provider) }
+    results = (IbkrItem::Importer::MAX_HISTORY_FAILURES + 2).times.map { import(provider) }
 
+    assert_equal [ [], [], [ { ibkr_account_id: "U1234567", failed_rows: [ "cash 77" ] } ], [], [] ],
+      results.map { |result| result[:skipped_history_rows] }
     assert_equal IbkrItem::Importer::MAX_HISTORY_FAILURES, provider.calls.count(WINDOW_1)
     assert_equal 1, provider.calls.count(WINDOW_4), "older windows are fetched once the row is skipped: #{provider.calls.inspect}"
     assert @account.entries.exists?(external_id: "ibkr_trade_901", source: "ibkr"), "the window's other rows are kept"
