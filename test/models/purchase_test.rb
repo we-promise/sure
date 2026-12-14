@@ -1,6 +1,23 @@
 require "test_helper"
 
 class PurchaseTest < ActiveSupport::TestCase
+  # Purchase.storable_amount checks values against an entry's amount column.
+  test "purchase amount columns are sized like an entry's amount" do
+    entry_amount = Entry.columns_hash["amount"]
+    columns = Purchase.columns_hash.values_at("total", "shipping_cost") + PurchaseItem.columns_hash.values_at("quantity", "unit_price", "amount")
+
+    columns.each do |column|
+      assert_equal [ entry_amount.precision, entry_amount.scale ], [ column.precision, column.scale ], column.name
+    end
+  end
+
+  test "an amount too large for its column is no amount" do
+    assert_equal BigDecimal("999999999999999.9999"), Purchase.storable_amount(BigDecimal("999999999999999.9999"))
+    assert_nil Purchase.storable_amount(BigDecimal("1000000000000000"))
+    assert_nil Purchase.storable_amount(BigDecimal("-1000000000000000"))
+    assert_nil Purchase.storable_amount(nil)
+  end
+
   test "an unlinked purchase is visible only to its user" do
     purchase = purchases(:allegro_awaiting)
 

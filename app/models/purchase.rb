@@ -46,11 +46,10 @@ class Purchase < ApplicationRecord
 
   LinkError = Class.new(StandardError)
 
-  # An amount read by the AI, or nil when it is too large for the decimal(19, 4) columns that
-  # store a purchase's and its items' amounts (a misread order or barcode number).
+  # An amount read by the AI, or nil when it is too large to store (a misread order or barcode
+  # number). A purchase's and its items' amount columns are sized like an entry's amount.
   def self.storable_amount(value)
-    column = columns_hash["total"]
-    value if value && value.abs < BigDecimal(10)**(column.precision - column.scale)
+    value if value && ReceiptScan::Processor.storable_amount?(value)
   end
 
   scope :to_match, -> { where(status: OPEN_STATUSES) }
