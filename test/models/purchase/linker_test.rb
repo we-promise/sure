@@ -105,6 +105,19 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal "matched", @purchase.reload.status
   end
 
+  # A family transfer locks the account before it unlinks the links onto it.
+  test "linking holds the payment's account before locking the purchase" do
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @purchase.link!(@entry) }
+
+    account_lock = statements.index { _1.include?('FROM "accounts"') && _1.include?("FOR KEY SHARE") }
+    purchase_lock = statements.index { _1.include?('FROM "purchases"') && _1.include?("FOR UPDATE") }
+    assert account_lock, "the account isn't locked"
+    assert purchase_lock
+    assert_operator account_lock, :<, purchase_lock
+  end
+
   test "apply_match! leaves a purchase to match when its payment changed before the link" do
     entry = Entry.find(@entry.id)
     Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ entry ]))

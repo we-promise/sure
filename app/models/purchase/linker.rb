@@ -13,6 +13,9 @@ class Purchase::Linker
     raise Purchase::LinkError, "Only transactions can be linked" unless transaction.is_a?(Transaction)
 
     Purchase.transaction do
+      # Held until the link commits, so a family transfer moving the account (which locks it first)
+      # either waits and then unlinks this purchase, or has moved it and the check below refuses.
+      Account.where(id: entry.account_id).lock("FOR KEY SHARE").pluck(:id)
       # Checked on the locked purchase: a family transfer may have moved it since it was loaded.
       purchase.lock!
       # The amount and the user's category are checked below on current rows: the transaction,
