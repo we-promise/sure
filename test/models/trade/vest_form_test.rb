@@ -557,10 +557,14 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     security = Security.create!(ticker: "VTWO", name: "Vest two currencies")
     Security::Price.create!(security: security, date: day, price: BigDecimal("12.34"), currency: "USD")
     Security::Price.create!(security: security, date: day, price: BigDecimal("11.5"), currency: "EUR")
-    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VTWO", date: day, currency: "EUR")
+    Security.any_instance.expects(:find_or_fetch_price).never
 
-    assert_equal BigDecimal("11.5"), form.vest_day_close
-    assert_equal BigDecimal("11.5"), form.vest_day_close(lookup_only: true)
+    # Whichever row a date-only read finds first, one of the two vests would miss its close.
+    { "USD" => BigDecimal("12.34"), "EUR" => BigDecimal("11.5") }.each do |currency, close|
+      form = vest_form(vested_qty: 10, price: "", manual_ticker: "VTWO", date: day, currency: currency)
+      assert_equal close, form.vest_day_close, currency
+      assert_equal close, form.vest_day_close(lookup_only: true), currency
+    end
   end
 
   test "a provider's close for another day doesn't stand in for the vest day's" do
