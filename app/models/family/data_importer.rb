@@ -353,12 +353,11 @@ class Family::DataImporter
       end
 
       # The same for a term change that cannot be read, is invalid on its own
-      # or is not dated after the loan's start date. The checks that need the
-      # account, the schedule among them, wait for the next form save, as for
-      # a loan a provider writes: a provider's rate or term update does not
+      # or is dated too early for the loan's start date. The checks that need
+      # the account, the schedule among them, wait for the next form save, as
+      # for a loan a provider writes: a provider's rate or term update does not
       # check the stored rows, so an untouched export can hold a row those
-      # checks now refuse, and refusing it here would refuse the whole
-      # restore.
+      # checks now refuse, and refusing it here would refuse the whole restore.
       term_changes = accountable_data["term_changes"]
       accountable.term_change_rows = term_changes if accountable.is_a?(Loan) && term_changes.is_a?(Array)
     end
