@@ -8,7 +8,11 @@ class Account < ApplicationRecord
 
   after_destroy_commit :move_account_statements_to_inbox
 
+  # Property checks its cost tag once it belongs to a saved account; a new
+  # one cannot reach the family yet, so the new account checks it.
+  validate :cost_tag_in_family, if: -> { new_record? && property? && accountable&.cost_tag_id.present? }
   validates :name, :balance, :currency, presence: true
+  validates :exclude_from_reports, inclusion: { in: [ true, false ] }
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
 
   belongs_to :family
@@ -72,6 +76,7 @@ class Account < ApplicationRecord
   def reload(*)
     @scheduled_entry_flows = nil
     @current_holdings_total = nil
+    @supported_history = nil
     super
   end
 
@@ -567,7 +572,8 @@ class Account < ApplicationRecord
       "portfolio" => [ "Investment", "brokerage", "Trade Republic Portfolio" ],
       "cash" => [ "Depository", "checking", "Trade Republic Cash" ],
       # The exchange subtype is the Crypto subtype that supports trades.
-      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ]
+      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ],
+      "pea" => [ "Investment", "pea", "Trade Republic PEA" ]
     }.freeze
 
     def create_from_trade_republic_account(trade_republic_account)
@@ -705,6 +711,11 @@ class Account < ApplicationRecord
 
         attributes
       end
+  end
+
+  # The account's post-sync transfer matching follows the sync's window.
+  def perform_post_sync(sync = nil)
+    syncer.perform_post_sync(sync)
   end
 
   def institution_name
@@ -982,6 +993,12 @@ class Account < ApplicationRecord
     linked? && balance_type != :non_cash
   end
 
+  # The activity Filter menu offers to show synced balance updates on an
+  # account that hides them by default, once it has any.
+  def offers_balance_updates_filter?
+    hides_balance_updates_by_default? && entries.balance_updates.exists?
+  end
+
   def owned_by?(user)
     user.present? && owner_id == user.id
   end
@@ -1114,6 +1131,12 @@ class Account < ApplicationRecord
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")
+    end
+
+    def cost_tag_in_family
+      return if family && accountable.cost_tag_in?(family)
+
+      errors.add(:base, :cost_tag_other_family)
     end
 
     # AASM transition callbacks run after the timestamp is set and before the
