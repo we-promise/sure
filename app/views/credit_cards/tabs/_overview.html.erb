@@ -10,9 +10,6 @@
 <% summary = card.statement_summary(as_of: today, viewer: Current.user) %>
 
 <% if summary %>
-  <%# A date up to the last statement's own is a closed bill's: that one, or
-      an earlier one still unpaid when the due offset is longer than a cycle. %>
-  <% due_for_last_balance = summary.due_date.present? && summary.last_due_date.present? && summary.due_date <= summary.last_due_date %>
   <%# What is owed now on closed bills: the last statement's remainder, or an
       earlier statement's when that is more (a printed statement can show
       less than an older one still unpaid). %>
@@ -21,7 +18,7 @@
       it leads the tab, with its due date when the card has a due rule. Once
       it is settled, the statement building now does. An earlier bill whose
       amount left is unknown still sets the deadline, so it leads too. %>
-  <% bill_due = (owed_now&.positive? || summary.earlier_bill_unknown?) && (summary.due_date.nil? || due_for_last_balance) %>
+  <% bill_due = (owed_now&.positive? || summary.earlier_bill_unknown?) && (summary.due_date.nil? || summary.due_for_closed_bill?) %>
   <% in_credit = summary.accrued&.negative? %>
   <%# A credit left on the closed statement can cover the new charges, so the
       forecast, when known, says whether the next statement brings a bill. %>
@@ -174,7 +171,7 @@
         </div>
         <%# A settled bill keeps its due date here until it passes; an unpaid one
             shows it in the hero above. %>
-        <% if due_for_last_balance && !bill_due %>
+        <% if summary.due_for_closed_bill? && !bill_due %>
           <p class="text-sm text-secondary"><%= t(".due_on_days", date: l(summary.due_date, format: :long), count: (summary.due_date - today).to_i) %></p>
         <% end %>
         <dl class="space-y-2 text-sm">

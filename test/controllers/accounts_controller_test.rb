@@ -2431,6 +2431,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_select "[data-testid=credit-card-summary-grid] dd", text: Money.new(-40, "USD").format
       assert_select "[data-testid=credit-card-summary-grid] dd", text: Money.new(60, "USD").format
       assert_match I18n.t("credit_cards.tabs.overview.closes_on_days", date: I18n.l(Date.new(2026, 11, 10), format: :long), count: 25), response.body
+      # 26 Oct is the closed bill's due date, so only the bill card gives it
+      due_line = I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 10, 26), format: :long), count: 10)
+      assert_equal 1, response.body.scan(due_line).size
     end
   end
 
