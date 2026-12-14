@@ -87,6 +87,7 @@ class IbkrAccount::HoldingsProcessor
 
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
+      security = retained_security(external_id, security, report_date, currency)
 
       import_adapter.import_holding(
         security: security,
@@ -157,6 +158,20 @@ class IbkrAccount::HoldingsProcessor
       return money.abs if money&.finite? && money.positive?
 
       units * cost_basis_price * scale
+    end
+
+    # A snapshot of this date that stayed on its old row when the listing got
+    # its own (another provider already held the listed row that day) is
+    # refreshed where it is: on the listed row the import would meet that
+    # provider's holding and keep IBKR's figures out.
+    def retained_security(external_id, security, date, currency)
+      provider_id = @ibkr_account.account_provider&.id
+      retained = account.holdings.find_by(external_id: external_id, account_provider_id: provider_id)
+      return security unless retained && retained.security_id != security.id
+
+      taken = account.holdings.where(security_id: security.id, date: date, currency: currency)
+        .where.not(account_provider_id: [ provider_id, nil ]).exists?
+      taken ? retained.security : security
     end
 
     def resolve_position_security(row)

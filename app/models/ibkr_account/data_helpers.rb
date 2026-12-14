@@ -120,10 +120,11 @@ module IbkrAccount::DataHelpers
 
       mic = listing_exchange_mic(data)
       category = asset_category(data)
+      conid = data[:conid].to_s.strip.presence
       security = begin
-        existing_security_for(ticker, mic, category) || create_security_from_row(ticker, mic)
+        existing_security_for(ticker, mic, category, conid) || create_security_from_row(ticker, mic)
       rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-        existing_security_for(ticker, mic, category)
+        existing_security_for(ticker, mic, category, conid)
       end
       if security && mic.present?
         move_listing_history_onto(security, data, ticker, mic, category)
@@ -139,12 +140,12 @@ module IbkrAccount::DataHelpers
     # without an exchange (what this import created before it read the listing)
     # beside rows on exchanges (a CSV import or another provider). The pick has
     # to be the same on every sync, or a position moves between them.
-    def existing_security_for(ticker, mic, category = nil)
+    def existing_security_for(ticker, mic, category = nil, conid = nil)
       if mic.present?
         Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic) ||
-          adopt_security_without_exchange(ticker, mic, category)
+          adopt_security_without_exchange(ticker, mic, category, conid)
       else
-        held_security_for(ticker) || preferred_security_for(ticker)
+        held_security_for(ticker, conid) || preferred_security_for(ticker)
       end
     end
 
@@ -157,11 +158,13 @@ module IbkrAccount::DataHelpers
     # contract: a row that held two listings belongs to neither. The row is locked and checked again, so a concurrent
     # sync that gave it another exchange, or another user that started using it,
     # keeps it. A row deleted meanwhile is not adoptable.
-    def adopt_security_without_exchange(ticker, mic, category = nil)
+    def adopt_security_without_exchange(ticker, mic, category = nil, conid = nil)
       security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
       return nil unless security && used_only_by_this_connection?(security)
-      return nil if reported_listing_mics(ticker, category).size > 1 || held_in_several_currencies?(security) ||
-        held_contracts(ibkr_linked_account.holdings.where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id)).size > 1
+      return nil if reported_listing_mics(ticker, category).size > 1 || held_in_several_currencies?(security)
+
+      stored = held_contracts(ibkr_linked_account.holdings.where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id))
+      return nil if stored.size > 1 || (conid && stored.any? && stored != [ conid ])
 
       adopted = security.with_lock do
         next false unless used_only_by_this_connection?(security)
@@ -180,14 +183,23 @@ module IbkrAccount::DataHelpers
     end
 
     # The row this account's latest IBKR holding of the ticker is on, so a
-    # report without the listing keeps a position where it is. Another
+    # report without the listing keeps a position where it is: that contract's
+    # holding first (its conid is in the external id), so a ticker split into
+    # listings keeps each contract on its own row, then any of the ticker's. Another
     # provider's holding in the same account is not followed: its row is not
     # IBKR's, and importing onto it would collide with that provider's holding.
-    def held_security_for(ticker)
+    def held_security_for(ticker, conid = nil)
       account = ibkr_linked_account
       return nil unless account
 
-      security_id = account.holdings
+      security_id = conid && account.holdings
+        .where(account_provider_id: @ibkr_account.account_provider&.id)
+        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")}%")
+        .joins(:security)
+        .where("UPPER(securities.ticker) = ?", ticker)
+        .order(date: :desc, id: :asc)
+        .pick(:security_id)
+      security_id ||= account.holdings
         .where(account_provider_id: [ @ibkr_account.account_provider&.id, nil ].uniq)
         .joins(:security)
         .where("UPPER(securities.ticker) = ?", ticker)
@@ -304,7 +316,7 @@ module IbkrAccount::DataHelpers
       return unless provider_id && currency.present? && conid.present?
 
       @listing_history_checked ||= Set.new
-      return unless @listing_history_checked.add?([ security.id, currency ])
+      return unless @listing_history_checked.add?([ security.id, currency, conid ])
 
       previous = Security.where("UPPER(ticker) = ?", ticker)
         .where(exchange_operating_mic: [ nil, "" ])
@@ -330,9 +342,12 @@ module IbkrAccount::DataHelpers
 
       Security.transaction(requires_new: true) do
         now = Time.current
-        Trade.where(id: trade_ids).update_all(security_id: security.id, updated_at: now)
+        # Locked and read again: a trade the user moved meanwhile stays where
+        # they put it, and so do its lots.
+        moved_ids = Trade.where(id: trade_ids, security_id: previous.id).lock.pluck(:id)
+        Trade.where(id: moved_ids).update_all(security_id: security.id, updated_at: now)
         account.holding_lots
-          .where(security_id: previous.id, source_entry_id: account.entries.where(entryable_type: "Trade", entryable_id: trade_ids).select(:id))
+          .where(security_id: previous.id, source_entry_id: account.entries.where(entryable_type: "Trade", entryable_id: moved_ids).select(:id))
           .update_all(security_id: security.id, updated_at: now)
         move_holdings_onto(holdings, security)
 

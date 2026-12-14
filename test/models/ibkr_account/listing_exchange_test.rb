@@ -410,7 +410,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
   test "history stays when two listings in the report share its currency" do
     old_row = Security.create!(ticker: "SAP", name: "SAP")
     trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "EUR")
-    earlier = ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR")
+    earlier = ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "14204")
 
     process_holdings(
       position("SAP", "14204", "IBIS", currency: "EUR"),
@@ -454,6 +454,58 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
 
     assert_equal old_row, calculated.reload.security
+  end
+
+  test "a row IBKR held for another contract is not adopted" do
+    old_row = Security.create!(ticker: "SAP", name: "SAP")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "14205")
+
+    process_holdings(position("SAP", "14204", "IBIS", currency: "EUR"))
+
+    assert_nil old_row.reload.exchange_operating_mic
+  end
+
+  test "a report row without a listing stays on its own contract's row" do
+    xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
+    ibkr_holding_on(xams, Date.new(2026, 5, 6), currency: "EUR", conid: "117902840")
+    ibkr_holding_on(xnas, Date.new(2026, 5, 7), currency: "USD", conid: "4652")
+
+    assert_equal xams, @resolver.resolve_security(listed_row("ASML", nil, "117902840", currency: "EUR"))
+    assert_equal xnas, @resolver.resolve_security(listed_row("ASML", nil, "4652"))
+  end
+
+  test "each contract of a listing has its own history checked" do
+    old_row = Security.create!(ticker: "SAP", name: "SAP")
+    manual_trade_on(old_row, currency: "EUR")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "EUR")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "14206")
+
+    process_holdings(
+      position("SAP", "14204", "IBIS", currency: "EUR"),
+      position("SAP", "14206", "IBIS2", currency: "EUR")
+    )
+
+    assert_equal "XETR", trade.reload.trade.security.exchange_operating_mic
+  end
+
+  test "a snapshot kept on its old row beside another provider's is refreshed there" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    kept = ibkr_holding_on(old_row, Date.new(2026, 5, 8))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider = AccountProvider.new(account: @account, provider_type: "SnaptradeAccount", provider_id: SecureRandom.uuid)
+    other_provider.save!(validate: false)
+    @account.holdings.create!(
+      security: listed, account_provider_id: other_provider.id,
+      date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD"
+    )
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    kept.reload
+    assert_equal old_row, kept.security
+    assert_equal 10, kept.qty
   end
 
   test "a row IBKR held for two contracts in one currency is not adopted" do
