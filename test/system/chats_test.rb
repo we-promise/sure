@@ -192,7 +192,7 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a message sent during a reply waits as a bubble, and Take back and Stop return it to the box, after any draft" do
+  test "a message sent during a reply waits as a bubble, Take back and Stop return it to the box after any draft, and the turn says it is stopping" do
     use_ai_routes(chat: %w[gpu/qwen3-8b])
     chat = @user.chats.create!(title: "Net worth")
     @user.update!(ai_enabled: true, last_viewed_chat: chat)
@@ -214,6 +214,7 @@ class ChatsTest < ApplicationSystemTestCase
       assert_text "And my income?"
       find("textarea").fill_in with: "A draft"
       click_on I18n.t("chats.status.stop")
+      assert_text I18n.t("chats.status.stopping")
       assert_no_text I18n.t("chats.status.queued")
       assert_equal "A draft\n\nAnd my income?", find("textarea").value
     end
