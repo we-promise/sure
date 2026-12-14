@@ -642,13 +642,22 @@ class SimplefinItem::Importer
           next
         end
 
+        # When the provider returns errors alongside accounts, some accounts may
+        # have been omitted from the response rather than simply having no data
+        # for this window. Track which uninitialized accounts appear in the
+        # response so absent ones can be kept retryable.
+        has_partial_error = (accounts_data[:errlist] || accounts_data[:errors] || accounts_data[:error]).present?
+        seen_ids = Set.new
+
         accounts_data[:accounts]&.each do |account_data|
-          next unless uninitialized_ids.include?(account_data[:id].to_s)
+          id = account_data[:id].to_s
+          seen_ids.add(id) if uninitialized_ids.include?(id)
+          next unless uninitialized_ids.include?(id)
 
           begin
-            import_account(account_data)
+            import_account(account_data, raise_on_save_error: true)
           rescue => e
-            failed_ids.add(account_data[:id].to_s)
+            failed_ids.add(id)
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             cat = classify_error(e)
             begin
@@ -663,6 +672,11 @@ class SimplefinItem::Importer
             persist_stats!
           end
         end
+
+        # Accounts absent from an error-carrying response may have been omitted
+        # by the provider; keep them retryable instead of treating absence as
+        # a sign that all windows were healthy.
+        failed_ids.merge(uninitialized_ids - seen_ids) if has_partial_error
       end
 
       # Mark each account complete only when all its windows succeeded without error.
@@ -1017,11 +1031,11 @@ class SimplefinItem::Importer
       [ id_rotation, merged_transactions ]
     end
 
-    def import_account(account_data, requested_at: @requested_at || Time.current)
-      simplefin_item.with_lock { import_account_snapshot(account_data, requested_at: requested_at) }
+    def import_account(account_data, requested_at: @requested_at || Time.current, raise_on_save_error: false)
+      simplefin_item.with_lock { import_account_snapshot(account_data, requested_at: requested_at, raise_on_save_error: raise_on_save_error) }
     end
 
-    def import_account_snapshot(account_data, requested_at:)
+    def import_account_snapshot(account_data, requested_at:, raise_on_save_error: false)
       account_id = account_data[:id].to_s
 
       # Validate required account_id to prevent duplicate creation
@@ -1193,7 +1207,9 @@ class SimplefinItem::Importer
           end
         end
       rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
-        # Treat duplicates/validation failures as partial success: count and surface friendly error, then continue
+        # Treat duplicates/validation failures as partial success: count and surface friendly error, then continue.
+        # When raise_on_save_error is true (backfill path) re-raise so the caller can track failure explicitly.
+        raise if raise_on_save_error
         stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
         msg = e.message.to_s
         if msg.downcase.include?("already been taken") || msg.downcase.include?("unique")
