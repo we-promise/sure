@@ -41,11 +41,15 @@ class BudgetCategoriesController < ApplicationController
       # flag off and had nothing to inherit, so the chain stopped there.
       @budget_category.propagate_rollover_choice_forward!
     end
-    # Chosen on parent lines only; a subcategory line follows its parent.
+    # Chosen on parent lines only; a subcategory line follows its parent. The
+    # switch's hidden off-field comes with every save of the line, so only a
+    # real change is carried forward or redraws the form.
     unless left_out_param.nil? || @budget_category.subcategory?
       @budget_category.update!(left_out: left_out_param)
-      @budget_category.propagate_left_out_choice_forward!
-      @left_out_changed = true
+      if @budget_category.saved_change_to_left_out?
+        @budget_category.propagate_left_out_choice_forward!
+        @left_out_changed = true
+      end
     end
     @budget_category.update_budgeted_spending!(budgeted_spending_param)
 

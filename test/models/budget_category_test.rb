@@ -1478,6 +1478,21 @@ class BudgetCategoryLeftOutTest < ActiveSupport::TestCase
     assert_equal 400, line(budget, @business).budgeted_spending
   end
 
+  test "a line switched out after a move was checked is refused under the move's locks" do
+    budget = initialized_budget(Date.current)
+    line(budget, @groceries).update!(budgeted_spending: 300)
+    budget = Budget.find(budget.id)
+    from = budget.budget_categories.find { |bc| bc.category_id == @groceries.id }
+    to = budget.budget_categories.find { |bc| bc.category_id == @software.id }
+    assert_not to.left_out?, "remembers its parent as counted"
+    BudgetCategory.where(budget_id: budget.id, category_id: @business.id).update_all(left_out: true)
+
+    error = assert_raises(BudgetCategory::InvalidMove) { BudgetCategory.move_allocation!(from: from, to: to, amount: 10) }
+
+    assert_equal :left_out, error.reason
+    assert_equal 300, line(budget, @groceries).budgeted_spending
+  end
+
   private
     def initialized_budget(date, user: nil)
       Budget.find_or_bootstrap(@family, start_date: date, user: user).tap do |budget|

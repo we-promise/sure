@@ -25,11 +25,11 @@ module BudgetsHelper
 
     def build_budget_categories_view_state(budget)
       uncategorized_budget_category = budget.uncategorized_budget_category
-      left_out_groups, all_category_groups = BudgetCategory::Group.for(budget.budget_categories)
-                                                                  .partition { |group| group.budget_category.left_out? }
+      category_groups = BudgetCategory::Group.for(budget.budget_categories)
+      left_out_groups, counted_groups = category_groups.partition { |group| group.budget_category.left_out? }
 
       over_budget_groups = if budget.initialized?
-        filtered_groups_for(all_category_groups) { |budget_category| budget_category.any_over_budget? }
+        filtered_groups_for(counted_groups) { |budget_category| budget_category.any_over_budget? }
       else
         []
       end
@@ -39,12 +39,12 @@ module BudgetsHelper
       over_budget_count += 1 if show_over_budget_uncategorized
 
       on_track_groups = if budget.initialized?
-        filtered_groups_for(all_category_groups) { |budget_category| budget_category.visible_on_track? }
+        filtered_groups_for(counted_groups) { |budget_category| budget_category.visible_on_track? }
       else
-        all_category_groups
+        counted_groups
       end
 
-      show_on_track_uncategorized = all_category_groups.any? && (!budget.initialized? || uncategorized_budget_category.on_track?)
+      show_on_track_uncategorized = category_groups.any? && (!budget.initialized? || uncategorized_budget_category.on_track?)
       on_track_count = visible_count_for(on_track_groups) { |budget_category| parent_visible_for_on_track?(budget, budget_category) }
       on_track_count += 1 if show_on_track_uncategorized
       visible_expenses_empty = on_track_count.zero?

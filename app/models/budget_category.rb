@@ -92,6 +92,7 @@ class BudgetCategory < ApplicationRecord
 
         # Re-checked under the lock: the balance read before it may be stale.
         raise InvalidMove.new(:insufficient_funds) if amount > movable_from(from)
+        raise InvalidMove.new(:left_out) if left_out_now?(from) || left_out_now?(to)
 
         from.update_budgeted_spending!((from[:budgeted_spending] || 0) - amount)
         to.update_budgeted_spending!((to[:budgeted_spending] || 0) + amount)
@@ -133,6 +134,14 @@ class BudgetCategory < ApplicationRecord
                                      .sum { |child| child[:budgeted_spending] || 0 }
 
         [ gross - ring_fenced, 0 ].max
+      end
+
+      # The stored flag of the line that decides, the parent's for a
+      # subcategory, read from the rows the move has locked: a line's memoized
+      # parent outlives its reload.
+      def left_out_now?(budget_category)
+        category_id = budget_category.category.parent_id || budget_category.category_id
+        where(budget_id: budget_category.budget_id, category_id: category_id).pick(:left_out) || false
       end
 
       # sync_parent_budgeted_spending! rebuilds a parent from the sum of its

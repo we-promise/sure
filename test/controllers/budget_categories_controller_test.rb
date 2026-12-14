@@ -193,6 +193,22 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 500.0, @parent_budget_category.budgeted_spending.to_f
   end
 
+  test "an amount-only save carries no left-out choice forward and leaves the line's form alone" do
+    later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
+    later_line = later_budget.budget_categories.find_by!(category: @parent_category)
+    later_line.update!(left_out: true)
+
+    # The switch's hidden off-field comes with every save of the line.
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: 600, left_out: "0" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_equal 600.0, @parent_budget_category.reload.budgeted_spending.to_f
+    assert later_line.reload.left_out?
+    assert_not_includes response.body, %(target="#{dom_id(@parent_budget_category, :form)}")
+  end
+
   test "a subcategory line is not left out on its own" do
     patch budget_budget_category_path(@budget, @electric_budget_category),
           params: { budget_category: { budgeted_spending: 100, left_out: "1" } },

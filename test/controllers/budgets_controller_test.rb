@@ -139,6 +139,18 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", budget_budget_category_path(budget, line), count: 0
   end
 
+  test "show keeps Uncategorized when every category is left out" do
+    budget = budgets(:one)
+    budget.sync_budget_categories
+    budget.budget_categories.reload.reject(&:subcategory?).each { |line| line.update!(left_out: true) }
+
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_response :success
+    assert_select "[data-budget-filter-target=onTrack] a[href=?]",
+                  budget_budget_category_path(budget, BudgetCategory.uncategorized.id)
+  end
+
   test "show displays ring-fenced child carry on the parent card" do
     budget = budgets(:one)
     parent_category = budget.family.categories.create!(name: "Parent rollover card", color: "#4da568")
