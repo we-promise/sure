@@ -135,6 +135,21 @@ class ChatTest < ActiveSupport::TestCase
     assert_no_enqueued_jobs(only: ChatResponseJob) { assert_not stale.retry! }
   end
 
+  test "a stopped turn shows Stopping until its run lets go of the chat, then why it ended" do
+    chat = chats(:one)
+    chat.update!(reply_error: I18n.t("chat.errors.stopped"), cancelled: true)
+    chat.update_columns(claim_token: "running", claimed_until: 1.minute.from_now)
+
+    assert chat.stopping?
+    status = ApplicationController.render(partial: "chats/status", locals: { chat: })
+    assert_includes status, I18n.t("chats.status.stopping")
+    assert_not_includes status, I18n.t("chat.errors.stopped")
+
+    chat.update_columns(claim_token: nil, claimed_until: nil)
+    assert_not chat.stopping?
+    assert_includes ApplicationController.render(partial: "chats/status", locals: { chat: }), I18n.t("chat.errors.stopped")
+  end
+
   test "retry keeps a finished answer" do
     chat = chats(:one)
     answer = messages(:chat1_assistant_response)
