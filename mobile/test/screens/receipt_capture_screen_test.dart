@@ -466,4 +466,66 @@ void main() {
     expect(ids[1], isNot(ids[0]));
     expect(transactions.staleAccounts, ['acct_1']);
   });
+
+  testWidgets('reports an upload the server accepts after the screen closed',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final answer = Completer<http.Response>();
+    final uploaded = <String>[];
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PrivacyProvider>(
+              create: (_) => PrivacyProvider(initialHidden: false)),
+          ChangeNotifierProvider<TransactionsProvider>.value(
+              value: transactions),
+        ],
+        child: MaterialApp(
+          theme: SureTheme.light,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ReceiptCaptureScreen(
+                    accounts: accounts,
+                    initialAccountId: 'acct_1',
+                    accessTokenLoader: () async => 'token',
+                    scanDocument: (_) async => [photo],
+                    onUploaded: (scan) => uploaded.add(scan.accountId),
+                    service: ReceiptsService(
+                        client: MockClient((_) => answer.future)),
+                  ),
+                )),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        )));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pump();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReceiptCaptureScreen), findsNothing);
+    expect(uploaded, isEmpty);
+
+    answer.complete(http.Response(
+        jsonEncode({'id': 's', 'status': 'processing', 'account_id': 'acct_1'}),
+        202));
+    await tester.pumpAndSettle();
+
+    expect(uploaded, ['acct_1']);
+    expect(transactions.staleAccounts, ['acct_1']);
+    expect(find.text('open'), findsOneWidget);
+  });
 }

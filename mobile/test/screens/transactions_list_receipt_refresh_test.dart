@@ -8,12 +8,15 @@ import 'package:sure_mobile/l10n/app_localizations.dart';
 import 'package:sure_mobile/models/account.dart';
 import 'package:sure_mobile/models/category.dart' as models;
 import 'package:sure_mobile/models/offline_transaction.dart';
+import 'package:sure_mobile/models/receipt_scan.dart';
 import 'package:sure_mobile/models/transaction.dart';
+import 'package:sure_mobile/providers/accounts_provider.dart';
 import 'package:sure_mobile/providers/auth_provider.dart';
 import 'package:sure_mobile/providers/categories_provider.dart';
 import 'package:sure_mobile/providers/privacy_provider.dart';
 import 'package:sure_mobile/providers/transaction_splits_provider.dart';
 import 'package:sure_mobile/providers/transactions_provider.dart';
+import 'package:sure_mobile/screens/receipt_capture_screen.dart';
 import 'package:sure_mobile/screens/transactions_list_screen.dart';
 import 'package:sure_mobile/services/preferences_service.dart';
 import 'package:sure_mobile/services/transaction_splits_service.dart';
@@ -99,6 +102,7 @@ void main() {
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider()),
+        ChangeNotifierProvider<AccountsProvider>(create: (_) => AccountsProvider()),
         ChangeNotifierProvider<CategoriesProvider>.value(value: _FakeCategoriesProvider()),
         ChangeNotifierProvider<PrivacyProvider>(create: (_) => PrivacyProvider(initialHidden: false)),
         ChangeNotifierProvider<TransactionsProvider>.value(value: transactions),
@@ -142,5 +146,31 @@ void main() {
 
     // Leave the screen so the next poll timer is cancelled.
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an upload that finishes after its screen closed refreshes the list', (tester) async {
+    final transactions = _RecordingTransactionsProvider([_row()]);
+    await pump(tester, transactions);
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Scan receipt'));
+    await tester.pumpAndSettle();
+    final onUploaded = tester.widget<ReceiptCaptureScreen>(find.byType(ReceiptCaptureScreen)).onUploaded!;
+
+    // Back while the upload runs: the list refreshes before the server has the receipt.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(transactions.fetches.last, (forceSync: true, background: false));
+    final fetchesAfterClosing = transactions.fetches.length;
+
+    onUploaded(const ReceiptScan(id: 'scan_1', status: 'processing', accountId: 'acct_other'));
+    await tester.pump();
+    expect(transactions.fetches, hasLength(fetchesAfterClosing));
+
+    onUploaded(const ReceiptScan(id: 'scan_2', status: 'processing', accountId: 'acct_1'));
+    await tester.pump();
+    expect(transactions.fetches, hasLength(fetchesAfterClosing + 1));
+    expect(transactions.fetches.last, (forceSync: true, background: true));
   });
 }

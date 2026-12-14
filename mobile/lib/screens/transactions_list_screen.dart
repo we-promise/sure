@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/account.dart';
 import '../models/transaction.dart';
 import '../models/offline_transaction.dart';
+import '../models/receipt_scan.dart';
 import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/categories_provider.dart';
@@ -565,14 +566,24 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
           builder: (_) => ReceiptCaptureScreen(
             accounts: accounts.isEmpty ? [widget.account] : accounts,
             initialAccountId: widget.account.id,
+            onUploaded: _receiptUploaded,
           ),
         ))
-        .then((_) {
-      if (!mounted) return;
-      // A new receipt gets its own polling window, even after an earlier one ran out.
+        .then((uploaded) {
+      // An accepted upload has already refreshed the list.
+      if (!mounted || uploaded == true) return;
+      // The screen may have closed with an upload still running; [_receiptUploaded]
+      // refreshes again once the server has it.
       _receiptPollStarted = null;
       _loadTransactions(forceSync: true);
     });
+  }
+
+  void _receiptUploaded(ReceiptScan scan) {
+    if (!mounted || scan.accountId != widget.account.id) return;
+    // A new receipt gets its own polling window, even after an earlier one ran out.
+    _receiptPollStarted = null;
+    _loadTransactions(forceSync: true, background: true);
   }
 
   void _showAddTransactionForm() {

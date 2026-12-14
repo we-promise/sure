@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/account.dart';
+import '../models/receipt_scan.dart';
 import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
@@ -34,6 +35,11 @@ class ReceiptCaptureScreen extends StatefulWidget {
   final Future<List<XFile>?> Function(int maxPages)? scanDocument;
   final Future<List<XFile>> Function()? pickFromGallery;
 
+  /// Called when the server accepted the receipt, also when the user closed
+  /// this screen while the upload ran, so the list underneath can fetch the
+  /// new transaction then.
+  final void Function(ReceiptScan scan)? onUploaded;
+
   const ReceiptCaptureScreen({
     super.key,
     this.accounts,
@@ -43,6 +49,7 @@ class ReceiptCaptureScreen extends StatefulWidget {
     this.accessTokenLoader,
     this.scanDocument,
     this.pickFromGallery,
+    this.onUploaded,
   });
 
   @override
@@ -172,6 +179,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final transactions = context.read<TransactionsProvider>();
+    final onUploaded = widget.onUploaded;
 
     setState(() {
       _uploading = true;
@@ -197,6 +205,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       // Whichever list shows this account next must fetch the new row, even
       // with the account's transactions cached.
       transactions.markAccountStale(scan.accountId);
+      onUploaded?.call(scan);
       try {
         await _preferences.setLastReceiptAccountId(accountId);
       } catch (_) {
