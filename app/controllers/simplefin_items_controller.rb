@@ -234,9 +234,30 @@ class SimplefinItemsController < ApplicationController
     account_subtypes = params[:account_subtypes] || {}
     stale_account_actions = permitted_stale_account_actions
 
-    # Update sync start date from form; persist nil when the user clears the field
+    # Update sync start date from form; persist nil when the user clears the field.
+    # When the cutoff is cleared or moved to an earlier date the user is asking for
+    # older history, so reset initial_backfill_complete on linked accounts so the
+    # backfill re-runs the newly-eligible windows on the next sync.
     if params.key?(:sync_start_date)
-      @simplefin_item.update!(sync_start_date: params[:sync_start_date].presence)
+      new_date_raw = params[:sync_start_date].presence
+      old_date     = @simplefin_item.sync_start_date
+      @simplefin_item.update!(sync_start_date: new_date_raw)
+
+      cutoff_expanded = if new_date_raw.nil?
+        old_date.present?
+      else
+        begin
+          old_date.present? && Date.parse(new_date_raw.to_s) < old_date
+        rescue ArgumentError
+          false
+        end
+      end
+
+      if cutoff_expanded
+        @simplefin_item.simplefin_accounts
+          .where.not(initial_backfill_complete: nil)
+          .update_all(initial_backfill_complete: nil)
+      end
     end
 
     # Process stale account actions first

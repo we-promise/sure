@@ -522,6 +522,52 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     # The newly created account for the unlinked SFA should now exist
     assert_not_nil unlinked_sfa.account_id
   end
+
+  test "complete_account_setup resets initial_backfill_complete when cutoff is cleared" do
+    sfa = @simplefin_item.simplefin_accounts.create!(
+      name: "Checking", account_id: "sf_reset_1", currency: "USD",
+      current_balance: 0, account_type: "depository", initial_backfill_complete: true
+    )
+    @simplefin_item.update!(sync_start_date: 6.months.ago.to_date)
+
+    post complete_account_setup_simplefin_item_url(@simplefin_item),
+         params: { sync_start_date: "" }
+
+    assert_nil sfa.reload.initial_backfill_complete
+  end
+
+  test "complete_account_setup resets initial_backfill_complete when cutoff moves earlier" do
+    sfa = @simplefin_item.simplefin_accounts.create!(
+      name: "Checking", account_id: "sf_reset_2", currency: "USD",
+      current_balance: 0, account_type: "depository", initial_backfill_complete: true
+    )
+    @simplefin_item.update!(sync_start_date: 3.months.ago.to_date)
+
+    post complete_account_setup_simplefin_item_url(@simplefin_item),
+         params: { sync_start_date: 6.months.ago.to_date.to_s }
+
+    assert_nil sfa.reload.initial_backfill_complete
+  end
+
+  test "complete_account_setup keeps initial_backfill_complete when cutoff is unchanged or later" do
+    sfa = @simplefin_item.simplefin_accounts.create!(
+      name: "Checking", account_id: "sf_reset_3", currency: "USD",
+      current_balance: 0, account_type: "depository", initial_backfill_complete: true
+    )
+    old_date = 3.months.ago.to_date
+    @simplefin_item.update!(sync_start_date: old_date)
+
+    # Same date — no reset
+    post complete_account_setup_simplefin_item_url(@simplefin_item),
+         params: { sync_start_date: old_date.to_s }
+    assert_equal true, sfa.reload.initial_backfill_complete
+
+    # Later date — no reset
+    post complete_account_setup_simplefin_item_url(@simplefin_item),
+         params: { sync_start_date: 1.month.ago.to_date.to_s }
+    assert_equal true, sfa.reload.initial_backfill_complete
+  end
+
   test "update redirects to accounts after setup without forcing a modal" do
     @simplefin_item.update!(status: :requires_update)
 
