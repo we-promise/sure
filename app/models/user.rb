@@ -1069,10 +1069,12 @@ class User < ApplicationRecord
     # The user's purchases follow them. A link that would cross the families is dropped: theirs
     # to a transaction left behind, and other members' to a transaction that moves.
     def transfer_purchases!(new_family, accounts_to_move)
-      # Locked first, as the linker locks a purchase before linking it: a link made meanwhile is
-      # committed before the queries below see it, and one that waits finds the purchase moved.
-      purchases.order(:id).lock.pluck(:id)
-      moving_transactions = Transaction.joins(:entry).where(entries: { account_id: accounts_to_move.map(&:id) }).select(:id)
+      moving_account_ids = accounts_to_move.map(&:id)
+      moving_transactions = Transaction.joins(:entry).where(entries: { account_id: moving_account_ids }).select(:id)
+      # The purchases changed below, locked in one id order. The linker locks the payment's account
+      # before the purchase, and the moving accounts are locked already: a link onto one of them
+      # has committed and is seen here, and a link made meanwhile finds the purchase moved.
+      Purchase.where(user_id: id).or(Purchase.where(transaction_id: moving_transactions)).order(:id).lock.pluck(:id)
       Purchase.where(transaction_id: moving_transactions).where.not(user_id: id).find_each(&:unlink!)
       purchases.where.not(transaction_id: nil).where.not(transaction_id: moving_transactions).find_each(&:unlink!)
 
@@ -1082,7 +1084,16 @@ class User < ApplicationRecord
       purchases.where.not(receipt_scan_id: nil).where.not(receipt_scan_id: moving_scans).update_all(receipt_scan_id: nil, updated_at: Time.current)
 
       move_purchase_item_categories!(new_family)
-      purchases.update_all(family_id: new_family.id, updated_at: Time.current)
+      # Candidate and rejected payments keep only entries that move along: the rest stay in the
+      # old family, where the purchase can no longer be linked to them.
+      kept = ->(column) do
+        "#{column} = ARRAY(SELECT e FROM unnest(#{column}) WITH ORDINALITY AS t(e, n) " \
+          "WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n)"
+      end
+      purchases.update_all([
+        "family_id = :family, updated_at = :now, #{kept.call("match_candidate_entry_ids")}, #{kept.call("rejected_entry_ids")}",
+        { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] }
+      ])
     end
 
     # Item categories belong to the old family: each item takes the new family's category of the

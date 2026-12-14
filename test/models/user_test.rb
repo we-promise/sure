@@ -1282,6 +1282,21 @@ class UserTest < ActiveSupport::TestCase
     assert_nil no_match.reload.category
   end
 
+  test "transfer_to_family! keeps only candidate and rejected payments that move with the purchase" do
+    user = users(:family_member)
+    moving = Account.create!(family: user.family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
+    moving_entry = moving.entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    staying_entry = accounts(:depository).entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    purchase = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching,
+                                match_candidate_entry_ids: [ staying_entry.id, moving_entry.id ], rejected_entry_ids: [ moving_entry.id, staying_entry.id ])
+
+    user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
+
+    purchase.reload
+    assert_equal [ moving_entry.id ], purchase.match_candidate_entry_ids
+    assert_equal [ moving_entry.id ], purchase.rejected_entry_ids
+  end
+
   # A link made at the same time either commits before the transfer reads the purchases, and is
   # dropped, or waits and finds the purchase in the new family.
   test "transfer_to_family! locks the user's purchases before reading their links" do
@@ -1298,6 +1313,9 @@ class UserTest < ActiveSupport::TestCase
     read = sql.index { |q| q.include?('"purchases"."transaction_id" IS NOT NULL') }
     assert lock, "purchases weren't locked"
     assert lock < read
+    # Other members' purchases on the moving transactions are in the same lock, in id order.
+    assert_includes sql[lock], '"purchases"."transaction_id" IN'
+    assert_includes sql[lock], 'ORDER BY "purchases"."id"'
   end
 
   test "transfer_to_family! gives a scan still waiting to be read a run in its new family" do
