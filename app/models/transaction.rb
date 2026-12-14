@@ -924,28 +924,28 @@ class Transaction < ApplicationRecord
   # Find potential posted transactions that might be duplicates of this pending transaction
   # Returns entries (not transactions) for UI consistency with transfer matcher
   # Lists recent posted transactions from the same account for manual merging
-  #
-  # Leaves out what merge_with_duplicate! refuses on its own: every posted entry while this one is
-  # split, and one with a receipt while this one has a receipt too.
   def pending_duplicate_candidates(limit: 20, offset: 0)
-    return Entry.none unless pending? && entry.present?
-    return Entry.none if entry.split_parent?
-
-    account = entry.account
-    currency = entry.currency
-
-    # Find recent posted transactions from the same account
-    candidates = account.entries
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-      .where.not(id: entry.id)
-      .where(currency: currency)
-      .where(Transaction.not_pending_sql)
-      .where(RECEIPT_READ_SQL)
-    candidates = candidates.where.not("transactions.extra ? 'receipt'") if from_receipt?
-    candidates
+    mergeable_posted_entries
       .order(date: :desc, created_at: :desc)
       .limit(limit)
       .offset(offset)
+  end
+
+  # The posted entries this pending transaction may be merged into: the picker's list and the
+  # check on the entry a merge request names. Same account and currency, not pending, not a
+  # receipt still being read, and none of what merge_with_duplicate! refuses on its own: every
+  # entry while this one is split, and one with a receipt while this one has a receipt too.
+  def mergeable_posted_entries
+    return Entry.none unless pending? && entry.present?
+    return Entry.none if entry.split_parent?
+
+    candidates = entry.account.entries
+      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .where.not(id: entry.id)
+      .where(currency: entry.currency)
+      .where(Transaction.not_pending_sql)
+      .where(RECEIPT_READ_SQL)
+    from_receipt? ? candidates.where.not("transactions.extra ? 'receipt'") : candidates
   end
 
   private
