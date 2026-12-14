@@ -10,8 +10,13 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :daily_rate, :earlier_bill_remaining, :interest_awaiting_sync
-  )
+    :estimated_interest, :residual_interest, :daily_rate, :earlier_bill, :earlier_bill_remaining, :interest_awaiting_sync
+  ) do
+    # An earlier statement sets the deadline, but what is left of it is unknown.
+    def earlier_bill_unknown?
+      earlier_bill && earlier_bill_remaining.nil?
+    end
+  end
   ScheduledPayment = Data.define(:payment, :due_date)
 
   # The days in the year each interest basis divides the APR by to get the
@@ -277,6 +282,7 @@ class CreditCard < ApplicationRecord
       estimated_interest: estimated_interest,
       residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
       daily_rate: daily_rate,
+      earlier_bill: earlier_bill.present?,
       earlier_bill_remaining: earlier_bill&.dig(:remaining),
       interest_awaiting_sync: estimated_interest.nil? && interest_awaiting_sync?(last_close, as_of)
     )
