@@ -44,8 +44,8 @@ class Loan
       new(loan, entries: entries) if applies_to?(loan)
     end
 
-    # Whether the loan's ledger can be replayed at all. Whether it is, is the
-    # family's choice: see Loan#principal_replay_active?.
+    # Whether the loan's ledger is replayed at all. The replay starts from the
+    # origination, so a caller that only has later entries must not build one.
     def self.applies_to?(loan)
       account = loan&.account
       return false unless loan&.amortizable? && account&.manual?

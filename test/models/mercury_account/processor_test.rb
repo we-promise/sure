@@ -33,6 +33,50 @@ class MercuryAccount::ProcessorTest < ActiveSupport::TestCase
     assert_in_delta(-500.0, account.reload.balance, 0.01)
   end
 
+  test "converts negative Mercury credit balance owed to positive CreditCard liability" do
+    account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 0, currency: "USD",
+      accountable: CreditCard.new
+    )
+    mercury_account = create_mercury_account("acc_credit_owed", balance: -750.25, account: account)
+
+    MercuryAccount::Processor.new(mercury_account).process
+
+    assert_in_delta 750.25, account.reload.balance, 0.01
+  end
+
+  test "claims matching manual credit card transaction instead of duplicating it" do
+    tx_date = Date.new(2024, 6, 1)
+    account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 0, currency: "USD",
+      accountable: CreditCard.new
+    )
+    manual_entry = account.entries.create!(
+      name: "AWS Charge",
+      date: tx_date,
+      amount: 75.50,
+      currency: "USD",
+      entryable: Transaction.new
+    )
+
+    mercury_account = create_mercury_account("acc_credit_dedup", balance: -75.50, account: account,
+      raw_transactions: [
+        { "id" => "cc_tx_dup", "amount" => -75.50, "status" => "sent",
+          "kind" => "creditCardTransaction", "counterpartyName" => "AWS",
+          "createdAt" => "2024-06-01T00:00:00Z",
+          "postedAt" => "2024-06-01T00:00:00Z" }
+      ]
+    )
+
+    assert_no_difference "account.entries.count" do
+      MercuryAccount::Processor.new(mercury_account).process
+    end
+
+    manual_entry.reload
+    assert_equal "mercury_cc_tx_dup", manual_entry.external_id
+    assert_equal "mercury", manual_entry.source
+  end
+
   test "sets cash_balance equal to balance for depository" do
     account         = create_account("Savings")
     mercury_account = create_mercury_account("acc_002", balance: 3_000.0, account: account)
