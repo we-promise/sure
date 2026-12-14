@@ -5,10 +5,11 @@ class IbkrAccount::Processor
     @ibkr_account = ibkr_account
   end
 
-  # False when the holdings or the activity did not import in full. A
-  # holdings or activity stage that failed leaves the balance anchor where
-  # it was; single rows the activity import rejected do not, since a row
-  # that can never import would hold the balance back for good.
+  # False when the holdings or the activity did not import in full, or the
+  # balance could not be written. A holdings or activity stage that failed
+  # leaves the balance anchor where it was; single rows the activity import
+  # rejected do not, since a row that can never import would hold the
+  # balance back for good.
   def process
     return unless account.present?
 
@@ -19,8 +20,9 @@ class IbkrAccount::Processor
     holdings_ok = process_holdings
     activities_ok = process_activities
 
+    balance_ok = false
     if holdings_ok && activities_ok
-      update_account_balance_and_anchor!(total_balance: total_balance, cash_balance: cash_balance, date: date)
+      balance_ok = update_account_balance_and_anchor!(total_balance: total_balance, cash_balance: cash_balance, date: date)&.success?
     else
       DebugLogEntry.capture(
         category: "provider_sync_error",
@@ -38,7 +40,7 @@ class IbkrAccount::Processor
     move_opening_anchor_before_entries!
 
     account.broadcast_sync_complete
-    holdings_ok && activities_ok && @rejected_activity_rows.blank?
+    balance_ok && @rejected_activity_rows.blank?
   end
 
   private

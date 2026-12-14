@@ -593,18 +593,6 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_not other.reload.cost_basis_locked
   end
 
-  test "of two IBKR snapshots for the day, another contract's is never replaced" do
-    old_row = Security.create!(ticker: "SAP", name: "SAP")
-    moved = ibkr_holding_on(old_row, Date.new(2026, 5, 7), currency: "EUR", conid: "14204")
-    listed = Security.create!(ticker: "SAP", name: "SAP", exchange_operating_mic: "XETR")
-    other = ibkr_holding_on(listed, Date.new(2026, 5, 7), currency: "EUR", conid: "14205")
-
-    @resolver.send(:move_holdings_onto, @account.holdings.where(id: moved.id), listed)
-
-    assert_equal old_row, moved.reload.security
-    assert_equal listed, other.reload.security
-  end
-
   test "a snapshot tries the row without an exchange when the contract's other row is taken" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
     alternate = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XFRA")
@@ -665,7 +653,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     item = @ibkr_account.ibkr_item
     item.stubs(:import_latest_ibkr_data)
     item.stubs(:schedule_account_syncs).returns([])
-    IbkrAccount::Processor.any_instance.expects(:update_account_balance_and_anchor!).once
+    IbkrAccount::Processor.any_instance.expects(:update_account_balance_and_anchor!).once.returns(stub(success?: true))
     sync = item.syncs.create!
 
     IbkrItem::Syncer.new(item).perform_sync(sync)
@@ -692,33 +680,60 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_not other.reload.cost_basis_locked
   end
 
-  test "a calculated holding stays when another provider's or contract's snapshot has its day" do
+  test "history stays whole when another provider's snapshot has a moving snapshot's day" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    snapshot = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
-    calculated = [ 6, 7 ].map do |day|
-      @account.holdings.create!(
-        security: old_row, date: Date.new(2026, 5, day), qty: 1, price: 1, amount: 1, currency: "USD",
+    snaptrade = other_provider_holding_on(listed, Date.new(2026, 5, 7))
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, trade.reload.trade.security
+    assert_equal old_row, snapshot.reload.security
+    assert_equal listed, snaptrade.reload.security
+  end
+
+  test "history stays whole when a calculated holding that would follow cannot move" do
+    [
+      ->(listed) { other_provider_holding_on(listed, Date.new(2026, 5, 6)) },
+      lambda do |listed|
+        elsewhere = Security.create!(ticker: "TGT", name: "Target")
+        @account.holdings.create!(
+          security: listed, provider_security: elsewhere, security_locked: true,
+          date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD"
+        )
+      end
+    ].each_with_index do |blocker, index|
+      ticker = "ADS#{index}"
+      old_row = Security.create!(ticker: ticker, name: ticker)
+      trade = ibkr_trade_on(old_row, "ibkr_trade_#{index}", currency: "USD")
+      snapshot = ibkr_holding_on(old_row, Date.new(2026, 5, 7), conid: "26568#{index}")
+      calculated = @account.holdings.create!(
+        security: old_row, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD",
         cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true
       )
+      listed = Security.create!(ticker: ticker, name: ticker, exchange_operating_mic: "XNAS")
+      blocking = blocker.call(listed)
+
+      @resolver.resolve_security(listed_row(ticker, "NASDAQ", "26568#{index}"))
+
+      assert_equal old_row, trade.reload.trade.security
+      assert_equal old_row, snapshot.reload.security
+      assert_equal old_row, calculated.reload.security
+      assert_not blocking.reload.cost_basis_locked
     end
-    snaptrade = other_provider_holding_on(listed, Date.new(2026, 5, 6))
-    other_contract = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: "272093")
-
-    @resolver.send(:move_holdings_onto, @account.holdings.where(id: calculated.map(&:id)), listed, contract: "265681")
-
-    assert calculated.all? { |holding| holding.reload.security == old_row }
-    assert_not snaptrade.reload.cost_basis_locked
-    assert_not other_contract.reload.cost_basis_locked
   end
 
   test "a carried cost basis is not copied onto the listing's snapshot" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
-    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
     carried = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
     carried.update_columns(cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true)
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     kept = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: nil)
 
-    @resolver.send(:move_holdings_onto, @account.holdings.where(id: carried.id), listed, contract: "265681")
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
 
     assert_not Holding.exists?(carried.id)
     assert_not kept.reload.cost_basis_locked
@@ -732,6 +747,52 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal [ "trade 2", "cash 4002" ], result[:failed_rows]
 
     assert_equal false, process_holdings(position("ADSK", "265681", "NASDAQ").merge("cost_basis_price" => "-"))
+  end
+
+  test "trade, cash and position rows missing a field they need count as incomplete" do
+    result = process_activities(
+      trades: [
+        trade_row("ADSK", "265681", "2").merge("quantity" => ""),
+        trade_row("ADSK", "265681", "3").merge("trade_price" => nil),
+        trade_row("EURUSD", "1", "4").merge("asset_category" => "CASH", "quantity" => "")
+      ],
+      cash_transactions: [
+        dividend_row("265681").merge("amount" => ""),
+        dividend_row("265681").merge("transaction_id" => "4003", "amount" => "0", "currency" => "")
+      ]
+    )
+    assert_equal [ "trade 2", "trade 3", "cash 4002" ], result[:failed_rows]
+
+    assert_equal false, process_holdings(position("ADSK", "265681", "NASDAQ").merge("mark_price" => ""))
+  end
+
+  test "a placement released for a snapshot that then fails to import is kept" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other = other_provider_holding_on(listed, Date.new(2026, 5, 8))
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+    placed = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal [ old_row.id, old_row.id ], [ placed.security_id, placed.provider_security_id ]
+    other.destroy!
+    # A trade without its listing leaves the history where it is.
+    @ibkr_account.update!(raw_activities_payload: { "trades" => [ trade_row("ADSK", "265681", "1", listing_exchange: "") ] })
+    Account::ProviderImportAdapter.any_instance.stubs(:import_holding).returns(nil)
+
+    assert_equal false, process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_equal old_row.id, placed.reload.provider_security_id
+  end
+
+  test "an import whose balance could not be written is incomplete" do
+    processor = IbkrAccount::Processor.new(@ibkr_account)
+    processor.stubs(:process_holdings).returns(true)
+    processor.stubs(:process_activities).returns(true)
+    processor.stubs(:update_account_balance_and_anchor!).returns(stub(success?: false))
+
+    assert_equal false, processor.process
+
+    processor.stubs(:update_account_balance_and_anchor!).returns(stub(success?: true))
+    assert_equal true, processor.process
   end
 
   test "another provider's remapped row is still refreshed when its id changes" do

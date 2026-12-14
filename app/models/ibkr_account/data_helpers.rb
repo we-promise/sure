@@ -352,14 +352,12 @@ module IbkrAccount::DataHelpers
 
       contract_holdings = account.holdings.where(security_id: previous.id, account_provider_id: provider_id)
         .where("UPPER(holdings.currency) = ?", currency)
-      return unless movable_contract_history?(contract_holdings, conid, security)
-
       ibkr_trade_ids = account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id)
       trade_ids = Trade.where(security_id: previous.id, id: ibkr_trade_ids)
         .where("UPPER(trades.currency) = ?", currency)
         .pluck(:id)
-      holdings = contract_holdings.where(security_locked: false)
-      return if trade_ids.empty? && !holdings.exists?
+      return if trade_ids.empty? && !contract_holdings.exists?
+      return unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
 
       Security.transaction(requires_new: true) do
         now = Time.current
@@ -368,7 +366,7 @@ module IbkrAccount::DataHelpers
         # are read again under it: a remap or another contract's snapshot
         # saved meanwhile keeps the history where it is.
         Account.where(id: account.id).lock.pick(:id)
-        next unless movable_contract_history?(contract_holdings, conid, security)
+        next unless movable_contract_history?(contract_holdings, conid, previous, security, trade_ids)
 
         # Locked and read again: a trade the user moved meanwhile stays where
         # they put it, and so do its lots.
@@ -377,12 +375,10 @@ module IbkrAccount::DataHelpers
         account.holding_lots
           .where(security_id: previous.id, source_entry_id: account.entries.where(entryable_type: "Trade", entryable_id: moved_ids).select(:id))
           .update_all(security_id: security.id, updated_at: now)
-        move_holdings_onto(holdings, security, contract: conid)
+        move_holdings_onto(contract_holdings, security, contract: conid)
 
-        account_trades_left = Trade.where(security_id: previous.id, id: account.entries.where(entryable_type: "Trade").select(:entryable_id))
-        unless account_trades_left.exists? || account.holdings.where(security_id: previous.id).where.not(account_provider_id: nil).exists?
-          move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil, security_locked: false), security, contract: conid)
-        end
+        calculated = calculated_history_to_follow(previous)
+        move_holdings_onto(calculated, security, contract: conid) if calculated
       end
     end
 
@@ -411,22 +407,40 @@ module IbkrAccount::DataHelpers
     # IBKR's holdings of the ticker on the old row were all of this contract,
     # none was remapped there by the user, who keeps its history there, and
     # the listing holds no other contract's snapshot on any of their days,
-    # which the move would meet as the same position.
-    def movable_contract_history?(contract_holdings, conid, destination)
+    # which the move would meet as the same position. Every snapshot and the
+    # calculated holdings that would follow must be able to move: one left
+    # behind would split the history from the trades.
+    def movable_contract_history?(contract_holdings, conid, previous, destination, trade_ids)
       return false unless held_contracts(contract_holdings) == [ conid ]
       return false if contract_holdings.where(security_locked: true).exists?
 
-      # The calculated holdings that may follow count too: one that stays
-      # behind would split the history.
       calculated = ibkr_linked_account.holdings
-        .where(security_id: contract_holdings.select(:security_id), account_provider_id: nil, security_locked: false)
+        .where(security_id: previous.id, account_provider_id: nil, security_locked: false)
       keys = (contract_holdings.pluck(:date, :currency) + calculated.pluck(:date, :currency)).to_set
       facing = ibkr_linked_account.holdings
         .where(security_id: destination.id, account_provider_id: @ibkr_account.account_provider&.id)
         .where(date: keys.map(&:first).uniq)
         .pluck(:external_id, :date, :currency)
         .select { |_, date, currency| keys.include?([ date, currency ]) }
-      (facing.map { |external_id, date, currency| held_contract(external_id, date, currency) } - [ conid, :unknown ]).empty?
+      return false unless (facing.map { |external_id, date, currency| held_contract(external_id, date, currency) } - [ conid, :unknown ]).empty?
+      return false if holding_collision_plan(contract_holdings, destination, contract: conid)[:staying].any?
+
+      following = calculated_history_to_follow(previous, except_trades: trade_ids, except_holdings: contract_holdings)
+      following.nil? || holding_collision_plan(following, destination, contract: conid)[:staying].empty?
+    end
+
+    # The account's unlocked calculated holdings on the old row, when nothing
+    # else of the account's is left there (after the given trades and
+    # snapshots move): they are the moved history's. Nil when they stay.
+    def calculated_history_to_follow(previous, except_trades: [], except_holdings: nil)
+      account = ibkr_linked_account
+      trades_left = Trade.where(security_id: previous, id: account.entries.where(entryable_type: "Trade").select(:entryable_id))
+        .where.not(id: except_trades)
+      snapshots_left = account.holdings.where(security_id: previous).where.not(account_provider_id: nil)
+      snapshots_left = snapshots_left.where.not(id: except_holdings.select(:id)) if except_holdings
+      return if trades_left.exists? || snapshots_left.exists?
+
+      account.holdings.where(security_id: previous, account_provider_id: nil, security_locked: false)
     end
 
     # The contracts (IBKR conids) the holdings were imported for, read from
@@ -456,56 +470,65 @@ module IbkrAccount::DataHelpers
     # user remapped there from another position. The rows are locked first,
     # so a cost basis saved meanwhile is not lost.
     def move_holdings_onto(holdings, security, contract: nil)
-      collisions = holdings
+      plan = holding_collision_plan(holdings, security, contract: contract, lock: true)
+      plan[:carries].each { |from, to| carry_cost_basis_lock(from: from, to: to) }
+      Holding.where(id: plan[:stale]).delete_all
+      plan[:claims].each { |id, kept_id, kept_cost_locked| claim_locked_holding(from: id, to: kept_id, with_cost_basis: !kept_cost_locked) }
+
+      previous_ids = holdings.distinct.pluck(:security_id)
+      holdings.where.not(id: plan[:staying]).update_all([ <<~SQL.squish, security.id, previous_ids, security.id ])
+        security_id = ?,
+        provider_security_id = CASE WHEN provider_security_id IN (?) THEN ? ELSE provider_security_id END
+      SQL
+    end
+
+    # What moving the holdings onto the security does with each one that
+    # meets a holding there for its date and currency: which stay, which of
+    # the two goes as stale, which snapshot a locked row claims, and which
+    # cost basis lock is carried. Read alone, it tells whether a move would
+    # leave anything behind.
+    def holding_collision_plan(holdings, security, contract:, lock: false)
+      scope = holdings
         .joins(Holding.sanitize_sql_array([ <<~SQL.squish, security.id ]))
           INNER JOIN holdings kept ON kept.security_id = ? AND kept.account_id = holdings.account_id
             AND kept.date = holdings.date AND kept.currency = holdings.currency
         SQL
-        .lock
-        .pluck(
-          "holdings.id", "holdings.account_provider_id", "holdings.cost_basis_locked",
-          "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked"), "kept.cost_basis_locked",
-          Arel.sql("kept.security_locked AND kept.provider_security_id IS NOT NULL AND kept.provider_security_id NOT IN (holdings.security_id, kept.security_id)"),
-          "holdings.external_id", "kept.external_id", "holdings.date", "holdings.currency", "holdings.cost_basis_carried"
-        )
+      scope = scope.lock if lock
+      collisions = scope.pluck(
+        "holdings.id", "holdings.account_provider_id", "holdings.cost_basis_locked",
+        "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked"), "kept.cost_basis_locked",
+        Arel.sql("kept.security_locked AND kept.provider_security_id IS NOT NULL AND kept.provider_security_id NOT IN (holdings.security_id, kept.security_id)"),
+        "holdings.external_id", "kept.external_id", "holdings.date", "holdings.currency", "holdings.cost_basis_carried"
+      )
 
-      stale_ids = []
-      staying_ids = []
-      claims = []
+      plan = { staying: [], stale: [], claims: [], carries: [] }
       collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere, external_id, kept_external_id, date, currency, cost_carried|
         if provider_id.present? && kept_provider_id.present? &&
             (provider_id != kept_provider_id || other_contract?(external_id, kept_external_id, date, currency))
-          staying_ids << id
+          plan[:staying] << id
         elsif provider_id.nil? && kept_provider_id.present? &&
             (kept_provider_id != @ibkr_account.account_provider&.id ||
               (contract && [ contract, :unknown ].exclude?(held_contract(kept_external_id, date, currency))))
           # A calculated holding moves with the contract whose history is
           # moving, so another provider's or contract's snapshot does not
           # take its place.
-          staying_ids << id
+          plan[:staying] << id
         elsif kept_remapped_elsewhere
-          staying_ids << id
+          plan[:staying] << id
         elsif provider_id.present? && kept_provider_id.nil? && !kept_locked
-          stale_ids << kept_id
+          plan[:stale] << kept_id
         elsif provider_id.present? && kept_provider_id.nil?
-          claims << [ id, kept_id, kept_cost_locked ]
+          plan[:claims] << [ id, kept_id, kept_cost_locked ]
         elsif cost_locked && kept_cost_locked && provider_id.nil?
-          staying_ids << id
+          plan[:staying] << id
         else
           # A lock carried from an earlier day is a copy: the user's own one
           # stays on that day's row, and a copy here would outlive it.
-          carry_cost_basis_lock(from: id, to: kept_id) if cost_locked && !cost_carried && !kept_cost_locked
-          stale_ids << id
+          plan[:carries] << [ id, kept_id ] if cost_locked && !cost_carried && !kept_cost_locked
+          plan[:stale] << id
         end
       end
-      Holding.where(id: stale_ids).delete_all
-      claims.each { |id, kept_id, kept_cost_locked| claim_locked_holding(from: id, to: kept_id, with_cost_basis: !kept_cost_locked) }
-
-      previous_ids = holdings.distinct.pluck(:security_id)
-      holdings.where.not(id: staying_ids).update_all([ <<~SQL.squish, security.id, previous_ids, security.id ])
-        security_id = ?,
-        provider_security_id = CASE WHEN provider_security_id IN (?) THEN ? ELSE provider_security_id END
-      SQL
+      plan
     end
 
     # Two snapshots of one provider for the same day are of two contracts

@@ -60,7 +60,12 @@ class IbkrAccount::HoldingsProcessor
       Array(@ibkr_account.raw_holdings_payload).each_with_object({}) do |position, groups|
         data = position.with_indifferent_access
         next if unsupported_kind?(data)
-        next unless supported_position?(data)
+        # A position of a kind the import takes that misses a field it needs
+        # is lost from the holdings.
+        unless supported_position?(data)
+          @unsaved_positions += 1
+          next
+        end
 
         currency = extract_currency(data, fallback: @ibkr_account.currency)
         report_date = parse_date(data[:report_date]) || @ibkr_account.report_date || Date.current
@@ -106,11 +111,17 @@ class IbkrAccount::HoldingsProcessor
 
       case destination = snapshot_destination(external_id, security, report_date, currency, position_key(sample))
       when Security
-        release_automatic_placement(external_id, destination)
-        holding = import_adapter.import_holding(security: destination, skip_rows_with_other_external_id: true, **attributes)
         # Another provider's holding written to the row since the check is
-        # returned in place of this one.
-        capture_unsaved_position(destination, report_date, currency) unless holding&.external_id == external_id
+        # returned in place of this one; then nothing of this import stays,
+        # the released placement included.
+        saved = Holding.transaction(requires_new: true) do
+          release_automatic_placement(external_id, destination)
+          holding = import_adapter.import_holding(security: destination, skip_rows_with_other_external_id: true, **attributes)
+          raise ActiveRecord::Rollback unless holding&.external_id == external_id
+
+          true
+        end
+        capture_unsaved_position(destination, report_date, currency) unless saved
       when Fallback then save_on_fallback(destination.security, security, attributes, position_key(sample))
       end
     end

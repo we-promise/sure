@@ -65,7 +65,12 @@ class IbkrAccount::ActivitiesProcessor
     end
 
     def process_trade(row)
-      return { imported: false, fees: 0 } unless supported_trade?(row)
+      unless supported_trade?(row)
+        # A trade of a category the import takes, missing what it needs, is
+        # rejected; other categories are reported as skipped.
+        @failed_rows << "trade #{row[:trade_id]}" if SUPPORTED_TRADE_ASSET_CATEGORIES.include?(asset_category(row))
+        return { imported: false, fees: 0 }
+      end
 
       quantity = parse_decimal(row[:quantity])
       native_price = parse_decimal(row[:trade_price])
@@ -138,7 +143,10 @@ class IbkrAccount::ActivitiesProcessor
     end
 
     def process_cash_transaction(row)
-      return false unless supported_cash_transaction?(row)
+      unless supported_cash_transaction?(row)
+        @failed_rows << "cash #{row[:transaction_id]}" if malformed_cash_transaction?(row)
+        return false
+      end
 
       amount = parse_decimal(row[:amount])
       if amount.nil?
@@ -287,6 +295,15 @@ class IbkrAccount::ActivitiesProcessor
         row[:trade_price].present? &&
         row[:transaction_id].present? &&
         fx_rate_available?(row)
+    end
+
+    # A row of a type the import takes that misses a field it needs. An
+    # amount of zero moves nothing, and is left out as before.
+    def malformed_cash_transaction?(row)
+      return false unless SUPPORTED_CASH_TRANSACTION_TYPES.include?(row[:type].to_s.upcase.strip)
+
+      amount = parse_decimal(row[:amount])
+      !(amount&.zero?)
     end
 
     def supported_cash_transaction?(row)
