@@ -232,6 +232,35 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_empty @account.current_holdings
   end
 
+  test "keeps a position reported without a side" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ stock_position.merge("side" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ 10 ], @account.current_holdings.map(&:qty)
+  end
+
+  test "closes nothing when a row's position key cannot be recovered" do
+    sync_positions([ crypto_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ crypto_position.merge("symbol" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ Date.new(2026, 5, 8) ], @account.current_holdings.map(&:date)
+    assert @account.current_holdings.first.qty.positive?
+  end
+
+  test "keeps the previous snapshot when closing a position fails, so a retry closes it" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+
+    Holding.any_instance.stubs(:dup).raises(ActiveRecord::StatementInvalid, "boom")
+    assert_raises(ActiveRecord::StatementInvalid) do
+      sync_positions([ stock_position.merge("report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+    end
+    Holding.any_instance.unstub(:dup)
+
+    assert_not @account.holdings.exists?(date: Date.new(2026, 5, 11))
+    sync_positions([ stock_position.merge("report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+  end
+
   private
 
     def sync_positions(positions, on:)

@@ -106,6 +106,12 @@ class IbkrItemReportParserTest < ActiveSupport::TestCase
     assert_nil missing[:accounts].first[:open_positions]
   end
 
+  test "keeps a position row without attributes, so the section is not read as empty" do
+    parsed = IbkrItem::ReportParser.new(nav_statement_xml(open_positions: "<OpenPositions><OpenPosition /></OpenPositions>")).parse
+
+    assert_equal [ {} ], parsed[:accounts].first[:open_positions]
+  end
+
   private
 
     # Positions (800) plus cash (200) come to 1000; the NAV says 1500, the

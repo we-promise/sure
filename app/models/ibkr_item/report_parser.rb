@@ -52,7 +52,8 @@ class IbkrItem::ReportParser
       position_values = section_rows(statement, POSITION_VALUE_CONTAINER_NAMES, POSITION_VALUE_ROW_NAMES)
       cash_report = section_rows(statement, CASH_REPORT_CONTAINER_NAMES, CASH_REPORT_ROW_NAMES)
       equity_summary_in_base = section_rows(statement, EQUITY_SUMMARY_CONTAINER_NAMES, EQUITY_SUMMARY_ROW_NAMES)
-      open_positions = section_rows(statement, OPEN_POSITION_CONTAINER_NAMES, OPEN_POSITION_ROW_NAMES)
+      # A blank position row is kept: it still says something is held
+      open_positions = section_rows(statement, OPEN_POSITION_CONTAINER_NAMES, OPEN_POSITION_ROW_NAMES, keep_blank: true)
       trades = section_rows(statement, TRADES_CONTAINER_NAMES, TRADE_ROW_NAMES)
       cash_transactions = section_rows(statement, CASH_TRANSACTION_CONTAINER_NAMES, CASH_TRANSACTION_ROW_NAMES)
       account_id = account_information["account_id"].presence || statement_data["account_id"]
@@ -95,7 +96,7 @@ class IbkrItem::ReportParser
       container_names.any? { |name| statement.at_xpath("./#{name}") }
     end
 
-    def section_rows(statement, container_names, row_names)
+    def section_rows(statement, container_names, row_names, keep_blank: false)
       rows = []
 
       container_names.each do |container_name|
@@ -116,7 +117,8 @@ class IbkrItem::ReportParser
         end
       end
 
-      rows.map { |row| node_attributes(row) }.reject(&:blank?)
+      attributes = rows.map { |row| node_attributes(row) }
+      keep_blank ? attributes : attributes.reject(&:blank?)
     end
 
     def node_attributes(node)

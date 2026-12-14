@@ -36,13 +36,17 @@ class IbkrAccount::HoldingsProcessor
 
     @skipped_positions = Hash.new(0)
     @imported = Set.new
-    # Read before importing, which adds rows on the report date
-    previous = previous_positions
+    # All or nothing: a new row left behind by a failed run would hide the
+    # positions still to be closed from the next one
+    Account.transaction do
+      # Read before importing, which adds rows on the report date
+      previous = previous_positions
 
-    grouped_positions.each do |(_, _, report_date), group|
-      process_group(group, report_date)
+      grouped_positions.each do |(_, _, report_date), group|
+        process_group(group, report_date)
+      end
+      close_vanished_positions(previous)
     end
-    close_vanished_positions(previous)
     capture_skipped_positions
     capture_bond_unit_disagreements
   end
@@ -118,6 +122,8 @@ class IbkrAccount::HoldingsProcessor
       # An older statement says nothing about what a newer one reported
       return [] if scope.where("holdings.date > ?", @ibkr_account.report_date).exists?
 
+      # Still bounded, in case a newer import lands after that check
+      scope = scope.where(date: ..@ibkr_account.report_date)
       scope.where(date: scope.maximum(:date)).where.not(qty: 0).to_a
     end
 
@@ -129,7 +135,7 @@ class IbkrAccount::HoldingsProcessor
 
       rows = Array(@ibkr_account.raw_holdings_payload).map(&:with_indifferent_access)
       # A row that cannot be identified could be any of the previous positions
-      return if rows.any? { |row| row[:conid].blank? }
+      return if rows.any? { |row| row[:conid].blank? || position_key(row).blank? }
 
       # A row too incomplete to import still says the position is held
       held = rows.reject { |row| row[:side].to_s == "Short" }.map { |row| position_key(row).to_s }.to_set
