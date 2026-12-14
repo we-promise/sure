@@ -200,12 +200,13 @@ class Balance::LinkedInvestmentSeriesNormalizer
     opening_money = Money.new(opening_amount(first_supported_history_date), active_points.first.value.currency)
 
     if first_supported_history_date >= series.start_date && active_points.first.date > first_supported_history_date &&
-       !nav_history_start?(first_supported_history_date)
+       !reported_history_start?(first_supported_history_date)
       # Periodic sampling missed the exact opening date (e.g. coarse 1-month or
       # 1-week intervals): prepend an anchor point on the exact opening date with
       # the initial balance (e.g. $0), only when the inception date falls within
       # the requested series date range. A start taken from the broker's
-      # reported NAV is not an opening from zero, so nothing is prepended.
+      # reported NAV, or from the account's opening anchor for an account
+      # with NAV only, is not an opening from zero, so nothing is prepended.
       active_points = [ opening_point(date: first_supported_history_date, date_formatted: nil, value: opening_money), *active_points ]
     elsif active_points.first.date == first_supported_history_date &&
           resets_point_on?(first_supported_history_date)
@@ -275,8 +276,9 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
     # True when supported history starts at the broker's first reported NAV
     # rather than at the first provider activity.
-    def nav_history_start?(date)
-      date == provider_nav_start_date && date != first_provider_activity_date
+    def reported_history_start?(date)
+      (date == provider_nav_start_date && date != first_provider_activity_date) ||
+        date == balance_split_start_date
     end
 
     # The balance just before the first provider activity: 0 for views that

@@ -805,4 +805,24 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     assert_equal sampled, normalized.values.map(&:date)
     assert_equal Money.new(5000, "CHF"), normalized.values.first.value
   end
+
+  test "coarse sampling past a NAV-only account's opening anchor prepends no zero holdings point" do
+    account = families(:empty).accounts.create!(name: "IBKR Monthly Split", balance: 5000, currency: "CHF", accountable: Investment.new)
+    ibkr_account = families(:empty).ibkr_items.create!(name: "IBKR", query_id: "QUERY123", token: "TOKEN123")
+      .ibkr_accounts.create!(name: "Main", ibkr_account_id: "U1234567", currency: "CHF")
+    ibkr_account.ensure_account_provider!(account)
+    ibkr_account.merge_equity_summary!([ { "currency" => "CHF", "report_date" => 2.years.ago.to_date.iso8601, "total" => "5000.00" } ])
+    opening = 75.days.ago.to_date
+    account.set_opening_anchor_balance(balance: 5000, date: opening)
+    sampled = [ 60.days.ago.to_date, 30.days.ago.to_date, Date.current ]
+    raw_series = Series.new(
+      start_date: 90.days.ago.to_date, end_date: Date.current, interval: "1 month", favorable_direction: account.favorable_direction,
+      values: sampled.map { |date| Series::Value.new(date: date, date_formatted: "", value: Money.new(4000, "CHF")) }
+    )
+
+    normalized = Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: raw_series, view: :holdings_balance).normalize
+
+    assert_equal sampled, normalized.values.map(&:date)
+    assert_equal Money.new(4000, "CHF"), normalized.values.first.value
+  end
 end
