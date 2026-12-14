@@ -288,4 +288,28 @@ class Assistant::Function::SplitTransactionTest < ActiveSupport::TestCase
     assert_equal [ "Transfer fee — Transfer to another account" ] * 2, result[:transaction][:children].map { |part| part[:name] }
     assert_not_includes result.to_json, "Hidden Savings"
   end
+
+  test "assigns optional notes to split parts and returns them" do
+    result = @function.call(
+      "id" => @transaction.id,
+      "splits" => [
+        { "name" => "My rent", "amount" => "295", "notes" => "April share" },
+        { "name" => "Flatmate's rent", "amount" => "295" }
+      ]
+    )
+
+    assert_equal true, result[:success], result[:message]
+    assert_equal [ "April share", nil ], result[:transaction][:children].map { |c| c[:notes] }
+    assert_equal [ "April share", nil ], @entry.reload.child_entries.order(:created_at).pluck(:notes)
+  end
+
+  test "rejects non-string notes" do
+    result = @function.call(
+      "id" => @transaction.id,
+      "splits" => [ { "amount" => "295", "notes" => 123 }, { "amount" => "295" } ]
+    )
+
+    assert_equal "invalid_notes", result[:error]
+    assert_not @entry.reload.split_parent?
+  end
 end

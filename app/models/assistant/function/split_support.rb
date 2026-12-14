@@ -88,6 +88,7 @@ module Assistant::Function::SplitSupport
       {
         id: transaction.id,
         name: entry_name(entry, accessible),
+        notes: entry.notes,
         amount: entry.amount.abs.to_s("F"),
         classification: split_classification(entry),
         excluded: entry.excluded,
