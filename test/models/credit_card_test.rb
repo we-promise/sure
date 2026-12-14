@@ -1087,6 +1087,132 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :partial, summary.status
   end
 
+  # A payment in another currency cannot be added up, so what is left of the
+  # September bill is unknown. Its deadline still stands rather than giving way
+  # to October's.
+  test "an earlier bill whose payments cannot be read keeps its deadline" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1000)
+    card.account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 20), amount: -1, currency: "EUR", entryable: Transaction.new
+    )
+
+    as_of = Date.new(2026, 10, 26)
+    assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert_nil summary.earlier_bill_remaining
+    assert_nil summary.status, "what is left of the bill that sets the deadline is unknown"
+  end
+
+  # After the 10 Nov close September is the statement before the open one.
+  # Unreadable payments keep it open there too, rather than reading it as paid.
+  test "a statement before the open ones whose payments cannot be read stays open" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1000)
+    card.account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 20), amount: -1, currency: "EUR", entryable: Transaction.new
+    )
+
+    assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: Date.new(2026, 11, 10))
+  end
+
+  # The other side: readable payments that settle September leave October's
+  # deadline and status, as before.
+  test "an earlier bill settled by readable payments gives way to the last statement's deadline" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1000)
+    charge(card.account, Date.new(2026, 9, 20), -1000)
+
+    as_of = Date.new(2026, 10, 26)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: Date.new(2026, 11, 10))
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 11, 24), summary.due_date
+    assert_nil summary.earlier_bill_remaining
+    assert_equal :unpaid, summary.status
+  end
+
+  # A credit can only lower what is owed, so payments that can be read and
+  # already cover September settle it whatever the unreadable one adds.
+  test "an earlier bill settled by readable payments gives way even beside a payment that cannot be read" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 1000)
+    charge(card.account, Date.new(2026, 9, 20), -1000)
+    card.account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 22), amount: -1, currency: "EUR", entryable: Transaction.new
+    )
+
+    as_of = Date.new(2026, 10, 26)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: Date.new(2026, 11, 10))
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 11, 24), summary.due_date
+    assert_nil summary.earlier_bill_remaining
+    assert_equal :unpaid, summary.status
+  end
+
+  # September paid in full, late, beside a credit that cannot be read: once
+  # the 10 Nov close passes it is settled, so it no longer carries interest.
+  test "an earlier statement paid late beside a payment that cannot be read stops holding the bill after a later close" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    charge(card.account, Date.new(2026, 11, 5), -100)
+    card.account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 11, 6), amount: -1, currency: "EUR", entryable: Transaction.new
+    )
+
+    summary = card.statement_summary(as_of: Date.new(2026, 11, 10), viewer: users(:family_admin))
+    assert_nil summary.earlier_bill_remaining
+    assert_not summary.residual_interest
+  end
+
+  # A fixed due day falls before the next fixed close, so no earlier bill is
+  # held. July's statement closing early, on 10 Jul, before June's 12 Jul due
+  # date, does not change that.
+  test "a card with a fixed due day keeps the last statement's deadline when a statement closes early" do
+    card = interest_card(close_day: 13, due_day: 12)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 13), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 10), closing_balance: 1000)
+
+    as_of = Date.new(2026, 7, 14)
+    assert_equal Date.new(2026, 7, 10), card.last_statement_close_date(as_of: as_of)
+    assert_equal Date.new(2026, 8, 12), card.next_payment_due_date(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 8, 12), summary.due_date
+    assert_nil summary.earlier_bill_remaining
+    assert_equal :unpaid, summary.status
+  end
+
+  # The other side: the same statements on a card with a due offset still
+  # hold June's bill, due 28 Jul.
+  test "a card with a due offset holds the earlier bill when a statement closes early" do
+    card = interest_card(close_day: 13, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 13), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 10), closing_balance: 1000)
+
+    as_of = Date.new(2026, 7, 14)
+    assert_equal Date.new(2026, 7, 28), card.next_payment_due_date(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 7, 28), summary.due_date
+    assert_equal Money.new(1000, "USD"), summary.earlier_bill_remaining
+  end
+
   # A balance kept current with balance updates and no payments reads as
   # unpaid at every close. Only the statement before the open ones is held,
   # so the deadline is weeks old, not the first statement's.

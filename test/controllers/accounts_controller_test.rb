@@ -2623,6 +2623,61 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview keeps an earlier statement's deadline when its payments cannot be read" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45)
+    [ Date.new(2026, 9, 10), Date.new(2026, 10, 10) ].each do |close|
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: close - 28, period_end_on: close,
+        closing_balance: 1000, currency: "USD", upload_status: "stored"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+    end
+    account.entries.create!(
+      name: "Foreign credit", date: Date.new(2026, 9, 20), amount: -1, currency: "EUR",
+      entryable: Transaction.new
+    )
+
+    # The EUR credit cannot be added up, so September's 25 Oct deadline stays
+    # in place of October's 24 Nov.
+    travel_to Date.new(2026, 10, 26) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1))}/
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.l(Date.new(2026, 11, 24), format: :long))}/, count: 0
+    end
+  end
+
+  test "credit card overview keeps a fixed due day's deadline when a statement closes early" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 13, due_day: 12, due_days_after_close: nil)
+    [ Date.new(2026, 6, 13), Date.new(2026, 7, 10) ].each do |close|
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: close - 28, period_end_on: close,
+        closing_balance: 1000, currency: "USD", upload_status: "stored"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+    end
+
+    # July closed early on 10 Jul, before June's 12 Jul due date; the card
+    # still shows the last statement's 12 Aug, not June's as overdue.
+    travel_to Date.new(2026, 7, 14) do
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 8, 12), format: :long), count: 29))}/
+      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive", count: 0
+    end
+  end
+
   test "credit card overview reads a negative since-statement balance as a credit" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
