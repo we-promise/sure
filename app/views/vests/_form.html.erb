@@ -31,7 +31,9 @@
       <%= form.number_field :vested_qty, label: t("vests.form.vested_qty"), placeholder: t("vests.form.vested_qty_placeholder"), value: vest_qty_text(form_model.vested_qty), min: 0.000000000000000001, step: "any", required: true %>
       <%= form.number_field :units_withheld, label: t("vests.form.units_withheld"), placeholder: t("vests.form.units_withheld_placeholder"), value: vest_qty_text(form_model.units_withheld), min: 0, step: "any" %>
       <%# A vest has one currency, picked here for a new vest, as on a buy. %>
-      <%= form.money_field :price, label: t("vests.form.price"), step: "any", precision: 10, required: true, disable_currency: form_model.persisted? %>
+      <%# Fixed places keep a typed price whole when the currency changes. A saved
+          vest's currency is fixed, so its price shows only the places it has. %>
+      <%= form.money_field :price, label: t("vests.form.price"), step: "any", precision: (10 unless form_model.persisted?), required: true, disable_currency: form_model.persisted? %>
       <div class="category-select-container min-w-0">
         <%= form.collection_select :income_category_id, categories, :id, :display_name,
               { label: t("vests.form.income_category"), include_blank: t("vests.form.no_category"), variant: :badge, searchable: true } %>
