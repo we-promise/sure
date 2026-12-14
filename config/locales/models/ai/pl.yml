@@ -28,7 +28,6 @@ pl:
       merchant_names: Nazwy sprzedawców
       order_email_attachments: Zdjęcia i pliki PDF załączone do maili z zamówieniami, które przekazujesz
       order_email_text: Treść maili z zamówieniami, które przekazujesz
-      provider_category_hints: Kategorie sugerowane przez Twój bank
       search_query: Twoje wyszukiwane hasło
       stored_document_text: Tekst wyciągów zapisanych w Twoim sejfie
       transaction_amounts: Kwoty transakcji

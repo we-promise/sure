@@ -30,10 +30,11 @@ en:
       merchant_names: Merchant names
       order_email_attachments: The photos and PDFs attached to order emails you forward
       order_email_text: The text of order emails you forward
-      provider_category_hints: Categories your bank suggests
       search_query: Your search text
       stored_document_text: The text of statements stored in your vault
       transaction_amounts: Transaction amounts
       transaction_dates: Transaction dates
       transaction_names: Transaction names
+      transaction_notes: Transaction notes
+      transaction_types: Whether each transaction is income or an expense
       uploaded_document: The document you upload

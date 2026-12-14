@@ -147,6 +147,16 @@ class Import < ApplicationRecord
   has_many :entries, dependent: :destroy
 
   class << self
+    # Whether POST /api/v1/imports can create this type. A subclass whose
+    # setup only the web flow collects overrides it to false.
+    def api_creatable?
+      true
+    end
+
+    def api_creatable_types
+      TYPES.select { |type| type.constantize.api_creatable? }
+    end
+
     # Reaps imports whose job died mid-flight. import! runs in a single DB
     # transaction, so which side of its commit the worker died on is
     # observable: no rows attached → the data rolled back, failing the record
@@ -239,10 +249,13 @@ class Import < ApplicationRecord
     #   1. Formats that parse ALL samples beat those that only parse some.
     #   2. Among equal parse counts, formats whose parsed dates fall within a
     #      reasonable range (1970..today+5y) score higher.
-    def detect_date_format(samples, candidates: Family::DATE_FORMATS.map(&:last), fallback: "%Y-%m-%d")
+    #
+    # Reads the first +limit+ distinct samples; a nil +limit+ reads them all.
+    def detect_date_format(samples, candidates: Family::DATE_FORMATS.map(&:last), fallback: "%Y-%m-%d", limit: 50)
       return fallback if samples.blank?
 
-      cleaned = samples.map(&:to_s).reject(&:blank?).uniq.first(50)
+      cleaned = samples.map(&:to_s).reject(&:blank?).uniq
+      cleaned = cleaned.first(limit) if limit
       return fallback if cleaned.empty?
 
       reasonable_range = reasonable_date_range
