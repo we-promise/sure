@@ -82,7 +82,17 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
 
     get vest_url(vest)
     assert_response :success
-    assert_select "[name='vest[vested_qty]'][value='100.0']"
+    assert_select "[name='vest[vested_qty]'][value='100']"
+  end
+
+  test "the vest screen shows the saved shares, price, and taxes without the columns' padding" do
+    vest = create_vest
+
+    get vest_url(vest)
+    assert_select "[name='vest[vested_qty]'][value='100']"
+    assert_select "[name='vest[units_withheld]'][value='30']"
+    assert_select "[name='vest[price]'][value='10.00']"
+    assert_select "[name='vest[tax_lines][0][amount]'][value='300.00']"
   end
 
   test "the vest screen carries a generated tax's entry, so a save from it edits that entry" do
@@ -107,6 +117,17 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
 
     get vest_url(form.entry)
     assert_select "[name='vest[sold_fee]'][value='1.2345']"
+  end
+
+  test "the vest screen shows the saved sale without the columns' padding" do
+    form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, price: 10,
+                               sold_qty: 30, sold_price: 11, sold_fee: 5)
+    assert form.save, form.errors.full_messages.to_sentence
+
+    get vest_url(form.entry)
+    assert_select "[name='vest[sold_qty]'][value='30']"
+    assert_select "[name='vest[sold_price]'][value='11.00']"
+    assert_select "[name='vest[sold_fee]'][value='5.00']"
   end
 
   test "opening a vest's sale for taxes opens the vest screen" do

@@ -1429,6 +1429,8 @@ class Family::DataImporter
         # The vest's screen shows only its income and taxes, so another label would hide the part.
         label = part&.transaction&.investment_activity_label
         part = nil unless label.in?([ Trade::VestForm::INCOME_LABEL, Trade::VestForm::TAX_LABEL ])
+        # The vest's screen adds its parts up in the vest's currency.
+        part = nil if part && part.currency != vest.currency
         # A vest has one income, the one its screen shows; a second would be hidden.
         if part && label == Trade::VestForm::INCOME_LABEL
           part = nil if income_linked
