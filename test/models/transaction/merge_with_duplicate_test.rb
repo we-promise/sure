@@ -273,12 +273,45 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_nil merge_meta
   end
 
+  test "locks each transaction before its entry, the order a provider import takes them in" do
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?("FOR UPDATE") }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @pending_entry.transaction.merge_with_duplicate! }
+
+    tables = statements.map { _1[/FROM "(\w+)"/, 1] }
+    assert_equal %w[transactions entries transactions entries], tables.first(4)
+  end
+
+  test "does not merge a pending entry a sync booked after it was loaded" do
+    pending_tx = @pending_entry.transaction
+    Transaction.where(id: pending_tx.id).update_all(extra: pending_tx.extra.merge("enable_banking" => { "pending" => false }))
+
+    assert_no_difference "Entry.count" do
+      assert_not pending_tx.merge_with_duplicate!
+    end
+  end
+
+  test "offers no posted entry to a split pending entry, nor one with a receipt to a pending receipt" do
+    receipt_posted = create_transaction(account: @account, name: "Receipt", date: 1.day.ago.to_date, amount: 10, currency: "USD",
+                                        entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+    pending_tx = @pending_entry.transaction
+    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "status" => "completed" }))
+
+    candidates = pending_tx.pending_duplicate_candidates
+    assert_includes candidates, @posted_entry
+    assert_not_includes candidates, receipt_posted
+
+    @pending_entry.split!([ { name: "Coffee", amount: 6, category_id: nil }, { name: "Cake", amount: 4, category_id: nil } ])
+
+    assert_empty pending_tx.reload.pending_duplicate_candidates
+  end
+
   # --- C-1: concurrent deletion of posted entry ---
 
   test "returns false when posted entry is deleted between check and lock" do
     # Simulate the race: posted_entry exists at find_by time but is gone at lock! time.
     # Use a stub rather than dup so id and account_id are real values — dup gives id: nil.
-    ghost = stub(account_id: @posted_entry.account_id, id: @posted_entry.id)
+    ghost = stub(account_id: @posted_entry.account_id, id: @posted_entry.id, entryable: nil)
     ghost.stubs(:lock!).raises(ActiveRecord::RecordNotFound)
     @pending_entry.transaction.stubs(:potential_duplicate_entry).returns(ghost)
 

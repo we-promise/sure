@@ -398,8 +398,11 @@ class Transaction < ApplicationRecord
   # The user picked the category the transaction already has. The save changes nothing, so
   # nothing would record the choice; it becomes theirs as a change would make it: locked, and
   # no longer the value any automatic source (AI, Bayes, a rule, a receipt) holds a claim on.
-  def claim_category_for_user!
+  # chosen_category_id is what the user picked: an automatic source (a finishing receipt) can set
+  # another one between their save and this lock, and the user's pick is the one kept.
+  def claim_category_for_user!(chosen_category_id)
     with_lock do
+      update!(category_id: chosen_category_id) if category_id != chosen_category_id
       DataEnrichment.where(enrichable_type: self.class.name, enrichable_id: id, attribute_name: "category_id")
                     .update_all(Arel.sql(%(metadata = COALESCE(metadata, '{}'::jsonb) || '{"superseded": true}'::jsonb)))
       lock_attr!(:category_id)
@@ -768,10 +771,13 @@ class Transaction < ApplicationRecord
     merge_succeeded = false
 
     ApplicationRecord.transaction(requires_new: true) do
-      # Row-level locks prevent concurrent merges on the same pair of entries.
+      # Row-level locks prevent concurrent merges on the same pair of entries. Each
+      # transaction is locked before its entry, the order a provider import and a split
+      # take them in, so a sync refreshing either side waits rather than deadlocks.
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
       begin
+        lock!
         pending_entry.lock!
       rescue ActiveRecord::RecordNotFound
         Rails.logger.info("Pending entry #{pending_entry_id} already destroyed (concurrent merge), skipping")
@@ -779,11 +785,15 @@ class Transaction < ApplicationRecord
       end
 
       begin
+        posted_entry.entryable.lock! if posted_entry.entryable.is_a?(Transaction)
         posted_entry.lock!
       rescue ActiveRecord::RecordNotFound
         Rails.logger.info("Posted entry #{posted_entry.id} deleted concurrently; aborting merge")
         raise ActiveRecord::Rollback
       end
+
+      # A sync may have booked the pending entry since it was loaded.
+      raise ActiveRecord::Rollback unless pending?
 
       # Destroying a split parent destroys its parts, and they can't simply move to the posted
       # entry, whose amount may differ (a tip). The user unsplits first.
@@ -798,11 +808,10 @@ class Transaction < ApplicationRecord
       pending_entry_date = pending_entry.date
 
       # Batch all changes to the surviving posted Transaction into a single update!
-      # to avoid firing after_save callbacks twice on the same row.
-      # Lock the Transaction row so concurrent merges into the same posted entry
-      # cannot race on reading/writing extra (e.g., the manual_merge array).
+      # to avoid firing after_save callbacks twice on the same row. Its row lock, taken
+      # above, keeps concurrent merges into the same posted entry from racing on
+      # reading/writing extra (e.g., the manual_merge array).
       posted_tx = posted_entry.entryable
-      posted_tx.lock! if posted_tx.is_a?(Transaction)
 
       # A receipt still being read has no amount yet; the reading fills it in later and would
       # not see the bank's.
@@ -916,21 +925,27 @@ class Transaction < ApplicationRecord
   # Returns entries (not transactions) for UI consistency with transfer matcher
   # Lists recent posted transactions from the same account for manual merging
   def pending_duplicate_candidates(limit: 20, offset: 0)
-    return Entry.none unless pending? && entry.present?
-
-    account = entry.account
-    currency = entry.currency
-
-    # Find recent posted transactions from the same account
-    account.entries
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-      .where.not(id: entry.id)
-      .where(currency: currency)
-      .where(Transaction.not_pending_sql)
-      .where(RECEIPT_READ_SQL)
+    mergeable_posted_entries
       .order(date: :desc, created_at: :desc)
       .limit(limit)
       .offset(offset)
+  end
+
+  # The posted entries this pending transaction may be merged into: the picker's list and the
+  # check on the entry a merge request names. Same account and currency, not pending, not a
+  # receipt still being read, and none of what merge_with_duplicate! refuses on its own: every
+  # entry while this one is split, and one with a receipt while this one has a receipt too.
+  def mergeable_posted_entries
+    return Entry.none unless pending? && entry.present?
+    return Entry.none if entry.split_parent?
+
+    candidates = entry.account.entries
+      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .where.not(id: entry.id)
+      .where(currency: entry.currency)
+      .where(Transaction.not_pending_sql)
+      .where(RECEIPT_READ_SQL)
+    from_receipt? ? candidates.where.not("transactions.extra ? 'receipt'") : candidates
   end
 
   private

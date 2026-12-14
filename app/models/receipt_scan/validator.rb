@@ -50,6 +50,9 @@ class ReceiptScan::Validator
     def date_problems
       date = extraction.date
       return [ problem(:missing_date) ] if date.nil?
+      # A date an entry can't hold (a misread decades back) gives the transaction no date: it
+      # keeps the upload's, which isn't the purchase's to match a bank entry by.
+      return [ problem(:missing_date, date: date.iso8601) ] if date <= Entry.min_supported_date
       return [ problem(:future_date, date: date.iso8601) ] if date > today
       return [ problem(:old_date, date: date.iso8601) ] if date < today - MAX_AGE
 
