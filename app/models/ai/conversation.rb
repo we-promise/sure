@@ -165,6 +165,7 @@ class Ai::Conversation
           # One statement, so the cancel can't reach a run that claims the chat after this one.
           if token && !cancelled && monotonic_now - started_at >= seconds
             cancelled = row.where(claim_token: token, cancelled: false).update_all(reply_error: timed_out, cancelled: true) == 1
+            Chat.find(chat.id).broadcast_status if cancelled # "Stopping" until the turn lets go
           end
           cutoff.cut_open(opened) if cutoff && token && cancelled
         end
