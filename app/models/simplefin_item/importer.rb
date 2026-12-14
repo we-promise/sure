@@ -516,6 +516,14 @@ class SimplefinItem::Importer
         # a sign that all windows were healthy.
         chunked_failed_ids.merge(chunked_eligible_ids - chunk_seen_ids) if partial_provider_response?(accounts_data)
 
+        # act.* errlist entries report incomplete transaction history for a
+        # named account.  Keep those accounts retryable even though the
+        # account itself appeared in the response and was imported.
+        Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("act.") }
+          .filter_map { |e| e[:account_id]&.to_s.presence }
+          .each { |id| chunked_failed_ids.add(id) if chunked_eligible_ids.include?(id) }
+
         # Count new transactions in this chunk
         post_chunk_tx_count = count_linked_transactions
         new_txns_in_chunk = [ post_chunk_tx_count - pre_chunk_tx_count, 0 ].max
@@ -551,9 +559,15 @@ class SimplefinItem::Importer
       return unless covered_to_target
 
       simplefin_item.with_lock do
-        cutoff_expanded = user_start_date.present? &&
-          (simplefin_item.sync_start_date.nil? || simplefin_item.sync_start_date < user_start_date)
-        next if cutoff_expanded
+        # Compare effective bounded targets so a change from nil to an earlier
+        # date is detected even when user_start_date was nil at run start.
+        current_start = simplefin_item.sync_start_date
+        current_effective_target = if current_start
+          [ current_start.beginning_of_day, 1.year.ago.beginning_of_day ].max
+        else
+          [ Time.current - (MAX_REQUEST_SECONDS * max_requests), 1.year.ago.beginning_of_day ].max
+        end
+        next if current_effective_target < target_start_date
 
         chunked_completed_ids = chunked_eligible_ids - chunked_failed_ids
         if chunked_completed_ids.any?
@@ -726,6 +740,14 @@ class SimplefinItem::Importer
         # a sign that all windows were healthy.
         failed_ids.merge(uninitialized_ids - seen_ids) if has_partial_error
 
+        # act.* errlist entries report incomplete transaction history for a
+        # named account.  Keep those accounts retryable even though the
+        # account appeared in the response and was imported.
+        Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("act.") }
+          .filter_map { |e| e[:account_id]&.to_s.presence }
+          .each { |id| failed_ids.add(id) if uninitialized_ids.include?(id) }
+
         # Stop early when every account has already failed; the remaining
         # windows cannot change the outcome and would waste API quota.
         break if (uninitialized_ids - failed_ids).empty?
@@ -736,9 +758,15 @@ class SimplefinItem::Importer
       # controller reset cannot be overwritten by an earlier observation of an unchanged
       # cutoff.  Accounts that had any failure remain eligible for retry on the next sync.
       simplefin_item.with_lock do
-        cutoff_expanded = user_start.present? &&
-          (simplefin_item.sync_start_date.nil? || simplefin_item.sync_start_date < user_start)
-        completed_ids = cutoff_expanded ? Set.new : (uninitialized_ids - failed_ids)
+        # Compare effective bounded targets so a change from nil to an earlier
+        # date is detected even when user_start was nil at run start.
+        current_start = simplefin_item.sync_start_date
+        current_effective_target = if current_start
+          [ current_start.beginning_of_day, 1.year.ago.beginning_of_day ].max
+        else
+          [ Time.current - (MAX_REQUEST_SECONDS * 8), 1.year.ago.beginning_of_day ].max
+        end
+        completed_ids = current_effective_target < target_start ? Set.new : (uninitialized_ids - failed_ids)
         if completed_ids.any?
           simplefin_item.simplefin_accounts
             .where(account_id: completed_ids.to_a)
