@@ -2120,6 +2120,27 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview does not call an unknown bill overdue" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+    account.update!(plaid_account: plaid_accounts(:one))
+
+    travel_to Date.new(2026, 10, 27) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 10, 14), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid]", text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.unknown"))}/
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.l(Date.new(2026, 10, 26), format: :long))}/, count: 0
+    end
+  end
+
   test "credit card overview shows the payment due this month for an early close day" do
     sign_in users(:family_admin)
     accounts(:credit_card).credit_card.update!(statement_close_day: 10, due_day: 26)
@@ -2167,6 +2188,26 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_includes bill_card.css("[data-testid=earlier-bill-remaining]").text,
         I18n.t("credit_cards.tabs.overview.earlier_bill_remaining", amount: Money.new(100, "USD").format)
       assert_no_match I18n.l(Date.new(2026, 11, 24), format: :long), response.body
+    end
+  end
+
+  # With a 60-day offset the bill held on 10 Apr is February's, two
+  # statements back, so the line cannot call it the previous one.
+  test "credit card overview words a bill two statements back as an earlier one" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 60)
+
+    travel_to Date.new(2026, 4, 10) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 2, 1), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=earlier-bill-remaining]", text: "$100.00 from an earlier statement is due by then"
     end
   end
 
