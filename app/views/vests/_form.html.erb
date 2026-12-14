@@ -66,10 +66,11 @@
     <%# Worked out again as the fields change; the figures shown before that are the saved vest's. %>
     <dl class="text-sm space-y-1">
       <% [ [ :gross_pay, form_model.gross_pay ], [ :taxes_total, form_model.taxes_total ], [ :cash_left, form_model.cash_left ] ].each do |key, value| %>
-        <div class="flex justify-between">
-          <dt class="text-secondary"><%= t("vests.form.#{key}") %></dt>
-          <dd class="text-primary privacy-sensitive" data-vest-form-target="<%= key.to_s.camelize(:lower) %>"><%= format_money(Money.new(value, form_model.currency)) if form_model.persisted? && form_model.errors.none? %></dd>
-        </div>
+        <%= render DS::DetailRow.new(label: t("vests.form.#{key}"), value_class: "privacy-sensitive") do |row| %>
+          <% row.with_value do %>
+            <span data-vest-form-target="<%= key.to_s.camelize(:lower) %>"><%= format_money(Money.new(value, form_model.currency)) if form_model.persisted? && form_model.errors.none? %></span>
+          <% end %>
+        <% end %>
       <% end %>
     </dl>
     <p class="text-xs text-secondary hidden" data-vest-form-target="cashLeftHint"><%= t("vests.form.cash_left_hint") %></p>
