@@ -715,7 +715,7 @@ class SimplefinItem::Importer
             window_start: window_start.to_date, window_end: window_end.to_date)
           register_error(message: e.message, category: classify_error(e))
           failed_ids.merge(uninitialized_ids)
-          break  # all accounts are now failed; skip remaining windows
+          next  # accounts are marked incomplete; try remaining windows
         end
 
         # When the provider returns errors alongside accounts, some accounts may
@@ -775,9 +775,6 @@ class SimplefinItem::Importer
             .each { |a| failed_ids.add(a[:id].to_s) if uninitialized_ids.include?(a[:id].to_s) }
         end
 
-        # Stop early when every account has already failed; the remaining
-        # windows cannot change the outcome and would waste API quota.
-        break if (uninitialized_ids - failed_ids).empty?
       end
 
       # Mark each account complete only when all its windows succeeded without error.
