@@ -12,6 +12,8 @@ class TransactionCategoriesController < ApplicationController
     @entry.update!(entry_params)
 
     transaction = @entry.transaction
+    chosen_category_id = entry_params[:entryable_attributes]&.key?(:category_id) && transaction.category_id
+    category_changed = transaction.saved_change_to_category_id?
 
     transaction.record_category_usage!
 
@@ -25,7 +27,8 @@ class TransactionCategoriesController < ApplicationController
     end
 
     transaction.lock_saved_attributes!
-    transaction.claim_category_for_user! if transaction.category_id && !transaction.saved_change_to_category_id?
+    # Only a category the request named: one that left it out chose nothing.
+    transaction.claim_category_for_user!(chosen_category_id) if chosen_category_id && !category_changed
     @entry.lock_saved_attributes!
     @entry.apply_immediate_rules_later(changed_from: rule_input)
 

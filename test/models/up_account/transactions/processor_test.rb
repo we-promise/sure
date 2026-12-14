@@ -131,6 +131,27 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "up_booked", "up" ], [ receipt.external_id, receipt.source ]
     assert_equal({ "pending" => false }, receipt.transaction.extra["up"])
   end
+  test "a hold a scan attached its receipt to after the prune loaded it is released, not deleted" do
+    hold = create_pending_entry("up_hold", true)
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
+
+      written = true
+      Transaction.where(id: hold.entryable_id).update_all(extra: { "up" => { "pending" => true }, "receipt" => { "status" => "completed" } })
+    end
+
+    result = ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      UpAccount::Transactions::Processor.new(@up_account).send(:prune_stale_pending_entries, [])
+    end
+
+    assert written
+    assert_equal(0, result)
+    hold.reload
+    assert_nil hold.external_id
+    assert hold.transaction.from_receipt?
+  end
+
   private
     def create_pending_entry(external_id, pending)
       @account.entries.create!(
