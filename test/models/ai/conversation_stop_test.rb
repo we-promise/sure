@@ -1,17 +1,24 @@
 require "test_helper"
 
-# A Stop while the model is silent, against a real socket. RubyLLM looks for a cancel only when a
-# chunk arrives, so the turn waits for the next chunk, and that chunk's text is never shown.
+# A Stop or the deadline while the model is silent, against a real socket. RubyLLM looks for a
+# cancel only when a chunk arrives, so by default the turn waits for the next chunk, and that
+# chunk's text is never shown. With local chat first the turn's connection is cut instead, and the
+# server sees it close: that frees a llama.cpp slot and stops an external assistant's (OpenClaw's)
+# run.
 class Ai::ConversationStopTest < ActiveSupport::TestCase
   ai_capsule!
 
   # Answers like an external assistant running its tools: the stream opens with the role, then
-  # nothing until `speak` sends `late`. Reports :request once the request arrived.
+  # nothing until `speak` sends `late`. Reports :request once the request arrived and :closed once
+  # the client closed the connection.
   class SilentAgent
     attr_reader :events
 
-    def initialize(late: "Late text.")
+    # answer: what it says at once to every request after the first.
+    def initialize(late: "Late text.", answer: nil)
       @late = late
+      @answer = answer
+      @requests = 0
       @server = TCPServer.new("127.0.0.1", 0)
       @events = Queue.new
       @speak = Queue.new
@@ -45,16 +52,35 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
           end
           client.read(length)
           @events << :request
+          next answer(client) if (@requests += 1) > 1 && @answer
           client.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n")
           send_event(client, { choices: [ { index: 0, delta: { role: "assistant" } } ] })
-          @speak.pop
-          send_event(client, { choices: [ { index: 0, delta: { content: @late } } ] })
-          client.read
+          if spoken?(client)
+            send_event(client, { choices: [ { index: 0, delta: { content: @late } } ] })
+            client.read
+          end
+          @events << :closed
         rescue SystemCallError, IOError
-          nil
+          @events << :closed
         ensure
           client.close
         end
+      end
+
+      # Waits for `speak`; false once the client closes the connection first.
+      def spoken?(client)
+        loop do
+          return true if @speak.pop(timeout: 0.05)
+          return false if @speak.closed?
+          next unless client.wait_readable(0)
+          return false if client.read_nonblock(1024, exception: false).nil?
+        end
+      end
+
+      def answer(client)
+        events = [ { choices: [ { index: 0, delta: { content: @answer } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+        body = events.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n"
+        client.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
       end
 
       def send_event(client, event)
@@ -91,6 +117,56 @@ class Ai::ConversationStopTest < ActiveSupport::TestCase
     assert turn.join(10)
     assert_not @chat.messages.reload.any? { _1.content.to_s.include?("Late text.") }
     assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
+  ensure
+    turn&.join(1)
+  end
+
+  test "with local chat first, a Stop while an external assistant is silent ends the turn within a few seconds, and closes its connection" do
+    Setting.ai_local_chat_first = true
+    @chat.user.family.update!(assistant_type: "external")
+    route_chat_to(:agent, "openclaw/main")
+    turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
+    assert_equal :request, @agent.events.pop(timeout: 5)
+
+    stopped_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    Chat.find(@chat.id).stop!
+
+    assert turn.join(10), "the turn should end soon after the Stop, not at the read timeout"
+    # Well under the endpoint's 30-second read timeout, with room for a loaded suite.
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - stopped_at, :<, Ai::Conversation::DEADLINE_CHECK + 4
+    assert_equal :closed, @agent.events.pop(timeout: 2), "the assistant should see the connection close"
+    assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
+  ensure
+    turn&.join(1)
+  end
+
+  test "with local chat first, the deadline ends a turn whose model is still silent, and says it took too long" do
+    Setting.ai_local_chat_first = true
+    @chat.user.family.update!(assistant_type: "external")
+    route_chat_to(:agent, "openclaw/main")
+    # Time to send the request under a loaded parallel run; the read timeout is 30 s.
+    Ai::Conversation.any_instance.stubs(:turn_seconds).returns(3)
+
+    Timeout.timeout(15) { Ai::Conversation.new(@chat).respond }
+
+    assert_equal :request, @agent.events.pop(timeout: 1)
+    assert_equal :closed, @agent.events.pop(timeout: 2)
+    assert_equal I18n.t("chat.errors.timed_out"), @chat.reload.reply_error
+  end
+
+  test "with local chat first, a message queued when the deadline cuts a silent turn is answered in a run of its own" do
+    Setting.ai_local_chat_first = true
+    @agent.close
+    @agent = SilentAgent.new(answer: "You have no debts.")
+    @chat.user.family.update!(assistant_type: "external")
+    route_chat_to(:agent, "openclaw/main")
+    Ai::Conversation.any_instance.stubs(:turn_seconds).returns(3)
+    turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
+    assert_equal :request, @agent.events.pop(timeout: 5)
+    Chat.find(@chat.id).ask_assistant_later("And my debts?")
+
+    assert turn.join(15)
+    assert_equal "You have no debts.", @chat.reload.messages.last.content
   ensure
     turn&.join(1)
   end

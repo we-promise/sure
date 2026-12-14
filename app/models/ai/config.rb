@@ -22,7 +22,8 @@ class Ai::Config
   # :qdrant, or nil when no store is configured.
   # max_tool_rounds and response_timeout bound a chat turn: rounds of tool calls, and seconds
   # (never under MIN_TURN_SECONDS). local_chat_first: chat goes first on local model hosts
-  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation), which read it as Setting.ai_local_chat_first.
+  # (Ai::LaneFetch, Ai::Sequencer, ChatReservation) and a Stop cuts the turn's connection
+  # (Ai::Conversation), which read it as Setting.ai_local_chat_first.
   def initialize(endpoints: [], models: [], routes: {}, vector_store_backend: nil, source: :ui,
                  max_tool_rounds: DEFAULT_TOOL_ROUNDS, response_timeout: DEFAULT_TURN_SECONDS, local_chat_first: false)
     source = source.to_sym

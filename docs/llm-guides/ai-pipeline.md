@@ -373,7 +373,10 @@ flowchart LR
   interrupted request raises `Ai::Gate::Interrupted` (its usage row is `cancelled`) and the
   transport's `attempt` sends it again as `Ai::Error::Preempted`: not a try, a down mark or a
   failover. After `Ai::Gate::MAX_INTERRUPTS` (2) it's sent `Ai::Gate.uninterruptible`, so it
-  ends. Only a connection error after its socket was shut is the interrupt (`Holder#cut?`).
+  ends. Only a connection error after its socket was shut is the interrupt (`Holder#cut?`). The
+  socket code is `Ai::Transport::Cutoff`, which a chat turn also uses under this setting: a Stop
+  or the deadline shuts the turn's connection (`Ai::Conversation#within_deadline`). Off, a chat
+  cancel waits for RubyLLM's next checkpoint (the next chunk), as RubyLLM intends.
   Joining the gate runs under `Thread.handle_interrupt`, so a Timeout or kill can't strand a
   place. A job outside the AI queues that calls a model raises `Ai::Capsule::Violation` in
   development and test; in production it's logged and calls in the prompt lane. Local
