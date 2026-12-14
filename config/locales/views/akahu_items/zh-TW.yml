@@ -117,6 +117,7 @@ zh-TW:
       deletion_in_progress: 正在刪除
       syncing: 正在同步
       error: 錯誤
+      status: '%{timestamp}前已同步'
       status_with_summary: '%{timestamp}前已同步 · %{summary}'
       status_never: 從未同步
       delete: 刪除
