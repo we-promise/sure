@@ -30,6 +30,10 @@ class Trade::VestForm
 
   attr_accessor :account, :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price,
                 :income_category_id, :sold_qty, :sold_price, :sold_fee
+  # Set when the price field holds the close the form looked up rather than
+  # one the user entered, so the form shown again after an error keeps
+  # following the date and ticker.
+  attr_accessor :price_looked_up
   # A tax the form generated rather than one typed in, as a line without its
   # amount, so a reopened vest works the amount out again and keeps the rest.
   attr_accessor :generated_tax
@@ -41,6 +45,8 @@ class Trade::VestForm
   validates :date, presence: true
   validates :vested_qty, numericality: { greater_than: 0 }
   validates :price, numericality: { greater_than: 0 }, allow_blank: true
+  # Only a new vest falls back to the close; a saved one keeps the price it has.
+  validates :price, presence: true, if: :persisted?
   validate :vest_price_known
   validates :units_withheld, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
   validate :account_holds_investments
@@ -155,10 +161,11 @@ class Trade::VestForm
     in_trade(:price, price.present? ? price.to_d : vest_day_close.to_d)
   end
 
-  # The security's close on the vest date, in the vest's currency, or nil;
-  # a provider's close for another day, as for a weekend, doesn't count.
+  # The security's close on the vest date, in the vest's currency, or nil.
+  # A close for another day doesn't count: neither a provider's, as for a
+  # weekend, nor a stored row the importer carried forward to this date.
   # lookup_only, as the form showing it (VestsController#close) asks for,
-  # reads only securities and prices Sure already has, writing nothing.
+  # finds only securities Sure already has and stores no price it fetches.
   def vest_day_close(lookup_only: false)
     key = [ entry&.id, ticker, manual_ticker, date, currency, lookup_only ]
     return @vest_day_close if @vest_day_close_key == key
@@ -166,7 +173,8 @@ class Trade::VestForm
     @vest_day_close_key = key
     day = ActiveModel::Type::Date.new.cast(date)
     listed = listed_security(lookup_only: lookup_only) if day
-    close = listed&.find_or_fetch_price(date: day, cache: !lookup_only)
+    stored = listed&.prices&.find_by(date: day)
+    close = stored ? (stored unless stored.carried_forward?) : listed&.find_or_fetch_price(date: day, cache: !lookup_only)
     @vest_day_close = (close.price.to_d if close&.date == day && close.currency == currency)
   end
 
@@ -426,7 +434,7 @@ class Trade::VestForm
 
     # A price left empty needs a close to stand in for it.
     def vest_price_known
-      errors.add(:base, I18n.t("vests.form.price_unknown")) if price.blank? && vest_price.zero?
+      errors.add(:base, I18n.t("vests.form.price_unknown")) if !persisted? && price.blank? && vest_price.zero?
     end
 
     # The security whose close stands in for an empty price: the vest's own,

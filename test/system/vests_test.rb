@@ -150,35 +150,71 @@ class VestsTest < ApplicationSystemTestCase
 
   test "a price typed while the vest-day close is still being looked up is kept" do
     visit new_vest_path(account_id: @account.id)
-    # Hold the lookup's answer until the price has been typed.
-    page.execute_script(<<~JS)
-      const fetchNow = window.fetch;
-      window.fetch = (url, options) => {
-        if (!String(url).includes("/vests/close")) return fetchNow(url, options);
-        return new Promise((resolve) => {
-          window.answerClose = () => {
-            window.closeAnswer = fetchNow(url, options);
-            resolve(window.closeAnswer);
-          };
-        });
-      };
-    JS
+    hold_close_lookups
 
     fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
     fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
     find_field(I18n.t("vests.form.date")).send_keys(:tab)
-    Timeout.timeout(Capybara.default_max_wait_time) do
-      sleep 0.1 until page.evaluate_script("typeof window.answerClose === 'function'")
-    end
+    wait_for_held_lookup
 
     fill_in "vest[price]", with: "12.75"
-    page.execute_script("window.answerClose()")
-    page.evaluate_async_script(<<~JS)
-      const done = arguments[0];
-      window.closeAnswer.then((response) => response.clone().json()).then(() => setTimeout(done, 100));
-    JS
+    answer_held_lookup
 
     assert_field "vest[price]", with: "12.75"
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "clearing the date while the close is being looked up leaves the price empty" do
+    visit new_vest_path(account_id: @account.id)
+    hold_close_lookups
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+
+    fill_in I18n.t("vests.form.date"), with: ""
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    answer_held_lookup
+
+    assert_field "vest[price]", with: ""
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "a looked-up close still follows the date after the form comes back with an error" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.units_withheld"), with: 11
+    click_button I18n.t("vests.form.create")
+    assert_text I18n.t("vests.form.withheld_exceeds_vested")
+    assert_text I18n.t("vests.form.price_found")
+
+    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
+  test "a pasted price is kept when the date changes" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    paste_into "input[name='vest[price]']", "$15.20"
+    pasted = find_field("vest[price]").value
+    assert_not_equal "12.34", pasted
+    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: pasted
     assert_no_text I18n.t("vests.form.price_found")
   end
 
@@ -198,6 +234,47 @@ class VestsTest < ApplicationSystemTestCase
   end
 
   private
+    # Holds the close lookup's answer until answer_held_lookup.
+    def hold_close_lookups
+      page.execute_script(<<~JS)
+        const fetchNow = window.fetch;
+        window.fetch = (url, options) => {
+          if (!String(url).includes("/vests/close")) return fetchNow(url, options);
+          return new Promise((resolve) => {
+            window.answerClose = () => {
+              window.closeAnswer = fetchNow(url, options);
+              resolve(window.closeAnswer);
+            };
+          });
+        };
+      JS
+    end
+
+    def wait_for_held_lookup
+      Timeout.timeout(Capybara.default_max_wait_time) do
+        sleep 0.1 until page.evaluate_script("typeof window.answerClose === 'function'")
+      end
+    end
+
+    def answer_held_lookup
+      page.execute_script("window.answerClose()")
+      page.evaluate_async_script(<<~JS)
+        const done = arguments[0];
+        window.closeAnswer.then((response) => response.clone().json()).then(() => setTimeout(done, 100));
+      JS
+    end
+
+    # As a paste from a statement: the money field cancels it and enters the amount itself.
+    def paste_into(selector, text)
+      page.execute_script(<<~JS, find(selector), text)
+        const [input, text] = arguments
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        input.focus()
+        input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+    end
+
     def tax_rows
       all("[data-vest-form-target='row']")
     end

@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus";
 // date are set, so the price is seen before the vest is saved. A price the
 // user typed is never replaced.
 export default class extends Controller {
-  static targets = ["price", "hint"];
+  static targets = ["price", "hint", "lookedUp"];
   static values = {
     url: String,
     accountId: String,
@@ -13,18 +13,27 @@ export default class extends Controller {
   };
 
   // A price already there when the form is shown, as after a validation
-  // error, may be the user's, so it is kept like a typed one.
+  // error, is the user's unless the form looked it up.
   connect() {
-    if (this.priceTarget.value)
+    if (!this.priceTarget.value) return;
+
+    if (this.lookedUpTarget.value) {
+      this.hintTarget.textContent = this.foundTextValue;
+      this.hintTarget.hidden = false;
+    } else {
       this.priceTarget.dataset.vestPriceTyped = "true";
+    }
   }
 
   // The money field's own reformatting dispatches input events as well, so
-  // only one the user caused marks the price as theirs.
+  // only an input event the user caused marks the price as theirs. It
+  // dispatches no paste or beforeinput, so those always do: a paste, which
+  // the money field cancels and enters itself, and typing it converts.
   typed(event) {
-    if (!event.isTrusted) return;
+    if (event.type === "input" && !event.isTrusted) return;
 
     this.priceTarget.dataset.vestPriceTyped = "true";
+    this.lookedUpTarget.value = "";
     this.hintTarget.hidden = true;
   }
 
@@ -42,6 +51,8 @@ export default class extends Controller {
       !params.has("date") ||
       !(params.has("ticker") || params.has("manual_ticker"))
     ) {
+      // A lookup still out for the old ticker or date is no longer wanted.
+      this.lookup = (this.lookup ?? 0) + 1;
       this.#show("");
       this.hintTarget.hidden = true;
       return;
@@ -72,6 +83,7 @@ export default class extends Controller {
   // ignores it, as it isn't the user's.
   #show(price) {
     this.priceTarget.value = price;
+    this.lookedUpTarget.value = price ? "true" : "";
     this.priceTarget.dispatchEvent(new Event("input", { bubbles: true }));
   }
 

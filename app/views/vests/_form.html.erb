@@ -43,8 +43,9 @@
           vest's form doesn't look the close up, so its price stays required. %>
       <%= form.money_field :price, label: t("vests.form.price"), placeholder: (t("vests.form.price_placeholder") unless form_model.persisted?),
                            step: "any", precision: 10, required: form_model.persisted?, disable_currency: form_model.persisted?,
-                           amount_data: ({ vest_price_target: "price", action: "input->vest-price#typed" } unless form_model.persisted?) %>
+                           amount_data: ({ vest_price_target: "price", action: "input->vest-price#typed beforeinput->vest-price#typed paste->vest-price#typed" } unless form_model.persisted?) %>
       <% unless form_model.persisted? %>
+        <%= form.hidden_field :price_looked_up, data: { vest_price_target: "lookedUp" } %>
         <p class="text-xs text-secondary" data-vest-price-target="hint" hidden></p>
       <% end %>
       <div class="category-select-container min-w-0">

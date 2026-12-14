@@ -561,6 +561,34 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
   end
 
+  test "a price the importer carried forward to the vest day doesn't stand in for its close" do
+    security = Security.create!(ticker: "VCARRY", name: "Vest carried")
+    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: 9, currency: "USD")
+    Security::Price.create!(security: security, date: 2.days.ago.to_date, price: 9, currency: "USD", carried_forward: true)
+    Security.any_instance.expects(:find_or_fetch_price).never
+    form = vest_form(vested_qty: 10, price: "", manual_ticker: "VCARRY", date: 2.days.ago.to_date)
+
+    assert_nil form.vest_day_close
+    assert_nil form.vest_day_close(lookup_only: true)
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.price_unknown")
+  end
+
+  test "a saved vest's price can't be cleared, so it isn't repriced at the close" do
+    security = Security.create!(ticker: "VCLOSE", name: "Vest close")
+    Security::Price.create!(security: security, date: Date.current, price: 12, currency: "USD")
+    form = vest_form(vested_qty: 10, price: 15, manual_ticker: "VCLOSE")
+    assert form.save, form.errors.full_messages.to_sentence
+
+    saved = Trade::VestForm.for(form.entry.reload)
+    saved.assign_attributes(price: "")
+
+    assert_not saved.save
+    assert saved.errors.added?(:price, :blank)
+    assert_not_includes saved.errors[:base], I18n.t("vests.form.price_unknown")
+    assert_equal 15, form.entry.reload.trade.price
+  end
+
   test "an entered price wins over the vest-day close" do
     security = Security.create!(ticker: "VCLOSE", name: "Vest close")
     Security::Price.create!(security: security, date: Date.current, price: 12, currency: "USD")
