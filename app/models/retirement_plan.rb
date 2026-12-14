@@ -440,14 +440,19 @@ class RetirementPlan < ApplicationRecord
 
     # The Living costs line's amount once the user has set it, valued as the
     # simulation values it: in the family's currency and, when indexed,
-    # carried by the plan's inflation to the reference date. Nil until then,
-    # once the line has ended, or with no rate to convert it, so the FI number
-    # reads the last 12 months' spending instead.
+    # carried by the plan's inflation to the reference date. It counts only
+    # while in force in the first year of retirement: the saved retirement
+    # date's year, or with none the reference year in FIRE mode. Nil
+    # otherwise, for a traditional plan with no date, or with no rate to
+    # convert it, so the FI number reads the last 12 months' spending instead.
     def living_costs_line(as_of)
+      first_year = retirement_date&.year || (as_of.year if mode == "fire")
       line = streams.detect { |stream| stream.source == "seeded_living_costs" && stream.kind == "expense" && stream.amount_set_by_user }
-      return nil if line.nil? || (line.end_year && line.end_year < as_of.year)
+      return nil if first_year.nil? || line.nil?
 
       valued = line.to_simulation_stream(currency: user.family.currency, date: as_of)
+      return nil unless valued.active_in?(first_year, first_year)
+
       RetirementPlan::Simulation.value_streams_on([ valued ], as_of: as_of, inflation_rate: inflation_rate).first.annual_amount
     rescue Money::ConversionError
       nil
