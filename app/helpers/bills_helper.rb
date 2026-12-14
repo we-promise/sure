@@ -463,12 +463,12 @@ module BillsHelper
     reasons << t("bills.match.same_transfer") if signals[:transfer]
     reasons << t("bills.match.reference", reference: signals[:reference]) if signals[:reference].is_a?(String)
 
-    # Guarded: the review queue can hold an allocation whose entry has been
-    # nullified out from under it, so neither figure is guaranteed.
     # The matcher scores a charge another bill part-holds on what is left of
     # it, and records that amount.
-    actual = BigDecimal(signals[:amount_basis].to_s) if signals[:amount_basis].present?
+    actual = BigDecimal(signals[:amount_basis].to_s, exception: false) || actual if signals[:amount_basis].present?
 
+    # Guarded: the review queue can hold an allocation whose entry has been
+    # nullified out from under it, so neither figure is guaranteed.
     if signals[:amount] && expected.present? && actual.present?
       difference = (actual - expected).abs
 
