@@ -4,6 +4,13 @@
 # categorized by hand is linked without being changed, until the user asks for the order's
 # categories (apply_categories!).
 class Purchase::Linker
+  # Held until the link commits, so a family transfer moving the account (which locks it before
+  # the purchases) either waits and then unlinks the purchase, or has moved it and link! refuses.
+  # Taken before the purchase's lock, in the transfer's order.
+  def self.lock_account(entry)
+    Account.where(id: entry.account_id).lock("FOR KEY SHARE").pluck(:id)
+  end
+
   def initialize(purchase)
     @purchase = purchase
   end
@@ -13,9 +20,8 @@ class Purchase::Linker
     raise Purchase::LinkError, "Only transactions can be linked" unless transaction.is_a?(Transaction)
 
     Purchase.transaction do
-      # Held until the link commits, so a family transfer moving the account (which locks it first)
-      # either waits and then unlinks this purchase, or has moved it and the check below refuses.
-      Account.where(id: entry.account_id).lock("FOR KEY SHARE").pluck(:id)
+      # Already held when called from Purchase#with_match_lock.
+      self.class.lock_account(entry)
       # Checked on the locked purchase: a family transfer may have moved it since it was loaded.
       purchase.lock!
       # The amount and the user's category are checked below on current rows: the transaction,

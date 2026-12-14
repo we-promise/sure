@@ -136,10 +136,21 @@ class Purchase < ApplicationRecord
     end
   end
 
-  # Looks for the payment and records what was found. Returns the match kind, or :stale when the
-  # payment found changed before it could be linked: the purchase is left as it was for a later run.
-  def apply_match!
-    result = Purchase::Matcher.new(self).result
+  # Looks for the payment and yields what was found under the purchase's lock, for apply_match!.
+  # The account of a payment found is locked first, as linking and a family transfer lock an
+  # account before a purchase; the linker checks the payment again on the locked rows.
+  def with_match_lock
+    transaction do
+      result = Purchase::Matcher.new(self).result
+      Purchase::Linker.lock_account(result.entries.first) if result.kind == :single
+      with_lock { yield result }
+    end
+  end
+
+  # Records what the matcher found, linking a single payment. Returns the match kind, or :stale
+  # when the payment found changed before it could be linked: the purchase is left as it was for
+  # a later run. Called from with_match_lock, unless no payment can be linked.
+  def apply_match!(result = Purchase::Matcher.new(self).result)
     case result.kind
     when :single
       begin
