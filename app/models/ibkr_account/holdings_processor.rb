@@ -87,7 +87,8 @@ class IbkrAccount::HoldingsProcessor
 
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
-      security = retained_security(external_id, security, report_date, currency)
+      security = retained_security(external_id, security, report_date, currency, position_key(sample))
+      return unless security
 
       import_adapter.import_holding(
         security: security,
@@ -160,18 +161,47 @@ class IbkrAccount::HoldingsProcessor
       units * cost_basis_price * scale
     end
 
-    # A snapshot of this date that stayed on its old row when the listing got
-    # its own (another provider already held the listed row that day) is
-    # refreshed where it is: on the listed row the import would meet that
-    # provider's holding and keep IBKR's figures out.
-    def retained_security(external_id, security, date, currency)
+    # The listed row can already hold another provider's position that day
+    # (or a row the user remapped there from another position), which the
+    # import would meet and keep IBKR's figures out of. Then the snapshot goes
+    # to the row this contract's IBKR snapshots are on: the one of this date
+    # if it stayed on its old row, else the latest. With no such row it is not
+    # saved, and a debug entry says so.
+    def retained_security(external_id, security, date, currency, key)
       provider_id = @ibkr_account.account_provider&.id
       retained = account.holdings.find_by(external_id: external_id, account_provider_id: provider_id)
-      return security unless retained && retained.security_id != security.id
+      return security if retained&.security_id == security.id
+      return security unless occupied_by_other?(security, date, currency, provider_id)
 
-      taken = account.holdings.where(security_id: security.id, date: date, currency: currency)
-        .where.not(account_provider_id: [ provider_id, nil ]).exists?
-      taken ? retained.security : security
+      other = retained&.security || account.holdings
+        .where(account_provider_id: provider_id)
+        .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{key}_")}%")
+        .where.not(security_id: security.id)
+        .order(date: :desc, id: :asc)
+        .first&.security
+      return other if other
+
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "IBKR position not saved: another holding takes its security that day",
+        source: self.class.name,
+        provider_key: "ibkr",
+        account_provider: @ibkr_account.account_provider,
+        family: @ibkr_account.ibkr_item&.family,
+        metadata: { ibkr_account_id: @ibkr_account.id, security_id: security.id, date: date.to_s, currency: currency }
+      )
+      nil
+    end
+
+    def occupied_by_other?(security, date, currency, provider_id)
+      account.holdings.where(security_id: security.id, date: date, currency: currency)
+        .where("holdings.account_provider_id IS DISTINCT FROM ?", provider_id)
+        .where(<<~SQL.squish)
+          holdings.account_provider_id IS NOT NULL OR (holdings.security_locked
+            AND holdings.provider_security_id IS NOT NULL AND holdings.provider_security_id <> holdings.security_id)
+        SQL
+        .exists?
     end
 
     def resolve_position_security(row)

@@ -508,6 +508,87 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal 10, kept.qty
   end
 
+  test "a row IBKR traded only in another currency is not adopted" do
+    old_row = Security.create!(ticker: "ASML", name: "ASML")
+    ibkr_trade_on(old_row, "ibkr_trade_usd", currency: "USD")
+
+    process_holdings(position("ASML", "117902840", "AEB", currency: "EUR"))
+
+    assert_nil old_row.reload.exchange_operating_mic
+  end
+
+  test "a trade a report repeats without its listing stays on its security" do
+    xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
+    xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
+    ibkr_trade_on(xams, "ibkr_trade_9", currency: "EUR")
+    ibkr_holding_on(xnas, Date.new(2026, 5, 7), conid: "4652")
+    processor = IbkrAccount::ActivitiesProcessor.new(@ibkr_account)
+    row = { asset_category: "STK", symbol: "ASML", conid: "117902840", trade_id: "9", currency: "EUR" }.with_indifferent_access
+
+    assert_equal xams, processor.send(:replayed_trade_security, row)
+    assert_nil processor.send(:replayed_trade_security, row.merge(trade_id: "10"))
+    assert_nil processor.send(:replayed_trade_security, row.merge(listing_exchange: "NASDAQ"))
+  end
+
+  test "a holding the user remapped onto the old row keeps its history there" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7)).update_columns(security_locked: true)
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, trade.reload.trade.security
+    assert_not_equal listed, trade.trade.security
+  end
+
+  test "a row the user remapped onto the listed row from another position is not claimed" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    held = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    elsewhere = Security.create!(ticker: "OTHER", name: "Other")
+    remapped = @account.holdings.create!(
+      security: listed, date: Date.new(2026, 5, 7), qty: 5, price: 1, amount: 5, currency: "USD",
+      security_locked: true, provider_security_id: elsewhere.id
+    )
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, held.reload.security
+    remapped.reload
+    assert_equal 5, remapped.qty
+    assert_nil remapped.account_provider_id
+  end
+
+  test "a first snapshot facing another provider's holding goes to the contract's other row" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7)).update_columns(security_locked: true)
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other = other_provider_holding_on(listed, Date.new(2026, 5, 8))
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal old_row, imported.security
+    assert_equal 10, imported.qty
+    assert_equal 1, other.reload.qty
+  end
+
+  test "a first snapshot with nowhere else to go is reported, not saved" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other = other_provider_holding_on(listed, Date.new(2026, 5, 8))
+
+    assert_difference -> { DebugLogEntry.where(message: "IBKR position not saved: another holding takes its security that day").count }, 1 do
+      process_holdings(position("ADSK", "265681", "NASDAQ"))
+    end
+
+    assert_not @account.holdings.exists?(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal 1, other.reload.qty
+  end
+
   test "a row IBKR held for two contracts in one currency is not adopted" do
     old_row = Security.create!(ticker: "SAP", name: "SAP")
     ibkr_holding_on(old_row, Date.new(2026, 5, 6), currency: "EUR", conid: "14204")
@@ -745,6 +826,14 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
       @account.entries.create!(
         date: Date.new(2026, 3, 3), amount: 300, currency: currency, name: "Buy 1 #{security.ticker}",
         entryable: Trade.new(security: security, qty: 1, price: 300, currency: currency)
+      )
+    end
+
+    def other_provider_holding_on(security, date)
+      provider = AccountProvider.new(account: @account, provider_type: "SnaptradeAccount", provider_id: SecureRandom.uuid)
+      provider.save!(validate: false)
+      @account.holdings.create!(
+        security: security, account_provider_id: provider.id, date: date, qty: 1, price: 1, amount: 1, currency: "USD"
       )
     end
 

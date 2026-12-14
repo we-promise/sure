@@ -67,7 +67,7 @@ class IbkrAccount::ActivitiesProcessor
     def process_trade(row)
       return { imported: false, fees: 0 } unless supported_trade?(row)
 
-      security = resolve_security(row)
+      security = replayed_trade_security(row) || resolve_security(row)
       return { imported: false, fees: 0 } unless security
 
       quantity = parse_decimal(row[:quantity])
@@ -373,6 +373,15 @@ class IbkrAccount::ActivitiesProcessor
       return "Dividend from #{ticker || row[:conid]}" if type == "DIVIDENDS"
 
       [ row[:type].to_s.strip, ticker ].compact.join(" for ")
+    end
+
+    # A trade imported before stays on its security when a later report
+    # repeats it without the listing, which would otherwise resolve by ticker.
+    def replayed_trade_security(row)
+      return nil if bond?(row) || listing_exchange_mic(row) || row[:trade_id].blank?
+
+      security = account.entries.find_by(source: "ibkr", external_id: "ibkr_trade_#{row[:trade_id]}")&.trade&.security
+      security if security && security.ticker.to_s.upcase == row[:symbol].to_s.strip.upcase
     end
 
     # Resolved from the position or trade with the row's conid, so a coupon

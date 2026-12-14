@@ -121,10 +121,11 @@ module IbkrAccount::DataHelpers
       mic = listing_exchange_mic(data)
       category = asset_category(data)
       conid = data[:conid].to_s.strip.presence
+      currency = extract_currency(data)
       security = begin
-        existing_security_for(ticker, mic, category, conid) || create_security_from_row(ticker, mic)
+        existing_security_for(ticker, mic, category, conid, currency) || create_security_from_row(ticker, mic)
       rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
-        existing_security_for(ticker, mic, category, conid)
+        existing_security_for(ticker, mic, category, conid, currency)
       end
       if security && mic.present?
         move_listing_history_onto(security, data, ticker, mic, category)
@@ -140,10 +141,10 @@ module IbkrAccount::DataHelpers
     # without an exchange (what this import created before it read the listing)
     # beside rows on exchanges (a CSV import or another provider). The pick has
     # to be the same on every sync, or a position moves between them.
-    def existing_security_for(ticker, mic, category = nil, conid = nil)
+    def existing_security_for(ticker, mic, category = nil, conid = nil, currency = nil)
       if mic.present?
         Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: mic) ||
-          adopt_security_without_exchange(ticker, mic, category, conid)
+          adopt_security_without_exchange(ticker, mic, category, conid, currency)
       else
         held_security_for(ticker, conid) || preferred_security_for(ticker)
       end
@@ -154,14 +155,17 @@ module IbkrAccount::DataHelpers
     # exchange instead, but only when nothing but this IBKR connection holds or
     # trades it (securities are shared across families and providers), and only
     # when the account's report puts the ticker on a single exchange and IBKR
-    # never reported it in more than one currency or for more than one
-    # contract: a row that held two listings belongs to neither. The row is locked and checked again, so a concurrent
+    # never reported it in another currency or for another contract than the
+    # one being resolved: a row that held two listings belongs to neither. The row is locked and checked again, so a concurrent
     # sync that gave it another exchange, or another user that started using it,
     # keeps it. A row deleted meanwhile is not adoptable.
-    def adopt_security_without_exchange(ticker, mic, category = nil, conid = nil)
+    def adopt_security_without_exchange(ticker, mic, category = nil, conid = nil, currency = nil)
       security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
       return nil unless security && used_only_by_this_connection?(security)
-      return nil if reported_listing_mics(ticker, category).size > 1 || held_in_several_currencies?(security)
+      return nil if reported_listing_mics(ticker, category).size > 1
+
+      currencies = ibkr_currencies(security)
+      return nil if currencies.size > 1 || (currency && currencies.any? && currencies != [ currency ])
 
       stored = held_contracts(ibkr_linked_account.holdings.where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id))
       return nil if stored.size > 1 || (conid && stored.any? && stored != [ conid ])
@@ -250,7 +254,7 @@ module IbkrAccount::DataHelpers
     # The evidence is IBKR's own holdings and trades, both in the listing's
     # currency; a trade's own currency, since an edit can change its entry's. Calculated holdings are valued in the account's currency, which
     # says nothing about the listing, so they don't count.
-    def held_in_several_currencies?(security)
+    def ibkr_currencies(security)
       account = ibkr_linked_account
       holding_currencies = account.holdings
         .where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id)
@@ -262,7 +266,7 @@ module IbkrAccount::DataHelpers
         .distinct
         .pluck(:currency)
 
-      (holding_currencies + trade_currencies).compact.map(&:upcase).uniq.size > 1
+      (holding_currencies + trade_currencies).compact.map(&:upcase).uniq
     end
 
     # The exchanges the account's report lists the ticker on, in `currency`
@@ -328,8 +332,11 @@ module IbkrAccount::DataHelpers
       holdings = account.holdings
         .where(security_id: previous.id, account_provider_id: provider_id, security_locked: false)
         .where("UPPER(holdings.currency) = ?", currency)
-      return unless held_contracts(account.holdings.where(security_id: previous.id, account_provider_id: provider_id)
-        .where("UPPER(holdings.currency) = ?", currency)) == [ conid ]
+      contract_holdings = account.holdings.where(security_id: previous.id, account_provider_id: provider_id)
+        .where("UPPER(holdings.currency) = ?", currency)
+      return unless held_contracts(contract_holdings) == [ conid ]
+      # A holding the user remapped onto the old row keeps its history there.
+      return if contract_holdings.where(security_locked: true).exists?
 
       ibkr_trade_ids = account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id)
       trade_ids = Trade.where(security_id: previous.id, id: ibkr_trade_ids)
@@ -381,7 +388,8 @@ module IbkrAccount::DataHelpers
     # an import of the date does, and keeps its locks. A cost basis the user
     # entered on a holding that goes is carried to the one kept, when that
     # has none of its own; a calculated one that cannot carry it stays where
-    # it is, as does anything facing another provider's snapshot. The rows are locked first,
+    # it is, as does anything facing another provider's snapshot or a row the
+    # user remapped there from another position. The rows are locked first,
     # so a cost basis saved meanwhile is not lost.
     def move_holdings_onto(holdings, security)
       collisions = holdings
@@ -392,14 +400,17 @@ module IbkrAccount::DataHelpers
         .lock
         .pluck(
           "holdings.id", "holdings.account_provider_id", "holdings.cost_basis_locked",
-          "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked"), "kept.cost_basis_locked"
+          "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked"), "kept.cost_basis_locked",
+          Arel.sql("kept.security_locked AND kept.provider_security_id IS NOT NULL AND kept.provider_security_id NOT IN (holdings.security_id, kept.security_id)")
         )
 
       stale_ids = []
       staying_ids = []
       claims = []
-      collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked|
+      collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere|
         if provider_id.present? && kept_provider_id.present? && provider_id != kept_provider_id
+          staying_ids << id
+        elsif provider_id.present? && kept_provider_id.nil? && kept_remapped_elsewhere
           staying_ids << id
         elsif provider_id.present? && kept_provider_id.nil? && !kept_locked
           stale_ids << kept_id
