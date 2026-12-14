@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # Keyless data source for Avalanche's P-Chain (where staking/delegation
-# happens — distinct from the EVM-compatible C-Chain, see
-# Provider::AvalancheCChain). Reads Avalanche's Data API (Glacier): the public
+# happens — distinct from the EVM-compatible C-Chain, the `avalanche` EVM
+# network read through Provider::Routescan). Reads Avalanche's Data API (Glacier): the public
 # node's platform.getBalance and platform.getStake, which this used to call,
 # are no longer served ("the method ... is not available").
 #

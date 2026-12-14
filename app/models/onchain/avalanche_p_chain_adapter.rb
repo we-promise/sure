@@ -2,7 +2,7 @@
 
 # Avalanche's P-Chain, read from a single address. This is where AVAX
 # staking/delegation actually happens — the P-Chain is not EVM-compatible and
-# shares nothing with Onchain::AvalancheCChainAdapter. See
+# shares nothing with the `avalanche` C-Chain EVM network. See
 # Provider::AvalanchePChain for the API this reads.
 #
 # P-Chain has no token concept in this app's asset model (no erc20/spl

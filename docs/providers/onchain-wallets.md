@@ -2,7 +2,7 @@
 
 Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
 Solana, Avalanche, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis,
-Injective, Neutron, dYdX and Celestia) — plus staked AVAX, SOL, POL and ETH,
+Injective, Neutron, dYdX and Celestia) — plus staked AVAX, POL and ETH,
 from their **public addresses only**. Nothing is signed, no key or seed
 phrase is ever entered, and no API key is required for any chain.
 
@@ -90,9 +90,7 @@ listed, so the cause is visible without having to reproduce it.
 | dYdX | Public REST node (`dydx-rest.publicnode.com`) | No | `DYDX_REST_URL` |
 | Celestia | Public REST node (`celestia-rest.publicnode.com`) | No | `CELESTIA_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
-| Avalanche C-Chain | Avalanche's public JSON-RPC (`api.avax.network/ext/bc/C/rpc`) | No | `AVALANCHE_CCHAIN_URL` |
 | Avalanche P-Chain | Avalanche's Data API (`data-api.avax.network`) | No | `AVALANCHE_DATA_API_URL` |
-| Solana stake account | The Solana JSON-RPC above | No | `SOLANA_RPC_URL` |
 | Polygon staking | Polygon's staking API (`staking-api.polygon.technology/api/v2`) | No | `POLYGON_STAKING_API_URL` |
 | Ethereum validator | PublicNode's Beacon API (`ethereum-beacon-api.publicnode.com`) | No | `ETHEREUM_BEACON_API_URL` |
 
@@ -129,9 +127,7 @@ address, the cost is roughly:
 | Solana | ~4 + up to 25 transaction reads |
 | Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
-| Avalanche C-Chain | 1 |
 | Avalanche P-Chain | 1 |
-| Solana stake account | 1 |
 | Polygon staking | 1, plus a page per extra 100 validators delegated to |
 | Ethereum validator | 1 |
 
@@ -276,7 +272,7 @@ positions are invisible: only natively-held coins and fungible tokens sitting at
 the address are read. A wallet holding most of its value in a lending protocol
 will report a fraction of it. This is a scope limit, not a bug — nothing in the
 UI claims those positions were checked. Native staking is the exception, tracked
-as its own network: see the Avalanche and staked positions below.
+as its own network: see the Avalanche P-Chain and staked positions below.
 
 **Bitcoin is one address at a time.** Extended keys (`xpub`, `ypub`, `zpub`) are
 not supported and are rejected as addresses. This matters: most Bitcoin wallets
@@ -322,26 +318,19 @@ Ethereum key, so the same key's `0x` address is a separate wallet on the EVM sid
 only the DOT balance on Asset Hub is read, staked DOT included. Other Asset Hub
 tokens are not. Past transfers are not imported.
 
-**Avalanche, and every staked position, has no transfer history.** None of these
-sources indexes transfers keylessly, so each reads one balance:
+**Avalanche's P-Chain, and every staked position, has no transfer history.**
+None of these sources indexes transfers keylessly, so each reads one balance:
 
-- **Avalanche C-Chain** — the AVAX balance only. Tokens on the C-Chain are not
-  read: Avalanche has no public Blockscout instance to list them.
 - **Avalanche P-Chain** — spendable and staked AVAX on a `P-avax1…` address. The `P-` prefix is optional when adding it.
-- **Solana stake account** — one stake account, by its own address, not the
-  wallet that funded it. Public RPCs refuse the query that would find every stake
-  account a wallet owns, so add each one separately. The total includes the
-  account's rent reserve.
 - **Polygon staking** — POL delegated to validators by a `0x` wallet address,
   summed over every validator. Unclaimed rewards are not included.
 - **Ethereum validator** — one beacon-chain validator, by its `0x` BLS public key
   (96 hex characters), not its index. Liquid staking tokens such as stETH or rETH
   need nothing extra: they are ordinary ERC-20s on Ethereum.
 
-Solana stake accounts and Polygon staking share their address format with
-ordinary Solana and EVM wallets, so they are never auto-detected: pick them from
-the network list when adding the address. A wallet that both holds ETH and stakes
-POL is added twice, once per network.
+Polygon staking shares its address format with ordinary EVM wallets, so it is
+never auto-detected: pick it from the network list when adding the address. A
+wallet that both holds ETH and stakes POL is added twice, once per network.
 
 **Fees are not itemised.** Network fees are included in the net effect of each
 transfer rather than recorded separately. On Solana, native balance changes below

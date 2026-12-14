@@ -4,7 +4,6 @@ tr:
     chains:
       arbitrum: Arbitrum
       avalanche: Avalanche
-      avalanche_c: Avalanche C-Chain
       avalanche_p: Avalanche P-Chain
       base: Base
       bitcoin: Bitcoin
@@ -22,7 +21,6 @@ tr:
       polygon: Polygon
       polygon_stake: Polygon staking
       solana: Solana
-      solana_stake: Solana stake hesabı
     institution_name: Gözetimsiz cüzdanlar
   onchain_wallet_item:
     movement:

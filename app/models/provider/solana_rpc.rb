@@ -66,30 +66,6 @@ class Provider::SolanaRpc
     (result.is_a?(Hash) ? result["value"] : result).to_i
   end
 
-  # A single already-known account, read via the free, keyless getAccountInfo -
-  # unlike getProgramAccounts on the Stake program (which every public RPC
-  # tested requires a paid key for), this works on the default endpoint with no
-  # authentication. Its owner is what tells a stake account from a wallet.
-  # @return [Hash, nil] {"owner" => program_id, "lamports" => Integer}, or nil
-  #   if the account doesn't exist.
-  #   A response that is neither raises, so it is never read as a balance.
-  def get_account_info(address)
-    result = rpc("getAccountInfo", [ address, { encoding: "jsonParsed" } ])
-    raise ApiError, "Unexpected getAccountInfo response" unless result.is_a?(Hash) && result.key?("value")
-
-    value = result["value"]
-    return nil if value.nil?
-    raise ApiError, "Unexpected getAccountInfo response" unless value.is_a?(Hash)
-
-    lamports = value["lamports"]
-    raise ApiError, "getAccountInfo returned a malformed lamport balance" unless lamports.is_a?(Integer) && lamports >= 0
-
-    owner = value["owner"]
-    raise ApiError, "getAccountInfo returned a malformed owner" unless owner.is_a?(String) && owner.present?
-
-    { "owner" => owner, "lamports" => lamports }
-  end
-
   # @return [Array<Hash>] { pubkey:, mint:, raw_amount:, decimals: }
   def get_token_accounts(address)
     TOKEN_PROGRAM_IDS.flat_map do |program_id|

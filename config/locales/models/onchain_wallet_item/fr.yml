@@ -4,7 +4,6 @@ fr:
     chains:
       arbitrum: Arbitrum
       avalanche: Avalanche
-      avalanche_c: Avalanche C-Chain
       avalanche_p: Avalanche P-Chain
       base: Base
       bitcoin: Bitcoin
@@ -22,7 +21,6 @@ fr:
       polygon: Polygon
       polygon_stake: Staking Polygon
       solana: Solana
-      solana_stake: Compte de staking Solana
     institution_name: Portefeuilles en autoconservation
   onchain_wallet_item:
     movement:
