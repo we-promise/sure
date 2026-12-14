@@ -209,6 +209,11 @@ check_has "restore --force succeeds with a session open" "Restored Sure" "$out"
 check_eq "the database is the backup's again" "from-16" "$(canary)"
 check_eq "every database is open and none is left over" "postgres:true sure_production:true" "$(databases)"
 
+# The docs download the script with curl, which leaves it without the execute bit.
+cp "$SB" ./sure-backup && chmod 644 ./sure-backup
+check_has "a downloaded (mode 644) copy can create a backup" "Done: " "$(sh ./sure-backup create --version 0.0.0-test 2>&1)"
+rm -f ./sure-backup
+
 # --- 3. data in data/ : a failed upgrade, the way back, and a second attempt ---
 
 section "3. data/ layout: PostgreSQL 18 fails to start, put back, upgrade again"
