@@ -40,6 +40,10 @@ export default class extends Controller {
   async refresh(event) {
     const watched = ["vest[date]", "vest[manual_ticker]", "vest[currency]"];
     if (event.type === "change" && !watched.includes(event.target.name)) return;
+    // A lookup still out for the old ticker, date, or currency is no longer
+    // wanted, whatever happens to the price after this.
+    this.lookup = (this.lookup ?? 0) + 1;
+    const lookup = this.lookup;
     if (this.#priceTyped()) return;
 
     const params = new URLSearchParams({ account_id: this.accountIdValue });
@@ -51,15 +55,11 @@ export default class extends Controller {
       !params.has("date") ||
       !(params.has("ticker") || params.has("manual_ticker"))
     ) {
-      // A lookup still out for the old ticker or date is no longer wanted.
-      this.lookup = (this.lookup ?? 0) + 1;
       this.#show("");
       this.hintTarget.hidden = true;
       return;
     }
 
-    this.lookup = (this.lookup ?? 0) + 1;
-    const lookup = this.lookup;
     // The close shown is for the old ticker or date. Saved before the answer
     // comes, an empty price falls back to the right day's close.
     if (this.lookedUpTarget.value) {

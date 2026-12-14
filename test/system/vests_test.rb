@@ -256,6 +256,24 @@ class VestsTest < ApplicationSystemTestCase
     assert_field "vest[price]", with: "11.5"
   end
 
+  test "a lookup for the old date doesn't fill a price typed, then cleared, after the date changed" do
+    visit new_vest_path(account_id: @account.id)
+    hold_close_lookups
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+
+    fill_in "vest[price]", with: "13"
+    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    fill_in "vest[price]", with: ""
+    answer_held_lookup
+
+    assert_field "vest[price]", with: ""
+  end
+
   test "picking another currency for the vest looks up the close in that currency" do
     euro = Security.create!(ticker: "VEURO", name: "Vest euro")
     Security::Price.create!(security: euro, date: 3.days.ago.to_date, price: BigDecimal("10.2"), currency: "EUR")
