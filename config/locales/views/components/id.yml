@@ -104,6 +104,11 @@ id:
           holdings: Kepemilikan
           total_value: Total nilai
         vs_available_history: vs. riwayat yang tersedia
+        net_contributions:
+          difference: "Selisih"
+          incomplete: "Kontribusi bersih mungkin tidak lengkap: setoran atau penarikan tidak dapat dinilai."
+          label: "Kontribusi bersih"
+          legend: "Seri grafik"
       activity_date:
         balance_tooltip: "Saldo akhir hari, setelah seluruh transaksi dan penyesuaian"
         no_balance_data: "Tidak ada data saldo untuk tanggal ini"
