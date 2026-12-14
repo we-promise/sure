@@ -269,9 +269,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
     # For a series other than the total, an account with reported NAV and
     # no other provider history starts where the materializer does.
     def balance_split_start_date
-      return if view.to_sym == :balance || reported_nav_start_date.nil?
+      return @balance_split_start_date if defined?(@balance_split_start_date)
 
-      account.entries.excluding_pending.minimum(:date)
+      @balance_split_start_date =
+        if view.to_sym != :balance && reported_nav_start_date && first_provider_activity_date.nil? && stable_provider_holding_start_date.nil?
+          account.entries.excluding_pending.minimum(:date)
+        end
     end
 
     # True when supported history starts at the broker's first reported NAV
