@@ -10,9 +10,10 @@
 # the loan itself (a repayment, so negative). Months are calendar months, the
 # buckets of the monthly median.
 #
-# The interest is the loan's own rows that are not a transfer leg. A line of
-# credit is left alone: purchases are drawn on it, so its rows are not only
-# interest.
+# The interest is the loan's own rows that are not a transfer leg, with any
+# fee or escrow posted beside it, which the payment covers too. A line of
+# credit or home-equity loan is left alone: purchases and draws are made on
+# it, so its rows are not only interest.
 class RetirementPlan::PaidLoanInterest
   include IncomeStatement::ScopedTransactionsQuery
 
@@ -59,6 +60,7 @@ class RetirementPlan::PaidLoanInterest
         JOIN paid_months p ON p.loan_id = ie.account_id AND p.month = date_trunc('month', ie.date)
         WHERE it.kind NOT IN (#{Transaction::TRANSFER_KINDS.map { |k| "'#{k}'" }.join(", ")})
           AND l.subtype IS DISTINCT FROM 'line_of_credit'
+          AND l.subtype IS DISTINCT FROM 'home_equity'
       SQL
     end
 end

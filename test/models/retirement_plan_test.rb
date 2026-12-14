@@ -513,6 +513,21 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("37200"), projection.annual_expenses
   end
 
+  # A home-equity loan is often drawn on like a line of credit, so it is
+  # spared the same way: a draw on it stays spending in a month it is paid.
+  test "a home-equity loan keeps its charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 50_000, accountable: Loan.new(subtype: "home_equity"))
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transfer(from_account: mine, to_account: loan, amount: 500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("37200"), projection.annual_expenses
+  end
+
   # AS_OF is 15 March 2026, so the window is 1 March 2025 to 28 February 2026.
   test "the FI number reads the 12 whole months before the reference month" do
     mine = own_account(owner: @member, amount: 1_000)
