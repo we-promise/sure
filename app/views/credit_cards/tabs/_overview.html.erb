@@ -38,7 +38,9 @@
           Either is shown on its own line, as a positive amount. When the closed
           bill is a credit, this card shows that credit as a negative amount. %>
       <%= summary_card title: t(".statement_balance") do %>
-        <%= summary.remaining ? format_money(summary.remaining) : t(".unknown") %>
+        <%# An earlier bill sets the deadline, so an unknown amount left on it
+            leaves what is due by then unknown too. %>
+        <%= summary.remaining && !summary.earlier_bill_unknown? ? format_money(summary.remaining) : t(".unknown") %>
         <span class="mt-2 block space-y-1 text-sm text-secondary">
           <% if summary.due_date && due_for_last_balance %>
             <% days_to_due = (summary.due_date - today).to_i %>
@@ -53,6 +55,8 @@
               <span class="block privacy-sensitive" data-testid="earlier-bill-remaining">
                 <%= t(".earlier_bill_remaining", amount: format_money(summary.earlier_bill_remaining)) %>
               </span>
+            <% elsif summary.earlier_bill_unknown? %>
+              <span class="block" data-testid="earlier-bill-unknown"><%= t(".earlier_bill_unknown") %></span>
             <% end %>
           <% end %>
           <%# A computed minimum is read against this statement, so it sits on it.
