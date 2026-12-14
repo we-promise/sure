@@ -155,7 +155,7 @@ class RecurringTransaction
     # does not query once per entry. Replaces anything read before.
     def preload_availability(entries, occurrences)
       @remaining_by_entry = {}
-      @own_holds = {}
+      @remaining_for_holder = {}
       @availability_loaded = []
       load_availability(entries, occurrences)
     end
@@ -878,26 +878,34 @@ class RecurringTransaction
       end
 
       # What the entry still has for this occurrence: what the Allocator's
-      # capacity guard would leave of it for another bill, plus what this
-      # occurrence already holds of it.
+      # capacity guard leaves of it once every other occurrence's hold is
+      # taken, so the occurrence's own hold never counts against it.
       def available_for(occurrence, entry)
         load_availability([ entry ], [ occurrence ]) unless availability_loaded.any? { |entry_ids, occurrence_ids| entry_ids.include?(entry.id) && occurrence_ids.include?(occurrence.id) }
 
-        held = remaining_by_entry.fetch(entry.id, entry.amount.abs) + own_holds.fetch([ occurrence.id, entry.id ], 0)
+        left = remaining_for_holder.fetch([ occurrence.id, entry.id ]) { remaining_by_entry.fetch(entry.id, entry.amount.abs) }
         # A charge that shrank after it was linked has no more than its amount.
-        [ held, entry.amount.abs ].min
+        [ left, entry.amount.abs ].min.to_d
       end
 
+      # One query for every entry, plus one per occurrence that already holds
+      # some of them: its own holds are left out of what it is measured on.
       def load_availability(entries, occurrences)
         entry_ids = entries.map(&:id)
         occurrence_ids = occurrences.map(&:id)
+        by_id = entries.index_by(&:id)
 
         remaining_by_entry.merge!(Allocator.remaining_by_entry(entries, allocations: @allocations))
-        own_holds.merge!(
-          RecurringAllocation.where(entry_id: entry_ids, recurring_occurrence_id: occurrence_ids)
-                             .group(:recurring_occurrence_id, :entry_id)
-                             .sum(Arel.sql("COALESCE(source_amount, allocated_amount)"))
-        )
+        Allocator.active_allocations(@allocations)
+                 .where(entry_id: entry_ids, recurring_occurrence_id: occurrence_ids)
+                 .distinct
+                 .pluck(:recurring_occurrence_id, :entry_id)
+                 .group_by(&:first)
+                 .each do |occurrence_id, pairs|
+          held = pairs.map { |_occurrence_id, entry_id| by_id[entry_id] }
+          others = Allocator.remaining_by_entry(held, allocations: @allocations.where.not(recurring_occurrence_id: occurrence_id))
+          held.each { |entry| remaining_for_holder[[ occurrence_id, entry.id ]] = others.fetch(entry.id, entry.amount.abs) }
+        end
         availability_loaded << [ entry_ids.to_set, occurrence_ids.to_set ]
       end
 
@@ -905,8 +913,9 @@ class RecurringTransaction
         @remaining_by_entry ||= {}
       end
 
-      def own_holds
-        @own_holds ||= {}
+      # What is left of an entry for an occurrence holding part of it.
+      def remaining_for_holder
+        @remaining_for_holder ||= {}
       end
 
       # The [entry ids, occurrence ids] batches read so far.

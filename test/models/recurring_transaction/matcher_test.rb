@@ -1703,7 +1703,60 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal({ amount: 0.3 }, signals)
   end
 
+  # What an occurrence can have of a charge is the charge less what other
+  # bills hold, however much this occurrence holds itself.
+  test "a charge that shrank under two bills' holds leaves an occurrence only what the other bill does not hold" do
+    other = create_series(name: "OTHER", amount: 30, day_offset: 0, dedup_scope: "other")
+    series = create_series(name: "GYM", amount: 30, day_offset: 0)
+    entry = create_entry(amount: 60, date: Date.current, name: "GYM")
+    hold!(first_occurrence(other), entry, 30)
+    hold!(first_occurrence(series), entry, 30)
+    entry.update!(amount: 50)
+
+    assert_equal "20.0", amount_basis_for(first_occurrence(series), entry)
+  end
+
+  test "an ended bill's own hold is not added back to what the charge has left" do
+    other = create_series(name: "OTHER", amount: 40, day_offset: 0, dedup_scope: "other")
+    series = create_series(name: "GYM", amount: 40, day_offset: 0)
+    entry = create_entry(amount: 80, date: Date.current, name: "GYM")
+    hold!(first_occurrence(other), entry, 40)
+    hold!(first_occurrence(series), entry, 40)
+    series.update!(status: "ended")
+
+    assert_equal "40.0", amount_basis_for(first_occurrence(series), entry)
+  end
+
+  # A hold with no source amount is in the bill's currency, not the charge's,
+  # so it cannot be added to what the charge has left.
+  test "an occurrence's own unmeasured hold is not added to the charge's amount" do
+    series = create_series(name: "GYM", amount: 50, day_offset: 0)
+    entry = create_entry(amount: 50, date: Date.current, name: "GYM")
+    first_occurrence(series).allocations.create!(
+      entry: entry, allocated_amount: 45, currency: "USD", source_amount: nil, state: "suggested",
+      source: "auto_matched", match_confidence: 0.7, match_signals: {}, paid_on: entry.date
+    )
+
+    assert_equal "50.0", amount_basis_for(first_occurrence(series), entry)
+  end
+
+  test "a reason on a charge another bill holds unmeasured says the amount without raising" do
+    other = create_series(name: "OTHER", amount: 20, day_offset: 0, dedup_scope: "other")
+    series = create_series(name: "GYM", amount: 30, day_offset: 0)
+    entry = create_entry(amount: 50, date: Date.current, name: "GYM")
+    first_occurrence(other).allocations.create!(
+      entry: entry, allocated_amount: 20, currency: "USD", source_amount: nil, state: "suggested",
+      source: "auto_matched", match_confidence: 0.7, match_signals: {}, paid_on: entry.date
+    )
+
+    assert_equal "0.0", amount_basis_for(first_occurrence(series), entry)
+  end
+
   private
+    def amount_basis_for(occurrence, entry)
+      Matcher.new(@family).reason_signals(occurrence, entry, { "amount" => 0.3, "amount_basis" => "1.0" })[:amount_basis]
+    end
+
     # Bill A, part-paid by hand, then given a 33.34 charge it can only take
     # part of, because it is capped at what it still owes.
     def part_held_charge(held_expected:)

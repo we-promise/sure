@@ -149,8 +149,8 @@ class RecurringOccurrencesController < ApplicationController
     #
     # Entries already allocated to another occurrence are deliberately kept: one
     # charge can legitimately pay two bills, which is why
-    # Allocator#guard_entry_capacity! exists. Over-allocation is refused at
-    # write time, never hidden at read time.
+    # Allocator#guard_entry_capacity! exists. Each is scored on what the other
+    # bills have left of it, so one with nothing left is not ranked.
     def ranked_candidates
       series = @occurrence.recurring_transaction
       matcher = RecurringTransaction::Matcher.new(Current.family)
