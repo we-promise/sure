@@ -29,6 +29,7 @@ When touching ERB, view components or CSS, follow the [design system guide](docs
 - If the same hand-built shape appears at least twice in a diff with no DS equivalent, propose a new `DS::*` primitive before the second copy lands.
 - Use the `icon` helper, never `lucide_icon` directly; no raw SVG outside DS primitives. Use `t()` for user-facing strings and scale tokens instead of arbitrary pixel values when a scale token fits.
 - Adding styles to `app/assets/tailwind/sure-design-system.css` or `app/assets/tailwind/application.css` requires explicit permission.
+- **Compact table** is an opt-in preview layout that fits more rows on screen in Transactions and Account Activity. To try it, turn on **Enable preview features** under **Settings → Preferences**, then turn on **Compact table** under **Settings → Appearance → Transactions**.
 - When changing how Transactions or Account Activity is displayed, verify both the classic and Compact table layouts on desktop and mobile.
 - Reviewers escalate DS reuse and repeated-shape violations to close/rewrite; token and icon/SVG/localization/scale violations are request-changes.
 
