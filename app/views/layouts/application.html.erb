@@ -61,7 +61,7 @@ end %>
               icon: "arrow-left",
               href: back_path,
               aria: { label: t("layouts.application.back") },
-              data: { controller: "history-back", action: "click->history-back#back", turbo_action: "replace" }
+              data: { controller: "history-back", action: "click->history-back#back", turbo_action: "replace", turbo_prefetch: false }
             ) %>
           <% end %>
           <%= icon("panel-left", as_button: true, data: { action: "app-layout#openMobileSidebar"}) %>

@@ -21,6 +21,8 @@ class MobileBackButtonTest < ActionDispatch::IntegrationTest
       # Following the fallback replaces the cold-opened entry, so the parent's
       # own Back doesn't return here.
       assert_equal "replace", links.first["data-turbo-action"]
+      # A tap usually goes back through history, so prefetching the parent on touch is wasted.
+      assert_equal "false", links.first["data-turbo-prefetch"]
       assert_equal I18n.t("layouts.application.back"), links.first["aria-label"]
     end
   end
