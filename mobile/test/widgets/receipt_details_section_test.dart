@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sure_mobile/l10n/app_localizations.dart';
 import 'package:sure_mobile/models/transaction.dart';
+import 'package:sure_mobile/services/api_config.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
 import 'package:sure_mobile/widgets/receipt_details_section.dart';
 
@@ -146,6 +147,8 @@ void main() {
   });
 
   testWidgets('loads receipt photos with the API credentials', (tester) async {
+    ApiConfig.setBaseUrl('https://sure.test');
+    addTearDown(() => ApiConfig.setBaseUrl(ApiConfig.defaultBaseUrl));
     await pump(
       tester,
       TransactionReceipt(
@@ -167,6 +170,29 @@ void main() {
         tester.widget<Image>(find.byType(Image)).image as NetworkImage;
     expect(image.url, endsWith('?variant=thumbnail'));
     expect(image.headers, {'X-Api-Key': 'key'});
+  });
+
+  testWidgets('keeps the API credentials from photos on another host', (tester) async {
+    ApiConfig.setBaseUrl('https://sure.test');
+    addTearDown(() => ApiConfig.setBaseUrl(ApiConfig.defaultBaseUrl));
+    for (final url in [
+      'https://elsewhere.test/r.jpg',
+      'http://sure.test/api/v1/transactions/t/attachments/a',
+      'https://sure.test:8443/api/v1/transactions/t/attachments/a',
+    ]) {
+      await pump(
+        tester,
+        TransactionReceipt(
+          status: 'completed',
+          attachments: [TransactionAttachment(url: url, contentType: 'image/jpeg', filename: 'r.jpg')],
+        ),
+        headers: const {'X-Api-Key': 'key'},
+      );
+
+      final image = tester.widget<Image>(find.byType(Image)).image as NetworkImage;
+      expect(image.url, url);
+      expect(image.headers, isNull, reason: url);
+    }
   });
 
   testWidgets('waits for the API credentials before loading receipt photos',
