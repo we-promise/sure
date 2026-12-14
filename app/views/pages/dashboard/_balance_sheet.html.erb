@@ -81,7 +81,8 @@
                   <% sections = subgroups.any? ? subgroups.map { |subgroup| [ subgroup, subgroup.accounts ] } : [ [ nil, account_group.accounts ] ] %>
                   <% sections.each do |subgroup, section_accounts| %>
                     <% if subgroup %>
-                      <div class="pl-7 pr-4 pt-3 pb-1 flex items-center justify-between text-xs font-medium text-secondary" data-subgroup-key="<%= subgroup.key %>">
+                      <%# Divider and primary text keep a lone subgroup from reading as an account row. %>
+                      <div class="ml-7 mr-4 pt-3 pb-1 flex items-center justify-between text-xs font-medium text-primary border-t border-divider" data-subgroup-key="<%= subgroup.key %>">
                         <p class="truncate"><%= subgroup.name %></p>
 
                         <div class="ml-auto flex items-center text-right gap-2">
