@@ -108,6 +108,40 @@ class Account::ReconciliationManagerTest < ActiveSupport::TestCase
     end
   end
 
+  test "a recovered race leaves no unsaved valuation on the account" do
+    create_balance(account: @account, date: Date.current, balance: 1000, cash_balance: 500)
+
+    winning_entry = @account.entries.create!(
+      name: "Test", amount: 1000, date: Date.current,
+      entryable: Valuation.new(kind: "reconciliation"), currency: @account.currency
+    )
+    @manager.stubs(:find_existing_valuation_for_date).returns(nil, winning_entry)
+
+    assert @manager.reconcile_balance(balance: 1200, date: Date.current).success?
+
+    # CurrentBalanceManager saves the account right after reconciling. The
+    # entry that lost the race must not be validated or inserted with it.
+    assert_nothing_raised { @account.update!(balance: 1200) }
+    assert_equal 1, @account.entries.valuations.where(date: Date.current).count
+    assert_equal 1200, winning_entry.reload.amount
+  end
+
+  test "goal pledge matching waits until the caller's transaction commits" do
+    create_balance(account: @account, date: Date.current, balance: 1000, cash_balance: 500)
+
+    connection = ActiveRecord::Base.connection
+    baseline = connection.open_transactions
+    open_transactions_during_match = []
+    GoalPledge::Reconciler.any_instance.stubs(:run).with { open_transactions_during_match << connection.open_transactions }
+
+    ActiveRecord::Base.transaction do
+      assert @manager.reconcile_balance(balance: 1200, date: Date.current).success?
+      assert_empty open_transactions_during_match
+    end
+
+    assert_equal [ baseline ], open_transactions_during_match
+  end
+
   test "recovers when the winner is caught by the model-level date-uniqueness validation instead of the DB index" do
     create_balance(account: @account, date: Date.current, balance: 1000, cash_balance: 500)
 

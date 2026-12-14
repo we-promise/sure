@@ -24,7 +24,13 @@ class Account::ReconciliationManager
       # contained to just this insert attempt.
       ActiveRecord::Base.transaction(requires_new: true) do
         prepared_valuation.save!
-        contribution = valuation_contribution(prepared_valuation, prior_valuation_amount, old_balance_components)
+      end
+
+      # The reconciler rescues its own database errors. Inside a transaction
+      # such an error would still abort it and roll the valuation back, so
+      # pledge matching waits until every open transaction has committed.
+      contribution = valuation_contribution(prepared_valuation, prior_valuation_amount, old_balance_components)
+      ActiveRecord.after_all_transactions_commit do
         GoalPledge::Reconciler.new(prepared_valuation, valuation_delta: contribution).run
       end
     end
@@ -56,6 +62,11 @@ class Account::ReconciliationManager
     # reason isn't this race - fall through to the generic failure below.
     is_date_uniqueness_race = e.is_a?(ActiveRecord::RecordNotUnique) ||
       e.record.errors.of_kind?(:date, :taken)
+
+    # The losing entry was built through account.entries. Left there, the next
+    # save of the account (CurrentBalanceManager calls account.update!) would
+    # validate it again and fail on the date the winner now holds.
+    account.association(:entries).target.delete(prepared_valuation) if prepared_valuation&.new_record?
 
     winning_valuation = is_date_uniqueness_race && existing_valuation_entry.nil? && find_existing_valuation_for_date(date)
 
