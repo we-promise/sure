@@ -1455,7 +1455,8 @@ class Family::DataImporter
     def vest_sale_for?(vest, sale)
       vest&.trade&.vest? && vest != sale && vest.account_id == sale.account_id &&
         sale.trade.qty.negative? && !sale.trade.internal_movement? && !sale.trade.vest? && sale.trade.qty.abs <= vest.trade.qty &&
-        sale.trade.security_id == vest.trade.security_id && sale.currency == vest.currency &&
+        sale.trade.security_id == vest.trade.security_id &&
+        sale.currency == vest.currency && sale.trade.currency == vest.trade.currency &&
         ([ vest.date, vest.created_at ] <=> [ sale.date, sale.created_at ]) <= 0 &&
         vest.vest_parts.where(entryable_type: "Trade").where.not(id: sale.id).none?
     end
