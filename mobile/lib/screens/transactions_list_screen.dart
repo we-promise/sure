@@ -561,22 +561,15 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
 
   void _showReceiptCapture() {
     final accounts = context.read<AccountsProvider>().accounts;
-    Navigator.of(context)
-        .push(MaterialPageRoute(
-          builder: (_) => ReceiptCaptureScreen(
-            accounts: accounts.isEmpty ? [widget.account] : accounts,
-            initialAccountId: widget.account.id,
-            onUploaded: _receiptUploaded,
-          ),
-        ))
-        .then((uploaded) {
-      // An accepted upload has already refreshed the list.
-      if (!mounted || uploaded == true) return;
-      // The screen may have closed with an upload still running; [_receiptUploaded]
-      // refreshes again once the server has it.
-      _receiptPollStarted = null;
-      _loadTransactions(forceSync: true);
-    });
+    // No refresh on return: [_receiptUploaded] fetches once the server has
+    // the receipt, also when the screen closed while the upload ran.
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ReceiptCaptureScreen(
+        accounts: accounts.isEmpty ? [widget.account] : accounts,
+        initialAccountId: widget.account.id,
+        onUploaded: _receiptUploaded,
+      ),
+    ));
   }
 
   void _receiptUploaded(ReceiptScan scan) {

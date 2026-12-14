@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/transaction.dart';
+import '../services/api_config.dart';
 import '../utils/money_masker.dart';
 
 /// The receipt behind a transaction: its photos, what still needs checking,
@@ -90,7 +91,10 @@ class ReceiptDetailsSection extends StatelessWidget {
                             child: Icon(Icons.receipt_long_outlined))
                         : Image.network(
                             images[index].thumbnailUrl ?? images[index].url,
-                            headers: imageHeaders,
+                            headers: _isApiUrl(
+                                    images[index].thumbnailUrl ?? images[index].url)
+                                ? imageHeaders
+                                : null,
                             width: 90,
                             height: 120,
                             fit: BoxFit.cover,
@@ -121,6 +125,15 @@ class ReceiptDetailsSection extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  // The credentials only go to the configured server; a photo URL on any
+  // other host is loaded without them.
+  static bool _isApiUrl(String url) {
+    final target = Uri.tryParse(url);
+    final api = Uri.tryParse(ApiConfig.baseUrl);
+    if (target == null || api == null || !target.hasScheme) return false;
+    return target.scheme == api.scheme && target.host == api.host && target.port == api.port;
   }
 
   static String _withCurrency(String amount, String? currency) =>

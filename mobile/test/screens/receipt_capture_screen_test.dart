@@ -330,6 +330,22 @@ void main() {
     expect(uploadButton(tester).onPressed, isNotNull);
   });
 
+  testWidgets('a broken connection says a retry from this screen is safe',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pump(tester,
+        respond: (_) async => throw http.ClientException(
+            'SocketException: Connection reset by peer'));
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('The upload was interrupted'), findsOneWidget);
+    expect(find.textContaining('SocketException'), findsNothing);
+  });
+
   testWidgets('the remembered account read late does not change an upload',
       (tester) async {
     final lastAccountId = Completer<String?>();
