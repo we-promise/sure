@@ -269,6 +269,8 @@ pl:
           albo uzupełnij transakcję samodzielnie.
         split_after_booking: Bank jeszcze nie zaksięgował tej płatności. Podziel ją na
           kategorie po zaksięgowaniu.
+        split_after_booking_booked: Bank zaksięgował już tę płatność. Możesz teraz podzielić
+          ją na kategorie.
         too_many_attachments: Pasująca transakcja bankowa ma już zbyt wiele załączników.
         transaction_deleted: Transakcja paragonu została usunięta, zanim paragon został
           odczytany.

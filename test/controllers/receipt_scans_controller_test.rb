@@ -130,6 +130,34 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, I18n.t("transactions.receipt.status.processing")
   end
 
+  test "the deferred split reason says to wait while the payment is pending" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "plaid" => { "pending" => true }, "receipt" => {
+      "status" => "needs_review", "review_reasons" => [ { "reason" => "split_after_booking" } ]
+    } })
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking"))
+    assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking_booked"))
+  end
+
+  test "the deferred split reason says the split can be made once the payment is booked" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "needs_review", "review_reasons" => [ { "reason" => "split_after_booking" } ]
+    } })
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking_booked"))
+    assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking"))
+  end
+
   test "transactions page links to receipt scanning for preview users" do
     set_preview(true)
 
