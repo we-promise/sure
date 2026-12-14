@@ -488,21 +488,16 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_predicate item, :ready_for_sync?
   end
 
-  test "a QR cancel leaves a QR login stored while the cancel was checked" do
+  test "a QR cancel ends its login after a poll stored that login's next QR code" do
     item = trade_republic_items(:requires_update_item)
-    item.update!(pending_login_state: login_state("challenge_id" => "shown-challenge"))
-    shown_token = item.login_token
-    newer = login_state("challenge_id" => "newer-challenge")
-    stored = false
-    TradeRepublicItem.any_instance.stubs(:login_stage).with do
-      item.update_columns(pending_login_state: newer) unless stored
-      stored = true
-    end.returns("qr_pending")
+    shown = login_state("challenge_id" => "shown-challenge", "qr_code_payload" => "first-code")
+    item.update!(pending_login_state: login_state("challenge_id" => "shown-challenge", "qr_code_payload" => "next-code"))
+    TradeRepublicItem.any_instance.stubs(:login_stage).returns("qr_pending")
 
-    post cancel_qr_login_trade_republic_item_url(item), params: { login_token: shown_token },
+    post cancel_qr_login_trade_republic_item_url(item), params: { login_token: Provider::TradeRepublicClient.login_token(shown) },
       headers: { "ACCEPT" => "text/vnd.turbo-stream.html" }
 
-    assert_equal newer, item.reload.pending_login_state
+    assert_nil item.reload.pending_login_state
   end
 
   test "a QR poll from a page showing an earlier QR login is superseded" do

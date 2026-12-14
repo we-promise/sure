@@ -204,10 +204,18 @@ module TradeRepublicLoginFlow
   # Only the QR login this page shows is this cancel's to end. A login that
   # replaced it (in another tab, say) stays, and so does a working session
   # whose QR login never started; the card then shows the current state.
-  # The login ends under the row lock, so one stored meanwhile also stays.
+  # The check runs under the row lock on the login's token, which a poll
+  # storing the same login's next QR code leaves as it is.
   def cancel_qr_login
-    pending = login_record.pending_login_state
-    end_login_if_current!(pending, final: true) if pending.present? && !pin_login_pending? && !superseded_login_request?
+    begin
+      login_record.with_lock do
+        if login_record.pending_login_state.present? && !pin_login_pending? && !superseded_login_request?
+          end_login!(final: true)
+        end
+      end
+    rescue ActiveRecord::RecordNotFound
+      # A new connection cancelled or connected meanwhile is gone already.
+    end
     respond_to do |format|
       format.turbo_stream { render turbo_stream: replace_login_record_stream }
       format.json { render json: { status: "cancelled" } }
