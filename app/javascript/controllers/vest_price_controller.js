@@ -44,7 +44,8 @@ export default class extends Controller {
     const before = this.priceTarget.value;
     const shown = this.shown;
     setTimeout(() => {
-      if (this.priceTarget.value !== before && this.shown === shown) this.#markTyped();
+      if (this.priceTarget.value !== before && this.shown === shown)
+        this.#markTyped();
     });
   }
 
