@@ -51,7 +51,59 @@ class AddUniqueIndexForValuationPerAccountAndDateMigrationTest < ActiveSupport::
     assert Entry.exists?(newer.id)
   end
 
+  test "keeps an opening anchor and gives it the newer reconciliation's amount" do
+    opening = valuation(amount: 1000, kind: "opening_anchor", updated_at: 2.days.ago)
+    reconciliation = valuation(amount: 1200, updated_at: 1.day.ago)
+
+    remove_duplicates
+
+    assert_not Entry.exists?(reconciliation.id)
+    assert_equal "opening_anchor", opening.reload.entryable.kind
+    assert_equal 1200, opening.amount
+    assert_equal 1200, Account::OpeningBalanceManager.new(@account.reload).opening_balance
+  end
+
+  test "keeps a current anchor over a reconciliation on the same date" do
+    reconciliation = valuation(amount: 1200, updated_at: 2.days.ago)
+    current = valuation(amount: 1500, kind: "current_anchor", updated_at: 1.day.ago)
+
+    remove_duplicates
+
+    assert_not Entry.exists?(reconciliation.id)
+    assert_equal 1500, current.reload.amount
+    assert_equal "current_anchor", current.entryable.kind
+  end
+
+  test "keeps the opening anchor when both anchors share a date" do
+    opening = valuation(amount: 1000, kind: "opening_anchor", updated_at: 2.days.ago)
+    current = valuation(amount: 1500, kind: "current_anchor", updated_at: 1.day.ago)
+
+    remove_duplicates
+
+    assert_not Entry.exists?(current.id)
+    assert_equal 1500, opening.reload.amount
+  end
+
+  test "only counts the index when it is on the entries table" do
+    connection = ActiveRecord::Base.connection
+    migration = AddUniqueIndexForValuationPerAccountAndDate.new
+    index_name = AddUniqueIndexForValuationPerAccountAndDate::INDEX_NAME
+
+    connection.execute("CREATE INDEX #{index_name} ON accounts (id)")
+    assert_not index_found?(migration)
+
+    connection.execute("DROP INDEX #{index_name}")
+    connection.execute(<<~SQL)
+      CREATE UNIQUE INDEX #{index_name} ON entries (account_id, date) WHERE entryable_type = 'Valuation'
+    SQL
+    assert index_found?(migration)
+  end
+
   private
+    def index_found?(migration)
+      ActiveRecord::Migration.suppress_messages { migration.send(:valid_index_exists?) }
+    end
+
     def remove_duplicates
       # verbose= is process-wide; suppress_messages leaves it as it was.
       ActiveRecord::Migration.suppress_messages do
@@ -61,10 +113,10 @@ class AddUniqueIndexForValuationPerAccountAndDateMigrationTest < ActiveSupport::
 
     # Entry validates one valuation per account and date, so the duplicate
     # the race leaves behind is written past validations.
-    def valuation(amount:, date: @date, account: @account, updated_at: Time.current)
+    def valuation(amount:, date: @date, account: @account, kind: "reconciliation", updated_at: Time.current)
       entry = account.entries.new(
         name: "Manual value update", amount: amount, currency: account.currency, date: date,
-        entryable: Valuation.new(kind: "reconciliation")
+        entryable: Valuation.new(kind: kind)
       )
       entry.save!(validate: false)
       entry.update_columns(updated_at: updated_at)
