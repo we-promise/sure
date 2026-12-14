@@ -17,6 +17,13 @@ class CalculatorChoiceTest < ActiveSupport::TestCase
       "insurance_rate" => "a rate"
     },
     "app/views/loans/_rate_change_row.html.erb" => { "rate" => "a rate" },
+    "app/views/retirement_plans/_form.html.erb" => {
+      "safe_withdrawal_rate_percent" => "a rate",
+      "expected_annual_return_percent" => "a rate",
+      "savings_rate_percent" => "a percentage",
+      "inflation_rate_percent" => "a rate",
+      "return_volatility_percent" => "a percentage"
+    },
     "app/views/rule/actions/_split_row.html.erb" => { "share" => "a rule split share" },
     "app/views/rule/conditions/_amount_value.html.erb" => { "value" => "a rule condition limit" },
     "app/views/transactions/searches/filters/_amount_filter.html.erb" => { "amount" => "a filter limit" }
