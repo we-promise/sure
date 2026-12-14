@@ -1081,9 +1081,11 @@ class Entry < ApplicationRecord
     # flagged after it read the flag. That lock is taken once every open
     # transaction has committed: held inside one, with a bulk update's entry
     # rows or a finalizing sync's own row, it would be taken in no fixed order
-    # against other syncs' locks. The caller's changes have committed by then,
-    # so a failure to queue is reported rather than raised into its commit.
+    # against other syncs' locks. Run after a commit, the caller's changes
+    # have committed, so a failure to queue is reported rather than raised
+    # into it; run straight away, with no transaction open, it raises as before.
     def sync_account_from(account, window_start_date)
+      deferred = false
       ActiveRecord.after_all_transactions_commit do
         running = account.syncs.visible.where(status: "syncing").first
         flagged = running&.with_lock do
@@ -1092,9 +1094,12 @@ class Entry < ApplicationRecord
 
         account.sync_later(window_start_date: window_start_date) unless flagged
       rescue => e
+        raise unless deferred
+
         Rails.logger.error("Error queueing a sync for Account (#{account.id}): #{e.message}")
         Sentry.capture_exception(e)
       end
+      deferred = true
     end
   end
 
