@@ -71,20 +71,25 @@ class SnaptradeAccount::ActivitiesProcessor
     "TRANSFER_OUT" => { category: :share_movement, label: "Transfer", sign: :sell, zero_amount: :unconditional, cash_flow: :outflow },
 
     # Cash activities
-    "DIVIDEND" => { category: :cash, label: "Dividend", cash_flow: :inflow },
-    "DIV" => { category: :cash, label: "Dividend", cash_flow: :inflow },
+    #
+    # Income, fee and tax types can move either way (a dividend reversal, interest
+    # charged on a margin debit, a fee rebate, a tax refund), so they keep the
+    # provider's sign (:invert) and their label. Totals and Portfolio::FlowClassifier
+    # sum labelled amounts signed, so a reversal or a charge nets against the label.
+    "DIVIDEND" => { category: :cash, label: "Dividend", cash_flow: :invert },
+    "DIV" => { category: :cash, label: "Dividend", cash_flow: :invert },
     "CONTRIBUTION" => { category: :cash, label: "Contribution", cash_flow: :inflow },
     "WITHDRAWAL" => { category: :cash, label: "Withdrawal", cash_flow: :outflow },
     "INTERNAL_CASH_TRANSFER_IN" => { category: :cash, label: "Transfer", cash_flow: :inflow },
     "INTERNAL_CASH_TRANSFER_OUT" => { category: :cash, label: "Transfer", cash_flow: :outflow },
-    "INTEREST" => { category: :cash, label: "Interest", cash_flow: :inflow },
-    "FEE" => { category: :cash, label: "Fee", cash_flow: :outflow },
-    "TAX" => { category: :cash, label: "Fee", cash_flow: :outflow },
+    "INTEREST" => { category: :cash, label: "Interest", cash_flow: :invert },
+    "FEE" => { category: :cash, label: "Fee", cash_flow: :invert },
+    "TAX" => { category: :cash, label: "Fee", cash_flow: :invert },
     "CASH" => { category: :cash, label: "Contribution", cash_flow: :inflow },
     "REBATE" => { category: :cash, label: "Other", cash_flow: :inflow },
-    "RETURN_OF_CAPITAL" => { category: :cash, label: "Dividend", cash_flow: :inflow },
-    "DISTRIBUTION" => { category: :cash, label: "Dividend", cash_flow: :inflow },
-    "SUBSTITUTE_DIVIDEND" => { category: :cash, label: "Dividend", cash_flow: :inflow },
+    "RETURN_OF_CAPITAL" => { category: :cash, label: "Dividend", cash_flow: :invert },
+    "DISTRIBUTION" => { category: :cash, label: "Dividend", cash_flow: :invert },
+    "SUBSTITUTE_DIVIDEND" => { category: :cash, label: "Dividend", cash_flow: :invert },
 
     # Card accounts (SnapTrade's LOC category) sign these from the account's
     # perspective: purchases negative, refunds and payments positive.
@@ -107,7 +112,7 @@ class SnaptradeAccount::ActivitiesProcessor
   end
 
   def process
-    activities_data = dedupe_card_activities(@snaptrade_account.raw_activities_payload)
+    activities_data, split_fill_copies = dedupe_split_fills(dedupe_card_activities(@snaptrade_account.raw_activities_payload))
     return { trades: 0, transactions: 0, failed: 0 } if activities_data.blank?
 
     Rails.logger.info "SnaptradeAccount::ActivitiesProcessor - Processing #{activities_data.size} activities"
@@ -115,6 +120,7 @@ class SnaptradeAccount::ActivitiesProcessor
     @trades_count = 0
     @transactions_count = 0
     @failed_count = 0
+    @failed_activity_ids = Set.new
     movement_legs = share_movement_legs(activities_data)
     # A movement whose stored trade is protected from sync is left as the
     # user has it: neither matched nor imported again
@@ -126,6 +132,7 @@ class SnaptradeAccount::ActivitiesProcessor
     rescue => e
       @failed_count += 1
       activity = activity_data.is_a?(Hash) ? activity_data.with_indifferent_access : {}
+      @failed_activity_ids << activity[:id].to_s if activity[:id].present?
       capture_debug_log(
         category: "provider_sync_error",
         level: "error",
@@ -138,6 +145,7 @@ class SnaptradeAccount::ActivitiesProcessor
         }
       )
     end
+    remove_split_fill_copies(split_fill_copies)
 
     { trades: @trades_count, transactions: @transactions_count, failed: @failed_count }
   end
@@ -636,13 +644,15 @@ class SnaptradeAccount::ActivitiesProcessor
       when :inflow
         -amount.abs  # Money in should be negative in Sure
       when :invert
-        # Direction is not encoded in the type (unlike TRANSFER_IN/TRANSFER_OUT), so the
-        # provider's sign is the only directional signal available. SnapTrade signs these
-        # from the account's perspective (positive = money in), which is the inverse of
-        # Sure's convention, so invert it rather than passing it through unchanged.
-        # Passing it through stored a 401k contribution as a positive amount, which
+        # The type does not fix the direction (TRANSFER, or income/fee types that can
+        # be reversed or credited), so the provider's sign is the directional signal.
+        # SnapTrade signs amounts from the account's perspective (positive = money in,
+        # negative = money out), the inverse of Sure's convention, so the sign is
+        # flipped rather than passed through or replaced with abs: a debit-interest
+        # charge stays money out and a fee rebate stays money in. Passing it through
+        # would store a 401k contribution as a positive amount, which
         # Entry#classification reads as an expense and ReverseCalculator reads as a
-        # value decrease — a correct current balance with a declining history (issue #2756).
+        # value decrease (issue #2756).
         -amount
       else
         amount
@@ -701,6 +711,120 @@ class SnaptradeAccount::ActivitiesProcessor
       return activities if drop_ids.empty?
 
       activities.reject { |activity| activity.is_a?(Hash) && drop_ids.include?(activity.with_indifferent_access[:id].to_s) }
+    end
+
+    # A partly filled order can arrive as one row per fill, each repeating the
+    # whole order's units and amount, once in full and once rounded or
+    # truncated. Imported as given, the account holds the order twice. Rows
+    # are one order only when type, symbol, exchange, trade time, price and
+    # amount all match and the shorter units are the full units cut to their
+    # precision; identical units are left alone, since two equal orders can
+    # share all of these. The full-precision row is imported, unless the user
+    # protected a stored copy, which is then kept instead. Returns the rows to
+    # import and which stored copy each dropped row should give way to.
+    def dedupe_split_fills(activities)
+      return [ activities, {} ] if activities.blank? || account.nil?
+
+      rows = activities.grep(Hash).map(&:with_indifferent_access).select do |row|
+        %w[BUY SELL].include?(row[:type].to_s.upcase) && row[:id].present? && split_fill_time(row) &&
+          units(row)&.nonzero? && cash_amount(row).present?
+      end
+      return [ activities, {} ] if rows.size < 2
+
+      stored = account.entries.trades.where(external_id: rows.map { |row| row[:id].to_s }, source: "snaptrade").index_by(&:external_id)
+      replaced_by = {}
+
+      rows.group_by { |row| split_fill_key(row) }.each_value do |group|
+        full = group.max_by { |row| [ split_fill_precision(row), row[:id].to_s ] }
+        copies = group.select { |row| split_fill_copy?(row, of: full) }
+        next if copies.empty?
+
+        members = [ full, *copies ]
+        protected_rows = members.select { |row| stored[row[:id].to_s]&.protected_from_sync? }
+        keeper = protected_rows.first || full
+        (members - protected_rows - [ keeper ]).each { |row| replaced_by[row[:id].to_s] = keeper[:id].to_s }
+      end
+      return [ activities, {} ] if replaced_by.empty?
+
+      kept = activities.reject { |activity| activity.is_a?(Hash) && replaced_by.key?(activity.with_indifferent_access[:id].to_s) }
+      [ kept, replaced_by ]
+    end
+
+    # Run after the import, so a stored copy goes only once the row that
+    # replaces it is in the account, and not while that row failed to import
+    # this run, as it may then hold stale data. A sale that named the copy as
+    # the lot it sold from names the replacement instead. A replacement stored
+    # after the copy takes its created_at, so a same-day replay keeps the
+    # copy's place: a purchase still books ahead of a sale that named it, and
+    # a sale still disposes ahead of a same-day sale stored after the copy. A
+    # sale that names its lot keeps its own created_at, as an earlier one could
+    # replay ahead of that lot.
+    def remove_split_fill_copies(replaced_by)
+      return if replaced_by.empty?
+
+      keeper_entry_ids = account.entries.trades.where(external_id: replaced_by.values, source: "snaptrade").pluck(:external_id, :id).to_h
+      account.entries.trades.where(external_id: replaced_by.keys, source: "snaptrade").find_each do |entry|
+        kept_id = replaced_by[entry.external_id]
+        next if entry.protected_from_sync? || !keeper_entry_ids.key?(kept_id) || @failed_activity_ids.include?(kept_id)
+
+        # Explicit transaction + lock!, not with_lock: Entry#transaction is the
+        # Transaction entryable accessor. The lock re-reads the row, so an edit
+        # made since it was loaded keeps it.
+        removed = Entry.transaction do
+          entry.lock!
+          unless entry.protected_from_sync?
+            Trade.where(lot_source_entry_id: entry.id).update_all(lot_source_entry_id: keeper_entry_ids[kept_id])
+            if entry.entryable.qty.positive? || Entry.find(keeper_entry_ids[kept_id]).entryable.lot_source_entry_id.nil?
+              Entry.where(id: keeper_entry_ids[kept_id]).where("created_at > ?", entry.created_at).update_all(created_at: entry.created_at)
+            end
+            entry.destroy!
+          end
+        end
+        next unless removed
+
+        capture_debug_log(
+          level: "info",
+          message: "Removed trade #{entry.external_id}, a repeat of fill #{kept_id} of the same order",
+          metadata: { activity_id: entry.external_id, kept_activity_id: kept_id, reason: "split_fill_copy" }
+        )
+      rescue => e
+        @failed_count += 1
+        capture_debug_log(
+          category: "provider_sync_error",
+          level: "error",
+          message: "Failed to remove trade #{entry.external_id}, a repeat of fill #{kept_id}: #{e.message}",
+          metadata: {
+            activity_id: entry.external_id,
+            kept_activity_id: kept_id,
+            error_class: e.class.name,
+            backtrace: e.backtrace&.first(5)
+          }
+        )
+      end
+    end
+
+    def split_fill_key(row)
+      ticker, symbol_data = trade_ticker_and_symbol_data(row)
+      # One ticker on two exchanges can be two securities
+      [ row[:type].to_s.upcase, ticker, extract_exchange(symbol_data).to_s.upcase.presence, split_fill_time(row), parse_decimal(row[:price]), cash_amount(row) ]
+    end
+
+    def split_fill_time(row)
+      Time.iso8601(row[:trade_date].to_s)
+    rescue ArgumentError
+      nil
+    end
+
+    def split_fill_precision(row)
+      fraction = units(row).to_s("F").split(".").last
+      fraction == "0" ? 0 : fraction.length
+    end
+
+    def split_fill_copy?(row, of:)
+      return false if row.equal?(of) || units(row) == units(of)
+
+      digits = split_fill_precision(row)
+      [ units(of).round(digits), units(of).truncate(digits) ].include?(units(row))
     end
 
     # Groups of rows that are copies of one charge: a posted purchase with its

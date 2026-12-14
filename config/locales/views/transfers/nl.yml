@@ -52,4 +52,6 @@ nl:
       category: "Categorie"
       uncategorized: "Zonder categorie"
     update:
+      busy: "Deze overboeking wordt elders bijgewerkt, dus er is niets opgeslagen. Probeer het opnieuw."
+      removed: "Deze overboeking is vervangen of verwijderd, dus uw wijzigingen zijn niet opgeslagen."
       success: "Overboeking bijgewerkt"
