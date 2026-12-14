@@ -277,6 +277,61 @@ class VestsTest < ApplicationSystemTestCase
     assert_field "vest[price]", with: ""
   end
 
+  test "a keystroke the money field refuses leaves the looked-up close following the date" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    # A second decimal point is refused, so the field keeps the close.
+    find_field("vest[price]").send_keys(:end, ".")
+    assert_field "vest[price]", with: "12.34"
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
+  test "a keystroke the money field converts makes the price the user's" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    # The money field enters an "x" as the "*" it means, itself.
+    find_field("vest[price]").send_keys(:end, "x2", :tab)
+    typed = find_field("vest[price]").value
+    assert_not_equal "12.34", typed
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: typed
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "a vest sent and refused while its close was being looked up looks the close up again" do
+    visit new_vest_path(account_id: @account.id)
+    hold_close_lookups
+
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.units_withheld"), with: 11
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+    release_close_lookups
+
+    click_button I18n.t("vests.form.create")
+    assert_text I18n.t("vests.form.withheld_exceeds_vested")
+
+    assert_field "vest[price]", with: "12.34"
+    assert_text I18n.t("vests.form.price_found")
+  end
+
   test "picking another currency for the vest looks up the close in that currency" do
     euro = Security.create!(ticker: "VEURO", name: "Vest euro")
     Security::Price.create!(security: euro, date: @close_day, price: BigDecimal("10.2"), currency: "EUR")
@@ -297,6 +352,7 @@ class VestsTest < ApplicationSystemTestCase
     def hold_close_lookups
       page.execute_script(<<~JS)
         const fetchNow = window.fetch;
+        window.fetchNow = fetchNow;
         window.fetch = (url, options) => {
           if (!String(url).includes("/vests/close")) return fetchNow(url, options);
           return new Promise((resolve) => {
@@ -307,6 +363,11 @@ class VestsTest < ApplicationSystemTestCase
           });
         };
       JS
+    end
+
+    # Lookups from here on are answered; one already held stays held.
+    def release_close_lookups
+      page.execute_script("window.fetch = window.fetchNow")
     end
 
     def wait_for_held_lookup

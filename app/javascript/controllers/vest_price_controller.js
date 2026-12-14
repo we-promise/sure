@@ -13,9 +13,13 @@ export default class extends Controller {
   };
 
   // A price already there when the form is shown, as after a validation
-  // error, is the user's unless the form looked it up.
+  // error, is the user's unless the form looked it up. An empty one is
+  // looked up, as a lookup still out when the form was sent is gone.
   connect() {
-    if (!this.priceTarget.value) return;
+    if (!this.priceTarget.value) {
+      this.refresh({ type: "connect" });
+      return;
+    }
 
     if (this.lookedUpTarget.value) {
       this.hintTarget.textContent = this.foundTextValue;
@@ -26,15 +30,22 @@ export default class extends Controller {
   }
 
   // The money field's own reformatting dispatches input events as well, so
-  // only an input event the user caused marks the price as theirs. It
-  // dispatches no paste or beforeinput, so those always do: a paste, which
-  // the money field cancels and enters itself, and typing it converts.
+  // only an input event the user caused marks the price as theirs. A paste
+  // or keystroke the money field takes over enters no such event: it
+  // converts some and enters them itself, and refuses others. Those mark
+  // the price once the field has handled them, if they changed it and no
+  // close was shown meanwhile.
   typed(event) {
-    if (event.type === "input" && !event.isTrusted) return;
+    if (event.type === "input") {
+      if (event.isTrusted) this.#markTyped();
+      return;
+    }
 
-    this.priceTarget.dataset.vestPriceTyped = "true";
-    this.lookedUpTarget.value = "";
-    this.hintTarget.hidden = true;
+    const before = this.priceTarget.value;
+    const shown = this.shown;
+    setTimeout(() => {
+      if (this.priceTarget.value !== before && this.shown === shown) this.#markTyped();
+    });
   }
 
   async refresh(event) {
@@ -88,10 +99,17 @@ export default class extends Controller {
   // Announced like a typed price so the form's totals follow it; typed()
   // ignores it, as it isn't the user's.
   #show(price) {
+    this.shown = (this.shown ?? 0) + 1;
     delete this.priceTarget.dataset.vestPriceTyped;
     this.priceTarget.value = price;
     this.lookedUpTarget.value = price ? "true" : "";
     this.priceTarget.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  #markTyped() {
+    this.priceTarget.dataset.vestPriceTyped = "true";
+    this.lookedUpTarget.value = "";
+    this.hintTarget.hidden = true;
   }
 
   #priceTyped() {
