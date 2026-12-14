@@ -403,7 +403,7 @@ class SimplefinItem::Importer
       # stop after 3 consecutive empty chunks (135 days, at least the 120 days
       # two 60-day chunks used to cross). Max 8 chunks (360 days) for safety.
       chunk_size_days = MAX_REQUEST_DAYS
-      max_requests = 8  # SimpleFIN rarely provides >90 days anyway
+      max_requests = 9  # ceil(366 / MAX_REQUEST_DAYS) — covers the full 1-year cap
       current_end_date = Time.current
 
       # Decide how far back to walk:
@@ -697,7 +697,7 @@ class SimplefinItem::Importer
         rescue Provider::Simplefin::SimplefinError => e
           # Propagate errors that require user action; treat transient API
           # errors as a window-level failure so the regular sync can still run.
-          raise if e.error_type == :access_forbidden || e.error_type == :invalid_url
+          raise if e.error_type == :access_forbidden || e.error_type == :invalid_url || e.error_type == :gen_auth
           log_sync_event("warn", "SimpleFIN backfill window error: #{e.message}",
             window_start: window_start.to_date, window_end: window_end.to_date)
           failed_ids.merge(uninitialized_ids)
@@ -1369,7 +1369,11 @@ class SimplefinItem::Importer
         raise RateLimitedError, "SimpleFin rate limit: data refreshes at most once every 24 hours. Try again later."
       end
 
-      # Fall back to generic SimpleFin error classified as :api_error
+      # Use :gen_auth for item-level authentication failures so callers can
+      # distinguish them from transient :api_error responses.  Transient errors
+      # should not propagate; auth errors must, so the item stays flagged and
+      # maybe_clear_requires_update_status cannot clear a live auth failure.
+      error_type = needs_update ? :gen_auth : :api_error
       Rails.logger.error("SimpleFin fatal API error for item ##{simplefin_item.id}: #{error_messages}")
       ActiveSupport::Notifications.instrument(
         "simplefin.fatal_error",
@@ -1378,7 +1382,7 @@ class SimplefinItem::Importer
       )
       raise Provider::Simplefin::SimplefinError.new(
         "SimpleFin API errors: #{error_messages}",
-        :api_error
+        error_type
       )
     end
 
