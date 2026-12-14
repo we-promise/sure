@@ -13,7 +13,7 @@ class DS::Tabs < DesignSystemComponent
   renders_many :panels, ->(tab_id:, &block) do
     content_tag(
       :div,
-      class: ("hidden" unless tab_id == active_tab),
+      class: ("hidden" unless tab_id == effective_active_tab),
       role: "tabpanel",
       id: panel_dom_id(tab_id),
       "aria-labelledby": tab_dom_id(tab_id),
@@ -57,6 +57,22 @@ class DS::Tabs < DesignSystemComponent
     @active_btn_classes = active_btn_classes
     @inactive_btn_classes = inactive_btn_classes
     @testid = testid
+  end
+
+  # Resolves the tab to render as active. Falls back to the first registered
+  # panel when `active_tab` matches none, so an unknown query param never hides
+  # every panel and always leaves a keyboard-focusable tab.
+  def effective_active_tab
+    @effective_active_tab ||= if panels.any? { |panel| panel.tab_id == active_tab }
+      active_tab
+    else
+      panels.first&.tab_id || active_tab
+    end
+  end
+
+  def before_render
+    return unless nav
+    nav.active_tab = effective_active_tab
   end
 
   def active_btn_classes
