@@ -713,6 +713,7 @@ class SimplefinItem::Importer
           raise if e.error_type == :access_forbidden || e.error_type == :invalid_url || e.error_type == :gen_auth
           log_sync_event("warn", "SimpleFIN backfill window error: #{e.message}",
             window_start: window_start.to_date, window_end: window_end.to_date)
+          register_error(message: e.message, category: classify_error(e))
           failed_ids.merge(uninitialized_ids)
           break  # all accounts are now failed; skip remaining windows
         end
