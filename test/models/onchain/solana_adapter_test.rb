@@ -7,6 +7,8 @@ class Onchain::SolanaAdapterTest < ActiveSupport::TestCase
   TOKEN_ACCOUNT = "4Qk1Ai1cWJKQZ4pQ9sTLC1z3TBcvxRuHF6vRzGBNRUR2"
   USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
   UNKNOWN_MINT = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"
+  STAKE_ACCOUNT = "28xXtd3K7zVkTRKt6VmqaVVWt7SDc5ej9GNG5EoK6xXL"
+  CLOSED_STAKE_ACCOUNT = "8K6YbbN6WnFTRcbD8xdQmNQLyzUEiWqaQvvmBMM2S6Hm"
 
   setup do
     @adapter = Onchain::Chains.adapter_for(Onchain::Chains::SOLANA)
@@ -52,6 +54,8 @@ class Onchain::SolanaAdapterTest < ActiveSupport::TestCase
         accounts = request.body.include?(Provider::SolanaRpc::TOKEN_PROGRAM_IDS.first) ?
           [ token_account(mint: USDC_MINT, amount: "1000000", decimals: 6) ] : []
         { status: 200, body: { "result" => { "value" => accounts } }.to_json, headers: json_headers }
+      when "getProgramAccounts"
+        { status: 200, body: { "result" => [] }.to_json, headers: json_headers }
       else
         { status: 429, body: "rate limited" }
       end
@@ -346,6 +350,290 @@ class Onchain::SolanaAdapterTest < ActiveSupport::TestCase
     assert_requested probe, times: 1
   end
 
+  test "natively staked SOL counts towards the SOL balance" do
+    stake = stub_snapshot(
+      lamports: 500_000_000,
+      token_accounts: [],
+      stake_accounts: [
+        stake_account(STAKE_ACCOUNT, 10_002_282_880),
+        stake_account(CLOSED_STAKE_ACCOUNT, 1_000_000_000)
+      ]
+    )
+
+    native = @adapter.fetch_snapshot(ADDRESS).find_asset(kind: "native")
+
+    # Every stake account in full, rent reserve included: withdrawing returns it.
+    assert_equal BigDecimal("11.50228288"), native.quantity
+    assert_requested stake.with { |request|
+      payload = JSON.parse(request.body)
+      payload["method"] == "getProgramAccounts" &&
+        payload.dig("params", 0) == Provider::SolanaRpc::STAKE_PROGRAM_ID &&
+        payload.dig("params", 1, "filters").include?(
+          "memcmp" => { "offset" => Provider::SolanaRpc::STAKE_WITHDRAWER_OFFSET, "bytes" => ADDRESS }
+        )
+    }, times: 1
+  end
+
+  test "a stake lookup that fails fails the sync rather than dropping the stake" do
+    stub_request(:post, Provider::SolanaRpc.url).to_return do |request|
+      case JSON.parse(request.body)["method"]
+      when "getBalance"
+        { status: 200, body: { "result" => { "value" => 1_000_000_000 } }.to_json, headers: json_headers }
+      when "getTokenAccountsByOwner"
+        { status: 200, body: { "result" => { "value" => [] } }.to_json, headers: json_headers }
+      else
+        { status: 503, body: "unavailable" }
+      end
+    end
+
+    # A balance without the stake would read as the staked SOL being sold.
+    assert_raises Onchain::Chains::UnreachableError do
+      @adapter.fetch_snapshot(ADDRESS)
+    end
+  end
+
+  test "a wallet that staked all its SOL is still detected" do
+    stub_snapshot(lamports: 0, token_accounts: [], stake_accounts: [ stake_account(STAKE_ACCOUNT, 5_000_000_000) ])
+
+    assert @adapter.has_activity?(ADDRESS)
+  end
+
+  test "staking from the wallet is not SOL sent" do
+    stub_snapshot(
+      lamports: 1_000_000_000,
+      token_accounts: [],
+      stake_accounts: [ stake_account(STAKE_ACCOUNT, 5_002_282_880) ],
+      signatures: [ { "signature" => "stake", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: stake_transaction(
+        keys: [ ADDRESS, STAKE_ACCOUNT ],
+        pre: [ 6_002_292_880, 0 ],
+        post: [ 1_000_000_000, 5_002_282_880 ],
+        instructions: [
+          { "program" => "stake", "parsed" => { "type" => "initialize", "info" => { "stakeAccount" => STAKE_ACCOUNT, "authorized" => { "staker" => ADDRESS, "withdrawer" => ADDRESS } } } },
+          { "program" => "stake", "parsed" => { "type" => "delegate", "info" => { "stakeAccount" => STAKE_ACCOUNT, "stakeAuthority" => ADDRESS } } }
+        ]
+      )
+    )
+
+    # The SOL moved between two places the holder owns; only the fee left.
+    assert_empty @adapter.fetch_snapshot(ADDRESS).movements
+  end
+
+  test "withdrawing from a since-closed stake account is not SOL received" do
+    stub_snapshot(
+      lamports: 6_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "unstake", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: stake_transaction(
+        keys: [ ADDRESS, CLOSED_STAKE_ACCOUNT ],
+        pre: [ 1_000_005_000, 5_000_000_000 ],
+        post: [ 6_000_000_000, 0 ],
+        instructions: [
+          { "program" => "stake", "parsed" => { "type" => "withdraw", "info" => { "stakeAccount" => CLOSED_STAKE_ACCOUNT, "destination" => ADDRESS, "withdrawAuthority" => ADDRESS, "lamports" => 5_000_000_000 } } }
+        ]
+      )
+    )
+
+    # The account no longer exists, so only the transaction says it was ours.
+    assert_empty @adapter.fetch_snapshot(ADDRESS).movements
+  end
+
+  test "withdrawing stake to another wallet is SOL sent" do
+    elsewhere = "G6ncaiwGJ1A5kCRkaogWbrsrEBvmmUWZr4ZhsTgAEckp"
+    stub_snapshot(
+      lamports: 1_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "pay", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: stake_transaction(
+        keys: [ ADDRESS, STAKE_ACCOUNT, elsewhere ],
+        pre: [ 1_000_005_000, 2_000_000_000, 0 ],
+        post: [ 1_000_000_000, 0, 2_000_000_000 ],
+        instructions: [
+          # The inner-instruction form a program calling the stake program leaves.
+          { "programId" => "11111111111111111111111111111111", "parsed" => { "type" => "advanceNonce", "info" => {} } }
+        ],
+        inner: [
+          { "program" => "stake", "parsed" => { "type" => "withdraw", "info" => { "stakeAccount" => STAKE_ACCOUNT, "destination" => elsewhere, "withdrawAuthority" => ADDRESS, "lamports" => 2_000_000_000 } } }
+        ]
+      )
+    )
+
+    movement = @adapter.fetch_snapshot(ADDRESS).movements.sole
+
+    # The destination is not a stake account: the SOL did leave the holder.
+    assert_equal BigDecimal("-2.000005"), movement.amount
+  end
+
+  test "the wallet balance and its stake are read together, before the history" do
+    calls = []
+    stub_request(:post, Provider::SolanaRpc.url).to_return do |request|
+      method = JSON.parse(request.body)["method"]
+      calls << method
+      result = {
+        "getBalance" => { "value" => 1_000_000_000 },
+        "getTokenAccountsByOwner" => { "value" => [] },
+        "getProgramAccounts" => [ stake_account(STAKE_ACCOUNT, 2_000_000_000) ],
+        "getSignaturesForAddress" => [ { "signature" => "sig1", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+        "getTransaction" => nil
+      }[method]
+      { status: 200, body: { "result" => result }.to_json, headers: json_headers }
+    end
+
+    @adapter.fetch_snapshot(ADDRESS)
+
+    # Read on either side of the history, SOL staked or withdrawn meanwhile
+    # would be counted twice or not at all.
+    history_starts = calls.index("getSignaturesForAddress")
+    assert_operator calls.index("getBalance"), :<, history_starts
+    assert_operator calls.index("getProgramAccounts"), :<, history_starts
+  end
+
+  test "a node that does not serve the stake lookup still syncs the SOL at the address" do
+    stub_request(:post, Provider::SolanaRpc.url).to_return do |request|
+      case JSON.parse(request.body)["method"]
+      when "getBalance"
+        { status: 200, body: { "result" => { "value" => 1_000_000_000 } }.to_json, headers: json_headers }
+      when "getTokenAccountsByOwner"
+        { status: 200, body: { "result" => { "value" => [] } }.to_json, headers: json_headers }
+      when "getProgramAccounts"
+        { status: 200, body: { "error" => { "code" => -32601, "message" => "Method not found" } }.to_json, headers: json_headers }
+      else
+        { status: 200, body: { "result" => [] }.to_json, headers: json_headers }
+      end
+    end
+
+    snapshot = nil
+    assert_difference -> { DebugLogEntry.where(source: "Onchain::SolanaAdapter").count }, 1 do
+      snapshot = @adapter.fetch_snapshot(ADDRESS)
+    end
+
+    # Failing here would stop every Solana wallet syncing on this node, staked or not.
+    assert_equal BigDecimal("1"), snapshot.find_asset(kind: "native").quantity
+  end
+
+  test "SOL staked into an account someone else withdraws from is SOL sent" do
+    custodian = "G6ncaiwGJ1A5kCRkaogWbrsrEBvmmUWZr4ZhsTgAEckp"
+    stub_snapshot(
+      lamports: 1_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "custody", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: stake_transaction(
+        keys: [ ADDRESS, STAKE_ACCOUNT ],
+        pre: [ 11_000_005_000, 0 ],
+        post: [ 1_000_000_000, 10_000_000_000 ],
+        instructions: [
+          { "program" => "stake", "parsed" => { "type" => "initialize", "info" => { "stakeAccount" => STAKE_ACCOUNT, "authorized" => { "staker" => ADDRESS, "withdrawer" => custodian } } } },
+          { "program" => "stake", "parsed" => { "type" => "delegate", "info" => { "stakeAccount" => STAKE_ACCOUNT, "stakeAuthority" => ADDRESS } } }
+        ]
+      )
+    )
+
+    # Delegating is not owning: the balance leaves this account out, so the
+    # history has to show the SOL leaving.
+    assert_equal BigDecimal("-10.000005"), @adapter.fetch_snapshot(ADDRESS).movements.sole.amount
+  end
+
+  test "splitting an owned stake account keeps the SOL with the holder" do
+    stub_snapshot(
+      lamports: 1_000_000_000,
+      token_accounts: [],
+      stake_accounts: [ stake_account(STAKE_ACCOUNT, 3_000_000_000), stake_account(CLOSED_STAKE_ACCOUNT, 2_000_000_000) ],
+      signatures: [ { "signature" => "split", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: stake_transaction(
+        keys: [ ADDRESS, STAKE_ACCOUNT, "NewSp1itAccount1111111111111111111111111111" ],
+        pre: [ 1_000_005_000, 5_000_000_000, 0 ],
+        post: [ 1_000_000_000, 3_000_000_000, 2_000_000_000 ],
+        instructions: [
+          { "program" => "stake", "parsed" => { "type" => "split", "info" => { "stakeAccount" => STAKE_ACCOUNT, "newSplitAccount" => "NewSp1itAccount1111111111111111111111111111", "stakeAuthority" => ADDRESS, "lamports" => 2_000_000_000 } } }
+        ]
+      )
+    )
+
+    # The new account was since merged away, so only the split names it.
+    assert_empty @adapter.fetch_snapshot(ADDRESS).movements
+  end
+
+  test "an oddly shaped stake instruction costs nothing but its own netting" do
+    stub_snapshot(
+      lamports: 2_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "odd", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: stake_transaction(
+        keys: [ ADDRESS, STAKE_ACCOUNT ],
+        pre: [ 1_000_000_000 ],
+        post: [ 2_000_000_000 ],
+        instructions: [
+          { "program" => "stake", "parsed" => { "type" => "initialize", "info" => { "stakeAccount" => STAKE_ACCOUNT, "authorized" => "unexpected" } } }
+        ]
+      )
+    )
+
+    # Neither the malformed field nor the stake account's missing balances may
+    # cost the wallet its own change, let alone the whole sync.
+    assert_equal BigDecimal("1"), @adapter.fetch_snapshot(ADDRESS).movements.sole.amount
+  end
+
+  test "a version 1 transaction is read like the others" do
+    lookups = stub_snapshot(
+      lamports: 2_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "sig1", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: {
+        "version" => 1,
+        "blockTime" => Time.utc(2026, 2, 3).to_i,
+        "meta" => { "err" => nil, "preBalances" => [ 1_000_000_000 ], "postBalances" => [ 2_000_000_000 ] },
+        "transaction" => { "message" => { "accountKeys" => [ { "pubkey" => ADDRESS, "signer" => false, "source" => "transaction" } ] } }
+      }
+    )
+
+    snapshot = @adapter.fetch_snapshot(ADDRESS)
+
+    assert_equal BigDecimal("1"), snapshot.movements.sole.amount
+    # The node refuses a transaction newer than the version the request declares.
+    assert_requested lookups.with { |request|
+      payload = JSON.parse(request.body)
+      payload["method"] == "getTransaction" && payload.dig("params", 1, "maxSupportedTransactionVersion") == 1
+    }, times: 1
+  end
+
+  test "a transaction the node will not return leaves the history incomplete" do
+    stub_request(:post, Provider::SolanaRpc.url).to_return do |request|
+      result = case JSON.parse(request.body)["method"]
+      when "getBalance" then { "value" => 1_000_000_000 }
+      when "getTokenAccountsByOwner" then { "value" => [] }
+      when "getProgramAccounts" then []
+      when "getSignaturesForAddress" then [ { "signature" => "sig1", "blockTime" => Time.utc(2026, 2, 3).to_i } ]
+      end
+      body = if result
+        { "result" => result }
+      else
+        { "error" => { "code" => -32015, "message" => "Transaction version (2) is not supported by the requesting client." } }
+      end
+      { status: 200, body: body.to_json, headers: json_headers }
+    end
+
+    snapshot = @adapter.fetch_snapshot(ADDRESS)
+
+    assert_empty snapshot.movements
+    # Skipped, not empty: reporting this history as complete would hide the gap.
+    assert snapshot.history_truncated?
+  end
+
+  test "a listed transaction the node returns nothing for leaves the history incomplete" do
+    stub_snapshot(
+      lamports: 1_000_000_000,
+      token_accounts: [],
+      signatures: [ { "signature" => "pruned", "blockTime" => Time.utc(2026, 2, 3).to_i } ],
+      transaction: nil
+    )
+
+    snapshot = @adapter.fetch_snapshot(ADDRESS)
+
+    # A node that pruned its ledger answers null: the transfer is unknown, not absent.
+    assert_empty snapshot.movements
+    assert snapshot.history_truncated?
+  end
+
   private
     def with_asset_budget(tokens)
       previous = ENV["ONCHAIN_MAX_TOKENS_PER_ADDRESS"]
@@ -379,10 +667,11 @@ class Onchain::SolanaAdapterTest < ActiveSupport::TestCase
 
     # One stub per RPC method, dispatched on the JSON-RPC method name so a single
     # endpoint can serve the whole snapshot.
-    def stub_snapshot(lamports:, token_accounts:, signatures: [], transaction: nil)
+    def stub_snapshot(lamports:, token_accounts:, signatures: [], transaction: nil, stake_accounts: [])
       responses = {
         "getBalance" => { "value" => lamports },
         "getTokenAccountsByOwner" => { "value" => token_accounts },
+        "getProgramAccounts" => stake_accounts,
         "getSignaturesForAddress" => signatures,
         "getTransaction" => transaction
       }
@@ -400,6 +689,22 @@ class Onchain::SolanaAdapterTest < ActiveSupport::TestCase
 
         { status: 200, body: { "jsonrpc" => "2.0", "id" => 1, "result" => result }.to_json, headers: json_headers }
       end
+    end
+
+    def stake_account(pubkey, lamports)
+      { "pubkey" => pubkey, "account" => { "lamports" => lamports, "owner" => Provider::SolanaRpc::STAKE_PROGRAM_ID, "data" => [ "", "base64" ] } }
+    end
+
+    def stake_transaction(keys:, pre:, post:, instructions:, inner: [])
+      {
+        "blockTime" => Time.utc(2026, 2, 3).to_i,
+        "meta" => {
+          "err" => nil, "preBalances" => pre, "postBalances" => post,
+          "preTokenBalances" => [], "postTokenBalances" => [],
+          "innerInstructions" => inner.any? ? [ { "index" => 0, "instructions" => inner } ] : []
+        },
+        "transaction" => { "message" => { "accountKeys" => keys.map { |key| { "pubkey" => key } }, "instructions" => instructions } }
+      }
     end
 
     def stub_rpc(method, result)

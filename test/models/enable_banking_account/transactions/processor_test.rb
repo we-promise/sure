@@ -50,6 +50,19 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     }
   end
 
+  test "stored rows before sync_start_date are kept raw but not imported" do
+    @enable_banking_item.update!(sync_start_date: 10.days.ago.to_date)
+    old_row = raw_identifierless_transaction(amount: "40.00").merge(transaction_id: "old", booking_date: 30.days.ago.to_date.to_s)
+    new_row = raw_identifierless_transaction(amount: "41.00").merge(transaction_id: "new")
+
+    @enable_banking_account.update!(raw_transactions_payload: [ old_row, new_row ])
+    result = EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
+
+    assert_equal 1, result[:skipped]
+    assert_equal 1, @account.entries.where(source: "enable_banking").count
+    assert @account.entries.exists?(external_id: EnableBankingEntry::Processor.compute_external_id(new_row))
+  end
+
   test "a movement identified later in the same batch does not import twice" do
     identifierless = raw_identifierless_transaction
     settled = identifierless.merge(entry_reference: "2026-02-02.1")
@@ -247,6 +260,71 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     result = EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
 
     assert_equal 0, result[:failed]
+  end
+
+  test "an identifierless copy in the batch does not split a movement that settles a pending entry" do
+    pending_entry = create_transaction(
+      account:     @account,
+      name:        "Card authorisation",
+      date:        3.days.ago.to_date,
+      amount:      25,
+      currency:    "EUR",
+      external_id: "enable_banking_B",
+      source:      "enable_banking"
+    )
+    pending_entry.transaction.update!(extra: { "enable_banking" => { "pending" => true } })
+
+    identifierless = raw_identifierless_transaction(amount: "25.00")
+    identified = identifierless.merge(transaction_id: "T", entry_reference: "B")
+    @enable_banking_account.update!(raw_transactions_payload: [ identifierless, identified ])
+
+    EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
+
+    assert_equal [ "enable_banking_T" ], @account.entries.where(source: "enable_banking").pluck(:external_id)
+  end
+
+  test "an unrelated identifierless row of the same amount does not take a pending entry before its settling row" do
+    pending_entry = create_transaction(
+      account:     @account,
+      name:        "Card authorisation",
+      date:        3.days.ago.to_date,
+      amount:      25,
+      currency:    "EUR",
+      external_id: "enable_banking_B",
+      source:      "enable_banking"
+    )
+    pending_entry.transaction.update!(extra: { "enable_banking" => { "pending" => true } })
+
+    unrelated = raw_identifierless_transaction(amount: "25.00").merge(remittance_information: [ "OTHER 0001234" ])
+    identified = raw_identifierless_transaction(amount: "25.00").merge(transaction_id: "T", entry_reference: "B")
+    @enable_banking_account.update!(raw_transactions_payload: [ unrelated, identified ])
+
+    EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
+
+    assert_equal "enable_banking_T", pending_entry.reload.external_id
+    assert_equal 2, @account.entries.where(source: "enable_banking").count
+  end
+
+  test "a settling row whose content key raises fails on its own" do
+    pending_entry = create_transaction(
+      account:     @account,
+      name:        "Card authorisation",
+      date:        3.days.ago.to_date,
+      amount:      25,
+      currency:    "EUR",
+      external_id: "enable_banking_B",
+      source:      "enable_banking"
+    )
+    pending_entry.transaction.update!(extra: { "enable_banking" => { "pending" => true } })
+
+    malformed = raw_identifierless_transaction.merge(transaction_id: "M", entry_reference: "B", transaction_amount: "25.00")
+    booked = raw_identifierless_transaction(amount: "9.00").merge(transaction_id: "OK")
+    @enable_banking_account.update!(raw_transactions_payload: [ malformed, booked ])
+
+    result = EnableBankingAccount::Transactions::Processor.new(@enable_banking_account).process
+
+    assert_equal [ 0 ], result[:errors].map { |error| error[:index] }
+    assert @account.entries.exists?(external_id: "enable_banking_OK", source: "enable_banking")
   end
 
   test "does not re-import a pending transaction whose external_id was auto-claimed" do

@@ -581,6 +581,326 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_nil statement.sanitized_parser_output.dig("pdf", "balances_source")
   end
 
+  test "reads a two-digit-year period from a statement pdf with a dateless filename" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: @account,
+      file: Rack::Test::UploadedFile.new(
+        file_fixture("account_statements/two_digit_year_period.pdf"),
+        "application/pdf",
+        true,
+        original_filename: "eStatement_XXXXXXXXXX630_20.pdf"
+      )
+    )
+
+    assert_equal Date.new(2021, 9, 3), statement.period_start_on
+    assert_equal Date.new(2021, 10, 1), statement.period_end_on
+  end
+
+  test "takes a printed two-digit-year period over a filename date" do
+    DocumentFile::TextLayer.stubs(:pages).returns([ CARD_STATEMENT_TEXT.sub("12 Apr 2024 - 15 May 2024", "12 Apr 24 - 15 May 24") ])
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: accounts(:credit_card),
+      file: uploaded_file(filename: "card_2024-05.pdf", content_type: "application/pdf", content: "%PDF-1.4 card statement")
+    )
+
+    assert_equal Date.new(2024, 4, 12), statement.period_start_on
+    assert_equal Date.new(2024, 5, 15), statement.period_end_on
+  end
+
+  CARD_STATEMENT_TEXT = <<~TEXT
+    Statement period 12 Apr 2024 - 15 May 2024
+    Opening balance $1,066.47
+    Closing balance $435.88 CR
+  TEXT
+
+  # Adds up only as a liability: 1,066.47 + 0.00 - 1,502.35 = -435.88.
+  CARD_SUMMARY_TEXT = <<~TEXT
+    Statement period 12 Apr 2024 - 15 May 2024
+    Opening balance    Debits     Credits      Closing balance
+    $1,066.47          $0.00      $1,502.35    $435.88 CR
+  TEXT
+
+  test "stores a CR closing balance on a credit card as in credit" do
+    statement = upload_card_statement(account: accounts(:credit_card))
+
+    assert_equal BigDecimal("1066.47"), statement.opening_balance
+    assert_equal BigDecimal("-435.88"), statement.closing_balance
+    assert_equal "labels", statement.sanitized_parser_output.dig("pdf", "balances_source")
+    assert_equal({ "amount" => "435.88", "side" => "credit", "currency" => "$" },
+                 statement.sanitized_parser_output.dig("pdf", "balance_readings", "labels", "closing_balance"))
+  end
+
+  test "reads a closing balance printed after the second page from the last page" do
+    last_page = mock("page 3")
+    last_page.expects(:text).once.returns("03 JUL 25 CLOSING BALANCE $3,776.45")
+
+    statement = upload_paged_statement([
+      stub(text: "Statement period 04 Jun 2025 - 03 Jul 2025\n04 JUN 25 OPENING BALANCE $1,000.00"),
+      stub(text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
+      last_page
+    ])
+
+    assert_equal BigDecimal("1000.00"), statement.opening_balance
+    assert_equal BigDecimal("3776.45"), statement.closing_balance
+  end
+
+  test "reads the last page when the only closing label before it is a transaction" do
+    last_page = mock("page 3")
+    last_page.expects(:text).once.returns("03 JUN 26 CLOSING BALANCE $2,000.00")
+
+    statement = upload_paged_statement([
+      stub(text: "04 MAY 26 OPENING BALANCE $2,400.00\n19 MAY 26 CLOSING BALANCE TFR FROM 999-000000-0 $0.20 $1,009.45"),
+      stub(text: "20 MAY 26 SALARY $990.55 $2,000.00"),
+      last_page
+    ])
+
+    assert_equal BigDecimal("2400.00"), statement.opening_balance
+    assert_equal BigDecimal("2000.00"), statement.closing_balance
+  end
+
+  test "keeps the period from the first pages when the last page is read for its balances" do
+    statement = upload_paged_statement([
+      stub(text: "Opening balance $1,000.00"),
+      stub(text: "10 May 26 SALARY $1,000.00 $2,000.00"),
+      stub(text: "Bonus offer 01 Jun 2026 to 30 Jun 2026\nClosing balance $2,000.00")
+    ], filename: "statement_2026-05.pdf")
+
+    assert_equal Date.new(2026, 5, 1), statement.period_start_on
+    assert_equal Date.new(2026, 5, 31), statement.period_end_on
+    assert_equal BigDecimal("1000.00"), statement.opening_balance
+    assert_equal BigDecimal("2000.00"), statement.closing_balance
+  end
+
+  test "does not read past the second page when both balances are on the first" do
+    last_page = mock("page 3")
+    last_page.expects(:text).never
+
+    statement = upload_paged_statement([
+      stub(text: "04 JUN 25 OPENING BALANCE $1,000.00\n03 JUL 25 CLOSING BALANCE $3,776.45"),
+      stub(text: "10 JUN 25 SALARY $2,776.45 $3,776.45"),
+      last_page
+    ])
+
+    assert_equal BigDecimal("3776.45"), statement.closing_balance
+  end
+
+  test "stores a DR closing balance on a depository account as overdrawn" do
+    statement = upload_card_statement(account: @account, text: CARD_STATEMENT_TEXT.sub(" CR", " DR"))
+
+    assert_equal BigDecimal("-435.88"), statement.closing_balance
+  end
+
+  test "signs an inbox upload's CR balance when it is linked to a credit card" do
+    statement = upload_card_statement(account: nil)
+    assert_equal BigDecimal("435.88"), statement.closing_balance
+
+    statement.link_to_account!(accounts(:credit_card))
+
+    assert_equal BigDecimal("-435.88"), statement.reload.closing_balance
+    assert_equal BigDecimal("1066.47"), statement.opening_balance
+  end
+
+  test "signs a CR balance when the account is set through an edit" do
+    statement = upload_card_statement(account: nil)
+
+    statement.update!(account: accounts(:credit_card))
+
+    assert_equal BigDecimal("-435.88"), statement.reload.closing_balance
+  end
+
+  test "re-signs a CR balance when the statement moves to a depository account" do
+    statement = upload_card_statement(account: accounts(:credit_card))
+
+    statement.unlink!
+    statement.link_to_account!(@account)
+
+    assert_equal BigDecimal("435.88"), statement.reload.closing_balance
+  end
+
+  test "unlinking returns a CR balance to its unsigned inbox value" do
+    statement = upload_card_statement(account: accounts(:credit_card))
+
+    statement.unlink!
+
+    assert_equal BigDecimal("435.88"), statement.reload.closing_balance
+  end
+
+  test "keeps a balance edited by hand before linking" do
+    statement = upload_card_statement(account: nil)
+    statement.update!(closing_balance: 400)
+
+    statement.link_to_account!(accounts(:credit_card))
+
+    assert_equal BigDecimal("400"), statement.reload.closing_balance
+    assert_equal BigDecimal("1066.47"), statement.opening_balance
+  end
+
+  test "keeps a balance typed in the same save that sets the account" do
+    statement = upload_card_statement(account: nil)
+
+    statement.update!(account: @account, closing_balance: -435.88)
+
+    assert_equal BigDecimal("-435.88"), statement.reload.closing_balance
+  end
+
+  test "keeps a deliberately signed balance across relinking" do
+    statement = upload_card_statement(account: accounts(:credit_card))
+    statement.update!(closing_balance: 435.88)
+
+    statement.unlink!
+    statement.link_to_account!(@account)
+    statement.link_to_account!(accounts(:credit_card))
+
+    assert_equal BigDecimal("435.88"), statement.reload.closing_balance
+  end
+
+  test "keeps a CR summary table on a credit card upload" do
+    statement = upload_card_statement(account: accounts(:credit_card), text: CARD_SUMMARY_TEXT)
+
+    assert_equal BigDecimal("-435.88"), statement.closing_balance
+    assert_equal "summary_table", statement.sanitized_parser_output.dig("pdf", "balances_source")
+  end
+
+  test "drops a CR summary table uploaded to a depository account" do
+    statement = upload_card_statement(account: @account, text: CARD_SUMMARY_TEXT)
+
+    assert_nil statement.opening_balance
+    assert_nil statement.closing_balance
+    assert_nil statement.sanitized_parser_output.dig("pdf", "balances_source")
+    assert_equal false, statement.sanitized_parser_output.dig("pdf", "balances_detected")
+  end
+
+  test "drops an inbox summary table when it is linked to an account it does not add up for" do
+    statement = upload_card_statement(account: nil, text: CARD_SUMMARY_TEXT)
+    assert_equal BigDecimal("435.88"), statement.closing_balance
+
+    statement.link_to_account!(@account)
+
+    assert_nil statement.reload.opening_balance
+    assert_nil statement.closing_balance
+    assert_nil statement.sanitized_parser_output.dig("pdf", "balances_source")
+    assert_equal false, statement.sanitized_parser_output.dig("pdf", "balances_detected")
+  end
+
+  test "drops a card upload's summary table when it moves to a depository account" do
+    statement = upload_card_statement(account: accounts(:credit_card), text: CARD_SUMMARY_TEXT)
+
+    statement.unlink!
+    statement.link_to_account!(@account)
+
+    assert_nil statement.reload.opening_balance
+    assert_nil statement.closing_balance
+  end
+
+  test "restores a dropped summary table when relinked to an account it adds up for" do
+    statement = upload_card_statement(account: @account, text: CARD_SUMMARY_TEXT)
+    assert_nil statement.closing_balance
+
+    statement.unlink!
+    statement.link_to_account!(accounts(:credit_card))
+
+    assert_equal BigDecimal("1066.47"), statement.reload.opening_balance
+    assert_equal BigDecimal("-435.88"), statement.closing_balance
+    assert_equal "summary_table", statement.sanitized_parser_output.dig("pdf", "balances_source")
+    assert_equal true, statement.sanitized_parser_output.dig("pdf", "balances_detected")
+  end
+
+  test "keeps an edited balance when the summary table is dropped" do
+    statement = upload_card_statement(account: nil, text: CARD_SUMMARY_TEXT)
+    statement.update!(closing_balance: 400)
+
+    statement.link_to_account!(@account)
+
+    assert_nil statement.reload.opening_balance
+    assert_equal BigDecimal("400"), statement.closing_balance
+  end
+
+  test "unlinking keeps an inbox summary table that adds up only as a card's" do
+    statement = upload_card_statement(account: nil, text: CARD_SUMMARY_TEXT)
+    statement.link_to_account!(accounts(:credit_card))
+
+    statement.unlink!
+
+    assert_equal BigDecimal("1066.47"), statement.reload.opening_balance
+    assert_equal BigDecimal("435.88"), statement.closing_balance
+  end
+
+  test "reads the balances again in the statement's currency when it changes" do
+    @family.update!(currency: "EUR")
+    card = @family.accounts.create!(name: "AUD card", balance: 0, currency: "AUD", accountable: CreditCard.new)
+    statement = upload_card_statement(account: nil)
+    assert_equal "EUR", statement.currency
+    assert_nil statement.closing_balance, "a dollar amount was read as euros"
+
+    statement.link_to_account!(card)
+    statement.update!(currency: "AUD")
+
+    assert_equal BigDecimal("-435.88"), statement.reload.closing_balance
+    assert_equal BigDecimal("1066.47"), statement.opening_balance
+  end
+
+  test "a save that fails validation and is retried does not mark derived balances as edited" do
+    statement = upload_card_statement(account: nil)
+    statement.account = accounts(:credit_card)
+    statement.period_end_on = statement.period_start_on - 1
+    assert_not statement.save
+
+    statement.period_end_on = statement.period_start_on + 30
+    statement.save!
+    statement.unlink!
+
+    assert_empty Array(statement.reload.sanitized_parser_output.dig("pdf", "edited_balances"))
+    assert_equal BigDecimal("435.88"), statement.closing_balance
+  end
+
+  test "balances posted back from a failed save stay derived" do
+    @family.update!(currency: "EUR")
+    statement = upload_card_statement(account: nil)
+    assert_nil statement.closing_balance, "a dollar amount was read as euros"
+    statement.currency = "USD"
+    statement.period_end_on = statement.period_start_on - 1
+    assert_not statement.save
+    assert_equal BigDecimal("435.88"), statement.closing_balance
+
+    # The form re-renders the derived values, and the next request posts them
+    # back on a fresh record.
+    retried = AccountStatement.find(statement.id)
+    retried.update!(
+      currency: "USD",
+      period_end_on: retried.period_start_on + 30,
+      opening_balance: statement.opening_balance.to_s,
+      closing_balance: statement.closing_balance.to_s
+    )
+    retried.link_to_account!(accounts(:credit_card))
+
+    assert_equal BigDecimal("-435.88"), retried.reload.closing_balance
+    assert_empty Array(retried.sanitized_parser_output.dig("pdf", "edited_balances"))
+  end
+
+  test "a retry after an invalid currency re-derives the balances" do
+    statement = upload_card_statement(account: nil)
+    assert_equal "USD", statement.currency
+    statement.currency = "NOPE"
+    assert_not statement.save
+
+    statement.currency = "USD"
+    statement.save!
+
+    assert_equal BigDecimal("435.88"), statement.reload.closing_balance
+    assert_equal BigDecimal("1066.47"), statement.opening_balance
+  end
+
+  test "leaves statements without balance readings alone when linked" do
+    statement = upload_card_statement(account: nil, text: "nothing to read")
+    statement.update!(closing_balance: 250)
+
+    statement.link_to_account!(accounts(:credit_card))
+
+    assert_equal BigDecimal("250"), statement.reload.closing_balance
+  end
+
   test "does not read a bare MM-YYYY token in the filename as the period" do
     statement = AccountStatement.create_from_upload!(
       family: @family,
@@ -932,7 +1252,73 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "covered", coverage.months.first.status
   end
 
+  test "by_period lists the newest period first and statements without a period last" do
+    march = create_statement_with_period(account: @account, period_start_on: Date.new(2024, 3, 1), period_end_on: Date.new(2024, 3, 31), content: "march")
+    unread = create_statement_with_period(account: @account, period_start_on: nil, period_end_on: nil, content: "unread")
+    january = create_statement_with_period(account: @account, period_start_on: Date.new(2024, 1, 1), period_end_on: Date.new(2024, 1, 31), content: "january")
+    quarter = create_statement_with_period(account: @account, period_start_on: Date.new(2024, 1, 1), period_end_on: Date.new(2024, 3, 31), content: "quarter")
+    january_again = create_statement_with_period(account: @account, period_start_on: Date.new(2024, 1, 1), period_end_on: Date.new(2024, 1, 31), content: "january_again")
+    january.update_columns(created_at: 2.days.ago)
+    january_again.update_columns(created_at: 1.day.ago)
+
+    assert_equal [ march, quarter, january_again, january, unread ], @account.account_statements.by_period.to_a
+  end
+
+  test "by_period lists a statement with only one end of its period with the unknown periods, by upload" do
+    march = create_statement_with_period(account: @account, period_start_on: Date.new(2024, 3, 1), period_end_on: Date.new(2024, 3, 31), content: "march")
+    unread = create_statement_with_period(account: @account, period_start_on: nil, period_end_on: nil, content: "unread")
+    end_only = create_statement_with_period(account: @account, period_start_on: nil, period_end_on: Date.new(2024, 4, 30), content: "end_only")
+    start_only = create_statement_with_period(account: @account, period_start_on: Date.new(2024, 5, 1), period_end_on: nil, content: "start_only")
+    unread.update_columns(created_at: 3.hours.ago)
+    end_only.update_columns(created_at: 2.hours.ago)
+    start_only.update_columns(created_at: 1.hour.ago)
+
+    assert_equal [ march, start_only, end_only, unread ], @account.account_statements.by_period.to_a
+  end
+
+  test "viewable_by lists exactly the statements viewable_by? accepts" do
+    guest = @family.users.create!(first_name: "Guest", last_name: "Viewer", email: "guest-#{SecureRandom.hex(4)}@example.com",
+                                  password: "password", role: "guest", onboarded_at: Time.current)
+    accounts(:credit_card).share_with!(guest)
+    statements = [ accounts(:investment), accounts(:depository), accounts(:credit_card), nil ].each_with_index.map do |account, index|
+      create_statement(account: account, month: Date.new(2024, index + 1, 1), content: "viewable-#{index}")
+    end
+    other_family = families(:empty)
+    statements << AccountStatement.create_from_upload!(
+      family: other_family,
+      account: nil,
+      file: uploaded_file(filename: "other.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\nother\n")
+    )
+
+    [ users(:family_admin), users(:family_member), guest, users(:empty) ].each do |user|
+      expected = statements.select { |statement| statement.viewable_by?(user) }.map(&:id).sort
+      actual = AccountStatement.viewable_by(user).where(id: statements.map(&:id)).pluck(:id).sort
+
+      assert_equal expected, actual, "for #{user.role} #{user.email}"
+    end
+    assert_equal [ statements[2].id ], AccountStatement.viewable_by(guest).where(id: statements.map(&:id)).pluck(:id)
+  end
+
   private
+
+    def upload_card_statement(account:, text: CARD_STATEMENT_TEXT)
+      DocumentFile::TextLayer.stubs(:pages).returns([ text ])
+      AccountStatement.create_from_upload!(
+        family: @family,
+        account: account,
+        file: uploaded_file(filename: "card.pdf", content_type: "application/pdf", content: "%PDF-1.4 card statement")
+      )
+    end
+
+    def upload_paged_statement(pages, filename: "statement.pdf")
+      PDF::Reader.stubs(:new).returns(stub(pages: pages))
+      account = @family.accounts.create!(name: "Bankwest", balance: 0, currency: "AUD", accountable: Depository.new)
+      AccountStatement.create_from_upload!(
+        family: @family,
+        account: account,
+        file: uploaded_file(filename: filename, content_type: "application/pdf", content: "%PDF-1.4 paged statement")
+      )
+    end
 
     def create_statement(account:, month:, content:, suggested_account: nil, closing_balance: nil)
       statement = AccountStatement.create_from_upload!(

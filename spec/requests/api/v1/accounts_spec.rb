@@ -39,6 +39,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
       user: user,
       name: 'No Read Docs Key',
       key: key,
+      display_key: key,
       scopes: %w[write],
       source: 'web'
     ).tap { |api_key| api_key.save!(validate: false) }
@@ -49,6 +50,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
   let!(:checking_account) do
     Account.create!(
       family: family,
+      owner: user,
       name: 'Checking Account',
       balance: 1500.50,
       currency: 'USD',
@@ -59,6 +61,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
   let!(:savings_account) do
     Account.create!(
       family: family,
+      owner: user,
       name: 'Savings Account',
       balance: 10000.00,
       currency: 'USD',
@@ -69,6 +72,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
   let!(:credit_card) do
     Account.create!(
       family: family,
+      owner: user,
       name: 'Credit Card',
       balance: -500.00,
       currency: 'USD',
@@ -83,10 +87,9 @@ RSpec.describe 'API V1 Accounts', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
       parameter name: :include_disabled, in: :query, type: :boolean, required: false,
-                description: 'Include disabled accounts in the response. Defaults to false.'
+                description: 'Include disabled accounts in the response: true or false (also 1 or 0, any case). Defaults to false; any other value returns 422.'
 
       response '200', 'accounts listed' do
         schema '$ref' => '#/components/schemas/AccountCollection'
@@ -102,6 +105,14 @@ RSpec.describe 'API V1 Accounts', type: :request do
 
         run_test!
       end
+
+      response '422', 'invalid include_disabled' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:include_disabled) { 'yes' }
+
+        run_test!
+      end
     end
   end
 
@@ -114,7 +125,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
       parameter name: :include_disabled, in: :query, type: :boolean, required: false,
-                description: 'Allow retrieving a disabled account. Defaults to false.'
+                description: 'Allow retrieving a disabled account: true or false (also 1 or 0, any case). Defaults to false; any other value returns 422.'
 
       let(:id) { checking_account.id }
 
@@ -146,6 +157,122 @@ RSpec.describe 'API V1 Accounts', type: :request do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { SecureRandom.uuid }
+
+        run_test!
+      end
+
+      response '422', 'invalid include_disabled' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:include_disabled) { 'yes' }
+
+        run_test!
+      end
+    end
+
+    patch 'Update an account' do
+      tags 'Accounts'
+      security [ { apiKeyAuth: [] } ]
+      description 'Updates the account details the account form edits: name, institution, report exclusion and icon. ' \
+                  'Balance, currency and account type are not changed through this endpoint. ' \
+                  'Setting institution_domain fetches the institution\'s icon unless a logo is uploaded in the same request. ' \
+                  'To upload a logo (PNG, JPEG, GIF, WebP or ICO, at most 1 MB), send the request as multipart/form-data with the file in account[logo]. ' \
+                  'Edited fields are locked, so a provider sync does not overwrite them. Requires the read_write scope and full access to the account.'
+      consumes 'application/json', 'multipart/form-data'
+      produces 'application/json'
+
+      account_fields = {
+        name: { type: :string },
+        institution_name: { type: :string, nullable: true },
+        institution_domain: { type: :string, nullable: true, description: 'Host of the institution\'s website; a URL is reduced to its host.' },
+        exclude_from_reports: { type: :boolean }
+      }
+
+      # Form fields are named individually, which is how Rails reads nested params.
+      multipart_fields = account_fields.transform_keys { |field| "account[#{field}]" }.merge(
+        'account[logo]' => { type: :string, format: :binary, description: 'PNG, JPEG, GIF, WebP or ICO, at most 1 MB.' }
+      )
+      # The endpoint rejects a request that sets none of the editable fields.
+      any_field_required = ->(fields) { fields.keys.map { |field| { required: [ field.to_s ] } } }
+
+      metadata[:operation][:requestBody] = {
+        required: true,
+        content: {
+          'application/json' => {
+            schema: {
+              type: :object,
+              required: %w[account],
+              properties: {
+                account: { type: :object, properties: account_fields, anyOf: any_field_required.call(account_fields) }
+              }
+            }
+          },
+          'multipart/form-data' => {
+            schema: {
+              type: :object,
+              properties: multipart_fields,
+              anyOf: any_field_required.call(multipart_fields)
+            }
+          }
+        }
+      }
+
+      let(:id) { checking_account.id }
+
+      parameter name: :body, in: :body, required: false
+
+      let(:body) do
+        {
+          account: {
+            name: 'Everyday Checking',
+            institution_name: 'Example Bank',
+            institution_domain: 'example.com'
+          }
+        }
+      end
+
+      response '200', 'account updated' do
+        schema '$ref' => '#/components/schemas/AccountDetail'
+
+        run_test!
+      end
+
+      response '401', 'unauthorized' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:'X-Api-Key') { nil }
+
+        run_test!
+      end
+
+      response '403', 'insufficient scope' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:'X-Api-Key') do
+          ApiKey.create!(
+            user: user,
+            name: 'Read Only Docs Key',
+            key: ApiKey.generate_secure_key,
+            scopes: %w[read],
+            source: 'mobile'
+          ).plain_key
+        end
+
+        run_test!
+      end
+
+      response '404', 'account not found' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:id) { SecureRandom.uuid }
+
+        run_test!
+      end
+
+      response '422', 'validation failed' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) { { account: { name: '' } } }
 
         run_test!
       end

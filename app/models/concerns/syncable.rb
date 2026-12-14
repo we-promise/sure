@@ -46,19 +46,30 @@ module Syncable
   end
 
   # Schedules a sync for syncable.  If there is an existing sync pending/syncing for this syncable,
-  # we do not create a new sync, and attempt to expand the sync window if needed.
+  # we do not create a new sync, and attempt to expand the sync window if needed. A running
+  # sync cannot widen its window; a request reaching further marks it for a full sync
+  # once it finishes (Sync#take_request).
   #
-  # NOTE: Uses `visible` scope (syncs < 5 min old) instead of `incomplete` to prevent
-  # getting stuck on stale syncs after server/Sidekiq restarts. If a sync is older than
-  # 5 minutes, we assume its job was lost and create a new sync.
+  # NOTE: Joins only `Sync.joinable` syncs, not every `incomplete` one, to prevent getting
+  # stuck on stale syncs after server/Sidekiq restarts: syncs younger than 5 minutes, plus
+  # pending syncs whose job is still retrying while another sync holds the lock. Any other
+  # older sync is assumed lost, and a new sync is created.
   def sync_later(parent_sync: nil, window_start_date: nil, window_end_date: nil)
     Sync.transaction do
       with_lock do
-        sync = self.syncs.visible.first
+        # A sync with the same parent (or none on both sides) is preferred, and
+        # past the visible window it is the only one joined. Another parent
+        # would finalize without waiting for it, and a standalone request joined
+        # to a parent's sync, or adopted by one, would be lost if that parent
+        # were cancelled; those get their own sync, which runs after the waiter.
+        joinable = self.syncs.joinable
+        sync = joinable.where(parent_id: parent_sync&.id).ordered.first ||
+          joinable.visible.ordered.first
+
+        sync = nil if sync && !sync.take_request(window_start_date, window_end_date)
 
         if sync
-          Rails.logger.info("There is an existing recent sync, expanding window if needed (#{sync.id})")
-          sync.expand_window_if_needed(window_start_date, window_end_date)
+          Rails.logger.info("There is an existing recent sync, expanded its window if needed (#{sync.id})")
 
           # Update parent relationship if one is provided and sync doesn't already have a parent
           if parent_sync && !sync.parent_id
@@ -83,7 +94,9 @@ module Syncable
     syncer.perform_sync(sync)
   end
 
-  def perform_post_sync
+  # The finalized sync is passed for syncables whose post-sync work depends
+  # on its window (Account); other syncers take no argument.
+  def perform_post_sync(_sync = nil)
     syncer.perform_post_sync
   end
 

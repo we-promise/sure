@@ -84,6 +84,13 @@ en:
         classifications:
           asset: "Assets"
           liability: "Liabilities"
+        net_cash: "Net cash"
+        net_cash_hint: "Cash in the accounts you choose, minus their debts"
+        net_cash_accounts:
+          one: "1 account"
+          other: "%{count} accounts"
+        search_accounts: "Search accounts"
+        apply: "Apply"
       insights_feed:
         title: "Insights"
       cashflow_preview:
@@ -158,6 +165,7 @@ en:
         weight: "Weight"
         value: "Value"
         return: "Return"
+        top_holdings_label: "Top holdings"
         period_activity: "%{period} Activity"
         contributions: "Contributions"
         withdrawals: "Withdrawals"
@@ -183,6 +191,10 @@ en:
         date_range_short: "%{start_date} - %{end_day}, %{year}"
         date_range_short_single: "%{date}, %{year}"
         month_picker_aria_label: "Select month"
+        compare_picker_aria_label: "Select months to compare"
+        compare_months:
+          one: "vs last month"
+          other: "vs last %{count} months"
         filter_categories: "Filter categories (%{count})"
         filter_categories_all: "All categories"
         search_categories: "Search categories"
