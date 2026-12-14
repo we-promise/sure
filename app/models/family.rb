@@ -58,6 +58,7 @@ class Family < ApplicationRecord
   has_many :holdings, through: :accounts
 
   has_many :tags, dependent: :destroy
+  has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
   has_many :categories, dependent: :destroy
   has_many :ai_comparisons, class_name: "Ai::Comparison", dependent: :delete_all
   has_many :merchants, dependent: :destroy, class_name: "FamilyMerchant"
@@ -211,8 +212,14 @@ class Family < ApplicationRecord
   # refresh is asynchronous, and its polling chain schedules a distinct item
   # sync after the cursor advances (or after the bounded polling fallback), so
   # fresh transactions are imported even if the baseline family sync runs first.
-  def request_plaid_transactions_refreshes_later(source:)
-    enqueued_job = PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+  def request_plaid_transactions_refreshes_later(source:, automatic: false)
+    return nil unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
+
+    enqueued_job = if automatic
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source, automatic: true)
+    else
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+    end
     return enqueued_job if enqueued_job
 
     capture_plaid_refresh_enqueue_failure(source:, error_class: "ActiveJob::EnqueueError")
@@ -619,9 +626,9 @@ class Family < ApplicationRecord
   end
 
   # Memoized per user for the same reason as #balance_sheet above.
-  def investment_statement(user: Current.user)
+  def investment_statement(user: Current.user, account_ids: nil)
     @investment_statements ||= {}
-    @investment_statements[user&.id] ||= InvestmentStatement.new(self, user: user)
+    @investment_statements[[ user&.id, account_ids&.map(&:to_s)&.sort ]] ||= InvestmentStatement.new(self, user: user, account_ids: account_ids)
   end
 
   def eu?
