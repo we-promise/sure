@@ -135,12 +135,24 @@ class Balance::LinkedInvestmentSeriesNormalizer
           .minimum(:date)
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
-        nav_dates = include_nav ? provider_nav_start_dates(account_ids) : {}
+        reported_nav_dates = provider_nav_start_dates(account_ids)
+        nav_dates = include_nav ? reported_nav_dates : {}
+        split_dates = include_nav ? {} : balance_split_start_dates(reported_nav_dates.keys - activity_dates.keys - stable_holding_dates.keys)
 
         account_ids.each_with_object({}) do |account_id, starts|
-          start = [ activity_dates[account_id], stable_holding_dates[account_id], nav_dates[account_id] ].compact.min
+          start = [ activity_dates[account_id], stable_holding_dates[account_id], nav_dates[account_id] ].compact.min || split_dates[account_id]
           starts[account_id] = start if start
         end
+      end
+
+      # The first day the materializer computes a balance for (its opening
+      # anchor or first entry). Before it, an account's balances are the
+      # broker's NAV alone, with no cash and holdings split, so a series of
+      # either starts there when the provider has nothing earlier.
+      def balance_split_start_dates(account_ids)
+        return {} if account_ids.empty?
+
+        Entry.where(account_id: account_ids).excluding_pending.group(:account_id).minimum(:date)
       end
 
       def stable_provider_holding_start_dates(account_ids)
@@ -228,7 +240,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
       first_provider_activity_date,
       stable_provider_holding_start_date,
       provider_nav_start_date
-    ].compact.min
+    ].compact.min || balance_split_start_date
   end
 
   # True when a point the balance query sampled on `date` is replaced by the
@@ -244,9 +256,21 @@ class Balance::LinkedInvestmentSeriesNormalizer
     # A broker's reported NAV supports the total balance only: before its
     # other data starts, the cash and holdings split is unknown.
     def provider_nav_start_date
-      return @provider_nav_start_date if defined?(@provider_nav_start_date)
+      reported_nav_start_date if view.to_sym == :balance
+    end
 
-      @provider_nav_start_date = (self.class.provider_nav_start_dates([ account.id ])[account.id] if view.to_sym == :balance)
+    def reported_nav_start_date
+      return @reported_nav_start_date if defined?(@reported_nav_start_date)
+
+      @reported_nav_start_date = self.class.provider_nav_start_dates([ account.id ])[account.id]
+    end
+
+    # For a series other than the total, an account with reported NAV and
+    # no other provider history starts where the materializer does.
+    def balance_split_start_date
+      return if view.to_sym == :balance || reported_nav_start_date.nil?
+
+      account.entries.excluding_pending.minimum(:date)
     end
 
     # True when supported history starts at the broker's first reported NAV
