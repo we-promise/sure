@@ -18,6 +18,7 @@ class AddInitialBackfillCompleteToSimplefinAccounts < ActiveRecord::Migration[8.
           SimplefinAccount.find_each(batch_size: 100) do |account|
             payload = account.raw_transactions_payload
             next unless payload.is_a?(Array) && payload.any?
+            next unless account.current_account.present?
 
             SimplefinAccount.where(id: account.id)
               .update_all(initial_backfill_complete: true)
@@ -29,6 +30,17 @@ class AddInitialBackfillCompleteToSimplefinAccounts < ActiveRecord::Migration[8.
             WHERE raw_transactions_payload IS NOT NULL
               AND raw_transactions_payload != 'null'::jsonb
               AND raw_transactions_payload != '[]'::jsonb
+              AND (
+                EXISTS (
+                  SELECT 1 FROM accounts
+                  WHERE accounts.simplefin_account_id = simplefin_accounts.id
+                )
+                OR EXISTS (
+                  SELECT 1 FROM account_providers
+                  WHERE account_providers.provider_type = 'SimplefinAccount'
+                    AND account_providers.provider_id = simplefin_accounts.id
+                )
+              )
           SQL
         end
       end
