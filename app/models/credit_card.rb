@@ -487,11 +487,15 @@ class CreditCard < ApplicationRecord
     # one the cardholder has to meet first. Returns that deadline, that
     # statement's balance and what is still owed on it, or nil. What is owed
     # is nil when the payments that can be added up do not cover it and some
-    # cannot be.
+    # cannot be. The balance and what is owed are both nil when an entry up
+    # to the close cannot be added up: a bill was run up, but its amount is
+    # unknown, so its deadline still stands.
     def earlier_unpaid_bill(last_close, as_of)
       scoped = account.entries.excluding_pending.excluding_split_parents
       open_earlier_closes(last_close, as_of).each do |earlier_close, due|
-        balance = closed_balance(earlier_close, scoped.where(date: ..earlier_close))
+        closed_scope = scoped.where(date: ..earlier_close)
+        balance = closed_balance(earlier_close, closed_scope)
+        return { due: due, balance: nil, remaining: nil } if balance.nil? && !all_in_currency?(closed_scope, account.currency)
         next if balance.nil? || !balance.positive?
 
         credits = scoped.where(entryable_type: "Transaction", date: (earlier_close + 1)..as_of).where("amount < 0")
@@ -536,11 +540,14 @@ class CreditCard < ApplicationRecord
     end
 
     # Payments since `close` up to `as_of` have not covered what was owed at
-    # it. False when that balance is unknown or nothing; nil when the payments
-    # that can be added up do not cover it and some cannot be.
+    # it. False when that balance is nothing or no balance record holds it
+    # yet; nil when an entry up to the close cannot be added up, or when the
+    # payments that can be added up do not cover it and some cannot be.
     def statement_unpaid?(close, as_of)
       scoped = account.entries.excluding_pending.excluding_split_parents
-      balance = closed_balance(close, scoped.where(date: ..close))
+      closed_scope = scoped.where(date: ..close)
+      balance = closed_balance(close, closed_scope)
+      return nil if balance.nil? && !all_in_currency?(closed_scope, account.currency)
       return false if balance.nil? || !balance.positive?
 
       credits = scoped.where(entryable_type: "Transaction", date: (close + 1)..as_of).where("amount < 0")
@@ -795,9 +802,15 @@ class CreditCard < ApplicationRecord
     end
 
     # What was owed at a close: the uploaded statement's printed balance when
-    # it has one, else the account's balance records.
+    # it has one, else the account's balance records. The records leave out
+    # an entry they cannot convert, so, as in statement_ledger, they give no
+    # balance when an entry up to the close is in another currency. nil then,
+    # and when no balance record covers the close yet.
     def closed_balance(close, closed_scope)
-      printed_closing_balance(close) || balance_record_on_or_before(close, closed_scope)
+      printed = printed_closing_balance(close)
+      return printed if printed
+
+      balance_record_on_or_before(close, closed_scope) if all_in_currency?(closed_scope, account.currency)
     end
 
     def day_of_month_in(base_date, day)

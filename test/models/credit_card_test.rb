@@ -1129,6 +1129,70 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not summary.earlier_bill_unknown?
   end
 
+  # A charge in another currency up to the 10 Sep close is one the balance
+  # records leave out (Balance::SyncCache drops an entry it cannot convert),
+  # so with no printed balance what September's bill came to is unknown.
+  # Its deadline still stands, with the amount unknown, rather than the
+  # records' partial 100 being quoted as overdue.
+  test "an earlier bill whose balance cannot be added up keeps its deadline with the amount unknown" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 10))
+
+    as_of = Date.new(2026, 10, 26)
+    assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert summary.earlier_bill
+    assert_nil summary.earlier_bill_remaining, "the records' 100 leaves out the foreign charge"
+    assert summary.earlier_bill_unknown?
+    assert_nil summary.status, "what is owed on the bill that sets the deadline is unknown"
+    assert_not summary.residual_interest, "a statement that cannot be read is not counted as carried"
+  end
+
+  # The other side: a foreign charge after the 10 Sep close leaves
+  # September's bill readable from the records.
+  test "an earlier bill read from the records before a foreign charge keeps its known amount" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 11))
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 10, 25), summary.due_date
+    assert_equal Money.new(100, "USD"), summary.earlier_bill_remaining
+    assert_equal :overdue, summary.status
+  end
+
+  # A printed balance states the whole bill, so the foreign charge does not
+  # make it unknown.
+  test "an earlier bill with a printed balance keeps its amount beside a foreign charge" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 10))
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 210)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+    assert_equal Money.new(210, "USD"), summary.earlier_bill_remaining
+    assert_equal :overdue, summary.status
+  end
+
+  # After the 10 Nov close September is the statement before the open ones.
+  # The records say its 100 was paid on 20 Sep, but they leave out the
+  # foreign charge, so whether it was covered is unknown and it stays open.
+  test "a statement before the open ones whose balance cannot be added up stays open" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 10))
+    charge(card.account, Date.new(2026, 9, 20), -100)
+
+    assert_equal Date.new(2026, 10, 25), card.next_payment_due_date(as_of: Date.new(2026, 11, 10))
+  end
+
+  # The other side: with the foreign charge after the 10 Sep close, the
+  # records read September as paid, so it gives way. October's bill holds
+  # the foreign charge, so its deadline is the one held, amount unknown.
+  test "a statement before the open ones read as paid from the records gives way" do
+    card = earlier_bill_card_with_foreign_charge(Date.new(2026, 9, 11))
+    charge(card.account, Date.new(2026, 9, 20), -100)
+
+    as_of = Date.new(2026, 11, 10)
+    assert_equal Date.new(2026, 11, 24), card.next_payment_due_date(as_of: as_of)
+    assert card.statement_summary(as_of: as_of, viewer: users(:family_admin)).earlier_bill_unknown?
+  end
+
   # After the 10 Nov close September is the statement before the open one.
   # Unreadable payments keep it open there too, rather than reading it as paid.
   test "a statement before the open ones whose payments cannot be read stays open" do
@@ -2507,6 +2571,18 @@ class CreditCardTest < ActiveSupport::TestCase
     def interest_card(close_day:, due_day:)
       card = statement_card(close_day: close_day, due_day: due_day)
       card.update!(apr: 18)
+      card
+    end
+
+    # A 45-day card closing on the 10th that owes 100 from 31 Aug, plus a
+    # 110 EUR charge the balance records do not hold.
+    def earlier_bill_card_with_foreign_charge(foreign_on)
+      card = interest_card(close_day: 10, due_day: nil)
+      card.update!(due_days_after_close: 45)
+      charge(card.account, Date.new(2026, 8, 31), 100)
+      card.account.entries.create!(
+        name: "Foreign charge", date: foreign_on, amount: 110, currency: "EUR", entryable: Transaction.new
+      )
       card
     end
 
