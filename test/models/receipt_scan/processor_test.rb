@@ -687,7 +687,8 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     end
 
     assert scan.reload.failed?
-    assert_equal "boom", scan.error
+    assert_equal "StandardError", scan.error, "an exception's own text can carry SQL or values"
+    assert_no_match "boom", DebugLogEntry.where(source: "ReceiptScan::Processor").last.message
   end
 
   test "an error after the scan was flagged still marks it failed" do
@@ -698,7 +699,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_nothing_raised { process(scan) }
 
     assert scan.reload.failed?
-    assert_equal "boom", scan.error
+    assert_equal "StandardError", scan.error
     assert_equal [ "read_failed" ], scan.review_reasons.map { _1["reason"] }, "the apply that raised left no flags of its own"
   end
 
@@ -894,6 +895,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     @family.update!(timezone: "Pacific/Kiritimati")   # UTC+14
     travel_to Time.utc(2026, 12, 15, 12) do
       scan = upload("rotated.jpg", "image/jpeg")
+      assert_equal Date.new(2026, 12, 16), scan.linked_transaction.entry.date, "the placeholder is dated the family's today"
       stub_extraction(date: "2026-12-16", line_items: [ item("Cheese", "50.00", "Food & Drink") ])
 
       process(scan)

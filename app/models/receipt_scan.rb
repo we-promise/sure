@@ -87,7 +87,8 @@ class ReceiptScan < ApplicationRecord
         scan.file.attach(blobs.first)
         entry = account.entries.create!(
           name: I18n.t("receipt_scans.placeholder_name"),
-          date: Date.current,
+          # The family's day, which the receipt's date is checked against too.
+          date: family.local_date,
           amount: 0,
           currency: account.currency,
           entryable: Transaction.new(extra: { "receipt" => { "scan_id" => scan.id, "status" => "processing" } })
