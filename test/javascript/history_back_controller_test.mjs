@@ -28,8 +28,14 @@ test("a plain click on the link follows it when there is no app history", () => 
   assert.deepEqual(click({ href: "/accounts", restorationIndex: 0 }), { back: 0, preventDefault: 0 });
 });
 
-test("a modified or middle click on the link is left to the browser", () => {
-  for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+test("a modified click on the link is left to the browser", () => {
+  for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }]) {
+    assert.deepEqual(click({ href: "/accounts", ...modifier }), { back: 0, preventDefault: 0 }, JSON.stringify(modifier));
+  }
+});
+
+test("a click event from a non-primary button on the link is left to the browser", () => {
+  for (const modifier of [{ button: 1 }, { button: 2 }]) {
     assert.deepEqual(click({ href: "/accounts", ...modifier }), { back: 0, preventDefault: 0 }, JSON.stringify(modifier));
   }
 });

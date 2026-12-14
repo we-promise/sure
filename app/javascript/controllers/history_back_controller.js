@@ -8,8 +8,10 @@ import { Controller } from "@hotwired/stimulus";
 // the app to return to, such as a cold open from a notification or a shared
 // link: the click then follows the link. Turbo numbers the history entries it
 // makes, so an index above 0 means an app page sits behind this one. A
-// modified or non-primary click on a link is left to the browser, so it can
-// open the parent page in a new tab or window.
+// modified click on a link is left to the browser, so it can open the parent
+// page in a new tab or window. Browsers send middle clicks as auxclick, which
+// this action doesn't listen to; the button check only guards against a
+// click event that isn't the primary button.
 export default class extends Controller {
   back(event) {
     if (this.element.href && (this.#isModified(event) || !this.#hasAppHistory())) return;
