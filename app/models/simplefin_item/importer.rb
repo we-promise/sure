@@ -446,6 +446,7 @@ class SimplefinItem::Importer
 
       # Walk backwards from current_end_date in proper chunks
       chunk_end_date = current_end_date
+      covered_to_target = false
 
       while chunk_count < max_requests && chunk_end_date > target_start_date
         chunk_count += 1
@@ -484,12 +485,18 @@ class SimplefinItem::Importer
         # Treat total as max unique accounts seen this run, not per-chunk accumulation
         stats["total_accounts"] = [ stats["total_accounts"].to_i, chunk_accounts ].max
 
+        # Track which eligible accounts appeared in this chunk's response so we
+        # can keep absent ones retryable when the response carries errors.
+        chunk_seen_ids = Set.new
+
         # Import accounts and transactions for this chunk with per-account error skipping
         accounts_data[:accounts]&.each do |account_data|
+          id = account_data[:id].to_s
+          chunk_seen_ids.add(id) if chunked_eligible_ids.include?(id)
           begin
-            import_account(account_data)
+            import_account(account_data, raise_on_save_error: true)
           rescue => e
-            chunked_failed_ids.add(account_data[:id].to_s) if chunked_eligible_ids.include?(account_data[:id].to_s)
+            chunked_failed_ids.add(id) if chunked_eligible_ids.include?(id)
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             # Collect lightweight error info for UI stats
             cat = classify_error(e)
@@ -504,6 +511,11 @@ class SimplefinItem::Importer
           end
         end
 
+        # Accounts absent from an error-carrying response may have been omitted
+        # by the provider; keep them retryable instead of treating absence as
+        # a sign that all windows were healthy.
+        chunked_failed_ids.merge(chunked_eligible_ids - chunk_seen_ids) if partial_provider_response?(accounts_data)
+
         # Count new transactions in this chunk
         post_chunk_tx_count = count_linked_transactions
         new_txns_in_chunk = [ post_chunk_tx_count - pre_chunk_tx_count, 0 ].max
@@ -514,6 +526,7 @@ class SimplefinItem::Importer
         # Stop if we've reached our target start date
         if chunk_start_date <= target_start_date
           Rails.logger.info "SimpleFin chunked sync: reached target start date, stopping"
+          covered_to_target = true
           break
         end
 
@@ -531,14 +544,17 @@ class SimplefinItem::Importer
 
       Rails.logger.info "SimpleFin chunked sync completed: #{chunk_count} chunks processed, #{total_accounts_imported} account records, #{total_new_transactions} new transactions"
 
-      # Mark initial backfill complete for accounts that cleared all chunks without
-      # error.  Re-read sync_start_date from the DB first: if the cutoff was moved
-      # earlier during the run the windows we built no longer cover the full requested
-      # range, so leave those accounts retryable.
-      current_start = SimplefinItem.where(id: simplefin_item.id).pick(:sync_start_date)
-      cutoff_expanded = user_start_date.present? &&
-        (current_start.nil? || current_start < user_start_date)
-      unless cutoff_expanded
+      # Mark initial backfill complete only when the walk reached target_start_date
+      # and no mid-run cutoff expansion occurred.  Hold the item row lock across
+      # the cutoff check and the update so a concurrent controller reset cannot
+      # be overwritten by an earlier observation of an unchanged cutoff.
+      return unless covered_to_target
+
+      simplefin_item.with_lock do
+        cutoff_expanded = user_start_date.present? &&
+          (simplefin_item.sync_start_date.nil? || simplefin_item.sync_start_date < user_start_date)
+        next if cutoff_expanded
+
         chunked_completed_ids = chunked_eligible_ids - chunked_failed_ids
         if chunked_completed_ids.any?
           simplefin_item.simplefin_accounts
@@ -672,7 +688,7 @@ class SimplefinItem::Importer
         # have been omitted from the response rather than simply having no data
         # for this window. Track which uninitialized accounts appear in the
         # response so absent ones can be kept retryable.
-        has_partial_error = (accounts_data[:errlist] || accounts_data[:errors] || accounts_data[:error]).present?
+        has_partial_error = partial_provider_response?(accounts_data)
         seen_ids = Set.new
 
         accounts_data[:accounts]&.each do |account_data|
@@ -706,18 +722,18 @@ class SimplefinItem::Importer
       end
 
       # Mark each account complete only when all its windows succeeded without error.
-      # Accounts that had any failure remain eligible for retry on the next sync.
-      # Re-read sync_start_date to guard against a mid-run cutoff change: if the
-      # cutoff expanded the windows we just built no longer cover the full range,
-      # so leave all accounts retryable rather than stamping stale coverage.
-      current_start = SimplefinItem.where(id: simplefin_item.id).pick(:sync_start_date)
-      cutoff_expanded = user_start.present? &&
-        (current_start.nil? || current_start < user_start)
-      completed_ids = cutoff_expanded ? Set.new : (uninitialized_ids - failed_ids)
-      if completed_ids.any?
-        simplefin_item.simplefin_accounts
-          .where(account_id: completed_ids.to_a)
-          .update_all(initial_backfill_complete: true)
+      # Hold the item row lock across the cutoff check and the update so a concurrent
+      # controller reset cannot be overwritten by an earlier observation of an unchanged
+      # cutoff.  Accounts that had any failure remain eligible for retry on the next sync.
+      simplefin_item.with_lock do
+        cutoff_expanded = user_start.present? &&
+          (simplefin_item.sync_start_date.nil? || simplefin_item.sync_start_date < user_start)
+        completed_ids = cutoff_expanded ? Set.new : (uninitialized_ids - failed_ids)
+        if completed_ids.any?
+          simplefin_item.simplefin_accounts
+            .where(account_id: completed_ids.to_a)
+            .update_all(initial_backfill_complete: true)
+        end
       end
     end
 

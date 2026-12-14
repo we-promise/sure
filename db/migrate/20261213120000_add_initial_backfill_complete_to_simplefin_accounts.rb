@@ -6,13 +6,31 @@ class AddInitialBackfillCompleteToSimplefinAccounts < ActiveRecord::Migration[8.
     # was introduced; treat them as complete so they are not re-backfilled.
     reversible do |dir|
       dir.up do
-        execute <<~SQL
-          UPDATE simplefin_accounts
-          SET initial_backfill_complete = TRUE
-          WHERE raw_transactions_payload IS NOT NULL
-            AND raw_transactions_payload != 'null'::jsonb
-            AND raw_transactions_payload != '[]'::jsonb
-        SQL
+        # raw_transactions_payload may be encrypted with Active Record Encryption.
+        # SQL comparisons against JSON literals cannot read ciphertext, so those
+        # installs must use Ruby to decrypt each row.  Plain-JSON installs use a
+        # single SQL UPDATE for performance.
+        encrypted = defined?(ActiveRecord::Encryption) &&
+          SimplefinAccount.type_for_attribute("raw_transactions_payload")
+            .is_a?(ActiveRecord::Encryption::EncryptedAttributeType)
+
+        if encrypted
+          SimplefinAccount.find_each(batch_size: 100) do |account|
+            payload = account.raw_transactions_payload
+            next unless payload.is_a?(Array) && payload.any?
+
+            SimplefinAccount.where(id: account.id)
+              .update_all(initial_backfill_complete: true)
+          end
+        else
+          execute <<~SQL
+            UPDATE simplefin_accounts
+            SET initial_backfill_complete = TRUE
+            WHERE raw_transactions_payload IS NOT NULL
+              AND raw_transactions_payload != 'null'::jsonb
+              AND raw_transactions_payload != '[]'::jsonb
+          SQL
+        end
       end
     end
   end

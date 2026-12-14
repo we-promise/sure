@@ -238,25 +238,29 @@ class SimplefinItemsController < ApplicationController
     # When the cutoff is cleared or moved to an earlier date the user is asking for
     # older history, so reset initial_backfill_complete on linked accounts so the
     # backfill re-runs the newly-eligible windows on the next sync.
+    # Hold the item row lock across the update and the flag reset so a concurrent
+    # importer completion write cannot overwrite the reset.
     if params.key?(:sync_start_date)
       new_date_raw = params[:sync_start_date].presence
-      old_date     = @simplefin_item.sync_start_date
-      @simplefin_item.update!(sync_start_date: new_date_raw)
+      @simplefin_item.with_lock do
+        old_date = @simplefin_item.sync_start_date  # freshly loaded by with_lock
+        @simplefin_item.update!(sync_start_date: new_date_raw)
 
-      cutoff_expanded = if new_date_raw.nil?
-        old_date.present?
-      else
-        begin
-          old_date.present? && Date.parse(new_date_raw.to_s) < old_date
-        rescue ArgumentError
-          false
+        cutoff_expanded = if new_date_raw.nil?
+          old_date.present?
+        else
+          begin
+            old_date.present? && Date.parse(new_date_raw.to_s) < old_date
+          rescue ArgumentError
+            false
+          end
         end
-      end
 
-      if cutoff_expanded
-        @simplefin_item.simplefin_accounts
-          .where.not(initial_backfill_complete: nil)
-          .update_all(initial_backfill_complete: nil)
+        if cutoff_expanded
+          @simplefin_item.simplefin_accounts
+            .where.not(initial_backfill_complete: nil)
+            .update_all(initial_backfill_complete: nil)
+        end
       end
     end
 
