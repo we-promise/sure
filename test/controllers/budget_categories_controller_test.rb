@@ -245,6 +245,21 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(@electric_budget_category, :form)} form", count: 0
   end
 
+  test "an amount-only save carries no rollover choice forward" do
+    later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
+    later_line = later_budget.budget_categories.find_by!(category: @parent_category)
+    later_line.update!(rollover_enabled: true)
+
+    # The switch's hidden off-field comes with every save of the line.
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: 600, rollover_enabled: "0" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_equal 600.0, @parent_budget_category.reload.budgeted_spending.to_f
+    assert later_line.reload.rollover_enabled?
+  end
+
   test "updating an allocation without the toggle leaves rollover off" do
     patch budget_budget_category_path(@budget, @parent_budget_category),
           params: { budget_category: { budgeted_spending: 600 } },
