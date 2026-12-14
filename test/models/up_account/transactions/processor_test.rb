@@ -99,6 +99,7 @@ class UpAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       name: "Corner Grocer", date: 2.days.ago.to_date, amount: 50, currency: "AUD",
       entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
     )
+    ReceiptScan.create!(family: @family, user: users(:empty), account: @account, status: :completed, linked_transaction: receipt.transaction)
     receipt.split!([ { name: "Food", amount: 30, category_id: nil }, { name: "Soap", amount: 20, category_id: nil } ])
     adapter = Account::ProviderImportAdapter.new(@account)
     adapter.import_transaction(external_id: "up_hold", amount: 50, currency: "AUD", date: 1.day.ago.to_date,
