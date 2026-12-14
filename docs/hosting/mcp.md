@@ -187,7 +187,7 @@ permissions enforced in the web UI.
 | `list_account_statements` | List vault documents with their SHA-256, period, linked account and review status |
 | `get_account_statement` | One statement's details and its reconciliation checks against the ledger — present only once someone has entered the statement's opening/closing balances in the web UI, since nothing extracts them from the document. Does not return the file: stored documents are served only to a signed-in browser session |
 | `get_statement_coverage` | Month-by-month statement coverage for an account: `covered`, `missing`, `mismatched`, `ambiguous`, `duplicate`, `not_expected`, each with a reconciliation status |
-| `record_valuation` | Record an account's value on a date, with a required source citation |
+| `record_valuation` | Record an account's value on a date, with a required source citation. `replace_notes` replaces an outdated citation, but only if the notes still match what the caller read |
 | `get_valuations` | List recorded valuations newest first, including the citation stored in each entry's notes; the read pair for `record_valuation` |
 | `get_insights` | Read the proactive insights feed (spending anomalies, cash-flow warnings, subscription audits and more) without marking anything read |
 | `get_bills` | List bills, subscriptions and other recurring obligations with each one's current payment state |
