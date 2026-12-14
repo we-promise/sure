@@ -151,14 +151,14 @@ class Budget < ApplicationRecord
     categories_to_remove = existing_budget_category_ids - current_category_ids
 
     # Create missing categories
-    inherited_rollover = inherited_rollover_flags(categories_to_add)
+    inherited_flags = inherited_line_flags(categories_to_add)
 
     categories_to_add.each do |category_id|
       budget_categories.create!(
         category: current_categories_by_id.fetch(category_id),
         budgeted_spending: 0,
         currency: family.currency,
-        rollover_enabled: inherited_rollover.fetch(category_id, false)
+        **inherited_flags.fetch(category_id, {})
       )
     end
 
@@ -166,21 +166,24 @@ class Budget < ApplicationRecord
     budget_categories.where(category_id: categories_to_remove).destroy_all if categories_to_remove.any?
   end
 
-  # Rollover is a standing choice about an envelope, not about one month: a
-  # user who switches it on for Vacations expects it to keep going, and a
-  # month bootstrapped with the flag off would silently break the chain. New
-  # rows therefore inherit it from the last initialized budget of the same
-  # owner -- the same chain the carry itself walks. Turning it off on a given
-  # month still overrides it from there on.
-  def inherited_rollover_flags(category_ids)
+  # Rollover and leaving a line out are standing choices about an envelope,
+  # not about one month: a user who switches rollover on for Vacations expects
+  # it to keep going, and a month bootstrapped with the flag off would silently
+  # break the chain. New rows therefore inherit both from the last initialized
+  # budget of the same owner -- the same chain the carry itself walks. Turning
+  # one off on a given month still overrides it from there on.
+  def inherited_line_flags(category_ids)
     return {} if category_ids.empty?
 
     source = most_recent_initialized_budget
     return {} unless source
 
     source.budget_categories
-      .where(category_id: category_ids, rollover_enabled: true)
-      .each_with_object({}) { |bc, flags| flags[bc.category_id] = true }
+      .where(category_id: category_ids)
+      .where("rollover_enabled OR left_out")
+      .each_with_object({}) do |bc, flags|
+        flags[bc.category_id] = { rollover_enabled: bc.rollover_enabled, left_out: bc[:left_out] }
+      end
   end
 
   def uncategorized_budget_category
@@ -350,11 +353,12 @@ class Budget < ApplicationRecord
         target_bc = target_by_category[source_bc.category_id]
         next unless target_bc
 
-        # The toggle is a preference and travels with the copy; the amount
+        # The toggles are preferences and travel with the copy; the amount
         # is derived state that only Budget::RolloverCalculator may write.
         target_bc.update!(
           budgeted_spending: source_bc.budgeted_spending,
-          rollover_enabled: source_bc.rollover_enabled
+          rollover_enabled: source_bc.rollover_enabled,
+          left_out: source_bc[:left_out]
         )
       end
 
@@ -395,7 +399,7 @@ class Budget < ApplicationRecord
   # summary. (The budget_categories association preloads :category.)
   def top_spending_categories(limit: 4)
     budget_categories
-      .reject(&:subcategory?)
+      .reject { |bc| bc.subcategory? || bc.left_out? }
       .reject { |bc| bc.actual_spending.to_d.zero? && bc.budgeted_spending.to_d.zero? }
       .sort_by { |bc| [ -bc.actual_spending.to_d, -bc.budgeted_spending.to_d ] }
       .first(limit)
@@ -433,7 +437,7 @@ class Budget < ApplicationRecord
   end
 
   def donut_budget_categories
-    categories = budget_categories.reject(&:subcategory?).to_a
+    categories = budget_categories.reject { |bc| bc.subcategory? || bc.left_out? }
     uncategorized = uncategorized_budget_category
 
     if budget_category_actual_spending(uncategorized).positive?
@@ -456,6 +460,15 @@ class Budget < ApplicationRecord
 
   def budget_category_actual_spending(budget_category)
     actual_spending_for(category_key(budget_category))
+  end
+
+  # What a left-out line spent this period, net of refunds like any line, for
+  # showing beside it. Nothing in the budget's own figures counts it.
+  def left_out_spending(budget_category)
+    find_total = ->(totals) { totals.category_totals.find { |ct| ct.category.id == budget_category.category_id }&.total || 0 }
+    expense = find_total.call(unfiltered_income_statement.expense_totals(period: period))
+    refund = find_total.call(unfiltered_income_statement.income_totals(period: period))
+    [ expense - refund, 0 ].max
   end
 
   # The part of budget_category_actual_spending that paid bills. Gross of
@@ -496,7 +509,7 @@ class Budget < ApplicationRecord
   # counts what is left. Uncategorized spending is in actual_spending, so its
   # synthetic line is counted too.
   def bills_paid
-    keys = budget_categories.reject(&:subcategory?).map { |bc| category_key(bc) } + [ :uncategorized ]
+    keys = budget_categories.reject { |bc| bc.subcategory? || bc.left_out? }.map { |bc| category_key(bc) } + [ :uncategorized ]
     keys.uniq.sum { |key| [ bills_paid_for(key), actual_spending_for(key) ].min }
   end
 
@@ -516,7 +529,7 @@ class Budget < ApplicationRecord
   # Budget allocations: How much user has budgeted for all parent categories combined
   # =============================================================================
   def allocated_spending
-    budget_categories.reject { |bc| bc.subcategory? }.sum(&:budgeted_spending)
+    budget_categories.reject { |bc| bc.subcategory? || bc.left_out? }.sum(&:budgeted_spending)
   end
 
   def allocated_percent
@@ -589,7 +602,23 @@ class Budget < ApplicationRecord
       0.to_d
     end
     def income_statement
-      @income_statement ||= family.income_statement(user: current_user, accounts: income_statement_accounts)
+      @income_statement ||= family.income_statement(user: current_user, accounts: income_statement_accounts,
+        excluding_category_ids: left_out_category_ids)
+    end
+
+    # The categories of left-out lines, with their subcategories: a parent's
+    # totals include its subcategories, so they leave the budget together.
+    def left_out_category_ids
+      @left_out_category_ids ||= begin
+        parent_ids = budget_categories.select { |bc| !bc.subcategory? && bc.left_out? }.map(&:category_id)
+        parent_ids.empty? ? [] : parent_ids + family.categories.where(parent_id: parent_ids).pluck(:id)
+      end
+    end
+
+    # Everything the family's reports count, for showing what a left-out line
+    # spent. Never used for the budget's own figures.
+    def unfiltered_income_statement
+      @unfiltered_income_statement ||= family.income_statement(user: current_user, accounts: income_statement_accounts)
     end
 
     # nil for the household budget (IncomeStatement falls back to whatever

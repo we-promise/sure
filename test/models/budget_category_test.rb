@@ -1351,3 +1351,145 @@ class BudgetCategoryRolloverTest < ActiveSupport::TestCase
       budget_category_for(budget)[:rolled_over_amount]
     end
 end
+
+class BudgetCategoryLeftOutTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:empty)
+    @business = @family.categories.create!(name: "Business", color: "#6172F3")
+    @software = @family.categories.create!(name: "Business software", color: "#6172F3", parent: @business)
+    @groceries = @family.categories.create!(name: "Groceries", color: "#4da568")
+    @account = @family.accounts.create!(accountable: Depository.new, name: "Checking", currency: "USD", balance: 10_000, status: "active")
+  end
+
+  test "a left-out line and its subcategories leave the budget's spending and allocation, not the reports" do
+    budget = initialized_budget(Date.current)
+    line(budget, @groceries).update!(budgeted_spending: 300)
+    line(budget, @business).update!(budgeted_spending: 400)
+    spend(100, @groceries)
+    spend(300, @business)
+    spend(50, @software)
+    spend(20, nil)
+
+    line(budget, @business).update!(left_out: true)
+    budget = Budget.find(budget.id)
+    business_line = budget.budget_categories.find { |bc| bc.category_id == @business.id }
+
+    assert_equal 120, budget.actual_spending
+    assert_equal 300, budget.allocated_spending
+    assert budget.budget_categories.find { |bc| bc.category_id == @software.id }.left_out?
+    assert_equal 0, budget.budget_category_actual_spending(business_line)
+    assert_equal 350, budget.left_out_spending(business_line)
+    assert_equal 20, budget.budget_category_actual_spending(budget.uncategorized_budget_category)
+    assert_not_includes budget.donut_budget_categories, business_line
+    assert_equal [ @groceries.id ], budget.top_spending_categories.map(&:category_id)
+    assert_equal 470, @family.income_statement.expense_totals(period: budget.period).total
+  end
+
+  test "a left-out line's income and monthly figures leave the budget's estimates, not the reports" do
+    budget = initialized_budget(Date.current)
+    [ Date.current, 1.month.ago.to_date ].each do |date|
+      spend(100, @groceries, date: date)
+      spend(1_000, @business, date: date)
+    end
+    spend(-800, @business)
+
+    assert_equal 1_100, Budget.find(budget.id).estimated_spending
+    assert_equal 800, Budget.find(budget.id).actual_income
+
+    line(budget, @business).update!(left_out: true)
+    budget = Budget.find(budget.id)
+
+    assert_equal 100, budget.estimated_spending
+    assert_equal 0, budget.estimated_income
+    assert_equal 0, budget.actual_income
+    assert_equal 1_100, @family.income_statement.median_expense
+    assert_equal 800, @family.income_statement.median_income
+  end
+
+  test "a new month inherits a left-out line from the last budget of the same owner" do
+    first = initialized_budget(2.months.ago)
+    line(first, @business).update!(left_out: true)
+
+    second = initialized_budget(1.month.ago)
+
+    assert line(second, @business).left_out?
+    assert_not line(second, @groceries).left_out?
+  end
+
+  test "one member's left-out choice does not reach another member's budget" do
+    @family.update!(personal_budgets: true)
+    josh_first = initialized_budget(2.months.ago, user: users(:josh))
+    line(josh_first, @business).update!(left_out: true)
+
+    ann_second = initialized_budget(1.month.ago, user: users(:ann))
+    josh_second = initialized_budget(1.month.ago, user: users(:josh))
+
+    assert line(josh_second, @business).left_out?
+    assert_not line(ann_second, @business).left_out?
+  end
+
+  test "leaving a line out reaches months that were already open, and never runs backwards" do
+    first = initialized_budget(3.months.ago)
+    middle = initialized_budget(2.months.ago)
+    later = initialized_budget(1.month.ago)
+
+    line(middle, @business).tap { |bc| bc.update!(left_out: true) }.propagate_left_out_choice_forward!
+
+    assert line(later, @business).left_out?
+    assert_not line(first, @business).left_out?
+  end
+
+  test "copying a budget copies its left-out lines" do
+    source = initialized_budget(2.months.ago)
+    line(source, @business).update!(left_out: true)
+    target = Budget.find_or_bootstrap(@family, start_date: 1.month.ago)
+    line(target, @business).update!(left_out: false)
+
+    Budget.find(target.id).copy_from!(source)
+
+    assert line(target, @business).left_out?
+  end
+
+  test "a left-out line carries no rollover in or out" do
+    first = initialized_budget(2.months.ago)
+    line(first, @business).update!(budgeted_spending: 100, rollover_enabled: true, left_out: true)
+    second = initialized_budget(1.month.ago)
+    line(second, @business).update!(budgeted_spending: 100, rollover_enabled: true)
+
+    Budget::RolloverCalculator.new(family: @family, user: nil).recompute!
+
+    assert_equal 0, line(second, @business)[:rolled_over_amount]
+    assert_equal 0, line(first, @business).rolled_over_amount
+  end
+
+  test "money cannot move into or out of a left-out line" do
+    budget = initialized_budget(Date.current)
+    line(budget, @groceries).update!(budgeted_spending: 300)
+    line(budget, @business).update!(budgeted_spending: 400, left_out: true)
+
+    [ [ line(budget, @groceries), line(budget, @business) ], [ line(budget, @business), line(budget, @groceries) ] ].each do |from, to|
+      error = assert_raises(BudgetCategory::InvalidMove) { BudgetCategory.move_allocation!(from: from, to: to, amount: 10) }
+      assert_equal :left_out, error.reason
+    end
+
+    assert_equal 300, line(budget, @groceries).budgeted_spending
+    assert_equal 400, line(budget, @business).budgeted_spending
+  end
+
+  private
+    def initialized_budget(date, user: nil)
+      Budget.find_or_bootstrap(@family, start_date: date, user: user).tap do |budget|
+        budget.update!(budgeted_spending: 1_000, expected_income: 2_000)
+      end
+    end
+
+    def line(budget, category)
+      BudgetCategory.find_by!(budget_id: budget.id, category: category)
+    end
+
+    def spend(amount, category, date: Date.current)
+      create_transaction(account: @account, date: date, amount: amount, category: category)
+    end
+end

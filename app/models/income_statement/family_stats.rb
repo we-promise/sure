@@ -1,12 +1,13 @@
 class IncomeStatement::FamilyStats
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil)
+  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_category_ids: [])
     @family = family
     @interval = interval
     @account_ids = account_ids
     @excluding_kinds = excluding_kinds
     @date_range = date_range
+    @excluding_category_ids = excluding_category_ids
   end
 
   def call
@@ -34,6 +35,7 @@ class IncomeStatement::FamilyStats
     def sql_params
       params = { interval: @interval }
       params[:excluding_kinds] = @excluding_kinds if @excluding_kinds.any?
+      params[:excluding_category_ids] = @excluding_category_ids if @excluding_category_ids.any?
       params.merge!(range_start: @date_range.begin, range_end: @date_range.end) if @date_range
       base_sql_params(params)
     end
@@ -45,6 +47,10 @@ class IncomeStatement::FamilyStats
     # Bound as a parameter, never interpolated: the kinds come from callers.
     def excluding_kinds_sql
       "AND t.kind NOT IN (:excluding_kinds)" if @excluding_kinds.any?
+    end
+
+    def excluding_categories_sql
+      "AND (t.category_id IS NULL OR t.category_id NOT IN (:excluding_category_ids))" if @excluding_category_ids.any?
     end
 
     def query_sql
@@ -60,6 +66,7 @@ class IncomeStatement::FamilyStats
           WHERE a.family_id = :family_id
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
             #{excluding_kinds_sql}
+            #{excluding_categories_sql}
             #{date_range_sql}
             AND ae.excluded = false
             AND a.exclude_from_reports = false

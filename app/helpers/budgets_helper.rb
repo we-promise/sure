@@ -25,7 +25,8 @@ module BudgetsHelper
 
     def build_budget_categories_view_state(budget)
       uncategorized_budget_category = budget.uncategorized_budget_category
-      all_category_groups = BudgetCategory::Group.for(budget.budget_categories)
+      left_out_groups, all_category_groups = BudgetCategory::Group.for(budget.budget_categories)
+                                                                  .partition { |group| group.budget_category.left_out? }
 
       over_budget_groups = if budget.initialized?
         filtered_groups_for(all_category_groups) { |budget_category| budget_category.any_over_budget? }
@@ -56,7 +57,9 @@ module BudgetsHelper
         over_budget_count: over_budget_count,
         on_track_groups: on_track_groups,
         show_on_track_uncategorized: show_on_track_uncategorized,
-        on_track_count: on_track_count
+        on_track_count: on_track_count,
+        left_out_groups: left_out_groups,
+        left_out_count: visible_count_for(left_out_groups) { true }
       }
     end
 

@@ -1,11 +1,15 @@
 <%# locals: (budget_category:, show_budget_meta: true) %>
 
 <% category_display_name = budget_category.category.display_name %>
+<% left_out = budget_category.left_out? %>
+<%# A left-out line opens no drawer: the drawer lists what the budget counts. %>
+<% wrapper_options = { class: "group block w-full px-4 py-2 bg-container" } %>
+<% wrapper_options.merge!(href: budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), data: { turbo_frame: "drawer" }) unless left_out %>
 
 <%= turbo_frame_tag dom_id(budget_category), class: "flex-1 min-w-0 block" do %>
-  <%= link_to budget_budget_category_path(budget_category.budget, budget_category, **budget_owner_query), class: "group block w-full px-4 py-2 bg-container", data: { turbo_frame: "drawer" } do %>
+  <%= content_tag(left_out ? :div : :a, **wrapper_options) do %>
 
-    <% if budget_category.initialized? %>
+    <% if budget_category.initialized? && !left_out %>
       <%# Category Header with Status Badge %>
       <div class="flex items-center lg:justify-between gap-2 mb-3">
         <div class="h-9 w-9 flex-shrink-0 group-hover:scale-105 transition-all duration-300 rounded-full flex justify-center items-center"
@@ -106,7 +110,7 @@
       </div>
 
     <% else %>
-      <%# Uninitialized budget - show simple view %>
+      <%# Uninitialized budget or a left-out line - show simple view %>
       <div class="flex items-center gap-3">
         <div class="w-8 h-8 flex-shrink-0 group-hover:scale-105 transition-all duration-300 rounded-full flex justify-center items-center" style="color: <%= budget_category.category.color %>">
           <% if budget_category.category.lucide_icon %>
@@ -124,13 +128,18 @@
 
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium text-primary truncate"><%= category_display_name %></p>
-          <p class="text-sm text-secondary font-medium privacy-sensitive">
-            <%= t("budget_categories.budget_category_form.monthly_average", amount: budget_category.median_monthly_expense_money.format(precision: 0)) %>
-          </p>
+          <% if left_out %>
+            <p class="text-sm text-subdued"><%= t("budget_categories.budget_category_form.left_out_note") %></p>
+          <% else %>
+            <p class="text-sm text-secondary font-medium privacy-sensitive">
+              <%= t("budget_categories.budget_category_form.monthly_average", amount: budget_category.median_monthly_expense_money.format(precision: 0)) %>
+            </p>
+          <% end %>
         </div>
 
         <div class="ml-auto text-right flex-shrink-0">
-          <p class="text-sm font-medium text-primary whitespace-nowrap privacy-sensitive"><%= format_money(budget_category.actual_spending_money) %></p>
+          <% spent = left_out ? Money.new(budget_category.budget.left_out_spending(budget_category), budget_category.currency) : budget_category.actual_spending_money %>
+          <p class="text-sm font-medium text-primary whitespace-nowrap privacy-sensitive"><%= format_money(spent) %></p>
         </div>
       </div>
     <% end %>

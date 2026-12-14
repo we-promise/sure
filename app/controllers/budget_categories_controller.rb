@@ -41,6 +41,12 @@ class BudgetCategoriesController < ApplicationController
       # flag off and had nothing to inherit, so the chain stopped there.
       @budget_category.propagate_rollover_choice_forward!
     end
+    # Chosen on parent lines only; a subcategory line follows its parent.
+    unless left_out_param.nil? || @budget_category.subcategory?
+      @budget_category.update!(left_out: left_out_param)
+      @budget_category.propagate_left_out_choice_forward!
+      @left_out_changed = true
+    end
     @budget_category.update_budgeted_spending!(budgeted_spending_param)
 
     # Allocations and the rollover toggle both feed the chain, so recompute
@@ -100,6 +106,13 @@ class BudgetCategoriesController < ApplicationController
       return nil unless permitted.key?(:rollover_enabled)
 
       ActiveModel::Type::Boolean.new.cast(permitted[:rollover_enabled])
+    end
+
+    def left_out_param
+      permitted = params.require(:budget_category).permit(:left_out)
+      return nil unless permitted.key?(:left_out)
+
+      ActiveModel::Type::Boolean.new.cast(permitted[:left_out])
     end
 
     def budgeted_spending_param

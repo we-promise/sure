@@ -118,6 +118,27 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "show lists left-out lines apart, with what they spent and no drawer link" do
+    budget = budgets(:one)
+    budget.update!(budgeted_spending: 4000)
+    business = budget.family.categories.create!(name: "Business show test", color: "#6172F3")
+    budget.sync_budget_categories
+    line = budget.budget_categories.find_by!(category: business)
+    line.update!(budgeted_spending: 200, left_out: true)
+    create_transaction(category: business, amount: 75, date: Date.current)
+
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_response :success
+    assert_select "[data-budget-filter-target=leftOut]" do
+      assert_select "*", text: "Business show test"
+      assert_select "*", text: I18n.t("budget_categories.budget_category_form.left_out_note")
+      assert_select "*", text: "$75.00"
+    end
+    assert_select "[data-budget-filter-target=onTrack] *", text: "Business show test", count: 0
+    assert_select "a[href=?]", budget_budget_category_path(budget, line), count: 0
+  end
+
   test "show displays ring-fenced child carry on the parent card" do
     budget = budgets(:one)
     parent_category = budget.family.categories.create!(name: "Parent rollover card", color: "#4da568")

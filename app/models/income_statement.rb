@@ -11,10 +11,16 @@ class IncomeStatement
   # budget's "owned accounts only" view) instead of inferring it from
   # `user.finance_accounts`. `user` is still kept for cache-key/estimate
   # purposes when both are given.
-  def initialize(family, user: nil, accounts: nil)
+  #
+  # `excluding_category_ids:` leaves transactions in those categories out of
+  # the period totals, the bill totals and the family medians: a budget passes
+  # the categories it leaves out. Pass subcategory ids along with their
+  # parent's. Uncategorized transactions always count.
+  def initialize(family, user: nil, accounts: nil, excluding_category_ids: nil)
     @family = family
     @user = user || Current.user
     @accounts = accounts
+    @excluding_category_ids = Array(excluding_category_ids).map(&:to_s).uniq.sort
   end
 
   def totals(transactions_scope: nil, date_range:)
@@ -89,8 +95,9 @@ class IncomeStatement
                         .with_split_children(RecurringAllocation.to_family_bills(family).select(:entry_id))
                         .select(:entryable_id)
     rows = totals_query(
-      transactions_scope: family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
-                                .in_period(period).where(id: paying_bills),
+      transactions_scope: without_excluded_categories(
+        family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period).where(id: paying_bills)
+      ),
       date_range: period.date_range,
       freshness: bill_allocations_version
     )
@@ -335,7 +342,15 @@ class IncomeStatement
     end
 
     def period_transactions(period)
-      family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period)
+      without_excluded_categories(family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period))
+    end
+
+    # No clause at all without exclusions, so the SQL, and with it every
+    # cache key derived from it, stays the same for everyone else.
+    def without_excluded_categories(scope)
+      return scope if @excluding_category_ids.empty?
+
+      scope.where("transactions.category_id IS NULL OR transactions.category_id NOT IN (?)", @excluding_category_ids)
     end
 
     def totals_for_period(period, tag_ids: nil)
@@ -352,7 +367,7 @@ class IncomeStatement
       Rails.cache.fetch([
         "income_statement", "daily_expense_series", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id,
         included_account_ids_hash, period.start_date, period.end_date,
-        *cache_freshness_key
+        *cache_freshness_key, *excluding_categories_key
       ]) do
         DailyExpenseTotals.new(
           family,
@@ -372,7 +387,7 @@ class IncomeStatement
       @daily_expense_by_category[period_cache_key(period)] ||= Rails.cache.fetch([
         "income_statement", "daily_expense_by_category", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id,
         included_account_ids_hash, period.start_date, period.end_date,
-        *cache_freshness_key
+        *cache_freshness_key, *excluding_categories_key
       ]) do
         DailyExpenseTotals.new(
           family,
@@ -405,8 +420,12 @@ class IncomeStatement
       @family_stats[[ interval, excluding_kinds, date_range ]] ||= Rails.cache.fetch([
         "income_statement", "family_stats", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key,
         *([ "excluding", *excluding_kinds ] if excluding_kinds.any?),
-        *([ "between", *date_range ] if date_range)
-      ]) { FamilyStats.new(family, interval:, account_ids: included_account_ids, excluding_kinds:, date_range: period&.date_range).call }
+        *([ "between", *date_range ] if date_range),
+        *excluding_categories_key
+      ]) do
+        FamilyStats.new(family, interval:, account_ids: included_account_ids, excluding_kinds:, date_range: period&.date_range,
+          excluding_category_ids: @excluding_category_ids).call
+      end
     end
 
     def category_stats(interval: "month")
@@ -414,6 +433,15 @@ class IncomeStatement
       @category_stats[interval] ||= Rails.cache.fetch([
         "income_statement", "category_stats", CategoryStats::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key
       ]) { CategoryStats.new(family, interval:, account_ids: included_account_ids).call }
+    end
+
+    # For the cache keys of rows read through period_transactions that don't
+    # already carry its SQL: a budget's filtered rows must never be served to
+    # an unfiltered statement, or the other way round.
+    def excluding_categories_key
+      return [] if @excluding_category_ids.empty?
+
+      [ "excluding_categories", Digest::MD5.hexdigest(@excluding_category_ids.join(",")) ]
     end
 
     def included_account_ids_hash

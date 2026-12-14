@@ -169,6 +169,54 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0.0, @parent_budget_category[:rolled_over_amount].to_f
   end
 
+  test "leaving a parent line out keeps its amount and takes its subcategories along" do
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: 500, left_out: "1" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert @parent_budget_category.reload.left_out?
+    assert @electric_budget_category.reload.left_out?
+    assert_equal 500.0, @parent_budget_category.budgeted_spending.to_f
+    # The line's own form comes back without its amount field and rollover
+    # switch, but keeps the amount for switching back.
+    assert_includes response.body, %(target="#{dom_id(@parent_budget_category, :form)}")
+    assert_includes response.body, %(type="hidden" value="500.0" name="budget_category[budgeted_spending]")
+    assert_not_includes response.body, dom_id(@parent_budget_category, :rollover_enabled)
+
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: "500.0", left_out: "0" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_not @parent_budget_category.reload.left_out?
+    assert_equal 500.0, @parent_budget_category.budgeted_spending.to_f
+  end
+
+  test "a subcategory line is not left out on its own" do
+    patch budget_budget_category_path(@budget, @electric_budget_category),
+          params: { budget_category: { budgeted_spending: 100, left_out: "1" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_not @electric_budget_category.reload[:left_out]
+    assert_not @electric_budget_category.left_out?
+  end
+
+  test "the allocation page shows a left-out line without its amount and its subcategories without a form" do
+    @parent_budget_category.update!(left_out: true)
+
+    get budget_budget_categories_path(@budget)
+
+    assert_response :success
+    assert_select "##{dom_id(@parent_budget_category, :form)}" do
+      assert_select "input[type=hidden][name='budget_category[budgeted_spending]']"
+      assert_select "input[name='budget_category[left_out]'][checked]"
+      assert_select "input[name='budget_category[rollover_enabled]']", count: 0
+    end
+    assert_select "##{dom_id(@electric_budget_category, :form)} form", count: 0
+  end
+
   test "updating an allocation without the toggle leaves rollover off" do
     patch budget_budget_category_path(@budget, @parent_budget_category),
           params: { budget_category: { budgeted_spending: 600 } },
