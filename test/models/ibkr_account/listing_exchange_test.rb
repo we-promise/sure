@@ -119,10 +119,7 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
   test "a row given another exchange while it was being adopted keeps that exchange" do
     process_holdings(position("ADSK", "265681", nil))
     security = Security.find_by!(ticker: "ADSK")
-    @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
-      Security.where(id: candidate.id).update_all(exchange_operating_mic: "XFRA")
-      true
-    end
+    during_adoption { Security.where(id: security.id).update_all(exchange_operating_mic: "XFRA") }
 
     resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
 
@@ -190,13 +187,10 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     other_account = families(:dylan_family).accounts.create!(
       name: "Other brokerage", balance: 0, currency: "USD", accountable: Investment.new(subtype: "brokerage")
     )
-    checks = 0
-    @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
-      checks += 1
-      return super(candidate) if checks > 1
-
-      other_account.holdings.create!(security: candidate, date: Date.new(2026, 5, 7), qty: 1, price: 1, amount: 1, currency: "USD")
-      true
+    during_adoption do
+      other_account.holdings.find_or_create_by!(security: security, date: Date.new(2026, 5, 7), currency: "USD") do |holding|
+        holding.assign_attributes(qty: 1, price: 1, amount: 1)
+      end
     end
 
     resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
@@ -520,14 +514,19 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
   test "a trade a report repeats without its listing stays on its security" do
     xams = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XAMS")
     xnas = Security.create!(ticker: "ASML", name: "ASML", exchange_operating_mic: "XNAS")
-    ibkr_trade_on(xams, "ibkr_trade_9", currency: "EUR")
+    replayed = ibkr_trade_on(xams, "ibkr_trade_9", currency: "EUR")
     ibkr_holding_on(xnas, Date.new(2026, 5, 7), conid: "4652")
-    processor = IbkrAccount::ActivitiesProcessor.new(@ibkr_account)
-    row = { asset_category: "STK", symbol: "ASML", conid: "117902840", trade_id: "9", currency: "EUR" }.with_indifferent_access
+    trade = { "asset_category" => "STK", "symbol" => "ASML", "conid" => "117902840", "quantity" => "1",
+              "trade_price" => "300", "currency" => "EUR", "buy_sell" => "BUY", "trade_date" => "2026-03-02", "fx_rate_to_base" => "1" }
+    @ibkr_account.update!(raw_activities_payload: { "trades" => [
+      trade.merge("trade_id" => "9", "transaction_id" => "9a"),
+      trade.merge("trade_id" => "10", "transaction_id" => "10a", "conid" => "4652", "currency" => "USD", "listing_exchange" => "NASDAQ")
+    ] })
 
-    assert_equal xams, processor.send(:replayed_trade_security, row)
-    assert_nil processor.send(:replayed_trade_security, row.merge(trade_id: "10"))
-    assert_nil processor.send(:replayed_trade_security, row.merge(listing_exchange: "NASDAQ"))
+    IbkrAccount::ActivitiesProcessor.new(@ibkr_account).process
+
+    assert_equal "XAMS", replayed.reload.trade.security.exchange_operating_mic
+    assert_equal "XNAS", @account.entries.find_by!(external_id: "ibkr_trade_10").trade.security.exchange_operating_mic
   end
 
   test "a holding the user remapped onto the old row keeps its history there" do
@@ -587,6 +586,80 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
 
     assert_not @account.holdings.exists?(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
     assert_equal 1, other.reload.qty
+  end
+
+  test "a row given another contract's holding while it was being adopted is not adopted" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    during_adoption { ibkr_holding_on(security, Date.new(2026, 5, 6), conid: "999") unless @account.holdings.exists?(date: Date.new(2026, 5, 6)) }
+
+    resolved = @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_nil security.reload.exchange_operating_mic
+    assert_not_equal security, resolved
+  end
+
+  test "a trade section with the listing left blank is not taken as reporting one exchange" do
+    process_holdings(position("ADSK", "265681", nil))
+    security = Security.find_by!(ticker: "ADSK")
+    @ibkr_account.update!(raw_activities_payload: {
+      "trades" => [ { "asset_category" => "STK", "symbol" => "ADSK", "conid" => "265681", "currency" => "USD", "listing_exchange" => "" } ]
+    })
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    assert_nil security.reload.exchange_operating_mic
+  end
+
+  test "history is read again once the account is locked" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    manual_trade_on(old_row)
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    @resolver.stubs(:movable_contract_history?).returns(true).then.returns(false)
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, trade.reload.trade.security
+  end
+
+  test "a calculated holding facing a row remapped there from another position stays" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    calculated = @account.holdings.create!(
+      security: old_row, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD",
+      cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    remapped = @account.holdings.create!(
+      security: listed, date: Date.new(2026, 5, 6), qty: 5, price: 1, amount: 5, currency: "USD",
+      security_locked: true, provider_security_id: Security.create!(ticker: "OTHER", name: "Other").id
+    )
+
+    @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
+
+    assert_equal old_row, calculated.reload.security
+    assert_not remapped.reload.cost_basis_locked
+  end
+
+  test "a first snapshot beside the contract's other row keeps the reported listing and this contract's corrections" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    ibkr_holding_on(old_row, Date.new(2026, 5, 6))
+    ibkr_holding_on(old_row, Date.new(2026, 5, 7), conid: "999").update_columns(
+      cost_basis: 123, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    other_provider_holding_on(listed, Date.new(2026, 5, 8))
+
+    process_holdings(position("ADSK", "265681", "NASDAQ"))
+
+    imported = @account.holdings.find_by!(external_id: "ibkr_U1234567_265681_2026-05-08_USD")
+    assert_equal old_row, imported.security
+    assert_equal listed.id, imported.provider_security_id
+    assert_not imported.cost_basis_locked
+    assert_equal 300, imported.cost_basis
   end
 
   test "a row IBKR held for two contracts in one currency is not adopted" do
@@ -691,9 +764,10 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
 
   test "a row deleted before it is locked is not adopted" do
     orphan = Security.create!(ticker: "ADSK", name: "ADSK")
-    @resolver.define_singleton_method(:used_only_by_this_connection?) do |candidate|
-      Security.where(id: candidate.id).delete_all
-      true
+    ibkr_holding_on(orphan, Date.new(2026, 5, 7))
+    during_adoption do
+      Holding.where(security_id: orphan.id).delete_all
+      Security.where(id: orphan.id).delete_all
     end
 
     resolved = @resolver.resolve_security(row("ADSK", "NASDAQ"))
@@ -839,6 +913,12 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
 
     def listed_row(symbol, listing_exchange, conid, currency: "USD")
       row(symbol, listing_exchange).merge("conid" => conid, "currency" => currency)
+    end
+
+    # Runs the block between the first look at the row without an exchange
+    # and the lock taken to adopt it, as a concurrent change would land.
+    def during_adoption(&block)
+      @resolver.stubs(:reported_listing_mics).with { |*| block.call || true }.returns([])
     end
 
     def process_holdings(*positions)

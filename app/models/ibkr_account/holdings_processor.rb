@@ -87,11 +87,7 @@ class IbkrAccount::HoldingsProcessor
 
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
-      security = retained_security(external_id, security, report_date, currency, position_key(sample))
-      return unless security
-
-      import_adapter.import_holding(
-        security: security,
+      attributes = {
         quantity: aggregate[:quantity],
         amount: aggregate[:amount],
         currency: currency,
@@ -102,7 +98,12 @@ class IbkrAccount::HoldingsProcessor
         source: "ibkr",
         account_provider_id: @ibkr_account.account_provider&.id,
         delete_future_holdings: false
-      )
+      }
+
+      case destination = snapshot_destination(external_id, security, report_date, currency, position_key(sample))
+      when Security then import_adapter.import_holding(security: destination, **attributes)
+      when Holding then save_beside_contract_holding(destination, security, attributes)
+      end
     end
 
     # Aggregates only the lots carrying a parseable position, cost_basis_price and
@@ -164,23 +165,67 @@ class IbkrAccount::HoldingsProcessor
     # The listed row can already hold another provider's position that day
     # (or a row the user remapped there from another position), which the
     # import would meet and keep IBKR's figures out of. Then the snapshot goes
-    # to the row this contract's IBKR snapshots are on: the one of this date
-    # if it stayed on its old row, else the latest. With no such row it is not
-    # saved, and a debug entry says so.
-    def retained_security(external_id, security, date, currency, key)
+    # to the row this contract's IBKR snapshots are on: onto the one of this
+    # date if it stayed on its old row (returned as its security, which the
+    # import finds it by), else beside the latest one (returned as that
+    # holding). With no such row it is not saved, and a debug entry says so.
+    def snapshot_destination(external_id, security, date, currency, key)
       provider_id = @ibkr_account.account_provider&.id
       retained = account.holdings.find_by(external_id: external_id, account_provider_id: provider_id)
       return security if retained&.security_id == security.id
       return security unless occupied_by_other?(security, date, currency, provider_id)
+      return retained.security if retained
 
-      other = retained&.security || account.holdings
+      latest = account.holdings
         .where(account_provider_id: provider_id)
         .where("holdings.external_id LIKE ?", "#{Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{key}_")}%")
         .where.not(security_id: security.id)
         .order(date: :desc, id: :asc)
-        .first&.security
-      return other if other
+        .first
+      return latest if latest && !account.holdings.exists?(security_id: latest.security_id, date: date, currency: currency)
 
+      capture_unsaved_position(security, date, currency)
+      nil
+    end
+
+    # A new day's row beside the contract's latest one. It is written here
+    # rather than through the import, which would record the row it lands on
+    # as the provider's security and carry forward the corrections of that
+    # row's latest holding, which can be another contract's. The provider's
+    # security stays the listing IBKR reported, and the corrections carried
+    # are this contract's own.
+    def save_beside_contract_holding(latest, provider_security, attributes)
+      reconciled = Holding::CostBasisReconciler.reconcile(
+        existing_holding: nil, incoming_cost_basis: attributes[:cost_basis], incoming_source: "provider"
+      )
+      holding = Holding.new(
+        account: account,
+        security: latest.security,
+        provider_security_id: latest.security_locked? ? latest.provider_security_id || provider_security.id : provider_security.id,
+        security_locked: latest.security_locked?,
+        date: attributes[:date],
+        currency: attributes[:currency],
+        qty: attributes[:quantity],
+        price: attributes[:price],
+        amount: attributes[:amount],
+        account_provider_id: attributes[:account_provider_id],
+        external_id: attributes[:external_id],
+        price_at_parity: false
+      )
+      if latest.cost_basis_locked?
+        holding.assign_attributes(
+          cost_basis: latest.cost_basis, cost_basis_source: latest.cost_basis_source,
+          cost_basis_locked: true, cost_basis_carried: true
+        )
+      elsif reconciled[:should_update]
+        holding.assign_attributes(cost_basis: reconciled[:cost_basis], cost_basis_source: reconciled[:cost_basis_source])
+      end
+      Holding.transaction(requires_new: true) { holding.save! }
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
+      capture_unsaved_position(provider_security, attributes[:date], attributes[:currency])
+    end
+
+    def capture_unsaved_position(security, date, currency)
       DebugLogEntry.capture(
         category: "provider_sync",
         level: "warn",
@@ -191,7 +236,6 @@ class IbkrAccount::HoldingsProcessor
         family: @ibkr_account.ibkr_item&.family,
         metadata: { ibkr_account_id: @ibkr_account.id, security_id: security.id, date: date.to_s, currency: currency }
       )
-      nil
     end
 
     def occupied_by_other?(security, date, currency, provider_id)

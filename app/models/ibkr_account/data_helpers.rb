@@ -161,17 +161,15 @@ module IbkrAccount::DataHelpers
     # keeps it. A row deleted meanwhile is not adoptable.
     def adopt_security_without_exchange(ticker, mic, category = nil, conid = nil, currency = nil)
       security = Security.where("UPPER(ticker) = ?", ticker).where(exchange_operating_mic: [ nil, "" ]).first
-      return nil unless security && used_only_by_this_connection?(security)
+      return nil unless security && adoptable?(security, conid, currency)
       return nil if reported_listing_mics(ticker, category).size > 1
 
-      currencies = ibkr_currencies(security)
-      return nil if currencies.size > 1 || (currency && currencies.any? && currencies != [ currency ])
-
-      stored = held_contracts(ibkr_linked_account.holdings.where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id))
-      return nil if stored.size > 1 || (conid && stored.any? && stored != [ conid ])
-
-      adopted = security.with_lock do
-        next false unless used_only_by_this_connection?(security)
+      # The account first, as a remap and the history move take it, then the
+      # row; the evidence is read again under both.
+      adopted = Security.transaction(requires_new: true) do
+        Account.where(id: ibkr_linked_account.id).lock.pick(:id)
+        security.lock!
+        next false unless adoptable?(security, conid, currency)
 
         current = security.exchange_operating_mic
         if current.blank?
@@ -184,6 +182,16 @@ module IbkrAccount::DataHelpers
       security if adopted
     rescue ActiveRecord::RecordNotFound
       nil
+    end
+
+    def adoptable?(security, conid, currency)
+      return false unless used_only_by_this_connection?(security)
+
+      currencies = ibkr_currencies(security)
+      return false if currencies.size > 1 || (currency && currencies.any? && currencies != [ currency ])
+
+      stored = held_contracts(ibkr_linked_account.holdings.where(security_id: security.id, account_provider_id: @ibkr_account.account_provider&.id))
+      !(stored.size > 1 || (conid && stored.any? && stored != [ conid ]))
     end
 
     # The row this account's latest IBKR holding of the ticker is on, so a
@@ -273,14 +281,14 @@ module IbkrAccount::DataHelpers
     # when given (a row without one could be in it). Rows of the same asset
     # category only, so an unrelated instrument that shares the symbol does
     # not count as a second listing. A listing that is not mapped is :unknown,
-    # and so is a missing one in a section that reports listings, since either
-    # could be another exchange. A section whose query leaves the field out
-    # says nothing.
+    # and so is a blank one in a section whose query has the field, since
+    # either could be another exchange. A section whose query leaves the
+    # field out says nothing.
     def reported_listing_mics(ticker, category = nil, currency: nil)
       return [] unless @ibkr_account
 
       [ raw_position_rows, raw_trade_rows ].flat_map do |rows|
-        reports_listings = rows.any? { |row| row[:listing_exchange].present? }
+        reports_listings = rows.any? { |row| row.key?(:listing_exchange) }
         rows
           .select { |row| row[:symbol].to_s.strip.upcase == ticker }
           .select { |row| category.blank? || asset_category(row) == category }
@@ -329,29 +337,26 @@ module IbkrAccount::DataHelpers
       return unless previous
       return unless (reported_listing_mics(ticker, category, currency: currency) - [ mic ]).empty?
 
-      holdings = account.holdings
-        .where(security_id: previous.id, account_provider_id: provider_id, security_locked: false)
-        .where("UPPER(holdings.currency) = ?", currency)
       contract_holdings = account.holdings.where(security_id: previous.id, account_provider_id: provider_id)
         .where("UPPER(holdings.currency) = ?", currency)
-      return unless held_contracts(contract_holdings) == [ conid ]
-      # A holding the user remapped onto the old row keeps its history there.
-      return if contract_holdings.where(security_locked: true).exists?
+      return unless movable_contract_history?(contract_holdings, conid)
 
       ibkr_trade_ids = account.entries.where(source: "ibkr", entryable_type: "Trade").select(:entryable_id)
       trade_ids = Trade.where(security_id: previous.id, id: ibkr_trade_ids)
         .where("UPPER(trades.currency) = ?", currency)
         .pluck(:id)
-      holdings = account.holdings
-        .where(security_id: previous.id, account_provider_id: provider_id, security_locked: false)
-        .where("UPPER(holdings.currency) = ?", currency)
+      holdings = contract_holdings.where(security_locked: false)
       return if trade_ids.empty? && !holdings.exists?
 
       Security.transaction(requires_new: true) do
         now = Time.current
         # The account first, as a remap takes it, so the two run one after the
-        # other instead of each holding rows the other waits for.
+        # other instead of each holding rows the other waits for. The holdings
+        # are read again under it: a remap or another contract's snapshot
+        # saved meanwhile keeps the history where it is.
         Account.where(id: account.id).lock.pick(:id)
+        next unless movable_contract_history?(contract_holdings, conid)
+
         # Locked and read again: a trade the user moved meanwhile stays where
         # they put it, and so do its lots.
         moved_ids = Trade.where(id: trade_ids, security_id: previous.id).lock.pluck(:id)
@@ -366,6 +371,12 @@ module IbkrAccount::DataHelpers
           move_holdings_onto(account.holdings.where(security_id: previous.id, account_provider_id: nil, security_locked: false), security)
         end
       end
+    end
+
+    # IBKR's holdings of the ticker on the old row were all of this contract,
+    # and none was remapped there by the user, who keeps its history there.
+    def movable_contract_history?(contract_holdings, conid)
+      held_contracts(contract_holdings) == [ conid ] && !contract_holdings.where(security_locked: true).exists?
     end
 
     # The contracts (IBKR conids) the holdings were imported for, read from
@@ -410,7 +421,7 @@ module IbkrAccount::DataHelpers
       collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere|
         if provider_id.present? && kept_provider_id.present? && provider_id != kept_provider_id
           staying_ids << id
-        elsif provider_id.present? && kept_provider_id.nil? && kept_remapped_elsewhere
+        elsif kept_provider_id.nil? && kept_remapped_elsewhere
           staying_ids << id
         elsif provider_id.present? && kept_provider_id.nil? && !kept_locked
           stale_ids << kept_id
