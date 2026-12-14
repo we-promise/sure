@@ -2094,6 +2094,23 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_operator account_lock, :<, receipt_lookup
   end
 
+  test "an account no receipt was scanned for imports without the account lock or a receipt lookup" do
+    account = accounts(:credit_card)
+    assert_not account.receipt_scans.exists?
+
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      Account::ProviderImportAdapter.new(account).import_transaction(
+        external_id: "simplefin_no_scans", amount: 61.37, currency: account.currency,
+        date: Date.current, name: "CARD CORNER GROCER", source: "simplefin"
+      )
+    end
+
+    assert_not queries.any? { _1.match?(/FROM "accounts".*FOR UPDATE/m) }, "the account should not be locked"
+    assert_not queries.any? { _1.include?("document_kind") }, "no receipt should be looked up"
+  end
+
   test "a receipt's transaction is locked before its entry, the order a split takes them in" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
     queries = []
