@@ -80,6 +80,44 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_empty entry.entryable.attachments
   end
 
+  test "an automatic link to a payment excluded since the matcher chose it is refused" do
+    entry = Entry.find(@entry.id)
+    Entry.where(id: entry.id).update_all(excluded: true)
+
+    assert_raises(Purchase::LinkError) { @purchase.link!(entry) }
+    assert_nil @purchase.reload.transaction_id
+    assert_nil entry.entryable.reload.extra["purchase"]
+  end
+
+  test "an automatic link to a payment moved out of the date window since the matcher chose it is refused" do
+    entry = Entry.find(@entry.id)
+    Entry.where(id: entry.id).update_all(date: @purchase.ordered_on - 1.day)
+
+    assert_raises(Purchase::LinkError) { @purchase.link!(entry) }
+    assert_nil @purchase.reload.transaction_id
+  end
+
+  test "a manual link to an excluded payment outside the date window still links" do
+    Entry.where(id: @entry.id).update_all(excluded: true, date: @purchase.ordered_on - 10.days)
+
+    @purchase.link!(Entry.find(@entry.id), manual: true)
+
+    assert_equal "matched", @purchase.reload.status
+  end
+
+  # A family transfer locks the account before it unlinks the links onto it.
+  test "linking holds the payment's account before locking the purchase" do
+    statements = []
+    callback = ->(*, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { @purchase.link!(@entry) }
+
+    account_lock = statements.index { _1.include?('FROM "accounts"') && _1.include?("FOR KEY SHARE") }
+    purchase_lock = statements.index { _1.include?('FROM "purchases"') && _1.include?("FOR UPDATE") }
+    assert account_lock, "the account isn't locked"
+    assert purchase_lock
+    assert_operator account_lock, :<, purchase_lock
+  end
+
   test "apply_match! leaves a purchase to match when its payment changed before the link" do
     entry = Entry.find(@entry.id)
     Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ entry ]))
@@ -113,6 +151,20 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     children = entry.reload.child_entries
     assert_equal 2, children.count
     assert_equal BigDecimal("1.001"), children.sum(:amount)
+  end
+
+  # BTC has eight decimals, an entry's amount four: parts finer than that would be rounded again on save.
+  test "a currency with more decimals than an entry stores splits to the entry's scale" do
+    @purchase.update!(total: BigDecimal("0.0003"), currency: "BTC")
+    @purchase.items.first.update!(amount: BigDecimal("0.00015"))
+    @purchase.items.second.update!(amount: BigDecimal("0.00015"))
+    entry = create_transaction(account: accounts(:depository), amount: BigDecimal("0.0003"), currency: "BTC", date: Date.current - 1.day)
+
+    @purchase.link!(entry)
+
+    children = entry.reload.child_entries
+    assert_equal 2, children.count
+    assert_equal BigDecimal("0.0003"), children.sum(:amount)
   end
 
   test "one category group sets and locks the category, overriding a rule's category" do

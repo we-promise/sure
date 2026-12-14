@@ -40,6 +40,16 @@ class Purchase::FromReceiptScanTest < ActiveSupport::TestCase
     assert_equal "cash", purchase.payment_method
   end
 
+  test "amounts too large to store are left out instead of failing the purchase" do
+    @extraction["total"] = "1000000000000000"
+    @extraction["line_items"] = [ { "name" => "Misread", "quantity" => "1000000000000000", "amount" => "1000000000000000", "category_name" => nil } ]
+
+    purchase = Purchase::FromReceiptScan.sync!(@scan, extraction_hash: @extraction, ai_metadata: {})
+
+    assert_nil purchase.reload.total
+    assert_equal [ nil, nil ], [ purchase.items.first.quantity, purchase.items.first.amount ]
+  end
+
   test "a refund line's discount makes its negative amount smaller" do
     @extraction["line_items"] = [ { "name" => "Returned mug", "quantity" => "1", "amount" => "-10.00", "discount" => "2.00", "category_name" => nil } ]
 

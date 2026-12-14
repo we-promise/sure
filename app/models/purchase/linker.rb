@@ -13,6 +13,9 @@ class Purchase::Linker
     raise Purchase::LinkError, "Only transactions can be linked" unless transaction.is_a?(Transaction)
 
     Purchase.transaction do
+      # Held until the link commits, so a family transfer moving the account (which locks it first)
+      # either waits and then unlinks this purchase, or has moved it and the check below refuses.
+      Account.where(id: entry.account_id).lock("FOR KEY SHARE").pluck(:id)
       # Checked on the locked purchase: a family transfer may have moved it since it was loaded.
       purchase.lock!
       # The amount and the user's category are checked below on current rows: the transaction,
@@ -26,10 +29,13 @@ class Purchase::Linker
       if purchase.transaction_id.present? && purchase.transaction_id != transaction.id
         raise Purchase::LinkError, "The purchase is already linked to another transaction"
       end
-      # An automatic pick is checked again on the locked rows: a payment changed since the matcher
-      # chose it is left unlinked, so a later run can find the right one. A manual link is flagged.
+      # An automatic pick is checked again on the locked rows: a payment changed, excluded or
+      # moved out of the date window since the matcher chose it is left unlinked, so a later run
+      # can find the right one. A manual link is flagged.
       reason = mismatch_reason(entry)
-      raise Purchase::LinkError, "The transaction no longer matches the order" if reason && !manual
+      if !manual && (reason || !Purchase::Matcher.new(purchase).candidate?(entry))
+        raise Purchase::LinkError, "The transaction no longer matches the order"
+      end
 
       purchase.update!(
         linked_transaction: transaction,
@@ -173,9 +179,10 @@ class Purchase::Linker
       Purchase::CategoryAllocator.new(total: purchase.total, items: allocator_items, categories: purchase.family.categories, precision:).groups
     end
 
-    # The parts are rounded to the currency's decimals, so they add up to the transaction's amount.
+    # The parts are rounded to the currency's decimals, but no finer than an entry's amount stores
+    # (BTC has eight, the column four), so they add up to the transaction's amount once saved.
     def precision
-      Money::Currency.new(purchase.currency.to_s).default_precision
+      [ Money::Currency.new(purchase.currency.to_s).default_precision, Entry.columns_hash["amount"].scale ].min
     rescue Money::Currency::UnknownCurrencyError
       2
     end

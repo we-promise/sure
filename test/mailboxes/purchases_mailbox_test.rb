@@ -171,6 +171,18 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     assert purchase.original_email.attached?
   end
 
+  test "a run that can't be saved doesn't fail a purchase another routing's run reads meanwhile" do
+    Ai::GenerationRun.stubs(:enqueue).raises(ActiveRecord::StatementInvalid, "db down")
+    # Not read when this routing checked; the other routing's run started before the failure is recorded.
+    PurchasesMailbox.any_instance.stubs(:being_read?).returns(false).then.returns(true)
+
+    receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
+
+    purchase = Purchase.order(:created_at).last
+    assert purchase.processing?
+    assert_nil purchase.error
+  end
+
   test "an automatically forwarded order to a plus address is accepted" do
     assert_difference -> { Purchase.count }, 1 do
       receive_inbound_email_from_source(fixture("amazon_auto_forward.eml"))

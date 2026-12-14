@@ -5,6 +5,8 @@ class Account < ApplicationRecord
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
+  # Before receipt_scans' dependent: :destroy below.
+  before_destroy :hand_over_moved_receipt_scans
 
   after_destroy_commit :move_account_statements_to_inbox
 
@@ -1042,6 +1044,17 @@ class Account < ApplicationRecord
   end
 
   private
+    # A scan stays with its transaction: one whose transaction now sits on another account of the
+    # family (the entries of a stale SimpleFIN account moved to the one replacing it) moves there
+    # rather than being destroyed with this account.
+    def hand_over_moved_receipt_scans
+      receipt_scans.joins(linked_transaction: :entry)
+        .where.not(entries: { account_id: id })
+        .where(entries: { account_id: Account.where(family_id: family_id).select(:id) })
+        .includes(linked_transaction: :entry)
+        .find_each { |scan| scan.update!(account_id: scan.linked_transaction.entry.account_id) }
+    end
+
     # [date, signed amount in account currency] for each scheduled entry that
     # contributes to the projection.
     def scheduled_entry_flows

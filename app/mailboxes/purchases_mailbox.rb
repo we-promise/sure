@@ -107,7 +107,8 @@ class PurchasesMailbox < ApplicationMailbox
     # Checked again and started under the purchase's lock, so of two routings of the same email
     # that both got this far only one starts a run. The run's job is queued once the run commits,
     # and delivered again if the queue loses it. A purchase whose run can't even be saved is failed
-    # rather than left processing, so the user can read it again from its page.
+    # rather than left processing, so the user can read it again from its page; under its lock
+    # again, and only while no other routing's run reads it.
     def start_reading(purchase)
       purchase.with_lock do
         next unless purchase.processing? && !being_read?(purchase)
@@ -115,7 +116,11 @@ class PurchasesMailbox < ApplicationMailbox
         Ai::GenerationRun.enqueue(:extract_purchase, family: purchase.family, ids: [ purchase.id ])
       end
     rescue StandardError => e
-      purchase.update!(status: :failed, error: "The email couldn't be queued for reading: #{e.message}")
+      purchase.with_lock do
+        next unless purchase.processing? && !being_read?(purchase)
+
+        purchase.update!(status: :failed, error: "The email couldn't be queued for reading: #{e.message}")
+      end
       DebugLogEntry.capture(
         category: "purchase_inbox",
         level: "error",

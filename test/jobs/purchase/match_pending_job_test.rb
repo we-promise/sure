@@ -86,6 +86,22 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     assert_not DebugLogEntry.exists?(source: "Purchase::MatchPendingJob")
   end
 
+  test "a payment changed after the matcher chose it past the deadline sends no deadline email" do
+    entry = payment(date: @ordered_on + 1.day)
+    chosen = Entry.find(entry.id)
+    Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ chosen ]))
+    Entry.where(id: entry.id).update_all(amount: BigDecimal("300.00"))
+
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      assert_no_enqueued_emails { perform }
+    end
+
+    @purchase.reload
+    assert_equal "awaiting_payment", @purchase.status
+    assert_nil @purchase.unmatched_notified_at
+    assert_nil @purchase.pending_notification
+  end
+
   test "a matched email that couldn't be queued is queued by the next run" do
     entry = payment(date: @ordered_on + 1.day)
     ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)

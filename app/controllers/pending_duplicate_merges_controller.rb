@@ -69,16 +69,7 @@ class PendingDuplicateMergesController < ApplicationController
     end
 
     def find_eligible_posted_entry(entry_id)
-      # Constrain to same account, currency, and ensure it's a posted transaction
-      # Use the same logic as pending_duplicate_candidates to ensure consistency
-      @transaction.entry.account.entries
-        .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-        .where(id: entry_id)
-        .where(currency: @transaction.entry.currency)
-        .where.not(id: @transaction.entry.id)
-        .where(Transaction.not_pending_sql)
-        .where(Transaction::RECEIPT_READ_SQL)
-        .first
+      @transaction.mergeable_posted_entries.find_by(id: entry_id)
     end
 
     def merge_params

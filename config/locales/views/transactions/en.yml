@@ -98,9 +98,10 @@ en:
         missing_date: The date could not be read.
         missing_total: The total could not be read.
         old_date: The date read from the receipt is more than two years ago.
-        possible_duplicates: Several bank transactions could be this payment. Delete the one you don't need.
+        possible_duplicates: This receipt couldn't be matched to a bank transaction automatically, so it was added as a transaction of its own. If the bank already has this payment, check which transaction is the extra one before deleting it.
         read_failed: Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.
         split_after_booking: The bank hasn't booked this payment yet. Split it by category once it's booked.
+        split_after_booking_booked: The bank has booked this payment. You can split it by category now.
         too_many_attachments: The matching bank transaction already has too many attachments.
         transaction_deleted: The receipt's transaction was deleted before the receipt was read.
         unknown_currency: The currency could not be read.

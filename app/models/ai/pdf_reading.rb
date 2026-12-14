@@ -24,6 +24,9 @@ class Ai::PdfReading
   # Errors that end one way and move to the next: the model can't take this input, or its
   # answer wasn't usable. An outage isn't one of them: reading another way won't get round it.
   NEXT_WAY = [ Ai::Error::Refused, Ai::Error::InvalidOutput, Ai::Error::ContextTooLong, Ai::Error::Unavailable ].freeze
+  # Failures that pass on their own, which Ai::GenerationJob retries: `answer` raises them even with
+  # an answer in hand, since reading again may get one that passes.
+  OUTAGES = [ Ai::Error::RateLimited, Ai::Error::Timeout, Ai::Error::Upstream, Ai::Error::Unreachable, Ai::Error::Busy ].freeze
   # Characters per text unit: a page longer than this is split, so a small local model's window
   # (2,048 tokens by default) still takes one unit (#808).
   MIN_CHUNK_CHARS = 2_000
@@ -174,12 +177,13 @@ class Ai::PdfReading
   # Ai::PdfReading::Pages), reading the file each way in Auto's order from `start`. An answer
   # missing pages no route could read isn't accepted. When none is accepted, the first answer is
   # kept; when nothing answers, Ai::Error::Unavailable says why. An outage part-way through raises
-  # Ai::Error::Upstream rather than return part of the file, so Ai::GenerationJob reads it again.
-  # `args` go to the generation with the units and file.
+  # Ai::Error::Upstream rather than return part of the file, and an outage on a later way is
+  # raised too rather than end with the kept answer, so Ai::GenerationJob reads it again. `args`
+  # go to the generation with the units and file.
   def answer(generation_class, start: nil, cancelled: nil, accept: ->(_value) { true }, **args)
     attempts = []
     kept = nil
-    each_way(:auto, start:, attempts:, cancelled:, keep: -> { kept }) do |way, units, _source, untranscribed_pages|
+    each_way(:auto, start:, attempts:, cancelled:, keep: -> { kept }, raise_outages: true) do |way, units, _source, untranscribed_pages|
       all_pages = untranscribed_pages.blank?
       result = generation_class.new(units:, file:, family:, user:, all_pages:, **args).call(plan: plan_for(way), cancelled:)
       result.value!
@@ -218,8 +222,9 @@ class Ai::PdfReading
   private
     # `keep` answers whether an extraction is already in hand: an outage on a later way (a 5xx, a
     # timeout, an unreachable server) then ends the search with that extraction, flagged, rather
-    # than failing the import. With nothing in hand the outage is raised to the caller.
-    def each_way(read_as, attempts:, start: nil, cancelled: nil, keep: -> { nil })
+    # than failing the import. With nothing in hand, or with raise_outages, the outage is raised
+    # to the caller.
+    def each_way(read_as, attempts:, start: nil, cancelled: nil, keep: -> { nil }, raise_outages: false)
       if max_pages
         # A count that can't be read isn't zero: the PDF itself could still go to a model.
         raise Ai::Error::Unavailable.new(render_reason(@page_count_error), code: @page_count_error) if page_count.nil?
@@ -247,6 +252,7 @@ class Ai::PdfReading
           attempts << { way:, error: render_reason(error.code), render_error: error.code }
         rescue Ai::Error::Base => error
           raise unless keep.call
+          raise if raise_outages && OUTAGES.any? { error.is_a?(_1) }
 
           attempts << { way:, error: error.class.name.demodulize }
           break

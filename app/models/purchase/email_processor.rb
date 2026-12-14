@@ -271,7 +271,7 @@ class Purchase::EmailProcessor
     end
 
     def decimal(value)
-      BigDecimal(value.to_s)
+      Purchase.storable_amount(BigDecimal(value.to_s))
     rescue ArgumentError
       nil
     end
