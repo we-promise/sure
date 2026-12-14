@@ -132,15 +132,18 @@ class IbkrAccount::HoldingsProcessor
       return if rows.any? { |row| row[:conid].blank? }
 
       # A row too incomplete to import still says the position is held
-      held = rows.select { |row| row[:side].to_s == "Long" }.map { |row| position_key(row).to_s }.to_set
+      held = rows.reject { |row| row[:side].to_s == "Short" }.map { |row| position_key(row).to_s }.to_set
 
       previous.each do |holding|
         key = position_key_of(holding)
-        next if key.nil? || held.include?(key)
-        # The same security can come back under another conid
+        next if key.nil?
+        # Imported above, possibly under another conid
         next if @imported.include?([ holding.security_id, holding.currency ])
 
-        close_position(holding, key)
+        # A held position that could not be imported keeps its last figures, so
+        # it stays part of the snapshot that moves to this report date
+        changes = held.include?(key) ? {} : { qty: 0, amount: 0, price: 0 }
+        write_on_report_date(holding, key, changes)
       end
     end
 
@@ -149,19 +152,20 @@ class IbkrAccount::HoldingsProcessor
       holding.external_id.to_s[/\Aibkr_#{Regexp.escape(@ibkr_account.ibkr_account_id)}_(.+)_\d{4}-\d{2}-\d{2}_[A-Z]{3}\z/, 1]
     end
 
-    def close_position(holding, key)
+    def write_on_report_date(holding, key, changes)
       date = @ibkr_account.report_date
       same_day = account.holdings.find_by(security_id: holding.security_id, currency: holding.currency, date: date)
       # Another provider's row is left alone
       return if same_day&.account_provider_id && same_day.account_provider_id != holding.account_provider_id
 
-      # A row without a provider is a calculated one, which the zero replaces
+      # A row without a provider is a calculated one, which this one replaces
       same_day.destroy! if same_day && same_day.account_provider_id.nil?
 
-      closed = holding.date == date ? holding : holding.dup
-      closed.update!(
-        date: date, qty: 0, amount: 0, price: 0,
-        external_id: [ "ibkr", @ibkr_account.ibkr_account_id, key, date, holding.currency ].join("_")
+      row = holding.date == date ? holding : holding.dup
+      row.update!(
+        date: date,
+        external_id: [ "ibkr", @ibkr_account.ibkr_account_id, key, date, holding.currency ].join("_"),
+        **changes
       )
     end
 

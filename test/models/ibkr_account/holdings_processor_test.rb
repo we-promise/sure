@@ -193,6 +193,17 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_not @account.holdings.where(qty: 0).exists?
   end
 
+  test "carries an incomplete position onto the snapshot that closes another" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ stock_position.merge("mark_price" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+    carried = @account.current_holdings.first
+    assert_equal Date.new(2026, 5, 11), carried.date
+    assert_equal 10, carried.qty
+    assert_equal 1500, carried.amount
+  end
+
   private
 
     def sync_positions(positions, on:)
