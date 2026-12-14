@@ -524,6 +524,19 @@ class SimplefinItem::Importer
           .filter_map { |e| e[:account_id]&.to_s.presence }
           .each { |id| chunked_failed_ids.add(id) if chunked_eligible_ids.include?(id) }
 
+        # con.* errlist entries indicate a failed connection; all accounts
+        # from that connection have unreliable history.  Protocol v2 accounts
+        # carry a top-level conn_id linking them to the connection in errlist.
+        con_failed_conn_ids = Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("con.") }
+          .filter_map { |e| e[:conn_id]&.to_s.presence }
+          .to_set
+        unless con_failed_conn_ids.empty?
+          Array(accounts_data[:accounts])
+            .select { |a| con_failed_conn_ids.include?(a[:conn_id]&.to_s) }
+            .each { |a| chunked_failed_ids.add(a[:id].to_s) if chunked_eligible_ids.include?(a[:id].to_s) }
+        end
+
         # Count new transactions in this chunk
         post_chunk_tx_count = count_linked_transactions
         new_txns_in_chunk = [ post_chunk_tx_count - pre_chunk_tx_count, 0 ].max
@@ -677,7 +690,7 @@ class SimplefinItem::Importer
       return if uninitialized_ids.empty?
 
       user_start   = simplefin_item.sync_start_date
-      default_start = Time.current - (MAX_REQUEST_SECONDS * 8)
+      default_start = Time.current - (MAX_REQUEST_SECONDS * 9)
       target_start  = user_start ? user_start.beginning_of_day : default_start
       target_start  = [ target_start, 1.year.ago.beginning_of_day ].max
 
@@ -701,7 +714,7 @@ class SimplefinItem::Importer
           log_sync_event("warn", "SimpleFIN backfill window error: #{e.message}",
             window_start: window_start.to_date, window_end: window_end.to_date)
           failed_ids.merge(uninitialized_ids)
-          next
+          break  # all accounts are now failed; skip remaining windows
         end
 
         # When the provider returns errors alongside accounts, some accounts may
@@ -748,6 +761,19 @@ class SimplefinItem::Importer
           .filter_map { |e| e[:account_id]&.to_s.presence }
           .each { |id| failed_ids.add(id) if uninitialized_ids.include?(id) }
 
+        # con.* errlist entries indicate a failed connection; all accounts
+        # from that connection have unreliable history.  Protocol v2 accounts
+        # carry a top-level conn_id linking them to the connection in errlist.
+        con_failed_conn_ids = Array(accounts_data[:errlist])
+          .select { |e| e.is_a?(Hash) && e[:code].to_s.start_with?("con.") }
+          .filter_map { |e| e[:conn_id]&.to_s.presence }
+          .to_set
+        unless con_failed_conn_ids.empty?
+          Array(accounts_data[:accounts])
+            .select { |a| con_failed_conn_ids.include?(a[:conn_id]&.to_s) }
+            .each { |a| failed_ids.add(a[:id].to_s) if uninitialized_ids.include?(a[:id].to_s) }
+        end
+
         # Stop early when every account has already failed; the remaining
         # windows cannot change the outcome and would waste API quota.
         break if (uninitialized_ids - failed_ids).empty?
@@ -764,7 +790,7 @@ class SimplefinItem::Importer
         current_effective_target = if current_start
           [ current_start.beginning_of_day, 1.year.ago.beginning_of_day ].max
         else
-          [ Time.current - (MAX_REQUEST_SECONDS * 8), 1.year.ago.beginning_of_day ].max
+          [ Time.current - (MAX_REQUEST_SECONDS * 9), 1.year.ago.beginning_of_day ].max
         end
         completed_ids = current_effective_target < target_start ? Set.new : (uninitialized_ids - failed_ids)
         if completed_ids.any?
