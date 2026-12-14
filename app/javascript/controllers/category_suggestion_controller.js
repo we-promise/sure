@@ -52,7 +52,12 @@ export default class extends Controller {
     if (!value || value !== display) return
 
     const option = event.target.querySelector(`[role="option"][data-value="${CSS.escape(value)}"]`)
-    const categoryId = option?.querySelector("[data-category-id]")?.dataset.categoryId
+
+    // Free text matching no suggestion is not a picked name, so it must not
+    // clear a category that was already applied.
+    if (!option) return
+
+    const categoryId = option.querySelector("[data-category-id]")?.dataset.categoryId
 
     // A name with no usual category (categoryId undefined) still needs to clear a category
     // that was auto-applied for a previously selected name — otherwise it stays attached to

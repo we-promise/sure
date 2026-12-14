@@ -129,9 +129,13 @@ class TransactionNameSuggestionsTest < ApplicationSystemTestCase
     # its response is guaranteed not to have arrived before the combobox closes.
     assert_selector "html[data-name-search-pending-query='Saturday market run']"
 
-    # Click into another field, as on a desktop: the combobox closes without
-    # a selection, and the typed description must stay in the field and save.
-    find("input[name='entry[amount]']").click
+    # Click outside the combobox, as on a desktop: it closes without a
+    # selection, and the typed description must stay in the field and save.
+    # The amount field sits under the open suggestions list, so click the
+    # dialog title instead.
+    within "turbo-frame#modal dialog[open]" do
+      find("h2", text: "New transaction").click
+    end
     assert_field "entry_name", with: "Saturday market run"
     release_name_suggestions
 
