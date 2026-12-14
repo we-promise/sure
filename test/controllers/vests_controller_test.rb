@@ -119,6 +119,17 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[name='vest[sold_fee]'][value='1.2345']"
   end
 
+  test "the vest screen shows the saved sale without the columns' padding" do
+    form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, price: 10,
+                               sold_qty: 30, sold_price: 11, sold_fee: 5)
+    assert form.save, form.errors.full_messages.to_sentence
+
+    get vest_url(form.entry)
+    assert_select "[name='vest[sold_qty]'][value='30']"
+    assert_select "[name='vest[sold_price]'][value='11.00']"
+    assert_select "[name='vest[sold_fee]'][value='5.00']"
+  end
+
   test "opening a vest's sale for taxes opens the vest screen" do
     form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, price: 10, sold_qty: 30)
     assert form.save, form.errors.full_messages.to_sentence
