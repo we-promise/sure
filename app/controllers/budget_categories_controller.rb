@@ -45,10 +45,14 @@ class BudgetCategoriesController < ApplicationController
     # switch's hidden off-field comes with every save of the line, so only a
     # real change is carried forward or redraws the form.
     unless left_out_param.nil? || @budget_category.subcategory?
-      @budget_category.update!(left_out: left_out_param)
-      if @budget_category.saved_change_to_left_out?
-        @budget_category.propagate_left_out_choice_forward!
-        @left_out_changed = true
+      # One transaction: a change saved without its propagation would never be
+      # carried forward, since a retry no longer changes anything.
+      BudgetCategory.transaction do
+        @budget_category.update!(left_out: left_out_param)
+        if @budget_category.saved_change_to_left_out?
+          @budget_category.propagate_left_out_choice_forward!
+          @left_out_changed = true
+        end
       end
     end
     @budget_category.update_budgeted_spending!(budgeted_spending_param)

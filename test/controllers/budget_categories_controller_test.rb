@@ -209,6 +209,18 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, %(target="#{dom_id(@parent_budget_category, :form)}")
   end
 
+  test "a left-out change whose propagation fails is not saved, so a retry carries it forward" do
+    BudgetCategory.any_instance.stubs(:propagate_left_out_choice_forward!).raises(ActiveRecord::StatementInvalid, "propagation failed")
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      patch budget_budget_category_path(@budget, @parent_budget_category),
+            params: { budget_category: { budgeted_spending: 500, left_out: "1" } },
+            as: :turbo_stream
+    end
+
+    assert_not @parent_budget_category.reload.left_out?
+  end
+
   test "a subcategory line is not left out on its own" do
     patch budget_budget_category_path(@budget, @electric_budget_category),
           params: { budget_category: { budgeted_spending: 100, left_out: "1" } },
