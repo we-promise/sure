@@ -25,7 +25,10 @@ class Purchase::MatchPendingJob < ApplicationJob
         next unless purchase.status.in?(Purchase::OPEN_STATUSES)
 
         was_needs_matching = purchase.needs_matching?
-        purchase.apply_match!
+        # The payment found changed before it could be linked: a later run looks again before
+        # the user is told anything.
+        next if purchase.apply_match! == :stale
+
         notification =
           if purchase.matched?
             "matched"
