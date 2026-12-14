@@ -416,11 +416,17 @@ module IbkrAccount::DataHelpers
       return false unless held_contracts(contract_holdings) == [ conid ]
       return false if contract_holdings.where(security_locked: true).exists?
 
-      keys = contract_holdings.pluck(:date, :currency)
+      # The calculated holdings that may follow count too: one that stays
+      # behind would split the history.
+      calculated = ibkr_linked_account.holdings
+        .where(security_id: contract_holdings.select(:security_id), account_provider_id: nil, security_locked: false)
+      keys = (contract_holdings.pluck(:date, :currency) + calculated.pluck(:date, :currency)).to_set
       facing = ibkr_linked_account.holdings
         .where(security_id: destination.id, account_provider_id: @ibkr_account.account_provider&.id)
-        .where(date: keys.map(&:first).uniq, currency: keys.map(&:last).uniq)
-      (held_contracts(facing) - [ conid, :unknown ]).empty?
+        .where(date: keys.map(&:first).uniq)
+        .pluck(:external_id, :date, :currency)
+        .select { |_, date, currency| keys.include?([ date, currency ]) }
+      (facing.map { |external_id, date, currency| held_contract(external_id, date, currency) } - [ conid, :unknown ]).empty?
     end
 
     # The contracts (IBKR conids) the holdings were imported for, read from
@@ -460,20 +466,22 @@ module IbkrAccount::DataHelpers
           "holdings.id", "holdings.account_provider_id", "holdings.cost_basis_locked",
           "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked"), "kept.cost_basis_locked",
           Arel.sql("kept.security_locked AND kept.provider_security_id IS NOT NULL AND kept.provider_security_id NOT IN (holdings.security_id, kept.security_id)"),
-          "holdings.external_id", "kept.external_id", "holdings.date", "holdings.currency"
+          "holdings.external_id", "kept.external_id", "holdings.date", "holdings.currency", "holdings.cost_basis_carried"
         )
 
       stale_ids = []
       staying_ids = []
       claims = []
-      collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere, external_id, kept_external_id, date, currency|
+      collisions.each do |id, provider_id, cost_locked, kept_id, kept_provider_id, kept_locked, kept_cost_locked, kept_remapped_elsewhere, external_id, kept_external_id, date, currency, cost_carried|
         if provider_id.present? && kept_provider_id.present? &&
             (provider_id != kept_provider_id || other_contract?(external_id, kept_external_id, date, currency))
           staying_ids << id
-        elsif provider_id.nil? && kept_provider_id.present? && contract &&
-            [ contract, :unknown ].exclude?(held_contract(kept_external_id, date, currency))
+        elsif provider_id.nil? && kept_provider_id.present? &&
+            (kept_provider_id != @ibkr_account.account_provider&.id ||
+              (contract && [ contract, :unknown ].exclude?(held_contract(kept_external_id, date, currency))))
           # A calculated holding moves with the contract whose history is
-          # moving, so another contract's snapshot does not take its place.
+          # moving, so another provider's or contract's snapshot does not
+          # take its place.
           staying_ids << id
         elsif kept_remapped_elsewhere
           staying_ids << id
@@ -484,7 +492,9 @@ module IbkrAccount::DataHelpers
         elsif cost_locked && kept_cost_locked && provider_id.nil?
           staying_ids << id
         else
-          carry_cost_basis_lock(from: id, to: kept_id) if cost_locked && !kept_cost_locked
+          # A lock carried from an earlier day is a copy: the user's own one
+          # stays on that day's row, and a copy here would outlive it.
+          carry_cost_basis_lock(from: id, to: kept_id) if cost_locked && !cost_carried && !kept_cost_locked
           stale_ids << id
         end
       end

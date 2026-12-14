@@ -69,7 +69,10 @@ class IbkrAccount::ActivitiesProcessor
 
       quantity = parse_decimal(row[:quantity])
       native_price = parse_decimal(row[:trade_price])
-      return { imported: false, fees: 0 } if quantity.nil? || native_price.nil?
+      if quantity.nil? || native_price.nil?
+        @failed_rows << "trade #{row[:trade_id]}"
+        return { imported: false, fees: 0 }
+      end
 
       quantity *= quantity_multiplier(row)
       native_price *= price_scale(row)
@@ -138,7 +141,11 @@ class IbkrAccount::ActivitiesProcessor
       return false unless supported_cash_transaction?(row)
 
       amount = parse_decimal(row[:amount])
-      return false if amount.nil? || amount.zero?
+      if amount.nil?
+        @failed_rows << "cash #{row[:transaction_id]}"
+        return false
+      end
+      return false if amount.zero?
 
       label, signed_amount = classify_cash_transaction(row, amount)
       return false unless label

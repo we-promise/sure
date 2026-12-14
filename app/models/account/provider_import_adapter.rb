@@ -453,7 +453,10 @@ class Account::ProviderImportAdapter
   # @param account_provider_id [String, nil] The AccountProvider ID that owns this holding (optional)
   # @param delete_future_holdings [Boolean] Whether to delete holdings after this date (default: false)
   # @return [Holding] The created or updated holding
-  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false)
+  # skip_rows_with_other_external_id: for a provider whose external ids are
+  # stable per position and date (IBKR), a remapped row carrying another id
+  # is another position and is not matched by its provider security.
+  def import_holding(security:, quantity:, amount:, currency:, date:, price: nil, cost_basis: nil, external_id: nil, source:, account_provider_id: nil, delete_future_holdings: false, skip_rows_with_other_external_id: false)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -477,9 +480,8 @@ class Account::ProviderImportAdapter
             currency: currency
           }
           fallback_1a_attrs[:account_provider_id] = account_provider_id if account_provider_id.present?
-          # A row with an id of its own is another of the provider's
-          # positions (ids are unique per account), as in 1b below.
-          holding = account.holdings.where(external_id: [ nil, "" ]).find_by(fallback_1a_attrs)
+          scope = skip_rows_with_other_external_id ? account.holdings.where(external_id: [ nil, "" ]) : account.holdings
+          holding = scope.find_by(fallback_1a_attrs)
 
           # Fallback path 1b: match by provider_security ticker (for remapped holdings when
           # Security::Resolver returns a different security instance for the same ticker)

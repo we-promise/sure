@@ -673,10 +673,10 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
     assert_equal [ "partial_import" ], sync.reload.sync_stats["errors"].map { |error| error["category"] }
   end
 
-  test "a calculated holding moving with its contract leaves another contract's snapshot alone" do
+  test "history stays whole when a calculated holding would meet another contract's snapshot" do
     old_row = Security.create!(ticker: "ADSK", name: "ADSK")
-    ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
-    ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    trade = ibkr_trade_on(old_row, "ibkr_trade_1", currency: "USD")
+    snapshot = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
     calculated = @account.holdings.create!(
       security: old_row, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD",
       cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true
@@ -686,8 +686,71 @@ class IbkrAccount::ListingExchangeTest < ActiveSupport::TestCase
 
     @resolver.resolve_security(listed_row("ADSK", "NASDAQ", "265681"))
 
+    assert_equal old_row, trade.reload.trade.security
+    assert_equal old_row, snapshot.reload.security
     assert_equal old_row, calculated.reload.security
     assert_not other.reload.cost_basis_locked
+  end
+
+  test "a calculated holding stays when another provider's or contract's snapshot has its day" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    calculated = [ 6, 7 ].map do |day|
+      @account.holdings.create!(
+        security: old_row, date: Date.new(2026, 5, day), qty: 1, price: 1, amount: 1, currency: "USD",
+        cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true
+      )
+    end
+    snaptrade = other_provider_holding_on(listed, Date.new(2026, 5, 6))
+    other_contract = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: "272093")
+
+    @resolver.send(:move_holdings_onto, @account.holdings.where(id: calculated.map(&:id)), listed, contract: "265681")
+
+    assert calculated.all? { |holding| holding.reload.security == old_row }
+    assert_not snaptrade.reload.cost_basis_locked
+    assert_not other_contract.reload.cost_basis_locked
+  end
+
+  test "a carried cost basis is not copied onto the listing's snapshot" do
+    old_row = Security.create!(ticker: "ADSK", name: "ADSK")
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    carried = ibkr_holding_on(old_row, Date.new(2026, 5, 7))
+    carried.update_columns(cost_basis: 5, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true)
+    kept = ibkr_holding_on(listed, Date.new(2026, 5, 7), conid: nil)
+
+    @resolver.send(:move_holdings_onto, @account.holdings.where(id: carried.id), listed, contract: "265681")
+
+    assert_not Holding.exists?(carried.id)
+    assert_not kept.reload.cost_basis_locked
+  end
+
+  test "rejected trade, cash and position rows count as incomplete" do
+    result = process_activities(
+      trades: [ trade_row("ADSK", "265681", "2").merge("quantity" => "-") ],
+      cash_transactions: [ dividend_row("265681").merge("amount" => "-") ]
+    )
+    assert_equal [ "trade 2", "cash 4002" ], result[:failed_rows]
+
+    assert_equal false, process_holdings(position("ADSK", "265681", "NASDAQ").merge("cost_basis_price" => "-"))
+  end
+
+  test "another provider's remapped row is still refreshed when its id changes" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    target = Security.create!(ticker: "TGT", name: "Target")
+    provider = AccountProvider.new(account: @account, provider_type: "SimplefinAccount", provider_id: SecureRandom.uuid)
+    provider.save!(validate: false)
+    remapped = @account.holdings.create!(
+      security: target, provider_security_id: listed.id, security_locked: true, account_provider_id: provider.id,
+      date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD", external_id: "lot_a"
+    )
+
+    Account::ProviderImportAdapter.new(@account).import_holding(
+      security: listed, quantity: 2, amount: 2, price: 1, currency: "USD", date: Date.new(2026, 5, 8),
+      external_id: "lot_b", source: "simplefin", account_provider_id: provider.id
+    )
+
+    assert_equal 2, remapped.reload.qty
+    assert_equal target, remapped.security
   end
 
   test "a fallback snapshot does not copy a cost basis locked on another row" do

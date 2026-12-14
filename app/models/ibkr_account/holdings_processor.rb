@@ -31,8 +31,8 @@ class IbkrAccount::HoldingsProcessor
     @ibkr_account = ibkr_account
   end
 
-  # False when a position could not be saved anywhere, so the sync does not
-  # anchor the balance on holdings that miss it.
+  # False when a position, or a lot of one, could not be saved, so the sync
+  # does not anchor the balance on holdings that miss it.
   def process
     return unless account.present?
 
@@ -107,7 +107,7 @@ class IbkrAccount::HoldingsProcessor
       case destination = snapshot_destination(external_id, security, report_date, currency, position_key(sample))
       when Security
         release_automatic_placement(external_id, destination)
-        holding = import_adapter.import_holding(security: destination, **attributes)
+        holding = import_adapter.import_holding(security: destination, skip_rows_with_other_external_id: true, **attributes)
         # Another provider's holding written to the row since the check is
         # returned in place of this one.
         capture_unsaved_position(destination, report_date, currency) unless holding&.external_id == external_id
@@ -151,6 +151,7 @@ class IbkrAccount::HoldingsProcessor
             "IbkrAccount::HoldingsProcessor - Skipping lot with missing position, cost_basis_price " \
             "or mark_price for conid=#{row[:conid].inspect}"
           )
+          @unsaved_positions += 1
           next
         end
 
