@@ -354,26 +354,29 @@ module IbkrAccount::DataHelpers
     end
 
     # A holding the new row already has for the date and currency is the
-    # same position: of two IBKR snapshots the later write is kept (holdings
-    # keep the time they were written, which decides the latest snapshot), a
-    # provider snapshot is kept over a calculated holding, which it shadows,
-    # and a holding facing another provider's snapshot stays where it is.
+    # same position. Of two IBKR snapshots the listed row's is kept: it was
+    # imported under the listing, so after the one the old row got. A
+    # provider snapshot is kept over a calculated holding, which it shadows.
+    # A holding the user locked (a remap or a cost basis they entered) is never
+    # dropped, and a holding that would replace one, or that faces another
+    # provider's snapshot, stays where it is instead.
     def move_holdings_onto(holdings, security)
       collisions = holdings
         .joins(Holding.sanitize_sql_array([ <<~SQL.squish, security.id ]))
           INNER JOIN holdings kept ON kept.security_id = ? AND kept.account_id = holdings.account_id
             AND kept.date = holdings.date AND kept.currency = holdings.currency
         SQL
-        .pluck("holdings.id", "holdings.account_provider_id", "holdings.updated_at", "kept.id", "kept.account_provider_id", "kept.updated_at")
+        .pluck(
+          "holdings.id", "holdings.account_provider_id", Arel.sql("holdings.security_locked OR holdings.cost_basis_locked"),
+          "kept.id", "kept.account_provider_id", Arel.sql("kept.security_locked OR kept.cost_basis_locked")
+        )
 
       stale_ids = []
       staying_ids = []
-      collisions.each do |id, provider_id, updated_at, kept_id, kept_provider_id, kept_updated_at|
-        if provider_id == kept_provider_id
-          stale_ids << (updated_at > kept_updated_at ? kept_id : id)
-        elsif provider_id.nil?
-          stale_ids << id
-        elsif kept_provider_id.nil?
+      collisions.each do |id, provider_id, locked, kept_id, kept_provider_id, kept_locked|
+        if provider_id == kept_provider_id || provider_id.nil?
+          locked ? staying_ids << id : stale_ids << id
+        elsif kept_provider_id.nil? && !kept_locked
           stale_ids << kept_id
         else
           staying_ids << id
