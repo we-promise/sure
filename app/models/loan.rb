@@ -419,10 +419,9 @@ class Loan < ApplicationRecord
   # change checks that need the account cannot run. The form's create runs
   # them through #term_changes_fit_account?; for a loan created any other
   # way, a family import included, they run on the first form save, whatever
-  # it changes. The assignment counts until the
-  # loan has saved once: a later save of the account in the same request must
-  # not save the loan again, which would clear the saved changes
-  # `lock_saved_attributes!` reads.
+  # it changes. The assignment counts until the loan has saved once: a later
+  # save of the account in the same request must not save the loan again,
+  # which would clear the saved changes `lock_saved_attributes!` reads.
   def changed_for_autosave?
     super || invalid_rate_changes.present? || rate_changes_precede_origination? ||
       (@rate_schedule_snapshot.present? && !@submitted_rate_changes.nil?) ||
