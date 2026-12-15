@@ -2109,6 +2109,11 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
     assert_not queries.any? { _1.match?(/FROM "accounts".*FOR UPDATE/m) }, "the account should not be locked"
     assert_not queries.any? { _1.include?("document_kind") }, "no receipt should be looked up"
+    # Held for key share before the check, so a scan finishing meanwhile waits for this import.
+    held = queries.index { _1.match?(/FROM "accounts".*FOR KEY SHARE/m) }
+    checked = queries.index { _1.match?(/FROM "receipt_scans"/) }
+    assert held, "the account should be held for key share"
+    assert_operator held, :<, checked
   end
 
   test "a receipt's transaction is locked before its entry, the order a split takes them in" do
