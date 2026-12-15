@@ -54,6 +54,19 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_not entry.reload.split_parent?
   end
 
+  # Items that nearly cancel out scale each part far past the total.
+  test "parts too large for an entry's amount link without splitting" do
+    @purchase.items.delete_all
+    @purchase.items.create!(name: "Misread", amount: BigDecimal("10000000000"), category: @food, position: 0)
+    @purchase.items.create!(name: "Misread refund", amount: BigDecimal("-9999999999.9999"), category: @household, position: 1)
+
+    @purchase.link!(@entry)
+
+    assert_equal "matched", @purchase.reload.status
+    assert_not @entry.reload.split_parent?
+    assert_not @purchase.categories_held_back?
+  end
+
   # A candidate is loaded before the purchase is locked; the bank or the user may change it meanwhile.
   test "an amount changed since the entry was loaded is checked as it is now" do
     entry = Entry.find(@entry.id)
