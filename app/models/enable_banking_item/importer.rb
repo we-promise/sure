@@ -474,23 +474,30 @@ class EnableBankingItem::Importer
     end
 
     # Find a date-and-currency-matching pair before applying type priority, so
-    # a stale CLBD or CLAV cannot hide a valid interim pair. Within the chosen
-    # pair, the closing types still outrank the interim ones.
+    # a stale CLBD or CLAV cannot hide a valid interim pair. Only
+    # observation-aligned pairs qualify — closing with closing, interim with
+    # interim — because a closing balance describes the close and an interim
+    # one a moment during the day, so a shared reference date alone does not
+    # make them the same observation. Closing pairs outrank interim ones.
     def matching_credit_card_balance_pair(balances)
-      booked_types = %w[clbd closingbooked itbd interimbooked]
-      available_types = %w[clav closingavailable itav interimavailable]
+      pairs = [
+        [ %w[clbd closingbooked], %w[clav closingavailable] ],
+        [ %w[itbd interimbooked], %w[itav interimavailable] ]
+      ]
 
-      booked_types.each do |booked_type|
-        balances.each do |booked|
-          next unless normalize_balance_type(booked[:balance_type]) == booked_type
+      pairs.each do |booked_types, available_types|
+        booked_types.each do |booked_type|
+          balances.each do |booked|
+            next unless normalize_balance_type(booked[:balance_type]) == booked_type
 
-          available = available_types.filter_map do |available_type|
-            balances.find do |candidate|
-              normalize_balance_type(candidate[:balance_type]) == available_type &&
-                matching_balance_observation?(booked, candidate)
-            end
-          end.first
-          return [ booked, available ] if available
+            available = available_types.filter_map do |available_type|
+              balances.find do |candidate|
+                normalize_balance_type(candidate[:balance_type]) == available_type &&
+                  matching_balance_observation?(booked, candidate)
+              end
+            end.first
+            return [ booked, available ] if available
+          end
         end
       end
 

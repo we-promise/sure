@@ -644,6 +644,57 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("9500"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
   end
 
+  test "inference does not pair a closing available balance with an interim booked balance" do
+    link_account(CreditCard.create!)
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date
+      },
+      {
+        balance_type: "CLAV",
+        balance_amount: { amount: "9000.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_nil @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
+  test "inference prefers the interim pair over a mixed closing-available balance" do
+    link_account(CreditCard.create!)
+    @importer.stubs(:include_pending?).returns(true)
+    @importer.stubs(:pending_rows_by_account).returns(@enable_banking_account.id => [])
+    reference_date = Date.current.to_s
+    balances = [
+      {
+        balance_type: "CLAV",
+        balance_amount: { amount: "9000.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      },
+      {
+        balance_type: "ITBD",
+        balance_amount: { amount: "3000.00", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        reference_date: reference_date,
+        last_change_date_time: 1.hour.ago.iso8601
+      },
+      {
+        balance_type: "ITAV",
+        balance_amount: { amount: "7000.00", currency: "EUR" },
+        credit_debit_indicator: "CRDT",
+        reference_date: reference_date
+      }
+    ]
+
+    assert_equal BigDecimal("10000"), @importer.send(:matching_credit_card_limit, @enable_banking_account, balances)
+  end
+
   test "fetch_and_update_balance falls back to booked balance when treated as available credit and no available balance is reported" do
     link_account(CreditCard.create!)
     @enable_banking_account.update!(treat_balance_as_available_credit: true)

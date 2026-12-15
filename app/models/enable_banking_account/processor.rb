@@ -130,7 +130,11 @@ class EnableBankingAccount::Processor
       # Wrap both writes in a transaction so a failure on either rolls back both.
       ActiveRecord::Base.transaction do
         if account.accountable.present? && account.accountable.respond_to?(:available_credit=)
-          attributes = { available_credit: available_credit }
+          attributes = {}
+          # A nil here means the value could not be stored (a provider limit
+          # outside the card's range), so leave the stored value untouched
+          # rather than clearing it.
+          attributes[:available_credit] = available_credit unless available_credit.nil?
 
           if account.accountable.respond_to?(:available_credit_meaning=)
             attributes[:available_credit_meaning] = enable_banking_account.treat_balance_as_available_credit? ? "limit" : "remaining"
@@ -167,8 +171,11 @@ class EnableBankingAccount::Processor
         # limit: the API-provided one, or a user-entered value when the API
         # omits it. Writing the limit back (never the reported balance) keeps
         # the field stable across syncs so a manual limit is never clobbered.
-        credit_limit = supported_credit_limit(enable_banking_account.credit_limit) ||
-                       supported_credit_limit(account.accountable&.available_credit)
+        # The debt is derived from any positive limit, even one too large to
+        # store on the card; the range check applies only to the write below.
+        provider_limit = positive_credit_limit(enable_banking_account.credit_limit)
+        credit_limit = provider_limit ||
+                       positive_credit_limit(account.accountable&.available_credit)
 
         unless account.accountable.present?
           capture_debug_log("CreditCard accountable missing for account", account)
@@ -182,7 +189,11 @@ class EnableBankingAccount::Processor
             credit_limit: credit_limit, available_credit: reported_balance, clamp_overpayment: true
           )
 
-          [ outstanding_debt, credit_limit, false ]
+          # In this mode the write-back holds the limit, so an out-of-range
+          # provider limit is omitted (nil) instead of blocking the sync.
+          writable_limit = provider_limit ? supported_credit_limit(provider_limit) : supported_credit_limit(credit_limit)
+
+          [ outstanding_debt, writable_limit, false ]
         else
           # No credit limit from the API or the card's available credit field.
           # The reported balance is available credit, so the outstanding debt is
