@@ -19,9 +19,9 @@ class PurchaseInbox::SenderResolver
   end
 
   # A property ("header.d=") whose value may be a quoted string.
-  PROPERTY_START = /[a-z][\w-]*\s*\.\s*[a-z][\w-]*\s*=\s*\z/i # pipelock:ignore Environment Variable Secret
+  PROPERTY_START = /[a-z][\w-]*\s*\.\s*[a-z][\w-]*\s*=\s*\z/i
   # A quoted property value kept: a single token, so it can't read as more properties or results.
-  QUOTED_TOKEN = /\A[^\s;"()\\]+\z/
+  QUOTED_SINGLE_VALUE = /\A[^\s;"()\\]+\z/
 
   # The value without its RFC 8601 comments, and without its quoted strings unless keep_quoted:
   # the sender's own text can end up in either. "dkim=pass (header.d=a.example) header.d=b.example"
@@ -52,7 +52,7 @@ class PurchaseInbox::SenderResolver
       if quoted
         property << char
       else
-        kept << property if property.match?(QUOTED_TOKEN)
+        kept << property if property.match?(QUOTED_SINGLE_VALUE)
         property = nil
       end
     end
