@@ -26,15 +26,29 @@ export default class extends Controller {
     "noDestination",
   ]
 
+  #source = null
+
   open({ params }) {
     this.fromIdTarget.value = params.fromId
     this.fromNameTarget.textContent = params.fromName
     this.availableTarget.textContent = params.available
     this.amountTarget.value = ""
 
-    this.#refreshOptions(String(params.fromId), String(params.categoryId), String(params.parentId || ""))
+    this.#source = {
+      fromId: String(params.fromId),
+      categoryId: String(params.categoryId),
+      parentId: String(params.parentId || ""),
+    }
+    this.#refreshOptions()
     this.dialogTarget.showModal()
     this.amountTarget.focus()
+  }
+
+  // The update stream replaces the destination list when a line is left out
+  // or back in, which can land while the dialog is open: filter the new list
+  // for the dialog's source.
+  toSelectTargetConnected() {
+    if (this.#source) this.#refreshOptions()
   }
 
   close() {
@@ -47,7 +61,8 @@ export default class extends Controller {
     if (event.detail?.success) this.close()
   }
 
-  #refreshOptions(fromId, categoryId, parentId) {
+  #refreshOptions() {
+    const { fromId, categoryId, parentId } = this.#source
     let firstEnabled = null
 
     for (const option of this.toSelectTarget.options) {

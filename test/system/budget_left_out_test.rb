@@ -31,6 +31,27 @@ class BudgetLeftOutTest < ApplicationSystemTestCase
     assert_text I18n.t("budget_categories.move.no_destination")
   end
 
+  test "the move dialog keeps blocked destinations disabled when the list is redrawn while it's open" do
+    food = @budget.budget_categories.find_by!(category: categories(:food_and_drink))
+    food.update!(budgeted_spending: 100)
+
+    visit budget_budget_categories_path(@budget)
+    within "##{dom_id(food, :form)}" do
+      find("button[aria-label='#{I18n.t("budget_categories.move.button_title")}']").click
+    end
+    assert_selector "select#to_id option[value='#{@line.id}']:not([disabled])", visible: :all
+
+    # A Leave out save of another line that comes back while the dialog is open.
+    page.execute_script(<<~JS)
+      const form = document.querySelector("##{dom_id(@line, :form)} form");
+      form.querySelector("input[type=checkbox][name='budget_category[left_out]']").checked = true;
+      form.requestSubmit();
+    JS
+
+    assert_selector "select#to_id option[value='#{@line.id}'][disabled]", visible: :all
+    assert_selector "select#to_id option[value='#{food.id}'][disabled]", visible: :all
+  end
+
   test "leaving a line out takes away its amount and lists it apart on the budget page" do
     visit budget_budget_categories_path(@budget)
 
