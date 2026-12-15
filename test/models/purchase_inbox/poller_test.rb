@@ -143,10 +143,23 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     ActionMailbox::InboundEmail.update_all(status: :delivered)
     imap = FakeImap.new(messages: { 8 => @raw })
 
-    assert_no_difference -> { ActionMailbox::InboundEmail.count } do
+    assert_no_difference [ -> { ActionMailbox::InboundEmail.count }, -> { ActiveStorage::Blob.count } ] do
       assert_no_enqueued_jobs(only: ActionMailbox::RoutingJob) { assert_equal 0, poll(imap) }
     end
     assert_equal [ 8 ], imap.seen
+  end
+
+  test "an empty message is marked seen and moved away, and a missing answer is left for the next poll" do
+    imap = FakeImap.new(messages: { 7 => "", 8 => @raw })
+    def imap.uid_fetch(uid, attrs)
+      uid == 8 && attrs == "BODY.PEEK[]" ? nil : super
+    end
+
+    assert_no_difference -> { ActionMailbox::InboundEmail.count } do
+      assert_equal 0, poll(imap)
+    end
+    assert_equal [ 7 ], imap.seen
+    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
   end
 
   # The routing job is queued after the inbound email commits; a queue that is down then would

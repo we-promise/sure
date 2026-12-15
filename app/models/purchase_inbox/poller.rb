@@ -76,8 +76,15 @@ class PurchaseInbox::Poller
         return false
       end
 
+      # No answer for the body is retried on the next poll; an empty message is put away, so that
+      # empty ones can't fill every poll's batch.
       raw = imap.uid_fetch(uid, "BODY.PEEK[]")&.first&.attr&.fetch("BODY[]", nil)
-      return false if raw.blank?
+      return false if raw.nil?
+      if raw.blank?
+        imap.uid_store(uid, "+FLAGS", [ :Seen ])
+        move_to_processed(imap, uid)
+        return false
+      end
 
       stored = store(raw)
       imap.uid_store(uid, "+FLAGS", [ :Seen ])
@@ -85,14 +92,16 @@ class PurchaseInbox::Poller
       stored
     end
 
-    # A message stored by an earlier poll comes back nil (Action Mailbox swallows the duplicate).
+    # A message stored by an earlier poll isn't stored again: it is looked up first, as Action
+    # Mailbox uploads the raw email before its insert finds the duplicate (and then returns nil).
     # Its routing is queued only after its commit, so a queue that was down then left it pending
     # with nothing to route it: queue it again. Should that raise, the message stays unseen for the
     # next poll. Routing the same email twice reuses its purchase.
     def store(raw)
-      return true if ActionMailbox::InboundEmail.create_and_extract_message_id!(raw)
+      stored = ActionMailbox::InboundEmail.where(message_checksum: OpenSSL::Digest::SHA1.hexdigest(raw))
+      return true if stored.none? && ActionMailbox::InboundEmail.create_and_extract_message_id!(raw)
 
-      ActionMailbox::InboundEmail.where(message_checksum: OpenSSL::Digest::SHA1.hexdigest(raw)).select(&:pending?).each(&:route_later)
+      stored.select(&:pending?).each(&:route_later)
       false
     end
 
