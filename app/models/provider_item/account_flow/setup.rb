@@ -54,6 +54,16 @@ class ProviderItem::AccountFlow
       account_type_options.reject { |_, type| type == "skip" }
     end
 
+    def account_type_options_for(provider_account)
+      account_type_options.select do |_, type|
+        type == "skip" || provider_account_offered_as?(provider_account, type)
+      end
+    end
+
+    def account_type_options_by_account(provider_accounts)
+      provider_accounts.to_h { |provider_account| [ provider_account.id, account_type_options_for(provider_account) ] }
+    end
+
     def subtype_options
       supported_types = adapter_class.supported_account_types
       all_subtype_options = {
@@ -108,15 +118,15 @@ class ProviderItem::AccountFlow
           next
         end
 
-        unless valid_types.include?(selected_type)
-          Rails.logger.warn("Invalid account type '#{selected_type}' submitted for #{provider_name} account #{provider_account_id}")
-          skipped_count += 1
-          next
-        end
-
         provider_account = submitted_provider_accounts[provider_account_id.to_s]
         unless provider_account
           Rails.logger.warn("#{provider_name} account #{provider_account_id} not found for item #{item.id}")
+          next
+        end
+
+        unless valid_types.include?(selected_type) && provider_account_offered_as?(provider_account, selected_type)
+          Rails.logger.warn("Invalid account type '#{selected_type}' submitted for #{provider_name} account #{provider_account_id}")
+          skipped_count += 1
           next
         end
 
@@ -138,7 +148,7 @@ class ProviderItem::AccountFlow
               {
                 family: family,
                 name: provider_account.name,
-                balance: provider_account.current_balance || 0,
+                balance: provider_account.balance_for(selected_type),
                 currency: provider_account.currency.presence || family.currency,
                 accountable_type: selected_type,
                 accountable_attributes: selected_subtype.present? ? { subtype: selected_subtype } : {}
