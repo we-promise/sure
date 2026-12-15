@@ -1,5 +1,7 @@
 # The order mailbox: IMAP connection, shop domains and sender authentication for the instance.
 class Settings::PurchaseInboxesController < ApplicationController
+  include PurchaseInboxManageable
+
   layout "settings"
 
   guard_feature unless: -> { self_hosted? }
@@ -79,15 +81,5 @@ class Settings::PurchaseInboxesController < ApplicationController
       shop_domains = values.key?(:shop_domains) ? values[:shop_domains].to_s.split(/[\s,]+/) : Array(Setting.purchase_inbox_shop_domains)
 
       username.present? && shop_domains.compact_blank.any? && username.split("@", 2).second.blank?
-    end
-
-    def manageable_users
-      Current.user.super_admin? ? User.all : Current.family.users
-    end
-
-    def ensure_instance_settings_manager
-      return if Current.user.admin? && Current.user.manages_instance_settings?
-
-      redirect_to settings_profile_path, alert: t("settings.purchase_inboxes.not_authorized")
     end
 end
