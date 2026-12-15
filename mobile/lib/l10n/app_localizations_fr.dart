@@ -1615,6 +1615,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Split this receipt by category once the bank has booked the payment.';
 
   @override
+  String get receiptReasonSplitAfterReview =>
+      'This receipt has items in several categories. Check what was read, then split it by category.';
+
+  @override
   String get receiptReasonTooManyAttachments =>
       'The matching bank transaction already has too many attachments.';
 

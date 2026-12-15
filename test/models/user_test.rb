@@ -1349,6 +1349,29 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ scan.id ], Ai::GenerationRun.find_by!(family: new_family, feature: "scan_receipt").items.pluck(:item_id)
   end
 
+  test "transfer_to_family! locks a waiting scan's run before the user, as a finishing scan does" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Receipts Family")
+    account = Account.create!(family: source_family, owner: user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    scan = ReceiptScan.create!(family: source_family, user:, account:, status: :processing)
+    Ai::GenerationRun.enqueue(:scan_receipt, family: source_family, ids: [ scan.id ])
+
+    locks = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
+      table = payload[:sql][/\ASELECT .*?FROM "(\w+)".* FOR UPDATE\z/m, 1]
+      locks << table if table
+    end
+    begin
+      user.transfer_to_family!(new_family, role: "admin")
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
+
+    assert_includes locks, "ai_generation_runs"
+    assert_operator locks.index("ai_generation_runs"), :<, locks.index("users"), locks.inspect
+  end
+
   test "transfer_to_family! moves unmapped FinanceKit items owned by the user" do
     user = users(:family_member)
     source_family = user.family

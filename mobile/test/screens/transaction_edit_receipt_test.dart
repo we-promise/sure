@@ -21,8 +21,12 @@ import 'package:sure_mobile/services/transaction_splits_service.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
 
 class _FakeAuthProvider extends ChangeNotifier implements AuthProvider {
+  _FakeAuthProvider([this.token]);
+
+  final String? token;
+
   @override
-  Future<String?> getValidAccessToken() async => null;
+  Future<String?> getValidAccessToken() async => token;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -56,12 +60,30 @@ class _FakeTransactionsProvider extends TransactionsProvider {
 
   @override
   List<OfflineTransaction> get offlineTransactions => rows;
+
+  /// The name each save sent; null when it left the name out.
+  final List<String?> savedNames = [];
+
+  @override
+  Future<bool> updateTransaction({
+    required String accessToken,
+    required OfflineTransaction transaction,
+    String? name,
+    String? notes,
+    String? categoryId,
+    String? merchantId,
+    List<String>? tagIds,
+  }) async {
+    savedNames.add(name);
+    return true;
+  }
 }
 
-OfflineTransaction _row(Map<String, dynamic> receipt) => OfflineTransaction.fromTransaction(
+OfflineTransaction _row(Map<String, dynamic> receipt, {String name = 'Groceries'}) =>
+    OfflineTransaction.fromTransaction(
       Transaction.fromJson({
         'id': 'tx_1',
-        'name': 'Groceries',
+        'name': name,
         'date': '2026-06-01',
         'amount': r'$10.00',
         'currency': 'USD',
@@ -74,13 +96,11 @@ OfflineTransaction _row(Map<String, dynamic> receipt) => OfflineTransaction.from
     );
 
 void main() {
-  testWidgets('shows the receipt once it is read while the screen is open', (tester) async {
-    final processing = _row({'status': 'processing'});
-    final transactions = _FakeTransactionsProvider([processing]);
-
+  Future<void> pump(WidgetTester tester, _FakeTransactionsProvider transactions, OfflineTransaction transaction,
+      {String? token}) async {
     await tester.pumpWidget(MultiProvider(
       providers: [
-        ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider()),
+        ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider(token)),
         ChangeNotifierProvider<CategoriesProvider>.value(value: _FakeCategoriesProvider()),
         ChangeNotifierProvider<MerchantsProvider>.value(value: _FakeMerchantsProvider()),
         ChangeNotifierProvider<TagsProvider>.value(value: _FakeTagsProvider()),
@@ -97,9 +117,20 @@ void main() {
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: TransactionEditScreen(transaction: processing),
+        home: const SizedBox(),
       ),
     ));
+    // Opened over another route, as from the list, so a save can close it.
+    tester.state<NavigatorState>(find.byType(Navigator)).push(
+        MaterialPageRoute<void>(builder: (_) => TransactionEditScreen(transaction: transaction)));
+    await tester.pump();
+  }
+
+  testWidgets('shows the receipt once it is read while the screen is open', (tester) async {
+    final processing = _row({'status': 'processing'});
+    final transactions = _FakeTransactionsProvider([processing]);
+
+    await pump(tester, transactions, processing);
     await tester.pump();
     expect(find.text('Processing receipt…'), findsOneWidget);
 
@@ -121,5 +152,46 @@ void main() {
     expect(find.text("The receipt items don't add up to the total."), findsOneWidget);
     expect(find.text('Cheese'), findsOneWidget);
     expect(find.text('30.00 USD'), findsOneWidget);
+  });
+
+  Future<void> save(WidgetTester tester) async {
+    await tester.scrollUntilVisible(find.byIcon(Icons.save), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byIcon(Icons.save));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('an untouched name follows the one the receipt gave', (tester) async {
+    final processing = _row({'status': 'processing'}, name: 'Receipt');
+    final transactions = _FakeTransactionsProvider([processing]);
+    await pump(tester, transactions, processing, token: 'token');
+    await tester.pumpAndSettle();
+
+    transactions.replaceRows([_row({'status': 'completed'}, name: 'Corner Grocer')]);
+    await tester.pump();
+
+    expect(find.widgetWithText(TextFormField, 'Corner Grocer'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Corner Grocer'), 'Corner Grocer');
+    await save(tester);
+
+    // The name is the server's, so the save leaves it out.
+    expect(transactions.savedNames, [null]);
+  });
+
+  testWidgets("a name the user typed stays when the receipt's arrives", (tester) async {
+    final processing = _row({'status': 'processing'}, name: 'Receipt');
+    final transactions = _FakeTransactionsProvider([processing]);
+    await pump(tester, transactions, processing, token: 'token');
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Receipt'), 'Lunch');
+    transactions.replaceRows([_row({'status': 'completed'}, name: 'Corner Grocer')]);
+    await tester.pump();
+
+    expect(find.widgetWithText(TextFormField, 'Lunch'), findsOneWidget);
+
+    await save(tester);
+
+    expect(transactions.savedNames, ['Lunch']);
   });
 }

@@ -28,17 +28,17 @@ class Ai::Generations::ScanReceipt < Ai::Generation
 
   def prompt_locals = super.merge(category_names: @category_names)
 
-  # The family's spelling of the category the model named: the exact name, else the one name that
-  # matches ignoring case and spaces; nil when none or several do.
-  def matchers
-    folded = @category_names.group_by { _1.strip.downcase }
-    { category_name: lambda { |name|
-      next name if @category_names.include?(name)
+  # The family's spelling of a category the model named: the exact name, else one that matches
+  # ignoring case and surrounding spaces. When several do (names that differ only by case or a
+  # stray space), the one matching the case wins, then the shortest; nil when none matches.
+  def self.category_name_for(name, names)
+    return name if names.include?(name)
 
-      matches = folded[name.to_s.strip.downcase]
-      matches.first if matches&.one?
-    } }
+    wanted = name.to_s.strip
+    names.select { _1.strip.casecmp?(wanted) }.min_by { [ _1.strip == wanted ? 0 : 1, _1.length, _1 ] }
   end
+
+  def matchers = { category_name: ->(name) { self.class.category_name_for(name, @category_names) } }
 
   # A receipt split across batches (a model that takes fewer pages at a time): the line items and
   # VAT lines in page order, and each other field from the first batch that read it. The total and

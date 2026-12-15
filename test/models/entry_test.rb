@@ -593,12 +593,23 @@ class EntryTest < ActiveSupport::TestCase
 
   test "the pending parts of a split go stale with their receipt, not before it" do
     account = accounts(:depository)
-    parent = create_transaction(account: account, date: 9.days.ago.to_date, amount: 30)
+    parent = create_transaction(account: account, date: 9.days.ago.to_date, amount: 30,
+                                entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
     part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
     part.transaction.update!(extra: { "simplefin" => { "pending" => true } })
 
     assert_not_includes account.entries.stale_pending(days: 8), part
     assert_includes account.entries.stale_pending(days: 5), part
+  end
+
+  test "the pending parts of a split without a receipt go stale like a plain pending" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 9.days.ago.to_date, amount: 30)
+    part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    part.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+
+    assert_includes account.entries.stale_pending(days: 8), part
+    assert_not_includes account.entries.stale_pending(days: 9), part
   end
 
   test "releasing a receipt claim counts again what the stale-pending cleanup excluded" do

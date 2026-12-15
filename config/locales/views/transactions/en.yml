@@ -102,6 +102,7 @@ en:
         read_failed: Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.
         split_after_booking: The bank hasn't booked this payment yet. Split it by category once it's booked.
         split_after_booking_booked: The bank has booked this payment. You can split it by category now.
+        split_after_review: The receipt has items in several categories, but it wasn't split because part of it couldn't be read. Check the receipt, then split the transaction by category.
         too_many_attachments: The matching bank transaction already has too many attachments.
         transaction_deleted: The receipt's transaction was deleted before the receipt was read.
         unknown_currency: The currency could not be read.

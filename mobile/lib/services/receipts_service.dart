@@ -84,18 +84,24 @@ class ReceiptsService {
     }
 
     // One deadline covers sending the photos and reading the answer. A future
-    // that times out doesn't stop the request, so it is aborted as well.
+    // that times out doesn't stop the request, so it is aborted as well. A
+    // failure status that arrived before the body stalled or broke still
+    // decides the outcome: only a success answer may hide a created scan.
+    int? status;
     final http.Response response;
     try {
-      response = await _send(request).timeout(_timeout);
+      response = await _send(request, (received) => status = received)
+          .timeout(_timeout);
     } on TimeoutException {
       abort.complete();
-      throw const ReceiptUploadException('timed out', timedOut: true);
+      throw _failureWithoutBody(status) ??
+          const ReceiptUploadException('timed out', timedOut: true);
     } on http.ClientException {
-      throw const ReceiptUploadException('connection lost', interrupted: true);
+      throw _failureWithoutBody(status) ??
+          const ReceiptUploadException('connection lost', interrupted: true);
     }
 
-    if (response.statusCode == 202 || response.statusCode == 200) {
+    if (_succeeded(response.statusCode)) {
       try {
         final body = jsonDecode(response.body);
         if (body is! Map<String, dynamic>) throw const FormatException('not an object');
@@ -104,20 +110,33 @@ class ReceiptsService {
         throw const ReceiptUploadException('unreadable answer', interrupted: true);
       }
     }
-    if (response.statusCode == 401) {
-      throw const ReceiptUploadException('unauthorized', unauthorized: true);
+    throw _failure(response.statusCode, response.body);
+  }
+
+  Future<http.Response> _send(
+      http.BaseRequest request, void Function(int status) onStatus) async {
+    final streamed = await _client.send(request);
+    onStatus(streamed.statusCode);
+    return http.Response.fromStream(streamed);
+  }
+
+  static bool _succeeded(int status) => status == 202 || status == 200;
+
+  static ReceiptUploadException _failure(int status, String? body) {
+    if (status == 401) {
+      return const ReceiptUploadException('unauthorized', unauthorized: true);
     }
-    throw ReceiptUploadException(
-      TransactionsService.errorMessageFromResponseBody(
-        response.body,
-        fallback: 'Failed to upload receipt',
-      ),
-      conflict: response.statusCode == 409,
+    const fallback = 'Failed to upload receipt';
+    return ReceiptUploadException(
+      body == null
+          ? fallback
+          : TransactionsService.errorMessageFromResponseBody(body, fallback: fallback),
+      conflict: status == 409,
     );
   }
 
-  Future<http.Response> _send(http.BaseRequest request) async =>
-      http.Response.fromStream(await _client.send(request));
+  static ReceiptUploadException? _failureWithoutBody(int? status) =>
+      status == null || _succeeded(status) ? null : _failure(status, null);
 
   // image_picker hands back files without a MIME type on iOS and Android, and
   // can re-encode a photo to JPEG under its original extension, so the bytes

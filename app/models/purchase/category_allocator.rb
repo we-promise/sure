@@ -7,12 +7,12 @@ class Purchase::CategoryAllocator
   # become its own split.
   FOLD_SHARE = BigDecimal("0.05")
 
-  # The category with that exact name, else the one whose name matches ignoring case and spaces;
-  # nil when none or several do.
+  # The category with that name, as Ai::Generations::ScanReceipt.category_name_for matches it.
   def self.category_named(categories, name)
     return if name.blank?
 
-    categories.find { _1.name == name } || categories.select { _1.name.strip.casecmp?(name.to_s.strip) }.then { _1.first if _1.one? }
+    matched = Ai::Generations::ScanReceipt.category_name_for(name, categories.map(&:name))
+    categories.find { _1.name == matched } if matched
   end
 
   # @param items [Array<Hash>] string keys "name", "amount", optional "discount", "category_name"

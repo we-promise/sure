@@ -158,6 +158,7 @@ class ReceiptDetailsSection extends StatelessWidget {
         'possible_duplicates' => l.receiptReasonPossibleDuplicates,
         'read_failed' => l.receiptReasonReadFailed,
         'split_after_booking' => l.receiptReasonSplitAfterBooking,
+        'split_after_review' => l.receiptReasonSplitAfterReview,
         'too_many_attachments' => l.receiptReasonTooManyAttachments,
         'transaction_deleted' => l.receiptReasonTransactionDeleted,
         'unknown_currency' => l.receiptReasonUnknownCurrency,

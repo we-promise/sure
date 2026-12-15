@@ -33,7 +33,8 @@ class ReceiptCaptureScreen extends StatefulWidget {
 
   /// Returns the scanned pages, or null when the user cancels.
   final Future<List<XFile>?> Function(int maxPages)? scanDocument;
-  final Future<List<XFile>> Function()? pickFromGallery;
+  /// Returns at most [limit] photos from the gallery.
+  final Future<List<XFile>> Function(int limit)? pickFromGallery;
 
   /// Called when the server accepted the receipt, also when the user closed
   /// this screen while the upload ran, so the list underneath can fetch the
@@ -54,6 +55,31 @@ class ReceiptCaptureScreen extends StatefulWidget {
 
   @override
   State<ReceiptCaptureScreen> createState() => _ReceiptCaptureScreenState();
+}
+
+/// Opens the gallery for at most [limit] photos, so the picker doesn't
+/// convert and save photos that wouldn't fit. The multi-photo picker takes a
+/// limit of two or more, so a single free slot uses the single-photo picker.
+/// Platforms may ignore the limit; the screen caps the photos it keeps too.
+@visibleForTesting
+Future<List<XFile>> pickGalleryPhotos(ImagePicker picker, int limit) async {
+  const maxSide = 2000.0;
+  const quality = 85;
+  if (limit <= 1) {
+    final photo = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: quality,
+      maxWidth: maxSide,
+      maxHeight: maxSide,
+    );
+    return photo == null ? const [] : [photo];
+  }
+  return picker.pickMultiImage(
+    imageQuality: quality,
+    maxWidth: maxSide,
+    maxHeight: maxSide,
+    limit: limit,
+  );
 }
 
 class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
@@ -118,10 +144,10 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     return paths?.map(XFile.new).toList();
   }
 
-  Future<List<XFile>> _pickFromGallery() {
-    if (widget.pickFromGallery != null) return widget.pickFromGallery!();
-    return AppLockGuard.instance.whileNativeScreenOpen(() => ImagePicker()
-        .pickMultiImage(imageQuality: 85, maxWidth: 2000, maxHeight: 2000));
+  Future<List<XFile>> _pickFromGallery(int limit) {
+    if (widget.pickFromGallery != null) return widget.pickFromGallery!(limit);
+    return AppLockGuard.instance
+        .whileNativeScreenOpen(() => pickGalleryPhotos(ImagePicker(), limit));
   }
 
   Future<void> _scanReceipt() async {
@@ -143,7 +169,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   Future<void> _chooseFromGallery() async {
     final List<XFile> picked;
     try {
-      picked = await _pickFromGallery();
+      picked = await _pickFromGallery(_remainingSlots);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

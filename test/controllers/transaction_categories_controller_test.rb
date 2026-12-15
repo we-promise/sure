@@ -33,6 +33,29 @@ class TransactionCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert @transaction.reload.category_set_by_user?
   end
 
+  test "picking the category another request replaced after this one loaded the transaction is a change" do
+    picked = categories(:food_and_drink)
+    assert_equal picked, @transaction.category
+    replaced = false
+    callback = lambda do |*, payload|
+      next if replaced || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
+
+      replaced = true
+      Transaction.where(id: @transaction.id).update_all(category_id: categories(:income).id)
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      patch transaction_category_url(@entry),
+        params: { entry: { entryable_type: "Transaction", entryable_attributes: { id: @transaction.id, category_id: picked.id } } },
+        as: :turbo_stream
+    end
+
+    assert replaced
+    assert_response :success
+    assert_equal picked, @transaction.reload.category
+    assert_not_nil picked.reload.last_used_at, "the change should count as a use of the picked category"
+  end
+
   test "a request that names no category claims none" do
     category = categories(:income)
     @transaction.enrich_attribute(:category_id, category.id, source: "ai")

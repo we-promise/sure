@@ -589,6 +589,44 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
                    [ "parse-v5.0", "page-2.png" ] ], calls
   end
 
+  test "an answer missing a page lost to an OCR timeout raises the timeout, so the job reads it again" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      if request.is_a?(Ai::Transport::Base::OcrRequest)
+        raise Ai::Error::Timeout, "slow" if request.pages.first.filename == "page-2.png"
+
+        "PARAGON FISKALNY"
+      else
+        { document_type: "other", summary: "A receipt", extracted_data: nil }
+      end
+    end
+
+    with_reading_routes(text_model, ocr_model) do
+      error = assert_raises(Ai::Error::Timeout) { reading(blank_pdf(pages: 2)).answer(Ai::Generations::ReadPdf) }
+      assert_match "pages 2", error.message
+    end
+  end
+
+  test "an answer whose timed-out OCR page a backup route read finishes normally" do
+    skip_without_pdftoppm
+    stub_ai(:extract_pdf) do |request|
+      if request.is_a?(Ai::Transport::Base::OcrRequest)
+        raise Ai::Error::Timeout, "slow" if request.model.name == "unlimited-ocr-2" && request.pages.first.filename == "page-2.png"
+
+        "PARAGON FISKALNY"
+      else
+        { document_type: "other", summary: "A receipt", extracted_data: nil }
+      end
+    end
+
+    with_reading_routes(text_model, ocr_model, backup_ocr_model) do
+      outcome = reading(blank_pdf(pages: 2)).answer(Ai::Generations::ReadPdf)
+
+      assert_equal :ocr, outcome.way
+      assert outcome.passed?
+    end
+  end
+
   test "an OCR failover logs the class and status, never the provider's message" do
     skip_without_pdftoppm
     warnings = []

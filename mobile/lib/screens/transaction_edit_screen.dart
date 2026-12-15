@@ -35,6 +35,10 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   late final TextEditingController _notesController;
   late final Future<String?> _receiptImageToken =
       Provider.of<AuthProvider>(context, listen: false).getValidAccessToken();
+  // The name the server last gave, which polling may replace while the
+  // screen is open (a receipt's merchant, once read).
+  late String _serverName;
+  late final TransactionsProvider _transactions;
   String? _selectedCategoryId;
   String? _selectedMerchantId;
   late Set<String> _selectedTagIds;
@@ -43,7 +47,10 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.transaction.name);
+    _serverName = widget.transaction.name;
+    _nameController = TextEditingController(text: _serverName);
+    _transactions = Provider.of<TransactionsProvider>(context, listen: false)
+      ..addListener(_followServerName);
     _notesController = TextEditingController(
       text: widget.transaction.notes ?? '',
     );
@@ -55,9 +62,24 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
   @override
   void dispose() {
+    _transactions.removeListener(_followServerName);
     _nameController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  // A name the user hasn't touched follows the server's, so saving another
+  // field doesn't send the name the screen opened with back over it.
+  void _followServerName() {
+    final id = widget.transaction.id;
+    if (id == null) return;
+    for (final row in _transactions.offlineTransactions) {
+      if (row.id != id) continue;
+      if (row.name == _serverName) return;
+      if (_nameController.text == _serverName) _nameController.text = row.name;
+      _serverName = row.name;
+      return;
+    }
   }
 
   Future<void> _loadMetadata() async {
@@ -126,11 +148,14 @@ class _TransactionEditScreenState extends State<TransactionEditScreen> {
 
     // Empty notes intentionally clear the server-side note.
     final notesText = _notesController.text.trim();
+    // Only a changed name is sent: a name the server saves counts as the
+    // user's, which reading the receipt then leaves alone.
+    final name = _nameController.text.trim();
 
     final success = await transactionsProvider.updateTransaction(
       accessToken: accessToken,
       transaction: widget.transaction,
-      name: _nameController.text.trim(),
+      name: name == _serverName.trim() ? null : name,
       notes: notesText,
       categoryId: _selectedCategoryId,
       merchantId: _selectedMerchantId,

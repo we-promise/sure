@@ -1,12 +1,18 @@
 import 'dart:async';
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sure_mobile/models/offline_transaction.dart';
+import 'package:sure_mobile/models/transaction.dart';
 import 'package:sure_mobile/providers/transactions_provider.dart';
 import 'package:sure_mobile/services/connectivity_service.dart';
 import 'package:sure_mobile/services/offline_storage_service.dart';
 import 'package:sure_mobile/services/sync_service.dart';
+import 'package:sure_mobile/services/transactions_service.dart';
 
 /// A cache that always holds one synced transaction.
 class _CachedStorage implements OfflineStorageService {
@@ -29,6 +35,50 @@ class _CachedStorage implements OfflineStorageService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A cache of [rows] that a sync can change, as the real one does.
+class _MutableStorage implements OfflineStorageService {
+  _MutableStorage(this.rows);
+
+  List<OfflineTransaction> rows;
+  final List<String> deletedIds = [];
+
+  @override
+  Future<List<OfflineTransaction>> getTransactions({String? accountId}) async => List.of(rows);
+
+  @override
+  Future<void> upsertTransactionFromServer(Transaction transaction, {String? accountId}) async {
+    rows = [
+      for (final row in rows)
+        if (row.id == transaction.id)
+          OfflineTransaction.fromTransaction(transaction, localId: row.localId, syncStatus: SyncStatus.synced)
+        else
+          row,
+    ];
+  }
+
+  @override
+  Future<void> deleteTransactionByServerId(String serverId) async {
+    deletedIds.add(serverId);
+    rows = rows.where((row) => row.id != serverId).toList();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+OfflineTransaction _receiptRow(String id, Map<String, dynamic> receipt) => OfflineTransaction(
+      id: id,
+      localId: 'local_$id',
+      accountId: 'acct_1',
+      name: id,
+      date: '2026-06-01',
+      amount: r'$10.00',
+      currency: 'USD',
+      nature: 'expense',
+      receipt: TransactionReceipt.fromJson(receipt),
+      syncStatus: SyncStatus.synced,
+    );
+
 class _CountingSync implements SyncService {
   final List<String?> syncedAccounts = [];
 
@@ -38,9 +88,13 @@ class _CountingSync implements SyncService {
   /// When set, the next sync throws it.
   Object? failure;
 
+  /// Runs at each sync, standing in for what the server's answer writes.
+  void Function()? onSync;
+
   @override
   Future<SyncResult> syncFromServer({required String accessToken, String? accountId}) async {
     syncedAccounts.add(accountId);
+    onSync?.call();
     final failure = this.failure;
     if (failure != null) {
       this.failure = null;
@@ -174,6 +228,28 @@ void main() {
     expect(provider.error, 'Server error');
   });
 
+  test("a failed fetch for an account the user left doesn't report on the current one", () async {
+    final failedSync = sync.pending = Completer<SyncResult>();
+    final left = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_2');
+    failedSync.complete(SyncResult(success: false, error: 'Server error'));
+    await left;
+
+    expect(provider.error, isNull);
+
+    final throwingSync = sync.pending = Completer<SyncResult>();
+    final leftAgain = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_2');
+    throwingSync.completeError(StateError('offline'));
+    await leftAgain;
+
+    expect(provider.error, isNull);
+  });
+
   test('a foreground fetch shows the loading state until it ends', () async {
     final loadingStates = <bool>[];
     provider.addListener(() => loadingStates.add(provider.isLoading));
@@ -182,5 +258,72 @@ void main() {
 
     expect(loadingStates.first, isTrue);
     expect(provider.isLoading, isFalse);
+  });
+
+  test('a sync drops a receipt placeholder the server merged into a bank transaction', () async {
+    final placeholder = _receiptRow('tx_placeholder', {'scan_id': 'scan_1', 'status': 'processing'});
+    final storage = _MutableStorage([placeholder]);
+    provider = TransactionsProvider(offlineStorage: storage, syncService: sync)..setConnectivityService(_Online());
+    sync.onSync = () => storage.rows = [
+          placeholder,
+          _receiptRow('tx_bank', {'scan_id': 'scan_1', 'status': 'completed'}),
+        ];
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+
+    expect(storage.deletedIds, ['tx_placeholder']);
+    expect(provider.transactions.map((t) => t.id), ['tx_bank']);
+  });
+
+  test('a sync keeps a receipt placeholder still being read', () async {
+    final storage = _MutableStorage([
+      _receiptRow('tx_placeholder', {'scan_id': 'scan_1', 'status': 'processing'}),
+      _receiptRow('tx_other', {'scan_id': 'scan_2', 'status': 'completed'}),
+    ]);
+    provider = TransactionsProvider(offlineStorage: storage, syncService: sync)..setConnectivityService(_Online());
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+
+    expect(storage.deletedIds, isEmpty);
+    expect(provider.transactions, hasLength(2));
+  });
+
+  test('an edit saved during a sync survives the older rows that sync writes', () async {
+    final storage = _MutableStorage([_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'processing'})]);
+    final service = TransactionsService(
+      client: MockClient((_) async => http.Response(
+            jsonEncode({
+              'id': 'tx_1',
+              'name': 'Edited',
+              'date': '2026-06-01',
+              'amount': r'$10.00',
+              'currency': 'USD',
+              'classification': 'expense',
+              'account': {'id': 'acct_1'},
+            }),
+            200,
+          )),
+    );
+    provider = TransactionsProvider(offlineStorage: storage, syncService: sync, transactionsService: service)
+      ..setConnectivityService(_Online());
+    final poll = sync.pending = Completer<SyncResult>();
+    final polling = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
+    await Future<void>.delayed(Duration.zero);
+
+    final saved = await provider.updateTransaction(
+        accessToken: 't', transaction: storage.rows.single, name: 'Edited', tagIds: const []);
+    expect(saved, isTrue);
+    // The poll fetched before the save and writes that older row when it ends.
+    storage.rows = [_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'processing'})];
+    poll.complete(SyncResult(success: true, syncedCount: 1));
+    await polling;
+
+    expect(provider.transactions.single.name, 'Edited');
+
+    // Once no sync runs, a later sync's rows win again.
+    sync.onSync = () => storage.rows = [_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'completed'})];
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+
+    expect(provider.transactions.single.receiptProcessing, isFalse);
   });
 }

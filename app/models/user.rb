@@ -455,6 +455,7 @@ class User < ApplicationRecord
 
   def transfer_to_family!(new_family, role: self.role)
     transaction do
+      lock_waiting_receipt_runs
       lock!
 
       accounts_to_move = owned_accounts.order(:id).to_a
@@ -1124,8 +1125,20 @@ class User < ApplicationRecord
       waiting = ReceiptScan.processing.where(account: accounts).pluck(:id)
       return if waiting.empty?
 
-      Ai::GenerationRun.where(feature: "scan_receipt", id: Ai::GenerationRun::Item.where(item_id: waiting).select(:run_id)).delete_all
+      receipt_runs_for(waiting).delete_all
       waiting.each { Ai::GenerationRun.enqueue(:scan_receipt, family: new_family, ids: [ _1 ]) }
+    end
+
+    # The runs of the scans waiting on this user's accounts, locked before the user and the
+    # accounts: Ai::GenerationJob holds a scan's run while ReceiptScan::Processor locks the
+    # uploader and the account, so a transfer takes them in that order too and the two don't
+    # deadlock when the transfer deletes the run.
+    def lock_waiting_receipt_runs
+      receipt_runs_for(ReceiptScan.processing.where(account: owned_accounts).select(:id)).order(:id).lock.pluck(:id)
+    end
+
+    def receipt_runs_for(scan_ids)
+      Ai::GenerationRun.where(feature: "scan_receipt", id: Ai::GenerationRun::Item.where(item_id: scan_ids).select(:run_id))
     end
 
     def apply_ui_layout_defaults

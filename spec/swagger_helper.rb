@@ -1186,7 +1186,7 @@ RSpec.configure do |config|
                 type: :string,
                 enum: %w[ai_unavailable missing_total zero_total missing_date future_date old_date invalid_nip
                          items_total_mismatch vat_total_mismatch currency_mismatch unknown_currency possible_duplicates
-                         duplicate_receipt too_many_attachments split_after_booking incomplete_reading
+                         duplicate_receipt too_many_attachments split_after_booking split_after_review incomplete_reading
                          transaction_deleted file_deleted access_lost unusable_answer read_failed]
               }
             },

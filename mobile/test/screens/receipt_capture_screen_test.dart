@@ -20,6 +20,41 @@ import 'package:sure_mobile/services/preferences_service.dart';
 import 'package:sure_mobile/services/receipts_service.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
 
+class _FakeImagePicker implements ImagePicker {
+  _FakeImagePicker({this.single});
+
+  final XFile? single;
+  final List<String> calls = [];
+
+  @override
+  Future<XFile?> pickImage({
+    required ImageSource source,
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    CameraDevice preferredCameraDevice = CameraDevice.rear,
+    bool requestFullMetadata = true,
+  }) async {
+    calls.add('single');
+    return single;
+  }
+
+  @override
+  Future<List<XFile>> pickMultiImage({
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    int? limit,
+    bool requestFullMetadata = true,
+  }) async {
+    calls.add('multi:$limit');
+    return const [];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakePreferences implements PreferencesService {
   _FakePreferences({Future<String?>? lastAccountId, this.failWrites = false})
       : lastAccountId = lastAccountId ?? Future.value(null);
@@ -96,7 +131,7 @@ void main() {
     List<String>? uploadedTo,
     String? initialAccountId,
     Future<List<XFile>?> Function(int maxPages)? scanDocument,
-    Future<List<XFile>> Function()? pickFromGallery,
+    Future<List<XFile>> Function(int limit)? pickFromGallery,
     bool hideAmounts = false,
     Future<http.Response> Function(int attempt)? respond,
     Duration timeout = ReceiptsService.defaultTimeout,
@@ -129,7 +164,7 @@ void main() {
             preferences: preferences,
             accessTokenLoader: () async => 'token',
             scanDocument: scanDocument ?? (_) async => [photo],
-            pickFromGallery: pickFromGallery ?? () async => [photo],
+            pickFromGallery: pickFromGallery ?? (_) async => [photo],
             service: ReceiptsService(client: MockClient((request) async {
               uploadedTo
                   ?.add(utf8.decode(request.bodyBytes, allowMalformed: true));
@@ -226,6 +261,40 @@ void main() {
     expect(limits, [5, 3]);
   });
 
+  testWidgets('gallery opens for the remaining photo slots', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final limits = <int>[];
+    await pump(tester, pickFromGallery: (limit) async {
+      limits.add(limit);
+      return [photo, photo];
+    });
+
+    await tester.tap(find.text('Choose from gallery'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose from gallery'));
+    await tester.pumpAndSettle();
+
+    expect(limits, [5, 3]);
+  });
+
+  group('pickGalleryPhotos', () {
+    test('passes the limit to the multi-photo picker', () async {
+      final picker = _FakeImagePicker();
+
+      await pickGalleryPhotos(picker, 3);
+
+      expect(picker.calls, ['multi:3']);
+    });
+
+    test('uses the single-photo picker for one free slot', () async {
+      final picker = _FakeImagePicker(single: photo);
+
+      expect(await pickGalleryPhotos(picker, 1), [photo]);
+      expect(picker.calls, ['single']);
+      expect(await pickGalleryPhotos(_FakeImagePicker(), 1), isEmpty);
+    });
+  });
+
   testWidgets('a cancelled scan adds nothing', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await pump(tester, scanDocument: (_) async => null);
@@ -249,7 +318,7 @@ void main() {
 
   testWidgets('a gallery failure is reported', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await pump(tester, pickFromGallery: () async => throw Exception('no access'));
+    await pump(tester, pickFromGallery: (_) async => throw Exception('no access'));
 
     await tester.tap(find.text('Choose from gallery'));
     await tester.pumpAndSettle();

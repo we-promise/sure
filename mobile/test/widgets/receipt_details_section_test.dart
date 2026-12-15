@@ -225,4 +225,15 @@ void main() {
 
     expect(find.text('Split this receipt by category once the bank has booked the payment.'), findsOneWidget);
   });
+
+  testWidgets('asks for a split once the reading is checked', (tester) async {
+    await pump(
+      tester,
+      TransactionReceipt(status: 'needs_review', reviewReasons: const ['split_after_review']),
+    );
+
+    expect(
+        find.text('This receipt has items in several categories. Check what was read, then split it by category.'),
+        findsOneWidget);
+  });
 }

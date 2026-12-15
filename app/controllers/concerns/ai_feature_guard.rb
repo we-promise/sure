@@ -8,6 +8,7 @@
 # question only comes up when the feature itself is on.
 module AiFeatureGuard
   extend ActiveSupport::Concern
+  include StreamExtensions
 
   included do
     # feature => before_action options, read by test/architecture/ai_feature_guard_test.
@@ -27,9 +28,19 @@ module AiFeatureGuard
       return if availability.available?
 
       respond_to do |format|
-        format.html { redirect_back_or_to root_path, alert: availability.message_for(Current.user) }
+        format.html { redirect_unavailable(availability.message_for(Current.user)) }
         format.json { render json: { error: "ai_unavailable", reason: availability.reason }, status: :forbidden }
         format.any { head :forbidden }
+      end
+    end
+
+    # A request from a turbo frame (a "modal" dialog) would follow a plain redirect inside the
+    # frame and drop the alert, so it gets a full-page visit back to the page behind the frame.
+    def redirect_unavailable(alert)
+      if turbo_frame_request?
+        frame_redirect_to url_from(request.referer) || root_path, alert: alert
+      else
+        redirect_back_or_to root_path, alert: alert
       end
     end
 end
