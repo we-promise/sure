@@ -22,6 +22,15 @@ class PurchaseLinksControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Corner shop"
   end
 
+  test "each offered transaction is a row that links it" do
+    get new_purchase_link_url(@purchase)
+
+    assert_select "form[action='#{purchase_link_path(@purchase)}'][method=post]" do
+      assert_select "input[type=hidden][name=entry_id][value='#{@entry.id}']"
+      assert_select "button[type=submit]", text: /AMAZON MKTP/
+    end
+  end
+
   test "the dialog's total is hidden in privacy mode" do
     get new_purchase_link_url(@purchase)
 
