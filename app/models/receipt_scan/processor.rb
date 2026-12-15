@@ -362,7 +362,8 @@ class ReceiptScan::Processor
 
     # A payment the user already split keeps their parts. A receipt that can't be matched to a
     # bank entry as read (no date, part of it unread) isn't split either: a split counts as the
-    # user's edit, which would let a bank import claim it.
+    # user's edit, which would let a bank import claim it. It is flagged, so the user knows to
+    # split it once they've checked the reading.
     def categorize(entry)
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
       return if entry.split_parent? || entry.entryable.category_set_by_user?
@@ -373,7 +374,9 @@ class ReceiptScan::Processor
       elsif groups.many? && entry.entryable.pending?
         # A pending transaction can't be split; the user splits it once the bank books it.
         scan.flag!(:split_after_booking)
-      elsif groups.many? && !unmatchable? && groups.all? { self.class.storable_amount?(_1[:amount]) }
+      elsif groups.many? && unmatchable?
+        scan.flag!(:split_after_review)
+      elsif groups.many? && groups.all? { self.class.storable_amount?(_1[:amount]) }
         tag_ids = entry.entryable.tag_ids
         entry.split_once!(groups.map { |group| split_for(group, tag_ids:) }, lock_attributes: true)
       end

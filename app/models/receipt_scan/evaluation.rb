@@ -30,7 +30,8 @@ class ReceiptScan::Evaluation
     results = receipts.map { |name, path, expected| evaluate(name, path, expected) }
     report = {
       "count" => results.size,
-      "accuracy" => FIELDS.index_with { |field| accuracy(results, field) },
+      # Fields no receipt expected aren't graded, so they're left out rather than shown as 0%.
+      "accuracy" => FIELDS.index_with { |field| accuracy(results, field) }.compact,
       # Receipts an upload would leave for the user: flagged, or not read at all.
       "flag_rate" => ratio(results.count { _1["flags"].any? || _1["error"] }, results.size),
       "mean_latency_seconds" => results.empty? ? 0.0 : (results.sum { _1["latency_seconds"] } / results.size).round(2),
@@ -116,10 +117,10 @@ class ReceiptScan::Evaluation
     end
 
     # Share of receipts with an expected value for the field that got it right; a failed
-    # extraction counts as wrong.
+    # extraction counts as wrong. nil when no receipt expected a value for it.
     def accuracy(results, field)
       graded = results.select { _1["scores"].key?(field) }
-      ratio(graded.count { _1["scores"][field] }, graded.size)
+      ratio(graded.count { _1["scores"][field] }, graded.size) if graded.any?
     end
 
     def ratio(numerator, denominator)

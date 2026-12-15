@@ -2211,6 +2211,52 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "standard", held.transaction.kind
   end
 
+  test "a transfer does not settle a hold a receipt was written to after the hold was found" do
+    hold = @account.entries.create!(
+      date: Date.current - 1.day, amount: 61.37, currency: "USD", name: "CORNER GROCER",
+      external_id: "up_hold_scanned", source: "up", entryable: Transaction.new(extra: { "up" => { "pending" => true } })
+    )
+    found = Entry.find(hold.id)
+    Transaction.where(id: hold.entryable_id).update_all(
+      extra: { "up" => { "pending" => true }, "receipt" => { "scan_id" => "scan", "status" => "completed" } }
+    )
+    @adapter.stubs(:find_pending_transaction).returns(found)
+
+    entry = @adapter.import_transaction(external_id: "up_transfer_scanned", amount: 61.37, currency: "USD", date: Date.current,
+                                        name: "Transfer to Savings", source: "up", kind: "funds_movement")
+
+    assert_not_equal hold.id, entry.id
+    hold.reload
+    assert_equal "up_hold_scanned", hold.external_id
+    assert hold.transaction.pending?
+    assert hold.transaction.from_receipt?
+    assert_equal "standard", hold.transaction.kind
+  end
+
+  test "a booking settles a receipt hold dated at either edge of the receipt window" do
+    window = ReceiptScan::MATCH_DATE_WINDOW
+    booking_date = Date.current - window.days
+    pending_window = 8
+    {
+      "earliest" => [ booking_date - (pending_window + window).days, booking_date - pending_window.days ],
+      "latest" => [ booking_date + window.days, booking_date ]
+    }.each do |edge, (receipt_date, hold_date)|
+      held = create_receipt_entry(date: receipt_date, amount: 61.37)
+      @adapter.import_transaction(external_id: "simplefin_hold_#{edge}", amount: 61.37, currency: "USD", date: hold_date,
+                                  name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } })
+      assert_equal "simplefin_hold_#{edge}", held.reload.external_id, "the #{edge} receipt should be claimed by its hold"
+      other = create_receipt_entry(date: booking_date, amount: 61.37)
+
+      entry = @adapter.import_transaction(external_id: "simplefin_booked_#{edge}", amount: 61.37, currency: "USD", date: booking_date,
+                                          name: "CARD CORNER GROCER", source: "simplefin")
+
+      assert_equal held.id, entry.id, "the booking should settle the #{edge} receipt's hold"
+      assert_not held.reload.transaction.pending?
+      assert_nil other.reload.external_id
+      other.destroy!
+    end
+  end
+
   test "a booking linked to its pending keeps a receipt written to the pending after it was loaded" do
     pending = @account.entries.create!(
       date: Date.current - 1.day, amount: 61.37, currency: "USD", name: "CORNER GROCER",

@@ -271,6 +271,9 @@ pl:
           kategorie po zaksięgowaniu.
         split_after_booking_booked: Bank zaksięgował już tę płatność. Możesz teraz podzielić
           ją na kategorie.
+        split_after_review: Paragon ma pozycje z kilku kategorii, ale nie został podzielony,
+          bo części nie udało się odczytać. Sprawdź paragon, a potem podziel transakcję
+          na kategorie.
         too_many_attachments: Pasująca transakcja bankowa ma już zbyt wiele załączników.
         transaction_deleted: Transakcja paragonu została usunięta, zanim paragon został
           odczytany.

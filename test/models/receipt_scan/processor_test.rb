@@ -85,6 +85,18 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "rejects an upload to an account whose deletion started after the caller checked it" do
+    stale = Account.find(@account.id)
+    @account.update_columns(status: "pending_deletion")
+
+    assert_no_difference [ "ReceiptScan.count", "Entry.count" ] do
+      error = assert_raises(ReceiptScan::InvalidUpload) do
+        ReceiptScan.create_from_upload!(family: @family, user: @user, account: stale, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
+      end
+      assert_equal I18n.t("receipt_scans.errors.account_not_writable"), error.message
+    end
+  end
+
   test "files that can't be stored leave no scan, transaction or run behind" do
     ActiveStorage::Blob.any_instance.stubs(:upload_without_unfurling).raises(StandardError, "storage down")
 
@@ -96,12 +108,20 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   test "an upload rejected under the locks purges the files it stored" do
     member = users(:family_member)
     Account.stubs(:writable_by).with(member).returns(Account.none)
+    service = ActiveStorage::Blob.service
 
     assert_no_difference "ActiveStorage::Blob.count" do
-      assert_raises(ReceiptScan::InvalidUpload) do
-        ReceiptScan.create_from_upload!(family: @family, user: member, account: @account, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
+      keys = stored_keys do
+        assert_raises(ReceiptScan::InvalidUpload) do
+          ReceiptScan.create_from_upload!(family: @family, user: member, account: @account, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
+        end
       end
+      assert_equal 1, keys.size
+      assert service.exist?(keys.first), "the file was stored before access was checked"
+
       perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
+
+      assert_not service.exist?(keys.first)
     end
   end
 
@@ -257,16 +277,20 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ bank.id ], scan.review_reasons.find { _1["reason"] == "possible_duplicates" }["entry_ids"]
   end
 
-  test "a scan moved to another family while it waited is still read" do
-    scan = upload("rotated.jpg", "image/jpeg")
+  test "a scan whose uploader moved to another family with the account while it waited is read there once" do
+    account = Account.create!(family: @family, owner: @user, name: "Receipts Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    scan = ReceiptScan.create_from_upload!(family: @family, user: @user, account:, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
     requests = stub_extraction
     other = families(:empty)
-    [ ReceiptScan.where(id: scan.id), Account.where(id: @account.id), User.where(id: @user.id) ].each { _1.update_all(family_id: other.id) }
+    @user.transfer_to_family!(other, role: "admin")
 
     process(scan)
 
     assert_equal 1, requests.size
-    assert_not scan.reload.processing?
+    assert scan.reload.completed?
+    assert_equal other, scan.family
+    assert_equal BigDecimal("50.00"), scan.linked_transaction.entry.amount
+    assert_equal account, scan.linked_transaction.entry.account
   end
 
   test "a placeholder deleted while the receipt was read ends the run quietly" do
@@ -313,13 +337,19 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     member = users(:family_member)
     Account.stubs(:writable_by).with(member).returns(Account.none)
     ActiveStorage::Blob.any_instance.stubs(:purge_later).raises(RedisClient::CannotConnectError)
+    error = nil
 
     assert_no_difference "ActiveStorage::Blob.count" do
-      assert_raises(ReceiptScan::InvalidUpload) do
-        ReceiptScan.create_from_upload!(family: @family, user: member, account: @account,
-                                         uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
+      keys = stored_keys do
+        error = assert_raises(ReceiptScan::InvalidUpload) do
+          ReceiptScan.create_from_upload!(family: @family, user: member, account: @account,
+                                           uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("rotated.jpg", "image/jpeg") ])
+        end
       end
+      assert_equal 2, keys.size
+      keys.each { assert_not ActiveStorage::Blob.service.exist?(_1), "deleted without waiting for a job" }
     end
+    assert_equal I18n.t("receipt_scans.errors.account_not_writable"), error.message
   end
 
   # Two scans can pick the same bank entry before either has merged: the second must
@@ -704,17 +734,28 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "an error after merging into a bank transaction still marks the scan failed" do
-    Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
-                  amount: BigDecimal("50.00"), entryable: Transaction.new)
+    bank = Entry.create!(account: @account, name: "CARD CORNER GROCER", date: @date, currency: "USD",
+                         amount: BigDecimal("50.00"), entryable: Transaction.new)
     scan = upload("rotated.jpg", "image/jpeg")
     placeholder = scan.linked_transaction
+    blob_ids = placeholder.attachments.map(&:blob_id)
     stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    ReceiptScan::CategoryAllocator.any_instance.stubs(:groups).raises(StandardError, "boom")
+    linked_when_raised = nil
+    ReceiptScan::CategoryAllocator.any_instance.stubs(:groups).with do
+      linked_when_raised = ReceiptScan.find(scan.id).transaction_id
+      true
+    end.raises(StandardError, "boom")
 
     assert_nothing_raised { process(scan) }
 
+    assert_equal bank.entryable.id, linked_when_raised, "the receipt was merged before the error"
     assert scan.reload.failed?
     assert_equal placeholder, scan.linked_transaction
+    assert Entry.exists?(placeholder.entry.id)
+    assert_equal blob_ids, placeholder.reload.attachments.map(&:blob_id)
+    bank_transaction = bank.entryable.reload
+    assert_empty bank_transaction.attachments
+    assert_nil bank_transaction.extra["receipt"]
   end
 
   test "an unreadable currency keeps the account currency" do
@@ -876,6 +917,20 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_not entry.split_parent?
     assert_not entry.user_modified?
     assert_equal BigDecimal("50.00"), entry.amount
+    assert_equal %w[incomplete_reading split_after_review], scan.review_reasons.map { _1["reason"] }
+    assert_equal %w[incomplete_reading split_after_review], entry.entryable.extra.dig("receipt", "review_reasons").map { _1["reason"] },
+                 "the transaction carries the reason a bank import reads before claiming it"
+  end
+
+  test "a receipt with no date that reads as several categories says why it isn't split" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(date: nil, line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_not entry.split_parent?
+    assert_includes scan.review_reasons.map { _1["reason"] }, "split_after_review"
   end
 
   test "parts too large for an entry leave the receipt unsplit" do
@@ -929,6 +984,16 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   private
     def uploaded(name, content_type)
       Rack::Test::UploadedFile.new(file_fixture("receipts/#{name}"), content_type)
+    end
+
+    # The storage keys of the files uploaded while the block runs.
+    def stored_keys
+      keys = []
+      subscriber = ActiveSupport::Notifications.subscribe("service_upload.active_storage") { |*, payload| keys << payload[:key] }
+      yield
+      keys
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
     end
 
     def upload(name, content_type)

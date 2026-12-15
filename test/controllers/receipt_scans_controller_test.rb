@@ -1,6 +1,7 @@
 require "test_helper"
 
 class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
   setup do
     sign_in @user = users(:family_admin)
     @account = accounts(:depository)
@@ -14,6 +15,29 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     get new_receipt_scan_url
 
     assert_redirected_to root_path
+  end
+
+  test "opened in the modal without AI, the scan sends the whole page back with the alert" do
+    set_preview(true)
+    use_no_ai
+    alert = Ai.availability(:scan_receipt, family: @user.family, user: @user).message_for(@user)
+
+    get new_receipt_scan_url, headers: { "Turbo-Frame" => "modal", "Referer" => transactions_url }
+
+    assert_response :success
+    assert_select "turbo-frame#modal turbo-stream[action=redirect][target=?]", transactions_url
+    assert_equal alert, flash[:alert]
+  end
+
+  test "outside a frame, a scan without AI redirects back with the alert" do
+    set_preview(true)
+    use_no_ai
+    alert = Ai.availability(:scan_receipt, family: @user.family, user: @user).message_for(@user)
+
+    get new_receipt_scan_url, headers: { "Referer" => transactions_url }
+
+    assert_redirected_to transactions_url
+    assert_equal alert, flash[:alert]
   end
 
   test "transactions page hides receipt scanning when no routed AI model can read receipts" do
@@ -196,6 +220,72 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking_booked"))
     assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking"))
+  end
+
+  test "split advice goes once the payment is split, the other reasons stay" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "needs_review",
+      "review_reasons" => [ { "reason" => "split_after_booking" }, { "reason" => "split_after_review" }, { "reason" => "items_total_mismatch" } ]
+    } })
+    entry.split!([ { name: "Part 1", amount: 6 }, { name: "Part 2", amount: 4 } ])
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking_booked"))
+    assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_review"))
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.items_total_mismatch"))
+  end
+
+  test "the receipt links only to matches that still exist and the user can open" do
+    set_preview(true)
+    entry = entries(:transaction)
+    kept = create_transaction(account: @account, amount: 10, name: "Kept candidate")
+    deleted = create_transaction(account: @account, amount: 10, name: "Deleted candidate")
+    foreign = families(:empty).accounts.create!(name: "X", balance: 0, currency: "USD", accountable: Depository.new, owner: users(:empty))
+    foreign_entry = create_transaction(account: foreign, amount: 10, name: "Foreign")
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "needs_review",
+      "review_reasons" => [
+        { "reason" => "possible_duplicates", "entry_ids" => [ kept.id, deleted.id, foreign_entry.id ] },
+        { "reason" => "duplicate_receipt", "entry_id" => deleted.id }
+      ]
+    } })
+    deleted.destroy!
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_select "a[href='#{transaction_path(kept)}']", count: 1
+    assert_select "a[href='#{transaction_path(deleted)}']", count: 0
+    assert_select "a[href='#{transaction_path(foreign_entry)}']", count: 0
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.duplicate_receipt"))
+  end
+
+  test "the receipt's line items have a visible heading" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "completed", "line_items" => [ { "name" => "Milk", "amount" => "4.00" } ]
+    } })
+
+    get transaction_url(entry)
+
+    assert_select "h3", text: I18n.t("transactions.receipt.line_items")
+  end
+
+  test "a receipt left unsplit for review says why" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "needs_review", "review_reasons" => [ { "reason" => "split_after_review" } ]
+    } })
+
+    get transaction_url(entry)
+
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_review"))
   end
 
   test "transactions page links to receipt scanning for preview users" do
