@@ -1393,7 +1393,7 @@ class Family::DataImporter
     def import_vest_parts(vest, transaction_ids, parts_listed_twice)
       unless vest.trade.vest?
         return if transaction_ids.blank?
-        return invalid_record!("Trade", "vest_part_transaction_ids", transaction_ids)
+        return invalid_record!("Trade", "vest_part_transaction_ids", Array(transaction_ids).first)
       end
       if (twice = Array(transaction_ids).find { |old_id| parts_listed_twice.include?(old_id) })
         return invalid_record!("Trade", "vest_part_transaction_ids", twice)

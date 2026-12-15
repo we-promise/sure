@@ -1864,6 +1864,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a file that lists parts under a trade that isn't a vest is refused, naming one of them" do
+    records = vest_export.split("\n").map { |line| JSON.parse(line) }
+    trade = records.find { |record| record["type"] == "Trade" && record.dig("data", "vest_part_transaction_ids").present? }
+    trade["data"]["investment_activity_label"] = "Buy"
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    error = assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, records.map(&:to_json).join("\n"), import_session: session).import!
+    end
+
+    assert_equal "vest_part_transaction_ids", error.details[:field]
+    assert_equal trade["data"]["vest_part_transaction_ids"].first, error.details[:value]
+  end
+
   test "a replayed vest that lists fewer parts unlinks the rest, leaving them as transactions" do
     export = vest_export
     session = @family.import_sessions.create!(expected_chunks: 2)
