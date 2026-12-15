@@ -58,6 +58,10 @@ class IbkrAccount::EquitySummaryTest < ActiveSupport::TestCase
     @ibkr_account.upsert_from_ibkr_statement!(statement([ nav("2025-05-08", nil), nav("2025-05-09", "N/A") ]))
     assert_equal [ %w[2025-05-08 900.0], %w[2025-05-09 910.0] ], stored_rows
 
+    # BigDecimal parses these, but they are no amount of money.
+    @ibkr_account.upsert_from_ibkr_statement!(statement([ nav("2025-05-08", "NaN"), nav("2025-05-09", "Infinity") ]))
+    assert_equal [ %w[2025-05-08 900.0], %w[2025-05-09 910.0] ], stored_rows
+
     @ibkr_account.upsert_from_ibkr_statement!(statement([ nav("2025-05-09", "0") ]))
     assert_equal [ %w[2025-05-08 900.0], %w[2025-05-09 0.0] ], stored_rows
   end

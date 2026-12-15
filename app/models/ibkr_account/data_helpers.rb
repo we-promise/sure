@@ -85,7 +85,7 @@ module IbkrAccount::DataHelpers
         currency = (data[:currency].presence || default_currency).to_s.upcase
         date = parse_date(data[:report_date])
         total = parse_decimal(data[:total])
-        totals[[ date, currency ]] = total if date && total && currency != "BASE_SUMMARY"
+        totals[[ date, currency ]] = total if date && total&.finite? && currency != "BASE_SUMMARY"
       end
     end
 
