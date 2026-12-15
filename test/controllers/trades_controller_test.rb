@@ -662,6 +662,27 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_nil sale.trade.reload.lot_source_entry_id
   end
 
+  test "the drawer offers an acquisition date only on a transfer-in, and saves it" do
+    account, buy, sale = lot_choice_account
+    date_field = "input[name='entry[entryable_attributes][acquired_on]']"
+    get trade_url(buy)
+    assert_select date_field, count: 0
+
+    sale.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    get trade_url(sale)
+    assert_select date_field, count: 0, message: "a transfer out has no acquisition date"
+
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    get trade_url(buy)
+    assert_select date_field, count: 1
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
+
+    assert_redirected_to account_url(account)
+    assert_enqueued_with job: SyncJob
+    assert_equal Date.new(2019, 3, 4), buy.trade.reload.acquired_on
+  end
+
   # we-promise/sure#4226: a deposit with no "from" account books a standalone
   # inflow on the investment account, which must resolve its pledge.
   test "an unlinked deposit resolves the account's open transfer pledge" do

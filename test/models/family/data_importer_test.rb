@@ -2278,6 +2278,34 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_nil trades.fetch(-10).trade.reload.lot_source_entry_id
   end
 
+  test "a transfer-in's acquisition date round trips, and dates the lot its cost seeds" do
+    family = Family.create!(name: "Acquired Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+
+    result = Family::DataImporter.new(family, transfer_export).import!
+
+    transfer = family.accounts.find_by!(name: "Transfer Round Trip").entries.find_by!(entryable_type: "Trade")
+    assert_equal 0, result[:summary].dig("trades", "skipped").to_i
+    assert_equal Date.new(2019, 3, 4), transfer.trade.acquired_on
+    lot = HoldingLot.find_by!(source_entry: transfer)
+    assert_equal [ Date.new(2019, 3, 4), 400 ], [ lot.acquired_on, lot.manual_total_cost ]
+  end
+
+  test "an unusable acquisition date is dropped and counted, and the trade still imports" do
+    {
+      "not a date" => ->(data) { data["acquired_on"] = "soon" },
+      "after the entry" => ->(data) { data["acquired_on"] = Date.current.next_day.iso8601 },
+      "on a buy" => ->(data) { data["investment_activity_label"] = "Buy" }
+    }.each do |label, edit|
+      family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+
+      result = Family::DataImporter.new(family, edit_trades(transfer_export) { |data| edit.call(data) }).import!
+
+      transfer = family.accounts.find_by!(name: "Transfer Round Trip").entries.find_by!(entryable_type: "Trade")
+      assert_nil transfer.trade.acquired_on, label
+      assert_equal 1, result[:summary].dig("trades", "skipped"), label
+    end
+  end
+
   test "round trips property details and address through full export" do
     source_family = Family.create!(name: "Source Property Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(
@@ -5014,6 +5042,24 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       imported = target.accounts.find_by!(name: "Order Round Trip")
       Holding::Materializer.new(imported, strategy: :forward).materialize_holdings
       imported.holdings.where(date: day).sole.cost_basis
+    end
+
+    # A fifo account whose only trade is a transfer-in of 10 units acquired
+    # elsewhere in 2019, with its lot's cost set.
+    def transfer_export
+      source = Family.create!(name: "Transfer Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      account = source.accounts.create!(name: "Transfer Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0,
+        currency: "USD", cost_basis_method: "fifo")
+      security = Security.create!(ticker: "TRT#{SecureRandom.hex(3).upcase}", name: "Transfer Round Trip")
+      Security::Price.insert_all((3.days.ago.to_date..Date.current).map { |date| { security_id: security.id, date: date, price: 30, currency: "USD" } })
+      transfer = create_trade(security, account: account, qty: 10, price: 30, date: 2.days.ago.to_date)
+      transfer.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL, acquired_on: Date.new(2019, 3, 4))
+      Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
+      HoldingLot.find_by!(source_entry: transfer).set_manual_total_cost!(400)
+
+      ndjson = nil
+      Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+      ndjson
     end
 
     def edit_trades(ndjson)

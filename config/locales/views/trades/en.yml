@@ -52,6 +52,8 @@ en:
     new:
       title: New transaction
     show:
+      acquired_on_hint: When these units were first acquired, in the account they came from. Leave blank to use the transfer date.
+      acquired_on_label: Originally acquired
       additional: Additional
       amount_label: Amount
       buy: Buy

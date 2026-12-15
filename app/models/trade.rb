@@ -93,6 +93,8 @@ class Trade < ApplicationRecord
   validate :exchange_rate_must_be_valid
   validate :lot_source_entry_must_be_a_lot_choice, if: -> { lot_source_entry_id_changed? && lot_source_entry_id }
   before_validation :drop_lot_source_entry, if: -> { lot_source_entry_id && !lot_source_entry_id_changed? && qty && !disposal? }
+  validate :acquired_on_must_fit, if: -> { acquired_on_changed? && acquired_on }
+  before_validation :drop_acquired_on, if: -> { acquired_on && !acquired_on_changed? && qty && !inbound_transfer? }
 
   # Trade types for categorization
   def buy?
@@ -112,6 +114,21 @@ class Trade < ApplicationRecord
   # like a sale — same sign, same shape — and only the label tells them apart.
   def internal_movement?
     INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
+  end
+
+  # Units that arrived from another account you own. Only these can carry an
+  # acquisition date of their own (#acquired_on): they were held somewhere
+  # else before they arrived here.
+  def inbound_transfer?
+    internal_movement? && qty.to_d.positive?
+  end
+
+  # The date the lot this trade opens was acquired: the date the user gave a
+  # transfer-in, or the trade's own. A given date later than the entry's (the
+  # entry moved earlier after it was set) is not used, so a lot never dates
+  # after it arrived.
+  def lot_acquired_on(entry_date)
+    acquired_on && acquired_on < entry_date ? acquired_on : entry_date
   end
 
   # The acquisitions this sale can name as the lot it sold from: buys and
@@ -377,6 +394,20 @@ class Trade < ApplicationRecord
     # is left for lot_source_entry_must_be_a_lot_choice to refuse.
     def drop_lot_source_entry
       self.lot_source_entry_id = nil
+    end
+
+    # Only a transfer-in keeps a date of its own: an edit that turns it into
+    # a trade or a transfer out lets the stored date go. A date given in the
+    # same edit is left for acquired_on_must_fit to refuse.
+    def drop_acquired_on
+      self.acquired_on = nil
+    end
+
+    def acquired_on_must_fit
+      return errors.add(:acquired_on, :invalid) unless inbound_transfer?
+
+      entry_date = entry&.date
+      errors.add(:acquired_on, :less_than_or_equal_to, count: entry_date) if entry_date && acquired_on > entry_date
     end
 
     def lot_source_entry_must_be_a_lot_choice
