@@ -477,6 +477,23 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ 0, -10, 10 ], [ vest.reload.amount, *Trade::VestForm.parts_of(vest).flatten.compact.map(&:amount) ]
   end
 
+  test "a vest withholding every share, given past the places a share count keeps, records no shares below zero" do
+    shares = BigDecimal("1.0000000000000000005")
+    form = vest_form(vested_qty: shares, units_withheld: shares, price: 10, manual_ticker: "VESTONLY")
+    assert form.save, form.errors.full_messages.to_sentence
+
+    vest = form.entry.reload
+    assert_equal 0, vest.trade.qty
+    assert Trade::VestForm.for(vest).save, "the reopened vest saves again"
+  end
+
+  test "a vest withholding more shares than vested, past the places a share count keeps, is refused" do
+    form = vest_form(vested_qty: BigDecimal("1.0000000000000000004"), units_withheld: BigDecimal("1.0000000000000000005"), price: 10)
+
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.withheld_exceeds_vested")
+  end
+
   test "a vest that withholds every share adds no lot, under fifo or average cost" do
     %w[fifo average].each do |method|
       account = @family.accounts.create!(name: "Plan #{method}", balance: 0, currency: "USD",
