@@ -28,10 +28,12 @@ class Family::MerchantCategoryFiller
 
     targets.where(merchant_id: categories.keys).find_each.count do |transaction|
       # Rechecked under the row's lock (which reloads it), as Bayes does:
-      # someone may have categorized or locked it since it was selected.
+      # someone may have categorized, locked or excluded it since it was selected.
       transaction.with_lock do
         next false unless transaction.category_id.nil? && transaction.merchant_id && categories.key?(transaction.merchant_id)
         next false if Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(transaction.kind)
+        # The entry is locked after the transaction, the order saves use.
+        next false if transaction.entry.lock!.excluded?
 
         filled = transaction.enrich_attribute(:category_id, categories.fetch(transaction.merchant_id), source: SOURCE)
         refresh_label_time(transaction) if filled

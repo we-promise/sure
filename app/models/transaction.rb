@@ -231,6 +231,10 @@ class Transaction < ApplicationRecord
   # DataEnrichment sources that represent automatic category assignment
   AUTO_CATEGORY_SOURCES = %w[ai bayes].freeze
 
+  # Automatic category sources whose claim ends when someone else changes the
+  # category (#supersede_automatic_category_claims).
+  SUPERSEDABLE_CATEGORY_SOURCES = (AUTO_CATEGORY_SOURCES + %w[merchant_category]).freeze
+
   # Excludes enrichments (aliased de) whose value a later change superseded;
   # see #supersede_automatic_category_claims.
   UNSUPERSEDED_ENRICHMENT_SQL = "de.metadata->>'superseded' IS DISTINCT FROM 'true'".freeze
@@ -367,13 +371,13 @@ class Transaction < ApplicationRecord
     sanitize_sql_array([ "#{sql})", { attribute: attribute, sources: sources.flatten.map(&:to_s), since: since, metadata: metadata&.to_json } ])
   end
 
-  # Marks the AI's and Bayes' category enrichments of the given transactions
+  # Marks the automatic category enrichments of the given transactions
   # superseded: their category changed, so it is no longer the value they
   # recorded as theirs, even where it later equals it again. Callers hold the
   # transactions' row locks, so the enrichments are locked after them, as a
   # save followed by Enrichable#log_enrichment locks them.
   def self.supersede_automatic_category_claims!(transaction_ids)
-    DataEnrichment.where(enrichable_type: name, enrichable_id: transaction_ids, attribute_name: "category_id", source: AUTO_CATEGORY_SOURCES)
+    DataEnrichment.where(enrichable_type: name, enrichable_id: transaction_ids, attribute_name: "category_id", source: SUPERSEDABLE_CATEGORY_SOURCES)
                   .update_all(Arel.sql(%(metadata = COALESCE(metadata, '{}'::jsonb) || '{"superseded": true}'::jsonb)))
   end
 
@@ -940,7 +944,7 @@ class Transaction < ApplicationRecord
       FamilyMerchantAssociation.where(family: family, merchant: merchant).delete_all
     end
 
-    # The AI's or Bayes' category counts as theirs while it is still the value
+    # An automatic category counts as its source's while it is still the value
     # they recorded, which a category changed away and back again would
     # satisfy too. Any change marks their records superseded; the records stay
     # as history (the "AI history" filter). A change the source makes itself

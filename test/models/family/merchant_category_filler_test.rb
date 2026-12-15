@@ -66,6 +66,26 @@ class Family::MerchantCategoryFillerTest < ActiveSupport::TestCase
     assert_nil excluded.reload.category_id
   end
 
+  test "a manual change ends its claim, so changing back makes it history" do
+    2.times { transaction(merchant: @shop, category: @clothing) }
+    filled = transaction(merchant: @shop)
+    assert_equal 1, fill(filled)
+
+    filled.reload.update!(category: @gifts)
+    filled.reload.update!(category: @clothing)
+
+    assert_not_includes @family.transactions.where(Transaction.category_from_sql("merchant_category")), filled
+  end
+
+  test "an entry excluded after selection is left alone" do
+    2.times { transaction(merchant: @shop, category: @clothing) }
+    target = transaction(merchant: @shop)
+    Entry.any_instance.stubs(:lock!).returns(Struct.new(:excluded?).new(true))
+
+    assert_equal 0, fill(target)
+    assert_nil target.reload.category_id
+  end
+
   test "a refill restarts the grace period of its own label" do
     2.times { transaction(merchant: @shop, category: @clothing, date: 1.year.ago.to_date) }
     refilled = transaction(merchant: @shop)
