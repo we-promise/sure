@@ -796,9 +796,10 @@ class Transaction < ApplicationRecord
       raise ActiveRecord::Rollback unless pending?
 
       # Destroying a split parent destroys its parts, and they can't simply move to the posted
-      # entry, whose amount may differ (a tip). The user unsplits first.
-      if pending_entry.split_parent?
-        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} is split")
+      # entry, whose amount may differ (a tip). The user unsplits first. A part is pending only
+      # because its parent is, and is not a payment of its own to merge.
+      if pending_entry.split_parent? || pending_entry.split_child?
+        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} is split or a split part")
         raise ActiveRecord::Rollback
       end
 
@@ -934,10 +935,11 @@ class Transaction < ApplicationRecord
   # The posted entries this pending transaction may be merged into: the picker's list and the
   # check on the entry a merge request names. Same account and currency, not pending, not a
   # receipt still being read, and none of what merge_with_duplicate! refuses on its own: every
-  # entry while this one is split, and one with a receipt while this one has a receipt too.
+  # entry while this one is split or a split part, and one with a receipt while this one has a
+  # receipt too.
   def mergeable_posted_entries
     return Entry.none unless pending? && entry.present?
-    return Entry.none if entry.split_parent?
+    return Entry.none if entry.split_parent? || entry.split_child?
 
     candidates = entry.account.entries
       .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
