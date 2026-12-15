@@ -37,12 +37,12 @@ class ReceiptScan::CategoryAllocator
       extraction.total
     end
 
-    # The category with that exact name, else the one whose name matches ignoring case and spaces;
-    # nil when none or several do.
+    # The category with that name, as Ai::Generations::ScanReceipt.category_name_for matches it.
     def category_for(name)
       return if name.blank?
 
-      categories.find { _1.name == name } || categories.select { _1.name.strip.casecmp?(name.to_s.strip) }.then { _1.first if _1.one? }
+      matched = Ai::Generations::ScanReceipt.category_name_for(name, categories.map(&:name))
+      categories.find { _1.name == matched } if matched
     end
 
     def fold_small(groups)
