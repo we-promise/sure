@@ -64,6 +64,25 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal posted_tx, scan.reload.linked_transaction
   end
 
+  test "the receipt, the merge record and the category reach the posted transaction in one save" do
+    pending_tx = @pending_entry.transaction
+    ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: pending_tx)
+    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "merchant" => "Starbucks" }))
+    posted_tx = @posted_entry.transaction
+    updates = []
+    callback = ->(*, payload) { updates << payload[:sql] if payload[:sql].start_with?('UPDATE "transactions"') }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      assert pending_tx.merge_with_duplicate!
+    end
+
+    assert_equal 1, updates.size, "the posted transaction should be saved once"
+    posted_tx.reload
+    assert_equal "Starbucks", posted_tx.extra.dig("receipt", "merchant")
+    assert_equal "enable_banking_PDNG123", posted_tx.extra["manual_merge"].last["merged_from_external_id"]
+    assert_equal @category_a, posted_tx.category
+  end
+
   test "a pending split part is not offered a posted entry nor merged into one" do
     @pending_entry.split!([ { name: "Coffee", amount: 6, category_id: nil }, { name: "Cake", amount: 4, category_id: nil } ])
     @pending_entry.sync_split_parts_pending!

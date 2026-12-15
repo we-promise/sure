@@ -859,19 +859,24 @@ class Transaction < ApplicationRecord
           tx_attrs[:extra] = posted_tx.extra.merge("manual_merge" => prior + [ new_record ])
         end
 
+        pending_transaction = pending_entry.entryable
+
         # Attribute inheritance — only when the posted entry is not already user-protected.
         unless posted_entry.protected_from_sync?
-          pending_transaction = pending_entry.entryable
           if pending_transaction.is_a?(Transaction) && pending_transaction.category_id.present?
             tx_attrs[:category_id] = pending_transaction.category_id
           end
         end
 
+        # A receipt read onto the pending transaction moves to the posted one, which has none (a
+        # merge where both do is refused above); carry_over_user_additions moves its scan.
+        receipt = pending_transaction.extra["receipt"] if pending_transaction.is_a?(Transaction)
+        tx_attrs[:extra] = (tx_attrs[:extra] || posted_tx.extra).merge("receipt" => receipt) if receipt.present?
+
         posted_tx.update!(tx_attrs) if tx_attrs.any?
 
         # Keep what the user added to the pending transaction (e.g. a receipt attached
         # before the bank booked it); destroying the pending entry would purge it.
-        pending_transaction = pending_entry.entryable
         carry_over_user_additions(from: pending_transaction, to: posted_tx) if pending_transaction.is_a?(Transaction)
       end
 
@@ -1000,15 +1005,10 @@ class Transaction < ApplicationRecord
       new_tags = from.tags.where.not(id: to.tags.select(:id))
       to.tags << new_tags if new_tags.any?
 
-      carry_over_receipt(from:, to:)
-    end
-
-    # A receipt read onto the pending transaction moves with its scan. merge_with_duplicate!
-    # refuses a merge where the posted transaction has a receipt too.
-    def carry_over_receipt(from:, to:)
+      # The receipt's scan follows it; merge_with_duplicate! copies the receipt itself in its one
+      # save of the posted transaction.
       return if from.extra["receipt"].blank?
 
-      to.update!(extra: to.extra.merge("receipt" => from.extra["receipt"]))
       ReceiptScan.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
     end
 
