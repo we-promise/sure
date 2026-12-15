@@ -39,9 +39,21 @@ ReceiptScan::Extraction = Data.define(
     amount.negative? ? amount + discount : amount - discount
   end
 
-  # A number, or a decimal string with a dot or a comma ("12.99", "12,99"); nil otherwise.
+  # A number, or a decimal string with a dot or a comma ("12.99", "12,99"), grouped in thousands
+  # or not ("1,234.56", "1.234,56", "1 234,56"); nil otherwise.
   def self.decimal(value)
-    text = value.is_a?(Numeric) ? value.to_s : value.to_s.strip.tr(",", ".")
+    text = value.is_a?(Numeric) ? value.to_s : plain_number(value.to_s.strip)
     BigDecimal(text) if text.match?(/\A-?\d+(\.\d+)?(e-?\d+)?\z/i)
   end
+
+  # The text with its grouping marks dropped and a dot as its decimal mark. With both a comma and
+  # a dot, the last is the decimal mark; one that repeats ("1,234,567") groups; a lone comma is
+  # decimal, as in a weight ("0,355").
+  def self.plain_number(text)
+    text = text.gsub(/(?<=\d)[ \u00A0\u202F](?=\d{3}(?!\d))/, "")
+    marks = text.scan(/[.,]/)
+    decimal_mark = marks.last if marks.uniq.size == 2 || marks.one?
+    text.delete((marks.uniq - [ decimal_mark ]).join).tr(",", ".")
+  end
+  private_class_method :plain_number
 end
