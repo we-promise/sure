@@ -196,6 +196,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     get account_path(@account)
     assert_response :success
     assert_no_match(/Leverage/, response.body, "nothing to compute a ratio from yet")
+    assert_select "h4", text: "Loan-to-Value", count: 0, message: "nor a purchase price"
     # The summary card's own title, not the word: the repayment breakdown below
     # the cards has an "Insurance" row of its own, which would satisfy a match
     # on the page body with the card deleted.
@@ -212,6 +213,10 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Leverage/, response.body)
     assert_match(/5\.0x/, response.body, "500,000 borrowed against 100,000 put in")
     assert_match(/Moderate/, response.body, "and the band that ratio sits in")
+    assert_select "h4", text: "Loan-to-Value", count: 1
+    loan_to_value = @account.balance / (@account.loan.original_balance.amount + 100_000) * 100
+    assert_match(/#{Regexp.escape(ActiveSupport::NumberHelper.number_to_percentage(loan_to_value, precision: 1))}/, response.body,
+      "the balance over 500,000 borrowed plus 100,000 put in")
     assert_select "h4", text: "Insurance", count: 1, message: "the insurance summary card"
     assert_match(/Total Cost/, response.body)
     assert_select "[data-controller='donut-chart']", count: 1, message: "the repayment ring"

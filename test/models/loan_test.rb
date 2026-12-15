@@ -47,6 +47,33 @@ class LoanTest < ActiveSupport::TestCase
     assert_nil loan.leverage_band
   end
 
+  # 80,000 borrowed against a 20,000 deposit is a 100,000 purchase. The ratio
+  # follows the balance down as the loan is repaid, but the price stays put.
+  test "loan-to-value is today's balance over the purchase price" do
+    loan = build_loan_account(balance: 80_000, down_payment: 20_000).loan
+    loan.initial_balance = 80_000
+
+    assert_in_delta 80.0, loan.loan_to_value_percentage, 0.001
+
+    loan.account.balance = 60_000
+    assert_in_delta 60.0, loan.loan_to_value_percentage, 0.001
+
+    loan.account.balance = -50
+    assert_equal 0, loan.loan_to_value_percentage, "an overpaid loan owes nothing against the price"
+  end
+
+  test "loan-to-value needs a down payment and an amount borrowed" do
+    loan = build_loan_account(balance: 80_000, down_payment: nil).loan
+    assert_nil loan.loan_to_value_percentage
+
+    loan.down_payment = 0
+    assert_nil loan.loan_to_value_percentage, "zero is not a deposit either"
+
+    loan.down_payment = 20_000
+    loan.stubs(:original_balance).returns(Money.new(-500_000, "USD"))
+    assert_nil loan.loan_to_value_percentage
+  end
+
   test "rejects a negative down payment or insurance rate" do
     loan = Loan.new(down_payment: -1, insurance_rate: -1, insurance_rate_type: "nonsense")
 

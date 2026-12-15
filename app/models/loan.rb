@@ -654,6 +654,20 @@ class Loan < ApplicationRecord
     LEVERAGE_BANDS.find { |_band, range| range.cover?(ratio) }&.first
   end
 
+  # Today's balance as a percentage of what the asset cost: the amount borrowed
+  # plus the deposit. That is the purchase price, not today's value: a loan
+  # carries no link to the property it financed, so a revaluation does not move
+  # this. Nil without a down payment for the same reason leverage is: a price
+  # we only know half of is not a price.
+  def loan_to_value_percentage
+    return nil unless down_payment&.positive?
+
+    borrowed = original_balance.amount
+    return nil unless borrowed.positive?
+
+    [ account.balance.to_d, 0 ].max / (borrowed + down_payment) * 100
+  end
+
   # Where the loan is heading from today's balance, optionally with an extra
   # amount paid weekly, fortnightly or with every repayment. Not memoised:
   # each argument makes each call a different question.
