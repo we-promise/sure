@@ -15,6 +15,9 @@ class IbkrAccount::HistoricalBalancesSync
 
   def sync!
     return unless account.present?
+    # The account keeps its previous currency while its anchor is newer than
+    # the statement that changed the base currency; NAV is not converted.
+    return unless account.currency.upcase == account_currency
     return if normalized_rows.empty?
 
     Balance.transaction do

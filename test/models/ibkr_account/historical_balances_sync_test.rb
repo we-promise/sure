@@ -114,6 +114,18 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3201.00"), balance.end_balance
   end
 
+  test "leaves balances alone while the account is still in another currency than the NAV" do
+    seed_balance(date: Date.new(2026, 5, 7), balance: 3000.00, cash_balance: 900.50)
+    @account.balances.update_all(currency: "USD")
+    @account.update!(currency: "USD")
+
+    assert_no_difference "@account.balances.count" do
+      IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+    end
+
+    assert_equal BigDecimal("3000.00"), @account.balances.sole.end_balance
+  end
+
   test "skips BASE_SUMMARY rows" do
     @ibkr_account.update!(
       raw_equity_summary_payload: [

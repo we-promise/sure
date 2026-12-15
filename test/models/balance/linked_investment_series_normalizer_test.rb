@@ -768,6 +768,10 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
       assert_equal trade_date, Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: nil, view: view).supported_history_start_date
     end
     assert_equal trade_date, Balance::LinkedInvestmentSeriesNormalizer.send(:common_supported_history_start_date, [ account.id ], include_nav: false)
+
+    account.update!(currency: "USD")
+    assert_equal trade_date, Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_date(account),
+      "NAV in another currency than the account's is not its history"
   end
 
   test "an IBKR account with only NAV starts its cash and holdings history where its entries do" do

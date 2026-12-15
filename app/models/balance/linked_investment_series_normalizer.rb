@@ -99,11 +99,13 @@ class Balance::LinkedInvestmentSeriesNormalizer
     # { account_id => first day of the daily NAV its IBKR account reports }.
     # A broker's NAV is supported history even before its first imported
     # trade or cash row, such as for an account funded by a share transfer.
+    # NAV in another currency than the account's has no balances to show.
     def provider_nav_start_dates(account_ids)
       return {} if account_ids.empty?
 
-      IbkrAccount.joins(:account_provider)
+      IbkrAccount.joins(account_provider: :account)
         .where(account_providers: { account_id: account_ids })
+        .where("UPPER(ibkr_accounts.currency) = UPPER(accounts.currency)")
         .where("ibkr_accounts.institution_metadata ->> 'equity_summary_from' IS NOT NULL")
         .pluck("account_providers.account_id", Arel.sql("ibkr_accounts.institution_metadata ->> 'equity_summary_from'"))
         .to_h { |account_id, date| [ account_id, date.to_date ] }
