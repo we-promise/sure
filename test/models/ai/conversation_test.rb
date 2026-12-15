@@ -108,6 +108,19 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_empty @chat.messages.where(role: "assistant")
   end
 
+  test "a failure and the deadline are written in the person's language" do
+    @chat.user.update!(locale: "de")
+    stub_replies RubyLLM::RateLimitError.new("Too many requests")
+    ChatResponseJob.perform_now(@chat)
+    assert_equal I18n.t("chat.errors.rate_limited", locale: :de), @chat.reload.reply_error
+
+    @chat.update_columns(reply_error: nil)
+    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
+    stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
+    ChatResponseJob.perform_now(@chat)
+    assert_equal I18n.t("chat.errors.timed_out", locale: :de), @chat.reload.reply_error
+  end
+
   test "a route that fails before answering passes the turn to the next one" do
     use_ai_routes(chat: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     stub_replies RubyLLM::ServiceUnavailableError.new("down"), "Hello from the cloud."
