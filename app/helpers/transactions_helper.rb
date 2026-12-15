@@ -497,12 +497,15 @@ module TransactionsHelper
     format_money(Money.new(amount, currency))
   end
 
-  # A receipt's review messages, each with the matched entries the user can still open. The
-  # split due after booking is advice: it changes once the bank books the payment and goes once
-  # the payment is split.
+  # Review reasons that only ask for the payment to be split.
+  RECEIPT_SPLIT_ADVICE = %w[split_after_booking split_after_review].freeze
+
+  # A receipt's review messages, each with the matched entries the user can still open. Split
+  # advice goes once the payment is split; the split due after booking also changes once the
+  # bank books the payment.
   def receipt_review_reasons(receipt, pending:, split:)
     reasons = Array(receipt["review_reasons"]).select { |reason| reason.is_a?(Hash) }
-    reasons = reasons.reject { |reason| reason["reason"] == "split_after_booking" } if split
+    reasons = reasons.reject { |reason| reason["reason"].in?(RECEIPT_SPLIT_ADVICE) } if split
     match_ids = reasons.map { |reason| Array(reason["entry_ids"].presence || reason["entry_id"]).map(&:to_s) }
     openable = match_ids.flatten.any? ? Current.accessible_entries.where(id: match_ids.flatten.uniq).pluck(:id).to_set : Set.new
 

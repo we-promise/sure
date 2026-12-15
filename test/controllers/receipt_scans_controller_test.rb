@@ -222,12 +222,12 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking"))
   end
 
-  test "the deferred split reason goes once the payment is split, the other reasons stay" do
+  test "split advice goes once the payment is split, the other reasons stay" do
     set_preview(true)
     entry = entries(:transaction)
     entry.entryable.update!(extra: { "receipt" => {
       "status" => "needs_review",
-      "review_reasons" => [ { "reason" => "split_after_booking" }, { "reason" => "items_total_mismatch" } ]
+      "review_reasons" => [ { "reason" => "split_after_booking" }, { "reason" => "split_after_review" }, { "reason" => "items_total_mismatch" } ]
     } })
     entry.split!([ { name: "Part 1", amount: 6 }, { name: "Part 2", amount: 4 } ])
 
@@ -235,6 +235,7 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking_booked"))
+    assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_review"))
     assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.items_total_mismatch"))
   end
 
@@ -273,6 +274,18 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     get transaction_url(entry)
 
     assert_select "h3", text: I18n.t("transactions.receipt.line_items")
+  end
+
+  test "a receipt left unsplit for review says why" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "needs_review", "review_reasons" => [ { "reason" => "split_after_review" } ]
+    } })
+
+    get transaction_url(entry)
+
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_review"))
   end
 
   test "transactions page links to receipt scanning for preview users" do
