@@ -23,14 +23,26 @@ class PurchaseLinksController < ApplicationController
   end
 
   # Unlinking reopens the purchase for matching, so a purchase with nothing linked stays as it
-  # is. It also changes the linked transaction, so the user must still be able to annotate it.
+  # is. It also changes the linked transaction, so the user must still be able to annotate the
+  # one linked when the purchase is locked. Someone else's purchase is out of sight once
+  # unlinked, so its viewer goes back to the list.
   def destroy
-    entry = @purchase.linked_transaction&.entry
-    return redirect_to purchase_path(@purchase), alert: t(".not_linked") unless entry
-    return redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized") unless Current.annotatable_entries.exists?(entry.id)
+    outcome = @purchase.with_lock do
+      entry = @purchase.linked_transaction&.entry
+      next :not_linked unless entry
+      next :not_authorized unless Current.annotatable_entries.exists?(entry.id)
 
-    @purchase.unlink!
-    redirect_to purchase_path(@purchase), notice: t(".unlinked")
+      @purchase.unlink!
+      :unlinked
+    end
+
+    case outcome
+    when :not_linked then redirect_to purchase_path(@purchase), alert: t(".not_linked")
+    when :not_authorized then redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized")
+    else
+      visible = Purchase.visible_to(Current.user).exists?(@purchase.id)
+      redirect_to visible ? purchase_path(@purchase) : purchases_path, notice: t(".unlinked")
+    end
   end
 
   private

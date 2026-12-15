@@ -81,6 +81,39 @@ class PurchaseLinksControllerTest < ActionDispatch::IntegrationTest
     assert_equal @entry.entryable, @purchase.reload.linked_transaction
   end
 
+  test "a member who unlinks someone else's purchase goes back to the purchases list" do
+    @purchase.link!(@entry)
+    member = users(:family_member)
+    member.update!(preferences: member.preferences.merge("preview_features_enabled" => true))
+    sign_in member
+
+    delete purchase_link_url(@purchase)
+
+    assert_redirected_to purchases_url
+    assert_equal I18n.t("purchase_links.destroy.unlinked"), flash[:notice]
+    assert_nil @purchase.reload.transaction_id
+  end
+
+  test "unlinking checks the transaction linked when the purchase is locked" do
+    @purchase.link!(@entry)
+    member = users(:family_member)
+    member.update!(preferences: member.preferences.merge("preview_features_enabled" => true))
+    # The member loaded the purchase while it was linked to the shared account; the owner has
+    # since moved the link to an account the member can't change.
+    loaded = Purchase.find(@purchase.id).tap(&:linked_transaction)
+    own_account = @user.family.accounts.create!(name: "Admin's card", balance: 0, currency: "USD", accountable: Depository.new, owner: @user)
+    elsewhere = create_transaction(account: own_account, amount: BigDecimal("249.99"), date: @purchase.ordered_on, name: "OWN CARD")
+    @purchase.unlink!
+    @purchase.link!(elsewhere, manual: true)
+    Purchase.stubs(:visible_to).returns(stub(where: stub(find: loaded)))
+    sign_in member
+
+    delete purchase_link_url(@purchase)
+
+    assert_equal I18n.t("purchases.not_authorized"), flash[:alert]
+    assert_equal elsewhere.entryable, @purchase.reload.linked_transaction
+  end
+
   test "unlinking a purchase with nothing linked leaves its status alone" do
     @purchase.update!(status: :rejected)
 
