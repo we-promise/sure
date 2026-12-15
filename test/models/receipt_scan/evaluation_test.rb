@@ -4,6 +4,8 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
   ai_capsule!
 
   setup do
+    # The receipts are dated November 2026; the date checks are against the family's day.
+    travel_to Time.zone.local(2026, 11, 15, 12)
     @family = families(:dylan_family)
     @user = users(:family_admin)
     use_ai_routes
