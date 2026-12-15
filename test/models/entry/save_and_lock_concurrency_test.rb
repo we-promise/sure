@@ -45,7 +45,8 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
           external_id: "race-1", amount: 10, currency: "USD", date: Date.current,
           name: "Renamed by provider", source: "simplefin"
         )
-      }
+      },
+      must_wait: true
     )
 
     @entry.reload
@@ -59,7 +60,8 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
 
     race_with_user_edit(
       edit: ->(entry) { entry.update(entryable_attributes: { id: entry.entryable_id, category_id: @user_category.id }) },
-      sync: -> { stale_transaction.enrich_attribute(:category_id, @category.id, source: "rule") }
+      sync: -> { stale_transaction.enrich_attribute(:category_id, @category.id, source: "rule") },
+      must_wait: true
     )
 
     transaction = @entry.reload.transaction
@@ -148,7 +150,7 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
     # Runs the user's save in one connection and pauses it before the locks are
     # written. The sync runs in another connection meanwhile; the edit
     # continues once the sync waits on it (or has finished without waiting).
-    def race_with_user_edit(edit:, sync:, lock_tags: nil)
+    def race_with_user_edit(edit:, sync:, lock_tags: nil, must_wait: false)
       pool = ActiveRecord::Base.connection_pool
       assert_operator pool.size, :>=, 3, "race regression needs user, sync and observer connections"
       observer = Entry.connection
@@ -186,7 +188,7 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
       sync_thread.report_on_exception = false
       sync_pid = pop_with_timeout(sync_pids, sync_thread, "sync did not start")
 
-      wait_until_blocked_or_done(observer, sync_thread, sync_pid, user_pid)
+      wait_until_blocked_or_done(observer, sync_thread, sync_pid, user_pid, must_wait: must_wait)
       resume << true
 
       assert user_thread.join(10), "user edit did not finish"
@@ -211,10 +213,18 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
       end
     end
 
-    def wait_until_blocked_or_done(observer, sync_thread, sync_pid, user_pid)
+    # must_wait: the sync has to block on the user's connection; finishing
+    # first means it skipped or deferred the row instead of waiting.
+    def wait_until_blocked_or_done(observer, sync_thread, sync_pid, user_pid, must_wait: false)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
       loop do
-        return unless sync_thread.alive?
+        unless sync_thread.alive?
+          if must_wait
+            sync_thread.value # Propagate the sync's own failure first.
+            flunk "sync finished without waiting on the user edit"
+          end
+          return
+        end
 
         blocked = observer.uncached do
           observer.select_value("SELECT #{Integer(user_pid)} = ANY(pg_blocking_pids(#{Integer(sync_pid)}))")

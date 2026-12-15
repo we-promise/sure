@@ -145,8 +145,13 @@ class Account::ProviderImportAdapter
         unless duplicate.nil?
           begin
             duplicate.lock_with_entryable!
-            # Another import may have claimed it since it was found.
-            duplicate = nil if duplicate.external_id.present?
+            # Another import may have claimed it since it was found. A concurrent
+            # import of this same transaction has done the work already.
+            if duplicate.external_id.present?
+              return duplicate if duplicate.external_id == external_id && duplicate.source == source
+
+              duplicate = nil
+            end
           rescue ActiveRecord::RecordNotFound
             duplicate = nil
           end

@@ -161,17 +161,29 @@ module EntriesTestHelper
 
   # Syncs and edits lock the entryable's row (the transaction or trade) before
   # the entry's row; a writer that takes the entry row first can deadlock with
-  # them.
-  def assert_transaction_row_first(entryable_table: "transactions", &block)
+  # them. Given an entry, only statements aimed at its own rows count, so a
+  # statement that filters by the wrong id and matches nothing doesn't pass.
+  # Without one (several entries, or rows found while the block runs), any
+  # row statement on the two tables counts.
+  def assert_transaction_row_first(entry = nil, entryable_table: "transactions", &block)
     statements = []
-    callback = ->(*, payload) { statements << payload[:sql] }
+    callback = lambda do |*, payload|
+      values = Array(payload[:binds]).map { |bind| bind.respond_to?(:value_before_type_cast) ? bind.value_before_type_cast : bind }
+      statements << [ payload[:sql], values.map(&:to_s) ]
+    end
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
 
     # The table a statement writes or locks: its first FROM, not one in a subquery.
     row_table = ->(sql) { sql[/\A(?:UPDATE|DELETE FROM) "(\w+)"/, 1] || (sql.include?("FOR UPDATE") && sql[/\ASELECT .*? FROM "(\w+)"/m, 1]) }
-    tables = statements.map(&row_table)
-    assert tables.index(entryable_table), "no #{entryable_table} row statement"
-    assert tables.index("entries"), "no entries row statement"
-    assert_operator tables.index(entryable_table), :<, tables.index("entries")
+    targets = ->(sql, values, id) { id.nil? || values.include?(id.to_s) || sql.include?("'#{id}'") }
+    first_row_statement = lambda do |table, id|
+      statements.index { |sql, values| row_table.(sql) == table && targets.(sql, values, id) }
+    end
+
+    entryable_index = first_row_statement.(entryable_table, entry&.entryable_id)
+    entry_index = first_row_statement.("entries", entry&.id)
+    assert entryable_index, "no #{entryable_table} row statement#{" for #{entry.entryable_id}" if entry}"
+    assert entry_index, "no entries row statement#{" for #{entry.id}" if entry}"
+    assert_operator entryable_index, :<, entry_index
   end
 end
