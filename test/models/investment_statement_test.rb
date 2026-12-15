@@ -2573,7 +2573,6 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     trim_date = period.start_date + 5
     Balance::LinkedInvestmentSeriesNormalizer.expects(:supported_history_start_for).once
       .with(anything, :common, include_nav: true).returns(trim_date)
-    Rails.cache.stubs(:fetch).yields
     values = [ period.start_date, trim_date, period.end_date ].map do |date|
       Series::Value.new(date: date, date_formatted: "", value: Money.new(1, "USD"))
     end
