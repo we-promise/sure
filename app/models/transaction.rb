@@ -8,7 +8,8 @@ class Transaction < ApplicationRecord
   has_many :taggings, as: :taggable, dependent: :destroy
   has_many :tags, through: :taggings
 
-  # Enrichment rows recording automatic category assignments (AI, Bayes),
+  # Enrichment rows recording automatic category assignments
+  # (AUTO_CATEGORY_SOURCES: AI, Bayes, merchant history),
   # newest first; read by Transaction::CategoryProvenance.
   has_many :auto_category_enrichments,
     -> { where(attribute_name: "category_id", source: AUTO_CATEGORY_SOURCES).order(updated_at: :desc) },

@@ -54,16 +54,8 @@ class Family::MerchantCategoryFillerTest < ActiveSupport::TestCase
     merchantless = transaction
 
     assert_equal 0, fill(locked, categorized, excluded, transfer, merchantless)
-    assert_nil locked.reload.category_id
+    [ locked, excluded, transfer, merchantless ].each { |t| assert_nil t.reload.category_id }
     assert_equal @clothing, categorized.reload.category
-  end
-
-  test "a direct call skips excluded transactions too" do
-    2.times { transaction(merchant: @shop, category: @clothing) }
-    excluded = transaction(merchant: @shop, excluded: true)
-
-    assert_equal 0, fill(excluded)
-    assert_nil excluded.reload.category_id
   end
 
   test "a manual change ends its claim, so changing back makes it history" do
