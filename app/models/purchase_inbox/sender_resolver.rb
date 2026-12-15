@@ -18,13 +18,20 @@ class PurchaseInbox::SenderResolver
     match && (match[1]&.gsub(/\\(.)/, '\1') || match[2]).downcase
   end
 
+  # A property ("header.d=") whose value may be a quoted string.
+  PROPERTY_START = /[a-z][\w-]*\s*\.\s*[a-z][\w-]*\s*=\s*\z/i
+  # A quoted property value kept: a single token, so it can't read as more properties or results.
+  QUOTED_TOKEN = /\A[^\s;"()\\]+\z/
+
   # The value without its RFC 8601 comments, and without its quoted strings unless keep_quoted:
   # the sender's own text can end up in either. "dkim=pass (header.d=a.example) header.d=b.example"
-  # reads as "dkim=pass header.d=b.example".
+  # reads as "dkim=pass header.d=b.example". A property's quoted value that is a single token is
+  # kept unquoted: header.d="a.example" reads as header.d=a.example.
   def self.without_comments(value, keep_quoted: false)
     kept = +""
     depth = 0
     quoted = escaped = false
+    property = nil
     value.each_char do |char|
       in_quotes = quoted
       if escaped then escaped = false
@@ -32,12 +39,22 @@ class PurchaseInbox::SenderResolver
       elsif quoted then quoted = char != '"'
       elsif char == "(" then depth += 1
       elsif depth.positive? then depth -= 1 if char == ")"
-      elsif char == '"' then quoted = true
+      elsif char == '"'
+        quoted = true
+        property = +"" if !keep_quoted && kept.match?(PROPERTY_START)
       else
         kept << char
         next
       end
       kept << (keep_quoted && (in_quotes || quoted) ? char : " ")
+      next unless property && in_quotes
+
+      if quoted
+        property << char
+      else
+        kept << property if property.match?(QUOTED_TOKEN)
+        property = nil
+      end
     end
     kept.squeeze(" ")
   end
