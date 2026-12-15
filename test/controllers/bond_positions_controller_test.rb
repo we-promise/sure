@@ -118,6 +118,7 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
     get bond_position_path(position)
     assert_response :success
     assert_select "turbo-frame#drawer"
+    assert_select "h3", text: position.display_name
     assert_includes @response.body, I18n.t("bond_positions.show.delete")
   end
 
@@ -214,6 +215,17 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes @response.body, "$777"
   end
 
+  test "holdings name a bond by its product and say when it matured" do
+    create_position(product_code: "us_t_bill_4w", purchased_on: 2.months.ago.to_date)
+    matured_on = I18n.l(@account.bond_positions.sole.maturity_date)
+
+    get holdings_path(account_id: @account.id)
+
+    assert_select "a", text: "US T-Bill (4 weeks)"
+    assert_includes @response.body, "Matured #{matured_on}"
+    assert_not_includes @response.body, "Matures #{matured_on}"
+  end
+
   test "account activity menu offers a new bond only on manual investment accounts with the preview" do
     get account_path(@account)
     assert_select "a[href='#{new_bond_position_path(account_id: @account.id)}']"
@@ -282,14 +294,15 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
       { purchased_on: Date.new(2026, 6, 1), amount: 1000, term_months: 12, interest_rate: 4, subtype: "fixed_coupon", coupon_frequency: "semi_annual" }
     end
 
-    def create_position(account: @account, purchased_on: 1.month.ago.to_date, amount: 1000)
+    def create_position(account: @account, purchased_on: 1.month.ago.to_date, amount: 1000, **attributes)
       account.bond_positions.build(
         purchased_on: purchased_on,
         amount: amount,
         term_months: 12,
         interest_rate: 4.0,
         subtype: "fixed_coupon",
-        coupon_frequency: "semi_annual"
+        coupon_frequency: "semi_annual",
+        **attributes
       ).tap(&:save_with_purchase_entry!)
     end
 end

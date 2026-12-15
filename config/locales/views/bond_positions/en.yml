@@ -25,6 +25,7 @@ en:
       success: Bond removed
     holding_row:
       matures: Matures %{date}
+      matured: Matured %{date}
       principal: Principal
       no_return: No interest yet
     show:
@@ -72,4 +73,4 @@ en:
       submit: Add bond
       update: Update bond
     activity:
-      purchase_name: "Bond purchase: %{subtype}"
+      purchase_name: "Bond purchase: %{name}"

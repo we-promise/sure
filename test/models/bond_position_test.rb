@@ -111,6 +111,32 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_equal "Bond purchase: Zero-Coupon Bill", entry.name
   end
 
+  test "a bond with a product is named after the product" do
+    position = create_position(product_code: "us_t_note_2y")
+
+    assert_equal "US T-Note (2 years)", position.display_name
+    assert_equal "Bond purchase: US T-Note (2 years)", position.entry.name
+  end
+
+  test "changing the product renames a generated purchase name" do
+    position = create_position(product_code: "us_t_note_2y")
+
+    position.update_with_purchase_entry!(product_code: "us_t_bill_52w")
+    assert_equal "Bond purchase: US T-Bill (52 weeks)", position.entry.reload.name
+
+    position.update_with_purchase_entry!(product_code: "", subtype: "fixed_coupon", term_months: 24)
+    assert_equal "Bond purchase: Fixed Coupon Bond", position.entry.reload.name
+  end
+
+  test "a purchase named after the bond's type follows its product on edit" do
+    position = create_position(product_code: "us_t_note_2y")
+    position.entry.update_columns(name: "Bond purchase: Fixed Coupon Bond")
+
+    position.update_with_purchase_entry!(amount: 1200)
+
+    assert_equal "Bond purchase: US T-Note (2 years)", position.entry.reload.name
+  end
+
   test "editing a bond keeps a name the user gave its purchase" do
     position = create_position
     position.entry.update!(name: "Treasury auction")
