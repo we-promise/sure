@@ -167,6 +167,36 @@ class OfflineTransaction extends Transaction {
     );
   }
 
+  /// This row with the fields an edit saved, as the server answered them
+  /// ([saved]). The rest stays as cached, which can be newer than that
+  /// answer: a receipt read after the save, say.
+  Transaction withSavedEdit(Transaction saved, {required bool nameEdited}) {
+    return Transaction(
+      id: id,
+      accountId: accountId,
+      name: nameEdited ? saved.name : name,
+      date: date,
+      amount: amount,
+      currency: currency,
+      nature: nature,
+      notes: saved.notes,
+      categoryId: saved.categoryProvided ? saved.categoryId : categoryId,
+      categoryName: saved.categoryProvided ? saved.categoryName : categoryName,
+      categoryProvided: saved.categoryProvided || categoryProvided,
+      merchantId: saved.merchantProvided ? saved.merchantId : merchantId,
+      merchantName: saved.merchantProvided ? saved.merchantName : merchantName,
+      merchantProvided: saved.merchantProvided || merchantProvided,
+      tagIds: saved.tagsProvided ? saved.tagIds : tagIds,
+      tagNames: saved.tagsProvided ? saved.tagNames : tagNames,
+      tagsProvided: saved.tagsProvided || tagsProvided,
+      amountDecimal: amountDecimal,
+      kind: kind,
+      excluded: excluded,
+      splitParent: splitParent,
+      receipt: receipt,
+    );
+  }
+
   Transaction toTransactionWithSubmittedUpdate({
     String? name,
     String? notes,

@@ -301,6 +301,27 @@ class OfflineStorageService {
     }
   }
 
+  /// Writes [transaction] over its cached row, and only there: a row deleted
+  /// meanwhile stays deleted.
+  Future<void> updateTransactionFromServer(Transaction transaction) async {
+    final id = transaction.id;
+    if (id == null) return;
+    final existing = await getTransactionByServerId(id);
+    if (existing == null || existing.syncStatus == SyncStatus.pendingDelete) {
+      return;
+    }
+    final updated = existing.mergeServerTransaction(
+      transaction,
+      accountId: transaction.accountId.isEmpty
+          ? existing.accountId
+          : transaction.accountId,
+    );
+    // By local id, so a delete that lands after the read above matches no row.
+    await _dbHelper.updateTransaction(
+        existing.localId, updated.toDatabaseMap(),
+        preservePendingDelete: true);
+  }
+
   Future<void> clearTransactions() async {
     await _dbHelper.clearTransactions();
   }

@@ -46,13 +46,27 @@ class _MutableStorage implements OfflineStorageService {
   Future<List<OfflineTransaction>> getTransactions({String? accountId}) async => List.of(rows);
 
   @override
+  Future<OfflineTransaction?> getTransactionByServerId(String serverId) async {
+    for (final row in rows) {
+      if (row.id == serverId) return row;
+    }
+    return null;
+  }
+
+  @override
   Future<void> upsertTransactionFromServer(Transaction transaction, {String? accountId}) async {
+    if (rows.any((row) => row.id == transaction.id)) return updateTransactionFromServer(transaction);
+    rows = [
+      ...rows,
+      OfflineTransaction.fromTransaction(transaction, localId: 'local_${transaction.id}', syncStatus: SyncStatus.synced),
+    ];
+  }
+
+  @override
+  Future<void> updateTransactionFromServer(Transaction transaction) async {
     rows = [
       for (final row in rows)
-        if (row.id == transaction.id)
-          OfflineTransaction.fromTransaction(transaction, localId: row.localId, syncStatus: SyncStatus.synced)
-        else
-          row,
+        if (row.id == transaction.id) row.mergeServerTransaction(transaction, accountId: row.accountId) else row,
     ];
   }
 
@@ -288,24 +302,30 @@ void main() {
     expect(provider.transactions, hasLength(2));
   });
 
+  TransactionsProvider editingProvider(_MutableStorage storage) => TransactionsProvider(
+        offlineStorage: storage,
+        syncService: sync,
+        transactionsService: TransactionsService(
+          client: MockClient((_) async => http.Response(
+                jsonEncode({
+                  'id': 'tx_1',
+                  'name': 'Edited',
+                  'notes': 'For the office',
+                  'date': '2026-06-01',
+                  'amount': r'$10.00',
+                  'currency': 'USD',
+                  'classification': 'expense',
+                  'account': {'id': 'acct_1'},
+                  'receipt': {'scan_id': 'scan_1', 'status': 'processing'},
+                }),
+                200,
+              )),
+        ),
+      )..setConnectivityService(_Online());
+
   test('an edit saved during a sync survives the older rows that sync writes', () async {
     final storage = _MutableStorage([_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'processing'})]);
-    final service = TransactionsService(
-      client: MockClient((_) async => http.Response(
-            jsonEncode({
-              'id': 'tx_1',
-              'name': 'Edited',
-              'date': '2026-06-01',
-              'amount': r'$10.00',
-              'currency': 'USD',
-              'classification': 'expense',
-              'account': {'id': 'acct_1'},
-            }),
-            200,
-          )),
-    );
-    provider = TransactionsProvider(offlineStorage: storage, syncService: sync, transactionsService: service)
-      ..setConnectivityService(_Online());
+    provider = editingProvider(storage);
     final poll = sync.pending = Completer<SyncResult>();
     final polling = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
     await Future<void>.delayed(Duration.zero);
@@ -325,5 +345,45 @@ void main() {
     await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
 
     expect(provider.transactions.single.receiptProcessing, isFalse);
+  });
+
+  test("an edit saved during a sync keeps the receipt that sync read", () async {
+    final storage = _MutableStorage([_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'processing'})]);
+    provider = editingProvider(storage);
+    final poll = sync.pending = Completer<SyncResult>();
+    final polling = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
+    await Future<void>.delayed(Duration.zero);
+
+    final saved = await provider.updateTransaction(
+        accessToken: 't', transaction: storage.rows.single, name: 'Edited', notes: 'For the office', tagIds: const []);
+    expect(saved, isTrue);
+    // The poll read the receipt after the save's answer was made.
+    storage.rows = [_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'completed'})];
+    poll.complete(SyncResult(success: true, syncedCount: 1));
+    await polling;
+
+    final row = provider.transactions.single;
+    expect(row.name, 'Edited');
+    expect(row.notes, 'For the office');
+    expect(row.receiptStatus, 'completed');
+  });
+
+  test('a transaction deleted after an edit during a sync stays deleted', () async {
+    final storage = _MutableStorage([_receiptRow('tx_1', {'scan_id': 'scan_1', 'status': 'processing'})]);
+    provider = editingProvider(storage);
+    final poll = sync.pending = Completer<SyncResult>();
+    final polling = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+        await provider.updateTransaction(
+            accessToken: 't', transaction: storage.rows.single, name: 'Edited', tagIds: const []),
+        isTrue);
+    expect(await provider.deleteTransaction(accessToken: 't', transactionId: 'tx_1'), isTrue);
+    poll.complete(SyncResult(success: true, syncedCount: 0));
+    await polling;
+
+    expect(storage.rows, isEmpty);
+    expect(provider.transactions, isEmpty);
   });
 }
