@@ -88,17 +88,24 @@ class Trade::CreateForm
     def create_dividend_income
       return entry_with_error("trades.form.dividend_requires_security") unless ticker_present?
 
-      begin
-        entry = save_entry_in_transaction do
-          sec = security
-          next entry_with_error("trades.form.dividend_requires_security") unless sec
-
-          label = CASH_TRADE_LABELS.fetch("dividend")
-          build_income_trade(sec: sec, label: label, name: "#{label}: #{sec.ticker}")
+      entry = save_entry_in_transaction do
+        # Only resolution is rescued. The transaction's commit callbacks run
+        # after the entry saved below has committed (on the web path) and outside
+        # this rescue: when resolution schedules a deferred enqueue (e.g.
+        # SecurityPlaceholderSettlementJob for a pending placeholder), a
+        # queue failure there must surface as-is instead of being reported
+        # as dividend_requires_security for the already-saved entry, which
+        # would invite a duplicate on retry.
+        sec = begin
+          security
+        rescue => e
+          Rails.logger.warn("Dividend security resolution failed: #{e.class} - #{e.message}")
+          nil
         end
-      rescue => e
-        Rails.logger.warn("Dividend security resolution failed: #{e.class} - #{e.message}")
-        return entry_with_error("trades.form.dividend_requires_security")
+        next entry_with_error("trades.form.dividend_requires_security") unless sec
+
+        label = CASH_TRADE_LABELS.fetch("dividend")
+        build_income_trade(sec: sec, label: label, name: "#{label}: #{sec.ticker}")
       end
 
       # Saved-entry steps run outside the rescue above, after the savepoint
