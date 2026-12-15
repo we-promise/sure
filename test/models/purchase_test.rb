@@ -1,6 +1,8 @@
 require "test_helper"
 
 class PurchaseTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   # Purchase.storable_amount checks values against an entry's amount column.
   test "purchase amount columns are sized like an entry's amount" do
     entry_amount = Entry.columns_hash["amount"]
@@ -49,6 +51,22 @@ class PurchaseTest < ActiveSupport::TestCase
 
     assert_not stale.dismiss!
     assert stale.reload.matched?
+  end
+
+  test "payments found before a family transfer moved the purchase aren't recorded" do
+    purchase = purchases(:allegro_awaiting)
+    2.times { create_transaction(account: accounts(:depository), amount: purchase.total, currency: "USD", date: purchase.ordered_on, name: "Allegro") }
+    stale = Purchase.find(purchase.id)
+    assert_equal :ambiguous, Purchase::Matcher.new(stale).result.kind
+    Purchase.where(id: purchase.id).update_all(family_id: families(:empty).id, match_candidate_entry_ids: [])
+
+    yielded = false
+    stale.with_match_lock { |result| yielded = true; stale.apply_match!(result) }
+
+    assert_not yielded
+    purchase.reload
+    assert_equal "awaiting_payment", purchase.status
+    assert_empty purchase.match_candidate_entry_ids
   end
 
   test "deleting the linked transaction reopens an email purchase" do

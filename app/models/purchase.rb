@@ -138,12 +138,15 @@ class Purchase < ApplicationRecord
 
   # Looks for the payment and yields what was found under the purchase's lock, for apply_match!.
   # The account of a payment found is locked first, as linking and a family transfer lock an
-  # account before a purchase; the linker checks the payment again on the locked rows.
+  # account before a purchase; the linker checks the payment again on the locked rows. Nothing
+  # is yielded when a family transfer moved the purchase meanwhile: what was found is the old
+  # family's, and a later run looks again.
   def with_match_lock
     transaction do
+      searched_family_id = family_id
       result = Purchase::Matcher.new(self).result
       Purchase::Linker.lock_account(result.entries.first) if result.kind == :single
-      with_lock { yield result }
+      with_lock { yield result if family_id == searched_family_id }
     end
   end
 
