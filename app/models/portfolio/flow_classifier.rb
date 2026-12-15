@@ -26,7 +26,8 @@
 # moved a position between brokers.
 #
 # Inputs, in the order they are consulted: whether the entry is excluded or
-# pending; a transfer-fee leg; the activity label on the Trade or Transaction
+# pending; a transfer-fee leg; a bond purchase (internal, like a buy); the
+# activity label on the Trade or Transaction
 # (a split child without one reads its parent's); for an unlabelled
 # Transaction its `kind`; and for a transfer, whether the counterpart leg's
 # account is inside the scope on the entry's date and has posted (a pending
@@ -289,6 +290,7 @@ class Portfolio::FlowClassifier
         WHEN entries.entryable_type NOT IN ('Trade', 'Transaction') THEN NULL
         WHEN entries.entryable_type = 'Transaction' AND (#{pending_sql}) THEN NULL
         WHEN transactions.transfer_id IS NOT NULL AND transactions.kind = 'standard' THEN 'fee'
+        WHEN (transactions.extra ->> '#{BondPosition::ENTRY_EXTRA_KEY}') IS NOT NULL THEN 'internal'
         WHEN #{label_sql} IN (#{quote_list(INCOME_LABELS)}) THEN 'income'
         WHEN #{label_sql} IN (#{quote_list(FEE_LABELS)}) THEN 'fee'
         WHEN #{label_sql} IN (#{quote_list(INTERNAL_LABELS)}) THEN 'internal'
@@ -323,6 +325,8 @@ class Portfolio::FlowClassifier
       # The fee legs of a Transfer are plain standard transactions that point
       # back at their transfer; nothing else sets transfer_id.
       return :fee if transaction.transfer_id.present? && transaction.kind == "standard"
+      # A bond purchase turns cash into a bond, as a buy turns it into shares.
+      return :internal if transaction.bond_position_movement?
 
       rule = LABEL_RULES[transaction.investment_activity_label || split_parent_label(entry)]
 

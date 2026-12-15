@@ -50,7 +50,9 @@
         <div class="flex-1 max-w-full min-w-0 <%= "opacity-50 text-secondary" if entry.excluded %>">
           <%= content_tag :div, class: ["flex items-center gap-3 lg:gap-4"] do %>
             <div class="hidden lg:flex shrink-0">
-              <% if transaction.transfer? %>
+              <% if transaction.bond_position_movement? %>
+                <%= render DS::FilledIcon.new(icon: "landmark", size: "lg", rounded: true) %>
+              <% elsif transaction.transfer? %>
                 <%= render DS::FilledIcon.new(
                   icon: "arrow-right-left",
                   hex_color: Category::TRANSFER_COLOR,

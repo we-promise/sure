@@ -1,6 +1,7 @@
 require "test_helper"
 
 class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
+  include BondPositionsTestHelper
   include EntriesTestHelper
   include LedgerTestingHelper
   include ActiveJob::TestHelper
@@ -38,6 +39,15 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_includes pairs, [ early_inflow.entryable_id, outflow.entryable_id ]
     assert_includes pairs, [ late_inflow.entryable_id, outflow.entryable_id ]
     assert_not_includes pairs, [ beyond.entryable_id, outflow.entryable_id ], "five days apart is outside a four-day window"
+  end
+
+  test "bond purchases are never matched as transfers" do
+    create_bond_position(account: accounts(:investment), purchased_on: Date.current, amount: 500)
+    create_transaction(date: Date.current, account: @depository, amount: -500)
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!
+    end
   end
 
   # A sync from a date on changed nothing earlier, so only pairs with a leg on

@@ -11,6 +11,10 @@ class TransferMatchesController < ApplicationController
   def create
     return unless require_account_permission!(@entry.account, redirect_path: transactions_path)
 
+    if @entry.transaction.bond_position_movement?
+      return redirect_back_or_to transactions_path, alert: t(".bond_position_movement")
+    end
+
     target_account = resolve_target_account
     return unless require_account_permission!(target_account, redirect_path: transactions_path)
 
@@ -30,6 +34,8 @@ class TransferMatchesController < ApplicationController
     end
 
     redirect_back_or_to transactions_path, notice: t(".success")
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_back_or_to transactions_path, alert: e.record.errors.full_messages.to_sentence
   end
 
   # "Not a transfer" on the list's transfer hint.

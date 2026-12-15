@@ -1,6 +1,7 @@
 require "test_helper"
 
 class InvestmentStatementTest < ActiveSupport::TestCase
+  include BondPositionsTestHelper
   setup do
     @family = families(:empty)
     # families(:empty) defaults to currency "USD"
@@ -1265,6 +1266,18 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), totals.sells
     assert_equal Money.new(0, "USD"), totals.contributions
     assert_equal Money.new(50, "USD"), totals.dividends
+  end
+
+  test "a bond purchase is not counted as a contribution or withdrawal" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    account = create_investment_account(balance: 5000, cash_balance: 5000)
+
+    create_bond_position(account: account, purchased_on: period.start_date, amount: 1000)
+
+    totals = @statement.totals(period: period)
+
+    assert_equal Money.new(0, "USD"), totals.contributions
+    assert_equal Money.new(0, "USD"), totals.withdrawals
   end
 
   test "a buy relabeled to Dividend is counted as income only, not also as a contribution" do

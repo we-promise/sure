@@ -393,6 +393,7 @@ class TransactionsController < ApplicationController
     @entry = @transaction.entry
 
     return unless require_account_permission!(@entry.account)
+    return if redirect_if_bond_position_movement!
 
     unless @entry.account.supports_trades?
       flash[:alert] = t("transactions.convert_to_trade.errors.not_investment_account")
@@ -409,6 +410,7 @@ class TransactionsController < ApplicationController
     @entry = @transaction.entry
 
     return unless require_account_permission!(@entry.account)
+    return if redirect_if_bond_position_movement!
 
     # Pre-transaction validations
     unless @entry.account.supports_trades?
@@ -641,6 +643,15 @@ class TransactionsController < ApplicationController
   end
 
   private
+    # A bond purchase changes only through its bond.
+    def redirect_if_bond_position_movement!
+      return false unless @entry.transaction.bond_position_movement?
+
+      flash[:alert] = t("transactions.convert_to_trade.errors.bond_position_movement")
+      redirect_back_or_to transactions_path
+      true
+    end
+
     def uncategorized_count_cache_key
       "transactions_uncategorized_count/v5/#{Current.family.id}/#{Current.user.id}/" \
         "#{Current.family.entries_version}/#{Current.family.accounts_status_version}/#{Current.account_share_version}"
