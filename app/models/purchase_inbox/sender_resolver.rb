@@ -19,7 +19,7 @@ class PurchaseInbox::SenderResolver
   end
 
   # A property ("header.d=") whose value may be a quoted string.
-  PROPERTY_START = /[a-z][\w-]*\s*\.\s*[a-z][\w-]*\s*=\s*\z/i
+  PROPERTY_START = /[a-z][\w-]*\s*\.\s*[a-z][\w-]*\s*=\s*\z/i # pipelock:ignore Environment Variable Secret
   # A quoted property value kept: a single token, so it can't read as more properties or results.
   QUOTED_TOKEN = /\A[^\s;"()\\]+\z/
 
