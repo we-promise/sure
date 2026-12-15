@@ -54,6 +54,37 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     assert_equal @old_row, late.reload.security
   end
 
+  test "a holding written to the row while the move is checked does not replace one on the listing" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
+    kept = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD")
+    kept.update_columns(updated_at: 1.day.ago)
+    @ibkr_account.update!(raw_holdings_payload: [ position("ADSK", "265681", "NASDAQ") ], raw_activities_payload: { "trades" => [] })
+    migrator = IbkrAccount::ListingMigrator.new(@ibkr_account)
+    account = @account
+    old_row = @old_row
+    migrator.define_singleton_method(:movable_collisions) do |*args|
+      account.holdings.create!(security: old_row, date: Date.new(2026, 5, 8), qty: 1, price: 1, amount: 1, currency: "USD")
+      super(*args)
+    end
+
+    migrator.migrate
+
+    assert Holding.exists?(kept.id)
+  end
+
+  test "a listing created by another sync during the move is never moved onto itself" do
+    listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
+    snapshot = ibkr_holding_on(listed, Date.new(2026, 5, 7))
+    calculated = @account.holdings.create!(security: listed, date: Date.new(2026, 5, 6), qty: 1, price: 1, amount: 1, currency: "USD")
+    Security.stubs(:find_by_ticker_and_exchange).returns(nil).then.returns(listed)
+
+    migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
+
+    assert Holding.exists?(snapshot.id)
+    assert Holding.exists?(calculated.id)
+  end
+
   test "a holding already on the listing for the same day keeps the one written last" do
     listed = Security.create!(ticker: "ADSK", name: "Autodesk", exchange_operating_mic: "XNAS")
     newer = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
@@ -101,12 +132,14 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
 
     cases.each do |name, blocker|
       Holding.where(account: @account).delete_all
+      DebugLogEntry.delete_all
       snapshot = ibkr_holding_on(@old_row, Date.new(2026, 5, 7))
       blocker.call
 
       migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
 
       assert_equal @old_row, snapshot.reload.security, name
+      assert DebugLogEntry.exists?(source: "IbkrAccount::ListingMigrator", level: "warn"), name
       Entry.where(account: @account).destroy_all
     end
   end
@@ -129,7 +162,7 @@ class IbkrAccount::ListingMigratorTest < ActiveSupport::TestCase
     migrate(positions: [ position("ADSK", "265681", "NASDAQ") ])
 
     assert_equal @old_row, trade.reload.trade.security
-    assert DebugLogEntry.exists?(source: "IbkrAccount::ListingMigrator", level: "warn")
+    assert_not DebugLogEntry.exists?(source: "IbkrAccount::ListingMigrator")
   end
 
   test "history stays when its move would meet another contract's or a corrected holding" do

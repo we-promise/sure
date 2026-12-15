@@ -153,9 +153,11 @@ module IbkrAccount::DataHelpers
         .joins(:security)
         .where("UPPER(securities.ticker) = ?", ticker)
         .order(date: :desc, id: :asc)
-        .pluck(:security_id, :external_id)
-      prefix = "ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_" if conid
-      security_id = (prefix && held.find { |_, external_id| external_id.to_s.start_with?(prefix) } || held.first)&.first
+      if conid
+        prefix = Holding.sanitize_sql_like("ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_")
+        security_id = held.where("holdings.external_id LIKE ?", "#{prefix}%").pick(:security_id)
+      end
+      security_id ||= held.pick(:security_id)
       security_id && Security.find_by(id: security_id)
     end
 

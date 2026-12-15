@@ -89,8 +89,12 @@ class IbkrAccount::ListingMigrator
       sources.select! { |source| account_history?(source, currency) }
       return if sources.empty?
 
+      # Another sync can create the listing's row after the lookup above, so
+      # it may now be among the sources; it must never move onto itself.
       target ||= listing_security(ticker, mic)
-      sources.each do |source|
+      return unless target
+
+      sources.reject { |source| source.id == target.id }.each do |source|
         Security.transaction(requires_new: true) do
           # The account first, as other writers of its holdings take it.
           Account.where(id: account.id).lock.pick(:id)
@@ -98,10 +102,12 @@ class IbkrAccount::ListingMigrator
           # row's holdings are locked before they are checked, and only those
           # move.
           holding_ids = account.holdings.where(security_id: source.id).order(:id).lock.pluck(:id)
-          stale_ids = movable_collisions(source, target, currency, conid)
+          stale_ids = movable_collisions(source, target, currency, conid, holding_ids)
           if stale_ids
             move_history(source, target, conid, holding_ids, stale_ids)
-          else
+          elsif ibkr_holdings(source, currency).exists?
+            # A row with only trades (a closed position, or another listing's
+            # trades) is expected to stay, so only a held position is logged.
             capture_refusal(source, target, currency, conid)
           end
         end
@@ -143,7 +149,7 @@ class IbkrAccount::ListingMigrator
 
     # The ids of the holdings the move replaces, or nil when the row's
     # history cannot move whole.
-    def movable_collisions(source, target, currency, conid)
+    def movable_collisions(source, target, currency, conid, holding_ids)
       prefix = "ibkr_#{@ibkr_account.ibkr_account_id}_#{conid}_"
       holdings = account.holdings.where(security_id: source.id)
 
@@ -159,7 +165,9 @@ class IbkrAccount::ListingMigrator
       return nil if account.holdings.where(provider_security_id: source.id, security_locked: true).exists?
       return nil unless account_trades(source).where.not(currency: currency).none?
 
-      collision_survivors(holdings, target, prefix)
+      # Only the locked holdings move, so only they can replace one on the
+      # listing's row.
+      collision_survivors(holdings.where(id: holding_ids), target, prefix)
     end
 
     # Where the listing's row already has the account's holding of a day and
