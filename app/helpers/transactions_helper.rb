@@ -496,4 +496,22 @@ module TransactionsHelper
     currency = ReceiptScan.known_currency?(receipt["currency"]) ? receipt["currency"] : fallback_currency
     format_money(Money.new(amount, currency))
   end
+
+  # A receipt's review messages, each with the matched entries the user can still open. The
+  # split due after booking is advice: it changes once the bank books the payment and goes once
+  # the payment is split.
+  def receipt_review_reasons(receipt, pending:, split:)
+    reasons = Array(receipt["review_reasons"]).select { |reason| reason.is_a?(Hash) }
+    reasons = reasons.reject { |reason| reason["reason"] == "split_after_booking" } if split
+    match_ids = reasons.map { |reason| Array(reason["entry_ids"].presence || reason["entry_id"]).map(&:to_s) }
+    openable = match_ids.flatten.any? ? Current.accessible_entries.where(id: match_ids.flatten.uniq).pluck(:id).to_set : Set.new
+
+    reasons.zip(match_ids).map do |reason, ids|
+      key = reason["reason"] == "split_after_booking" && !pending ? "split_after_booking_booked" : reason["reason"]
+      {
+        message: t("transactions.receipt.reasons.#{key}", default: reason["reason"].to_s.humanize),
+        entry_ids: ids.select { |id| openable.include?(id) }
+      }
+    end
+  end
 end

@@ -1,6 +1,6 @@
-<%# locals: (receipt:, currency:, pending: false) %>
+<%# locals: (receipt:, currency:, pending: false, split: false) %>
 <% status = receipt["status"].presence || "processing" %>
-<% reasons = Array(receipt["review_reasons"]) %>
+<% reasons = receipt_review_reasons(receipt, pending:, split:) %>
 <% line_items = Array(receipt["line_items"]) %>
 <% due_date = ReceiptScan::Extraction.date(receipt["due_date"]) %>
 <div class="space-y-3">
@@ -16,11 +16,9 @@
     <%= render DS::Alert.new(title: t("transactions.receipt.review_title"), variant: :warning) do %>
       <ul class="list-disc pl-4 space-y-1">
         <% reasons.each do |reason| %>
-          <%# The split stays due once the bank books the payment; only the advice changes. %>
-          <% reason_key = reason["reason"] == "split_after_booking" && !pending ? "split_after_booking_booked" : reason["reason"] %>
           <li>
-            <%= t("transactions.receipt.reasons.#{reason_key}", default: reason["reason"].to_s.humanize) %>
-            <% Array(reason["entry_ids"].presence || reason["entry_id"]).each do |entry_id| %>
+            <%= reason[:message] %>
+            <% reason[:entry_ids].each do |entry_id| %>
               <%= link_to t("transactions.receipt.open_match"), transaction_path(entry_id), class: "underline", data: { turbo_frame: "drawer" } %>
             <% end %>
           </li>

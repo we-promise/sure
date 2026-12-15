@@ -1,6 +1,7 @@
 require "test_helper"
 
 class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
   setup do
     sign_in @user = users(:family_admin)
     @account = accounts(:depository)
@@ -219,6 +220,47 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking_booked"))
     assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking"))
+  end
+
+  test "the deferred split reason goes once the payment is split, the other reasons stay" do
+    set_preview(true)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "needs_review",
+      "review_reasons" => [ { "reason" => "split_after_booking" }, { "reason" => "items_total_mismatch" } ]
+    } })
+    entry.split!([ { name: "Part 1", amount: 6 }, { name: "Part 2", amount: 4 } ])
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_not_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.split_after_booking_booked"))
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.items_total_mismatch"))
+  end
+
+  test "the receipt links only to matches that still exist and the user can open" do
+    set_preview(true)
+    entry = entries(:transaction)
+    kept = create_transaction(account: @account, amount: 10, name: "Kept candidate")
+    deleted = create_transaction(account: @account, amount: 10, name: "Deleted candidate")
+    foreign = families(:empty).accounts.create!(name: "X", balance: 0, currency: "USD", accountable: Depository.new, owner: users(:empty))
+    foreign_entry = create_transaction(account: foreign, amount: 10, name: "Foreign")
+    entry.entryable.update!(extra: { "receipt" => {
+      "status" => "needs_review",
+      "review_reasons" => [
+        { "reason" => "possible_duplicates", "entry_ids" => [ kept.id, deleted.id, foreign_entry.id ] },
+        { "reason" => "duplicate_receipt", "entry_id" => deleted.id }
+      ]
+    } })
+    deleted.destroy!
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_select "a[href='#{transaction_path(kept)}']", count: 1
+    assert_select "a[href='#{transaction_path(deleted)}']", count: 0
+    assert_select "a[href='#{transaction_path(foreign_entry)}']", count: 0
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.duplicate_receipt"))
   end
 
   test "transactions page links to receipt scanning for preview users" do
