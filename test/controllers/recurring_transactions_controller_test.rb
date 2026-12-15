@@ -620,7 +620,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert bill, "the bill must be created"
     assert_equal started, bill.started_on
     assert bill.active?
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ bill.id ])
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ bill.id, Date.current ])
   end
 
   test "the created bill's history backfill materializes 12 past cycles" do
@@ -657,7 +657,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "editing started_on enqueues the history backfill" do
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id ]) do
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id, Date.current ]) do
       patch recurring_transaction_url(@recurring_transaction), params: {
         recurring_transaction: { started_on: 3.months.ago.to_date.iso8601 }
       }
@@ -678,7 +678,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_nil @recurring_transaction.reload.started_on
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id ])
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id, Date.current ])
 
     perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
     assert_not RecurringOccurrence.exists?(historical.id)

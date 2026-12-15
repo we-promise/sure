@@ -398,7 +398,7 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def backfill_history_from_started_on
-    BackfillRecurringHistoryJob.perform_later(id)
+    BackfillRecurringHistoryJob.perform_later(id, Date.current)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
   end

@@ -460,7 +460,7 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     )
 
     assert_operator series.recurring_occurrences.count, :>, 0, "the create after_commit ran"
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id ])
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ])
   end
 
   test "started_on cannot be later than the next due date" do
@@ -530,7 +530,7 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     series.update!(status: "active")
   end
 
-  test "resuming a paused bill with a start date reconstructs its history" do
+  test "resuming a paused bill with a start date queues its history reconstruction" do
     series = @family.recurring_transactions.create!(
       account: @account, name: "Resumed", amount: 80, currency: "USD",
       expected_day_of_month: Date.current.day, anchor_date: Date.current,
@@ -538,9 +538,10 @@ class RecurringTransactionTest < ActiveSupport::TestCase
       status: "paused", manual: true
     )
     series.update_column(:started_on, 2.months.ago.to_date)
-    series.expects(:reconstruct_history!).once.returns(true)
 
-    series.update!(status: "active")
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ]) do
+      series.update!(status: "active")
+    end
   end
 
   test "a stale next expected date does not reject a persisted start date" do
