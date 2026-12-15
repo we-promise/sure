@@ -212,7 +212,8 @@ class Account::ProviderImportAdapter
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date. A transfer
         # never settles a hold that claimed a receipt: it would take the receipt with it.
-        if pending_match.nil? && allow_heuristic_matching
+        heuristic_pending_match = pending_match.nil? && allow_heuristic_matching
+        if heuristic_pending_match
           pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source, exclude_receipts: transfer_like)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
@@ -224,6 +225,12 @@ class Account::ProviderImportAdapter
           # write its receipt to this pending meanwhile, and saving the copy loaded above would
           # drop it.
           pending_match.entryable.lock! if pending_match.entryable.is_a?(Transaction)
+          # A receipt written meanwhile also takes the hold out of a transfer's reach: the transfer
+          # is imported on its own instead.
+          pending_match = nil if heuristic_pending_match && transfer_like && pending_match.transaction&.from_receipt?
+        end
+
+        if pending_match
           old_pending_external_id = pending_match.external_id
           pending_entry_date      = pending_match.date
           entry = pending_match

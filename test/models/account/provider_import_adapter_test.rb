@@ -2211,6 +2211,28 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "standard", held.transaction.kind
   end
 
+  test "a transfer does not settle a hold a receipt was written to after the hold was found" do
+    hold = @account.entries.create!(
+      date: Date.current - 1.day, amount: 61.37, currency: "USD", name: "CORNER GROCER",
+      external_id: "up_hold_scanned", source: "up", entryable: Transaction.new(extra: { "up" => { "pending" => true } })
+    )
+    found = Entry.find(hold.id)
+    Transaction.where(id: hold.entryable_id).update_all(
+      extra: { "up" => { "pending" => true }, "receipt" => { "scan_id" => "scan", "status" => "completed" } }
+    )
+    @adapter.stubs(:find_pending_transaction).returns(found)
+
+    entry = @adapter.import_transaction(external_id: "up_transfer_scanned", amount: 61.37, currency: "USD", date: Date.current,
+                                        name: "Transfer to Savings", source: "up", kind: "funds_movement")
+
+    assert_not_equal hold.id, entry.id
+    hold.reload
+    assert_equal "up_hold_scanned", hold.external_id
+    assert hold.transaction.pending?
+    assert hold.transaction.from_receipt?
+    assert_equal "standard", hold.transaction.kind
+  end
+
   test "a booking linked to its pending keeps a receipt written to the pending after it was loaded" do
     pending = @account.entries.create!(
       date: Date.current - 1.day, amount: 61.37, currency: "USD", name: "CORNER GROCER",
