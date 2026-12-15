@@ -54,6 +54,23 @@ class Api::V1::CashFlowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "12.0", response.parsed_body.dig("spending_comparison", "current_total")
   end
 
+  test "refund-only category is not income in category or account sankey" do
+    month = Date.new(2024, 2, 1)
+    account = @user.family.accounts.create!(name: "Checking", currency: "USD", balance: 0, accountable: Depository.new)
+    category = @user.family.categories.create!(name: "RefundOnly", color: "#123456")
+    create_transaction(account: account, amount: -80, kind: "refund", category: category, date: month + 1.day)
+
+    get "/api/v1/cash_flow", params: { month: month.iso8601, include: "sankey" }, headers: api_headers(@auth)
+    assert_response :success
+    body = response.parsed_body
+    assert_equal 0, body["income"].to_d
+    assert_equal 0, body.dig("sankey", "income").to_d, body.dig("sankey", "nodes").inspect
+
+    get "/api/v1/cash_flow", params: { view: "sankey", group_by: "account", month: month.iso8601 }, headers: api_headers(@auth)
+    assert_response :success
+    assert_equal 0, response.parsed_body.dig("sankey", "income").to_d
+  end
+
   test "graph is opt-in and date ranges do not calculate daily series" do
     get "/api/v1/cash_flow", headers: api_headers(@auth)
     assert_not response.parsed_body.key?("sankey")

@@ -2,7 +2,7 @@ module Transaction::Splittable
   extend ActiveSupport::Concern
 
   def splittable?
-    !transfer? && !entry.split_child? && !entry.split_parent? && !pending? && !entry.excluded?
+    !transfer? && !refund_linked? && !entry.split_child? && !entry.split_parent? && !pending? && !entry.excluded?
   end
 
   # Why #splittable? is false, worded for API and assistant callers.

@@ -1,6 +1,6 @@
 class IncomeStatement::Totals
   # Bump when TotalsRow changes: persisted rows must deserialize with this shape.
-  CACHE_VERSION = "v4"
+  CACHE_VERSION = "v5"
 
   include IncomeStatement::ScopedTransactionsQuery
 
@@ -88,13 +88,13 @@ class IncomeStatement::Totals
           c.id as category_id,
           c.parent_id as parent_category_id,
           #{classification_sql("at")} as classification,
-          ABS(SUM(#{converted_amount_sql("at")})) as total,
+          SUM(#{reported_amount_sql("at")}) as total,
           COUNT(ae.id) as transactions_count,
           false as is_uncategorized_investment
         FROM (#{@transactions_scope.to_sql}) at
         #{entries_join_sql("at")}
         #{accounts_join_sql}
-        LEFT JOIN categories c ON c.id = at.category_id
+        LEFT JOIN categories c ON c.id = #{reported_category_id_sql("at")}
         WHERE #{reportable_conditions_sql("at", filter_investment_activity: false)}
         GROUP BY c.id, c.parent_id, #{classification_sql("at")};
       SQL
@@ -106,15 +106,15 @@ class IncomeStatement::Totals
           c.id as category_id,
           c.parent_id as parent_category_id,
           #{classification_sql("at")} as classification,
-          ABS(SUM(#{converted_amount_sql("at")})) as total,
+          SUM(#{reported_amount_sql("at")}) as total,
           COUNT(ae.id) as entry_count,
-          false as is_uncategorized_investment#{",\n          date_trunc('month', ae.date)::date as month" if @group_by_month}
+          false as is_uncategorized_investment#{",\n          date_trunc('month', #{reported_date_sql("at")})::date as month" if @group_by_month}
         FROM (#{@transactions_scope.to_sql}) at
         #{entries_join_sql("at")}
         #{accounts_join_sql}
-        LEFT JOIN categories c ON c.id = at.category_id
+        LEFT JOIN categories c ON c.id = #{reported_category_id_sql("at")}
         WHERE #{reportable_conditions_sql("at")}
-        GROUP BY c.id, c.parent_id, #{classification_sql("at")}#{", date_trunc('month', ae.date)::date" if @group_by_month}
+        GROUP BY c.id, c.parent_id, #{classification_sql("at")}#{", date_trunc('month', #{reported_date_sql("at")})::date" if @group_by_month}
       SQL
     end
 

@@ -71,7 +71,19 @@ class Transaction::Search
     # works whether `query`'s own model is Transaction or (via EntrySearch) Entry.
     def apply_type_filter(query, types)
       return query unless types.present?
-      return query if types.sort == [ "expense", "income", "transfer" ]
+      return query.where.not(transactions: { kind: "refund" }) if types.sort == [ "expense", "income", "transfer" ]
+
+      if types.include?("refund")
+        scopes = types.uniq.filter_map do |type|
+          case type
+          when "transfer" then query.where(transactions: { kind: Transaction::TRANSFER_KINDS })
+          when "refund" then query.where(transactions: { kind: "refund" })
+          when "expense" then query.where("entries.amount >= 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS + [ "refund" ] })
+          when "income" then query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS + [ "refund" ] })
+          end
+        end
+        return scopes.reduce { |combined, scope| combined.or(scope) } || query
+      end
 
       case types.sort
       when [ "transfer" ]
@@ -79,13 +91,13 @@ class Transaction::Search
       when [ "expense" ]
         query.where("entries.amount >= 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
       when [ "income" ]
-        query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
+        query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS + [ "refund" ] })
       when [ "expense", "transfer" ]
         query.where("entries.amount >= 0 OR transactions.kind IN (?)", Transaction::TRANSFER_KINDS)
       when [ "income", "transfer" ]
-        query.where("entries.amount < 0 OR transactions.kind IN (?)", Transaction::TRANSFER_KINDS)
+        query.where("(entries.amount < 0 OR transactions.kind IN (?)) AND transactions.kind != 'refund'", Transaction::TRANSFER_KINDS)
       when [ "expense", "income" ]
-        query.where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
+        query.where.not(transactions: { kind: Transaction::TRANSFER_KINDS + [ "refund" ] })
       else
         query
       end
@@ -270,18 +282,22 @@ class Transaction::Search
   # Compute totals for the specific search, excluding tax-advantaged accounts
   def totals
     @totals ||= begin
+      # Bump the version whenever Totals members or aggregation semantics change.
       # v3: bumped because the Uncategorized filter's exclusion set changed
       # (see #2592) -- without a version bump, a totals entry cached under the
       # old logic would keep being served (same cache_key_base) after
       # deploy, disagreeing with the (uncached) transactions_scope list
       # until entries_cache_version next changes for that family.
       # v4: Totals gained excluded_scheduled_count.
-      # v5: bumped because the sums now leave excluded entries out and Totals
-      # gained transfer_count and expense_count. A v4 entry written under the
-      # old logic (or by the merged-in branch) must not be loaded into the
-      # new Totals: the field sets differ, and a size mismatch makes
-      # Marshal.load raise a TypeError that the cache store does not rescue.
-      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v5 (each branch independently): the sums leave excluded entries out,
+      # Totals gained transfer_count and expense_count on one side and
+      # refund_money (refunds net against expenses) on the other.
+      # v6: the merged Totals carries all of those members and semantics. A
+      # v5 (or older) entry written under either branch's logic must not be
+      # loaded into the new Totals: the field sets differ, and a size
+      # mismatch makes Marshal.load raise a TypeError that the cache store
+      # does not rescue.
+      Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         scope = transactions_scope
         excluded_scheduled_count = 0
 
@@ -320,10 +336,12 @@ class Transaction::Search
         # because its entries are excluded, and expense_count counts the rows
         # the expense sum covers, leaving out a row with no rate, so a
         # per-purchase average divides by purchases rather than listed rows.
+        # Refund rows net against the expense sum but are not purchases, so
+        # they stay out of expense_count.
         result = scope
                   .select(
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
+                      "COALESCE(SUM(CASE WHEN (entries.amount >= 0 OR transactions.kind = 'refund') AND transactions.kind NOT IN (?) AND entries.excluded = false THEN entries.amount * #{rate} ELSE 0 END), 0) as expense_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
@@ -331,7 +349,7 @@ class Transaction::Search
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind != 'refund' AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
@@ -346,6 +364,7 @@ class Transaction::Search
                       "COUNT(CASE WHEN transactions.kind IN (?) THEN entries.id END) as transfer_count",
                       Transaction::TRANSFER_KINDS
                     ]),
+                    "COALESCE(SUM(CASE WHEN transactions.kind = 'refund' AND entries.excluded = false THEN -entries.amount * #{rate} ELSE 0 END), 0) as refund_total",
                     "COUNT(entries.id) as transactions_count"
                   )
                   .take
@@ -357,6 +376,7 @@ class Transaction::Search
           expense_count: result&.expense_count.to_i,
           income_money: Money.new((result&.income_total || 0), family.currency),
           expense_money: Money.new((result&.expense_total || 0), family.currency),
+          refund_money: Money.new((result&.refund_total || 0), family.currency),
           transfer_inflow_money: Money.new((result&.transfer_inflow_total || 0), family.currency),
           transfer_outflow_money: Money.new((result&.transfer_outflow_total || 0), family.currency)
         )
@@ -389,6 +409,7 @@ class Transaction::Search
       :expense_count,
       :income_money,
       :expense_money,
+      :refund_money,
       :transfer_inflow_money,
       :transfer_outflow_money
     )
@@ -441,7 +462,6 @@ class Transaction::Search
         query
       end
     end
-
 
     # Filter by automatic-categorization provenance. Uses EXISTS so a
     # transaction with both an ai and a bayes enrichment row can't be

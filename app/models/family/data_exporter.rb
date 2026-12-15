@@ -468,6 +468,8 @@ class Family::DataExporter
           security_id: transaction.serializable_security_id,
           exchange_rate: transaction.numeric_exchange_rate,
           amount_currency: transaction.entry.currency,
+          refund_of_id: transaction.refund_of_id,
+          refund: safe_refund_extra(transaction.extra),
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
@@ -645,6 +647,12 @@ class Family::DataExporter
       @family.transactions.merge(Entry.excluding_split_parents)
     end
 
+    def safe_refund_extra(extra)
+      return nil unless extra.is_a?(Hash)
+
+      extra.with_indifferent_access["refund"]
+    end
+
     def ndjson_exportable_transactions
       @family.transactions.joins(:entry).where(entries: { parent_entry_id: nil })
     end
@@ -672,6 +680,8 @@ class Family::DataExporter
           security_id: transaction.serializable_security_id,
           exchange_rate: transaction.numeric_exchange_rate,
           amount_currency: child_entry.currency,
+          refund_of_id: transaction.refund_of_id,
+          refund: safe_refund_extra(transaction.extra),
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }

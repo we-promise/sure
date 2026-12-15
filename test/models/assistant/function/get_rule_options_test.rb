@@ -30,7 +30,7 @@ class Assistant::Function::GetRuleOptionsTest < ActiveSupport::TestCase
     result = @fn.call
 
     type = result[:conditions].find { |c| c[:condition_type] == "transaction_type" }
-    assert_equal %w[income expense transfer], type[:values]
+    assert_equal %w[income expense transfer refund], type[:values]
 
     category = result[:actions].find { |a| a[:action_type] == "set_transaction_category" }
     assert_match "get_categories", category[:values]

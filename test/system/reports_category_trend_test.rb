@@ -78,8 +78,15 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
 
     within "section[data-section-key='trends_insights']" do
       click_button I18n.t("reports.trends.category_trend.select")
-      names.each { |name| find("label", text: name).click }
-      click_button I18n.t("reports.trends.category_trend.apply")
+      # Dispatch the panel clicks in-page. At phone width the open panel
+      # extends below the viewport, and WebDriver clicks scroll the page
+      # and reposition the floating panel under the click point — an
+      # outside click that closes the panel before Apply is reached
+      # (see the mobile-width test above). Each label wraps its
+      # checkbox, so an in-page click toggles it in place, and the
+      # submit button submits from wherever the panel sits.
+      names.each { |name| find("label", text: name).execute_script("this.click()") }
+      find_button(I18n.t("reports.trends.category_trend.apply"), visible: :all).execute_script("this.click()")
     end
     assert_current_path(/trend_category_ids/)
 
