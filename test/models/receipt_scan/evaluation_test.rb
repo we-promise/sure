@@ -86,6 +86,15 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
     assert_not_includes evaluate["results"].first["flags"], "currency_mismatch"
   end
 
+  test "a field no receipt expected is left out of the accuracy, not reported as failed" do
+    FileUtils.rm(@dir.join("b.jpg"))
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(merchant: "Lidl", date: "2026-11-14", total: 50.0, currency: "USD"))
+
+    report = evaluate
+
+    assert_equal({ "merchant" => 0.0, "date" => 1.0, "total" => 1.0, "currency" => 1.0 }, report["accuracy"])
+  end
+
   test "a reading with a page left unread is flagged as an upload is" do
     use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
     DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUMA 50.00", "" ])   # page 2 is a scan
