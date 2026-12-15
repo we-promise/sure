@@ -7,7 +7,10 @@ it:
     ai_categorization: Categorizzazione
     ai_documents: Documenti
     ai_endpoints: "Endpoint dell'IA"
+    ai_families: Famiglie
+    ai_family_routes: I nostri percorsi
     ai_features: "Funzionalità dell'IA"
+    ai_keys: Chiavi e spesa
     ai_prompts: Prompt AI
     ai_routes: "Percorsi dell'IA"
     api_key: Chiave API

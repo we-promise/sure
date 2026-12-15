@@ -7,7 +7,10 @@ nl:
     ai_categorization: Categorisatie
     ai_documents: Documenten
     ai_endpoints: AI-endpunten
+    ai_families: Huishoudens
+    ai_family_routes: Onze routes
     ai_features: AI-functies
+    ai_keys: Sleutels en uitgaven
     ai_prompts: "AI-prompts"
     ai_routes: AI-routes
     api_key: "API-sleutel"

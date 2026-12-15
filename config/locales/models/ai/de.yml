@@ -1,6 +1,10 @@
 ---
 de:
   ai:
+    spend_limits:
+      endpoint: "das Serverlimit für %{name}"
+      operator_family: "das Limit deines Server-Admins für diesen Haushalt"
+      own: "das eigene Limit deines Haushalts"
     availability:
       assistant_off:
         admin: "%{feature} ist ausgeschaltet: Der Assistent dieses Haushalts steht auf „Keiner in der App“. Ändern kannst du das unter Einstellungen → KI-Funktionen."
@@ -9,8 +13,8 @@ de:
         admin: "%{feature} ist nicht verfügbar: Keines der eingerichteten KI-Modelle kann das. Prüfe die Modelle unter Einstellungen → KI-Endpunkte."
         member: "%{feature} ist nicht verfügbar: Keines der eingerichteten KI-Modelle kann das."
       cost_cap_reached:
-        admin: "%{feature} ist pausiert: %{limit} hat sein Limit von %{cap} für diesen Monat erreicht. Kostenlose Modelle laufen weiter. Es wird am %{resets_on} zurückgesetzt."
-        member: "%{feature} ist pausiert: Das KI-Ausgabenlimit dieses Monats ist erreicht. Es wird am %{resets_on} zurückgesetzt."
+        admin: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
+        member: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
       no_family_consent:
         member: "Für %{feature} muss ein Admin deines Haushalts KI einschalten. Das geht über den KI-Assistenten."
       not_configured:

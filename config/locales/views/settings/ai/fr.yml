@@ -2,6 +2,129 @@
 fr:
   settings:
     ai:
+      families:
+        index:
+          limit: Limite mensuelle (USD)
+          no_limit: Aucune limite
+          privacy: "Les clés, modèles et dépenses propres d'un foyer ne sont pas affichés ici."
+          save: Enregistrer
+          subtitle: "Les dépenses d'IA de chaque foyer avec les clés du serveur ce mois-ci, et sa limite."
+          title: Foyers
+        update:
+          invalid: La limite doit être un montant supérieur ou égal à zéro, ou vide pour ne pas avoir de limite.
+          saved: Limite enregistrée pour %{family}.
+      family_models:
+        create:
+          added: "%{name} ajouté."
+        destroy:
+          removed: "%{name} retiré."
+        update:
+          updated: "%{name} enregistré."
+      family_routes:
+        copy_chat:
+          copied:
+            one: "%{feature} utilise maintenant 1 modèle de ta route de chat."
+            other: "%{feature} utilise maintenant %{count} modèles de ta route de chat."
+          skipped: "Ignorés, car ils ne peuvent pas le faire : %{models}."
+        customise:
+          customised: "%{feature} utilise maintenant ta propre liste, à partir de celle du serveur."
+        destroy:
+          reset: "%{feature} utilise à nouveau la route du serveur."
+        feature:
+          copy_chat: Copier notre route de chat
+          copy_chat_body: Cela remplace la liste par les modèles de ta route de chat qui peuvent assurer cette fonctionnalité.
+          copy_chat_title: Remplacer les modèles de %{feature} ?
+          customise: Personnaliser
+          empty: Aucun modèle ne peut encore assurer cette fonctionnalité.
+          off_warning: "Ton foyer n'utilisera pas l'IA pour %{feature}. Pour désactiver une fonctionnalité, utilise les fonctionnalités IA."
+          reset: Réinitialiser à la valeur par défaut
+          state:
+            customised: Personnalisé
+            default: "Valeur par défaut de l'instance"
+            "off": Non configuré
+          turn_off: Désactiver
+          turn_off_body: "Ton foyer n'utilisera pas l'IA pour cette fonctionnalité tant que tu ne la réinitialises pas."
+          turn_off_title: Désactiver %{feature} pour ton foyer ?
+        index:
+          key_help: Un modèle du serveur fonctionne avec ta clé si tu en as ajouté une pour son endpoint, sinon avec la clé du serveur.
+          keys_link: Clés et dépenses
+          subtitle: "Quels modèles chaque fonctionnalité utilise pour ton foyer. Une fonctionnalité que tu n'as pas personnalisée utilise la route du serveur."
+          title: Nos routes
+        turn_off:
+          turned_off: "%{feature} est désactivé pour ton foyer."
+        update:
+          saved: "%{feature} enregistré."
+      keys:
+        chip:
+          ours: Notre clé
+          server: Clé du serveur
+        destroy:
+          removed: Ta clé pour %{endpoint} a été retirée.
+        endpoint:
+          add: Ajouter une clé
+          needs_own_key: Ajoute ta propre clé pour utiliser cet endpoint.
+          no_server_key: "Le serveur n'a pas de clé pour cet endpoint."
+          our_key: Notre clé
+          remove: Retirer la clé
+          remove_body: Cela retire aussi %{models} de tes modèles dessus et %{entries} entrées dans tes routes.
+          remove_title: Retirer ta clé pour %{endpoint} ?
+          replace: Remplacer la clé
+          server_key: Le serveur possède une clé pour cet endpoint.
+          set_on_endpoint: Tu gères ce serveur, donc définis la clé de cet endpoint sur sa page.
+        family_model:
+          no_capabilities: Aucune capacité
+          remove: Retirer
+          remove_body:
+            one: Il figure dans 1 de tes entrées de route, qui est aussi supprimée.
+            other: Il figure dans %{count} de tes entrées de route, qui sont aussi supprimées.
+          remove_title: Retirer %{name} ?
+        family_model_form:
+          add: Ajouter un modèle
+          capabilities_help: "Laisse ces champs vides pour qu'un modèle suggéré utilise les informations du fournisseur. Une capacité est une caractéristique du modèle, coche donc seulement ce qu'il peut faire."
+          endpoint: Point de terminaison
+          name: Nom du modèle
+          name_help: "Les suggestions viennent des modèles connus du fournisseur. N'importe quel nom convient."
+          registry_price: Le prix indiqué par le fournisseur
+        index:
+          add_model: Ajouter un modèle
+          keys: Clés
+          keys_subtitle: Ajoute la propre clé de ton foyer à un endpoint. Tes appels dessus utilisent alors ta clé, et tu les paies.
+          models_need_key: Ajoute une clé ci-dessus pour ajouter tes propres modèles.
+          no_endpoints: "Ce serveur n'a pas encore d'endpoints cloud."
+          no_limit: Aucune limite
+          no_models: "Aucun modèle personnel pour l'instant."
+          on_our_keys: Avec nos clés
+          on_server_keys: Avec les clés du serveur
+          our_models: Nos modèles
+          our_models_subtitle: Les modèles que tu ajoutes fonctionnent avec ta propre clé, jamais avec celle du serveur.
+          own_limit: Notre limite mensuelle (USD)
+          own_limit_help: "À la limite, les modèles payants sur nos clés s'arrêtent jusqu'au 1er. Les modèles gratuits continuent de fonctionner."
+          save_limit: Enregistrer la limite
+          server_limit_help: "L'admin de ton serveur fixe cette limite."
+          spending: Dépenses
+          spending_subtitle: "Les dépenses d'IA de ce mois, en dollars américains. Elles sont remises à zéro le 1er (UTC)."
+          title: Clés et dépenses
+        limit:
+          invalid: La limite doit être un montant supérieur ou égal à zéro, ou vide pour ne pas avoir de limite.
+          saved: Limite enregistrée.
+        limit_reached: "Limite de dépenses IA atteinte : %{limit} (%{cap}). Les modèles payants reprennent le %{resets_on} ; les modèles gratuits continuent de fonctionner."
+        price:
+          free: Gratuit
+          none: Aucun prix
+          per_million: "%{input} / %{output} par million de tokens"
+        status:
+          checking: Vérification…
+          failures:
+            invalid_response: "La réponse de l'endpoint n'a pas été comprise"
+            model_not_available: "Le modèle de vérification n'est pas disponible"
+            no_credit: Plus de crédit sur cette clé
+            request_failed: La vérification a échoué
+            timeout: La vérification a expiré
+            unauthorized: La clé a été refusée
+            unreachable: "L'endpoint était inaccessible"
+          working: Fonctionne
+        update:
+          saved: Clé enregistrée pour %{endpoint}. Vérification en cours…
       not_authorized: Seule la personne qui gère les paramètres de cette instance peut changer où l'IA s'exécute.
       read_only:
         ui: Ces paramètres d'IA ne peuvent pas être modifiés pour le moment.
@@ -53,6 +176,7 @@ fr:
         judge: Choisit parmi des réponses données au lieu d'en écrire une.
         calibrated_confidence: Indique le niveau de confiance de chaque réponse.
       endpoints:
+        family_loss: "Les foyers perdent avec lui : %{keys} de leurs propres clés, %{models} de leurs propres modèles et %{entries} entrées de route, dans %{families} foyers."
         index:
           title: Endpoints IA
           subtitle: Où l'IA peut s'exécuter. Chaque endpoint est un serveur avec sa propre clé, ses modèles et une limite de dépenses mensuelle facultative.

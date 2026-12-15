@@ -8,8 +8,8 @@ es:
         admin: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo. Revisa los modelos en Ajustes → Endpoints de IA."
         member: "%{feature} no está disponible: ninguno de los modelos de IA configurados puede hacerlo."
       cost_cap_reached:
-        admin: "%{feature} está pausada: %{limit} alcanzó su límite de %{cap} para este mes. Los modelos gratis siguen funcionando. Se reinicia el %{resets_on}."
-        member: "%{feature} está pausada: se ha alcanzado el límite de gasto de IA de este mes. Se reinicia el %{resets_on}."
+        admin: "Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando."
+        member: "Límite de gasto de IA alcanzado: %{limit} (%{cap}). %{feature} está pausada hasta el %{resets_on}, cuando se reanudan los modelos de pago; los modelos gratis siguen funcionando."
       not_configured:
         admin: "%{feature} no está disponible: no hay ningún modelo de IA configurado para ello. Añade uno en Ajustes → Rutas de IA."
         member: "%{feature} no está disponible: la IA no está configurada para ello en esta instancia."
@@ -37,3 +37,7 @@ es:
       transaction_notes: Notas de las transacciones
       transaction_types: Si cada transacción es un ingreso o un gasto
       uploaded_document: El documento que subes
+    spend_limits:
+      endpoint: el límite del servidor para %{name}
+      operator_family: el límite del administrador de tu servidor para este hogar
+      own: el límite propio de tu hogar

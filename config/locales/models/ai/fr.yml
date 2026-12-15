@@ -8,8 +8,8 @@ fr:
         admin: "%{feature} est indisponible : aucun des modèles d'IA configurés ne peut l'assurer. Vérifie les modèles dans Paramètres → Endpoints IA."
         member: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable."
       cost_cap_reached:
-        admin: "%{feature} est en pause : %{limit} a atteint sa limite de %{cap} pour ce mois. Les modèles gratuits continuent de fonctionner. Elle est réinitialisée le %{resets_on}."
-        member: "%{feature} est en pause : la limite de dépenses IA de ce mois est atteinte. Elle est réinitialisée le %{resets_on}."
+        admin: "Limite de dépenses IA atteinte : %{limit} (%{cap}). %{feature} est en pause jusqu'au %{resets_on}, date à laquelle les modèles payants reprennent ; les modèles gratuits continuent de fonctionner."
+        member: "Limite de dépenses IA atteinte : %{limit} (%{cap}). %{feature} est en pause jusqu'au %{resets_on}, date à laquelle les modèles payants reprennent ; les modèles gratuits continuent de fonctionner."
       not_configured:
         admin: "%{feature} est indisponible : aucun modèle d'IA n'est configuré pour cette fonctionnalité. Ajoute-en un dans Paramètres → Routes IA."
         member: "%{feature} est indisponible : l'IA n'est pas configurée pour cette fonction sur cette instance."
@@ -37,3 +37,7 @@ fr:
       transaction_notes: Remarques des transactions
       transaction_types: Si chaque transaction est un revenu ou une dépense
       uploaded_document: Le document que vous téléversez
+    spend_limits:
+      endpoint: la limite du serveur pour %{name}
+      operator_family: "la limite fixée par l'admin de ton serveur pour ce foyer"
+      own: la limite propre de ton foyer
