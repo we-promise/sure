@@ -22,13 +22,16 @@
 # provider fills the dates around them.
 class Security::ProviderSwitch
   Error = Class.new(StandardError)
+  # Raised when another account took up a row while the switch locked the
+  # accounts it found; the attempt rolls back and starts over.
+  AccountsChanged = Class.new(StandardError)
 
   REASONS = %i[provider_unavailable unchanged shared no_prices].freeze
   # When no account has a price window for the security yet.
   DEFAULT_HISTORY = 30.days
-  # How many times the affected accounts are looked up again when another
-  # account takes up a row while the switch is locking the ones it found.
-  MAX_LOCK_ROUNDS = 3
+  # How many times the switch starts over when another account takes up a
+  # row while it is locking the ones it found.
+  MAX_LOCK_ATTEMPTS = 3
 
   attr_reader :source, :target, :provider, :error
 
@@ -71,18 +74,13 @@ class Security::ProviderSwitch
     @error = precondition_error
     return false if @error
 
-    Account.transaction do
-      lock_accounts!
-      # Ask again under the locks, for an account that took up the row since.
-      fail_with(:shared) if shared_feed_change?
-
-      switch_feed!
-      moving_accounts.each { |account| move_positions(account) }
-
-      accounts.each do |account|
-        strategy = account.linked? ? :reverse : :forward
-        Balance::Materializer.new(account, strategy: strategy, security_ids: [ target.id ]).materialize_balances
-      end
+    attempts = 0
+    begin
+      attempts += 1
+      apply!
+    rescue AccountsChanged
+      retry if attempts < MAX_LOCK_ATTEMPTS
+      raise "The accounts holding #{source.ticker} kept changing while the switch locked them"
     end
 
     true
@@ -109,23 +107,38 @@ class Security::ProviderSwitch
       nil
     end
 
-    # Locks the affected accounts, as a sync and a remap take them, so this
-    # waits for a running sync instead of interleaving. An account that took
-    # up either row since they were found is looked up and locked too, so it
-    # is moved and recalculated with the rest.
-    def lock_accounts!
-      locked = []
+    def apply!
+      Account.transaction do
+        lock_accounts!
+        # Ask again under the locks, for an account that took up the row since.
+        fail_with(:shared) if shared_feed_change?
 
-      MAX_LOCK_ROUNDS.times do
-        @accounts = @moving_accounts = @writable_account_ids = nil
-        missing = accounts.map(&:id) - locked
-        return if missing.empty?
+        switch_feed!
+        moving_accounts.each { |account| move_positions(account) }
 
-        Account.where(id: missing).order(:id).lock.load
-        locked |= missing
+        accounts.each do |account|
+          strategy = account.linked? ? :reverse : :forward
+          Balance::Materializer.new(account, strategy: strategy, security_ids: [ target.id ]).materialize_balances
+        end
       end
+    end
 
-      raise "The accounts holding #{source.ticker} kept changing while the switch locked them"
+    # Locks every affected account in one statement, in id order, as a sync
+    # and a remap take them, so this waits for a running sync instead of
+    # interleaving. The accounts are then looked up once more: if another
+    # took up either row meanwhile, the attempt rolls back, which releases
+    # every lock, and the next one locks the larger set in the same order.
+    def lock_accounts!
+      forget_accounts
+      ids = accounts.map(&:id)
+      Account.where(id: ids).order(:id).lock.load
+
+      forget_accounts
+      raise AccountsChanged if (accounts.map(&:id) - ids).any?
+    end
+
+    def forget_accounts
+      @accounts = @moving_accounts = @writable_account_ids = nil
     end
 
     def fail_with(reason)
