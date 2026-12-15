@@ -5,7 +5,14 @@ tr:
     settings_nav:
       accounts_label: Hesaplar
       advanced_section_title: Gelişmiş
+      ai_categorization_label: Kategorizasyon
+      ai_documents_label: Belgeler
+      ai_endpoints_label: Uç noktalar
+      ai_features_label: Yapay zeka özellikleri
+      ai_household_section_title: Ev Yapay Zekası
+      ai_instance_section_title: Örnek AI
       ai_prompts_label: Yapay Zeka İstemleri
+      ai_routes_label: Rotalar
       auto_matches_label: Otomatik Eşleştirme
       api_key_label: API Anahtarı
       api_keys_label: API Anahtarları

@@ -4,7 +4,12 @@ pl:
     account_sharings: Udostępnianie konta
     account_statements: Magazyn wyciągów
     accounts: Konta
+    ai_categorization: Kategoryzacja
+    ai_documents: Dokumenty
+    ai_endpoints: Punkty końcowe AI
+    ai_features: Funkcje AI
     ai_prompts: Prompty AI
+    ai_routes: Trasy AI
     api_key: Klucz API
     api_keys: Klucze API
     appearance: Wygląd

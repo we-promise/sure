@@ -10,7 +10,14 @@ zh-CN:
     settings_nav:
       accounts_label: 账户
       advanced_section_title: 高级
+      ai_categorization_label: 分类
+      ai_documents_label: 文档
+      ai_endpoints_label: 端点
+      ai_features_label: AI 功能
+      ai_household_section_title: 家庭 AI
+      ai_instance_section_title: 实例 AI
       ai_prompts_label: AI 提示词
+      ai_routes_label: 路由
       auto_matches_label: 自动匹配
       api_key_label: API 密钥
       payment_label: 付款
