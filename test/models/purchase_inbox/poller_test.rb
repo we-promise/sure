@@ -72,6 +72,7 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     end
 
     assert_equal [ 7 ], imap.seen
+    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_equal [ "Sure/Processed" ], imap.created
     assert_includes imap.calls, [ :login, "orders@example.com", "secret" ]
     assert_includes imap.calls, [ :select, "INBOX" ]
@@ -83,6 +84,7 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
 
     poll(imap)
 
+    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_equal [ 7 ], imap.deleted
     assert_includes imap.calls, [ :uid_expunge, 7 ]
     assert_not_includes imap.calls, [ :expunge ]
@@ -94,6 +96,7 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
 
     poll(imap)
 
+    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_empty imap.deleted
     assert_not_includes imap.calls, [ :expunge ]
   end
@@ -119,13 +122,14 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_includes imap.calls, [ :disconnect ]
   end
 
-  test "skips, marks seen and lists as rejected a message that's too large" do
+  test "skips, marks seen, moves away and lists as rejected a message that's too large" do
     imap = FakeImap.new(messages: { 7 => "x" * (PurchaseInbox::Poller::MAX_BYTES + 1) })
 
     assert_no_difference -> { ActionMailbox::InboundEmail.count } do
       assert_equal 0, poll(imap)
     end
     assert_equal [ 7 ], imap.seen
+    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_not imap.calls.any? { _1.first == :uid_fetch && _1.last == "BODY.PEEK[]" }
 
     entry = DebugLogEntry.where(source: "PurchasesMailbox", level: "info").last

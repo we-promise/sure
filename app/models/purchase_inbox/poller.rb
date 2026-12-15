@@ -72,6 +72,7 @@ class PurchaseInbox::Poller
       if size > MAX_BYTES
         imap.uid_store(uid, "+FLAGS", [ :Seen ])
         reject_too_large(imap, uid, size)
+        move_to_processed(imap, uid)
         return false
       end
 
