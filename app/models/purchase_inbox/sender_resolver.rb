@@ -8,6 +8,40 @@
 class PurchaseInbox::SenderResolver
   Result = Data.define(:user, :route_kind, :reason)
 
+  # The leading token, or quoted string, of an Authentication-Results value.
+  AUTHSERV_ID = /\A\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;"]+))/
+
+  # The mail server named at the start of an Authentication-Results value, downcased. RFC 8601
+  # lets it be a quoted string: "\"mx.example\"; dkim=pass" names mx.example.
+  def self.authserv_id(value)
+    match = without_comments(value, keep_quoted: true).match(AUTHSERV_ID)
+    match && (match[1]&.gsub(/\\(.)/, '\1') || match[2]).downcase
+  end
+
+  # The value without its RFC 8601 comments, and without its quoted strings unless keep_quoted:
+  # the sender's own text can end up in either. "dkim=pass (header.d=a.example) header.d=b.example"
+  # reads as "dkim=pass header.d=b.example".
+  def self.without_comments(value, keep_quoted: false)
+    kept = +""
+    depth = 0
+    quoted = escaped = false
+    value.each_char do |char|
+      in_quotes = quoted
+      if escaped then escaped = false
+      elsif char == "\\" && (quoted || depth.positive?) then escaped = true
+      elsif quoted then quoted = char != '"'
+      elsif char == "(" then depth += 1
+      elsif depth.positive? then depth -= 1 if char == ")"
+      elsif char == '"' then quoted = true
+      else
+        kept << char
+        next
+      end
+      kept << (keep_quoted && (in_quotes || quoted) ? char : " ")
+    end
+    kept.squeeze(" ")
+  end
+
   def initialize(mail, config: PurchaseInbox.config)
     @mail = mail
     @config = config
@@ -84,31 +118,8 @@ class PurchaseInbox::SenderResolver
     def trusted_results
       return if config.authserv_id.blank?
 
-      Array(mail.header["Authentication-Results"]).map { without_comments(_1.value.to_s) }.find do |value|
-        value.split(";").first.to_s.strip.split(/\s+/).first.to_s.downcase == config.authserv_id
-      end
-    end
-
-    # The header without its RFC 8601 comments and quoted strings, which the sender's own text can
-    # end up in: "dkim=pass (header.d=a.example) header.d=b.example" reads as header.d=b.example.
-    def without_comments(value)
-      kept = +""
-      depth = 0
-      quoted = escaped = false
-      value.each_char do |char|
-        if escaped then escaped = false
-        elsif char == "\\" && (quoted || depth.positive?) then escaped = true
-        elsif quoted then quoted = char != '"'
-        elsif char == "(" then depth += 1
-        elsif depth.positive? then depth -= 1 if char == ")"
-        elsif char == '"' then quoted = true
-        else
-          kept << char
-          next
-        end
-        kept << " " unless kept.end_with?(" ")
-      end
-      kept
+      value = Array(mail.header["Authentication-Results"]).map { _1.value.to_s }.find { self.class.authserv_id(_1) == config.authserv_id }
+      self.class.without_comments(value) if value
     end
 
     def dmarc_pass?(method)

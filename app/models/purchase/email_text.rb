@@ -32,6 +32,10 @@ class Purchase::EmailText
     "Original-Subject" => /^\s*(?:Subject|Temat):\s*(.+)$/i
   }.freeze
   BLOCK_ELEMENTS = %w[p div br li tr h1 h2 h3 h4 h5 h6 table section article header footer].freeze
+  # Messages forwarded as attachments inside the email that are unwrapped. Each one parsed keeps
+  # another copy of what it holds, so a deeper chain stops here and the deepest unwrapped
+  # message is read; an order is rarely forwarded more than twice.
+  MAX_NESTED_MESSAGES = 3
 
   # "Allegro <x@powiadomienia.allegro.pl>" -> "allegro.pl"; nil when no address can be read.
   def self.registrable_domain(address)
@@ -77,7 +81,8 @@ class Purchase::EmailText
     # The email and each message forwarded inside it, outermost first.
     def messages
       @messages ||= [ mail ].tap do |chain|
-        while (part = chain.last.all_parts.find { |candidate| candidate.mime_type == "message/rfc822" })
+        while chain.size <= MAX_NESTED_MESSAGES &&
+            (part = chain.last.all_parts.find { |candidate| candidate.mime_type == "message/rfc822" })
           chain << Mail.new(part.body.decoded)
         end
       end

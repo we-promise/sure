@@ -3,6 +3,7 @@ require "test_helper"
 class PurchaseMailerTest < ActionMailer::TestCase
   setup do
     @user = users(:family_admin)
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
     @purchase = purchases(:allegro_matched)
     @purchase.update!(merchant: "Amazon.com", order_number: "112-1234567-1234567", total: BigDecimal("10.00"), currency: "USD")
   end
@@ -31,6 +32,7 @@ class PurchaseMailerTest < ActionMailer::TestCase
     @purchase.update!(merchant: nil)
 
     %i[processed matched unmatched needs_matching].each do |action|
+      @purchase.update!(status: action) unless action == :processed
       mail = PurchaseMailer.with(purchase: @purchase).public_send(action)
 
       body = mail.text_part.body.decoded
@@ -72,6 +74,7 @@ class PurchaseMailerTest < ActionMailer::TestCase
 
   test "needs_matching links to the purchase to pick the payment" do
     purchase = purchases(:allegro_awaiting)
+    purchase.update!(status: :needs_matching)
 
     mail = PurchaseMailer.with(purchase:).needs_matching
 
@@ -81,6 +84,7 @@ class PurchaseMailerTest < ActionMailer::TestCase
 
   test "unmatched links to the purchases waiting for a match" do
     purchase = purchases(:allegro_awaiting)
+    purchase.update!(status: :unmatched)
 
     body = PurchaseMailer.with(purchase:).unmatched.text_part.body.decoded
 
@@ -121,6 +125,24 @@ class PurchaseMailerTest < ActionMailer::TestCase
     refute_includes mail.html_part.body.decoded, routes.purchase_url(others, host: "example.com")
   end
 
+  test "failed names the email it couldn't read" do
+    purchase = purchases(:allegro_awaiting)
+    purchase.update!(status: :failed, merchant: nil, ai_metadata: { "subject" => "Fwd: Your order 123" })
+
+    mail = PurchaseMailer.with(purchase:).failed
+
+    [ mail.text_part, mail.html_part ].each { assert_includes _1.body.decoded, "Fwd: Your order 123" }
+  end
+
+  test "a payment whose transaction the owner can no longer see is still reported as linked" do
+    Account.stubs(:accessible_by).returns(Account.none)
+
+    %i[processed matched].each do |action|
+      body = PurchaseMailer.with(purchase: @purchase).public_send(action).text_part.body.decoded
+      assert_includes body, I18n.t("purchase_mailer.linked"), action
+    end
+  end
+
   test "failed never shows the provider's error message" do
     purchase = purchases(:allegro_awaiting)
     purchase.update!(status: :failed, error: "secret upstream detail")
@@ -129,6 +151,26 @@ class PurchaseMailerTest < ActionMailer::TestCase
 
     refute_includes mail.text_part.body.decoded, "secret upstream detail"
     refute_includes mail.html_part.body.decoded, "secret upstream detail"
+  end
+
+  test "nothing about a purchase is sent once its owner has turned preview features off" do
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+
+    assert_no_emails do
+      %i[processed matched failed].each { PurchaseMailer.with(purchase: @purchase).public_send(_1).deliver_now }
+    end
+    assert_emails(1) { PurchaseMailer.with(user: @user).preview_required.deliver_now }
+  end
+
+  test "a status notice is dropped when the purchase has left that status by delivery" do
+    assert_no_emails do
+      PurchaseMailer.with(purchase: @purchase).unmatched.deliver_now
+      PurchaseMailer.with(purchase: @purchase).needs_matching.deliver_now
+    end
+    assert_emails(1) { PurchaseMailer.with(purchase: @purchase).matched.deliver_now }
+
+    @purchase.update!(status: :awaiting_payment)
+    assert_emails(1) { PurchaseMailer.with(purchase: @purchase).processed.deliver_now }
   end
 
   test "preview_required points at the preferences" do

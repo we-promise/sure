@@ -2523,6 +2523,17 @@ end
     assert_nil receipt["currency"]
   end
 
+  test "transaction JSON has a null receipt currency when the stored one isn't a string" do
+    @transaction.update!(extra: { "receipt" => { "status" => "completed", "currency" => 123 } })
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    receipt = JSON.parse(response.body)["receipt"]
+    assert receipt.key?("currency")
+    assert_nil receipt["currency"]
+  end
+
   test "transaction JSON has null receipt when the stored receipt is not an object" do
     @transaction.update!(extra: { "receipt" => [] })
 

@@ -2866,6 +2866,12 @@ abstract class AppLocalizations {
   /// **'Split this receipt by category once the bank has booked the payment.'**
   String get receiptReasonSplitAfterBooking;
 
+  /// Receipt review reason `split_after_review` on the transaction screen: the receipt has several categories but wasn't split automatically because its reading needs review.
+  ///
+  /// In en, this message translates to:
+  /// **'This receipt has items in several categories. Check what was read, then split it by category.'**
+  String get receiptReasonSplitAfterReview;
+
   /// Receipt review reason `too_many_attachments` on the transaction screen.
   ///
   /// In en, this message translates to:

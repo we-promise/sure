@@ -122,13 +122,14 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_includes imap.calls, [ :disconnect ]
   end
 
-  test "skips, marks seen and lists as rejected a message that's too large" do
+  test "skips, marks seen, moves away and lists as rejected a message that's too large" do
     imap = FakeImap.new(messages: { 7 => "x" * (PurchaseInbox::Poller::MAX_BYTES + 1) })
 
     assert_no_difference -> { ActionMailbox::InboundEmail.count } do
       assert_equal 0, poll(imap)
     end
     assert_equal [ 7 ], imap.seen
+    assert_equal [ [ 7, "Sure/Processed" ] ], imap.moved
     assert_not imap.calls.any? { _1.first == :uid_fetch && _1.last == "BODY.PEEK[]" }
 
     entry = DebugLogEntry.where(source: "PurchasesMailbox", level: "info").last
@@ -181,6 +182,15 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_equal [ "mx.google.com" ], result[:authserv_ids]
     fetched = imap.calls.select { _1.first == :uid_fetch }.map(&:last)
     assert_equal [ "BODY.PEEK[HEADER.FIELDS (AUTHENTICATION-RESULTS)]" ], fetched
+  end
+
+  test "test_connection names a quoted authentication host without its quotes" do
+    imap = FakeImap.new(messages: { 7 => @raw.sub(/^Authentication-Results: mx\.google\.com;/i, 'Authentication-Results: "mx.google.com";') })
+    def imap.status(_folder, _attrs) = { "MESSAGES" => 1 }
+
+    result = PurchaseInbox::Poller.test_connection(config: @config, imap_factory: ->(_c) { imap })
+
+    assert_equal [ "mx.google.com" ], result[:authserv_ids]
   end
 
   test "test_connection gives up on a silent server sooner than a poll" do

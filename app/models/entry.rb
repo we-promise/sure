@@ -209,14 +209,22 @@ class Entry < ApplicationRecord
   # Find stale pending transactions (pending for more than X days with no matching posted version)
   #
   # A pending that claimed a receipt keeps the receipt's date, which can be up to
-  # ReceiptScan::MATCH_DATE_WINDOW days before the provider's, and a split's parts share
-  # their parent's date. Those get that much longer, so they aren't excluded before their
+  # ReceiptScan::MATCH_DATE_WINDOW days before the provider's, and the parts of a split receipt
+  # share their parent's date. Those get that much longer, so they aren't excluded before their
   # booking can arrive.
   scope :stale_pending, ->(days: 8) {
     cutoff = days.days.ago.to_date
+    receipt_sql = <<~SQL.squish
+      (transactions.extra ? 'receipt' OR EXISTS (
+        SELECT 1 FROM entries receipt_parents
+        JOIN transactions receipt_parent_transactions
+          ON receipt_parent_transactions.id = receipt_parents.entryable_id AND receipt_parents.entryable_type = 'Transaction'
+        WHERE receipt_parents.id = entries.parent_entry_id AND receipt_parent_transactions.extra ? 'receipt'
+      ))
+    SQL
     pending.where(<<~SQL.squish, cutoff:, receipt_cutoff: cutoff - ReceiptScan::MATCH_DATE_WINDOW.days)
       entries.date < :receipt_cutoff
-      OR (entries.date < :cutoff AND entries.parent_entry_id IS NULL AND NOT (transactions.extra ? 'receipt'))
+      OR (entries.date < :cutoff AND NOT #{receipt_sql})
     SQL
   }
 
@@ -816,13 +824,15 @@ class Entry < ApplicationRecord
   # Replaces the children of a split under the same lock, so a concurrent unsplit can't be undone
   # and two edits can't both insert children. Returns false when the entry is no longer a split
   # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
-  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
+  # it creates no new split. The new parts take a pending parent's flags, as the old ones had.
+  # Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
   def resplit!(splits)
     with_split_lock do
       next false unless split_parent?
 
       unsplit!
       split!(splits)
+      sync_split_parts_pending!
       true
     end
   end

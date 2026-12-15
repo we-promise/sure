@@ -4,6 +4,8 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
   ai_capsule!
 
   setup do
+    # The receipts are dated November 2026; the date checks are against the family's day.
+    travel_to Time.zone.local(2026, 11, 15, 12)
     @family = families(:dylan_family)
     @user = users(:family_admin)
     use_ai_routes
@@ -82,6 +84,15 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
     stub_ai(:scan_receipt, returns: receipt_ai_answer(total: 50.0, currency: "EUR", date: "2026-11-14"))
 
     assert_not_includes evaluate["results"].first["flags"], "currency_mismatch"
+  end
+
+  test "a field no receipt expected is left out of the accuracy, not reported as failed" do
+    FileUtils.rm(@dir.join("b.jpg"))
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(merchant: "Lidl", date: "2026-11-14", total: 50.0, currency: "USD"))
+
+    report = evaluate
+
+    assert_equal({ "merchant" => 0.0, "date" => 1.0, "total" => 1.0, "currency" => 1.0 }, report["accuracy"])
   end
 
   test "a reading with a page left unread is flagged as an upload is" do

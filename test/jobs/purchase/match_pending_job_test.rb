@@ -33,6 +33,51 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     end
   end
 
+  test "the deadline passes on the family's calendar, not UTC's" do
+    deadline = @purchase.match_deadline_on
+
+    @purchase.family.update!(timezone: "America/Los_Angeles")
+    travel_to Time.utc(deadline.year, deadline.month, deadline.day, 0, 30) + 1.day do
+      assert_no_enqueued_emails { perform }
+      assert_nil @purchase.reload.unmatched_notified_at
+    end
+
+    @purchase.family.update!(timezone: "Asia/Tokyo")
+    travel_to Time.utc(deadline.year, deadline.month, deadline.day, 23, 30) do
+      assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+        perform
+      end
+    end
+  end
+
+  test "a purchase unlinked after its deadline notice isn't told again" do
+    entry = payment(date: @ordered_on + 1.day)
+
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      @purchase.update!(status: :unmatched, unmatched_notified_at: 1.day.ago)
+      perform
+      assert_equal entry.entryable, @purchase.reload.linked_transaction
+
+      @purchase.unlink!
+      assert_equal "awaiting_payment", @purchase.reload.status
+      assert_no_enqueued_emails { perform }
+      assert_equal "awaiting_payment", @purchase.reload.status
+    end
+  end
+
+  test "a purchase unlinked past its deadline before any notice is told once" do
+    entry = payment(date: @ordered_on + 1.day)
+    @purchase.link!(entry)
+    @purchase.unlink!
+
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+        perform
+      end
+      assert_no_enqueued_emails { perform }
+    end
+  end
+
   test "an unmatched purchase still matches a statement imported weeks later" do
     @purchase.update!(status: :unmatched, unmatched_notified_at: 1.day.ago)
 

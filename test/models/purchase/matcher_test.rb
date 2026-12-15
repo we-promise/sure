@@ -91,6 +91,20 @@ class Purchase::MatcherTest < ActiveSupport::TestCase
     assert_equal :none, match.kind
   end
 
+  test "a split parent is a candidate, though splitting excluded it" do
+    parent = payment(date: @ordered_on)
+    parent.split!([ { name: "A", amount: BigDecimal("200"), category_id: nil }, { name: "B", amount: BigDecimal("49.99"), category_id: nil } ])
+    assert parent.reload.excluded?
+
+    assert_equal [ parent ], match.entries
+  end
+
+  test "a transaction the user excluded is not a candidate" do
+    payment(date: @ordered_on).update!(excluded: true)
+
+    assert_equal :none, match.kind
+  end
+
   test "two candidates are ambiguous" do
     first = payment(date: @ordered_on)
     second = payment(date: @ordered_on + 1.day)

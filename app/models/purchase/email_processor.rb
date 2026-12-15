@@ -14,8 +14,9 @@ class Purchase::EmailProcessor
   # Failures that the attachments may have caused: the email is read once more from its text.
   TEXT_ONLY_RETRY = [ Ai::Error::Refused, Ai::Error::InvalidOutput, Ai::Error::ContextTooLong, DocumentFile::Error ].freeze
 
-  # By id alone: a family transfer moves the purchase while it waits, and it is read in its new
-  # family rather than left processing. The run's ids are the purchases the mailbox queued.
+  # By id alone: a family transfer may move the purchase while it waits (and gives it a run in
+  # its new family), and it is read where it is now. The run's ids are the purchases the mailbox
+  # queued.
   def self.from_ai_job(window:, family_id:, text_only: false)
     ids = window.take_matching { |ids| Purchase.where(id: ids).pluck(:id) }
     new(Purchase.find_by(id: ids.first), text_only:)
@@ -182,7 +183,8 @@ class Purchase::EmailProcessor
 
     # The files are uploaded before they're attached: matching reloads the purchase before this
     # step commits, which would drop uploads Active Storage leaves for after the commit. Each
-    # upload is deleted from storage if the step rolls back, a later upload failing included.
+    # upload is deleted from storage if the step rolls back, a later upload failing included: a
+    # blob is kept in `blobs` before its bytes go up, so a partly written one is deleted too.
     # Files from an earlier read are deleted only once this one is saved.
     def keep_receipt_files
       replaced = ActiveStorage::Blob.where(id: purchase.receipt_files_attachments.select(:blob_id)).to_a
@@ -191,7 +193,10 @@ class Purchase::EmailProcessor
       ActiveRecord::Base.current_transaction.after_rollback { blobs.each(&:delete) }
       receipt_file_numbers.each do |number|
         file = files[number - 1]
-        blobs << ActiveStorage::Blob.create_and_upload!(io: StringIO.new(file[:data]), filename: file[:filename], content_type: file[:content_type])
+        io = StringIO.new(file[:data])
+        blob = ActiveStorage::Blob.create_after_unfurling!(io:, filename: file[:filename], content_type: file[:content_type])
+        blobs << blob
+        blob.upload_without_unfurling(io)
       end
       purchase.receipt_files.attach(blobs) if blobs.any?
       ActiveRecord.after_all_transactions_commit { replaced.each(&:purge_later) }

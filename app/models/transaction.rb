@@ -779,6 +779,9 @@ class Transaction < ApplicationRecord
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
       begin
+        # The purchases paid by either transaction come first: linking, unlinking and a family
+        # transfer lock a purchase before its transaction.
+        Purchase.where(transaction_id: [ id, posted_entry.entryable_id ]).order(:id).lock.pluck(:id)
         lock!
         pending_entry.lock!
       rescue ActiveRecord::RecordNotFound
@@ -798,9 +801,10 @@ class Transaction < ApplicationRecord
       raise ActiveRecord::Rollback unless pending?
 
       # Destroying a split parent destroys its parts, and they can't simply move to the posted
-      # entry, whose amount may differ (a tip). The user unsplits first.
-      if pending_entry.split_parent?
-        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} is split")
+      # entry, whose amount may differ (a tip). The user unsplits first. A part is pending only
+      # because its parent is, and is not a payment of its own to merge.
+      if pending_entry.split_parent? || pending_entry.split_child?
+        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} is split or a split part")
         raise ActiveRecord::Rollback
       end
 
@@ -860,19 +864,24 @@ class Transaction < ApplicationRecord
           tx_attrs[:extra] = posted_tx.extra.merge("manual_merge" => prior + [ new_record ])
         end
 
+        pending_transaction = pending_entry.entryable
+
         # Attribute inheritance — only when the posted entry is not already user-protected.
         unless posted_entry.protected_from_sync?
-          pending_transaction = pending_entry.entryable
           if pending_transaction.is_a?(Transaction) && pending_transaction.category_id.present?
             tx_attrs[:category_id] = pending_transaction.category_id
           end
         end
 
+        # A receipt read onto the pending transaction moves to the posted one, which has none (a
+        # merge where both do is refused above); carry_over_user_additions moves its scan.
+        receipt = pending_transaction.extra["receipt"] if pending_transaction.is_a?(Transaction)
+        tx_attrs[:extra] = (tx_attrs[:extra] || posted_tx.extra).merge("receipt" => receipt) if receipt.present?
+
         posted_tx.update!(tx_attrs) if tx_attrs.any?
 
         # Keep what the user added to the pending transaction (e.g. a receipt attached
         # before the bank booked it); destroying the pending entry would purge it.
-        pending_transaction = pending_entry.entryable
         carry_over_user_additions(from: pending_transaction, to: posted_tx) if pending_transaction.is_a?(Transaction)
       end
 
@@ -936,10 +945,11 @@ class Transaction < ApplicationRecord
   # The posted entries this pending transaction may be merged into: the picker's list and the
   # check on the entry a merge request names. Same account and currency, not pending, not a
   # receipt still being read, and none of what merge_with_duplicate! refuses on its own: every
-  # entry while this one is split, and one with a receipt while this one has a receipt too.
+  # entry while this one is split or a split part, and one with a receipt while this one has a
+  # receipt too.
   def mergeable_posted_entries
     return Entry.none unless pending? && entry.present?
-    return Entry.none if entry.split_parent?
+    return Entry.none if entry.split_parent? || entry.split_child?
 
     candidates = entry.account.entries
       .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
@@ -1008,22 +1018,28 @@ class Transaction < ApplicationRecord
       carry_over_purchase(from:, to:)
     end
 
-    # A receipt read onto the pending transaction moves with its scan. merge_with_duplicate!
-    # refuses a merge where the posted transaction has a receipt too.
+    # The receipt's scan follows it; merge_with_duplicate! copies the receipt itself in its one
+    # save of the posted transaction, and refuses a merge where the posted transaction has a
+    # receipt too.
     def carry_over_receipt(from:, to:)
       return if from.extra["receipt"].blank?
 
-      to.update!(extra: to.extra.merge("receipt" => from.extra["receipt"]))
       ReceiptScan.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
     end
 
     # The purchase paid by the pending transaction is paid by its booking. If the booking already
-    # has a purchase, that one stays and the pending's is released with the pending entry.
+    # has a purchase, that one stays and the pending's is released with the pending entry; its
+    # receipt files, carried over with the pending's attachments, come off the booking again.
     def carry_over_purchase(from:, to:)
-      return if Purchase.exists?(transaction_id: to.id)
+      moving = Purchase.find_by(transaction_id: from.id)
+      return unless moving
 
-      Purchase.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
-      from.association(:purchase).reset
+      if Purchase.exists?(transaction_id: to.id)
+        to.attachments_attachments.where(blob_id: moving.receipt_files.blobs.select(:id)).delete_all
+      else
+        moving.update_columns(transaction_id: to.id, updated_at: Time.current)
+        from.association(:purchase).reset
+      end
     end
 
     def attachment_count_after_merge(from:, to:)

@@ -217,6 +217,9 @@ class Transaction {
 }
 
 class TransactionReceipt {
+  /// The scan this receipt came from. A bank transaction the server merged a
+  /// receipt into carries the scan of the placeholder it replaced.
+  final String? scanId;
   final String? status;
 
   /// The currency the line items are in, which can differ from the
@@ -227,6 +230,7 @@ class TransactionReceipt {
   final List<TransactionAttachment> attachments;
 
   TransactionReceipt({
+    this.scanId,
     this.status,
     this.currency,
     List<String> reviewReasons = const [],
@@ -246,9 +250,11 @@ class TransactionReceipt {
   }
 
   static TransactionReceipt fromJson(Map<String, dynamic> json) {
+    final scanId = json['scan_id']?.toString().trim();
     final status = json['status']?.toString().trim();
     final currency = json['currency']?.toString().trim();
     return TransactionReceipt(
+      scanId: scanId == null || scanId.isEmpty ? null : scanId,
       status: status == null || status.isEmpty ? null : status,
       currency: currency == null || currency.isEmpty ? null : currency,
       reviewReasons: [
@@ -269,6 +275,7 @@ class TransactionReceipt {
 
   /// The form stored in the offline database (see TransactionReceipt.fromJson).
   Map<String, dynamic> toJson() => {
+        'scan_id': scanId,
         'status': status,
         'currency': currency,
         'review_reasons': [for (final reason in reviewReasons) {'reason': reason}],
@@ -327,15 +334,22 @@ class _Decimal {
 
   const _Decimal(this.units, this.scale);
 
-  static final _pattern = RegExp(r'^(-?)(\d+)(?:[.,](\d+))?$');
+  static final _pattern =
+      RegExp(r'^(-?)(\d+)(?:[.,](\d+))?(?:[eE]([+-]?\d{1,2}))?$');
 
-  /// Reads "12.99", "12,99" or "-3"; null for anything else.
+  /// Reads "12.99", "12,99", "-3" or exponent notation such as "1e-7", which
+  /// is how a JSON number that small reads back; null for anything else.
   static _Decimal? tryParse(String text) {
     final match = _pattern.firstMatch(text.trim());
     if (match == null) return null;
     final fraction = match.group(3) ?? '';
-    final units = BigInt.parse('${match.group(2)}$fraction');
-    return _Decimal(match.group(1) == '-' ? -units : units, fraction.length);
+    var units = BigInt.parse('${match.group(2)}$fraction');
+    var scale = fraction.length - int.parse(match.group(4) ?? '0');
+    if (scale < 0) {
+      units *= BigInt.from(10).pow(-scale);
+      scale = 0;
+    }
+    return _Decimal(match.group(1) == '-' ? -units : units, scale);
   }
 
   BigInt unitsAt(int scale) => units * BigInt.from(10).pow(scale - this.scale);

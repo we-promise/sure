@@ -71,8 +71,11 @@ class Purchase::MatchPendingJob < ApplicationJob
       )
     end
 
+    # Once per purchase: one unlinked after its notice goes back to awaiting_payment and isn't told
+    # again. The deadline is a date in the family's time zone, as the order date is.
     def overdue?(purchase)
       (purchase.awaiting_payment? || purchase.needs_matching?) && purchase.unmatched_notified_at.nil? &&
-        purchase.match_deadline_on.present? && purchase.match_deadline_on < Date.current
+        purchase.match_deadline_on.present? &&
+        purchase.match_deadline_on < Time.current.in_time_zone(purchase.family.resolved_time_zone).to_date
     end
 end

@@ -59,6 +59,16 @@ void main() {
     expect(receipt('')!.currency, isNull);
   });
 
+  test('keeps the scan id through the offline database', () {
+    final receipt = Transaction.fromJson({
+      ...base(),
+      'receipt': {'scan_id': 'scan_1', 'status': 'processing'},
+    }).receipt!;
+
+    expect(receipt.scanId, 'scan_1');
+    expect(TransactionReceipt.fromJson(receipt.toJson()).scanId, 'scan_1');
+  });
+
   test('a line item shows its amount after the discount', () {
     ReceiptLineItem item(Object? amount, Object? discount) =>
         ReceiptLineItem.fromJson({'name': 'Cheese', 'amount': amount, 'discount': discount});
@@ -75,6 +85,18 @@ void main() {
     expect(item('30.00', 0).netAmount, '30.00');
     expect(item('30.00', 'n/a').netAmount, '30.00');
     expect(item(null, 5).netAmount, isNull);
+  });
+
+  test('a line item reads amounts in exponent notation exactly', () {
+    ReceiptLineItem item(Object? amount, Object? discount) =>
+        ReceiptLineItem.fromJson({'name': 'Coin', 'amount': amount, 'discount': discount});
+
+    // A JSON number this small reads back as "1e-7".
+    expect(0.0000001.toString(), '1e-7');
+    expect(item(30, 0.0000001).netAmount, '29.9999999');
+    expect(item('1.5E-3', '0.0005').netAmount, '0.0010');
+    expect(item('2e2', '1').netAmount, '199');
+    expect(item(-30, '1e-7').netAmount, '-29.9999999');
   });
 
   test('a line discount survives the offline database round trip', () {

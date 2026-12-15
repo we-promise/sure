@@ -2208,6 +2208,7 @@ components:
           - duplicate_receipt
           - too_many_attachments
           - split_after_booking
+          - split_after_review
           - incomplete_reading
           - transaction_deleted
           - file_deleted

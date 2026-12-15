@@ -138,12 +138,15 @@ class Purchase < ApplicationRecord
 
   # Looks for the payment and yields what was found under the purchase's lock, for apply_match!.
   # The account of a payment found is locked first, as linking and a family transfer lock an
-  # account before a purchase; the linker checks the payment again on the locked rows.
+  # account before a purchase; the linker checks the payment again on the locked rows. Nothing
+  # is yielded when a family transfer moved the purchase meanwhile: what was found is the old
+  # family's, and a later run looks again.
   def with_match_lock
     transaction do
+      searched_family_id = family_id
       result = Purchase::Matcher.new(self).result
       Purchase::Linker.lock_account(result.entries.first) if result.kind == :single
-      with_lock { yield result }
+      with_lock { yield result if family_id == searched_family_id }
     end
   end
 
@@ -225,13 +228,12 @@ class Purchase < ApplicationRecord
   end
 
   # Called when the linked transaction is about to be deleted: an email purchase goes back to
-  # waiting for its payment, a receipt purchase stays as history without a transaction. The
-  # receipt files may already have moved to the bank's booked copy of the transaction, where
-  # nothing links them to this purchase any more, so they come off every transaction and a later
-  # link attaches them afresh.
+  # waiting for its payment, a receipt purchase stays as history without a transaction. Its
+  # receipt files come off that transaction (the files stay on the purchase), and a later link
+  # attaches them afresh.
   def release_transaction!
     transaction do
-      ActiveStorage::Attachment.where(record_type: "Transaction", name: "attachments", blob_id: receipt_files.blobs.select(:id)).delete_all
+      ActiveStorage::Attachment.where(record_type: "Transaction", record_id: transaction_id, name: "attachments", blob_id: receipt_files.blobs.select(:id)).delete_all
       update!(
         transaction_id: nil,
         matched_at: nil,

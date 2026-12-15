@@ -79,6 +79,17 @@ class PurchaseInbox::SenderResolverTest < ActiveSupport::TestCase
     assert_nil resolve(with_results(results)).reason
   end
 
+  test "a quoted authentication host is the configured one" do
+    assert_nil resolve(with_results('"mx.google.com"; dkim=pass header.d=bobdylan.com')).reason
+    assert_equal "mx.google.com", PurchaseInbox::SenderResolver.authserv_id('(relay) "MX.Google.com" 1; dkim=pass')
+    assert_equal "sender_not_authenticated", resolve(with_results('"mx.google.com.attacker.example"; dkim=pass header.d=bobdylan.com')).reason
+  end
+
+  test "a comment leaves a single space between what's around it" do
+    assert_equal "dkim=pass header.d=b.example",
+                 PurchaseInbox::SenderResolver.without_comments("dkim=pass (header.d=a.example) header.d=b.example")
+  end
+
   test "DKIM aligned with the sender's domain passes without DMARC" do
     mail = Mail.new(fixture("amazon_manual_forward.eml"))
     mail.header["Authentication-Results"] = nil

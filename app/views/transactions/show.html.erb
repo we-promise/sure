@@ -58,7 +58,7 @@
     <% receipt = @entry.transaction.extra["receipt"] if @entry.transaction.from_receipt? %>
     <% if preview_features_enabled? && receipt.is_a?(Hash) %>
       <% dialog.with_section(title: t(".receipt"), open: true) do %>
-        <%= render "transactions/receipt", receipt:, currency: @entry.currency, pending: @entry.transaction.pending? %>
+        <%= render "transactions/receipt", receipt:, currency: @entry.currency, pending: @entry.transaction.pending?, split: @entry.split_parent? || @entry.split_child? %>
       <% end %>
     <% end %>
     <% dialog.with_section(title: t(".overview"), open: true) do %>

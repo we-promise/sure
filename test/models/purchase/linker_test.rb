@@ -54,6 +54,19 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_not entry.reload.split_parent?
   end
 
+  # Items that nearly cancel out scale each part far past the total.
+  test "parts too large for an entry's amount link without splitting" do
+    @purchase.items.delete_all
+    @purchase.items.create!(name: "Misread", amount: BigDecimal("10000000000"), category: @food, position: 0)
+    @purchase.items.create!(name: "Misread refund", amount: BigDecimal("-9999999999.9999"), category: @household, position: 1)
+
+    @purchase.link!(@entry)
+
+    assert_equal "matched", @purchase.reload.status
+    assert_not @entry.reload.split_parent?
+    assert_not @purchase.categories_held_back?
+  end
+
   # A candidate is loaded before the purchase is locked; the bank or the user may change it meanwhile.
   test "an amount changed since the entry was loaded is checked as it is now" do
     entry = Entry.find(@entry.id)
@@ -319,15 +332,16 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_empty @purchase.reload.receipt_documents_for(owner)
   end
 
-  test "a released purchase takes its receipt off the transaction the bank's copy moved it to" do
+  test "a released purchase takes its receipt off its transaction only" do
     @purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
     @purchase.link!(@entry)
-    posted = create_transaction(account: accounts(:depository), amount: 100, date: Date.current, name: "Allegro posted")
-    posted.entryable.attachments.attach(@purchase.receipt_files.blobs)
+    other = create_transaction(account: accounts(:depository), amount: 100, date: Date.current, name: "Elsewhere")
+    other.entryable.attachments.attach(@purchase.receipt_files.blobs)
 
     @purchase.release_transaction!
 
-    assert_empty posted.entryable.reload.attachments
+    assert_empty @entry.entryable.reload.attachments
+    assert_equal 1, other.entryable.reload.attachments.count
     assert_equal 1, @purchase.reload.receipt_files.count
   end
 

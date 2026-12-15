@@ -167,6 +167,19 @@ class Purchase::EmailTextTest < ActiveSupport::TestCase
     assert_equal "shop.example", result.original_from_domain
   end
 
+  test "a long chain of messages forwarded as attachments is unwrapped only so deep" do
+    depth = Purchase::EmailText::MAX_NESTED_MESSAGES
+    message = Mail.new(from: "shop@level#{depth + 2}.example", subject: "Level #{depth + 2}", body: "Deepest")
+    (depth + 1).downto(0) do |level|
+      outer = Mail.new(from: "shop@level#{level}.example", subject: "Level #{level}", body: "")
+      outer.attachments["forwarded.eml"] = { mime_type: "message/rfc822", content: message.to_s }
+      message = outer
+    end
+    result = Purchase::EmailText.new(message).call
+
+    assert_equal "level#{depth}.example", result.original_from_domain
+  end
+
   test "an empty HTML part falls back to the plain text part" do
     mail = Mail.new(from: "shop@example.com", subject: "Order")
     mail.text_part = Mail::Part.new(content_type: "text/plain; charset=UTF-8", body: "Order Total: $12.50")

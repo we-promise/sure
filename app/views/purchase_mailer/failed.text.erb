@@ -1,4 +1,8 @@
 <%= t(".heading") %>
+<% if @purchase.ai_metadata["subject"].present? %>
+
+<%= t(".subject_line", subject: @purchase.ai_metadata["subject"]) %>
+<% end %>
 
 <%= t(".body") %>
 

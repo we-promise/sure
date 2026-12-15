@@ -71,7 +71,7 @@ class Purchase::Linker
     return false if entry.split_parent? || entry.split_child? || mismatch_reason(entry) || !transaction.category_set_by_user?
 
     groups = allocation
-    groups.many? || (groups.one? && groups.first[:category].present? && groups.first[:category].id != transaction.category_id)
+    (groups.many? && splittable?(groups)) || (groups.one? && groups.first[:category].present? && groups.first[:category].id != transaction.category_id)
   end
 
   # Applies the order's categories over the one the user chose, when they ask for it.
@@ -174,13 +174,19 @@ class Purchase::Linker
         transaction.enrich_attribute(:category_id, category.id, source: "purchase", ignore_locks: true)
         transaction.lock_attr!(:category_id)
       elsif groups.many?
-        # A total finer than the currency's smallest unit can't be split into parts that add up to it.
-        return if purchase.total != purchase.total.round(precision)
+        return unless splittable?(groups)
 
         # The parts carry the transaction's tags, as the receipt scan's split does.
         tag_ids = transaction.tag_ids
         entry.split_once!(groups.map { |group| split_for(group, tag_ids:) }, lock_attributes: true)
       end
+    end
+
+    # A total finer than the currency's smallest unit can't be split into parts that add up to it,
+    # and misread item amounts can scale a part past what an entry's amount stores; the
+    # transaction is then linked without a split.
+    def splittable?(groups)
+      purchase.total == purchase.total.round(precision) && groups.all? { ReceiptScan::Processor.storable_amount?(_1[:amount]) }
     end
 
     def allocation
