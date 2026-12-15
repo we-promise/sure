@@ -152,12 +152,12 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_empty @purchase.reload.receipt_files
   end
 
-  test "a receipt uploaded before another upload failed is deleted from storage" do
+  # A failed upload may have written part of its file.
+  test "a receipt uploaded before another upload failed is deleted from storage, the failed one too" do
     attach_email_with_files
     stub_purchase_extraction(build_purchase_extraction(receipt_files: [ 1, 2 ]))
-    uploaded = mock("uploaded blob")
-    uploaded.expects(:delete).once
-    ActiveStorage::Blob.stubs(:create_and_upload!).returns(uploaded).then.raises(Errno::ECONNRESET)
+    ActiveStorage::Blob.any_instance.stubs(:upload_without_unfurling).returns(true).then.raises(Errno::EFBIG)
+    ActiveStorage::Blob.any_instance.expects(:delete).twice
 
     process
 
