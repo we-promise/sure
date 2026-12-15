@@ -73,8 +73,7 @@ class MobileBackButtonNavigationTest < ApplicationSystemTestCase
     assert_no_selector BACK
     assert_selector "nav img[src*='logomark']", visible: true
   ensure
-    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
-    page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    reset_touch_phone
   end
 
   # Without the preview flag there is no Insights button, so the row ends at
@@ -89,8 +88,7 @@ class MobileBackButtonNavigationTest < ApplicationSystemTestCase
     assert row["logoLeft"], "the logo is hidden: #{row.inspect}"
     assert_operator row["rowRight"], :<=, row["logoLeft"], "the row overlaps the logo: #{row.inspect}"
   ensure
-    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
-    page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    reset_touch_phone
   end
 
   test "desktop shows no Back arrow" do
@@ -122,7 +120,19 @@ class MobileBackButtonNavigationTest < ApplicationSystemTestCase
     # Chrome won't shrink a window to a small phone's width, and the 44px
     # targets only apply to a coarse pointer, so emulate both.
     def touch_phone(width)
+      skip "needs Chrome DevTools device emulation" unless cdp?
       page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: width, height: 700, deviceScaleFactor: 1, mobile: true)
       page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    end
+
+    def reset_touch_phone
+      return unless cdp?
+
+      page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+      page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    end
+
+    def cdp?
+      page.driver.browser.respond_to?(:execute_cdp)
     end
 end
