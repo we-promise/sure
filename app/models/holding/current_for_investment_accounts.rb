@@ -6,6 +6,10 @@ class Holding::CurrentForInvestmentAccounts
   # subquery is limited to the requested accounts so its cost follows them,
   # not the whole table. Accounts without provider holdings likewise take each
   # security's latest row in one DISTINCT ON pass, not one lookup per row.
+  #
+  # An IBKR statement is a snapshot as of its report date, and a sync can write
+  # a later one on the same day as an earlier one, so for an IBKR link only the
+  # latest report date counts: the rows an earlier one left stay out.
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     (
       holdings.account_provider_id IS NOT NULL
@@ -15,6 +19,22 @@ class Holding::CurrentForInvestmentAccounts
         WHERE provider_holdings.account_id IN (:account_ids)
           AND provider_holdings.account_provider_id IS NOT NULL
         GROUP BY provider_holdings.account_id
+      )
+      AND (
+        holdings.account_provider_id NOT IN (
+          SELECT ibkr_links.id
+          FROM account_providers ibkr_links
+          WHERE ibkr_links.account_id IN (:account_ids)
+            AND ibkr_links.provider_type = 'IbkrAccount'
+        )
+        OR (holdings.account_provider_id, holdings.date) IN (
+          SELECT ibkr_holdings.account_provider_id, MAX(ibkr_holdings.date)
+          FROM holdings ibkr_holdings
+          INNER JOIN account_providers ibkr_links ON ibkr_links.id = ibkr_holdings.account_provider_id
+          WHERE ibkr_holdings.account_id IN (:account_ids)
+            AND ibkr_links.provider_type = 'IbkrAccount'
+          GROUP BY ibkr_holdings.account_provider_id
+        )
       )
     ) OR holdings.id IN (
       SELECT DISTINCT ON (latest_holdings.account_id, latest_holdings.security_id) latest_holdings.id

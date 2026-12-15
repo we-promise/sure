@@ -243,7 +243,7 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     sync_positions([ crypto_position ], on: Date.new(2026, 5, 8))
     sync_positions([ crypto_position.merge("symbol" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
 
-    assert_equal [ Date.new(2026, 5, 8) ], @account.current_holdings.map(&:date)
+    assert_equal [ Date.new(2026, 5, 11) ], @account.current_holdings.map(&:date)
     assert @account.current_holdings.first.qty.positive?
   end
 
@@ -283,6 +283,103 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 75, carried.price
     assert_equal 1500, carried.amount
     assert_equal BigDecimal("62.75"), carried.cost_basis
+  end
+
+  test "closes only the currency that is no longer reported" do
+    usd = crypto_position
+    eur = crypto_position.merge("currency" => "EUR")
+    sync_positions([ usd, eur ], on: Date.new(2026, 5, 8))
+
+    sync_positions([ eur.merge("report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ "EUR" ], @account.current_holdings.map(&:currency)
+    assert_equal 0, @account.holdings.find_by!(currency: "USD", date: Date.new(2026, 5, 11)).qty
+  end
+
+  test "keeps a position when its row loses the asset category" do
+    sync_positions([ crypto_position ], on: Date.new(2026, 5, 8))
+
+    sync_positions([ crypto_position.merge("asset_category" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert DebugLogEntry.exists?(provider_key: "ibkr", message: "IBKR statement has a position row that cannot be identified, so previous positions were kept")
+
+    assert_equal [ "CRYPTO:BTC" ], @account.current_holdings.map(&:ticker)
+    assert @account.current_holdings.first.qty.positive?
+  end
+
+  test "carries the other positions forward when a row cannot be identified" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+
+    sync_positions(
+      [ stock_position.merge("report_date" => "2026-05-11"), crypto_position.merge("symbol" => "", "report_date" => "2026-05-11") ],
+      on: Date.new(2026, 5, 11)
+    )
+
+    assert_equal %w[AAPL CRYPTO:BTC], @account.current_holdings.map(&:ticker).sort
+    assert_equal [ Date.new(2026, 5, 11) ], @account.current_holdings.map(&:date).uniq
+    assert_equal 0.5, @account.current_holdings.find { |h| h.ticker == "CRYPTO:BTC" }.qty
+  end
+
+  test "closes a position that comes back as a kind Sure never imports" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+
+    sync_positions([ stock_position.merge("asset_category" => "OPT", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_empty @account.current_holdings
+  end
+
+  test "reads a position once on the day it is carried, in both portfolio readers" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ stock_position.merge("mark_price" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    assert_equal [ Date.new(2026, 5, 11) ], @account.current_holdings.map(&:date)
+    assert_equal [ [ "AAPL", Date.new(2026, 5, 11) ] ],
+                 Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation.includes(:security).map { |h| [ h.security.ticker, h.date ] }
+  end
+
+  test "shows nothing in either reader once every position is closed on the same day" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([], on: Date.new(2026, 5, 11))
+
+    assert_empty @account.current_holdings
+    assert_empty Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation
+  end
+
+  test "keeps a carried cost basis lock on a row whose security is locked" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    previous = @account.current_holdings.first
+    @account.current_holdings.first.set_manual_cost_basis!(120)
+    calculated = @account.holdings.create!(security: previous.security, date: Date.new(2026, 5, 11), qty: 10, price: 150, amount: 1500, currency: previous.currency)
+    calculated.update!(security_locked: true, cost_basis: 130, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true)
+
+    sync_positions([ stock_position.merge("mark_price" => "", "report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11))
+
+    calculated.reload
+    assert calculated.cost_basis_locked?
+    assert calculated.cost_basis_carried?
+    assert_equal 130, calculated.cost_basis
+  end
+
+  test "does not raise for an account without an IBKR id" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    @ibkr_account.update_columns(ibkr_account_id: nil)
+
+    assert_nothing_raised { sync_positions([ stock_position.merge("report_date" => "2026-05-11") ], on: Date.new(2026, 5, 11)) }
+  end
+
+  test "creates a new listed security under a savepoint, so a lost race keeps the import" do
+    existing = Security.create!(ticker: "NEWCO", name: "NEWCO")
+    # The lookup misses, as it does for the loser of a race, and the insert hits the index
+    Security.stubs(:find_by).returns(nil).then.returns(existing)
+    Security.any_instance.stubs(:valid?).returns(true)
+
+    resolved = nil
+    Account.transaction do
+      resolved = IbkrAccount::HoldingsProcessor.new(@ibkr_account).send(:resolve_security, { "symbol" => "NEWCO", "asset_category" => "STK" })
+      Security.count
+    end
+
+    assert_equal existing, resolved
   end
 
   private

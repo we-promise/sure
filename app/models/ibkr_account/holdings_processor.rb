@@ -118,7 +118,7 @@ class IbkrAccount::HoldingsProcessor
     # The open rows of the latest snapshot, unless it is newer than this statement
     def previous_positions
       provider = @ibkr_account.account_provider
-      return [] unless provider && @ibkr_account.report_date
+      return [] unless provider && @ibkr_account.report_date && @ibkr_account.ibkr_account_id.present?
 
       scope = account.holdings.where(account_provider_id: provider.id)
       # An older statement says nothing about what a newer one reported
@@ -131,16 +131,21 @@ class IbkrAccount::HoldingsProcessor
 
     # IBKR stops listing a position once it is closed. Without a row at zero the
     # last snapshot that held it would stay the current one.
+    #
+    # A previous position that is not imported again moves to this report date
+    # as it was, unless the report shows it closed. The snapshot at the latest
+    # date is the current one, so a position left behind on an older date would
+    # drop out of it.
     def close_vanished_positions(previous)
       return if previous.empty?
-      return capture_missing_positions_section if @ibkr_account.raw_holdings_payload.nil?
+      return capture_kept_positions("IBKR statement has no Open Positions section, so previous positions were kept") if @ibkr_account.raw_holdings_payload.nil?
 
       rows = Array(@ibkr_account.raw_holdings_payload).map(&:with_indifferent_access)
-      # A row that cannot be identified could be any of the previous positions
-      return if rows.any? { |row| row[:conid].blank? || position_key(row).blank? }
-
-      # A row too incomplete to import still says the position is held
-      held = rows.reject { |row| row[:side].to_s == "Short" }.map { |row| position_key(row).to_s }.to_set
+      # A row that cannot be identified could be any of the previous positions,
+      # so none of them is closed
+      unidentified = rows.any? { |row| unidentified?(row) }
+      capture_kept_positions("IBKR statement has a position row that cannot be identified, so previous positions were kept") if unidentified
+      held = held_positions(rows)
 
       previous.each do |holding|
         key = position_key_of(holding)
@@ -150,11 +155,26 @@ class IbkrAccount::HoldingsProcessor
         next if @imported.include?([ holding.security_id, holding.currency ])
         next if @imported_keys.include?([ key, holding.currency ])
 
-        # A held position that could not be imported keeps its last figures, so
-        # it stays part of the snapshot that moves to this report date
-        changes = held.include?(key) ? {} : { qty: 0, amount: 0, price: 0 }
-        write_on_report_date(holding, key, changes)
+        # A held position that could not be imported keeps its last figures
+        still_held = unidentified || held.include?([ key, holding.currency ]) || held.include?([ key, nil ])
+        write_on_report_date(holding, key, still_held ? {} : { qty: 0, amount: 0, price: 0 })
       end
+    end
+
+    # Without a conid, a category or a symbol, a row names no position: the key
+    # an unlisted position is tracked under comes from its category and symbol.
+    def unidentified?(row)
+      row[:conid].blank? || asset_category(row).blank? || position_key(row).blank?
+    end
+
+    # The [position key, currency] of every row that still reports a long
+    # position of a kind Sure imports, however incomplete the row. A row
+    # without a currency stands for the position in any currency.
+    def held_positions(rows)
+      rows
+        .select { |row| SUPPORTED_ASSET_CATEGORIES.include?(asset_category(row)) && row[:side].to_s != "Short" }
+        .map { |row| [ position_key(row).to_s, row[:currency].present? ? extract_currency(row) : nil ] }
+        .to_set
     end
 
     # The position key within an external_id written by #process_group
@@ -208,7 +228,8 @@ class IbkrAccount::HoldingsProcessor
     end
 
     def adopt_corrected_row(row, previous, attributes)
-      if row.cost_basis_locked? && !row.cost_basis_carried?
+      # A lock the user set, or one carried from theirs, is kept either way
+      if row.cost_basis_locked?
         attributes = attributes.except(:cost_basis)
       else
         row.assign_attributes(
@@ -231,11 +252,11 @@ class IbkrAccount::HoldingsProcessor
       )
     end
 
-    def capture_missing_positions_section
+    def capture_kept_positions(message)
       DebugLogEntry.capture(
         category: "provider_sync",
         level: "warn",
-        message: "IBKR statement has no Open Positions section, so previous positions were kept",
+        message: message,
         source: self.class.name,
         provider_key: "ibkr",
         account_provider: @ibkr_account.account_provider,
