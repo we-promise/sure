@@ -84,6 +84,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         annual_fee: 45,
         minimum_payment: 25,
         available_credit: 2_650,
+        credit_limit: 3_000,
         due_day: 5,
         statement_close_day: 20,
         expiration_date: Date.new(2029, 8, 31),
@@ -98,6 +99,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("45"), card.annual_fee
     assert_equal BigDecimal("25"), card.minimum_payment
     assert_equal BigDecimal("2650"), card.available_credit
+    assert_equal BigDecimal("3000"), card.credit_limit
     assert_equal 5, card.due_day
     assert_equal 20, card.statement_close_day
     assert_equal Date.new(2029, 8, 31), card.expiration_date
@@ -160,6 +162,148 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     card = @family.accounts.find_by!(name: "Old Card").accountable
     assert_nil card.apr
     assert_nil card.due_day
+  end
+
+  test "imports a credit card without a credit limit it would refuse" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-negative", name: "Negative Limit", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "-50", apr: "19.9" } } },
+      { type: "Account", data: { id: "card-huge", name: "Huge Limit", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "100000000" } } },
+      { type: "Account", data: { id: "card-top", name: "Top Limit", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.99" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    negative = @family.accounts.find_by!(name: "Negative Limit").accountable
+    assert_nil negative.credit_limit
+    assert_equal BigDecimal("19.9"), negative.apr
+    assert_nil @family.accounts.find_by!(name: "Huge Limit").accountable.credit_limit
+    assert_equal BigDecimal("99999999.99"), @family.accounts.find_by!(name: "Top Limit").accountable.credit_limit
+  end
+
+  test "imports a credit card without an available credit, APR or annual fee its column cannot hold" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-overflow", name: "Overflowing Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "6000", available_credit: "100000000", apr: "100000000", annual_fee: "100000000" } } },
+      { type: "Account", data: { id: "card-underflow", name: "Underflowing Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-100000000", apr: "-100000000", annual_fee: "-100000000" } } },
+      { type: "Account", data: { id: "card-fits-low", name: "Low Fitting Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-99999999.99", apr: "-99999999.99", annual_fee: "-99999999.99" } } },
+      { type: "Account", data: { id: "card-fits", name: "Fitting Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "99999999.99", apr: "99999999.99", annual_fee: "99999999.99" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    overflowing = @family.accounts.find_by!(name: "Overflowing Card").accountable
+    assert_nil overflowing.available_credit
+    assert_nil overflowing.apr
+    assert_nil overflowing.annual_fee
+    assert_equal BigDecimal("6000"), overflowing.credit_limit
+
+    underflowing = @family.accounts.find_by!(name: "Underflowing Card").accountable
+    assert_nil underflowing.available_credit
+    assert_nil underflowing.apr
+    assert_nil underflowing.annual_fee
+
+    low = @family.accounts.find_by!(name: "Low Fitting Card").accountable
+    assert_equal BigDecimal("-99999999.99"), low.available_credit
+    assert_equal BigDecimal("-99999999.99"), low.apr
+    assert_equal BigDecimal("-99999999.99"), low.annual_fee
+
+    fitting = @family.accounts.find_by!(name: "Fitting Card").accountable
+    assert_equal BigDecimal("99999999.99"), fitting.available_credit
+    assert_equal BigDecimal("99999999.99"), fitting.apr
+    assert_equal BigDecimal("99999999.99"), fitting.annual_fee
+  end
+
+  test "imports a credit card without a numeric detail its validation reads past the column bound" do
+    # The decimal cast keeps 99999999.99 here; the validation reads the string
+    # through Float and rounds it to 100000000.
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-high", name: "High Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994999999", available_credit: "99999999.994999999", apr: "99999999.994999999", annual_fee: "99999999.994999999", due_day: 15 } } },
+      { type: "Account", data: { id: "card-low", name: "Low Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-99999999.994999999", apr: "-99999999.994999999", annual_fee: "-99999999.994999999" } } },
+      { type: "Account", data: { id: "card-short", name: "Short Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994", available_credit: "-99999999.994", apr: "99999999.994", annual_fee: "99999999.994" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    high = @family.accounts.find_by!(name: "High Precision Card").accountable
+    assert_nil high.credit_limit
+    assert_nil high.available_credit
+    assert_nil high.apr
+    assert_nil high.annual_fee
+    assert_equal 15, high.due_day
+
+    low = @family.accounts.find_by!(name: "Low Precision Card").accountable
+    assert_nil low.available_credit
+    assert_nil low.apr
+    assert_nil low.annual_fee
+
+    short = @family.accounts.find_by!(name: "Short Precision Card").accountable
+    assert_equal BigDecimal("99999999.99"), short.credit_limit
+    assert_equal BigDecimal("-99999999.99"), short.available_credit
+    assert_equal BigDecimal("99999999.99"), short.apr
+    assert_equal BigDecimal("99999999.99"), short.annual_fee
+  end
+
+  test "imports a credit card without a numeric detail it cannot read as a number" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-text", name: "Text Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "abc", available_credit: "abc", apr: "abc", annual_fee: "abc", due_day: 15 } } },
+      { type: "Account", data: { id: "card-numeric", name: "Numeric Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "6000", available_credit: "5900", apr: "19.9", annual_fee: "95" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    text = @family.accounts.find_by!(name: "Text Card").accountable
+    assert_nil text.credit_limit
+    assert_nil text.available_credit
+    assert_nil text.apr
+    assert_nil text.annual_fee
+    assert_equal 15, text.due_day
+
+    numeric = @family.accounts.find_by!(name: "Numeric Card").accountable
+    assert_equal BigDecimal("6000"), numeric.credit_limit
+    assert_equal BigDecimal("5900"), numeric.available_credit
+    assert_equal BigDecimal("19.9"), numeric.apr
+    assert_equal BigDecimal("95"), numeric.annual_fee
+  end
+
+  test "imports a credit card without a numeric detail that is not a finite number" do
+    raws = { "NaN" => "NaN", "Infinity" => "Infinity", "True" => true, "Array" => [], "Hash" => {}, "Hex" => "0x10", "Signed Hex" => "-0X10" }
+    ndjson = build_ndjson(raws.map do |name, raw|
+      { type: "Account", data: { id: "card-raw-#{name}", name: "#{name} Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: raw, available_credit: raw, apr: raw, annual_fee: raw, due_day: 15 } } }
+    end)
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    raws.each_key do |name|
+      card = @family.accounts.find_by!(name: "#{name} Card").accountable
+      assert_nil card.credit_limit, name
+      assert_nil card.available_credit, name
+      assert_nil card.apr, name
+      assert_nil card.annual_fee, name
+      assert_equal 15, card.due_day, name
+    end
+  end
+
+  test "imports a credit card without a statement day or interest basis it would refuse" do
+    days = { "Text" => "abc", "Fraction" => "15.5", "Zero" => 0, "Past Month End" => 32 }
+    records = days.map do |name, day|
+      { type: "Account", data: { id: "card-day-#{name}", name: "#{name} Day Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", due_day: day, statement_close_day: day, apr: "19.9" } } }
+    end
+    records << { type: "Account", data: { id: "card-basis", name: "Unknown Basis Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", day_count_convention: "thirty_360", apr: "19.9" } } }
+    records << { type: "Account", data: { id: "card-days", name: "Valid Days Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", due_day: "31", statement_close_day: 1, day_count_convention: "actual_360" } } }
+
+    Family::DataImporter.new(@family, build_ndjson(records)).import!
+
+    days.each_key do |name|
+      card = @family.accounts.find_by!(name: "#{name} Day Card").accountable
+      assert_nil card.due_day, name
+      assert_nil card.statement_close_day, name
+      assert_equal BigDecimal("19.9"), card.apr, name
+    end
+    assert_equal "actual_365", @family.accounts.find_by!(name: "Unknown Basis Card").accountable.day_count_convention
+
+    valid = @family.accounts.find_by!(name: "Valid Days Card").accountable
+    assert_equal 31, valid.due_day
+    assert_equal 1, valid.statement_close_day
+    assert_equal "actual_360", valid.day_count_convention
   end
 
   test "keeps the nested accountable subtype when the account has no top-level subtype" do

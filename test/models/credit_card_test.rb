@@ -18,6 +18,97 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil CreditCard.debt_from_available_credit(credit_limit: BigDecimal("0"), available_credit: BigDecimal("10"), clamp_overpayment: true)
   end
 
+  test "utilization is the share of the credit limit the balance uses, to one decimal" do
+    account = accounts(:credit_card)
+    account.update!(balance: 533.10)
+    account.credit_card.update!(credit_limit: 6000)
+
+    # 8.885%: rounding gives 8.9, truncation would give 8.8.
+    assert_equal BigDecimal("8.9"), account.credit_card.utilization_percent
+    assert_equal Money.new(6000, "USD"), account.credit_card.credit_limit_money
+  end
+
+  test "utilization is exact at the limit's boundaries" do
+    account = accounts(:credit_card)
+    account.credit_card.update!(credit_limit: 6000)
+
+    account.update!(balance: 4800)
+    assert_equal BigDecimal("80"), account.reload.credit_card.utilization_percent
+
+    account.update!(balance: 6600)
+    assert_equal BigDecimal("110"), account.reload.credit_card.utilization_percent
+  end
+
+  test "an overpaid card uses none of its limit" do
+    account = accounts(:credit_card)
+    account.update!(balance: -100)
+    account.credit_card.update!(credit_limit: 6000)
+
+    assert_equal BigDecimal("0"), account.credit_card.utilization_percent
+  end
+
+  test "without a positive credit limit there is no utilization" do
+    card = accounts(:credit_card).credit_card
+    assert card.available_credit.positive?, "the fixture's available credit must not stand in for the limit"
+
+    card.update!(credit_limit: nil)
+    assert_nil card.utilization_percent
+    assert_nil card.credit_limit_money
+
+    card.update!(credit_limit: 0)
+    assert_nil card.utilization_percent
+
+    card.credit_limit = -50
+    assert_nil card.utilization_percent
+  end
+
+  test "a credit limit cannot be negative" do
+    card = accounts(:credit_card).credit_card
+
+    card.credit_limit = -0.01
+    assert_not card.valid?
+    assert card.errors[:credit_limit].present?
+
+    card.credit_limit = 0
+    assert card.valid?
+
+    card.credit_limit = nil
+    assert card.valid?
+  end
+
+  test "a credit limit must fit its column" do
+    card = accounts(:credit_card).credit_card
+
+    card.credit_limit = BigDecimal("99999999.99")
+    assert card.valid?
+
+    card.credit_limit = 100_000_000
+    assert_not card.valid?
+    assert card.errors[:credit_limit].present?
+  end
+
+  test "available credit, APR and annual fee must fit their columns" do
+    card = accounts(:credit_card).credit_card
+
+    %i[available_credit apr annual_fee].each do |attribute|
+      card[attribute] = BigDecimal("99999999.99")
+      assert card.valid?, "#{attribute} just below the ceiling"
+
+      card[attribute] = 100_000_000
+      assert_not card.valid?, "#{attribute} at the ceiling"
+      assert card.errors[attribute].present?, attribute
+
+      card[attribute] = BigDecimal("-99999999.99")
+      assert card.valid?, "#{attribute} just above the floor"
+
+      card[attribute] = -100_000_000
+      assert_not card.valid?, "#{attribute} at the floor"
+      assert card.errors[attribute].present?, attribute
+
+      card[attribute] = nil
+    end
+  end
+
   test "statement cycle days are bounded to a real day of the month" do
     card = CreditCard.new
 

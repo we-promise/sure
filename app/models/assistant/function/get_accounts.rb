@@ -30,6 +30,7 @@ class Assistant::Function::GetAccounts < Assistant::Function
         Note on `terms.available_credit`: providers disagree on its meaning
         (some report the credit limit, others the remaining credit), so confirm
         with the user before reasoning about headroom on a linked card.
+        `terms.credit_limit`, when present, is the card's credit limit.
 
         Pass include_balance_series: true only when the user asks about balance
         history; the series is omitted by default to keep responses small.
@@ -154,6 +155,7 @@ class Assistant::Function::GetAccounts < Assistant::Function
         minimum_payment: credit_card.minimum_payment,
         annual_fee: credit_card.annual_fee,
         available_credit: credit_card.available_credit,
+        credit_limit: credit_card.credit_limit,
         expiration_date: credit_card.expiration_date
       }.compact
     end
