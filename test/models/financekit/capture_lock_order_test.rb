@@ -8,7 +8,7 @@ class Financekit::CaptureLockOrderTest < ActiveSupport::TestCase
   setup do
     @family = Family.create!(name: "FinanceKit capture lock order", currency: "USD")
     @user = User.create!(family: @family, email: "capture-lock-#{SecureRandom.hex(4)}@example.com",
-      password: "password123", role: :admin)
+      password: "Password123!", role: :admin)
     @source_id = SecureRandom.uuid
     @balance_id = SecureRandom.uuid
     @transaction_id = SecureRandom.uuid
