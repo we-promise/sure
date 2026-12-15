@@ -107,6 +107,20 @@ class Settings::PurchaseInboxesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "mx.google.com", Setting.purchase_inbox_authserv_id
   end
 
+  test "the connection is saved all at once or not at all" do
+    Setting.purchase_inbox_host = "imap.old.example"
+    Setting.purchase_inbox_username = "old@example.com"
+    Setting.stubs(:purchase_inbox_password=).raises(ActiveRecord::StatementInvalid, "write failed")
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      patch settings_purchase_inbox_url, params: { setting: { host: "imap.new.example", username: "new@example.com", password: "new" } }
+    end
+    Setting.unstub(:purchase_inbox_password=)
+
+    assert_equal "imap.old.example", Setting.purchase_inbox_host
+    assert_equal "old@example.com", Setting.purchase_inbox_username
+  end
+
   test "a port outside 1 to 65535 is refused and nothing is saved" do
     Setting.purchase_inbox_port = 993
 

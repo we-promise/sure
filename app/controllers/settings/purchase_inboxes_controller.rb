@@ -26,7 +26,8 @@ class Settings::PurchaseInboxesController < ApplicationController
       return redirect_to settings_purchase_inbox_path, alert: t(".invalid_port")
     end
 
-    save_connection_settings
+    # One transaction, so a poll reads either the old connection or the new one, never a mix.
+    Setting.transaction { save_connection_settings }
     enable = setting_params.key?(:enabled) ? setting_params[:enabled] == "1" : Setting.purchase_inbox_enabled
     # Checked on every save, so clearing a required field doesn't leave a mailbox that looks on
     # but is never read.
