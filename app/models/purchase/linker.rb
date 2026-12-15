@@ -71,7 +71,7 @@ class Purchase::Linker
     return false if entry.split_parent? || entry.split_child? || mismatch_reason(entry) || !transaction.category_set_by_user?
 
     groups = allocation
-    (groups.many? && splittable?(groups)) || (groups.one? && groups.first[:category].present? && groups.first[:category].id != transaction.category_id)
+    (groups.many? && splittable?(groups, entry)) || (groups.one? && groups.first[:category].present? && groups.first[:category].id != transaction.category_id)
   end
 
   # Applies the order's categories over the one the user chose, when they ask for it.
@@ -88,8 +88,7 @@ class Purchase::Linker
       entry.lock!
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry, user)
       raise Purchase::LinkError, "The transaction doesn't match the order" if mismatch_reason(entry)
-
-      categorize(entry, override_user: true)
+      raise Purchase::LinkError, "The transaction can't be split" if categorize(entry, override_user: true) == false
     end
   end
 
@@ -161,6 +160,7 @@ class Purchase::Linker
       end
     end
 
+    # Returns false when the order needs a split the transaction can't take.
     def categorize(entry, override_user: false)
       transaction = entry.entryable
       return if entry.split_parent? || entry.split_child?
@@ -174,7 +174,7 @@ class Purchase::Linker
         transaction.enrich_attribute(:category_id, category.id, source: "purchase", ignore_locks: true)
         transaction.lock_attr!(:category_id)
       elsif groups.many?
-        return unless splittable?(groups)
+        return false unless splittable?(groups, entry)
 
         # The parts carry the transaction's tags, as the receipt scan's split does.
         tag_ids = transaction.tag_ids
@@ -184,8 +184,11 @@ class Purchase::Linker
 
     # A total finer than the currency's smallest unit can't be split into parts that add up to it,
     # and misread item amounts can scale a part past what an entry's amount stores; the
-    # transaction is then linked without a split.
-    def splittable?(groups)
+    # transaction is then linked without a split. Entry#split_once! also refuses an excluded
+    # entry and one whose receipt is still being read.
+    def splittable?(groups, entry)
+      return false if entry.excluded? || entry.entryable.receipt_processing?
+
       purchase.total == purchase.total.round(precision) && groups.all? { ReceiptScan::Processor.storable_amount?(_1[:amount]) }
     end
 

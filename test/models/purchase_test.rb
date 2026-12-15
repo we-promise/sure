@@ -20,6 +20,12 @@ class PurchaseTest < ActiveSupport::TestCase
     assert_nil Purchase.storable_amount(nil)
   end
 
+  test "an amount that rounds past its column on save is no amount" do
+    assert_nil Purchase.storable_amount(BigDecimal("999999999999999.99996"))
+    assert_nil Purchase.storable_amount(BigDecimal("-999999999999999.99996"))
+    assert_equal BigDecimal("999999999999999.99994"), Purchase.storable_amount(BigDecimal("999999999999999.99994"))
+  end
+
   test "an unlinked purchase is visible only to its user" do
     purchase = purchases(:allegro_awaiting)
 

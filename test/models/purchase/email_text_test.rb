@@ -180,6 +180,29 @@ class Purchase::EmailTextTest < ActiveSupport::TestCase
     assert_equal "level#{depth}.example", result.original_from_domain
   end
 
+  test "an email nested deeper than any mail app writes isn't read" do
+    shallow = nested_multipart(Purchase::EmailText::MAX_MIME_DEPTH)
+    deep = nested_multipart(Purchase::EmailText::MAX_MIME_DEPTH + 1)
+
+    assert_includes Purchase::EmailText.new(Mail.new(shallow)).call.text, "Order total 10.00"
+    Mail::Message.any_instance.expects(:all_parts).never
+    assert_raises(Purchase::EmailText::TooComplex) { Purchase::EmailText.new(Mail.new(deep)).call }
+  end
+
+  test "an email with more parts than any mail app writes isn't read" do
+    mail = Mail.new(from: "shop@example.com", subject: "Order")
+    Purchase::EmailText::MAX_MIME_PARTS.times { mail.add_part(Mail::Part.new(content_type: "text/plain", body: "Order total 10.00")) }
+
+    assert_raises(Purchase::EmailText::TooComplex) { Purchase::EmailText.new(Mail.new(mail.to_s)).call }
+  end
+
+  test "an attached message nested too deeply isn't read" do
+    outer = Mail.new(from: "bob@bobdylan.com", subject: "Fwd: Your order", body: "")
+    outer.attachments["forwarded.eml"] = { mime_type: "message/rfc822", content: nested_multipart(Purchase::EmailText::MAX_MIME_DEPTH + 1) }
+
+    assert_raises(Purchase::EmailText::TooComplex) { Purchase::EmailText.new(Mail.new(outer.to_s)).call }
+  end
+
   test "an empty HTML part falls back to the plain text part" do
     mail = Mail.new(from: "shop@example.com", subject: "Order")
     mail.text_part = Mail::Part.new(content_type: "text/plain; charset=UTF-8", body: "Order Total: $12.50")
@@ -258,6 +281,15 @@ class Purchase::EmailTextTest < ActiveSupport::TestCase
 
     def domain_from(from)
       Purchase::EmailText.new(Mail.new(from:, subject: "Order", body: "Order total 10.00")).call.original_from_domain
+    end
+
+    # An email whose text sits under `depth` levels of multipart/mixed.
+    def nested_multipart(depth)
+      body = "Content-Type: text/plain\r\n\r\nOrder total 10.00\r\n"
+      depth.times do |level|
+        body = "Content-Type: multipart/mixed; boundary=\"b#{level}\"\r\n\r\n--b#{level}\r\n#{body}\r\n--b#{level}--\r\n"
+      end
+      "From: shop@example.com\r\nSubject: Order\r\nMIME-Version: 1.0\r\n#{body}"
     end
 
     def text_for(name)

@@ -49,11 +49,11 @@ class TransactionsProvider with ChangeNotifier {
   final Map<String, int> _accountsNeedingResync = {};
   int _resyncMarkCount = 0;
 
-  /// Syncs from the server still running, and the transactions saved while
-  /// one ran. A sync writes what it fetched when it ends, which can be older
-  /// than a save made meanwhile, so those saves are written again after it.
+  /// Syncs from the server still running, and the edits saved while one ran.
+  /// A sync writes what it fetched when it ends, which can be older than a
+  /// save made meanwhile, so the saved fields are written again after it.
   int _syncsInFlight = 0;
-  final Map<String, ({Transaction transaction, String accountId})>
+  final Map<String, ({Transaction transaction, bool nameEdited})>
       _savedDuringSync = {};
 
   /// Tail of the post-split refresh chain, so refreshes run one at a time.
@@ -428,7 +428,7 @@ class TransactionsProvider with ChangeNotifier {
         if (_syncsInFlight > 0) {
           _savedDuringSync[transactionId] = (
             transaction: transactionToCache,
-            accountId: transaction.accountId,
+            nameEdited: name != null,
           );
         }
         final updatedTransactions = await _offlineStorage.getTransactions(
@@ -505,13 +505,18 @@ class TransactionsProvider with ChangeNotifier {
   }
 
   Future<void> _reapplySavesMadeDuringSync() async {
-    final saved = _savedDuringSync.values.toList();
+    final saved = _savedDuringSync.entries.toList();
     if (_syncsInFlight == 0) _savedDuringSync.clear();
     for (final save in saved) {
       try {
-        await _offlineStorage.upsertTransactionFromServer(
-          save.transaction,
-          accountId: save.accountId,
+        // Only the edited fields go back over the row the sync wrote; the
+        // sync's other fields, the receipt among them, may be newer. A row
+        // deleted meanwhile isn't written again.
+        final current = await _offlineStorage.getTransactionByServerId(save.key);
+        if (current == null) continue;
+        await _offlineStorage.updateTransactionFromServer(
+          current.withSavedEdit(save.value.transaction,
+              nameEdited: save.value.nameEdited),
         );
       } catch (e) {
         _log.error(

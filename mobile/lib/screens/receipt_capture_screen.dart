@@ -27,6 +27,8 @@ class ReceiptCaptureScreen extends StatefulWidget {
   /// [AccountsProvider], so accounts that load after it opens still appear.
   final List<Account>? accounts;
   final String? initialAccountId;
+
+  /// Closed by the screen once it is gone and no upload runs.
   final ReceiptsService? service;
   final PreferencesService? preferences;
   final Future<String?> Function()? accessTokenLoader;
@@ -107,7 +109,17 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       if (mounted && lastId != null) {
         setState(() => _rememberedAccountId = lastId);
       }
+    }).catchError((Object _) {
+      // Only the preselection is lost; the initial or first account stays.
     });
+  }
+
+  @override
+  void dispose() {
+    // An upload still running keeps the connection; it closes the service
+    // when it ends.
+    if (!_uploading) _service.close();
+    super.dispose();
   }
 
   String? _selectedAccountId(List<Account> accounts) {
@@ -204,6 +216,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
     final transactions = context.read<TransactionsProvider>();
     final onUploaded = widget.onUploaded;
 
@@ -240,8 +253,11 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       }
 
       messenger.showSnackBar(SnackBar(content: Text(l.receiptUploaded)));
-      // The screen may have been closed during the upload; its navigator is then stale.
-      if (mounted && navigator.canPop()) navigator.pop(true);
+      // The screen may have been closed during the upload, or have another
+      // route over it; only this screen's own route is closed.
+      if (mounted && (route?.isCurrent ?? false) && navigator.canPop()) {
+        navigator.pop(true);
+      }
     } catch (error) {
       // The id's earlier upload is on an account the user can no longer see;
       // retrying with it would fail the same way.
@@ -253,7 +269,11 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       };
       messenger.showSnackBar(SnackBar(content: Text(message)));
     } finally {
-      if (mounted) setState(() => _uploading = false);
+      if (mounted) {
+        setState(() => _uploading = false);
+      } else {
+        _service.close();
+      }
     }
   }
 

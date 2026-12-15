@@ -42,7 +42,7 @@ class _FakeCategoriesProvider extends CategoriesProvider {
 class _RecordingTransactionsProvider extends TransactionsProvider {
   _RecordingTransactionsProvider(this.rows);
 
-  final List<OfflineTransaction> rows;
+  List<OfflineTransaction> rows;
   final List<({bool forceSync, bool background})> fetches = [];
 
   @override
@@ -68,7 +68,7 @@ class _RecordingTransactionsProvider extends TransactionsProvider {
   }
 }
 
-OfflineTransaction _row({String? receiptStatus}) => OfflineTransaction.fromTransaction(
+OfflineTransaction _row({String? receiptStatus, String scanId = 'scan_1'}) => OfflineTransaction.fromTransaction(
       Transaction.fromJson({
         'id': 'tx_1',
         'name': 'Groceries',
@@ -78,7 +78,7 @@ OfflineTransaction _row({String? receiptStatus}) => OfflineTransaction.fromTrans
         'classification': 'expense',
         'account': {'id': 'acct_1', 'name': 'Checking'},
         if (receiptStatus != null)
-          'receipt': {'id': 'scan_1', 'status': receiptStatus},
+          'receipt': {'scan_id': scanId, 'status': receiptStatus},
       }),
       localId: 'local_tx_1',
       syncStatus: SyncStatus.synced,
@@ -173,5 +173,35 @@ void main() {
     await tester.pump();
     expect(transactions.fetches, hasLength(fetchesAfterClosing + 1));
     expect(transactions.fetches.last, (forceSync: true, background: true));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('polls until a refresh lists the uploaded receipt', (tester) async {
+    final transactions = _RecordingTransactionsProvider([_row()]);
+    await pump(tester, transactions);
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Scan receipt'));
+    await tester.pumpAndSettle();
+    final onUploaded = tester.widget<ReceiptCaptureScreen>(find.byType(ReceiptCaptureScreen)).onUploaded!;
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // The first refresh failed, so the cached rows don't hold the receipt yet.
+    onUploaded(const ReceiptScan(id: 'scan_2', status: 'processing', accountId: 'acct_1'));
+    await tester.pump();
+    final fetchesAfterUpload = transactions.fetches.length;
+
+    await tester.pump(const Duration(seconds: 6));
+    expect(transactions.fetches, hasLength(fetchesAfterUpload + 1));
+
+    transactions.rows = [_row(), _row(receiptStatus: 'completed', scanId: 'scan_2')];
+    await tester.pump(const Duration(seconds: 6));
+    final fetchesOnceListed = transactions.fetches.length;
+
+    await tester.pump(const Duration(seconds: 6));
+    expect(transactions.fetches, hasLength(fetchesOnceListed));
   });
 }

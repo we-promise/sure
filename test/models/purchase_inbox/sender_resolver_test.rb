@@ -73,6 +73,21 @@ class PurchaseInbox::SenderResolverTest < ActiveSupport::TestCase
     assert_equal "sender_not_authenticated", resolve(with_results(forged)).reason
   end
 
+  test "a quoted signing domain or sender domain counts as the unquoted one" do
+    assert_nil resolve(with_results('mx.google.com; dkim=pass header.d="bobdylan.com"; dmarc=none')).reason
+    assert_nil resolve(with_results('mx.google.com; dkim=pass header.i="@bobdylan.com"; dmarc=none')).reason
+    assert_nil resolve(with_results('mx.google.com; dkim=none; dmarc=pass header.from = "bobdylan.com"')).reason
+    assert_nil resolve(with_results("mx.google.com; dkim=pass header.d=bobdylan.com; dmarc=none")).reason
+  end
+
+  test "a quoted property value can't add properties or results of its own" do
+    forged = 'mx.google.com; dkim=fail header.d="attacker.example; dkim=pass header.d=bobdylan.com"'
+    escaped = 'mx.google.com; dkim=pass header.d="bobdylan.com\\" header.d=attacker.example"'
+
+    assert_equal "sender_not_authenticated", resolve(with_results(forged)).reason
+    assert_equal "sender_not_authenticated", resolve(with_results(escaped)).reason
+  end
+
   test "comments around a real aligned result still pass" do
     results = "mx.google.com (Google (mail) server); dkim=pass (2048-bit key; \\) quoted) header.d=bobdylan.com; dmarc=none"
 

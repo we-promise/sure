@@ -64,6 +64,9 @@ class _FakeTransactionsProvider extends TransactionsProvider {
   /// The name each save sent; null when it left the name out.
   final List<String?> savedNames = [];
 
+  /// The transaction each save targeted.
+  final List<String?> savedIds = [];
+
   @override
   Future<bool> updateTransaction({
     required String accessToken,
@@ -75,14 +78,15 @@ class _FakeTransactionsProvider extends TransactionsProvider {
     List<String>? tagIds,
   }) async {
     savedNames.add(name);
+    savedIds.add(transaction.id);
     return true;
   }
 }
 
-OfflineTransaction _row(Map<String, dynamic> receipt, {String name = 'Groceries'}) =>
+OfflineTransaction _row(Map<String, dynamic> receipt, {String name = 'Groceries', String id = 'tx_1'}) =>
     OfflineTransaction.fromTransaction(
       Transaction.fromJson({
-        'id': 'tx_1',
+        'id': id,
         'name': name,
         'date': '2026-06-01',
         'amount': r'$10.00',
@@ -91,7 +95,7 @@ OfflineTransaction _row(Map<String, dynamic> receipt, {String name = 'Groceries'
         'account': {'id': 'acct_1', 'name': 'Checking'},
         'receipt': receipt,
       }),
-      localId: 'local_tx_1',
+      localId: 'local_$id',
       syncStatus: SyncStatus.synced,
     );
 
@@ -193,5 +197,27 @@ void main() {
     await save(tester);
 
     expect(transactions.savedNames, ['Lunch']);
+  });
+
+  testWidgets('reopens on the bank transaction a receipt is matched to', (tester) async {
+    final placeholder = _row({'scan_id': 'scan_1', 'status': 'processing'}, name: 'Receipt');
+    final transactions = _FakeTransactionsProvider([placeholder]);
+    await pump(tester, transactions, placeholder, token: 'token');
+    await tester.pumpAndSettle();
+    expect(find.text('Processing receipt…'), findsOneWidget);
+
+    // The server merged the placeholder into the bank's charge and deleted it.
+    transactions.replaceRows([
+      _row({'scan_id': 'scan_1', 'status': 'completed'}, name: 'Card payment', id: 'tx_bank'),
+    ]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Processing receipt…'), findsNothing);
+    expect(find.widgetWithText(TextFormField, 'Card payment'), findsOneWidget);
+    expect(find.byType(TransactionEditScreen), findsOneWidget);
+
+    await save(tester);
+
+    expect(transactions.savedIds, ['tx_bank']);
   });
 }

@@ -1089,9 +1089,13 @@ class User < ApplicationRecord
 
       move_purchase_item_categories!(new_family)
       # Candidate and rejected payments keep only entries that move along: the rest stay in the
-      # old family, where the purchase can no longer be linked to them.
+      # old family, where the purchase can no longer be linked to them. A purchase left with no
+      # payment to pick waits for its payment again, as the matcher would leave it; its pending
+      # choice email then no longer matches its status and isn't sent.
       purchases.update_all([ <<~SQL.squish, { family: new_family.id, now: Time.current, accounts: moving_account_ids.presence || [ nil ] } ])
         family_id = :family, updated_at = :now,
+        status = CASE WHEN status = 'needs_matching' AND NOT EXISTS (SELECT 1 FROM unnest(match_candidate_entry_ids) AS t(e)
+          WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts))) THEN 'awaiting_payment' ELSE status END,
         match_candidate_entry_ids = ARRAY(SELECT e FROM unnest(match_candidate_entry_ids) WITH ORDINALITY AS t(e, n)
           WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n),
         rejected_entry_ids = ARRAY(SELECT e FROM unnest(rejected_entry_ids) WITH ORDINALITY AS t(e, n)

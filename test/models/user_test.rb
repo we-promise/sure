@@ -1324,6 +1324,22 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ moving_entry.id ], purchase.rejected_entry_ids
   end
 
+  test "transfer_to_family! puts a purchase left with no payment to pick back to awaiting its payment" do
+    user = users(:family_member)
+    staying_entry = accounts(:depository).entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    left = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching, pending_notification: "needs_matching",
+                            match_candidate_entry_ids: [ staying_entry.id ])
+    moving = Account.create!(family: user.family, owner: user, name: "Moving", balance: 100, currency: "USD", accountable: Depository.new)
+    moving_entry = moving.entries.create!(name: "Shop", date: Date.current, amount: 20, currency: "USD", entryable: Transaction.new)
+    kept = Purchase.create!(family: user.family, user:, source: :email, status: :needs_matching,
+                            match_candidate_entry_ids: [ staying_entry.id, moving_entry.id ])
+
+    user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
+
+    assert_equal [ "awaiting_payment", [] ], [ left.reload.status, left.match_candidate_entry_ids ]
+    assert_equal [ "needs_matching", [ moving_entry.id ] ], [ kept.reload.status, kept.match_candidate_entry_ids ]
+  end
+
   # A link made at the same time either commits before the transfer reads the purchases, and is
   # dropped, or waits and finds the purchase in the new family.
   test "transfer_to_family! locks the user's purchases before reading their links" do

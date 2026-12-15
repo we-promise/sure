@@ -19,14 +19,14 @@ class Purchase::FromReceiptScan
   #   in the scan's family: a purchase is always someone's in its own family.
   def sync!
     Purchase.transaction do
-      uploader = scan.user
-      next if uploader.nil?
-
       # The uploader, then the account, in the order User#transfer_to_family! locks them, so a
       # transfer of the uploader or of the account's owner can't move either between this check
       # and the write. The transfer moves the scan with its account without locking the scan, so
-      # it is locked last, under the account's lock. Locking reads them again.
-      uploader.lock!
+      # it is locked last, under the account's lock. Locking reads them again; an uploader
+      # removed since the scan was loaded is no uploader.
+      uploader = User.lock.find_by(id: scan.user_id)
+      next if uploader.nil?
+
       scan.account.lock!
       scan.lock!
       next unless uploader.family_id == scan.family_id
