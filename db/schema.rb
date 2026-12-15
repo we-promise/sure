@@ -3045,6 +3045,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   end
 
   create_table "trades", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.date "acquired_on"
     t.datetime "created_at", null: false
     t.string "currency"
     t.jsonb "extra", default: {}, null: false
