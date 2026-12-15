@@ -1309,7 +1309,7 @@ class UserTest < ActiveSupport::TestCase
       user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
     end
 
-    lock = sql.index { |q| q.include?("FOR UPDATE") && q.include?('"purchases"') }
+    lock = sql.index { |q| q.include?("FOR UPDATE") && q.start_with?('SELECT "purchases"') }
     read = sql.index { |q| q.include?('"purchases"."transaction_id" IS NOT NULL') }
     assert lock, "purchases weren't locked"
     assert lock < read
@@ -1347,6 +1347,23 @@ class UserTest < ActiveSupport::TestCase
 
     assert_not Ai::GenerationRun.exists?(old_run.id), "its queued job finds no run and stops"
     assert_equal [ scan.id ], Ai::GenerationRun.find_by!(family: new_family, feature: "scan_receipt").items.pluck(:item_id)
+  end
+
+  test "transfer_to_family! locks a waiting order email's run before the user, as its job does" do
+    user = users(:family_member)
+    purchase = Purchase.create!(family: user.family, user:, source: :email, status: :processing)
+    Ai::GenerationRun.enqueue(:extract_purchase, family: user.family, ids: [ purchase.id ])
+    sql = []
+    callback = ->(*, payload) { sql << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
+    end
+
+    run_lock = sql.index { |q| q.start_with?('SELECT "ai_generation_runs"') && q.include?('"purchases"') && q.end_with?("FOR UPDATE") }
+    user_lock = sql.index { |q| q.start_with?('SELECT "users"') && q.end_with?("FOR UPDATE") }
+    assert run_lock, "the order email's run wasn't locked"
+    assert_operator run_lock, :<, user_lock
   end
 
   test "transfer_to_family! locks a waiting scan's run before the user, as a finishing scan does" do

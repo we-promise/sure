@@ -456,6 +456,7 @@ class User < ApplicationRecord
   def transfer_to_family!(new_family, role: self.role)
     transaction do
       lock_waiting_receipt_runs
+      lock_waiting_purchase_runs
       lock!
 
       accounts_to_move = owned_accounts.order(:id).to_a
@@ -1100,6 +1101,12 @@ class User < ApplicationRecord
     # An order email still waiting to be read gets a run in its new family, as a waiting receipt
     # scan does: the old family's run is deleted with that family, which would leave the purchase
     # processing. The old run's queued job then finds no run and stops.
+    # Locked before the user, as Ai::GenerationJob locks a run before its step reads the purchase.
+    def lock_waiting_purchase_runs
+      Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: purchases.email.processing.select(:id)).select(:run_id))
+        .order(:id).lock.pluck(:id)
+    end
+
     def requeue_waiting_purchases(new_family)
       waiting = purchases.email.processing.pluck(:id)
       return if waiting.empty?
