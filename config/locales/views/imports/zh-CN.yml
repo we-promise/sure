@@ -143,6 +143,9 @@ zh-CN:
         account_label: 账户
         name_label: 名称
         note_label: 备注
+        activity_label: 活动类型
+        amount_label: 金额
+        activity_hint: 标记为 Dividend、Interest 或 Fee 的行将以“金额”列作为其价值导入。Buy 和 Sell 行仍使用数量和价格，其标签决定方向。数量符号设置仅适用于没有活动标签的行。
         no_security_provider_warning: 证券价格提供方尚未配置。您的交易导入仍可进行，但 Sure 不会回填价格历史。请前往设置进行配置。
         date_format_label: 日期格式
         apply_configuration: 应用配置
@@ -357,6 +360,8 @@ zh-CN:
       invalid_account: 未找到账户。
     publish:
       started: 您的导入已在后台开始。
+      enqueue_failed: 无法将导入加入队列。尚未发布任何内容，请重试。
+      already_claimed: 此导入已在处理中，请稍后再查看。
       max_rows_exceeded: 您的导入超过了最大行数 %{max}。
       guest_new_categories_or_tags: 访客无法创建分类或标签。请将其映射到现有项或留空。
     revert:
@@ -382,6 +387,7 @@ zh-CN:
           revert_failed: 回滚失败
           complete: 已完成
           failed: 已失败
+          cancelled: 已停止
         actions:
           revert: 恢复
           confirm_revert: 这将删除已导入的交易记录，但您仍然可以随时查看和重新导入您的数据。
@@ -426,6 +432,8 @@ zh-CN:
       import_sure_description: 导入 Sure 导出的数据文件。
       import_file: 导入文档
       import_file_description: 上传账单、CSV 或其他财务文档。
+      failed_documents_title: 部分文档无法建立索引
+      failed_documents_description: 它们目前不可搜索。请重新上传以重试。
       requires_account: 导入前需要先创建账户。
     ready:
       description: 以下是发布导入后将添加到您账户的新项目摘要。
@@ -562,6 +570,7 @@ zh-CN:
       finalize_upload: 完成上传
       finalize_mappings: 完成映射
     errors:
+      blank_dates: 发布前请为每一行输入日期。
       custom_column_requires_inflow: 自定义列需要选择流入金额列。
       interrupted: 后台处理程序在完成之前被中断。已导入的数据已回滚 — 您可以放心地重试。
       presumed_lost: 后台任务疑似丢失，已标记为失败。已导入的数据已回滚 — 您可以放心地重试。
@@ -620,3 +629,56 @@ zh-CN:
         other: "此对账单上的每笔交易都已存在于您的账户中。所有 %{count} 笔均已匹配并标记为已核对 — 无需导入任何内容。"
       select_account_to_continue: 请选择账户后继续。
       unknown_document_type: 未知
+      stop: 停止
+      stopped_title: 处理已停止
+      account_errors:
+        no_credit: AI 提供商账户余额已耗尽。
+        unauthorized: AI 提供商拒绝了其 API 密钥。
+        rate_limited: AI 提供商正在对该账户进行速率限制。
+        model_missing: AI 提供商没有所配置的模型。
+      errors:
+        unavailable:
+          default: 此实例上配置的模型均无法读取此 PDF。
+          not_configured: PDF 导入需要 AI 提供商。请联系管理员进行配置。
+          capability_missing: 此实例上配置的 AI 模型无法读取文档。
+          no_text_layer: 此 PDF 是不含文本层的扫描件，因此无法按文本方式读取。如果此处配置的模型支持识别扫描页面，请改用“自动”、“图像”或“OCR”方式读取。
+          needs_documents: 此处配置的 AI 模型无法直接读取 PDF 文件本身。请改用“文本”或“图像”方式读取。
+          needs_vision: 此处配置的 AI 模型无法读取页面图像。请改用“文本”方式读取。
+          needs_ocr_route: 此实例尚未配置 OCR 模型。
+          too_large: 此 PDF 超出了 AI 提供商允许的单个文件大小限制。请将其拆分为较小的文件，或改用“文本”或“图像”方式读取。
+          page_too_large: 此 PDF 中的某一页尺寸过大，无法作为图像读取。请以较小的页面尺寸保存 PDF 后重新上传。
+          missing_binary: 此服务器无法将 PDF 页面转换为图像：未安装 pdftoppm（poppler-utils）。请联系管理员安装。
+          render_failed: 此服务器无法将 PDF 页面转换为图像。请重试，或请管理员检查日志。
+          unreadable: 无法将此文件作为 PDF 打开。
+          invalid_output: 此处配置的 AI 模型已返回响应，但格式无法被 Sure 解析为对账单。请尝试其他读取方式，或改用遵循 JSON 指令的模型。
+      read_as:
+        label: PDF 读取方式
+        options:
+          auto: 自动
+          pdf: PDF
+          images: 图像
+          ocr: OCR
+          text: 文本
+        unavailable: "%{option}（%{reason}）"
+        reasons:
+          needs_documents: 需要支持读取 PDF 的模型
+          needs_vision: 需要视觉模型
+          needs_ocr_route: 需要 OCR 模型
+      reread:
+        label: 改用以下方式重新读取
+        submit: 重新读取
+        success: 正在重新读取对账单。
+        enqueue_failed: 无法将重新读取加入队列，因此保留了当前读取结果。请重试。
+        not_allowed: 交易发布后无法再重新读取此导入。
+      review_flag:
+        title: 发布前请核对这些交易
+        description: "该对账单已按“%{way}”方式读取，提取结果未通过以下校验，因此部分行可能存在错误或遗漏。"
+        checks:
+          balances: 未能找到对账单的期初和期末余额，因此无法据此核对交易。
+          reconciles: 期初余额加上全部交易不等于期末余额。
+          amounts_in_source: 部分金额未出现在对账单文本中。
+          dates_anchored: 多笔交易的日期与其金额旁印刷的日期不一致。
+          complete: 部分页面无法读取，因此可能遗漏交易。
+        confirm_title: 确定发布未通过校验的交易吗？
+        confirm_body: 部分行可能存在错误或遗漏。请先核对，或改用其他方式重新读取对账单。
+        confirm_button: 仍然发布

@@ -42,6 +42,26 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # The sign-up form lists the password rules in every locale it ships, so the
+  # password change and reset must name a broken rule in that locale too
+  # instead of falling back to English.
+  def test_password_rule_errors_exist_wherever_sign_up_lists_the_rules
+    rule_locales = Dir.glob(Rails.root.join("config/locales/views/registrations/*.yml")).filter_map do |path|
+      locale, data = YAML.load_file(path, aliases: true).first
+      locale if data.dig("registrations", "new", "password_requirements", "special").present?
+    end
+    assert_includes rule_locales, "en"
+
+    rule_locales.each do |locale|
+      path = Rails.root.join("config/locales/models/user/#{locale}.yml")
+      password_errors = YAML.load_file(path, aliases: true).dig(locale, "activerecord", "errors", "models", "user", "attributes", "password") || {}
+
+      %w[missing_case missing_number missing_special too_long].each do |key|
+        assert password_errors[key].present?, "#{path.relative_path_from(Rails.root)} is missing password.#{key}"
+      end
+    end
+  end
+
   # The insights page, the card's "Dig in with AI" button and the push
   # notification all read this tree, so a gap shows Spanish users English
   # copy, and for the dig-in prompt, an English message in their chat box.
@@ -276,7 +296,41 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # A provider card shows the plain "Synced ... ago" status when it has no
+  # summary to add. Fallbacks would show that line in English on a card whose
+  # summary line is translated, so a locale that translates one translates both.
+  def test_provider_card_status_exists_beside_status_with_summary
+    missing = []
+
+    Dir[File.expand_path("../config/locales/views/*_items/en.yml", __dir__)].sort.each do |en_file|
+      en_tree = YAML.load_file(en_file, aliases: true).fetch("en")
+      card_paths = hash_paths(en_tree).select { |path| en_tree.dig(*path).key?("status") && en_tree.dig(*path).key?("status_with_summary") }
+      next if card_paths.empty?
+
+      Dir[File.join(File.dirname(en_file), "*.yml")].sort.each do |file|
+        locale = File.basename(file, ".yml")
+        tree = YAML.load_file(file, aliases: true)&.fetch(locale, nil) || {}
+
+        card_paths.each do |path|
+          card = tree.dig(*path)
+          next unless card.is_a?(Hash) && card.key?("status_with_summary")
+
+          missing << "#{file}: #{path.join(".")}.status" unless card.key?("status")
+        end
+      end
+    end
+
+    assert_empty missing, "status_with_summary is translated but status is not:\n#{missing.join("\n")}"
+  end
+
   private
+    # Key paths of every nested hash in a locale tree.
+    def hash_paths(tree, prefix = [])
+      tree.flat_map do |key, value|
+        value.is_a?(Hash) ? [ prefix + [ key ] ] + hash_paths(value, prefix + [ key ]) : []
+      end
+    end
+
     # { "months_saved.one" => "...", ... } for UI.account.chart.loan in one locale.
     def loan_chart_leaves(locale)
       view_leaves("components", locale, "UI", "account", "chart", "loan")

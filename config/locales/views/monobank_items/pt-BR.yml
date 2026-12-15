@@ -124,6 +124,7 @@ pt-BR:
       deletion_in_progress: Exclusão em andamento
       syncing: Sincronizando
       error: Erro
+      status: Sincronizado há %{timestamp}
       status_with_summary: Sincronizado há %{timestamp} · %{summary}
       status_never: Nunca sincronizado
       delete: Excluir

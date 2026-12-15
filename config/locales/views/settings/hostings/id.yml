@@ -171,6 +171,7 @@ id:
         shadow_rate_label: Rasio perbandingan bayangan (0–1)
         shadow_rate_help: Menjalankan penyedia yang TIDAK Anda pilih bersamaan dengan yang Anda pilih, lalu mencatat perbedaannya tanpa mengubah kategori apa pun. Ini menggandakan biaya API pada setiap proses kategorisasi yang diambil sampelnya. Atur ke 0 untuk menonaktifkannya.
         shadow_rate_env_notice: Dikunci oleh variabel lingkungan CATEGORIZATION_SHADOW_RATE.
+        unsupported_env_endpoint: "Endpoint Jev ini tidak didukung dan diabaikan (harus diakhiri dengan /v1/systemone atau /alpha/decisions). Kategorisasi tetap menggunakan penyedia AI hingga Anda memperbaikinya."
       categorization_shadow_results:
         shadow_results_heading: Perbandingan bayangan
         shadow_results_empty: Belum ada perbandingan yang tercatat. Atur rasio perbandingan bayangan di atas 0 dan jalankan kategorisasi untuk mengumpulkannya.
@@ -340,6 +341,7 @@ id:
         invalid_page_cache_days: "Jumlah hari penyimpanan halaman cache harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
         invalid_page_cache_max_mb: "Ukuran cache maksimum harus berupa bilangan bulat megabita dari %{minimum} hingga %{maximum}."
         invalid_page_cache_cooldown_minutes: "Menit antar pembuatan ulang harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
+        unsupported_jev_endpoint: "Endpoint Jev harus berupa URL http(s) yang diakhiri dengan /v1/systemone (TypeSafe, atau server yang mendukung protokolnya) atau /alpha/decisions (Jev melalui OpenRouter)."
       disconnect_external_assistant:
         external_assistant_disconnected: Koneksi asisten eksternal diputus
       clear_cache:
@@ -380,3 +382,7 @@ id:
         label: "Kunci API"
         placeholder: "Masukkan kunci API TerraScoutX Anda di sini"
         usage: "%{used} dari %{limit} permintaan bulanan digunakan"
+      ai_local_chat_first_settings:
+        description: "Untuk satu rumah tangga yang menjalankan model lokal di perangkat kerasnya sendiri, dengan satu proses worker. Membaca PDF yang diunggah dan mengindeks dokumen sebelum mengategorikan transaksi atau mendeteksi merchant, serta memungkinkan obrolan dan permintaan lain yang menunggu menyela tugas tersebut pada model lokal; mengetik di kotak obrolan menahan pekerjaan tersebut selama satu menit. Biarkan nonaktif bila banyak keluarga atau pengguna berbagi AI, agar tugas latar belakang tetap berjalan."
+        env_configured_message: "Ditetapkan oleh variabel lingkungan AI_LOCAL_CHAT_FIRST."
+        title: "Model lokal, satu rumah tangga"
