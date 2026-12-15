@@ -34,20 +34,25 @@ class RuleGroupsController < ApplicationController
   end
 
   def reorder
-    Rule::Layout.new(Current.family).reorder_group!(@rule_group, params.require(:rule_ids))
+    Rule::Layout.new(Current.family).reorder_group!(@rule_group, params.require(:rule_ids), user: Current.user)
     head :no_content
   rescue ArgumentError
     head :unprocessable_entity
+  rescue Rule::Layout::NotPermittedError
+    head :forbidden
   end
 
   # Switches every rule of the group on or off. Not a state of the group: each
   # rule keeps its own switch.
   def activation
     active = ActiveModel::Type::Boolean.new.cast(params.require(:active))
-    unchanged = @rule_group.switch_rules(active)
+    unchanged = @rule_group.switch_rules(active, user: Current.user)
+    alerts = []
+    alerts << t(".partially_switched", count: unchanged[:failed].size) if unchanged[:failed].any?
+    alerts << t(".not_manageable", count: unchanged[:not_manageable].size) if unchanged[:not_manageable].any?
 
-    if unchanged.any?
-      redirect_to rules_path, alert: t(".partially_switched", count: unchanged.size)
+    if alerts.any?
+      redirect_to rules_path, alert: alerts.join(" ")
     else
       redirect_to rules_path, notice: t(active ? ".activated" : ".deactivated", name: @rule_group.name)
     end

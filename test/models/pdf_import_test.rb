@@ -215,7 +215,7 @@ class PdfImportTest < ActiveSupport::TestCase
     import.stubs(:publishable?).returns(true)
     import.update!(status: :importing)   # a reread claimed it
 
-    assert_raises(RuntimeError) { import.publish_later }
+    assert_raises(RuntimeError) { import.publish_later(user: users(:family_admin)) }
   end
 
   test "a flagged reading that completed without rows can be read again; a published one can't" do

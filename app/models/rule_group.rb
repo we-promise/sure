@@ -25,14 +25,18 @@ class RuleGroup < ApplicationRecord
     where(name: name).take!
   end
 
-  # Switches every rule of the group on or off, one by one, so each rule runs
-  # its own callbacks (switching a rule on takes its email baseline). Returns
-  # the rules left as they were: invalid ones, and those kept off because that
-  # baseline timed out.
-  def switch_rules(active)
-    rules.ordered.to_a.reject do |rule|
-      rule.update(active: active) && !rule.notification_baseline_timed_out?
-    end
+  # Switches every rule of the group the user may manage (Rule#manageable_by?)
+  # on or off, one by one, so each rule runs its own callbacks (switching a
+  # rule on takes its email baseline). Returns the rules left as they were:
+  # failed (invalid, or kept off because that baseline timed out) and
+  # not_manageable (those of others not already in that state).
+  def switch_rules(active, user:)
+    manageable, others = rules.ordered.to_a.partition { |rule| rule.manageable_by?(user) }
+
+    {
+      failed: manageable.reject { |rule| rule.update(active: active) && !rule.notification_baseline_timed_out? },
+      not_manageable: others.reject { |rule| rule.active == active }
+    }
   end
 
   private
