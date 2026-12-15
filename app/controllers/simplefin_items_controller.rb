@@ -655,7 +655,7 @@ class SimplefinItemsController < ApplicationController
         source_account.entries.where.not(id: clashing_valuations.select(:id))
           .update_all(account_id: target_account.id)
 
-        # Destroy the now-empty source account
+        # Destroy the source account, with any clashing valuations left on it
         source_account.destroy!
         # Destroy the SimplefinAccount
         simplefin_account.destroy!

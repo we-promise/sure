@@ -62,8 +62,15 @@ class AddUniqueIndexForValuationPerAccountAndDate < ActiveRecord::Migration[8.1]
     # That is what Account::ReconciliationManager does without the race: a
     # reconciliation on a date that already has a valuation updates that
     # valuation's amount and currency and keeps its kind.
+    #
+    # Cached balances are not rebuilt here; they catch up on the account's
+    # next sync.
     def remove_duplicate_valuations
       transaction do
+        # LEFT JOIN: an entry whose valuation row is missing still counts in
+        # DUPLICATE_GROUPS_SQL, so it has to be ranked too or the index build
+        # below fails on it.
+        #
         # One statement reads and locks the rows it ranks. A row committed after
         # it started isn't returned, so it is never deleted. A row changed
         # meanwhile is read as committed once locked and is dropped if it no
@@ -73,7 +80,7 @@ class AddUniqueIndexForValuationPerAccountAndDate < ActiveRecord::Migration[8.1]
                  entries.amount, entries.currency, entries.updated_at, entries.created_at,
                  valuations.kind
           FROM entries
-          JOIN valuations ON valuations.id = entries.entryable_id
+          LEFT JOIN valuations ON valuations.id = entries.entryable_id
           WHERE entries.entryable_type = 'Valuation'
             AND (entries.account_id, entries.date) IN (#{DUPLICATE_GROUPS_SQL})
           ORDER BY entries.id
@@ -88,6 +95,7 @@ class AddUniqueIndexForValuationPerAccountAndDate < ActiveRecord::Migration[8.1]
           keeper = group.min_by.with_index { |row, position| [ KEEP_PRIORITY.fetch(row["kind"], 2), position ] }
 
           if keeper["id"] != latest["id"] && keeper.values_at("amount", "currency") != latest.values_at("amount", "currency")
+            say "Valuation #{keeper["id"]}: #{keeper["amount"]} #{keeper["currency"]} -> #{latest["amount"]} #{latest["currency"]} (from #{latest["id"]})"
             execute(<<~SQL.squish)
               UPDATE entries
               SET amount = #{connection.quote(latest["amount"])},

@@ -115,6 +115,18 @@ class AddUniqueIndexForValuationPerAccountAndDateMigrationTest < ActiveSupport::
     assert Entry.exists?(newer.id)
   end
 
+  test "ranks an entry whose valuation row is missing, so no duplicate is left" do
+    orphan = valuation(amount: 1000, updated_at: 2.days.ago)
+    Valuation.where(id: orphan.entryable_id).delete_all
+    kept = valuation(amount: 1200, updated_at: 1.day.ago)
+
+    remove_duplicates
+
+    assert_not Entry.exists?(orphan.id)
+    assert Entry.exists?(kept.id)
+    assert_empty ActiveRecord::Base.connection.select_rows(AddUniqueIndexForValuationPerAccountAndDate::DUPLICATE_GROUPS_SQL)
+  end
+
   test "only counts the index when it is on the entries table" do
     connection = ActiveRecord::Base.connection
     migration = AddUniqueIndexForValuationPerAccountAndDate.new
