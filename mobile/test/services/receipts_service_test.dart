@@ -15,12 +15,16 @@ class _ManualClient extends http.BaseClient {
 
   final Future<http.StreamedResponse> Function() respond;
   http.BaseRequest? sent;
+  bool closed = false;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {
     sent = request;
     return respond();
   }
+
+  @override
+  void close() => closed = true;
 }
 
 void main() {
@@ -253,6 +257,14 @@ void main() {
           ));
 
       expect(error.interrupted, isTrue);
+    });
+
+    test('close leaves a client passed in open', () {
+      final client = _ManualClient(() => Completer<http.StreamedResponse>().future);
+
+      ReceiptsService(client: client).close();
+
+      expect(client.closed, isFalse);
     });
 
     test('maps a 422 message to ReceiptUploadException', () async {
