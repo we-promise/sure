@@ -888,6 +888,20 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_not entry.split_parent?
     assert_not entry.user_modified?
     assert_equal BigDecimal("50.00"), entry.amount
+    assert_equal %w[incomplete_reading split_after_review], scan.review_reasons.map { _1["reason"] }
+    assert_equal %w[incomplete_reading split_after_review], entry.entryable.extra.dig("receipt", "review_reasons").map { _1["reason"] },
+                 "the transaction carries the reason a bank import reads before claiming it"
+  end
+
+  test "a receipt with no date that reads as several categories says why it isn't split" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(date: nil, line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ])
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry
+    assert_not entry.split_parent?
+    assert_includes scan.review_reasons.map { _1["reason"] }, "split_after_review"
   end
 
   test "parts too large for an entry leave the receipt unsplit" do
