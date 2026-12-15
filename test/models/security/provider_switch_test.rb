@@ -250,6 +250,22 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert @account.holdings.where(security: @security).exists?
   end
 
+  test "the accounts are looked up past the request's query cache once locking starts" do
+    switch = switch_to("AAPL.EUFUND", "EUFUND")
+    source = @security # Mocha runs the matcher with another self.
+    cached_lookups = []
+    switch.stubs(:account_ids_using).with do |security|
+      cached_lookups << Account.connection.query_cache_enabled if security == source
+      true
+    end.returns([ @account.id ])
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
+    Account.cache { assert switch.save, switch.error.inspect }
+
+    refute_empty cached_lookups, "the accounts were looked up"
+    assert_equal [ false ], cached_lookups.uniq
+  end
+
   private
     def extra_account(name)
       @user.family.accounts.create!(name: name, owner: @user, balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)

@@ -109,9 +109,13 @@ class Security::ProviderSwitch
 
     def apply!
       Account.transaction do
-        lock_accounts!
-        # Ask again under the locks, for an account that took up the row since.
-        fail_with(:shared) if shared_feed_change?
+        # Read uncached: the request's query cache would answer these
+        # lookups with what they returned before the locks were taken.
+        Account.uncached do
+          lock_accounts!
+          # Ask again under the locks, for an account that took up the row since.
+          fail_with(:shared) if shared_feed_change?
+        end
 
         switch_feed!
         moving_accounts.each { |account| move_positions(account) }
