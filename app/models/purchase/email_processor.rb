@@ -14,8 +14,9 @@ class Purchase::EmailProcessor
   # Failures that the attachments may have caused: the email is read once more from its text.
   TEXT_ONLY_RETRY = [ Ai::Error::Refused, Ai::Error::InvalidOutput, Ai::Error::ContextTooLong, DocumentFile::Error ].freeze
 
-  # By id alone: a family transfer moves the purchase while it waits, and it is read in its new
-  # family rather than left processing. The run's ids are the purchases the mailbox queued.
+  # By id alone: a family transfer may move the purchase while it waits (and gives it a run in
+  # its new family), and it is read where it is now. The run's ids are the purchases the mailbox
+  # queued.
   def self.from_ai_job(window:, family_id:, text_only: false)
     ids = window.take_matching { |ids| Purchase.where(id: ids).pluck(:id) }
     new(Purchase.find_by(id: ids.first), text_only:)

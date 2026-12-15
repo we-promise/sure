@@ -1093,6 +1093,18 @@ class User < ApplicationRecord
         rejected_entry_ids = ARRAY(SELECT e FROM unnest(rejected_entry_ids) WITH ORDINALITY AS t(e, n)
           WHERE e IN (SELECT entries.id FROM entries WHERE entries.account_id IN (:accounts)) ORDER BY n)
       SQL
+      requeue_waiting_purchases(new_family)
+    end
+
+    # An order email still waiting to be read gets a run in its new family, as a waiting receipt
+    # scan does: the old family's run is deleted with that family, which would leave the purchase
+    # processing. The old run's queued job then finds no run and stops.
+    def requeue_waiting_purchases(new_family)
+      waiting = purchases.email.processing.pluck(:id)
+      return if waiting.empty?
+
+      Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: waiting).select(:run_id)).delete_all
+      waiting.each { Ai::GenerationRun.enqueue(:extract_purchase, family: new_family, ids: [ _1 ]) }
     end
 
     # Item categories belong to the old family: each item takes the new family's category of the

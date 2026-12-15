@@ -1318,6 +1318,20 @@ class UserTest < ActiveSupport::TestCase
     assert_includes sql[lock], 'ORDER BY "purchases"."id"'
   end
 
+  test "transfer_to_family! gives an order email still waiting to be read a run in its new family" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Purchases Family")
+    waiting = Purchase.create!(family: source_family, user:, source: :email, status: :processing)
+    Ai::GenerationRun.enqueue(:extract_purchase, family: source_family, ids: [ waiting.id ])
+    old_run = Ai::GenerationRun.find_by!(family: source_family, feature: "extract_purchase")
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_not Ai::GenerationRun.exists?(old_run.id), "its queued job finds no run and stops"
+    assert_equal [ waiting.id ], Ai::GenerationRun.find_by!(family: new_family, feature: "extract_purchase").items.pluck(:item_id)
+  end
+
   test "transfer_to_family! gives a scan still waiting to be read a run in its new family" do
     user = users(:family_member)
     source_family = user.family
