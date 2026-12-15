@@ -169,6 +169,96 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 20, card.minimum_payment_floor
   end
 
+  test "the edit form offers the intro rate and saves it" do
+    get edit_credit_card_path(@account)
+    assert_select "input[name='account[accountable_attributes][intro_apr_expires_on]']", count: 1
+    assert_select "input[name='account[accountable_attributes][after_intro_apr]']", count: 1
+
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, apr: 0, intro_apr_expires_on: "2027-01-05", after_intro_apr: 22.9 } }
+    }
+
+    assert_redirected_to @account
+    card = @account.reload.credit_card
+    assert_equal 0, card.apr
+    assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+    assert_equal BigDecimal("22.9"), card.after_intro_apr
+    assert card.locked?(:apr)
+  end
+
+  test "a card without an intro rate edits its APR" do
+    get edit_credit_card_path(@account)
+
+    assert_select "label[for='account_accountable_attributes_apr']", text: I18n.t("credit_cards.form.apr")
+    assert_select "label[for='account_accountable_attributes_after_intro_apr']", text: I18n.t("credit_cards.form.after_intro_apr")
+  end
+
+  test "a refused first intro rate re-renders the form with the APR label" do
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, apr: 0, intro_apr_expires_on: "2027-01-05", after_intro_apr: -1 } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "label[for='account_accountable_attributes_apr']", text: I18n.t("credit_cards.form.apr")
+  end
+
+  test "after the intro has ended, the edit form still edits the intro rate and the rate after it" do
+    @account.credit_card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2027, 3, 1) do
+      sign_in @user
+      get edit_credit_card_path(@account)
+
+      assert_select "label[for='account_accountable_attributes_apr']", text: I18n.t("credit_cards.form.intro_apr")
+      assert_select "input[name='account[accountable_attributes][apr]'][value='0.0']:not([disabled])", count: 1
+      assert_select "label[for='account_accountable_attributes_after_intro_apr']", text: I18n.t("credit_cards.form.after_intro_apr")
+      assert_select "input[name='account[accountable_attributes][after_intro_apr]'][value='22.9']:not([disabled])", count: 1
+      assert_select "input[name='account[accountable_attributes][intro_apr_expires_on]'][value='2027-01-05']", count: 1
+    end
+  end
+
+  test "an intro rate entered after the intro has ended is saved as given" do
+    @account.credit_card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2027, 3, 1) do
+      sign_in @user
+      patch credit_card_path(@account), params: {
+        account: { accountable_attributes: { id: @account.accountable_id, apr: 1.9, intro_apr_expires_on: "2027-01-05", after_intro_apr: 22.9 } }
+      }
+
+      assert_redirected_to @account
+      card = @account.reload.credit_card
+      assert_equal BigDecimal("1.9"), card.apr
+      assert_equal BigDecimal("22.9"), card.after_intro_apr
+    end
+  end
+
+  test "clearing the intro's end date in the form makes the rate after the intro the APR" do
+    @account.credit_card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2027, 3, 1) do
+      sign_in @user
+      patch credit_card_path(@account), params: {
+        account: { accountable_attributes: { id: @account.accountable_id, apr: 0, intro_apr_expires_on: "", after_intro_apr: 22.9 } }
+      }
+
+      assert_redirected_to @account
+      card = @account.reload.credit_card
+      assert_equal BigDecimal("22.9"), card.apr
+      assert_nil card.after_intro_apr
+      assert_nil card.intro_apr_expires_on
+    end
+  end
+
+  test "a step-up rate beyond its column is refused, not a server error" do
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, apr: 0, intro_apr_expires_on: "2027-01-05", after_intro_apr: 100_000_000 } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_nil @account.reload.credit_card.after_intro_apr
+  end
+
   test "a minimum floor beyond its column is refused, not a server error" do
     patch credit_card_path(@account), params: {
       account: { accountable_attributes: { id: @account.accountable_id, minimum_payment_floor: 100_000_000 } }

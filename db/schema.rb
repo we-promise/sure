@@ -580,6 +580,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   end
 
   create_table "credit_cards", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "after_intro_apr", precision: 10, scale: 2
     t.decimal "annual_fee", precision: 10, scale: 2
     t.decimal "apr", precision: 10, scale: 2
     t.decimal "available_credit", precision: 10, scale: 2
@@ -589,6 +590,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "due_day"
     t.integer "due_days_after_close"
     t.date "expiration_date"
+    t.date "intro_apr_expires_on"
     t.jsonb "locked_attributes", default: {}
     t.decimal "minimum_payment", precision: 10, scale: 2
     t.decimal "minimum_payment_floor", precision: 10, scale: 2

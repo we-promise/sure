@@ -23,8 +23,10 @@
                                         placeholder: t("credit_cards.form.minimum_payment_placeholder"),
                                         default_currency: Current.family.currency %>
 
+        <%# With an intro rate saved, `apr` is the intro rate. The stored date
+            decides the label, so a re-rendered form keeps it. %>
         <%= credit_card_form.number_field :apr,
-                                        label: t("credit_cards.form.apr"),
+                                        label: credit_card_form.object.intro_apr_expires_on_in_database ? t("credit_cards.form.intro_apr") : t("credit_cards.form.apr"),
                                         placeholder: t("credit_cards.form.apr_placeholder"),
                                         min: 0,
                                         step: 0.01 %>
@@ -45,6 +47,19 @@
                                           step: 0.01 %>
         </div>
         <p class="text-secondary text-xs"><%= t("credit_cards.form.minimum_payment_rule_description") %></p>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center gap-2">
+          <%= credit_card_form.date_field :intro_apr_expires_on,
+                                        label: t("credit_cards.form.intro_apr_expires_on") %>
+          <%= credit_card_form.number_field :after_intro_apr,
+                                          label: t("credit_cards.form.after_intro_apr"),
+                                          placeholder: t("credit_cards.form.after_intro_apr_placeholder"),
+                                          min: 0,
+                                          step: 0.01 %>
+        </div>
+        <p class="text-secondary text-xs"><%= t("credit_cards.form.intro_apr_description") %></p>
       </div>
 
       <%= credit_card_form.select :day_count_convention,

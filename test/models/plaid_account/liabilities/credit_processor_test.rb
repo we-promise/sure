@@ -107,6 +107,123 @@ class PlaidAccount::Liabilities::CreditProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "keeps the intro APR while the intro rate runs" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.current + 30)
+    @plaid_account.update!(raw_liabilities_payload: { credit: { minimum_payment_amount: 100, aprs: [ { apr_percentage: 15.0 } ] } })
+
+    PlaidAccount::Liabilities::CreditProcessor.new(@plaid_account).process
+
+    card.reload
+    assert_equal 0, card.apr
+    assert_equal 100, card.minimum_payment
+  end
+
+  test "overwrites a locked APR when no intro rate runs, as for the other Plaid card fields" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(apr: 15)
+    card.lock_attr!(:apr)
+
+    assert_no_difference -> { DebugLogEntry.count } do
+      process_credit(aprs: [ { apr_percentage: 27.9 } ])
+    end
+
+    assert_equal BigDecimal("27.9"), card.reload.apr
+  end
+
+  test "after the intro has ended, takes Plaid's APR as the rate after the intro" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.current - 30)
+    card.lock_attr!(:after_intro_apr)
+
+    process_credit(aprs: [ { apr_percentage: 24.9 } ])
+
+    card.reload
+    assert_equal 0, card.apr
+    assert_equal BigDecimal("24.9"), card.after_intro_apr
+    assert_equal Date.current - 30, card.intro_apr_expires_on
+    assert_equal BigDecimal("24.9"), card.effective_apr
+    assert card.data_enrichments.exists?(attribute_name: "after_intro_apr", source: "plaid")
+    assert_not card.data_enrichments.exists?(attribute_name: "apr", source: "plaid")
+  end
+
+  test "takes the purchase APR from Plaid's list" do
+    @plaid_account.current_account.credit_card.update!(apr: 15)
+
+    process_credit(aprs: [
+      { apr_type: "balance_transfer_apr", apr_percentage: 0 },
+      { apr_type: "purchase_apr", apr_percentage: 24.9 },
+      { apr_type: "cash_apr", apr_percentage: 29.9 }
+    ])
+
+    assert_equal BigDecimal("24.9"), @plaid_account.current_account.credit_card.reload.apr
+  end
+
+  test "takes Plaid's first APR when none is a purchase APR" do
+    @plaid_account.current_account.credit_card.update!(apr: 15)
+
+    process_credit(aprs: [
+      { apr_type: "cash_apr", apr_percentage: 29.9 },
+      { apr_type: "special", apr_percentage: 0 }
+    ])
+
+    assert_equal BigDecimal("29.9"), @plaid_account.current_account.credit_card.reload.apr
+  end
+
+  test "keeps the APR when Plaid sends none" do
+    @plaid_account.current_account.credit_card.update!(apr: 15)
+
+    process_credit(minimum_payment_amount: 100)
+
+    card = @plaid_account.current_account.credit_card.reload
+    assert_equal 15, card.apr
+    assert_equal 100, card.minimum_payment
+  end
+
+  test "an APR the model refuses is logged against the Plaid connection" do
+    link = AccountProvider.create!(account: @plaid_account.current_account, provider: @plaid_account)
+    card = @plaid_account.current_account.credit_card
+    card.update!(apr: 15)
+    card.update_column(:after_intro_apr, 22.9)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "plaid").count }, 1 do
+      assert_nothing_raised { process_credit(aprs: [ { apr_percentage: 27.9 } ]) }
+    end
+
+    entry = DebugLogEntry.where(provider_key: "plaid").order(:created_at).last
+    assert_equal "Plaid card APR refused by the model", entry.message
+    assert_equal link.id, entry.account_provider_id
+    assert_equal 15, card.reload.apr
+  end
+
+  test "an unchanged APR is not logged as refused after another attribute failed" do
+    AccountProvider.create!(account: @plaid_account.current_account, provider: @plaid_account)
+    card = @plaid_account.current_account.credit_card
+    card.update!(apr: 15)
+    card.update_column(:after_intro_apr, 22.9)
+
+    assert_no_difference -> { DebugLogEntry.where(provider_key: "plaid", message: "Plaid card APR refused by the model").count } do
+      process_credit(minimum_payment_amount: 100, aprs: [ { apr_percentage: 15 } ])
+    end
+
+    assert_equal 15, card.reload.apr
+  end
+
+  # A minimum past the column's range makes the attribute update above fail
+  # and leaves its value on the card; the APR write must not save it again.
+  test "Plaid's APR saves on its own after the other card fields are refused" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(apr: 15)
+
+    assert_nothing_raised do
+      process_credit(minimum_payment_amount: 1_000_000_000, aprs: [ { apr_percentage: 27.9 } ])
+    end
+
+    card.reload
+    assert_equal BigDecimal("27.9"), card.apr
+    assert_nil card.minimum_payment
+  end
+
   test "a null minimum after a newer statement falls back to the percentage" do
     card = @plaid_account.current_account.credit_card
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)

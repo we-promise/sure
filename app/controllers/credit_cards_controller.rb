@@ -9,6 +9,8 @@ class CreditCardsController < ApplicationController
     :minimum_payment_percent,
     :minimum_payment_floor,
     :apr,
+    :intro_apr_expires_on,
+    :after_intro_apr,
     :annual_fee,
     :expiration_date,
     :statement_close_day,
