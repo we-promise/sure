@@ -6,11 +6,11 @@
     <div class="space-y-3">
       <% if @candidates.any? %>
         <p class="text-xs font-medium text-secondary"><%= t(".candidates") %></p>
-        <div class="rounded-lg shadow-border-xs divide-y divide-subdued">
+        <%= render DS::List.new do %>
           <% @candidates.each do |entry| %>
             <%= render "purchase_links/entry_row", purchase: @purchase, entry: entry %>
           <% end %>
-        </div>
+        <% end %>
       <% end %>
 
       <%= form_with url: new_purchase_link_path(@purchase), method: :get, data: { turbo_frame: :modal } do %>
@@ -18,11 +18,11 @@
       <% end %>
 
       <% if @entries.any? %>
-        <div class="max-h-80 overflow-y-auto rounded-lg shadow-border-xs divide-y divide-subdued">
+        <%= render DS::List.new(scroll: true) do %>
           <% @entries.each do |entry| %>
             <%= render "purchase_links/entry_row", purchase: @purchase, entry: entry %>
           <% end %>
-        </div>
+        <% end %>
       <% elsif @query.present? %>
         <p class="text-sm text-secondary"><%= t(".no_results", query: @query) %></p>
       <% end %>
