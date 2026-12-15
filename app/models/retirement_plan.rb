@@ -82,8 +82,8 @@ class RetirementPlan < ApplicationRecord
   # so it is not spending a retired portfolio has to fund every year. The
   # planner seeds its living-costs stream from the same figure, and each loan
   # gets its own stream, so counting its payment here too would count it twice.
-  # The interest charged on a loan in a month it is paid that way is left out
-  # too (see RetirementPlan::PaidLoanInterest).
+  # The interest charged on a loan with repayment terms in a month it is paid
+  # that way is left out too (see RetirementPlan::PaidLoanInterest).
   LIVING_COSTS_EXCLUDED_KINDS = %w[investment_contribution loan_payment].freeze
 
   # `as_of` dates the balances and the 12 whole months that living costs, and
