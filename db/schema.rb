@@ -584,6 +584,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.decimal "apr", precision: 10, scale: 2
     t.decimal "available_credit", precision: 10, scale: 2
     t.datetime "created_at", null: false
+    t.string "day_count_convention", default: "actual_365", null: false
     t.integer "due_day"
     t.date "expiration_date"
     t.jsonb "locked_attributes", default: {}
@@ -591,6 +592,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "statement_close_day"
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.check_constraint "day_count_convention::text = ANY (ARRAY['actual_365'::character varying::text, 'actual_360'::character varying::text])", name: "chk_credit_cards_day_count_convention"
     t.check_constraint "due_day >= 1 AND due_day <= 31", name: "chk_credit_cards_due_day"
     t.check_constraint "statement_close_day >= 1 AND statement_close_day <= 31", name: "chk_credit_cards_statement_close_day"
   end

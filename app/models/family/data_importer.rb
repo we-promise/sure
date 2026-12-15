@@ -50,7 +50,7 @@ class Family::DataImporter
   TRADE_FEE_LIMIT = BigDecimal("1e15") # trades.fee is decimal(19, 4)
   # Holding's cost basis ignores a stored rate this large or larger.
   EXCHANGE_RATE_LIMIT = 1e20
-  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit due_day statement_close_day expiration_date].freeze
+  CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit due_day statement_close_day expiration_date day_count_convention].freeze
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]

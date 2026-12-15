@@ -1558,7 +1558,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='credit-card-summary-grid'][class*='@3xl:grid-cols-3']", count: 1
   end
 
-  test "credit card overview shows the estimated monthly interest for the APR" do
+  test "credit card overview shows what the cycle costs if the statement is not paid by its due date" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
@@ -1574,10 +1574,93 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_match I18n.t("credit_cards.tabs.overview.estimated_interest_label"), response.body
-      assert_match I18n.t("credit_cards.tabs.overview.per_month", amount: Money.new(12, "USD").format), response.body
+      assert_match "$2.37 if not paid in full by Oct 26, 2026", response.body
       assert_match I18n.t("credit_cards.tabs.overview.monthly_rate_label"), response.body
       assert_match I18n.t("credit_cards.tabs.overview.balance_carried_label"), response.body
       assert_match "1.000%", response.body
+    end
+  end
+
+  test "credit card overview dates the interest by the closed statement's due date after a late payment" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
+
+    travel_to Date.new(2026, 11, 2) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1200, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Late payment", date: Date.new(2026, 10, 28), amount: -1200, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      # 1,200 over 11-28 Oct: 1,200 x 18 x 0.12 / 365 = 7.10. The bill is
+      # settled, so the next due date (26 Nov) is the one the tab shows
+      # elsewhere; grace turned on 26 Oct.
+      assert_response :success
+      assert_match "$7.10, not paid in full by Oct 26, 2026", response.body
+    end
+  end
+
+  test "credit card overview says interest is unknown while balances are updating" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 18)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      # The records run to 15 Oct, so the backdated entry below is inside them.
+      account.entries.create!(
+        name: "Recent charge", date: Date.new(2026, 10, 15), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+      assert_response :success
+      assert_select "[data-testid=interest-awaiting-sync]", count: 0
+
+      entry = account.entries.create!(
+        name: "Backdated charge", date: Date.new(2026, 10, 12), amount: 500, currency: "USD",
+        entryable: Transaction.new
+      )
+      entry.sync_account_later
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid=interest-awaiting-sync]", text: I18n.t("credit_cards.tabs.overview.interest_awaiting_sync")
+
+      account.syncs.incomplete.sole.perform
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid=interest-awaiting-sync]", count: 0
+    end
+  end
+
+  test "credit card overview labels interest left by an earlier carried statement" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      [ [ Date.new(2026, 8, 15), 1000 ], [ Date.new(2026, 9, 20), -400 ], [ Date.new(2026, 10, 20), -600 ] ].each do |date, amount|
+        account.entries.create!(name: "Cycle entry", date: date, amount: amount, currency: "USD", entryable: Transaction.new)
+      end
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      # September's statement was paid in full, so paying it cannot remove this
+      assert_response :success
+      assert_match I18n.t("credit_cards.tabs.overview.interest_residual", amount: "$5.92"), response.body
+      assert_no_match "if not paid in full by", response.body
     end
   end
 
@@ -1727,6 +1810,27 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "span.text-destructive", text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 21), format: :long), count: 9)
+    end
+  end
+
+  test "credit card overview does not call an unknown bill overdue" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+    account.update!(plaid_account: plaid_accounts(:one))
+
+    travel_to Date.new(2026, 10, 27) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 10, 14), amount: 100, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-summary-grid]", text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.unknown"))}/
+      assert_select "[data-testid=credit-card-summary-grid]",
+        text: /#{Regexp.escape(I18n.l(Date.new(2026, 10, 26), format: :long))}/, count: 0
     end
   end
 
