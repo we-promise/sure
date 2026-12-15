@@ -22,9 +22,10 @@ class Purchase::FromReceiptScan
       uploader = scan.user
       next if uploader.nil?
 
-      # The uploader, the account and the scan, in the order User#transfer_to_family! locks
-      # them, so a transfer of the uploader or of the account's owner can't move either between
-      # this check and the write. Locking reads them again.
+      # The uploader, then the account, in the order User#transfer_to_family! locks them, so a
+      # transfer of the uploader or of the account's owner can't move either between this check
+      # and the write. The transfer moves the scan with its account without locking the scan, so
+      # it is locked last, under the account's lock. Locking reads them again.
       uploader.lock!
       scan.account.lock!
       scan.lock!
