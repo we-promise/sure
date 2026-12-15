@@ -3,15 +3,21 @@ tr:
   onchain:
     chains:
       arbitrum: Arbitrum
+      avalanche: Avalanche
       avalanche_c: Avalanche C-Chain
       avalanche_p: Avalanche P-Chain
       base: Base
       bitcoin: Bitcoin
+      celestia: Celestia
       cosmos: Cosmos Hub
+      dydx: dYdX
       ethereum: Ethereum
       ethereum_validator: Ethereum doğrulayıcısı
       gnosis: Gnosis
+      injective: Injective
+      neutron: Neutron
       optimism: Optimism
+      osmosis: Osmosis
       polkadot: Polkadot
       polygon: Polygon
       polygon_stake: Polygon staking

@@ -11,8 +11,8 @@ class MakeEntriesExcludedNotNullMigrationTest < ActiveSupport::TestCase
   # migrations. DDL is transactional in Postgres, so the change is rolled back
   # with the rest of the test.
   setup do
-    not_null.down
-    backfill.down
+    run_quietly(not_null, :down)
+    run_quietly(backfill, :down)
     @null_entry = create_transaction(account: accounts(:depository), name: "Blank form value")
     @excluded_entry = create_transaction(account: accounts(:depository), name: "Excluded", excluded: true)
     @null_entry.update_columns(updated_at: 1.year.ago)
@@ -20,8 +20,8 @@ class MakeEntriesExcludedNotNullMigrationTest < ActiveSupport::TestCase
   end
 
   test "a NULL excluded becomes false and the column refuses NULL" do
-    backfill.up
-    not_null.up
+    run_quietly(backfill, :up)
+    run_quietly(not_null, :up)
 
     assert_equal false, stored_excluded(@null_entry)
     assert_equal true, stored_excluded(@excluded_entry)
@@ -34,32 +34,46 @@ class MakeEntriesExcludedNotNullMigrationTest < ActiveSupport::TestCase
   test "the backfill touches only the rows it changes" do
     excluded_updated_at = @excluded_entry.reload.updated_at
 
-    backfill.up
+    run_quietly(backfill, :up)
 
     assert_operator @null_entry.reload.updated_at, :>, 1.minute.ago
     assert_equal excluded_updated_at, @excluded_entry.reload.updated_at
   end
 
   test "the backfill can run again" do
-    backfill.up
-    backfill.up
-    not_null.up
+    run_quietly(backfill, :up)
+    run_quietly(backfill, :up)
+    run_quietly(not_null, :up)
 
     assert_equal false, stored_excluded(@null_entry)
   end
 
   test "the check added not valid already refuses a NULL" do
-    backfill.up
+    run_quietly(backfill, :up)
 
     assert check_constraint_exists?
     assert_raises(ActiveRecord::StatementInvalid) { write_null(@excluded_entry) }
   end
 
+  # verbose is process-wide and true by default.
+  test "setup and the migrations leave migration output on" do
+    assert ActiveRecord::Migration.verbose
+
+    assert_output("", "") do
+      run_quietly(backfill, :up)
+      run_quietly(not_null, :up)
+      run_quietly(not_null, :down)
+      run_quietly(backfill, :down)
+    end
+
+    assert ActiveRecord::Migration.verbose
+  end
+
   test "rolling back both leaves the column nullable again" do
-    backfill.up
-    not_null.up
-    not_null.down
-    backfill.down
+    run_quietly(backfill, :up)
+    run_quietly(not_null, :up)
+    run_quietly(not_null, :down)
+    run_quietly(backfill, :down)
 
     assert entries_column.null
     assert_not check_constraint_exists?
@@ -68,12 +82,16 @@ class MakeEntriesExcludedNotNullMigrationTest < ActiveSupport::TestCase
   end
 
   private
+    def run_quietly(migration, direction)
+      ActiveRecord::Migration.suppress_messages { migration.public_send(direction) }
+    end
+
     def backfill
-      @backfill ||= BackfillEntriesExcluded.new.tap { |m| m.verbose = false }
+      BackfillEntriesExcluded.new
     end
 
     def not_null
-      @not_null ||= MakeEntriesExcludedNotNull.new.tap { |m| m.verbose = false }
+      MakeEntriesExcludedNotNull.new
     end
 
     def connection
