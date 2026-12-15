@@ -6,6 +6,7 @@ require "test_helper"
 # transfer, and what a caller must do with the answer. One test per rule, so a
 # rule that loses its evidence loses a named test with it.
 class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
+  include BondPositionsTestHelper
   include PortfolioFlowTestHelper
 
   setup do
@@ -25,6 +26,17 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
 
     assert_equal :income, @family_scope.classify(entry)
     assert_equal :income, @brokerage_scope.classify(entry)
+  end
+
+  # A bond purchase moves the account's own cash into a bond it still holds,
+  # like a buy. Read as a funds movement it was money leaving the portfolio.
+  test "a bond purchase is internal in both the Ruby and SQL forms" do
+    entry = create_bond_position(account: @brokerage, purchased_on: Date.current, amount: 1000).entry
+
+    assert_equal :internal, @family_scope.classify(entry)
+    assert_equal :internal, @brokerage_scope.classify(entry)
+    assert_equal({ entry.id => :internal }, @family_scope.classify_ids([ entry.id ]))
+    assert_equal({ entry.id => :internal }, @brokerage_scope.classify_ids([ entry.id ]))
   end
 
   test "a Dividend transaction carrying the security id in extra is income" do

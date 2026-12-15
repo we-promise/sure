@@ -2,7 +2,7 @@ class ApplicationController < ActionController::Base
   include RestoreLayoutPreferences, Onboardable, Localize, AutoSync, Authentication, Invitable,
           SelfHostable, StoreLocation, Impersonatable, Breadcrumbable,
           FeatureGuardable, Notifiable, SafePagination, AccountAuthorizable,
-          PreviewGateable
+          PreviewGateable, BondPositionLinkGuard
   include Pundit::Authorization
   include CodespacesForgeryProtection
   include WebUsageTracking

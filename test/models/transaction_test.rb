@@ -194,6 +194,15 @@ class TransactionTest < ActiveSupport::TestCase
     end
   end
 
+  test "a bond purchase takes no category" do
+    purchase = Transaction.new(kind: "funds_movement", extra: { "bond_position_id" => SecureRandom.uuid })
+
+    assert purchase.bond_position_movement?
+    assert_not purchase.category_editable?
+    assert_not Transaction.new(kind: "funds_movement").bond_position_movement?
+    assert_not Transaction.new(extra: "not a hash").bond_position_movement?
+  end
+
   test "category_editable? is true for non-transfer kinds" do
     assert Transaction.new(kind: "standard").category_editable?
     assert Transaction.new(kind: "one_time").category_editable?

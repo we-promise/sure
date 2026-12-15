@@ -1,7 +1,19 @@
 module TransactionsHelper
+  # A bond purchase moves cash like a transfer, so it shares the transfer
+  # row's layout under its own label.
+  def transaction_transfer_label(transaction)
+    if transaction.bond_position_movement?
+      t("transactions.show.bond")
+    elsif transaction.loan_payment?
+      t("transactions.show.loan_payment")
+    else
+      t("transactions.show.transfer")
+    end
+  end
+
   def transaction_transfer_subtitle(entry)
     transaction = entry.entryable
-    label = transaction.loan_payment? ? t("transactions.show.loan_payment") : t("transactions.show.transfer")
+    label = transaction_transfer_label(transaction)
     accounts = entry.account.name
     if transaction.transfer.present?
       outflow = transaction.transfer_as_outflow.present?

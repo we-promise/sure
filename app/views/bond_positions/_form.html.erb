@@ -1,0 +1,87 @@
+<%# locals: (account:, bond_position:, url:) %>
+
+<%= styled_form_with model: bond_position,
+                     url: url,
+                     html: {
+                       data: {
+                         controller: "bond-position-form",
+                         bond_position_form_product_defaults_value: BondPosition::Catalog.form_defaults.to_json
+                       }
+                     } do |form| %>
+  <div class="space-y-4">
+    <% if bond_position.errors.any? %>
+      <%= render "shared/form_errors", model: bond_position %>
+    <% end %>
+
+    <div class="space-y-2">
+      <%= form.date_field :purchased_on,
+              label: t("bond_positions.form.purchased_on"),
+              required: true %>
+
+      <%= form.money_field :amount,
+                           label: t("bond_positions.form.amount"),
+                           default_currency: account.currency,
+                           disable_currency: true,
+                           required: true %>
+
+      <%= form.select :product_code,
+              BondPosition::Catalog.options_for_select,
+              {
+                label: t("bond_positions.form.product_code"),
+                include_blank: t("bond_positions.form.product_code_blank")
+              },
+              {
+                data: {
+                  action: "change->bond-position-form#applyProduct",
+                  bond_position_form_target: "productSelect"
+                }
+              } %>
+
+      <%= form.number_field :interest_rate,
+                            label: t("bond_positions.form.interest_rate"),
+                            placeholder: t("bond_positions.form.interest_rate_placeholder"),
+                            min: 0,
+                            step: 0.001,
+                            required: true %>
+
+      <%= form.select :subtype,
+              BondPosition::SUBTYPES.map { |key| [ t("bond_positions.subtypes.#{key}"), key ] },
+              { label: t("bond_positions.form.subtype") },
+              {
+                data: {
+                  action: "change->bond-position-form#applySubtype",
+                  bond_position_form_target: "subtypeSelect"
+                }
+              } %>
+
+      <%= form.number_field :term_months,
+                            label: t("bond_positions.form.term_months"),
+                            min: 1,
+                            required: true,
+                            data: { bond_position_form_target: "termInput" } %>
+
+      <%= form.select :coupon_frequency,
+              BondPosition::COUPON_FREQUENCIES.map { |value| [ t("bond_positions.form.coupon_frequencies.#{value}"), value ] },
+              { label: t("bond_positions.form.coupon_frequency") },
+              { data: { bond_position_form_target: "couponFrequencySelect" } } %>
+
+      <p class="text-xs text-secondary hidden" data-bond-position-form-target="productHint">
+        <%= t("bond_positions.form.product_hint") %>
+      </p>
+
+      <div class="flex items-center gap-2">
+        <%= form.text_field :cusip,
+                            label: t("bond_positions.form.cusip"),
+                            maxlength: 9,
+                            autocomplete: "off" %>
+
+        <%= form.text_field :isin,
+                            label: t("bond_positions.form.isin"),
+                            maxlength: 12,
+                            autocomplete: "off" %>
+      </div>
+    </div>
+
+    <%= form.submit bond_position.new_record? ? t("bond_positions.form.submit") : t("bond_positions.form.update") %>
+  </div>
+<% end %>

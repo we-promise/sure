@@ -7,7 +7,7 @@
 <% if transaction.transfer? %>
   <% transfer_counterpart = transaction.transfer.present? ? (transaction.transfer_as_outflow.present? ? transaction.transfer.to_account : transaction.transfer.from_account) : nil %>
   <% transfer_counterpart = nil unless transfer_counterpart.present? && @accessible_account_ids&.include?(transfer_counterpart.id) %>
-  <% transfer_type = transaction.loan_payment? ? t("transactions.show.loan_payment") : t("transactions.show.transfer") %>
+  <% transfer_type = transaction_transfer_label(transaction) %>
   <% transfer_arrow = transaction.transfer_as_outflow.present? ? "→" : "←" %>
   <% transfer_tooltip = transfer_counterpart.present? ? t("transactions.show.transfer_tooltip", type: transfer_type, from_account: entry.account.name, arrow: transfer_arrow, to_account: transfer_counterpart.name) : t("transactions.show.transfer_tooltip_account_only", type: transfer_type, account: entry.account.name) %>
 <% end %>

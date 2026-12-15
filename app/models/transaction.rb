@@ -492,6 +492,23 @@ class Transaction < ApplicationRecord
     TRANSFER_KINDS.include?(kind)
   end
 
+  # The bond a purchase entry belongs to, from its `extra`.
+  def self.bond_position_id_in(extra)
+    extra[BondPosition::ENTRY_EXTRA_KEY].presence if extra.is_a?(Hash)
+  end
+
+  # A bond's purchase: it moves value between the account's cash and the
+  # bond, so it has no category and changes only through the bond.
+  def bond_position_movement?
+    self.class.bond_position_id_in(extra).present?
+  end
+
+  def bond_position
+    return unless bond_position_movement?
+
+    BondPosition.find_by(id: self.class.bond_position_id_in(extra), account_id: entry&.account_id)
+  end
+
   # Whether the user can assign a category (and merchant/tags) to this
   # transaction. Regular transactions always qualify. For transfers:
   #   - No Transfer record yet (e.g. an unmatched provider-imported leg):
@@ -507,6 +524,7 @@ class Transaction < ApplicationRecord
   #     #category_set_on_transfer_outflow?), since a category picked there
   #     would look saved but never reach a budget.
   def category_editable?
+    return false if bond_position_movement?
     return false if category_set_on_transfer_outflow?
     return true unless transfer?
     return true unless transfer

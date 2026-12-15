@@ -2,6 +2,7 @@
 en:
   transfer_matches:
     create:
+      bond_position_movement: A bond purchase changes only through its bond, so it can't be matched as a transfer.
       success: Transfer created
     new:
       header:

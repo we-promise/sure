@@ -1,6 +1,7 @@
 require "test_helper"
 
 class TransferTest < ActiveSupport::TestCase
+  include BondPositionsTestHelper
   include EntriesTestHelper
   include ActiveJob::TestHelper
 
@@ -121,6 +122,19 @@ class TransferTest < ActiveSupport::TestCase
     end
 
     assert_equal "Must have opposite amounts", transfer.errors.full_messages.first
+  end
+
+  test "a bond purchase can't be a leg of a transfer" do
+    purchase = create_bond_position(account: accounts(:investment), purchased_on: Date.current, amount: 500).entry
+    inflow_entry = create_transaction(date: Date.current, account: accounts(:depository), amount: -500)
+
+    transfer = Transfer.new(inflow_transaction: inflow_entry.transaction, outflow_transaction: purchase.transaction)
+
+    assert_no_difference -> { Transfer.count } do
+      transfer.save
+    end
+
+    assert_includes transfer.errors.full_messages, "A bond purchase can't be part of a transfer"
   end
 
   test "transfer dates must be within 4 days of each other" do
