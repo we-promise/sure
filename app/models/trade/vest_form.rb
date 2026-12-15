@@ -148,8 +148,10 @@ class Trade::VestForm
 
   # The quantities and price as the vest's trade keeps them, so a reopened
   # vest, read back from that trade, saves the same amounts again.
+  # The shares vested are rounded before the withheld ones come off, so the
+  # two rounded the same way can't leave a sliver below zero.
   def received_qty
-    in_trade(:qty, vested_qty.to_d - withheld_qty)
+    in_trade(:qty, in_trade(:qty, vested_qty.to_d) - withheld_qty)
   end
 
   def withheld_qty
@@ -419,7 +421,7 @@ class Trade::VestForm
     # dividend's has none, and adds no lot, while the pay and its taxes are
     # recorded as for any vest. One with no shares and no pay records nothing.
     def withheld_within_vested
-      if vested_qty.to_d < units_withheld.to_d
+      if received_qty.negative?
         errors.add(:base, I18n.t("vests.form.withheld_exceeds_vested"))
       elsif received_qty.zero? && stored(gross_pay).zero?
         errors.add(:base, I18n.t("vests.form.vested_too_small"))
