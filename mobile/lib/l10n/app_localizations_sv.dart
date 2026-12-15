@@ -1597,6 +1597,10 @@ class AppLocalizationsSv extends AppLocalizations {
       'Dela upp kvittot per kategori när banken har bokfört betalningen.';
 
   @override
+  String get receiptReasonSplitAfterReview =>
+      'Kvittot har varor i flera kategorier. Kontrollera det som lästes och dela sedan upp det per kategori.';
+
+  @override
   String get receiptReasonTooManyAttachments =>
       'Den matchande banktransaktionen har redan för många bilagor.';
 
