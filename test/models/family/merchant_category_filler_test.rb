@@ -115,6 +115,20 @@ class Family::MerchantCategoryFillerTest < ActiveSupport::TestCase
     end
   end
 
+  test "a category deleted after the history was read is skipped, and the rest still fill" do
+    other_shop = @family.merchants.create!(name: "Other Shop")
+    stale = transaction(merchant: @shop)
+    fresh = transaction(merchant: other_shop)
+    Family::MerchantCategoryFiller.any_instance.stubs(:dominant_categories)
+      .returns({ @shop.id => SecureRandom.uuid, other_shop.id => @gifts.id })
+
+    ActiveRecord::Base.transaction do
+      assert_equal 1, fill(stale, fresh)
+    end
+    assert_nil stale.reload.category_id
+    assert_equal @gifts, fresh.reload.category
+  end
+
   test "learns only from its own family's history" do
     shared = ProviderMerchant.create!(name: "Shared Shop", source: "plaid")
     other = Family.create!(name: "Other family")

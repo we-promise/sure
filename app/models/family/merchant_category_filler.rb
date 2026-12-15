@@ -48,9 +48,11 @@ class Family::MerchantCategoryFiller
     # Rechecked under the row's lock (which reloads it), as Bayes does:
     # someone may have categorized, locked, excluded or deleted it since it
     # was selected. The entry is locked after the transaction, the order
-    # saves use. True when the category was written.
+    # saves use. A category deleted since the history was read fails its
+    # foreign key; the savepoint rolls back that one write only. True when
+    # the category was written.
     def apply(transaction, categories)
-      transaction.with_lock do
+      transaction.with_lock(requires_new: true) do
         category_id = categories[transaction.merchant_id]
         next false unless category_id && transaction.category_id.nil?
         next false if transaction.locked?(:category_id) || Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(transaction.kind)
@@ -60,7 +62,7 @@ class Family::MerchantCategoryFiller
 
         transaction.enrich_attribute(:category_id, category_id, source: SOURCE) == true
       end
-    rescue ActiveRecord::RecordNotFound
+    rescue ActiveRecord::RecordNotFound, ActiveRecord::InvalidForeignKey
       false
     end
 

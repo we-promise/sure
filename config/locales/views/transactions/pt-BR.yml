@@ -193,6 +193,7 @@ pt-BR:
       sources:
         ai: pela IA
         bayes: pelo classificador Bayes local
+        merchant_category: pela categoria habitual do estabelecimento
       labels:
         ai:
           current: IA
@@ -200,6 +201,9 @@ pt-BR:
         bayes:
           current: Bayes
           history: Histórico Bayes
+        merchant_category:
+          current: Estabelecimento
+          history: Histórico do estabelecimento
     header:
       edit_categories: Editar categorias
       edit_imports: Editar importações
