@@ -105,6 +105,32 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_nil moved.reload.linked_transaction
   end
 
+  test "a purchase moved to the posted transaction keeps its receipt files there" do
+    purchase = purchases(:allegro_awaiting)
+    purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
+    purchase.update!(linked_transaction: @pending_entry.transaction, status: :matched)
+    @pending_entry.transaction.attachments.attach(purchase.receipt_files.blobs)
+
+    @pending_entry.transaction.merge_with_duplicate!
+
+    assert_equal [ "receipt.jpg" ], @posted_entry.transaction.reload.attachments.map { _1.filename.to_s }
+  end
+
+  test "a purchase released by the merge takes its receipt files off the posted transaction" do
+    purchases(:allegro_awaiting).update!(linked_transaction: @posted_entry.transaction, status: :matched)
+    released = purchases(:allegro_matched)
+    released.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
+    released.update!(linked_transaction: @pending_entry.transaction, status: :matched)
+    pending_tx = @pending_entry.transaction
+    pending_tx.attachments.attach(released.receipt_files.blobs)
+    pending_tx.attachments.attach(io: StringIO.new("note"), filename: "note.pdf", content_type: "application/pdf")
+
+    pending_tx.merge_with_duplicate!
+
+    assert_equal [ "note.pdf" ], @posted_entry.transaction.reload.attachments.map { _1.filename.to_s }
+    assert_equal 1, released.reload.receipt_files.count
+  end
+
   test "a pending and a posted transaction that both have a receipt are not merged" do
     pending_tx = @pending_entry.transaction
     pending_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: pending_tx)

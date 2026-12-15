@@ -319,15 +319,16 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_empty @purchase.reload.receipt_documents_for(owner)
   end
 
-  test "a released purchase takes its receipt off the transaction the bank's copy moved it to" do
+  test "a released purchase takes its receipt off its transaction only" do
     @purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
     @purchase.link!(@entry)
-    posted = create_transaction(account: accounts(:depository), amount: 100, date: Date.current, name: "Allegro posted")
-    posted.entryable.attachments.attach(@purchase.receipt_files.blobs)
+    other = create_transaction(account: accounts(:depository), amount: 100, date: Date.current, name: "Elsewhere")
+    other.entryable.attachments.attach(@purchase.receipt_files.blobs)
 
     @purchase.release_transaction!
 
-    assert_empty posted.entryable.reload.attachments
+    assert_empty @entry.entryable.reload.attachments
+    assert_equal 1, other.entryable.reload.attachments.count
     assert_equal 1, @purchase.reload.receipt_files.count
   end
 

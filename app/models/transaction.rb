@@ -1018,12 +1018,18 @@ class Transaction < ApplicationRecord
     end
 
     # The purchase paid by the pending transaction is paid by its booking. If the booking already
-    # has a purchase, that one stays and the pending's is released with the pending entry.
+    # has a purchase, that one stays and the pending's is released with the pending entry; its
+    # receipt files, carried over with the pending's attachments, come off the booking again.
     def carry_over_purchase(from:, to:)
-      return if Purchase.exists?(transaction_id: to.id)
+      moving = Purchase.find_by(transaction_id: from.id)
+      return unless moving
 
-      Purchase.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)
-      from.association(:purchase).reset
+      if Purchase.exists?(transaction_id: to.id)
+        to.attachments_attachments.where(blob_id: moving.receipt_files.blobs.select(:id)).delete_all
+      else
+        moving.update_columns(transaction_id: to.id, updated_at: Time.current)
+        from.association(:purchase).reset
+      end
     end
 
     def attachment_count_after_merge(from:, to:)
