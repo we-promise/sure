@@ -11,7 +11,11 @@ class CalculatorChoiceTest < ActiveSupport::TestCase
 
   # calculator: false outside settings, with why.
   CALCULATOR_FREE_FIELDS = {
-    "app/views/credit_cards/_form.html.erb" => { "apr" => "a rate" },
+    "app/views/credit_cards/_form.html.erb" => {
+      "apr" => "a rate",
+      "after_intro_apr" => "a rate",
+      "minimum_payment_percent" => "a percentage"
+    },
     "app/views/loans/_form.html.erb" => {
       "interest_rate" => "a rate",
       "insurance_rate" => "a rate"

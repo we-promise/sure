@@ -5,10 +5,19 @@
 
   <div class="space-y-2">
     <%= form.fields_for :accountable do |credit_card_form| %>
-      <div class="flex items-center gap-2">
+      <%# Available credit and the limit, one per line on a phone (see the
+          minimum payment row below). %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <%= credit_card_form.money_field :available_credit,
                                         label: t("credit_cards.form.available_credit"),
                                         placeholder: t("credit_cards.form.available_credit_placeholder"),
+                                        min: 0,
+                                        hide_currency: true,
+                                        currency_value_override: account.currency.presence || Current.family.currency,
+                                        currency_source: "select[name='account[currency]']" %>
+        <%= credit_card_form.money_field :credit_limit,
+                                        label: t("credit_cards.form.credit_limit"),
+                                        placeholder: t("credit_cards.form.credit_limit_placeholder"),
                                         min: 0,
                                         hide_currency: true,
                                         currency_value_override: account.currency.presence || Current.family.currency,
@@ -25,13 +34,54 @@
                                         placeholder: t("credit_cards.form.minimum_payment_placeholder"),
                                         default_currency: Current.family.currency %>
 
+        <%# With an intro rate saved, `apr` is the intro rate. The stored date
+            decides the label, so a re-rendered form keeps it. %>
         <%= credit_card_form.decimal_field :apr,
                                         calculator: false,
-                                        label: t("credit_cards.form.apr"),
+                                        label: credit_card_form.object.intro_apr_expires_on_in_database ? t("credit_cards.form.intro_apr") : t("credit_cards.form.apr"),
                                         placeholder: t("credit_cards.form.apr_placeholder"),
                                         min: 0,
                                         step: 0.01 %>
       </div>
+
+      <div class="space-y-1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <%= credit_card_form.decimal_field :minimum_payment_percent,
+                                          calculator: false,
+                                          label: t("credit_cards.form.minimum_payment_percent"),
+                                          placeholder: t("credit_cards.form.minimum_payment_percent_placeholder"),
+                                          min: 0,
+                                          max: 100,
+                                          step: 0.01 %>
+          <%= credit_card_form.money_field :minimum_payment_floor,
+                                          label: t("credit_cards.form.minimum_payment_floor"),
+                                          placeholder: t("credit_cards.form.minimum_payment_floor_placeholder"),
+                                          min: 0,
+                                          hide_currency: true,
+                                          currency_value_override: account.currency.presence || Current.family.currency,
+                                          currency_source: "select[name='account[currency]']" %>
+        </div>
+        <p class="text-secondary text-xs"><%= t("credit_cards.form.minimum_payment_rule_description") %></p>
+      </div>
+
+      <div class="space-y-1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <%= credit_card_form.date_field :intro_apr_expires_on,
+                                        label: t("credit_cards.form.intro_apr_expires_on") %>
+          <%= credit_card_form.decimal_field :after_intro_apr,
+                                          calculator: false,
+                                          label: t("credit_cards.form.after_intro_apr"),
+                                          placeholder: t("credit_cards.form.after_intro_apr_placeholder"),
+                                          min: 0,
+                                          step: 0.01 %>
+        </div>
+        <p class="text-secondary text-xs"><%= t("credit_cards.form.intro_apr_description") %></p>
+      </div>
+
+      <%= credit_card_form.select :day_count_convention,
+                                  credit_card_day_count_convention_options,
+                                  { label: t("credit_cards.form.day_count_convention"),
+                                    help_text: t("credit_cards.form.day_count_convention_hint") } %>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <%= credit_card_form.date_field :expiration_date,
@@ -67,6 +117,13 @@
         </div>
         <p class="text-secondary text-xs"><%= t("credit_cards.form.statement_cycle_description") %></p>
       </div>
+
+      <%= credit_card_form.number_field :due_days_after_close,
+                                        label: t("credit_cards.form.due_days_after_close"),
+                                        help_text: t("credit_cards.form.due_days_after_close_hint"),
+                                        min: 1,
+                                        max: 60,
+                                        step: 1 %>
     <% end %>
 
     <% enable_banking_account = account.provider_account_for("EnableBankingAccount") if account.persisted? %>
@@ -75,6 +132,7 @@
         <div class="space-y-1">
           <p class="text-sm" id="enable_banking_balance_toggle_label"><%= t("credit_cards.form.treat_balance_as_available_credit_label") %></p>
           <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_description") %></p>
+          <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_limit_note") %></p>
         </div>
         <%= form.fields_for :enable_banking, enable_banking_account do |eb_form| %>
           <%= eb_form.toggle :treat_balance_as_available_credit, "aria-labelledby": "enable_banking_balance_toggle_label" %>
@@ -88,6 +146,7 @@
         <div class="space-y-1">
           <p class="text-sm" id="lunchflow_balance_toggle_label"><%= t("credit_cards.form.treat_balance_as_available_credit_label") %></p>
           <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_description") %></p>
+          <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_lunchflow_limit_note") %></p>
         </div>
         <%= form.fields_for :lunchflow, lunchflow_account do |lf_form| %>
           <%= lf_form.toggle :treat_balance_as_available_credit, "aria-labelledby": "lunchflow_balance_toggle_label" %>
