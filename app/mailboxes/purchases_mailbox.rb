@@ -62,7 +62,7 @@ class PurchasesMailbox < ApplicationMailbox
     # it meanwhile: that routing reads it.
     def create_purchase(user)
       purchase = nil
-      store_original_failing(-> { purchase }) do
+      with_uploaded_original do |blob|
         Purchase.transaction do
           # A family transfer takes the same lock, so the purchase lands in the family the user
           # is in now. Routings of the same email take it too, so only one creates the purchase.
@@ -72,39 +72,32 @@ class PurchasesMailbox < ApplicationMailbox
           purchase = Purchase.create!(
             family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: inbound_email.message_id
           )
-          attach_original(purchase)
+          purchase.original_email.attach(blob)
         end
       end
       purchase
     end
 
+    # For a purchase routed before without its original. When storing it fails the purchase is
+    # marked failed and the error re-raised, so Action Mailbox keeps the email failed and routing
+    # it again stores the original and reads it.
     def store_original(purchase)
-      store_original_failing(-> { purchase }) { attach_original(purchase) }
-    end
-
-    def attach_original(purchase)
-      purchase.original_email.attach(io: StringIO.new(inbound_email.source), filename: "order.eml", content_type: "message/rfc822")
-    end
-
-    # Active Storage uploads the original after the commit. When that fails the purchase exists
-    # with an attachment whose file is missing: the attachment is dropped, the purchase marked
-    # failed and the error re-raised, so Action Mailbox keeps the email failed and routing it
-    # again stores the original and reads it.
-    def store_original_failing(purchase)
-      yield
+      with_uploaded_original { purchase.original_email.attach(_1) }
     rescue StandardError => e
-      saved = purchase.call
-      if saved&.persisted? && (failed = Purchase.find_by(id: saved.id))
-        drop_original(failed)
-        failed.update!(status: :failed, error: "The original email couldn't be stored: #{e.message}")
-      end
+      purchase.update!(status: :failed, error: "The original email couldn't be stored: #{e.message}")
       raise
     end
 
-    def drop_original(purchase)
-      blob = purchase.original_email.blob
-      purchase.original_email.detach
-      blob&.purge_later
+    # The original's bytes are stored before its attachment is saved, so another routing that
+    # sees the attachment can read the file. The blob is saved before its bytes go up, so one
+    # whose upload fails, or that ends up unattached, is deleted again.
+    def with_uploaded_original
+      io = StringIO.new(inbound_email.source)
+      blob = ActiveStorage::Blob.create_after_unfurling!(io:, filename: "order.eml", content_type: "message/rfc822")
+      blob.upload_without_unfurling(io)
+      yield blob
+    ensure
+      blob.purge_later if blob && !ActiveStorage::Attachment.exists?(blob_id: blob.id)
     end
 
     # Checked again and started under the purchase's lock, so of two routings of the same email

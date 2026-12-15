@@ -106,9 +106,8 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
 
   test "an email without a Message-ID reuses its purchase when routed again" do
     inbound = create_inbound_email_from_source(fixture("amazon_manual_forward.eml").sub(/^Message-ID: .*\n/, ""))
-    ActiveStorage::Attached::Changes::CreateOne.any_instance.stubs(:upload).raises(StandardError, "storage down")
-    assert_raises(StandardError) { inbound.route }
-    ActiveStorage::Attached::Changes::CreateOne.any_instance.unstub(:upload)
+    inbound.route
+    Ai::GenerationRun.where(feature: "extract_purchase").destroy_all
 
     assert_no_difference -> { Purchase.count } do
       inbound.reload.pending!
@@ -117,23 +116,50 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     assert Purchase.find_by!(inbound_email_message_id: inbound.message_id).processing?
   end
 
-  test "an original whose upload fails after the commit fails the purchase, and routing again recovers it" do
+  # Another routing of the same email that finds the purchase must find its file too.
+  test "an original that can't be uploaded leaves no purchase behind, and routing again stores it" do
     inbound = create_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
-    ActiveStorage::Attached::Changes::CreateOne.any_instance.stubs(:upload).raises(StandardError, "storage down")
+    ActiveStorage::Blob.any_instance.stubs(:upload_without_unfurling).raises(StandardError, "storage down")
 
-    assert_raises(StandardError) { inbound.route }
+    assert_enqueued_with(job: ActiveStorage::PurgeJob) do
+      assert_raises(StandardError) { inbound.route }
+    end
+    assert_not Purchase.exists?(inbound_email_message_id: inbound.message_id)
+
+    ActiveStorage::Blob.any_instance.unstub(:upload_without_unfurling)
+    assert_enqueued_with(job: Ai::GenerationJob) do
+      inbound.reload.pending!
+      inbound.route
+    end
     purchase = Purchase.find_by!(inbound_email_message_id: inbound.message_id)
+    assert purchase.processing?
+    assert_equal inbound.source, purchase.original_email.download
+  end
+
+  test "a missing original that can't be stored again fails the purchase, and routing again recovers it" do
+    inbound = receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
+    purchase = Purchase.find_by!(inbound_email_message_id: inbound.message_id)
+    purchase.original_email.purge
+    purchase.update!(status: :failed)
+    Ai::GenerationRun.where(feature: "extract_purchase").destroy_all
+    ActiveStorage::Blob.any_instance.stubs(:upload_without_unfurling).raises(StandardError, "storage down")
+
+    assert_raises(StandardError) do
+      inbound.reload.pending!
+      inbound.route
+    end
+    purchase.reload
     assert purchase.failed?
     assert_match "storage down", purchase.error
+    assert_not purchase.original_email.attached?
 
-    ActiveStorage::Attached::Changes::CreateOne.any_instance.unstub(:upload)
+    ActiveStorage::Blob.any_instance.unstub(:upload_without_unfurling)
     assert_enqueued_with(job: Ai::GenerationJob) do
       inbound.reload.pending!
       inbound.route
     end
     assert purchase.reload.processing?
     assert_equal inbound.source, purchase.original_email.download
-    assert_equal 1, Purchase.where(inbound_email_message_id: inbound.message_id).count
   end
 
   test "a retry that finds its purchase read meanwhile leaves it alone" do
