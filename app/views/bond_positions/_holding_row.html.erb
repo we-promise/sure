@@ -1,14 +1,14 @@
 <%# locals: (bond_position:) %>
 
 <% trend = bond_position.trend %>
-<% maturity = t(".matures", date: l(bond_position.maturity_date)) %>
+<% maturity = t(bond_position.matured? ? ".matured" : ".matures", date: l(bond_position.maturity_date)) %>
 
 <%= turbo_frame_tag dom_id(bond_position) do %>
   <div class="grid grid-cols-12 items-center text-primary text-sm font-medium p-4">
     <div class="col-span-4 flex items-center gap-4">
       <%= render DS::FilledIcon.new(icon: "landmark", size: "md", rounded: true) %>
       <div class="space-y-0.5">
-        <%= link_to bond_position.product&.label || bond_position.subtype_label,
+        <%= link_to bond_position.display_name,
                     bond_position_path(bond_position),
                     data: { turbo_frame: :drawer },
                     class: "hover:underline" %>

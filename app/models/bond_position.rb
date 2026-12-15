@@ -64,7 +64,7 @@ class BondPosition < ApplicationRecord
       entry.update!(
         date: purchased_on,
         amount: amount,
-        name: generated_purchase_entry_name?(entry.name, subtype_before_last_save || subtype) ? purchase_entry_name : entry.name
+        name: generated_purchase_entry_name?(entry.name) ? purchase_entry_name : entry.name
       )
       entry.lock_saved_attributes!
       entry.mark_user_modified!
@@ -119,6 +119,11 @@ class BondPosition < ApplicationRecord
     I18n.t("bond_positions.subtypes.#{subtype_value}")
   end
 
+  # The product's name when the bond has one, otherwise its type.
+  def display_name
+    product&.label || subtype_label
+  end
+
   private
     def accrual
       key = [ amount, interest_rate, purchased_on, maturity_date, coupon_frequency ]
@@ -154,16 +159,24 @@ class BondPosition < ApplicationRecord
     end
 
     def purchase_entry_name
-      I18n.t("bond_positions.activity.purchase_name", subtype: subtype_label)
+      I18n.t("bond_positions.activity.purchase_name", name: display_name)
     end
 
-    # A name the user gave the purchase entry is kept. Only a generated one,
-    # in any locale, follows the bond's type.
-    def generated_purchase_entry_name?(name, subtype_value)
+    # A name the user gave the purchase entry is kept. Only one generated
+    # from the bond's previous product or type, in any locale, follows it.
+    def generated_purchase_entry_name?(name)
+      previous_product = BondPosition::Catalog.find(product_code_before_last_save)
+      previous_subtype = subtype_before_last_save || subtype
+
       I18n.available_locales.any? do |locale|
-        name == I18n.t("bond_positions.activity.purchase_name",
-                       subtype: I18n.t("bond_positions.subtypes.#{subtype_value}", locale:, default: ""),
-                       locale:, default: "")
+        previous_names = [
+          (I18n.t("bond_positions.products.#{previous_product.code}", locale:, default: nil) if previous_product),
+          I18n.t("bond_positions.subtypes.#{previous_subtype}", locale:, default: nil)
+        ].compact
+
+        previous_names.any? do |previous_name|
+          name == I18n.t("bond_positions.activity.purchase_name", name: previous_name, locale:, default: "")
+        end
       end
     end
 end
